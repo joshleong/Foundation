@@ -272,7 +272,8 @@
   /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */
   --shadow-pill: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 26px -12px color-mix(in srgb, var(--color-room-shade) 34%, transparent);
   --shadow-pile: 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 24px -10px color-mix(in srgb, var(--color-room-shade) 36%, transparent);
-  /* Controls that fade into the reserved rows of a grid card. */
+  /* Grid card titles, floating tools and resize feedback. */
+  --card-resize-glass: color-mix(in srgb, #9edaff calc(56% - 16% * var(--night)), transparent);
   --card-bar-h: 36px;
   --card-button: 30px;
   --card-tools-h: 40px;

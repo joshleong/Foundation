@@ -1,7 +1,4 @@
-/* A card's resize, as a glow in its rim (lib/rimGlow.ts; DESIGN §5 Card chrome). The rim is the carrier the card's
-   chrome puts round its face (.frame-card::before, a table's and a map's ring): with the pointer on an edge, the rim
-   lights a step past the carrier where the pointer is, fading out along it within a few cells' reach. Nothing shows
-   at rest. Tokens only. */
+/* Only the floating meeting window follows the pointer (lib/rimGlow.ts). */
 .rim-glow {
   position: absolute;
   z-index: 4;
@@ -11,9 +8,6 @@
   border-radius: calc(var(--radius-card) + 5px);
   pointer-events: none;
   opacity: 0;
-  /* a step past the carrier where the pointer is, easing into the carrier itself, then out: on a card whose rim is out
-     it brightens the rim there; on one at rest (a note shows its rim only when picked) the rim comes out round the
-     pointer alone */
   background: radial-gradient(circle 72px at calc(var(--rim-x, -200px) + 5px) calc(var(--rim-y, -200px) + 5px), color-mix(in srgb, var(--carrier-grab) 82%, var(--ink)) 0%, var(--carrier-grab) 22%, var(--carrier) 55%, transparent 100%);
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,

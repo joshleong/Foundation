@@ -114,7 +114,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(demo.locator(".cell-text").first()).toHaveCSS("text-decoration-line", "line-through");
     await demo.screenshot({ path: `${SHOTS}/design-${colorScheme}.png` });
     const header = demo.locator(".table-header");
+    const name = await header.evaluate(el => getComputedStyle(el, "::after").content);
+    expect(name).not.toBe("none");
     await header.hover();
+    expect(await header.evaluate(el => getComputedStyle(el, "::after").content)).toBe(name);
+    await header.evaluate(el => el.closest(".table-card")!.classList.add("ctx-active"));
     expect(await header.evaluate(el => getComputedStyle(el, "::after").content)).toBe("none");
     const panel = demo.locator(".panel-card");
     await panel.evaluate(el => {

@@ -568,9 +568,12 @@ export interface Eyes {
   right: number;
   y: number;
   w: number;
+  /** Bounds of the bust, excluding transparent padding. */
+  bust: { center: number; width: number; top: number; bottom: number };
 }
 /** the plain figure's: its head is the circle at (50, 44) r 25 of 100 × 150, drawn at 88 % × 92 % from (6 %, 8 %) */
-const PLAIN_EYES: Eyes = { left: 0.06 + 0.88 * 0.4, right: 0.06 + 0.88 * 0.6, y: 0.08 + 0.92 * (46 / 150), w: 0.12 };
+const PLAIN_EYES: Eyes = { left: 0.06 + 0.88 * 0.4, right: 0.06 + 0.88 * 0.6, y: 0.08 + 0.92 * (46 / 150), w: 0.12,
+  bust: { center: 0.5, width: 0.88, top: 0.08 + 0.92 * (19 / 150), bottom: 0.8 } };
 /** each picture silhouette's eyes, by character: null when its picture can't be read (it then stands as the plain figure) */
 const ghostEyes = new Map<string, Eyes | null>();
 /** every council showing that silhouette redraws once its eyes are found */
@@ -622,7 +625,15 @@ export function eyesOf(img: HTMLImageElement): Eyes | null {
         }
     if (r - l < w * 0.08) return null;
     const third = (r - l) / 3;
-    return { left: (l + third) / w, right: (r - third) / w, y: (top + headEnd) / 2 / h, w: Math.min(0.14, Math.max(0.05, (r - l) / w / 4.5)) };
+    const eyes = { left: (l + third) / w, right: (r - third) / w, y: (top + headEnd) / 2 / h,
+      w: Math.min(0.14, Math.max(0.05, (r - l) / w / 4.5)) };
+    // A wide shoulder can extend well beyond the head. Fit the whole visible bust.
+    const cut = top + Math.round((bottom - top) * 0.74);
+    for (let y = headEnd + 1; y <= cut; y++) {
+      for (let x = 0; x < l; x++) if (solid(x, y)) { l = x; break; }
+      for (let x = w - 1; x > r; x--) if (solid(x, y)) { r = x; break; }
+    }
+    return { ...eyes, bust: { center: (l + r + 1) / (2 * w), width: (r - l + 1) / w, top: top / h, bottom: cut / h } };
   } catch {
     return null;
   }
@@ -660,19 +671,23 @@ function GhostFigure({ ghost, seen }: { ghost?: RosterCharacter; seen?: Eyes | n
   </span>;
 }
 
-/** Standalone version for a seat outside the Council row. No canvas or speaking rig. */
-export function CouncilSilhouette({ character }: { character?: RosterCharacter }) {
+/** Huddle's lineup uses the same crop for sleeping agents and people wearing a character. */
+export function CouncilSilhouette({ character, portrait = false }: { character?: RosterCharacter; portrait?: boolean }) {
   useSyncExternalStore(subEyes, () => eyesV);
   const seen = character && ghostEyes.get(character.id);
-  const ratio = seen && character ? figureAr(character, true) : PLAIN_AR;
-  return <span className="council-ghost meeting-agent-shadow" aria-hidden style={{ aspectRatio: ratio }}
+  const worn = portrait && character;
+  const ratio = seen || worn ? figureAr(character, true) : PLAIN_AR;
+  const { center, width, top, bottom } = seen?.bust ?? (worn ? { center: 0.5, width: 1, top: 0, bottom: 0.8 } : PLAIN_EYES.bust);
+  const height = `min(${100 / (bottom - top)}cqh, ${88 / (ratio * width)}cqw)`;
+  return <span className={worn ? "meeting-person-portrait meeting-portrait-cutout" : "council-ghost meeting-agent-shadow"} aria-hidden
+    style={{ position: "absolute", inset: "auto auto 0 50%", aspectRatio: ratio, height, translate: `${-center * 100}% ${(1 - bottom) * 100}%` }}
     onLoadCapture={e => {
       const img = e.target;
       if (!character || !(img instanceof HTMLImageElement) || !img.naturalHeight || ghostEyes.has(character.id)) return;
       stillAr.set(character.id, img.naturalWidth / img.naturalHeight);
       setGhostEyes(character.id, eyesOf(img));
     }}>
-    <GhostFigure ghost={character} seen={seen} />
+    {worn ? <Avatar character={worn} mood="idle" framing="bust" still /> : <GhostFigure ghost={character} seen={seen} />}
   </span>;
 }
 

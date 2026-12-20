@@ -2,8 +2,7 @@
  * Formatting, folded (2026-12-15, Josh: "please provide notes some level of top level formatting options for the
  * notes, as well as the tables, you can make that menu collapsible to maintain the minimal look of the interface"):
  *
- *  1. Folded (the default), a note is written in with nothing under it; ⌘B still bolds. The bar's one button opens
- *     the row, which formats the note as markdown.
+ *  1. The note's pill opens a row of markdown controls. Keyboard shortcuts work while folded.
  *  2. A table's cells take the same row while picked: bold, a fill, currency, and ⌘I; what is kept is the table's
  *     `cellFormat`, and the cells' words don't change.
  *  3. A second person sees both as they were left; the fold is each person's own, and stays across a reload.
@@ -90,12 +89,12 @@ test.beforeAll(async ({ browser }) => {
   table = Object.keys(s.tables)[0];
 });
 
-test("1 · folded, a note is written in with nothing under it and ⌘B still bolds; its one button opens the row", async () => {
+test("1 - a folded note keeps its shortcuts and the pill opens its formatting row", async () => {
   const p = ada.page;
   await p.locator(`[data-rich-note="${note}"]`).click();
   await pick(p, note, "fan");
   const card = p.locator(".frame-card.note-card", { has: p.locator(`[data-rich-note="${note}"]`) });
-  const toggle = card.locator("[data-format-toggle]");
+  const toggle = card.locator(".card-pill [data-format-toggle]");
   await expect(toggle).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await settle(p, 400);
@@ -108,7 +107,9 @@ test("1 · folded, a note is written in with nothing under it and ⌘B still bol
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(card.locator(".rich-bar")).toBeVisible();
   await pick(p, note, "printer");
-  await card.locator('.rich-bar button[aria-label="Italic"]').click();
+  const italic = card.locator('.rich-bar button[aria-label="Italic"]');
+  if (!(await italic.isVisible())) await card.locator("[data-rich-more]").click();
+  await italic.click();
   await expect.poll(() => noteText(p, note)).toContain("_printer_");
   await settle(p, 500);
   await p.screenshot({ path: `${SHOTS}/02_note-open-night.png` });
@@ -164,7 +165,7 @@ test("3 · Kai sees the note and the cell as Ada left them; the fold is each per
   await expect(cell(p, 1, 1)).toHaveAttribute("data-italic", "true");
   await p.screenshot({ path: `${SHOTS}/10_kai-sees-it-night.png` });
   // Ada folds hers; Kai's stays as he left it (open, from the suite's helper)
-  const toggle = ada.page.locator(`.obj-slot[data-obj-id="${table}"] [data-format-toggle]`);
+  const toggle = tableSlot(ada.page).locator(".card-pill [data-format-toggle]");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect.poll(async () => (await prefs(ada.context))["format.bar"]).toBe("folded");
@@ -176,5 +177,6 @@ test("3 · Kai sees the note and the cell as Ada left them; the fold is each per
   await expect.poll(async () => Object.keys((await st(ada.page)).tables).length, { timeout: 30_000 }).toBe(1);
   await frame(ada.page, "all");
   await settle(ada.page, 1000);
-  await expect(ada.page.locator(`.obj-slot[data-obj-id="${table}"] [data-format-toggle]`)).toHaveAttribute("aria-pressed", "false");
+  await cell(ada.page, 1, 1).click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
 });

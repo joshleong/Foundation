@@ -1,57 +1,27 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CardBar, CardButton, CardDock, CardMore, CardRemove, CardRestore, CardTray, isCardControl } from "./CardChrome";
+import { CardBar, CardButton, CardMore, CardPill, CardRestore, CardTray, isCardControl } from "./CardChrome";
 import { getUi } from "../state/ui";
-import { effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing, sideOf } from "../state/store";
+import { effectivePos, getObject, liveObjPos, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing, sideOf } from "../state/store";
 import { carriesInFlow, flowCarryEnd, flowHover, flowLand, liftToFront, pointerIn } from "../lib/flowCarry";
-import { openNeuron } from "../neuron/open";
-import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { dockClear, dockDrop, dockHover } from "../lib/dockGuide";
-import { CARD_REMOVE, placeItems } from "./cardMenu";
-import { openContextMenu } from "./ContextMenu";
+import { CARD_REMOVE, openCardMore } from "./cardMenu";
 import type { MenuItem } from "./menuLayout";
 import { Spring2D, presets } from "../physics/spring";
 import { countRender } from "../state/renders";
 import { LIFT, startCarry, type Carry } from "../lib/carry";
 import { dragLean } from "../lib/pickupMath";
 import { FullscreenBar, FullscreenButton, useFullscreenCard } from "./Fullscreen";
+import { closeExpandedFile } from "../lib/cardUse";
 import { CardTrail } from "../shell/TrailMarks";
-import "../lib/rimGlow";
-import "./rim-glow.css";
 
-/**
- * Shared card frame for the lightweight primitives (notes, images, videos,
- * panels): spring drag (auto-floats when grabbed), pin/dock toggle, resize
- * handle, remove button, springy entrance.
- *
- * Cards rest clean — no menu bar. Their chrome is called by the pointer:
- * `bar` (default) shows tools in the reserved top row;
- * `icons` (images, video) shows a few round buttons in the card's top-right
- * corner, full screen last (2026-11-24, Josh: "The expansion icon should be in
- * the top right of the card"). There's no ✕ on them: an image or a video goes
- * from its right-click menu, or with Delete while it's selected, and ⌘Z brings
- * it back (lib/gridUndo.ts).
- *
- * What a left press picks up (2026-11-17, Josh: "left mouse is always grabs,
- * where it really should only grab on the grid, or a top handle of a section
- * or a menu"): a card moves by its bar and by nothing else; a press on its
- * body is the body's own (a button, a link, a caret, a selection). An image or
- * a video has nothing of its own to press, so it is picked up anywhere on it
- * (2026-11-24, Josh: "Image cards and media cards need to be grabbable and
- * movable around the grid"); a tap on a video, without moving, still plays or
- * pauses it.
- *
- * A header and optional file tools share the card's fixed height with its
- * content. App.css fades them in place without changing the body on hover.
- */
 /** which edge or corner is pulled: east, south, west, and the two bottom corners */
 type ResizeDir = "e" | "s" | "w" | "sw" | "se";
-/** a press that is the bar's, the tray's or a resize edge's own, not the card's face (a `grabBody` card) */
-const offBody = (e: React.PointerEvent) => !!(e.target as Element).closest?.(".frame-header, .frame-tray, .frame-edge, .map-resize");
 
 interface Props {
   id: string;
   title: string;
+  byline?: ReactNode;
   pos: { x: number; y: number };
   width: number;
   float: boolean;
@@ -60,14 +30,12 @@ interface Props {
   onMove(x: number, y: number): void;
   onResize?(dw: number, dh: number): void;
   onRemove(): void;
-  headerExtras?: ReactNode;
-  /**
-   * The card's own items for a ⋯ on its bar (2026-12-10, Josh: "frame it and neuron view and markdown I think can be
-   * put into a dropdown menu, as well as doc, let's keep the header as simple and essential on notes as possible").
-   * Given, the bar is its name, its `headerExtras`, full screen, ⋯ and ✕: the ⋯ menu holds these, then Neuron view, and
-   * Grid or Free float.
-   */
-  barMenu?: () => MenuItem[];
+  /** The common action beside Expand. File cards use the tray toggle in this slot. */
+  primary?: ReactNode;
+  /** Additional items at the top of More, resolved on demand. */
+  moreItems?: (button: HTMLElement) => MenuItem[];
+  /** Pictures own their More menu. A null button replaces the normal actions with crop controls. */
+  customMore?: React.ReactElement | null;
   children: ReactNode;
   bodyClass?: string;
   /** extra class on the card (e.g. panel kind) */
@@ -78,14 +46,8 @@ interface Props {
   data?: Record<string, string>;
   /** rendered outside the clipped body, positioned against the card (ports) */
   overlay?: ReactNode;
-  /** how the card's chrome appears on hover (see above) */
+  /** Cards without a title are picked up anywhere on their face. */
   chrome?: "bar" | "icons";
-  /** for `icons` chrome: the buttons in its top-right corner (full screen is added last) */
-  icons?: ReactNode;
-  /** a `bar` card that is also picked up anywhere on its body, as an `icons` card is (a picture: MediaView.tsx) */
-  grabBody?: boolean;
-  /** parts of the card that pick the whole card up, by selector (a pile's showing edges: MediaView.tsx) */
-  grabAt?: string;
   /** for `icons` chrome: a click on the card's body (a video plays or pauses) */
   onTap?(): void;
   /** a double-click on a card picked up anywhere (it holds the press, so the double-click lands on the card itself) */
@@ -94,7 +56,7 @@ interface Props {
   fullLabel?: string;
   /** full screen: an address to open in a tab from its bar */
   openUrl?: string;
-  /** removing it loses something a person paid for or made: ✕ asks first, saying this (deletes need confirm) */
+  /** A removal that could lose someone’s work opens this confirmation first. */
   confirmRemove?: { name: string; note: string };
   /** file actions in the bottom row */
   tray?: ReactNode;
@@ -114,9 +76,33 @@ export interface DropOnto {
   clear(): void;
 }
 
+export function FileToolsButton({ open, onClick }: { open: boolean; onClick?: () => void }) {
+  return (
+    <CardButton
+      label="File tools"
+      tip={open ? "Hide file tools" : "Show file tools"}
+      aria-expanded={open}
+      className={open ? "is-on" : undefined}
+      data-card-tools
+      onClick={onClick}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden>
+        <path d="M2 5h2m4 0h6M2 11h6m4 0h2" />
+        <circle cx="6" cy="5" r="2" />
+        <circle cx="10" cy="11" r="2" />
+      </svg>
+    </CardButton>
+  );
+}
+
+/**
+ * Drag a title to move a card, or pick up pictures, videos and single-line text
+ * by the face. A press on a tool never begins a drag or plays a video.
+ */
 export function ObjectFrame({
   id,
   title,
+  byline,
   pos,
   width,
   float,
@@ -125,8 +111,9 @@ export function ObjectFrame({
   onMove,
   onResize,
   onRemove,
-  headerExtras,
-  barMenu,
+  primary,
+  moreItems,
+  customMore,
   children,
   bodyClass,
   cardClass,
@@ -134,9 +121,6 @@ export function ObjectFrame({
   data,
   overlay,
   chrome = "bar",
-  icons,
-  grabBody,
-  grabAt,
   onTap,
   onOpen,
   openUrl,
@@ -146,14 +130,21 @@ export function ObjectFrame({
   dropOnto,
   onRename,
 }: Props) {
+  const [trayOpen, setTrayOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const renameDropped = useRef(false);
   const titleRef = useRef<HTMLSpanElement>(null);
   countRender("ObjectFrame");
   const fullscreen = useFullscreenCard() === id;
+  const expandedFile = fullscreen && !document.fullscreenElement;
   const rootRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const rise = chrome === "bar";
+  useLayoutEffect(() => {
+    if (!expandedFile) return;
+    // A board switch or remote removal can unmount the card while expanded.
+    const card = cardRef.current;
+    if (card) return () => closeExpandedFile(card);
+  }, [expandedFile, id]);
   const dropRef = useRef(dropOnto);
   dropRef.current = dropOnto;
 
@@ -228,7 +219,7 @@ export function ObjectFrame({
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       // full screen, nothing moves; a viewer's card stays where it is
-      if (fullscreen || (chrome === "icons" && getUi().role === "viewer")) return;
+      if (fullscreen || getUi().role === "viewer") return;
       if (isCardControl(e.target)) return;
       e.stopPropagation();
       setActiveObject(id);
@@ -246,7 +237,7 @@ export function ObjectFrame({
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch { /* synthetic */ }
     },
-    [spring, id, float, fullscreen, chrome],
+    [spring, id, fullscreen],
   );
 
   const onHeaderMove = useCallback(
@@ -360,7 +351,7 @@ export function ObjectFrame({
   // re-sizable"): right, bottom, and, floating, left (the card's left side moves with the edge). The top is its bar.
   const resizeRef = useRef({ active: false, startX: 0, startY: 0, dir: "se" as ResizeDir });
   const onResizeDown = useCallback((e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || getUi().role === "viewer") return;
     e.stopPropagation();
     const d = resizeRef.current;
     d.active = true;
@@ -372,7 +363,7 @@ export function ObjectFrame({
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch { /* synthetic */ }
-  }, []);
+  }, [id]);
   const onResizeMove = useCallback(
     (e: React.PointerEvent) => {
       const d = resizeRef.current;
@@ -413,6 +404,7 @@ export function ObjectFrame({
     onPointerMove: onResizeMove,
     onPointerUp: onResizeUp,
     onPointerCancel: onResizeUp,
+    onLostPointerCapture: onResizeUp,
   };
 
   const dragHandlers = {
@@ -425,32 +417,21 @@ export function ObjectFrame({
   return (
     <div
       ref={rootRef}
-      className={`frame-anchor chrome-${chrome}${rise ? " bar-rise" : ""}${tray && !folded ? " has-tray" : ""}${confirming ? " is-confirming" : ""}${folded ? " is-folded" : ""}`}
+      className={`frame-anchor chrome-${chrome}${chrome === "bar" ? " bar-rise" : ""}${tray && !folded ? " has-tray" : ""}${confirming ? " is-confirming" : ""}${folded ? " is-folded" : ""}`}
       style={{ width }}
-      // how small this card is drawn right now (the grid's zoom times its section's fit), for the ✕'s press area (App.css)
-      onPointerEnter={chrome === "icons" ? (e) => {
-        const el = e.currentTarget;
-        if (el.offsetWidth) el.style.setProperty("--view-scale", (el.getBoundingClientRect().width / el.offsetWidth).toFixed(3));
-      } : undefined}
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
       <motion.div
         ref={cardRef}
-        className={"frame-card fs-able" + (isActive ? " ctx-active" : "") + (cardClass ? ` ${cardClass}` : "")}
+        className={"frame-card fs-able" + (expandedFile ? " is-expanded-file" : "") + (isActive ? " ctx-active" : "") + (cardClass ? ` ${cardClass}` : "")}
         initial={{ scale: 0.94, opacity: 0, y: 8 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 380, damping: 30 }}
         onPointerDown={(e) => {
           setActiveObject(id);
-          // an image or a video is picked up anywhere on it (the corner's buttons and the resize corner excepted);
-          // a picture with a bar too, by its face (its bar holds its own press)
-          if (chrome === "icons" || (grabBody && !offBody(e)) || (grabAt && (e.target as Element).closest?.(grabAt))) onHeaderDown(e);
+          if (chrome === "icons") onHeaderDown(e);
         }}
-        {...(chrome === "icons"
-          ? { onPointerMove: onHeaderMove, onPointerUp: onHeaderUp, onPointerCancel: onHeaderUp }
-          : grabBody || grabAt
-            ? { onPointerMove: (e: React.PointerEvent) => offBody(e) || onHeaderMove(e), onPointerUp: (e: React.PointerEvent) => offBody(e) || onHeaderUp(e), onPointerCancel: (e: React.PointerEvent) => offBody(e) || onHeaderUp(e) }
-            : {})}
+        {...(chrome === "icons" && { onPointerMove: onHeaderMove, onPointerUp: onHeaderUp, onPointerCancel: onHeaderUp })}
         // a tap (a press let go where it was) on a video plays or pauses it; a click is on the card, which holds the press
         onClick={
           chrome === "icons" && onTap
@@ -519,37 +500,7 @@ export function ObjectFrame({
                 : undefined
             }
           >
-            {!folded && headerExtras}
-            {!folded && !barMenu && (
-              // what's about the card itself, on its bar (DESIGN §5 Card chrome rule 9; until 2026-12-06 in the
-              // right-click in a note's words, plan note-format-menu): the camera on it, and what flows in and out
-              <>
-                <CardButton className="frame-it-btn" label="Frame it" onClick={() => requestSnap({ kind: "object", id })}>
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-                    <path d="M1.8 4.6V2.4c0-.3.3-.6.6-.6h2.2M9.4 1.8h2.2c.3 0 .6.3.6.6v2.2M12.2 9.4v2.2c0 .3-.3.6-.6.6H9.4M4.6 12.2H2.4c-.3 0-.6-.3-.6-.6V9.4" />
-                    <circle cx="7" cy="7" r="1.6" />
-                  </svg>
-                </CardButton>
-                <CardButton className="neuron-btn" tip="Neuron view: what flows in and out" label="Neuron view" onClick={() => openNeuron({ kind: "card", id })}>
-                  <NeuronGlyph size={14} />
-                </CardButton>
-              </>
-            )}
-            {folded ? <CardRestore onClick={() => setObjectFolded(id, false)} /> : <FullscreenButton id={id} says={fullLabel} />}
-            {!folded && barMenu && (
-              <CardMore onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                const o = getObject(id);
-                openContextMenu(r.left, r.bottom + 6, [
-                  ...barMenu(),
-                  { divider: true },
-                  { icon: "⌬", label: "Neuron view", action: () => openNeuron({ kind: "card", id }) },
-                  ...(o ? placeItems(o) : []),
-                ]);
-              }} />
-            )}
-            {!barMenu && <CardDock floating={float} onClick={() => setObjectFloat(id, !float)} />}
-            <CardRemove tip={confirmRemove ? "Remove…" : "Remove"} onClick={askRemove} />
+            {byline}
           </CardBar>
         )}
         <AnimatePresence>
@@ -592,19 +543,25 @@ export function ObjectFrame({
         </div>
         {/* its name, for when the section is drawn too small to read its words (lib/farDetail.ts, far-detail.css) */}
         {farName && !folded && !fullscreen && <span className="far-name" aria-hidden>{title}</span>}
-        {chrome === "icons" && !fullscreen && (
-          // no bar: its few buttons wait in the top-right corner, full screen last, while the pointer is on it
-          <div className="frame-corner">
-            {icons}
-            <FullscreenButton id={id} round />
-          </div>
+        {!fullscreen && (isActive || folded) && (
+          <CardPill getScale={getScale} label={`${title} tools`}>
+            {folded ? (
+              getUi().role !== "viewer" && <CardRestore onClick={() => setObjectFolded(id, false)} />
+            ) : (
+              <>
+                {tray ? <FileToolsButton open={trayOpen} onClick={() => setTrayOpen((open) => !open)} /> : primary}
+                {customMore !== null && <FullscreenButton id={id} says={fullLabel} />}
+              </>
+            )}
+            {customMore === undefined ? (
+              <CardMore onClick={(e) => openCardMore(id, e.currentTarget, folded ? [] : moreItems?.(e.currentTarget))} />
+            ) : customMore}
+          </CardPill>
         )}
-        {tray && !folded && !fullscreen && <CardTray>{tray}</CardTray>}
+        {tray && !folded && <CardTray className={fullscreen || (isActive && trayOpen) ? "is-out" : undefined}>{tray}</CardTray>}
         {!folded && overlay}
         {onResize && !folded && !fullscreen && (
           <>
-            {/* the rim's glow where the pointer is on an edge (lib/rimGlow.ts) */}
-            <i className="rim-glow" aria-hidden />
             <div className="frame-edge is-e" data-dir="e" aria-hidden {...resizeHandlers} />
             <div className="frame-edge is-s" data-dir="s" aria-hidden {...resizeHandlers} />
             {float && <div className="frame-edge is-w" data-dir="w" aria-hidden {...resizeHandlers} />}

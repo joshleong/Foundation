@@ -1,4 +1,5 @@
-import { CardBar, CardButton, CardRemove, CardTray } from "../components/CardChrome";
+import { FileToolsButton } from "../components/ObjectFrame";
+import { CardBar, CardButton, CardMore, CardPill, CardTray } from "../components/CardChrome";
 import { ExpandGlyph } from "../components/Fullscreen";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -125,12 +126,14 @@ function Card({ s, model }: { s: Shown; model: Model }) {
   const [ref, near] = useNear<HTMLDivElement>();
   return (
     <div ref={ref} className="oncall-cell is-file-demo" style={{ width: "fit-content" }} data-cad-demo={s.id}>
-      <div className="frame-anchor chrome-bar chrome-demo oncall-static bar-rise has-tray is-hover" data-cad-paper={value} style={{ width: s.w }}>
+      <div className="frame-anchor chrome-bar chrome-demo oncall-static bar-rise has-tray" data-cad-paper={value} style={{ width: s.w }}>
         <div className="frame-card panel-card kind-file ctx-active">
-          <CardBar title="▣  Rim hub">
+          <CardBar title="▣  Rim hub" />
+          <CardPill>
+            <FileToolsButton open />
             <CardButton className="fs-open" label="Full screen"><ExpandGlyph /></CardButton>
-            <CardRemove />
-          </CardBar>
+            <CardMore />
+          </CardPill>
           <div className="frame-body panel-body panel-file">
             <div className="panel-inner card-fill" style={{ ["--h" as string]: `${s.h}px` }}>
               <div className="file-preview">
@@ -140,7 +143,7 @@ function Card({ s, model }: { s: Shown; model: Model }) {
               </div>
             </div>
           </div>
-          <CardTray>
+          <CardTray className="is-out">
             <FileTray panel={panel} paper={{ value, choose }} />
           </CardTray>
         </div>

@@ -241,7 +241,6 @@ export function GridGutters({
                 }
               }}
             >
-              <div className="gutter-line" />
               <div
                 className="gutter-knob"
                 ref={(el) => {

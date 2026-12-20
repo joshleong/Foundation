@@ -1,14 +1,7 @@
 /**
- * The carrier everywhere (2026-12-08, Josh: "the stroke on the white card can be even more subtle … use the dark
- * grey background to also be the resize visualization … apply this design paradigm to all of the cards and
- * primitives in the Grid, and have a more faded out version when we hide the interface … Tables can use this,
- * sections can use this … section lines a little more subtle and clean"), and a blank section's neuron view
- * ("it should show the blank templates, and allow you to select a neuron or primitive … or have the agent help you
- * build one"):
- *
- *  1. a card's and a section's face wear one faint line, a table a firmer one with rounder corners; a table's bar comes out as the carrier with
- *     its 4 px rim under the pointer; a section's rim is out on its own paper and steps back for a card in it;
- *     presenting, the carrier is the fainter one
+ *  1. Notes and sections keep a faint line. A table has a firmer one and rounder corners.
+ *     Only the selected table shows a pill. The section's menu still opens the section carrier,
+ *     which becomes fainter when presenting.
  *  2. a blank section's neuron view offers what it could take and give, and a start card; a template makes the
  *     primitive in that section
  *
@@ -35,7 +28,7 @@ const tone = (p: Page, v: string) =>
 
 for (const scheme of ["light", "dark"] as const) {
   const when = scheme === "light" ? "day" : "night";
-  test(`the carrier on cards, tables and sections, and a blank section's neuron view (${when})`, async ({ browser }) => {
+  test(`card faces, table selection, the section carrier and a blank section's neuron view (${when})`, async ({ browser }) => {
     mkdirSync(SHOTS, { recursive: true });
     const { page: ada, context } = await person(browser, "Ada Test", "ada@normal.dev", "company", { colorScheme: scheme });
     const made = await context.request.post(`${CLIENT}/api/boards`, { data: { name: `Carrier ${Date.now().toString(36)}` } });
@@ -53,7 +46,7 @@ for (const scheme of ["light", "dark"] as const) {
     const blank = Object.values(st.sections).find((s) => s.name === "Blank")!;
     const [face, carrier, faint] = [await tone(ada, "var(--face-line)"), await tone(ada, "var(--carrier)"), await tone(ada, "var(--color-carrier-faint)")];
 
-    // ---- 1 · one faint line on every face; the carrier under the pointer ----
+    // 1. Face lines, the selected table and the section menu.
     await ada.mouse.move(4, 450);
     await snap(ada, "section", stock.id);
     await settle(ada, 1500);
@@ -67,14 +60,11 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(tcard).toHaveCSS("border-top-left-radius", "8px");
     await expect(ncard).toHaveCSS("border-top-left-radius", "5px");
     const rim = () => sec.evaluate((el) => getComputedStyle(el).getPropertyValue("--sec-rim").trim());
-    const bar = () => tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").clipPath);
-    const ring = () => tcard.evaluate((el) => getComputedStyle(el).getPropertyValue("--ring-x").trim());
-    // a table's bar is its carrier at rest too, never clipped away (DESIGN, the table's bar, 2026-12-09, Josh: "the
-    // grey background bar with the name of the table and the icons on it"); its rim is what waits for the pointer
-    const barTone = () => tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").backgroundColor);
-    expect(await bar()).toBe("none");
-    expect(await barTone()).toBe(carrier);
-    expect(await ring(), "no rim at rest").toBe("");
+    const rimContent = () => tcard.evaluate((el) => getComputedStyle(el, "::before").content);
+    const pill = tcard.locator(".card-pill");
+    await expect(tcard.locator(".table-header")).toContainText("On hand");
+    await expect(pill).toBeHidden();
+    expect(await rimContent()).toBe("none");
     await ada.screenshot({ path: `${SHOTS}/e2e_01_section-rest-${when}.png` });
 
     // the pointer on the section's own paper puts nothing out: its rim comes with its head, from its menu alone
@@ -90,19 +80,20 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(sec).toHaveAttribute("data-chrome", "rest");
     expect(await rim()).toBe("");
 
-    // the table in it: its rim comes out round its bar, in the carrier's tone
     await tcard.hover();
     await settle(ada, 500);
-    expect(await bar()).toBe("none");
-    // a table's grey is 7 px out, a card's is 4 (DESIGN, A table's edge, 2026-12-12)
-    expect(await ring()).toBe("7px");
-    expect(await barTone()).toBe(carrier);
-    await ada.screenshot({ path: `${SHOTS}/e2e_03_table-carrier-${when}.png` });
+    await expect(pill).toBeHidden();
+    expect(await rimContent()).toBe("none");
+    await tcard.locator(".cell").first().click();
+    await expect(pill).toBeVisible();
+    expect(await rimContent()).toBe("none");
+    await ada.screenshot({ path: `${SHOTS}/e2e_03_table-selected-${when}.png` });
 
     // with the interface hidden the carrier is the fainter one
     expect(faint).not.toBe(carrier);
     await ada.evaluate(() => document.body.classList.add("is-presenting"));
-    expect(await barTone()).toBe(faint);
+    expect(await tone(ada, "var(--carrier)")).toBe(faint);
+    expect(await rimContent()).toBe("none");
     await ada.evaluate(() => document.body.classList.remove("is-presenting"));
 
     // ---- 2 · a blank section's neuron view: what it could take and give, and a start ----

@@ -4,11 +4,21 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketName, fillCells, fromTsv, pasteCells, quoteName, rangeA1, rangeOf, shiftRaw, statsOf, toTsv, typingAt } from "../src/sheets/sheetOps.ts";
+import { bracketName, fillCells, fromTsv, openingSelection, pasteCells, quoteName, rangeA1, rangeOf, shiftRaw, statsOf, toTsv, typingAt } from "../src/sheets/sheetOps.ts";
 
 test("ranges are named as a spreadsheet names them", () => {
   assert.equal(rangeA1(rangeOf({ c: 2, r: 4 }, { c: 0, r: 1 })), "A2:C5");
   assert.equal(rangeA1(rangeOf({ c: 27, r: 0 }, { c: 27, r: 0 })), "AB1");
+});
+
+test("expanding a table keeps a backwards pick, its merged edges and the cell typing goes to", () => {
+  const anchor = { c: 3, r: 7 };
+  const far = { c: 1, r: 1 };
+  const range = { c0: 0, r0: 1, c1: 3, r1: 8 };
+  assert.deepEqual(openingSelection(anchor, far, range, { cols: 5, rows: 10 }), { anchor, far, range });
+  assert.deepEqual(openingSelection(anchor, far, range, { cols: 3, rows: 5 }), {
+    anchor: { c: 2, r: 4 }, far, range: { c0: 0, r0: 1, c1: 2, r1: 4 },
+  });
 });
 
 test("the clipboard's text survives a round trip, tabs, quotes and line breaks included", () => {

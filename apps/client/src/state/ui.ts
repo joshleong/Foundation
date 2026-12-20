@@ -15,6 +15,7 @@
 
 import { useSyncExternalStore } from "react";
 import { placeOf } from "../lib/place";
+import type { SheetSelection } from "../sheets/sheetOps";
 
 /**
  * A conversation with the agent (or a Vision Code thread), shown in the session
@@ -50,7 +51,7 @@ export interface UiState {
   /** a grid's own note open full size over its grid, from the side menu's Notes (notes/NotePage.tsx GridNoteFull) */
   noteOpen: { board: string; note: string } | null;
   /** a table open full size as a sheet over its grid, from the side menu's Tables or its card (sheets/SheetPage.tsx) */
-  tableOpen: { board: string; table: string } | null;
+  tableOpen: { board: string; table: string; selection?: SheetSelection } | null;
   /** a strip the open place lays under the top bar (Settings' tabs over a grid): the grid frames itself below it */
   strip: number;
   /** height reserved at the foot of the grid by the open council, including the bar if stacked */

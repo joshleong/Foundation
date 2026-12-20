@@ -15,7 +15,8 @@
  */
 
 import { serverUrl } from "../lib/api";
-import { KIND_GLYPH, type SpaceKind } from "../lib/grids";
+import type { SpaceKind } from "../lib/grids";
+import { SpaceGlyph } from "../shell/SpaceGlyph";
 
 export interface OutlineCard {
   id: string;
@@ -165,7 +166,7 @@ export function GridLinkCard({ board, name, kind = "grid", outline, here, inside
         <button className="grid-link-open" onClick={onOpen} aria-label={`Open ${name}`}>
           <span className="grid-link-eyebrow f-eyebrow">{moved ? "A grid that was here" : "A grid inside this one"}</span>
           <span className="grid-link-name">
-            <span className="grid-link-glyph">{KIND_GLYPH[kind]}</span>
+            <span className="grid-link-glyph"><SpaceGlyph space={{ id: board, kind }} size={24} /></span>
             {name}
           </span>
           <span className="grid-link-facts">
@@ -216,7 +217,7 @@ export function GridLinkCard({ board, name, kind = "grid", outline, here, inside
         <div className="grid-link-kids">
           {inside.map((k) => (
             <button key={k.id} className="f-pill" onClick={() => onOpenGrid?.(k.id)}>
-              {KIND_GLYPH[k.kind ?? "grid"]} {k.name}
+              <SpaceGlyph space={k} size={14} /> {k.name}
             </button>
           ))}
         </div>

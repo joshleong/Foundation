@@ -31,7 +31,7 @@ import { isRail, isSheets, setUi, togglePane, useUi } from "../state/ui";
 import { TopMore } from "./TopMore";
 import { PresenceStack, useBoardTick } from "./Presence";
 import { SpaceGlyph } from "./SpaceGlyph";
-import { KIND_GLYPH, KIND_NAME, type BoardRow, type SpaceKind } from "../lib/grids";
+import { KIND_NAME, type BoardRow, type SpaceKind } from "../lib/grids";
 import type { Place } from "../lib/place";
 
 interface Props {
@@ -208,7 +208,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
               >
                 {renaming === b.id ? (
                   <span className="tab-main">
-                    <span className="tab-glyph">{KIND_GLYPH[kind]}</span>
+                    <span className="tab-glyph"><SpaceGlyph space={b} /></span>
                     <input
                       className="tab-rename"
                       aria-label={`Rename ${b.name}`}
@@ -368,7 +368,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
                     onNew(k);
                   }}
                 >
-                  <span className="tab-glyph" aria-hidden>{KIND_GLYPH[k]}</span>
+                  <span className="tab-glyph" aria-hidden><SpaceGlyph space={{ kind: k }} /></span>
                   <span className="tab-new-name">{KIND_NAME[k]}</span>
                   <span className="tab-new-hint">{k === "grid" ? "sections, cards, apps" : k === "deck" ? "a grid whose sections are slides" : k === "note" ? "a page of words, in Notes; it can go on any grid" : "an app at its address"}</span>
                 </button>

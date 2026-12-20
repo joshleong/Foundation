@@ -108,6 +108,24 @@
   ],
   "cards": [
     {
+      "id": "grid-navigator",
+      "title": "Find grids, notes and tables from the left panel",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "done",
+      "body": "Josh, 2026-12-19. Give each type a consistent mark. Keep child grids and contents separate. Preserve table selections on expansion and keep corner controls visible when panning. Passed all 21 browser cases in the navigation and corner tool run. See docs/evidence/2026-12-19_grid-navigator/README.md."
+    },
+    {
+      "id": "primitive-corner-tools",
+      "title": "Select a card to use its corner tools, expand for the full ribbon",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "done",
+      "body": "Josh, 2026-12-18. Share a compact bottom-right pill across primitives. Keep the common actions in reach and the rest in More. Expand editing and CAD tools on demand. No rollover. Show the pale blue glass rim only during a resize. Checked on a scratch grid by day and night. See docs/evidence/2026-12-18_corner-tools/README.md for coverage and the 2026-12-19 grid navigation checks for browser coverage."
+    },
+    {
       "id": "grid-pan-edit",
       "title": "Pan with two fingers, place pasted cards and write multiple lines in Text",
       "kind": "bug",
@@ -155,6 +173,16 @@
       "status": "review",
       "body": "Use the shared server as the source of truth. Keep offline edits on the device and merge independent changes on reconnect. Preserve referenced media and Grid history when transferring a local Grid. Keep private recordings on their devices. Check with two people and a fresh browser.",
       "issue": 404
+    },
+    {
+      "id": "section-glass-huddle-line",
+      "title": "The grid shows through sections and Huddle guests stand together above the controls",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Show the grid faintly through a section with one clean resting boundary. Line up Huddle portraits along the meeting bar and crop them at the torso. Put each name and plus in a small pill above the portrait. Give people distinct illustrated profiles. Align the title and search on the left, with options in the upper right. Blend a solarpunk coast into the card paper in daylight and moonlight. Check the section edges through zoom, the narrow and wide layouts, invitations and device controls in both themes.",
+      "issue": 403
     },
     {
       "id": "development-checkout",

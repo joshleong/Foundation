@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Grip } from "../shell/MenuGrip";
-import { SpaceGlyph } from "../shell/SpaceGlyph";
+import { ArchiveGlyph, ChevronGlyph, ContentsGlyph, SectionGlyph, SpaceGlyph } from "../shell/SpaceGlyph";
 import type { SpaceKind } from "../lib/grids";
 
 /**
@@ -16,7 +16,7 @@ function Row({ id, name, kind = "grid", d = 0, caret, current, held, at, grip, c
     <div className={`space-row${current ? " is-current" : ""}${held ? " is-dragging" : ""}${at ? ` is-${at}` : ""}`} style={depth(d)} draggable>
       <Grip shown={grip} />
       {caret ? (
-        <button type="button" className="grid-caret is-open" tabIndex={-1} aria-label={`Fold ${name}`}>›</button>
+        <button type="button" className="grid-caret is-open" tabIndex={-1} aria-label={`Fold ${name}`}><ChevronGlyph /></button>
       ) : (
         <span className="grid-caret is-none" aria-hidden />
       )}
@@ -25,8 +25,12 @@ function Row({ id, name, kind = "grid", d = 0, caret, current, held, at, grip, c
           <SpaceGlyph space={{ id, kind }} />
         </span>
         <span className="pane-label">{name}</span>
-        {count !== undefined && <span className="pane-when">{count}</span>}
       </button>
+      {count !== undefined && (
+        <button type="button" tabIndex={-1} aria-label={`Show notes and tables in ${name}`} className="grid-reveal" aria-expanded={!!caret}>
+          <ContentsGlyph size={14} /><span className="pane-when">{count}</span>
+        </button>
+      )}
     </div>
   );
 }
@@ -36,8 +40,9 @@ function Kind({ name, n, at, grip, children }: { name: string; n: number; at?: "
       <button type="button" className={`grid-kind-head${at ? ` is-${at}` : ""}`} tabIndex={-1}>
         <Grip shown={grip} />
         <span className="grid-caret is-open" aria-hidden>
-          ›
+          <ChevronGlyph />
         </span>
+        <SpaceGlyph space={{ kind: name === "Apps" ? "app" : "grid" }} size={14} />
         <span className="grid-kind-name">{name}</span>
         <span className="pane-when">{n}</span>
       </button>
@@ -52,8 +57,9 @@ function Where({ name, d, at, grip, held }: { name: string; d: number; at?: "bef
       <button type="button" className="grid-note-where-btn" tabIndex={-1}>
         <Grip shown={grip} />
         <span className="grid-caret" aria-hidden>
-          ›
+          <ChevronGlyph />
         </span>
+        <SectionGlyph />
         <span className="grid-note-where-name">{name}</span>
         <span className="pane-when">3</span>
       </button>
@@ -85,9 +91,16 @@ export function MenuArrangeDemo() {
       <div>
         <div className="side-pane f-paper" style={pane}>
           <section className="pane-group">
+            <div className="grid-find">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+                <circle cx="6.8" cy="6.8" r="4.6" /><path d="m10.3 10.3 3.4 3.4" />
+              </svg>
+              <input aria-label="Find in grids" placeholder="Find in grids" tabIndex={-1} readOnly />
+            </div>
             <Sort by="Your order" kind />
             <Kind name="Grids" n={3}>
               <Row id="supply" name="Supply" caret current count={4} grip />
+              <Row id="stock" name="Inventory" d={1} />
               <Where name="Apps" d={1} />
               <Where name="Asks & agents" d={1} />
               <Row id="design" name="Design" />
@@ -98,7 +111,7 @@ export function MenuArrangeDemo() {
             </Kind>
           </section>
         </div>
-        <div className="floor-demo-caption">The selected grid keeps its arrow, icon, grip and count as clear as its name.</div>
+        <div className="floor-demo-caption">The arrow shows child grids. The list opens notes and tables.</div>
       </div>
       <div>
         <div className="side-pane f-paper" style={pane}>
@@ -116,7 +129,7 @@ export function MenuArrangeDemo() {
             </Kind>
           </section>
         </div>
-        <div className="floor-demo-caption">Held: it fades where it was, a line where it lands, then springs there</div>
+        <div className="floor-demo-caption">Drag by the grip. The line marks where the row will land.</div>
       </div>
       <div>
         <div className="side-pane f-paper" style={pane}>
@@ -126,6 +139,7 @@ export function MenuArrangeDemo() {
             <Row id="design" name="Design" />
             <Row id="ops" name="Operations" />
             <Row id="supply" name="Supply" count={4} />
+            <button type="button" className="pane-archived" tabIndex={-1}><ArchiveGlyph /> Archived grids</button>
           </section>
         </div>
         <div className="floor-demo-caption">Sorted by name, one list (or by last change; your order kept)</div>

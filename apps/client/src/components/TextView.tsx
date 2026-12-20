@@ -7,6 +7,8 @@ import { moveNote, removeNote, setTextLook, takeFreshNote, updateNoteText, type 
 import { getUi } from "../state/ui";
 import { countRender } from "../state/renders";
 import { ObjectFrame } from "./ObjectFrame";
+import { CardButton, CardMore, CardPill } from "./CardChrome";
+import { ExpandGlyph } from "./Fullscreen";
 import { ChannelNubs } from "./ChannelNubs";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import "./text-view.css";
@@ -93,6 +95,7 @@ const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(pr
 /**
  * A Text shares its words through noteText. Explicit breaks set the lines. Pulling a corner or an edge
  * scales the type while keeping those breaks in place.
+ * The selection pill inserts emoji. More holds effects and background options.
  */
 export const TextView = memo(function TextView({ note, pos, isActive, getScale }: Props) {
   countRender("TextView");
@@ -202,20 +205,6 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   const letterFx = note.fx && !PARTICLE_FX.has(note.fx) ? note.fx : null;
   const particles = note.fx && PARTICLE_FX.has(note.fx) ? (note.fx as keyof typeof KINDS) : null;
 
-  const icons = canWrite ? (
-    <>
-      <button type="button" className="icon-btn round text-emoji-btn" aria-label="Add an emoji" data-tip="Add an emoji" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => setPicker(picker ? null : e.currentTarget)}>
-        ☺
-      </button>
-      <button type="button" className={"icon-btn round text-fx-btn" + (note.fx ? " is-on" : "")} aria-label="Effect" aria-haspopup="menu" data-tip={note.fx ? `Effect: ${FX_LABEL[note.fx]}` : "Add an effect"} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => setFxMenu(fxMenu ? null : e.currentTarget)}>
-        ✦
-      </button>
-      <button type="button" className={"icon-btn round text-paper-btn" + (note.paper ? " is-on" : "")} aria-pressed={!!note.paper} aria-label="Background" data-tip={note.paper ? "Take the background away" : "Give it a background"} onPointerDown={(e) => e.stopPropagation()} onClick={() => setTextLook(note.id, { paper: !note.paper })}>
-        ▭
-      </button>
-    </>
-  ) : undefined;
-
   return (
     <ObjectFrame
       id={note.id}
@@ -223,14 +212,22 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
       pos={pos}
       width={box.w}
       float={note.float}
-      isActive={isActive}
+      isActive={isActive || editing}
       getScale={getScale}
       onMove={(x, y) => moveNote(note.id, x, y)}
       onResize={canWrite ? onResize : undefined}
       onRemove={() => removeNote(note.id)}
       onOpen={canWrite && !editing ? () => setEditing(true) : undefined}
       chrome="icons"
-      icons={icons}
+      primary={canWrite && (
+        <CardButton className="text-emoji-btn" label="Add an emoji" onClick={(e) => setPicker(picker ? null : e.currentTarget)}>
+          ☺
+        </CardButton>
+      )}
+      moreItems={(button) => canWrite ? [
+        { icon: "✦", label: "Effect", sub: note.fx ? FX_LABEL[note.fx] : undefined, action: () => setFxMenu(button) },
+        { icon: "▭", label: note.paper ? "Hide the background" : "Show the background", action: () => setTextLook(note.id, { paper: !note.paper }) },
+      ] : []}
       bodyClass="text-body"
       cardClass={"text-card" + (note.paper ? " has-paper" : "") + (editing ? " is-editing" : "") + (!note.text && !editing ? " is-empty" : "")}
       data={{ text: note.id, ...(paper && { "card-paper": paper }) }}
@@ -318,21 +315,32 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   );
 });
 
-/** the effects, in a small menu under the ✦ in the Text's corner */
+/** The effects picker opens from More and flips up near the bottom of the window. */
 function FxMenu({ anchor, current, onPick, onClose }: { anchor: HTMLElement; current?: TextFx; onPick(fx: TextFx | null): void; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
     const a = anchor.getBoundingClientRect();
     const w = box.current?.offsetWidth ?? 200;
-    setAt({ left: Math.max(8, Math.min(a.right - w, innerWidth - w - 8)), top: a.bottom + 6 });
+    const h = box.current?.offsetHeight ?? 0;
+    const top = a.bottom + 8 + h <= innerHeight - 8 ? a.bottom + 8 : Math.max(8, a.top - h - 8);
+    setAt({ left: Math.max(8, Math.min(a.right - w, innerWidth - w - 8)), top });
   }, [anchor]);
+  useLayoutEffect(() => {
+    if (at) box.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+  }, [at]);
   useEffect(() => {
     const away = (e: PointerEvent) => {
       const t = e.target as Element;
-      if (!box.current?.contains(t) && !anchor.contains(t)) onClose();
+      if (!box.current?.contains(t)) onClose();
     };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), onClose());
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+        anchor.focus({ preventScroll: true });
+      }
+    };
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", key, true);
     return () => {
@@ -373,15 +381,15 @@ export function FxRows({ current, onPick }: { current?: TextFx; onPick?(fx: Text
 
 /**
  * A Text held still, for #/design: the grid's own markup (ObjectFrame's, chrome "icons") and the same letters and
- * particles, with nothing that writes. `state` is the frame's demo state (is-hover shows the hairline and the corner).
+ * particles, with nothing that writes.
  */
-export function TextSpecimen({ text, px = TEXT_PX, fx, paper, state, editing }: { text: string; px?: number; fx?: TextFx; paper?: boolean; state?: string; editing?: boolean }) {
+export function TextSpecimen({ text, px = TEXT_PX, fx, paper, active, editing }: { text: string; px?: number; fx?: TextFx; paper?: boolean; active?: boolean; editing?: boolean }) {
   const letters = useMemo(() => graphemes(text), [text]);
   const letterFx = fx && !PARTICLE_FX.has(fx) ? fx : null;
   const particles = fx && PARTICLE_FX.has(fx) ? (fx as keyof typeof KINDS) : null;
   return (
-    <div className={`frame-anchor chrome-icons chrome-demo oncall-static${state ? ` ${state}` : ""}`}>
-      <div className={"frame-card text-card" + (paper ? " has-paper" : "") + (editing ? " is-editing" : "")}>
+    <div className="frame-anchor chrome-icons chrome-demo oncall-static">
+      <div className={"frame-card text-card" + (active ? " ctx-active" : "") + (paper ? " has-paper" : "") + (editing ? " is-editing" : "")}>
         <div className="frame-body text-body">
           <div className="text-inner" data-far-small={px < FAR_SMALL_TEXT ? "" : undefined} style={{ ["--text-px" as string]: `${px}px` }}>
             {editing ? (
@@ -394,17 +402,13 @@ export function TextSpecimen({ text, px = TEXT_PX, fx, paper, state, editing }: 
             {particles && <Particles kind={particles} id="design" px={px} />}
           </div>
         </div>
-        <div className="frame-corner">
-          <button type="button" className="icon-btn round text-emoji-btn" aria-label="Add an emoji" data-tip="Add an emoji">
-            ☺
-          </button>
-          <button type="button" className={"icon-btn round text-fx-btn" + (fx ? " is-on" : "")} aria-label="Effect" data-tip={fx ? `Effect: ${FX_LABEL[fx]}` : "Add an effect"}>
-            ✦
-          </button>
-          <button type="button" className={"icon-btn round text-paper-btn" + (paper ? " is-on" : "")} aria-label="Background" data-tip={paper ? "Take the background away" : "Give it a background"}>
-            ▭
-          </button>
-        </div>
+        {active && (
+          <CardPill>
+            <CardButton className="text-emoji-btn" label="Add an emoji">☺</CardButton>
+            <CardButton label="Full screen"><ExpandGlyph /></CardButton>
+            <CardMore />
+          </CardPill>
+        )}
         <div className="map-resize" data-tip="Resize" />
       </div>
     </div>

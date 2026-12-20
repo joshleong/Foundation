@@ -1,19 +1,13 @@
 /**
- * A card's chrome, in a real browser (Josh, 2026-11-16: "I attempted to
- * delete Taro and couldn't … Allow me to remove Taro. The Cards roll over
- * menu covers up the card contents, it should push it down. also there needs
- * to be a ctrl+scroll feature to scroll through a card. make the scroll bar
- * much thinner and basically 2px line next to the edge of the card and light
- * colored. Make the re-size handles much thinner and really just a gleam on
- * the card corner, and don't show it until hovering over.")
+ * Card controls, content and geometry on the grid.
  *
- *  1. Removing a character: ✕ asks first (Keep, Esc and a click elsewhere
+ *  1. Removing a character from More asks first (Keep, Esc and a click elsewhere
  *     keep it); Remove takes the card off, and the character leaves the
  *     board's map, the server's roster and this browser's roster without a
- *     reload; what it drew stays in the archive. A viewer has no ✕.
- *  2. A selected note and a hovered panel reserve their bars inside their
- *     edges. Text, model, live app and terminal keep their positions and
- *     dimensions. Explicit formatting still opens below a note.
+ *     reload. Its drawings stay in the archive. A viewer cannot remove it.
+ *  2. Hover leaves cards alone. Selection reveals tools in the lower right.
+ *     Text, model, live app and terminal keep their positions within each card.
+ *     The note's formatting tools open beside or below its pill.
  *  2b. Chat keeps the same geometry with or without paper.
  *  2c. File actions share one row. Model facts are in the viewer.
  *  3. Alt-wheel (since 2026-11-17; it was Ctrl-wheel for a day) scrolls through a card with more in it than fits (a note, a
@@ -22,22 +16,20 @@
  *     the plain wheel still pans; a pinch (Ctrl-wheel with no key down) zooms.
  *  4. Scroll bars: a 2 px line, 1 px in from the edge, clear at rest, light
  *     while the pointer is on the pane.
- *  5. The resize corner: nothing at rest, a 1 px arc on the corner while the
- *     pointer is on the card, blue under the pointer, the same 22 px to grab.
+ *  5. The resize target is 22 px. A glass rim appears only during resize.
  *
  * Meshy is the stand-in (e2e/meshy-standin.mjs): nothing is charged.
  */
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, FRAME, person, settle, waitLive, noteMenuPick } from "./helpers";
+import { CLIENT, FRAME, person, selectCard, settle, waitLive, noteMenuPick } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-16_card-chrome";
 const RISE_SHOTS = "../../docs/evidence/2026-11-25_menus-rise";
 const TRAY_SHOTS = "../../docs/evidence/2026-12-05_card-chrome";
 const CARRIER_SHOTS = "../../docs/evidence/2026-12-06_card-carrier";
-/** the reserved bar height, and the carrier's rim round the face while it is out (App.css .bar-rise, Card chrome) */
-const RISE = { h: 36, rim: 4 };
+const HEADER_HEIGHT = 36;
 
 type Obj = { id: string; name: string; sectionId: string; panel?: string };
 type Store = { getState(): { notes: Record<string, Obj>; panels: Record<string, Obj>; tables: Record<string, Obj>; links: Record<string, { from: { panel: string; port: string }; to: { panel: string; port: string } }>; sections: Record<string, { id: string; name: string }> }; setState(p: object): void };
@@ -72,7 +64,7 @@ const world = (p: Page) => p.evaluate(() => document.querySelector<HTMLElement>(
 const zoomOf = (t: string) => Number(/scale\(([\d.]+)\)/.exec(t)?.[1] ?? NaN);
 /** the scale a card is drawn at on screen (zoom × its section's fit) */
 const scaleOf = (p: Page, id: string) => slot(p, id).locator(".frame-card").first().evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
-/** a rising bar comes up 6 px as it fades in: read it once it has stopped moving, not when it's merely opaque */
+/** Wait until the card and its controls finish moving. */
 async function settled(p: Page, sel: string) {
   let last = "";
   await expect
@@ -90,36 +82,30 @@ const rect = (p: Page, sel: string) =>
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom, right: r.right };
   });
-/** the carrier is out (2026-12-06): the bar in the carrier's tone, the rim a 4 px spread round the face, the face its own paper */
-async function carrierOut(p: Page, id: string) {
-  const c = await slot(p, id).locator(".frame-card").first().evaluate((el) => {
-    const tone = (v: string) => {
-      const probe = document.createElement("i");
-      probe.style.color = v;
-      el.appendChild(probe);
-      const c = getComputedStyle(probe).color;
-      probe.remove();
-      return c;
-    };
-    return {
-      bar: getComputedStyle(el.querySelector(".frame-header")!).backgroundColor,
-      rim: getComputedStyle(el, "::before").boxShadow,
-      face: getComputedStyle(el).backgroundColor,
-      carrier: tone("var(--carrier)"),
-      paper: tone("var(--paper-raised)"),
-    };
-  });
-  expect(c.bar).toBe(c.carrier);
-  expect(c.face).toBe(c.paper);
-  expect(c.rim.startsWith(c.carrier) && /0px 0px 0px 4px/.test(c.rim), c.rim).toBe(true);
+async function checkPill(p: Page, id: string) {
+  const frame = slot(p, id).locator(".frame-card").first();
+  await expect(frame.locator(":scope > .card-pill")).toBeVisible();
+  const card = await rect(p, sel(id, ".frame-card"));
+  const pill = await rect(p, sel(id, ".card-pill"));
+  expect(pill.y).toBeLessThan(card.bottom);
+  expect(pill.bottom).toBeGreaterThan(card.bottom);
+  near(pill.right, card.right - 25 * (await scaleOf(p, id)), 2);
+  expect(await frame.evaluate(el => getComputedStyle(el, "::before").content)).toBe("none");
+}
+
+async function openTools(p: Page, id: string) {
+  const toggle = (await selectCard(slot(p, id))).locator("[data-card-tools]");
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(slot(p, id).locator(".frame-tray")).toBeVisible();
+}
+
+async function removeCard(p: Page, id: string) {
+  await (await selectCard(slot(p, id))).locator("[data-card-more]").click();
+  await p.locator(".context-menu").getByRole("button", { name: /Remove/ }).click();
 }
 const near = (a: number, b: number, by = 0.75) => expect(Math.abs(a - b), `${a} ≈ ${b}`).toBeLessThan(by);
 type Box = { x: number; y: number; w: number; h: number; bottom: number; right: number };
-/**
- * how far a card comes up off the paper, on screen, while the pointer is on it or it is picked (2026-12-13, DESIGN §5
- * "The card under the pointer"; 2026-12-11 "What is picked"): --lift-picked at the card's scale. The whole card rises
- * by it as one piece; nothing in it moves for its chrome
- */
+/** The whole card rises by --lift-picked on selection. */
 const liftOf = async (p: Page, id: string) => (await slot(p, id).locator(".frame-card").first().evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue("--lift-picked")))) * (await scaleOf(p, id));
 /** a box as it was, risen by the lift */
 const risen = (r: Box, lift: number): Box => ({ ...r, y: r.y + lift, bottom: r.bottom + lift });
@@ -253,7 +239,7 @@ test("1 · removing a character asks first; removed, it leaves the board, the ro
   const inRoster = async () => ((await (await ctx.request.get(`${CLIENT}/api/characters`)).json()) as { characters: Array<{ name: string; boardId: string }> }).characters.some((c) => c.name === "Taro" && c.boardId === board);
   expect(await inRoster()).toBe(true);
 
-  // a viewer sees the card and its bar, and no ✕
+  // Viewers can open the menu, with Remove omitted.
   const kai = await person(browser, "Kai Viewer", "kai@normal.dev", board);
   const me = (await (await kai.context.request.get(`${CLIENT}/api/me`)).json()) as { user: { id: string } };
   const admin = await browser.newContext();
@@ -265,16 +251,17 @@ test("1 · removing a character asks first; removed, it leaves the board, the ro
   await waitLive(kai.page);
   await expect(kai.page.locator("body.is-viewer")).toHaveCount(1);
   await frame(kai.page, ids.Taro);
-  await hover(kai.page, ids.Taro);
-  await expect(slot(kai.page, ids.Taro).locator(".frame-header")).toHaveCSS("visibility", "visible");
-  await expect(slot(kai.page, ids.Taro).locator(".frame-header .is-remove")).toBeHidden();
+  const viewerPill = await selectCard(slot(kai.page, ids.Taro));
+  await viewerPill.locator("[data-card-more]").click();
+  await expect(kai.page.locator(".context-menu")).toBeVisible();
+  await expect(kai.page.locator(".context-menu").getByRole("button", { name: /Remove/ })).toHaveCount(0);
+  await kai.page.keyboard.press("Escape");
 
-  // ✕ asks; the card is still there
+  // Remove asks first and leaves the card in place.
   const s = slot(ada, ids.Taro);
-  const x = s.locator(".frame-header .is-remove");
   const pop = s.locator(".frame-confirm");
   await hover(ada, ids.Taro);
-  await x.click();
+  await removeCard(ada, ids.Taro);
   await expect(pop).toBeVisible();
   await expect(pop).toContainText("Remove Taro? Its pictures and files stay in the archive.");
   await expect(pop.locator(".confirm-btn.danger")).toHaveText("Remove");
@@ -287,11 +274,11 @@ test("1 · removing a character asks first; removed, it leaves the board, the ro
   // Keep, Esc, and a click elsewhere all keep it
   await pop.locator(".confirm-btn", { hasText: "Keep" }).click();
   await expect(pop).toHaveCount(0);
-  await x.click();
+  await removeCard(ada, ids.Taro);
   await expect(pop).toBeVisible();
   await ada.keyboard.press("Escape");
   await expect(pop).toHaveCount(0);
-  await x.click();
+  await removeCard(ada, ids.Taro);
   await expect(pop).toBeVisible();
   await ada.mouse.click(30, 450);
   await expect(pop).toHaveCount(0);
@@ -302,7 +289,7 @@ test("1 · removing a character asks first; removed, it leaves the board, the ro
   const asked: string[] = [];
   ada.on("request", (r) => void (r.url().endsWith("/api/characters") && asked.push(r.url())));
   await hover(ada, ids.Taro);
-  await x.click();
+  await removeCard(ada, ids.Taro);
   await pop.locator(".confirm-btn.danger").click();
   await expect(card).toHaveCount(0);
   await expect(kai.page.locator('[data-character-card="Taro"]')).toHaveCount(0); // and for everyone else on the board
@@ -340,21 +327,20 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   const rest = await read();
   near(rest.inner.y, rest.body.y);
   await expect(s.locator(".frame-anchor")).toHaveClass(/bar-rise/);
-  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "hidden");
+  await expect(s.locator(".card-pill")).toBeHidden();
   await ada.screenshot({ path: `${RISE_SHOTS}/01_note-at-rest-night.png` });
 
-  // rolled over, a note is only itself (2026-12-09, Josh: "With notes, don't show the additional context menus on roll
-  // over, only on selection"; App.css "A note's chrome comes with its selection"): its bar comes when it is picked
+  // A note stays still under the pointer. Selection reveals the pill.
   await hover(ada, ids.Long);
-  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "hidden");
+  await expect(s.locator(".card-pill")).toBeHidden();
   await pick(ada, ids.Long);
-  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await expect(s.locator(".card-pill")).toBeVisible();
   // (the press put the caret in its words, and its formatting came out below: Esc gives the caret back and the note
   // stays picked, its bar alone; the formatting is checked further down, on the short note)
   await ada.keyboard.press("Escape");
   await expect(s.locator(".rich-bar")).toHaveCount(0);
   await settle(ada, 500);
-  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await expect(s.locator(".card-pill")).toBeVisible();
   // nothing in the card moved for its bar: picked, the card is up off the paper by the lift as one piece (2026-12-11,
   // DESIGN §5 "What is picked"), its box, its body, its words and its corner with it and not a pixel otherwise; the
   // card beside it and the section are where they were
@@ -365,11 +351,11 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   for (const key of ["other", "section"] as const) expect(on[key], key).toEqual(rest[key]);
   // A one-pixel border surrounds the reserved row, which ends where the words begin.
   const bar = await rect(ada, sel(ids.Long, ".frame-header"));
-  near(bar.h, RISE.h * k, 1);
+  near(bar.h, HEADER_HEIGHT * k, 1);
   near(bar.y, on.card.y + k, 1);
   near(bar.bottom, on.body.y, 1);
   near(bar.w, on.card.w - 2 * k, 1);
-  await carrierOut(ada, ids.Long);
+  await checkPill(ada, ids.Long);
   // the note is in its section's top row: the whole bar is reachable inside its card
   for (const fy of [0.15, 0.5, 0.85]) expect(await drawnAt(ada, bar.x + bar.w / 2, bar.y + bar.h * fy, ids.Long, ".frame-header"), `the bar at ${fy} of its height`).toBe(true);
   await ada.screenshot({ path: `${RISE_SHOTS}/02_note-bar-risen-night.png` });
@@ -385,14 +371,14 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   // picked, it stays out with the pointer away; it goes back when the note is let go (a press on the paper), and the
   // note still hasn't moved
   await leave(ada);
-  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await expect(s.locator(".card-pill")).toBeVisible();
   await letGo(ada, ids.Long);
   await leave(ada);
-  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "hidden");
+  await expect(s.locator(".card-pill")).toBeHidden();
   const gone = await read();
   for (const key of Object.keys(rest) as (keyof typeof rest)[]) expect(gone[key], key).toEqual(rest[key]);
 
-  // writing: the bar is up (focus) and the toolbar is the box grown down; the words keep their padding and scroll
+  // Writing opens the formatting row without changing the note's dimensions.
   await frame(ada, ids.Short);
   const w = slot(ada, ids.Short);
   const kw = await scaleOf(ada, ids.Short);
@@ -419,18 +405,13 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
     expect({ pad: now.pad, top: now.top }).toEqual({ pad: still.pad, top: still.top });
   };
   await held("writing");
-  // the card and its toolbar, read on one frame
-  const [card, tb] = await ada.evaluate(([a, b]) => [a, b].map((q) => {
-    const r = document.querySelector(q)!.getBoundingClientRect();
-    return { x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom, right: r.right };
-  }), [sel(ids.Short, ".frame-card"), sel(ids.Short, ".rich-bar")]);
-  // at least 40 tall (a narrow note's takes a second row), flush on the card's foot, the card's width
-  expect(tb.h).toBeGreaterThanOrEqual(40 * kw - 1);
-  near(tb.y, card.bottom, 1.5);
-  near(tb.w, card.w + 2 * RISE.rim * kw, 1.5);
+  const tb = await rect(ada, sel(ids.Short, ".rich-bar"));
+  const pill = await rect(ada, sel(ids.Short, ".card-pill"));
+  near(tb.h, pill.h, 1);
+  expect(tb.right <= pill.x || tb.y >= pill.bottom).toBe(true);
   // drawn whole: its top, its middle and its foot are the toolbar's own (not under the next section, not clipped)
   for (const fy of [0.15, 0.5, 0.85]) expect(await drawnAt(ada, tb.x + tb.w / 2, tb.y + tb.h * fy, ids.Short, ".rich-bar"), `the toolbar at ${fy} of its height`).toBe(true);
-  await expect(w.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await expect(w.locator(".card-pill")).toBeVisible();
   await ada.screenshot({ path: `${RISE_SHOTS}/03_note-writing-toolbar-under-night.png` });
   // a press on its buttons keeps the caret in the words (it is part of the box)
   await toolbar.locator('[aria-label="Bold"]').click();
@@ -448,10 +429,10 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   await noteMenuPick(ada, w, /markdown/i);
   await expect(w.locator(".cm-content")).toBeVisible({ timeout: 10_000 });
   await leave(ada);
-  await expect(w.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await expect(w.locator(".card-pill")).toBeVisible();
   const line = await rect(ada, sel(ids.Short, ".cm-line"));
   const cardNow = await rect(ada, sel(ids.Short, ".frame-card"));
-  near(line.y - cardNow.y, (RISE.h + 14 + 1) * kw, 2.5); // + the card's 1 px border
+  near(line.y - cardNow.y, (HEADER_HEIGHT + 14 + 1) * kw, 2.5); // + the card's 1 px border
   await ada.screenshot({ path: `${RISE_SHOTS}/04_note-markdown-holds-still-night.png` });
   await ada.keyboard.press("Escape");
   await ada.mouse.click(30, 450);
@@ -460,11 +441,13 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   // every other card holds still too (2026-12-05, DESIGN §5 Card chrome): a chapter of the design language doesn't
   // move or get shorter; its bar has its own space
   await frame(ada, ids["Design · cards"]);
-  // (under the pointer a card comes up by the lift as one piece, 2026-12-13 DESIGN §5 "The card under the pointer":
-  // what is in it rises with it and does not move in it, by a pixel)
+  // No hover lift. The selected card and the chapter rise together.
   const d0 = { inner: await rect(ada, sel(ids["Design · cards"], ".panel-inner")), card: await rect(ada, sel(ids["Design · cards"], ".frame-card")) };
   await hover(ada, ids["Design · cards"]);
-  await expect(slot(ada, ids["Design · cards"]).locator(".frame-header").first()).toHaveCSS("visibility", "visible");
+  const chapter = slot(ada, ids["Design · cards"]);
+  sameBox(await rect(ada, sel(ids["Design · cards"], ".frame-card")), d0.card, "the chapter on hover");
+  await selectCard(chapter);
+  await settle(ada, 400);
   const dLift = await liftOf(ada, ids["Design · cards"]);
   sameBox(await rect(ada, sel(ids["Design · cards"], ".frame-card")), risen(d0.card, dLift), "the chapter's card");
   sameBox(await rect(ada, sel(ids["Design · cards"], ".panel-inner")), risen(d0.inner, dLift), "the chapter");
@@ -477,12 +460,13 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   await expect(slot(ada, ids.Term).locator(".frame-anchor")).toHaveClass(/bar-rise/);
   const t0 = { inner: await rect(ada, sel(ids.Term, ".panel-inner")), card: await rect(ada, sel(ids.Term, ".frame-card")) };
   await hover(ada, ids.Term);
-  await expect(slot(ada, ids.Term).locator(".frame-header")).toHaveCSS("visibility", "visible");
+  sameBox(await rect(ada, sel(ids.Term, ".frame-card")), t0.card, "the terminal on hover");
+  await selectCard(slot(ada, ids.Term));
   const t1 = { bar: await settled(ada, sel(ids.Term, ".frame-header")), inner: await rect(ada, sel(ids.Term, ".panel-inner")), card: await rect(ada, sel(ids.Term, ".frame-card")) };
   const tLift = await liftOf(ada, ids.Term);
   sameBox(t1.inner, risen(t0.inner, tLift), "the terminal");
   sameBox(t1.card, risen(t0.card, tLift), "the terminal's card");
-  // the carrier's head: flush on the face's top edge
+  // The reserved title ends at the terminal's top edge.
   near(t1.bar.bottom, t1.inner.y, 0.75);
   await ada.screenshot({ path: `${RISE_SHOTS}/05_terminal-holds-still-night.png` });
   await leave(ada);
@@ -499,6 +483,9 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   const doc = async () => ({ ...(await iframe.evaluate((f) => ({ w: f.clientWidth, h: f.clientHeight }))), ...(await inside.evaluate(() => ({ iw: innerWidth, ih: innerHeight }))) });
   const before = { doc: await doc(), frame: await rect(ada, sel(ids.Live, ".live-frame")), card: await rect(ada, sel(ids.Live, ".frame-card")) };
   await hover(ada, ids.Live);
+  sameBox(await rect(ada, sel(ids.Live, ".live-frame")), before.frame, "the app on hover");
+  await selectCard(slot(ada, ids.Live));
+  await settle(ada, 400);
   const after = { doc: await doc(), frame: await rect(ada, sel(ids.Live, ".live-frame")), card: await rect(ada, sel(ids.Live, ".frame-card")) };
   const lLift = await liftOf(ada, ids.Live);
   sameBox(after.frame, risen(before.frame, lLift), "the app's frame");
@@ -512,8 +499,8 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   await leave(ada);
 });
 
-test("2c · a file keeps one row inside its foot and wiring it out sends its rows", async () => {
-  // a table file: nothing in the card moves, the tray is flush on its foot, the card's width, and says what it holds
+test("2c - a file opens one row of tools and wiring it out sends its rows", async () => {
+  // Opening file tools leaves the content in place.
   const csv = ids["Parts.csv"];
   await frame(ada, csv);
   // the camera's last hundredth of a pixel lands before the card is read
@@ -521,19 +508,19 @@ test("2c · a file keeps one row inside its foot and wiring it out sends its row
   const k = await scaleOf(ada, csv);
   const c0 = { card: await rect(ada, sel(csv, ".frame-card")), inner: await rect(ada, sel(csv, ".panel-inner")), text: await rect(ada, sel(csv, ".file-text")) };
   const tray = slot(ada, csv).locator(".frame-tray");
-  await expect(tray).toHaveCSS("visibility", "hidden");
+  await expect(tray).toBeHidden();
   await hover(ada, csv);
-  await expect(tray).toHaveCSS("visibility", "visible");
+  await expect(tray).toBeHidden();
+  sameBox(await rect(ada, sel(csv, ".frame-card")), c0.card, "the CSV on hover");
+  await openTools(ada, csv);
   const t = await settled(ada, sel(csv, ".frame-tray"));
-  // (under the pointer the card is up by the lift as one piece, 2026-12-13: what is in it has not moved in it)
   const cLift = await liftOf(ada, csv);
   const c1 = { card: await rect(ada, sel(csv, ".frame-card")), inner: await rect(ada, sel(csv, ".panel-inner")), text: await rect(ada, sel(csv, ".file-text")) };
   for (const key of ["card", "inner", "text"] as const) sameBox(c1[key], risen(c0[key], cLift), key);
-  near(t.y, c1.inner.bottom, 1);
-  near(t.bottom, c1.card.bottom - k, 1);
-  near(t.w, c0.card.w - 2 * k, 1);
-  near(t.h, 40 * k, 1);
-  // The whole row stays inside the card.
+  const pill = await rect(ada, sel(csv, ".card-pill"));
+  near(t.h, pill.h, 1);
+  expect(t.right <= pill.x || t.y >= pill.bottom).toBe(true);
+  // The entire row is reachable, even where it crosses the card's edge.
   for (const fy of [0.15, 0.5, 0.85]) expect(await drawnAt(ada, t.x + t.w / 2, t.y + t.h * fy, csv, ".frame-tray"), `the tray at ${fy} of its height`).toBe(true);
   // what it holds, as pills (the column names in a tip), then what can be done with it
   await expect(tray.locator('[data-tray-fact="rows"]')).toHaveText("3 rows");
@@ -544,22 +531,9 @@ test("2c · a file keeps one row inside its foot and wiring it out sends its row
   await expect(tray.locator("[data-tray-act] .tray-glyph")).toHaveCount(3);
   for (const tip of await tray.locator("[data-tray-act]").evaluateAll((els) => els.map((e) => e.getAttribute("data-tip") ?? ""))) expect(tip.length).toBeGreaterThan(8);
 
-  // one carrier: chosen and hovered, no line is drawn round it (2026-12-11, DESIGN §5 "What is picked", which
-  // replaced the ring from the bar's top to the tray's foot): it is picked up by the lift, and its bar, its 4 px rim
-  // and its tray are one carrier, a step darker (--color-carrier-picked), from the bar's top to the tray's foot
-  await slot(ada, csv).locator(".frame-header .frame-title").click();
+  await checkPill(ada, csv);
   await expect(slot(ada, csv).locator(".frame-card")).toHaveClass(/ctx-active/);
-  await hover(ada, csv);
-  await settle(ada, 400);
   const worn = await slot(ada, csv).locator(".frame-card").evaluate((el) => {
-    const tone = (v: string) => {
-      const probe = document.createElement("i");
-      probe.style.color = v;
-      el.appendChild(probe);
-      const c = getComputedStyle(probe).color;
-      probe.remove();
-      return c;
-    };
     const c = getComputedStyle(el);
     return {
       ring: getComputedStyle(el, "::after").content,
@@ -567,24 +541,18 @@ test("2c · a file keeps one row inside its foot and wiring it out sends its row
       up: c.translate,
       lift: c.getPropertyValue("--lift-picked").trim(),
       shade: c.boxShadow,
-      bar: getComputedStyle(el.querySelector(".frame-header")!).backgroundColor,
+      pill: getComputedStyle(el.querySelector(".card-pill")!).backgroundColor,
       tray: getComputedStyle(el.querySelector(".frame-tray")!).backgroundColor,
-      rim: getComputedStyle(el, "::before").boxShadow,
-      picked: tone("var(--color-carrier-picked)"),
     };
   });
   expect(worn.ring).toBe("none");
   expect(worn.outline).toBe("none");
   expect(worn.up).toBe(`0px ${worn.lift}`);
   expect(worn.shade).not.toBe("none");
-  expect(worn.bar).toBe(worn.picked);
-  expect(worn.tray).toBe(worn.picked);
-  expect(worn.rim.startsWith(worn.picked) && /0px 0px 0px 4px/.test(worn.rim), worn.rim).toBe(true);
-  // the bar's top to the tray's foot, with the card between and no gap
-  const one = { bar: await rect(ada, sel(csv, ".frame-header")), card: await rect(ada, sel(csv, ".frame-card")), tray: await settled(ada, sel(csv, ".frame-tray")) };
-  near(one.bar.y, one.card.y + k, 1);
-  near(one.tray.bottom, one.card.bottom - k, 1);
-  await ada.screenshot({ path: `${TRAY_SHOTS}/02_csv-tray-and-one-ring-night.png` });
+  expect(worn.tray).toBe(worn.pill);
+  const bar = await rect(ada, sel(csv, ".frame-header"));
+  near(bar.y, c1.card.y + k, 1);
+  await ada.screenshot({ path: `${TRAY_SHOTS}/02_csv-tools-night.png` });
 
   // wired out onto a table: the wire is made from the tray, and the table fills with the file's rows
   const into = ids.Into;
@@ -595,7 +563,7 @@ test("2c · a file keeps one row inside its foot and wiring it out sends its row
   await ada.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await ada.mouse.down();
   await expect(tray).toBeHidden();
-  await expect(slot(ada, csv).locator(".frame-header")).toBeHidden();
+  await expect(slot(ada, csv).locator(".card-pill")).toBeHidden();
   await ada.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 60), { steps: 16 });
   await ada.mouse.up();
   await expect
@@ -608,9 +576,9 @@ test("2c · a file keeps one row inside its foot and wiring it out sends its row
   // a drag from the tray that lands nowhere leaves no port behind
   const stl = ids["Cube.stl"];
   await frame(ada, stl);
-  await hover(ada, stl);
+  await openTools(ada, stl);
   const stlTray = slot(ada, stl).locator(".frame-tray");
-  await expect(stlTray).toHaveCSS("visibility", "visible");
+  await expect(stlTray).toBeVisible();
   const portsOf = () => ada.evaluate((p) => (window as unknown as { __foundation: { getState(): { panels: Record<string, { ports: unknown[] }> } } }).__foundation.getState().panels[p].ports.length, stl);
   expect(await portsOf()).toBe(0);
   const w2 = (await stlTray.locator('[data-tray-act="wire"]').boundingBox())!;
@@ -621,7 +589,7 @@ test("2c · a file keeps one row inside its foot and wiring it out sends its row
   await expect.poll(portsOf).toBe(0);
 
   // a model: its size and triangles once it has been read, and how it's drawn, CAD by default
-  await hover(ada, stl);
+  await openTools(ada, stl);
   await expect(slot(ada, stl).locator('.cad-stage [data-tray-fact="size"]')).toHaveText("20 × 20 × 20", { timeout: 15_000 });
   await expect(slot(ada, stl).locator('.cad-stage [data-tray-fact="triangles"]')).toHaveText("12");
   await expect(slot(ada, stl).locator('.cad-stage [data-tray-fact="triangles"]')).toHaveAttribute("data-tip", "12 triangles");
@@ -656,19 +624,20 @@ test("2b · a chat card reserves the same top row, and its paper comes off and b
     }, { timeout: 10_000 })
     .toBe(true);
   await hover(ada, id);
-  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
-  // (under the pointer the card is up by the lift as one piece, 2026-12-13: what is in it has not moved in it)
+  await expect(s.locator(".card-pill")).toBeHidden();
+  expect(await read()).toEqual(rest);
+  await selectCard(s);
+  await settle(ada, 400);
   const lift = await liftOf(ada, id);
   const up = await read();
   for (const key of ["card", "chat", "inner"] as const) sameBox(up[key], risen(rest[key], lift), key);
   const bar = await settled(ada, sel(id, ".frame-header"));
-  near(bar.h, RISE.h * k, 1);
-  // the carrier's head, flush on the face's top edge (2026-12-06)
+  near(bar.h, HEADER_HEIGHT * k, 1);
+  // The title sits above the chat.
   near(bar.bottom, up.inner.y, 0.75);
   await ada.screenshot({ path: `${RISE_SHOTS}/05_chat-bar-risen-night.png` });
 
-  // the note's button, words and glyph: Hide the background
-  const btn = s.locator("[data-chat-card-bare]");
+  const btn = s.locator(".card-pill [data-chat-card-bare]");
   await expect(btn).toHaveAttribute("data-tip", "Hide the background");
   await expect(btn).toHaveAttribute("aria-pressed", "false");
   const paper = () =>
@@ -689,17 +658,10 @@ test("2b · a chat card reserves the same top row, and its paper comes off and b
   const bare = await paper();
   const { shadow, ...layers } = bare;
   expect(layers, "every layer of paper is gone").toEqual({ card: clear, body: clear, inner: clear, chat: clear });
-  // no shadow: chosen (the press on its bar chose it), it wears the ring alone
   void shadow;
-  // (the card's shadow eases out over 0.3 s, so it is waited for)
-  await expect
-    .poll(async () => {
-      const sh = (await paper()).shadow;
-      return sh === "none" || / 0px 0px 0px 2.5px$/.test(sh) ? "ok" : sh;
-    })
-    .toBe("ok");
-  // nothing moved for it either: with no paper it has nothing to lift (2026-12-11, DESIGN §5 "What is picked"), so it
-  // is where it was at rest, by the pixel
+  await expect(s.locator(".frame-card")).toHaveCSS("box-shadow", "none");
+  await settle(ada, 400);
+  // Bare chat has no lift or shadow.
   expect(await read()).toEqual(rest);
   await ada.screenshot({ path: `${RISE_SHOTS}/06_chat-bare-hovered-night.png` });
   // (the button keeps the focus, and focus inside shows the edge too: a press on the paper lets go of it)
@@ -710,7 +672,7 @@ test("2b · a chat card reserves the same top row, and its paper comes off and b
   await ada.screenshot({ path: `${RISE_SHOTS}/07_chat-bare-at-rest-night.png` });
 
   // and back
-  await hover(ada, id);
+  await selectCard(s);
   await btn.click();
   await expect(btn).toHaveAttribute("aria-pressed", "false");
   await expect(s.locator(".frame-card")).not.toHaveClass(/is-bare/);
@@ -882,20 +844,16 @@ test("4 · scroll bars are a 2 px light line, 1 px in from the edge: clear at re
   expect(alpha((await thumb()).color)).toBe(0);
 });
 
-test("5 · resizing reads on the carrier: nothing at rest or with the pointer on the card, a glow in the rim round the pointer on an edge, and as easy to grab as before", async () => {
-  // 2026-12-08, Josh: "we can use the dark grey background to also be the resize visualization instead of the corner";
-  // 2026-12-13: "ephemeral highlights of the light grey area it's close to … more part of that dark grey area"
+test("5 - only resizing shows a glass edge and the corner still has a generous target", async () => {
   await frame(ada, ids.Short);
   const s = slot(ada, ids.Short);
   const corner = s.locator(".map-resize");
   const fc = s.locator(".frame-card").first();
   const k = await scaleOf(ada, ids.Short);
-  const glow = () => fc.evaluate((el) => ({ lit: el.classList.contains("is-rim-lit"), opacity: getComputedStyle(el.querySelector(".rim-glow")!).opacity, x: parseFloat(el.style.getPropertyValue("--rim-x")), y: parseFloat(el.style.getPropertyValue("--rim-y")) }));
-  expect((await glow()).lit).toBe(false);
-
-  // the pointer on the card: the rim says nothing yet
+  const rim = () => fc.evaluate((el) => getComputedStyle(el, "::before").content);
+  expect(await rim()).toBe("none");
   await hover(ada, ids.Short, { fy: 0.4 });
-  expect((await glow()).lit).toBe(false);
+  expect(await rim()).toBe("none");
   // the same generous square to grab, reaching just past the card's corner
   const [cb, card] = [(await corner.boundingBox())!, (await fc.boundingBox())!];
   near(cb.width, 22 * k, 1);
@@ -903,31 +861,32 @@ test("5 · resizing reads on the carrier: nothing at rest or with the pointer on
   expect(cb.x + cb.width).toBeGreaterThan(card.x + card.width);
   expect(cb.y + cb.height).toBeGreaterThan(card.y + card.height);
 
-  // on the corner the rim lights round the pointer (at the pointer, in the card's own px)
-  await ada.mouse.move(card.x + card.width - 8 * k, card.y + card.height - 8 * k, { steps: 4 });
+  // Passing over an edge or the resize target leaves the face alone.
+  await corner.hover();
   await settle(ada, 300);
-  const held = await glow();
-  expect(held).toMatchObject({ lit: true, opacity: "1" });
-  near(held.x, card.width / k - 8, 2);
-  near(held.y, card.height / k - 8, 2);
-  await ada.screenshot({ path: `${SHOTS}/08_resize-carrier-night.png`, clip: { x: card.x + card.width - 90, y: card.y + card.height - 70, width: 120, height: 100 } });
-  // a side's band the same, the glow following the pointer down it
+  expect(await rim()).toBe("none");
   await ada.mouse.move(card.x + card.width, card.y + card.height / 2, { steps: 4 });
   await settle(ada, 200);
-  const side = await glow();
-  expect(side.lit).toBe(true);
-  near(side.y, card.height / k / 2, 2);
+  expect(await rim()).toBe("none");
   // grabbed 8 px in from the corner, it resizes the card (in a Grid section by whole cells: a pull past half a cell)
   await ada.mouse.move(card.x + card.width - 8 * k, card.y + card.height - 8 * k, { steps: 4 });
   await settle(ada, 200);
   const w0 = card.width;
   await ada.mouse.down();
-  await ada.mouse.move(card.x + card.width + 240, card.y + card.height + 160, { steps: 12 });
-  await ada.mouse.up();
+  try {
+    await expect(s.locator(".frame-anchor")).toHaveClass(/is-resizing/);
+    expect(await rim()).not.toBe("none");
+    await ada.screenshot({ path: `${SHOTS}/08_resize-glass-night.png`, clip: { x: card.x + card.width - 90, y: card.y + card.height - 70, width: 120, height: 100 } });
+    await ada.mouse.move(card.x + card.width + 240, card.y + card.height + 160, { steps: 12 });
+    expect(await rim()).not.toBe("none");
+  } finally {
+    await ada.mouse.up();
+  }
+  await expect(s.locator(".frame-anchor")).not.toHaveClass(/is-resizing/);
   await settle(ada, 500);
   expect((await fc.boundingBox())!.width).toBeGreaterThan(w0 + 30);
   await leave(ada);
-  expect((await glow()).lit).toBe(false);
+  expect(await rim()).toBe("none");
 });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -940,7 +899,7 @@ for (const scheme of ["light", "dark"] as const) {
     const p = await c.newPage();
     await p.goto(`/?board=${board}`);
     await waitLive(p);
-    // the carrier (2026-12-06): a card at rest, its bar and rim out, a file with its tray, a section under the pointer
+    // A resting note, a selected note, the file toolbar and a section.
     await frame(p, ids.Long);
     await p.screenshot({ path: `${CARRIER_SHOTS}/01_card-at-rest-${tone}.png` });
     // (a note's bar comes with its selection, 2026-12-09: picked, then Esc for its bar alone, the pointer still on it)
@@ -948,12 +907,12 @@ for (const scheme of ["light", "dark"] as const) {
     await p.keyboard.press("Escape");
     await expect(slot(p, ids.Long).locator(".rich-bar")).toHaveCount(0);
     await settle(p, 500);
-    await carrierOut(p, ids.Long);
-    await p.screenshot({ path: `${CARRIER_SHOTS}/02_card-bar-on-its-carrier-${tone}.png` });
+    await checkPill(p, ids.Long);
+    await p.screenshot({ path: `${CARRIER_SHOTS}/02_selected-card-${tone}.png` });
     await frame(p, ids["Parts.csv"]);
-    await hover(p, ids["Parts.csv"]);
+    await openTools(p, ids["Parts.csv"]);
     await settle(p, 300);
-    await p.screenshot({ path: `${CARRIER_SHOTS}/03_file-tray-on-its-carrier-${tone}.png` });
+    await p.screenshot({ path: `${CARRIER_SHOTS}/03_file-tools-${tone}.png` });
     // the pointer on the section's paper, off every card: its head comes forward in the carrier's tone
     await frame(p, ids.Long);
     const sec = p.locator(`.section-card:has(.obj-slot[data-obj-id="${ids.Long}"])`);
@@ -986,24 +945,24 @@ for (const scheme of ["light", "dark"] as const) {
     await p.mouse.click(30, 450);
     // the chat card with its bar visible, then without its paper
     await frame(p, ids.Talk);
-    await hover(p, ids.Talk);
+    await selectCard(slot(p, ids.Talk));
     await settle(p, 300);
     await p.screenshot({ path: `${RISE_SHOTS}/12_chat-bar-risen-${tone}.png` });
     await slot(p, ids.Talk).locator("[data-chat-card-bare]").click();
     await expect(slot(p, ids.Talk).locator(".frame-card")).toHaveClass(/is-bare/);
     await settle(p, 400);
     await p.screenshot({ path: `${RISE_SHOTS}/13_chat-bare-hovered-${tone}.png` });
+    await letGo(p, ids.Talk);
     await leave(p);
     await p.screenshot({ path: `${RISE_SHOTS}/14_chat-bare-at-rest-${tone}.png` });
-    await hover(p, ids.Talk);
+    await selectCard(slot(p, ids.Talk));
     await slot(p, ids.Talk).locator("[data-chat-card-bare]").click();
     await expect(slot(p, ids.Talk).locator(".frame-card")).not.toHaveClass(/is-bare/);
     await leave(p);
     const kumo = await find(p, "Kumo");
     if (kumo) {
       await frame(p, kumo);
-      await hover(p, kumo);
-      await slot(p, kumo).locator(".frame-header .is-remove").click();
+      await removeCard(p, kumo);
       await expect(slot(p, kumo).locator(".frame-confirm")).toBeVisible();
       await settle(p, 400);
       await p.screenshot({ path: `${SHOTS}/12_remove-asks-${tone}.png` });
@@ -1016,35 +975,28 @@ for (const scheme of ["light", "dark"] as const) {
     const demo = p.locator("[data-card-chrome]");
     await expect(demo).toBeAttached({ timeout: 30_000 });
     await demo.scrollIntoViewIfNeeded();
-    // four notes (live, at rest, the bar up, writing), two that say a resize on the carrier (a side, the corner; 2026-12-08),
-    // two chat cards (with and without paper), a removal that asks:
-    // each bar has a reserved row
+    // Ten titled cards, including two being resized, and two table specimens.
     await expect(demo.locator(".frame-anchor")).toHaveCount(10);
     await expect(demo.locator(".frame-anchor.bar-rise")).toHaveCount(10);
     // the specimens wear the real classes: nothing in any card has moved for its bar
-    expect(await demo.locator(".note-inner, .panel-inner").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y)))).toEqual(Array(10).fill(RISE.h + 1));
+    expect(await demo.locator(".frame-anchor .note-inner, .frame-anchor .panel-inner").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y)))).toEqual(Array(10).fill(HEADER_HEIGHT + 1));
     // the bar inside the card, and the toolbar under it
-    const held = demo.locator(".frame-anchor.is-hover").first();
+    const held = demo.locator("[data-carrier-demo] .frame-anchor");
     const [hb, hc] = [(await held.locator(".frame-header").boundingBox())!, (await held.locator(".frame-card").boundingBox())!];
-    near(hb.height, RISE.h, 0.75);
+    near(hb.height, HEADER_HEIGHT, 0.75);
     // One pixel of paper on either side of the reserved row.
     near(hb.y, hc.y + 1, 0.75);
     near(hb.width, hc.width - 2, 0.75);
     const tb = (await demo.locator(".rich-bar-slot.is-under .rich-bar").boundingBox())!;
     near(tb.height, 40, 0.75);
-    const button = await held.locator(".frame-header .is-remove").evaluate((el) => el.clientHeight);
+    const button = await held.locator(".card-pill [data-card-more]").evaluate((el) => el.clientHeight);
     expect(button).toBe(30);
-    const bars = await demo.locator(".frame-header, .table-header").evaluateAll((els) =>
-      els.map((bar) => ({
-        height: bar.clientHeight,
-        button: bar.querySelector(".is-remove")?.clientHeight,
-        table: bar.classList.contains("table-header"),
-      })),
-    );
-    for (const bar of bars) {
-      if (!bar.table) expect(bar.height).toBe(hb.height);
-      expect(bar.button).toBe(button);
-    }
+    await expect(demo.locator(".frame-header button, .table-header button")).toHaveCount(0);
+    const buttons = demo.locator(".ctx-active > .card-pill [data-card-more]");
+    await expect(buttons.first()).toBeVisible();
+    for (const more of await buttons.all()) expect(await more.evaluate(el => el.clientHeight)).toBe(button);
+    await expect(demo.locator('[data-carrier-table="rest"] .card-pill')).toBeHidden();
+    await expect(demo.locator('[data-carrier-table="forward"] .card-pill')).toBeVisible();
     await settle(p, 500);
     await demo.screenshot({ path: `${SHOTS}/20_design-${tone}.png` });
     await demo.locator("[data-carrier-demo]").scrollIntoViewIfNeeded();
@@ -1056,11 +1008,9 @@ for (const scheme of ["light", "dark"] as const) {
     const live = demo.locator(".frame-anchor").first();
     await live.hover();
     await settle(p, 600);
-    expect(await live.locator(".note-inner").evaluate((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y))).toBe(RISE.h + 1);
-    // (the specimen says so itself: "At rest, and rolled over: the face alone"; a note's bar comes with its selection,
-    // 2026-12-09, and the picked specimens beside it show it out)
-    await expect(live.locator(".frame-header")).toHaveCSS("visibility", "hidden");
-    await expect(demo.locator("[data-carrier-demo] .frame-header")).toHaveCSS("visibility", "visible");
+    expect(await live.locator(".note-inner").evaluate((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y))).toBe(HEADER_HEIGHT + 1);
+    await expect(live.locator(".card-pill")).toBeHidden();
+    await expect(held.locator(".card-pill")).toBeVisible();
     await demo.screenshot({ path: `${SHOTS}/21_design-live-hovered-${tone}.png` });
     // In the note chapter the bar sits inside the note and the writing tools open below it.
     const notes = p.locator(".adapt-row.note-demo");

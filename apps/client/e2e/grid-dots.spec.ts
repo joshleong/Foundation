@@ -1,4 +1,4 @@
-/** The grid owns the dots. A section, even when showing where to dock, is plain paper. */
+/** The camera owns the dots. A section softens the same grid without adding another pattern. */
 import { expect, test, type Page } from "@playwright/test";
 import { CLIENT, person, settle } from "./helpers";
 
@@ -20,14 +20,15 @@ async function paper(page: Page, x: number) {
     const red = ctx.getImageData(0, 0, img.width, img.height).data.filter((_, i) => i % 4 === 0).sort();
     const base = red[Math.floor(red.length / 2)];
     const area = red.filter((v) => Math.abs(v - base) > 8).length / devicePixelRatio ** 2;
-    return { base, area };
+    const peak = Math.max(base - red[0], red[red.length - 1] - base);
+    return { base, area, peak };
   }, png.toString("base64"));
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
   const light = colorScheme === "light";
   const when = light ? "day" : "night";
-  test(`the design page shows plain section paper by ${when}`, async ({ browser, browserName }) => {
+  test(`the design page uses one dot grid by ${when}`, async ({ browser, browserName }) => {
     const page = await browser.newPage({ colorScheme });
     await page.goto("/?rafshim#/design/floor");
     const sample = page.locator("[data-design-section-flow]");
@@ -41,7 +42,7 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 
   for (const deviceScaleFactor of [1, 2]) {
-    test(`grid dots stay small and stop at the section edge at 160% by ${when} (${deviceScaleFactor}×)`, async ({ browser, browserName, request }) => {
+    test(`grid dots stay small and soften through the section at 160% by ${when} (${deviceScaleFactor}×)`, async ({ browser, browserName, request }) => {
       const name = "Ada Paper";
       const email = "ada-paper@normal.dev";
       await request.post(`${CLIENT}/auth/dev`, { data: { name, email } });
@@ -63,7 +64,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(grid.area).toBeGreaterThan(5);
       expect(grid.area).toBeLessThan(40);
       const resting = await paper(page, edge + 24);
-      expect(resting.area).toBe(0);
+      expect(resting.area).toBeGreaterThan(0);
+      expect(resting.area).toBeLessThan(40);
+      expect(resting.peak).toBeLessThan(grid.peak);
       // Dragging lifts the paper into its own stacking context at 92% opacity.
       // Allow slight blending with the floor, but keep the section's tone.
       const section = page.locator(".section-card").first();

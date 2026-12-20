@@ -2607,6 +2607,9 @@ body.is-presenting .empty-cell {
     padding-inline: var(--space-2);
   }
 }
+[data-design-save-app] .frame-anchor {
+  margin-bottom: var(--space-7);
+}
 [data-design-save-app] .frame-card {
   height: calc(var(--card-bar-h) + var(--space-1));
 }
@@ -2817,10 +2820,6 @@ body.is-connecting .port-in.is-snap {
   padding: var(--space-4);
   opacity: 0;
   transition: opacity var(--dur-quick) var(--ease-out-soft);
-}
-.frame-engage:hover {
-  opacity: 1;
-  background: linear-gradient(180deg, transparent 60%, color-mix(in srgb, var(--color-frost) 8%, transparent));
 }
 .frame-poster {
   position: absolute;
@@ -5172,6 +5171,7 @@ body.is-connecting .port-in.is-snap {
 
 /* Still views of the grid at 100%: same spacing and dot size as gl/background.ts. */
 .floor-demo,
+.section-lines-demo,
 .crew-demo-board {
   background: radial-gradient(circle, var(--color-line) 0.45px, transparent 1.05px) 0 0 / 28px 28px var(--color-void);
 }
@@ -5241,7 +5241,6 @@ body.is-viewer .gutter-knob,
 body.is-viewer .gutter-trace,
 body.is-viewer .map-resize,
 body.is-viewer .frame-edge,
-body.is-viewer .frame-header .header-actions,
 body.is-viewer .frame-icon.is-remove,
 body.is-viewer .tab-new,
 body.is-viewer .pane-row.is-new {
@@ -5975,7 +5974,7 @@ body.is-viewer .port {
 }
 
 /* full screen: the card leaves the grid (top layer) and fills the window */
-.fs-able:fullscreen {
+.fs-able:is(:fullscreen, .is-expanded-file) {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -5988,20 +5987,31 @@ body.is-viewer .port {
   rotate: none;
   scale: none;
 }
-.fs-able:fullscreen::backdrop {
+/* In-app file expansion shares the native layout above. Clear the UA popover defaults. */
+.frame-card.fs-able.is-expanded-file {
+  position: fixed;
+  inset: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  color: var(--color-frost);
+  overflow: hidden;
+  transform: none !important;
+}
+.fs-able:is(:fullscreen, .is-expanded-file)::backdrop {
   background: var(--color-abyss);
 }
-.fs-able:fullscreen > .frame-header,
-.fs-able:fullscreen > .map-resize,
-.fs-able:fullscreen > .frame-edge,
-.fs-able:fullscreen > .port-rail,
-.fs-able:fullscreen .frame-engage,
-.fs-able:fullscreen .map-shield {
+.fs-able:is(:fullscreen, .is-expanded-file) > .frame-header,
+.fs-able:is(:fullscreen, .is-expanded-file) > .map-resize,
+.fs-able:is(:fullscreen, .is-expanded-file) > .frame-edge,
+.fs-able:is(:fullscreen, .is-expanded-file) > .port-rail,
+.fs-able:is(:fullscreen, .is-expanded-file) .frame-engage,
+.fs-able:is(:fullscreen, .is-expanded-file) .map-shield {
   display: none;
 }
-.fs-able:fullscreen > .frame-body,
-.fs-able:fullscreen > .panel-body,
-.fs-able:fullscreen > .map-body-wrap {
+.fs-able:is(:fullscreen, .is-expanded-file) > .frame-body,
+.fs-able:is(:fullscreen, .is-expanded-file) > .panel-body,
+.fs-able:is(:fullscreen, .is-expanded-file) > .map-body-wrap {
   position: relative;
   flex: 1;
   min-height: 0;
@@ -6009,21 +6019,21 @@ body.is-viewer .port {
   width: 100%;
   border-radius: 0;
 }
-.fs-able:fullscreen .panel-inner,
-.fs-able:fullscreen .media-host {
+.fs-able:is(:fullscreen, .is-expanded-file) .panel-inner,
+.fs-able:is(:fullscreen, .is-expanded-file) .media-host {
   width: 100% !important;
   height: 100% !important;
 }
-.fs-able:fullscreen .media-host img,
-.fs-able:fullscreen .media-host video {
+.fs-able:is(:fullscreen, .is-expanded-file) .media-host img,
+.fs-able:is(:fullscreen, .is-expanded-file) .media-host video {
   width: 100% !important;
   height: 100% !important;
   object-fit: contain;
 }
-.fs-able:fullscreen .live-frame iframe {
+.fs-able:is(:fullscreen, .is-expanded-file) .live-frame iframe {
   pointer-events: auto;
 }
-.fs-able:fullscreen .live-frame.is-engaged {
+.fs-able:is(:fullscreen, .is-expanded-file) .live-frame.is-engaged {
   box-shadow: none;
 }
 .fs-bar {
@@ -6052,7 +6062,7 @@ body.is-viewer .port {
   color: var(--color-dim);
   white-space: nowrap;
 }
-.fs-able:not(:fullscreen) > .fs-bar {
+.fs-able:not(:fullscreen, .is-expanded-file) > .fs-bar {
   display: none;
 }
 

@@ -13,7 +13,7 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, STOCK, person, settle, waitLive } from "./helpers";
+import { CLIENT, STOCK, person, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-16_app-controls";
 
@@ -82,8 +82,8 @@ test("2 · opened by its address, unsaved: no origin of its own, and its counts 
   await expect.poll(async () => (await app())?.name, { timeout: 15_000 }).toBe("Stock count");
   APP = (await app())!.id;
   await frameSection(stock);
+  await selectCard(slot(APP));
   await expect(slot(APP).locator("[data-save-app]")).toHaveText("Save");
-  await slot(APP).locator(".frame-card").hover();
   await slot(APP).locator("[data-card-more]").click();
   const menu = ada.getByRole("menu");
   for (const label of ["Open in a browser tab", "Frame it", "Neuron view"]) {
@@ -137,7 +137,7 @@ test("4 · unsaved, the app is sent nothing: a wire into it changes nothing in i
 
 test("5 · Save, then trust: the app loads with its own origin, the grid's number reaches it, and its rows say so", async () => {
   await ada.mouse.click(30, 450); // out of use
-  await slot(APP).locator(".frame-card").hover();
+  await selectCard(slot(APP));
   const save = slot(APP).locator("[data-save-app]");
   await expect(save).toHaveText("Save to receive");
   await expect(save).toHaveAttribute("data-tip", /reorder at/);
@@ -192,7 +192,7 @@ test("5 · Save, then trust: the app loads with its own origin, the grid's numbe
   await frameSection(await ada.evaluate(() => Object.values((window as unknown as { __foundation: Store }).__foundation.getState().sections).find((s) => s.name === "Stock")!.id));
   await expect(inside().locator("#say")).toHaveText("The grid says to reorder at 7 or fewer.", { timeout: 15_000 });
   await settle(ada, 1500);
-  await slot(APP).locator(".frame-card").hover();
+  await selectCard(slot(APP));
   const wires = slot(APP).locator("[data-app-wires]");
   await expect(wires).toHaveText("2 wires");
   await ada.screenshot({ path: `${SHOTS}/05_saved-both-ways-day.png` });
@@ -238,7 +238,7 @@ test("6 · #/design shows Save and the question it asks, day and night", async (
         }), "Keep the last domain label and port together").toBe(1);
         const misses = await cell.locator("button").evaluateAll((buttons) => buttons.filter((b) => {
           const r = b.getBoundingClientRect();
-          const bar = b.closest(".frame-header")!.getBoundingClientRect();
+          const bar = b.closest(".card-pill")!.getBoundingClientRect();
           return r.left < bar.left || r.right > bar.right || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
         }).map((b) => b.getAttribute("aria-label")));
         expect(misses, `${when} · ${width} px · ${zoom}×`).toEqual([]);

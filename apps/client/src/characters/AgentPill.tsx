@@ -10,7 +10,8 @@ export function AgentPill({ name, tip, className = "" }: { name: string; tip?: s
   const worn = useWorn(name);
   return (
     <span className={`card-maker has-face ${className}`} data-tip={tip ?? `${name}, an agent${worn ? `, as ${worn.name}` : ""}`} data-agent-pill={name}>
-      <AgentIcon name={name} size={18} className="card-maker-face" /> {name}
+      <AgentIcon name={name} size={18} className="card-maker-face" />
+      <span className="card-maker-name">{name}</span>
     </span>
   );
 }

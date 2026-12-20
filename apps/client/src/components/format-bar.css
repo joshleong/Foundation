@@ -1,35 +1,70 @@
-/* A note's and a table's formatting, folded to one button (2026-12-15, Josh: "you can make that menu collapsible to
-   maintain the minimal look of the interface"; lib/formatBar.ts, FormatToggle.tsx, TableFormatBar.tsx). Tokens only. */
-
-/* ---------- a table's row: the carrier, grown down out of its foot (DESIGN §5 Card chrome 3, 11 and 12) ---------- */
-
-.table-card {
-  --table-tools-h: calc(var(--card-tools-h) + var(--space-2));
+/* The same responsive row floats beside a grid selection and opens into a
+   wider ribbon in the editor. FormatRow keeps the trailing tools under More. */
+.rich-bar-slot > .rich-bar[role="toolbar"],
+.cad-view > .cad-dock {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-pill);
 }
-.table-card > .table-fmt-slot {
-  z-index: 7;
-  /* under the face's border, over the 7 px rim's foot, the rim's width either side: one carrier with the rim */
-  top: calc(100% + 1px);
-  bottom: auto;
-  inset-inline: calc(-1px - var(--table-rim, 7px));
-  justify-content: stretch;
+.rich-bar-slot > .rich-bar[role="toolbar"] {
+  padding-inline: var(--space-3);
 }
-.table-card > .table-fmt-slot .table-fmt-bar {
-  flex: 1 1 auto;
-  max-width: none;
-  height: var(--table-tools-h);
-  /* the rim's 7 px are its top: the buttons sit on the 40 under it, as a note's do */
-  padding: var(--space-2) var(--space-4) 0;
-  border: 0;
-  border-radius: 0 0 calc(var(--radius-card) + var(--table-rim, 7px)) calc(var(--radius-card) + var(--table-rim, 7px));
-  background: var(--carrier);
+.rich-bar-slot .rich-bar .rich-btn {
+  border-radius: var(--radius-pill);
+}
+/* In a compact row the block's mark still identifies it. Keep the name
+   in its tip and retain room for Bold and Italic beside the size controls. */
+.rich-bar-slot.is-under {
+  container: text-tools / inline-size;
+}
+@container text-tools (max-width: 420px) {
+  .rich-bar-slot .rich-bar .rich-kind-name {
+    display: none;
+  }
+  .rich-bar-slot .rich-bar .rich-btn {
+    min-width: var(--h-pill);
+    height: var(--h-pill);
+    padding-inline: var(--space-2);
+  }
+  .rich-bar-slot .rich-bar .rich-size {
+    min-width: var(--space-6);
+  }
+}
+.rich-bar-slot .rich-bar .rich-btn:focus-visible {
+  outline: var(--space-1) solid var(--color-pulse);
+  outline-offset: calc(-1 * var(--space-1));
+}
+.rich-bar-slot .rich-more-menu {
+  width: max-content;
+  max-width: min(calc(8 * var(--space-7) + var(--space-4)), 100%);
+  border-radius: var(--radius-pane);
+}
+:is(.note-page-body, .sheet-main, .frame-card:fullscreen) > .rich-bar-slot > .rich-bar[role="toolbar"] {
+  height: calc(var(--card-tools-h) + var(--space-3));
+  gap: var(--space-2);
+  padding-inline: var(--space-4);
+}
+.sheet-main > .table-fmt-slot > .rich-bar[role="toolbar"] {
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
   box-shadow: none;
-  /* one line, never wrapped: a narrow table's row runs past its sides on the same carrier */
-  min-width: max-content;
 }
-/* the resize corner goes down with the carrier's foot */
-.table-card:has(> .table-fmt-slot) > .table-resize {
-  bottom: calc(-1 * var(--table-tools-h) - var(--space-1));
+.frame-card:fullscreen .note-inner.card-fill {
+  height: 100%;
+}
+.frame-card:fullscreen > .rich-bar-slot.is-under {
+  position: relative;
+  inset: auto;
+  z-index: 7;
+  flex: none;
+  margin: var(--space-3) var(--space-4) var(--space-4);
+  justify-content: center;
 }
 
 /* ---------- its controls ---------- */
@@ -120,43 +155,43 @@
 
 /* the five tones are the marks' (App.css .cell[data-mark]): the data colours, the same in day and night */
 :is(.fmt-swatch)[data-tone="good"],
-:is(.cell, .fmt-colour-btn)[data-ink="good"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="good"] {
   --fmt-tone: var(--viz-3);
   --fmt-ink: var(--viz-3);
 }
 :is(.fmt-swatch)[data-tone="warn"],
-:is(.cell, .fmt-colour-btn)[data-ink="warn"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="warn"] {
   --fmt-tone: var(--viz-2);
   --fmt-ink: var(--viz-2);
 }
 :is(.fmt-swatch)[data-tone="bad"],
-:is(.cell, .fmt-colour-btn)[data-ink="bad"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="bad"] {
   --fmt-tone: var(--viz-6);
   --fmt-ink: var(--viz-6);
 }
 :is(.fmt-swatch)[data-tone="info"],
-:is(.cell, .fmt-colour-btn)[data-ink="info"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="info"] {
   --fmt-tone: var(--viz-1);
   --fmt-ink: var(--viz-1);
 }
 :is(.fmt-swatch)[data-tone="violet"],
-:is(.cell, .fmt-colour-btn)[data-ink="violet"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="violet"] {
   --fmt-tone: var(--viz-4);
   --fmt-ink: var(--viz-4);
 }
-:is(.cell, .fmt-colour-btn)[data-fill="good"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-fill="good"] {
   --fmt-fill: var(--viz-3);
 }
-:is(.cell, .fmt-colour-btn)[data-fill="warn"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-fill="warn"] {
   --fmt-fill: var(--viz-2);
 }
-:is(.cell, .fmt-colour-btn)[data-fill="bad"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-fill="bad"] {
   --fmt-fill: var(--viz-6);
 }
-:is(.cell, .fmt-colour-btn)[data-fill="info"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-fill="info"] {
   --fmt-fill: var(--viz-1);
 }
-:is(.cell, .fmt-colour-btn)[data-fill="violet"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-fill="violet"] {
   --fmt-fill: var(--viz-4);
 }
 .fmt-colour-btn[data-fill] {
@@ -165,31 +200,31 @@
 
 /* ---------- a formatted cell (protocol cellformat.ts) ---------- */
 
-.cell[data-bold] {
+:is(.cell, .sheet-cell)[data-bold] {
   font-weight: 600;
 }
-.cell[data-italic] {
+:is(.cell, .sheet-cell)[data-italic] {
   font-style: italic;
 }
 /* its words a shade toward ink, so they read on the paper by day and by night (as a mark's do) */
-.cell[data-ink] {
+:is(.cell, .sheet-cell)[data-ink] {
   color: color-mix(in srgb, var(--fmt-ink) 72%, var(--ink));
 }
-.cell[data-fill] {
-  background: color-mix(in srgb, var(--fmt-fill) 18%, var(--paper-raised));
+:is(.cell, .sheet-cell)[data-fill] {
+  background-color: color-mix(in srgb, var(--fmt-fill) 18%, var(--paper-raised));
 }
 .cell[data-fill]:is(.sel, .in-pick) {
   background: color-mix(in srgb, var(--fmt-fill) 26%, var(--paper-raised));
 }
-.cell[data-align="left"] {
+:is(.cell, .sheet-cell)[data-align="left"] {
   justify-content: flex-start;
   text-align: left;
 }
-.cell[data-align="center"] {
+:is(.cell, .sheet-cell)[data-align="center"] {
   justify-content: center;
   text-align: center;
 }
-.cell[data-align="right"] {
+:is(.cell, .sheet-cell)[data-align="right"] {
   justify-content: flex-end;
   text-align: right;
 }

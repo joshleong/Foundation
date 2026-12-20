@@ -15,19 +15,16 @@
  * rewritten: markdown an agent or a person wrote by hand stays as they wrote
  * it until someone changes the words.
  *
- * Click in it to write (no double-click). Esc, or a click anywhere else, puts
- * the toolbar away. A viewer reads it; links open.
+ * Click to write. Escape puts the grid toolbar away. The expanded editor
+ * keeps its ribbon in view. A viewer can read and follow links.
  *
- * The toolbar sits just outside the card's foot, under it, and rises a few px
- * into place (2026-11-25, Josh: "should actually animate up, not moving the
- * text down, keep it steady"): it is drawn into the card itself, outside the
- * clipped body, so the words keep their padding and their scroll while it
- * shows and every line stays in view.
+ * The floating toolbar sits outside the clipped body so the words and their
+ * scroll stay in place while it is open.
  */
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { FormatRow, type FormatItem } from "./FormatRow";
 import { NOTE_SIZES, type NoteSize } from "@foundation/protocol";
 import { setNoteSize, takeFreshNote, updateNoteText, type NoteMeta } from "../state/store";
 import { floorInsets, getUi, toast } from "../state/ui";
@@ -41,7 +38,7 @@ import { renderNote } from "../notes/blocks";
 import { NoteBlocks } from "../notes/BlockUi";
 import { openExternal } from "../utils/media";
 import { escapeText } from "../utils/markdown";
-import { useSlackSection } from "./SlackMark";
+import { useFullscreenCard } from "./Fullscreen";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { shortcodeAt } from "../chat/emoji";
 import { useFormatBarOpen } from "../lib/formatBar";
@@ -464,7 +461,7 @@ export function RichToolbar({ marks, size, onCommand, onLink, onSize, onEmoji, o
       </button>
     );
   };
-  const items: Array<{ key: string; sep?: true; node: React.ReactNode }> = [
+  const items: FormatItem[] = [
     { key: "style", node: <BlockPicker current={blockOf(marks)} onPick={(k) => onCommand?.(...k.cmd)} /> },
     ...(size
       ? [
@@ -483,14 +480,14 @@ export function RichToolbar({ marks, size, onCommand, onLink, onSize, onEmoji, o
     { key: "bold", node: btn("bold", <b>B</b>, "Bold", marks.bold, "mod+B") },
     { key: "italic", node: btn("italic", <i>I</i>, "Italic", marks.italic, "mod+I") },
     { key: "underline", node: btn("underline", <u>U</u>, "Underline", marks.underline, "mod+U") },
-    { key: "strike", node: btn("strikeThrough", <s>S</s>, "Strikethrough", marks.strike) },
     { key: "highlight", node: btn("highlight", <HighlightGlyph />, "Highlight the selected words", !!marks.highlight) },
-    { key: "code", node: btn("inlineCode", <CodeGlyph />, "Code: the selected words in mono", !!marks.code) },
     { key: "sep2", sep: true, node: <span className="rich-sep" /> },
     { key: "ul", node: btn("insertUnorderedList", <ListGlyph />, "Bulleted list", marks.ul) },
     { key: "ol", node: btn("insertOrderedList", <ListGlyph numbered />, "Numbered list", marks.ol) },
     { key: "todo", node: btn("checklist", <ChecklistGlyph />, "Checklist", !!marks.todo) },
     { key: "sep3", sep: true, node: <span className="rich-sep" /> },
+    { key: "strike", node: btn("strikeThrough", <s>S</s>, "Strikethrough", marks.strike) },
+    { key: "code", node: btn("inlineCode", <CodeGlyph />, "Code: the selected words in mono", !!marks.code) },
     {
       key: "link",
       node: (
@@ -514,7 +511,6 @@ export function RichToolbar({ marks, size, onCommand, onLink, onSize, onEmoji, o
     { key: "divider", node: btn("divider", <DividerGlyph />, "Divider: a line across", false) },
     { key: "clear", node: btn("removeFormat", <ClearGlyph />, "Clear formatting", false) },
   ];
-  const { barRef, fit, more, setMore, moreUp } = useToolbarFit(items.map((i) => i.key), linking);
   /** Emoji is pinned at the line's right end, never folded under More (a note is usually too narrow for every item) */
   const emojiBtn = onEmoji && (
     <button
@@ -535,72 +531,39 @@ export function RichToolbar({ marks, size, onCommand, onLink, onSize, onEmoji, o
       <EmojiGlyph />
     </button>
   );
-  // one line: what doesn't fit goes under "More", last first; a line never ends on a divider
-  let shown = items.slice(0, fit);
-  while (shown.length && shown[shown.length - 1].sep) shown = shown.slice(0, -1);
-  const rest = items.slice(fit).filter((i) => !i.sep);
   return (
-    <div ref={barRef} className="rich-bar" role="toolbar" aria-label="Text formatting" onPointerDown={(e) => e.stopPropagation()}>
-      {linking ? (
-        <form
-          className="rich-link"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (/^https?:\/\/\S+\.\S+/.test(url.trim())) onLink?.(url.trim());
-            setLinking(false);
-          }}
-        >
-          <input
-            className="rich-link-field"
-            autoFocus
-            value={url}
-            spellCheck={false}
-            aria-label="Link address"
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Escape") setLinking(false);
+    <>
+      <FormatRow items={items} pinned={emojiBtn}>
+        {linking && (
+          <form
+            className="rich-link"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (/^https?:\/\/\S+\.\S+/.test(url.trim())) onLink?.(url.trim());
+              setLinking(false);
             }}
-          />
-          <button type="submit" className="rich-btn is-word">
-            Link
-          </button>
-          <button type="button" className="rich-btn is-word" onClick={() => setLinking(false)}>
-            Cancel
-          </button>
-        </form>
-      ) : (
-        <>
-          {shown.map((i) => (
-            <Fragment key={i.key}>{i.node}</Fragment>
-          ))}
-          {emojiBtn}
-          {rest.length > 0 && (
-            <>
-              <button
-                type="button"
-                className={"rich-btn rich-more" + (more ? " is-on" : "")}
-                data-rich-more
-                aria-label="More formatting"
-                aria-haspopup="true"
-                aria-expanded={more}
-                data-tip="More formatting"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setMore((m) => !m)}
-              >
-                <MoreGlyph />
-              </button>
-              {more && (
-                <div className={"rich-more-menu" + (moreUp ? " is-up" : "")} role="group" aria-label="More formatting">
-                  {rest.map((i) => (
-                    <Fragment key={i.key}>{i.node}</Fragment>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </>
-      )}
+          >
+            <input
+              className="rich-link-field"
+              autoFocus
+              value={url}
+              spellCheck={false}
+              aria-label="Link address"
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Escape") setLinking(false);
+              }}
+            />
+            <button type="submit" className="rich-btn is-word">
+              Link
+            </button>
+            <button type="button" className="rich-btn is-word" onClick={() => setLinking(false)}>
+              Cancel
+            </button>
+          </form>
+        )}
+      </FormatRow>
       {emojiAt && onEmoji && (
         // on the page, not in the card: the grid's zoom doesn't shrink it and the card doesn't clip it
         <EmojiPicker
@@ -616,7 +579,7 @@ export function RichToolbar({ marks, size, onCommand, onLink, onSize, onEmoji, o
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -708,7 +671,7 @@ function BlockPicker({ current, onPick }: { current: BlockKind; onPick: (k: (typ
         aria-label={`Text style: ${now.label}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        data-tip="Text style"
+        data-tip={`Text style: ${now.label}`}
         data-kind={now.id}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((o) => !o)}
@@ -743,104 +706,10 @@ function BlockPicker({ current, onPick }: { current: BlockKind; onPick: (k: (typ
         <div className="rich-kinds" style={place} role="menu" aria-label="Text style" onPointerDown={(e) => e.stopPropagation()}>
           <BlockKindRows current={current} at={at} onAt={setAt} onPick={pick} />
         </div>,
-        document.body,
+        document.fullscreenElement ?? document.body,
       )}
     </span>
   );
-}
-
-/**
- * Keeps the toolbar to one line (2026-11-26, Josh: "the format bar itself should collapse into a drop down of
- * more options, it should try to keep within one line"). Each item's width is measured as it's drawn (offsetWidth:
- * the grid's zoom doesn't change it), and the line holds as many as fit its holder; the rest wait under "More".
- */
-function useToolbarFit(keys: string[], paused: boolean) {
-  const barRef = useRef<HTMLDivElement>(null);
-  const widths = useRef(new Map<string, number>());
-  const [fit, setFit] = useState(keys.length);
-  const [more, setMore] = useState(false);
-  const [moreUp, setMoreUp] = useState(false);
-  const sig = keys.join(",");
-  const fitRef = useRef(fit);
-  fitRef.current = fit;
-
-  const measure = useCallback(() => {
-    const bar = barRef.current;
-    const holder = bar?.parentElement;
-    if (!bar || !holder || paused) return;
-    const ks = sig.split(",");
-    // what's on the line now, in order (the More button, its menu, last)
-    const kids = Array.from(bar.children) as HTMLElement[];
-    // the line is always the first items, in order
-    // an item's room on the line is its box and its margins (a separator's 3 + 3, the size picker's 3): without
-    // them a narrow note's line ran a few px past the card's edge (2026-11-27, e2e/card-chrome.spec)
-    const span = (el: HTMLElement) => {
-      const cs = getComputedStyle(el);
-      return el.offsetWidth + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
-    };
-    kids.forEach((el, i) => {
-      if (i < ks.length && !el.matches("[data-rich-more], .rich-more-menu, [data-rich-pin]")) widths.current.set(ks[i], span(el));
-    });
-    const bs = getComputedStyle(bar);
-    const hs = getComputedStyle(holder);
-    const gap = parseFloat(bs.columnGap) || 0;
-    const chrome = parseFloat(bs.paddingLeft) + parseFloat(bs.paddingRight) + parseFloat(bs.borderLeftWidth) + parseFloat(bs.borderRightWidth);
-    // a button pinned at the line's end (Emoji) is always there: the items share what's left
-    const pinned = Array.from(bar.querySelectorAll<HTMLElement>(":scope > [data-rich-pin]")).reduce((s, el) => s + span(el) + gap, 0);
-    const room = holder.clientWidth - parseFloat(hs.paddingLeft) - parseFloat(hs.paddingRight) - chrome - pinned;
-    const w = (key: string) => widths.current.get(key) ?? (key.startsWith("sep") ? 7 : 32);
-    const all = ks.reduce((s, key) => s + w(key), 0) + gap * (ks.length - 1);
-    let n = ks.length;
-    if (all > room) {
-      const moreEl = bar.querySelector<HTMLElement>("[data-rich-more]");
-      const moreW = (moreEl ? span(moreEl) : 32) + gap;
-      let used = 0;
-      n = 0;
-      while (n < ks.length) {
-        const next = used + (n ? gap : 0) + w(ks[n]);
-        if (next > room - moreW) break;
-        used = next;
-        n++;
-      }
-      n = Math.max(1, n);
-    }
-    if (n !== fitRef.current) setFit(n);
-  }, [sig, paused]);
-
-  useLayoutEffect(measure);
-  useEffect(() => {
-    const holder = barRef.current?.parentElement;
-    if (!holder || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => measure());
-    ro.observe(holder);
-    return () => ro.disconnect();
-  }, [measure]);
-
-  // everything fits again: nothing to show under More
-  useEffect(() => {
-    if (fit >= keys.length) setMore(false);
-  }, [fit, keys.length]);
-
-  // the menu opens down, unless the bar is near the window's foot (a note full screen); a press elsewhere, or Esc, closes it
-  useLayoutEffect(() => {
-    if (!more) return;
-    const r = barRef.current?.getBoundingClientRect();
-    setMoreUp(!!r && window.innerHeight - r.bottom < 120);
-    const away = (e: PointerEvent) => {
-      if (!barRef.current?.contains(e.target as Node)) setMore(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMore(false);
-    };
-    window.addEventListener("pointerdown", away, true);
-    window.addEventListener("keydown", key, true);
-    return () => {
-      window.removeEventListener("pointerdown", away, true);
-      window.removeEventListener("keydown", key, true);
-    };
-  }, [more]);
-
-  return { barRef, fit, more, setMore, moreUp };
 }
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -863,14 +732,6 @@ function LinkGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
       <path d="M6 8a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 8 2.5l-.8.8M8 6a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 6 11.5l.8-.8" />
-    </svg>
-  );
-}
-function MoreGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
-      <path d="M2.6 5.6h.01M7 5.6h.01M11.4 5.6h.01" strokeWidth="2.2" />
-      <path d="M5 9.6l2 1.6 2-1.6" />
     </svg>
   );
 }
@@ -938,7 +799,7 @@ function ClearGlyph() {
 
 // ---------- the note's formatted text ----------
 
-export function RichNote({ note, words, page }: { note: NoteMeta; /** a card showing a note page (docs/notes.md): its words are the page's, written to the page's board */ words?: { text: string; write(md: string): void; readOnly: boolean }; /** this is a note page's body (a page block made in it goes inside it) */ page?: string | null }) {
+export function RichNote({ note, words, page, onWritingChange }: { note: NoteMeta; onWritingChange?(writing: boolean): void; /** a card showing a note page (docs/notes.md): its words are the page's, written to the page's board */ words?: { text: string; write(md: string): void; readOnly: boolean }; /** this is a note page's body (a page block made in it goes inside it) */ page?: string | null }) {
   const text = words ? words.text : note.text;
   const el = useRef<HTMLDivElement>(null);
   const wordsRef = useRef(words);
@@ -966,36 +827,16 @@ export function RichNote({ note, words, page }: { note: NoteMeta; /** a card sho
   /** the card the toolbar is drawn into, under its foot (outside the body, which clips); none: in place, as before */
   const [card, setCard] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => setCard(el.current?.closest<HTMLElement>(".frame-card") ?? null), []);
-  /**
-   * A note Foundation keeps for a Slack channel (the Slack board: its section follows the channel) is read far more
-   * than written (2026-12-01, Josh: "Slack card should not show formatting until you roll over it"): its toolbar
-   * waits for the pointer on the card, even with the caret in it, and goes when the pointer leaves.
-   */
-  const slack = useSlackSection(note.sectionId);
-  const [over, setOver] = useState(false);
-  useEffect(() => {
-    if (!slack || !card) return;
-    const on = () => setOver(true);
-    const off = () => setOver(false);
-    card.addEventListener("pointerenter", on);
-    card.addEventListener("pointerleave", off);
-    setOver(card.matches(":hover"));
-    return () => {
-      card.removeEventListener("pointerenter", on);
-      card.removeEventListener("pointerleave", off);
-    };
-  }, [slack, card]);
-  // folded (2026-12-15, Josh: "make that menu collapsible to maintain the minimal look"; lib/formatBar.ts), the words
-  // are written with no row under them: the keys and the right-click menu still format
+  // The grid remembers Aa. Opening the page or native full screen always gives a
+  // writer the complete ribbon without changing that preference.
   const barOpen = useFormatBarOpen();
-  const barShown = focused && canWrite && barOpen && (!slack || over);
-  // the card knows its formatting is out from the moment it is asked for until it is put away, so its one ring and
-  // its square corners move on the slide's own clock (App.css .is-writing-bar), not when the slide has finished
+  const expanded = useFullscreenCard() === note.id || (!!surface && !card);
+  const barShown = canWrite && (expanded || (focused && barOpen));
   useLayoutEffect(() => {
-    if (!card || !barShown) return;
-    card.classList.add("is-writing-bar");
-    return () => card.classList.remove("is-writing-bar");
-  }, [card, barShown]);
+    if (!focused || !onWritingChange) return;
+    onWritingChange(true);
+    return () => onWritingChange(false);
+  }, [focused, onWritingChange]);
   /** where the caret was in the text, for a toolbar control that takes the focus (the style picker, the link field) */
   const range = useRef<Range | null>(null);
   const restore = () => {
@@ -1209,8 +1050,7 @@ export function RichNote({ note, words, page }: { note: NoteMeta; /** a card sho
       { row: "clip", gap: true, short: "A−", label: smaller ? `Smaller text: ${SIZE_NAMES[smaller].toLowerCase()}` : "Smaller text: this is the smallest", disabled: !smaller, action: () => smaller && setNoteSize(note.id, smaller) },
       { row: "clip", short: "A+", label: larger ? `Larger text: ${SIZE_NAMES[larger].toLowerCase()}` : "Larger text: this is the largest", disabled: !larger, action: () => larger && setNoteSize(note.id, larger) },
     ];
-    // the card itself (framing, its neuron view, full screen, remove) is on its bar and in a right-click on its edge
-    // or bar, not here: this menu is the words' (DESIGN §5 Card chrome rule 9, plan note-format-menu)
+    // Card actions live in the corner pill. This menu acts on the text.
     openContextMenu(e.clientX, e.clientY, items, {
       kind: picked ? "Selected text" : "Text",
       name: picked ? `“${said.length > 28 ? `${said.slice(0, 27)}…` : said}”` : name,
@@ -1356,53 +1196,40 @@ export function RichNote({ note, words, page }: { note: NoteMeta; /** a card sho
         }}
       />
       <NoteBlocks surface={surface} canWrite={canWrite} commit={commit} page={page} />
-      {portalTo(
+      {barShown && portalTo(
         card,
-        <AnimatePresence>
-          {barShown && (
-            <motion.div
-              key="bar"
-              className={`rich-bar-slot${card ? " is-under" : ""}`}
-              // the box grows down to hold it: it slides down out from behind the card's foot, no fade, and back the
-              // same way (DESIGN §5 Card chrome: --dur-quick, ease-out-soft). Full screen it floats inside (App.css).
-              // Its clip opens outward as it goes, as the carrier's rim grows beside it (2026-12-06).
-              initial={card ? { y: "-100%", clipPath: "inset(100% 4px -6px 4px)" } : { opacity: 0, y: 6 }}
-              // once out, the clip opens below so the More menu can hang under the bar
-              animate={card ? { y: 0, clipPath: "inset(0% 0px -6px 0px)", transitionEnd: { clipPath: "inset(0% -6px -400px -6px)" }, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } } : { opacity: 1, y: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
-              // it goes after the chrome's 140 ms linger, as the bar does, so the ring and it go back together
-              exit={card ? { y: "-100%", clipPath: "inset(100% 4px -6px 4px)", transition: { duration: 0.16, delay: 0.14, ease: [0.22, 1, 0.36, 1] } } : { opacity: 0, y: 6, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
-              onBlur={(e) => {
-                // leaving the toolbar for anywhere but the text puts it away
-                const to = e.relatedTarget as HTMLElement | null;
-                if (to && (to === el.current || to.closest(".rich-bar, .rich-emoji"))) return;
-                if (!to && e.currentTarget.contains(document.activeElement)) return;
-                setFocused(false);
-              }}
-            >
-              <RichToolbar
-                marks={marks}
-                size={note.size ?? "m"}
-                onSize={(s) => setNoteSize(note.id, s)}
-                linkAsk={linkAsk}
-                emojiAsk={emojiAsk}
-                onImage={pickPictures}
-                onEmoji={(c) => {
-                  // in at the caret (or over the selection), kept in the markdown as the character itself
-                  restore();
-                  document.execCommand("insertText", false, c);
-                  commit();
-                }}
-                onEmojiAway={restore}
-                onCommand={command}
-                onLink={(url) => {
-                  restore();
-                  document.execCommand("createLink", false, url);
-                  commit();
-                }}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>,
+        <div
+          className={card ? "rich-bar-slot is-under" : "rich-bar-slot"}
+          onBlur={(e) => {
+            // leaving the toolbar for anywhere but the text puts it away
+            const to = e.relatedTarget as HTMLElement | null;
+            if (to && (to === el.current || to.closest(".rich-bar, .rich-emoji"))) return;
+            if (!to && e.currentTarget.contains(document.activeElement)) return;
+            setFocused(false);
+          }}
+        >
+          <RichToolbar
+            marks={marks}
+            size={note.size ?? "m"}
+            onSize={(s) => setNoteSize(note.id, s)}
+            linkAsk={linkAsk}
+            emojiAsk={emojiAsk}
+            onImage={pickPictures}
+            onEmoji={(c) => {
+              // in at the caret (or over the selection), kept in the markdown as the character itself
+              restore();
+              document.execCommand("insertText", false, c);
+              commit();
+            }}
+            onEmojiAway={restore}
+            onCommand={command}
+            onLink={(url) => {
+              restore();
+              document.execCommand("createLink", false, url);
+              commit();
+            }}
+          />
+        </div>,
       )}
     </>
   );

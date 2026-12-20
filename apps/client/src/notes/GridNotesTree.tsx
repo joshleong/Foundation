@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import { childrenOf, type BoardRow } from "../lib/grids";
 import { useUi } from "../state/ui";
-import { SpaceGlyph } from "../shell/SpaceGlyph";
+import { ChevronGlyph, SectionGlyph, SpaceGlyph } from "../shell/SpaceGlyph";
 import { PageGlyph } from "../components/NoteView";
 import { openGridNote, useGridNotes, type GridNote } from "./gridNotes";
 import { PaneRename } from "../shell/PaneRename";
@@ -71,7 +71,7 @@ export function GridNotesTree({ grids, pages, current, live, onRename }: { grids
       {renaming === n.id ? (
         <PaneRename
           name={n.name}
-          glyph="▤"
+          glyph={<SpaceGlyph space={{ kind: "note" }} />}
           onDone={(name) => {
             setRenaming(null);
             if (name && n.ref) onRename?.(n.ref, name);
@@ -86,7 +86,7 @@ export function GridNotesTree({ grids, pages, current, live, onRename }: { grids
         data-tip={n.ref ? `${n.name} · a page, on ${g.name} as a card · opens the page${canRename(n) ? " · double-click to rename" : ""}` : `${n.name} · on ${g.name}${n.sectionPath ? ` › ${n.sectionPath}` : ""}${n.preview ? ` · ${n.preview}` : ""}`}
       >
         <span className="pane-glyph" aria-hidden>
-          {n.ref ? "▤" : <PageGlyph />}
+          {n.ref ? <SpaceGlyph space={{ kind: "note" }} /> : <PageGlyph />}
         </span>
         <span className="pane-label" title={n.name}>
           {n.name || "A note"}
@@ -112,7 +112,7 @@ export function GridNotesTree({ grids, pages, current, live, onRename }: { grids
       <div key={g.id} className="grid-node" data-notes-grid={g.id}>
         <div className={`space-row is-folder${g.id === current && !ui.noteOpen ? " is-current" : ""}`} style={{ ["--depth" as string]: depth } as React.CSSProperties}>
           <button type="button" className={`grid-caret${on ? " is-open" : ""}`} aria-expanded={on} aria-label={on ? `Fold ${g.name}'s notes` : `Unfold ${g.name}'s notes`} onClick={() => flip(g.id)}>
-            ›
+            <ChevronGlyph />
           </button>
           <button type="button" className="pane-row space-open" onClick={() => flip(g.id)} data-tip={`${g.name}: its notes, by section`}>
             <span className="pane-glyph" aria-hidden>
@@ -144,8 +144,9 @@ export function GridNotesTree({ grids, pages, current, live, onRename }: { grids
                         onClick={() => foldSection(key)}
                       >
                         <span className={`grid-caret${sectionOpen ? " is-open" : ""}`} aria-hidden>
-                          ›
+                          <ChevronGlyph />
                         </span>
+                        <SectionGlyph />
                         <span className="grid-note-where-name">{name}</span>
                         {!sectionOpen && <span className="pane-when">{notes.length}</span>}
                       </button>

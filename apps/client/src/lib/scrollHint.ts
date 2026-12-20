@@ -168,7 +168,7 @@ export function installScrollHint(viewport: HTMLElement): () => void {
     if (!el || !viewport.contains(el)) return put(null);
     if (mark?.contains(el)) return; // on the mark itself: it stays
     const frame = scrollsHere(el) ? frameOf(el) : null;
-    put(frame);
+    put(frame?.matches(".ctx-active, .hosted-app") ? frame : null);
   };
   const move = (e: PointerEvent) => {
     x = e.clientX;

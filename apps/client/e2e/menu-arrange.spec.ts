@@ -79,10 +79,10 @@ for (const scheme of ["dark", "light"] as const) {
     const label = current.locator(".pane-label");
     const ink = await label.evaluate((el) => getComputedStyle(el).color);
     const fill = await current.locator(".space-open").evaluate((el) => getComputedStyle(el).backgroundColor);
-    for (const target of [null, label, current.locator(".grid-caret"), current.locator(".space-move")]) {
+    for (const target of [null, label, current.locator(".grid-reveal"), current.locator(".space-move")]) {
       if (target) await target.hover();
       await expect(current.locator(".space-open")).toHaveCSS("background-color", fill);
-      for (const part of [".pane-label", ".grid-caret", ".pane-glyph", ".pane-when", ".menu-grip", ".space-move"]) {
+      for (const part of [".pane-label", ".grid-reveal", ".pane-glyph", ".pane-when", ".menu-grip", ".space-move"]) {
         await expect(current.locator(part)).toHaveCSS("color", ink);
       }
     }
@@ -115,6 +115,7 @@ for (const scheme of ["dark", "light"] as const) {
 
     // a section under the open grid: Design above Apps
     const sec = (s: string) => `.side-pane [data-grid-contents="${made.Bravo}"] [data-menu-section="${s}"]`;
+    await current.locator(".grid-reveal").click();
     await expect(page.locator(sec("Design"))).toBeVisible();
     await dragOnto(page, `${sec("Design")} .grid-note-where-btn`, sec("Apps"), 0.1, `${SHOTS}/03_section-held-${scheme}.png`);
     await expect.poll(() => page.locator(`.side-pane [data-grid-contents="${made.Bravo}"] [data-menu-section]`).evaluateAll((els) => els.map((e) => e.getAttribute("data-menu-section")))).toEqual(["Design", "Apps", "Daily digest"]);
@@ -144,12 +145,14 @@ for (const scheme of ["dark", "light"] as const) {
     await expect.poll(() => names(page, tag)).toEqual(["Charlie", "Alpha", "Bravo"].map((n) => n + tag));
 
     // all of it comes back from the server on a device that never saw it
+    // (the personal disclosure gets opened again below)
     await page.evaluate(() => ["foundation-grid-order", "foundation-grid-sort", "foundation-grid-kinds-folded"].forEach((k) => localStorage.removeItem(k)));
     await page.reload();
     // the check's own clean floor shuts the menu on every load
     await page.getByRole("button", { name: "Open side menu" }).click();
     await expect(page.locator(row("Alpha"))).toBeVisible({ timeout: 10_000 });
     await expect.poll(() => names(page, tag)).toEqual(["Charlie", "Alpha", "Bravo"].map((n) => n + tag));
+    await current.locator(".grid-reveal").click();
     await expect.poll(() => page.locator(`.side-pane [data-grid-contents="${made.Bravo}"] [data-menu-section]`).evaluateAll((els) => els.map((e) => e.getAttribute("data-menu-section")))).toEqual(["Design", "Apps", "Daily digest"]);
     await p.context.close();
   });

@@ -80,7 +80,7 @@ export function HuddleDemo() {
       <div>
         <p className="chat-demo-cap">The call extends the toolbar · select Invite to see people</p>
         <TraySpecimen />
-        <p className="chat-demo-cap">Before joining · invite people and check permissions in the bar</p>
+        <p className="chat-demo-cap">Before joining · find people and agents, then press a name to invite them</p>
         <LobbySpecimen />
         <p className="chat-demo-cap">Live meeting · open the pill for the transcript and invitations</p>
         <MeetingStackSpecimen />

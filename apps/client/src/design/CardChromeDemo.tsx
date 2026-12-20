@@ -1,6 +1,6 @@
 import "../components/far-detail.css";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
-import { CardBar, CardButton, CardDock, CardMore, CardRemove } from "../components/CardChrome";
+import { CardBar, CardButton, CardMore, CardPill } from "../components/CardChrome";
 import { ExpandGlyph } from "../components/Fullscreen";
 import { FormatGlyph } from "../components/FormatToggle";
 import { DEMO_CHANNELS, DEMO_MESSAGES } from "../chat/ChatDesign";
@@ -11,17 +11,9 @@ import type { MessageActions } from "../chat/Message";
 import { ChatCardFrame, ChatCardHead } from "../panels/ChatCardView";
 import { BareButton } from "../components/NoteView";
 import { RichToolbar } from "../components/RichText";
+import { AgentPill } from "../characters/AgentPill";
 
-/**
- * A card's chrome, on `#/design` ("Using a card"; DESIGN §5 Card chrome): the
- * bar fading into the reserved top row while the content holds
- * still, the note's formatting sliding down out of its foot while it's written
- * in, picked and lifted as one, the chat card with its paper taken away, the
- * 2 px scroll line, the resize gleam, and a removal that asks first. A file's
- * tray is CadLooksDemo's. The same classes the grid's cards wear
- * (components/ObjectFrame.tsx), so what is drawn here is what ships. The first
- * card is live: put the pointer on it. The others hold a state still.
- */
+/** Grid components held in the states shown on the design page. */
 
 const LINES = [
   "Rim drive, rev C",
@@ -38,25 +30,23 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
   const note = cardClass.includes("note-card");
   const formatting = cardClass.includes("is-writing-bar");
   return (
-    <div className={`frame-anchor chrome-bar chrome-demo oncall-static bar-rise${state ? ` ${state}` : ""}`} style={{ width: 300, ...style }}>
+    <div className={`frame-anchor chrome-bar bar-rise chrome-demo oncall-static${state ? ` ${state}` : ""}`} style={{ width: 300, ...style }}>
       <div className={`frame-card${cardClass ? ` ${cardClass}` : ""}`}>
         <CardBar title={glyph ? `${glyph}  ${name}` : name}>
+          {note && <AgentPill name="Wren" />}
+        </CardBar>
+        {cardClass.includes("ctx-active") && <CardPill>
           {note && (
-            <>
-              <CardButton className={formatting ? "format-toggle is-on" : "format-toggle"} label="Formatting" aria-pressed={formatting}>
-                <FormatGlyph open={formatting} />
-              </CardButton>
-              <BareButton bare={cardClass.includes("is-bare")} onClick={() => {}} />
-            </>
+            <CardButton className={formatting ? "format-toggle is-on" : "format-toggle"} label="Formatting" aria-pressed={formatting}>
+              <FormatGlyph open={formatting} />
+            </CardButton>
           )}
           {extras}
           <CardButton className="fs-open" label="Full screen"><ExpandGlyph /></CardButton>
-          {note ? <CardMore /> : <CardDock />}
-          <CardRemove />
-        </CardBar>
+          <CardMore />
+        </CardPill>}
         {children}
         {after}
-        {/* its edges resize it too: right, bottom and (floating) left; under the pointer the carrier's rim there takes the grab tone */}
         <div className={`frame-edge is-e${grab === "e" ? " is-grab-demo" : ""}`} aria-hidden />
         <div className="frame-edge is-s" aria-hidden />
         <div className="frame-edge is-w" aria-hidden />
@@ -67,12 +57,6 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
   );
 }
 
-/**
- * a table as it is on the grid (TableView's classes): its head is its carrier, the grey bar with its name and icons
- * at rest too, the rim joining it forward; its row and column headers white (2026-12-09); column B a number column,
- * C a checkbox column (tablecells.ts). Forward, it shows what the pointer finds (2026-12-14): the insert told on the
- * line between A and B, and the grey bumps that add a column and a row
- */
 function TableCard({ forward, wide = 300 }: { forward: boolean; wide?: number }) {
   const rows = [
     ["Rim", "2", "TRUE"],
@@ -81,13 +65,14 @@ function TableCard({ forward, wide = 300 }: { forward: boolean; wide?: number })
   ];
   const types = ["text", "number", "checkbox"];
   return (
-    <div className={`table-anchor carrier-demo-table${forward ? " is-hover" : ""}`} style={{ width: wide }}>
-      <div className="table-card">
-        <CardBar kind="table" title="Parts" data-far-name="Parts">
-          <CardButton label="Open as a sheet">▤</CardButton>
-          <CardDock />
-          <CardRemove label="Delete table" />
-        </CardBar>
+    <div className="table-anchor carrier-demo-table" style={{ width: wide }}>
+      <div className={forward ? "table-card ctx-active" : "table-card"}>
+        <CardBar kind="table" title="Parts" data-far-name="Parts" />
+        {forward && <CardPill>
+          <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>
+          <CardButton label="Open as a sheet"><ExpandGlyph /></CardButton>
+          <CardMore />
+        </CardPill>}
         <div className="sheet-wrap">
         <div className="sheet" style={{ gridTemplateColumns: "44px repeat(3, 1fr)", gridTemplateRows: "28px repeat(3, 34px)", ["--sheet-w" as string]: "298px", ["--sheet-h" as string]: "130px" }}>
           <div className="corner" style={{ gridColumn: 1, gridRow: 1 }} />
@@ -125,7 +110,7 @@ function TableCard({ forward, wide = 300 }: { forward: boolean; wide?: number })
         <span className="table-bump is-col" style={{ height: 28 }} aria-hidden>+</span>
         <span className="table-bump is-row" style={{ width: 44 }} aria-hidden>+</span>
         </div>
-        <div className={`map-resize table-resize${forward ? " is-grab-demo" : ""}`} />
+        <div className="map-resize table-resize" />
       </div>
     </div>
   );
@@ -152,8 +137,7 @@ function ChatCard({ bare }: { bare: boolean }) {
     <Card
       name={shroud.name ?? "fan-shroud"}
       glyph="#"
-      state={bare ? "is-hover" : undefined}
-      cardClass={`panel-card kind-chat${bare ? " is-bare" : ""}`}
+      cardClass={`panel-card kind-chat${bare ? " is-bare ctx-active" : ""}`}
       style={{ width: 360 }}
       extras={
         <BareButton bare={bare} onClick={() => {}} />
@@ -182,47 +166,45 @@ export function CardChromeDemo() {
         <Card name="Rim drive" cardClass="note-card">
           <Note />
         </Card>
-        <div className="effect-label">The first line stays put. Select the note to show its tools in the space above the text.</div>
+        <div className="effect-label">The first line stays put. Select the note to show the corner tools.</div>
       </div>
-      {/* the carrier (2026-12-06): the chrome and a 4 px rim are one light grey carrier the white face sits on */}
       <div className="oncall-cell" data-carrier-demo>
-        <Card name="Rim drive" state="is-hover" cardClass="note-card ctx-active">
+        <Card name="Rim drive" cardClass="note-card ctx-active">
           <Note />
         </Card>
-        <div className="effect-label">Picked (2026-12-11): it comes up off the paper by --lift-picked on --shadow-picked, and its bar and rim go a step darker (--color-carrier-picked). No line is drawn round it. The corners are the card's + 4, concentric with the face's</div>
+        <div className="effect-label">Formatting, full screen and More sit at the lower right. The corner stays free to resize.</div>
       </div>
       <div className="oncall-cell" data-picked-bare>
-        <Card name="Rim drive" state="is-hover" cardClass="note-card is-bare ctx-active">
+        <Card name="Rim drive" cardClass="note-card is-bare ctx-active">
           <Note />
         </Card>
-        <div className="effect-label">Picked, with its background away: the same dashes, in ink. Nothing to lift, so no lift and no shade; the eye says it is see-through</div>
+        <div className="effect-label">Select a transparent note to use its tools. More lets you restore the background.</div>
       </div>
       <div className="oncall-cell">
-        <Card name="Rim drive" state="is-hover" cardClass="note-card ctx-active">
+        <Card name="Rim drive" cardClass="note-card ctx-active">
           <Note scrolling />
         </Card>
-        <div className="effect-label">Picked, with more in it than fits: the bar on the face's top edge (36 tall, the carrier's head), a 2 px line by the edge says there is more</div>
+        <div className="effect-label">The author stays beside the title while the text scrolls.</div>
       </div>
-      {/* resizing reads on the carrier (2026-12-08): the rim's side or corner under the pointer takes --carrier-grab */}
       <div className="oncall-cell" data-carrier-grab="side">
-        <Card name="Rim drive" state="is-hover" cardClass="note-card" grab="e">
+        <Card name="Rim drive" state="is-resizing" cardClass="note-card" grab="e">
           <Note />
         </Card>
-        <div className="effect-label">Pointer on its right edge: that side of the rim is --carrier-grab, 4 px on the face's edge; pull it to size the card</div>
+        <div className="effect-label">Resizing from the side. A pale blue rim follows the edge.</div>
       </div>
       <div className="oncall-cell" data-carrier-grab="corner">
-        <Card name="Rim drive" state="is-hover" cardClass="note-card" grab="se">
+        <Card name="Rim drive" state="is-resizing" cardClass="note-card" grab="se">
           <Note />
         </Card>
-        <div className="effect-label">Pointer on its corner: the rim's corner, concentric with the face's. No gleam, nothing blue, nothing at rest</div>
+        <div className="effect-label">Resizing from the corner. Release to clear the rim.</div>
       </div>
       <div className="oncall-cell" data-carrier-table="rest">
         <TableCard forward={false} />
-        <div className="effect-label">The table keeps its name and tools visible above the cells.</div>
+        <div className="effect-label">The table keeps its name visible above the cells.</div>
       </div>
       <div className="oncall-cell" data-carrier-table="forward">
         <TableCard forward />
-        <div className="effect-label">Hovering reveals the table’s rim and resize corner. The cells stay in place.</div>
+        <div className="effect-label">Select a table to format cells or open the sheet.</div>
       </div>
       {/* drawn small (2026-12-18, lib/farDetail.ts): a section under half size draws its cards as their shape */}
       <div className="oncall-cell" data-far-demo>
@@ -248,7 +230,6 @@ export function CardChromeDemo() {
       <div className="oncall-cell is-writing-demo">
         <Card
           name="Rim drive"
-          state="is-hover"
           cardClass="note-card is-writing-bar ctx-active"
           after={
             <div className="rich-bar-slot is-under">
@@ -262,11 +243,11 @@ export function CardChromeDemo() {
       </div>
       <div className="oncall-cell is-chat-demo">
         <ChatCard bare={false} />
-        <div className="effect-label">Move over a chat card to see its controls. The conversation stays in place.</div>
+        <div className="effect-label">Select a chat card to see its controls. The conversation stays in place.</div>
       </div>
       <div className="oncall-cell is-chat-demo">
         <ChatCard bare />
-        <div className="effect-label">Background off: the conversation stands on the section; the composer keeps its paper, the dashed edge shows under the pointer</div>
+        <div className="effect-label">The chat is transparent. The composer keeps its background.</div>
       </div>
       <div className="oncall-cell">
         <Card name="Taro" glyph="☺" state="is-confirming">

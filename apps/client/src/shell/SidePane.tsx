@@ -5,7 +5,7 @@
  *
  * Top to bottom: **Grids** (Today lives in the top bar's right end since 2026-11-17), listed two
  * ways, in an outlined pill whose left edge the rows start at: **All Grids** first (2026-12-04; the
- * tree: a grid can hold grids, and its row unfolds to them and to its own notes and sheets, by
+ * tree: a grid reveals its child grids, with a separate button for notes and sheets by
  * section: GridContents.tsx) and **Recent** (every grid by when this device last opened it, a grid
  * inside another saying which). Drag a grid onto another and it becomes its child, here and on the parent grid
  * itself, where a section stands for it (the server keeps that link: boards.ts). Drag it onto
@@ -23,7 +23,7 @@ import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { RAIL_W, WIDTHS, isRail, setUi, spaceOpenedAt, toast, useUi, type UiState } from "../state/ui";
 import { TimeGlyph } from "./glyphs";
-import { KIND_NAME, archiveGrid, archivedGrids, childrenOf, copyGrid, isListedGrid, isNoteKind, isPageKind, isSystemGrid, fileGrid, parentOf, restoreGrid, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
+import { KIND_NAME, archiveGrid, archivedGrids, childrenOf, copyGrid, gridPath, isListedGrid, isNoteKind, isPageKind, isSystemGrid, fileGrid, parentOf, restoreGrid, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
 import { openContextMenu } from "../components/ContextMenu";
 import type { MenuItem } from "../components/menuLayout";
 import { NOTE_PAGE_MIME } from "../notes/noteSync";
@@ -38,7 +38,8 @@ import { initials } from "./Presence";
 import { FloorEdge } from "./FloorEdge";
 import { ServerSwitch } from "../backend/switch";
 import { NightOrb } from "./NightOrb";
-import { SpaceGlyph } from "./SpaceGlyph";
+import { FindInGrids } from "./FindInGrids";
+import { ArchiveGlyph, ChevronGlyph, ContentsGlyph, SpaceGlyph } from "./SpaceGlyph";
 import { LOCAL_GRID_ID } from "@foundation/protocol";
 import { LocalRowDot } from "../panels/LocalView";
 import { isNight, setNight } from "@foundation/ui";
@@ -62,7 +63,7 @@ interface Props {
   onRename(id: string, name: string): void;
 }
 
-export const paneSpring = { type: "spring", stiffness: 340, damping: 34 } as const;
+export const paneSpring = { type: "spring", stiffness: 460, damping: 38 } as const;
 
 export { isSystemGrid };
 
@@ -91,7 +92,7 @@ const VIEW_NAME: Record<UiState["spacesView"], string> = { all: "All Grids", rec
 const SEG_VIEWS = ["all", "recent"] as const;
 const MORE_VIEWS = ["notes", "tables", "sessions", "chats"] as const;
 type MoreView = (typeof MORE_VIEWS)[number];
-const MORE_HINT: Record<MoreView, string> = { notes: "Pages, and the notes on each grid", tables: "Every sheet, grid by grid", sessions: "T3 threads and Claude Code, by project", chats: "Your channels and direct messages" };
+const MORE_HINT: Record<MoreView, string> = { notes: "Pages and notes by grid", tables: "Sheets by grid", sessions: "T3 threads and Claude Code, by project", chats: "Channels and direct messages" };
 /** All Grids, by kind (2026-12-15, Josh: "organize and collapse by type"): each kind a group that folds; inside a
     grid, what it holds stays under it whatever its kind */
 const KIND_GROUPS: SpaceKind[] = ["grid", "deck", "app", "page"];
@@ -161,8 +162,12 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   const held = usePins().held;
   const viewer = user.role === "viewer";
   const [shut, setShut] = useState<Set<string>>(() => new Set());
-  /** rows unfolded by hand: a grid holding grids starts unfolded, and so does the open grid; the rest start folded */
-  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  // Contents are opt-in, independently of the tree's grid branches.
+  const [contents, setContents] = useState<Set<string>>(() => new Set());
+  const reading = ui.noteOpen?.board ?? ui.tableOpen?.board;
+  useEffect(() => {
+    if (reading) setContents((s) => s.has(reading) ? s : new Set(s).add(reading));
+  }, [reading]);
   /** what is on each grid (its notes and its sheets), under its row in All Grids; read while All Grids shows */
   const rail = isRail(ui);
   const allLive = ui.pane && !rail && ui.spacesView === "all";
@@ -210,6 +215,19 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   // grids, and note pages: notes are their own tree (Notes), never in Recent or All Grids (docs/notes.md)
   const listed = useMemo(() => boards.filter(isListedGrid), [boards]);
   const notes = useMemo(() => boards.filter((b) => isNoteKind(b.kind)), [boards]);
+  // Selecting through a tab or search should also reveal the path.
+  useEffect(() => {
+    if (!onGridNow) return;
+    const grid = listed.find((b) => b.id === onGridNow);
+    if (!grid) return;
+    const path = [...gridPath(grid, listed), grid];
+    setShut((s) => {
+      if (!path.some((b) => s.has(b.id))) return s;
+      const next = new Set(s);
+      for (const b of path) next.delete(b.id);
+      return next;
+    });
+  }, [onGridNow]); // eslint-disable-line react-hooks/exhaustive-deps -- preserve manual folds on index refresh
   /** the tree a row (or the one being dragged) belongs to */
   const poolOf = (id: string | null) => (id && notes.some((b) => b.id === id) ? notes : listed);
   /** a parent's rows, in the order this person put them (Notes keeps its own) */
@@ -456,23 +474,21 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
     // a grid's own notes and sheets, under it with the grids inside it (All Grids only)
     const itsNotes = tree && !note ? (notesOn[b.id] ?? []) : [];
     const itsTables = tree && !note ? (tablesOn[b.id] ?? []) : [];
-    const inside = kids.length + itsNotes.length + itsTables.length;
-    const open = !shut.has(b.id) && (opened.has(b.id) || kids.length > 0 || (b.id === onGridNow && inside > 0));
-    const flip = () => {
-      const fold = open;
-      setShut((s) => {
-        const n = new Set(s);
-        if (fold) n.add(b.id);
-        else n.delete(b.id);
-        return n;
-      });
-      setOpened((s) => {
-        const n = new Set(s);
-        if (fold) n.delete(b.id);
-        else n.add(b.id);
-        return n;
-      });
-    };
+    const count = itsNotes.length + itsTables.length;
+    const open = !shut.has(b.id);
+    const revealed = contents.has(b.id);
+    const flip = () => setShut((s) => {
+      const next = new Set(s);
+      if (open) next.add(b.id);
+      else next.delete(b.id);
+      return next;
+    });
+    const toggleContents = () => setContents((s) => {
+      const next = new Set(s);
+      if (revealed) next.delete(b.id);
+      else next.add(b.id);
+      return next;
+    });
     const mine = !viewer && b.role !== "viewer";
     return (
       <motion.div key={b.id} className="grid-node" layout="position" layoutDependency={arranged} transition={settleSpring}>
@@ -492,9 +508,9 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           {...rowDropProps(b, tree)}
         >
           {tree && mine && renaming !== b.id && <Grip />}
-          {tree && inside > 0 ? (
+          {tree && kids.length > 0 ? (
             <button type="button" className={`grid-caret${open ? " is-open" : ""}`} aria-expanded={open} aria-label={open ? `Fold ${b.name}` : `Unfold ${b.name}`} onClick={flip}>
-              ›
+              <ChevronGlyph />
             </button>
           ) : (
             tree && <span className="grid-caret is-none" aria-hidden />
@@ -512,7 +528,10 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           <button
             type="button"
             className="pane-row space-open"
-            onClick={() => onSwitch(b.id)}
+            onClick={() => {
+              if (!open) flip();
+              onSwitch(b.id);
+            }}
             onDoubleClick={() => mine && setRenaming(b.id)}
             data-tip={`${b.name} · ${KIND_NAME[kind]}${parent ? ` · inside ${parent.name}` : ""}${mine ? " · double-click to rename" : ""}${viewer ? "" : note ? " · drag onto a note to put it inside, or onto a section to put it on the grid"  : tree ? " · drag onto a grid to put it inside, or above or below one to move it" : " · drag onto a grid to put it inside"}`}
           >
@@ -526,21 +545,26 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             <HereStack boardId={b.id} me={user.id} />
             {b.id === LOCAL_GRID_ID && <LocalRowDot />}
             {!tree && parent && <span className="pane-when" title={parent.name}>{parent.name}</span>}
-            {tree && inside > 0 && (
-              <span className="pane-when" title={[kids.length ? `${kids.length} ${note ? (kids.length === 1 ? "note" : "notes") : kids.length === 1 ? "grid" : "grids"}` : "", itsNotes.length ? `${itsNotes.length} ${itsNotes.length === 1 ? "note" : "notes"}` : "", itsTables.length ? `${itsTables.length} ${itsTables.length === 1 ? "sheet" : "sheets"}` : ""].filter(Boolean).join(", ")}>
-                {inside}
-              </span>
-            )}
+            {tree && kids.length > 0 && count === 0 && <span className="pane-when">{kids.length}</span>}
           </button>
+          )}
+          {count > 0 && renaming !== b.id && (
+            <button type="button" className="grid-reveal" draggable={false} data-grid-reveal={b.id} aria-expanded={revealed}
+              aria-label={`${revealed ? "Hide" : "Show"} notes and tables in ${b.name}`}
+              data-tip={`${itsNotes.length} ${itsNotes.length === 1 ? "note" : "notes"} · ${itsTables.length} ${itsTables.length === 1 ? "table" : "tables"}`}
+              onClick={toggleContents}>
+              <ContentsGlyph size={14} />
+              <span className="pane-when">{count}</span>
+            </button>
           )}
           {tree && mine && renaming !== b.id && (note || !isPageKind(kind)) && (
             <button type="button" className="space-move" onClick={CREATE_LIVE ? () => onNew(note ? "note" : "grid", b.id) : undefined} aria-label={`Create new ${note ? "note" : "grid"} inside ${b.name}`} {...tbiAction(CREATE_LIVE, note ? "New note inside" : "New grid inside")}>
-              ＋
+              <PlusGlyph />
             </button>
           )}
         </div>
         {tree && open && kids.map((k) => row(k, depth + 1, true))}
-        {tree && open && itsNotes.length + itsTables.length > 0 && <GridContents grid={b} depth={depth} current={b.id === onGridNow} notes={itsNotes} tables={itsTables} pages={notes} canWrite={!viewer} onRename={onRename} />}
+        {revealed && count > 0 && <GridContents grid={b} depth={depth} current={b.id === onGridNow} notes={itsNotes} tables={itsTables} pages={notes} canWrite={!viewer} onRename={onRename} />}
       </motion.div>
     );
   };
@@ -703,9 +727,10 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             ) : (
             <section className="pane-group">
               {ui.spacesView === "recent"
-                ? recent.map((b) => row(b, 0, false))
+                ? <><div className="pane-eyebrow">Recently opened</div>{recent.map((b) => row(b, 0, false))}</>
                 : (
                   <>
+                    <FindInGrids grids={listed} notes={notesOn} tables={tablesOn} onSwitch={onSwitch}>
                     {sortLine}
                     {!sorting.byKind
                       ? kidsOf(null, listed).map((b) => row(b, 0, true))
@@ -747,8 +772,9 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                         >
                           <Grip />
                           <span className={`grid-caret${folded ? "" : " is-open"}`} aria-hidden>
-                            ›
+                            <ChevronGlyph />
                           </span>
+                          <SpaceGlyph space={{ kind: k }} size={14} />
                           <span className="grid-kind-name">{GROUP_NAME[k]}</span>
                           <span className="pane-when">{rows.length}</span>
                         </button>
@@ -756,6 +782,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                       </motion.div>
                     );
                   })}
+                    </FindInGrids>
                   </>
                 )}
               {listed.length === 0 && (
@@ -776,7 +803,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
               {ui.spacesView !== "recent" && !viewer && !FLOWFORM && (
                 <button type="button" className="pane-archived" onClick={(e) => void showArchived(e)} data-archived-grids>
                   <span className="pane-glyph" aria-hidden>
-                    ⊟
+                    <ArchiveGlyph />
                   </span>
                   Archived grids
                 </button>

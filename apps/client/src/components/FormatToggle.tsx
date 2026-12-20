@@ -13,14 +13,10 @@ export function FormatGlyph({ open }: { open: boolean }) {
   );
 }
 
-/**
- * The one button a card keeps for its formatting (2026-12-15, Josh: "you can make that menu collapsible to maintain
- * the minimal look of the interface"): on the card's bar, beside its other view toggles. Pressed, the formatting row
- * slides out under the card's foot (DESIGN §5 Card chrome 3) and stays out on every note and table, for this person,
- * until pressed again. `onOpen` is the card's own next step (a note puts the caret in its words, so the row shows).
- */
-export function FormatToggle({ onOpen, ...data }: { onOpen?: (button: HTMLElement) => void } & { [k: `data-${string}`]: string | boolean | undefined }) {
-  const open = useFormatBarOpen();
+/** Aa remembers a person's preference across grid notes and tables. On a table
+ * without a range the first press picks a target, even if Aa was already on. */
+export function FormatToggle({ onOpen, hasTarget = true, ...data }: { onOpen?: (button: HTMLElement) => void; hasTarget?: boolean } & { [k: `data-${string}`]: string | boolean | undefined }) {
+  const open = useFormatBarOpen() && hasTarget;
   return (
     <button
       type="button"

@@ -74,7 +74,9 @@ const lit = (p: Page) =>
       probe.remove();
       return c;
     };
-    const world = document.querySelector<HTMLElement>(".grid-frame")!.getBoundingClientRect();
+    const frame = document.querySelector<HTMLElement>(".grid-frame")!;
+    const world = frame.getBoundingClientRect();
+    const edge = getComputedStyle(frame);
     const pieces = [...document.querySelectorAll<HTMLElement>(".gutter-trace-row")]
       .map((el) => {
         const r = el.getBoundingClientRect();
@@ -82,12 +84,11 @@ const lit = (p: Page) =>
         return { x: r.left, right: r.right, h: r.height, through: el.classList.contains("is-through"), color: cs.backgroundColor, image: cs.backgroundImage, shadow: cs.boxShadow, z: Number(cs.zIndex) };
       })
       .sort((a, b) => a.x - b.x);
-    const rest = [...document.querySelectorAll<HTMLElement>(".gutter-row .gutter-line")].map((el) => {
-      const r = el.getBoundingClientRect();
-      const g = el.parentElement!.getBoundingClientRect();
-      return { inside: r.left >= g.left - 0.5 && r.right <= g.right + 0.5, color: getComputedStyle(el).backgroundColor };
+    const rest = [...document.querySelectorAll<HTMLElement>(".grid-line-h, .grid-line-v")].map((el) => {
+      const css = getComputedStyle(el);
+      return { width: el.classList.contains("grid-line-h") ? css.height : css.width, color: css.backgroundColor, image: css.backgroundImage };
     });
-    return { pieces, rest, world: { x: world.left, right: world.right }, solid: tone("var(--adjust-line)"), faint: tone("var(--adjust-line-through)"), restTone: tone("var(--face-line)") };
+    return { pieces, rest, frame: { width: edge.borderWidth, color: edge.borderColor, style: edge.borderStyle }, world: { x: world.left, right: world.right }, solid: tone("var(--adjust-line)"), faint: tone("var(--adjust-line-through)"), restTone: tone("var(--face-line)") };
   });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -120,11 +121,11 @@ for (const scheme of ["light", "dark"] as const) {
         expect(x.image).toContain("repeating-linear-gradient");
         expect(x.image).toContain(l.faint.replace(/^color\(|\)$/g, ""));
       }
-      // nothing else lights: the stretch's own line stays at rest, inside its grab area
-      for (const r of l.rest) {
-        expect(r.inside).toBe(true);
-        expect(r.color).toBe(l.restTone);
-      }
+      // The hit targets used to paint a second line that stopped short of the corners.
+      await expect(page.locator(".gutter .gutter-line")).toHaveCount(0);
+      expect(l.frame).toEqual({ width: "1px", color: l.restTone, style: "solid" });
+      expect(l.rest.length).toBeGreaterThan(0);
+      for (const r of l.rest) expect(r).toEqual({ width: "1px", color: l.restTone, image: "none" });
       // picked, it is the same hairline in the selection colour
       await page.locator(".gutter-row .gutter-knob").first().click();
       await settle(page, 300);

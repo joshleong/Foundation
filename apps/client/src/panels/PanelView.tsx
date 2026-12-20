@@ -47,7 +47,7 @@ import { CHARACTER_TYPE, pageInBrowser, VISION_NATIVE } from "@foundation/protoc
 import { api, fetchFile, uploadFile } from "../lib/api";
 import { fileLink, useFileSrc } from "../lib/fileSrc";
 import { ProgressiveImage } from "../components/ProgressiveImage";
-import { askAgent, toast, useUi } from "../state/ui";
+import { askAgent, getUi, toast, useUi } from "../state/ui";
 import { camera, onCamera } from "../state/camera";
 import { activeBoard } from "../sync/board";
 import { StageBody } from "./StageView";
@@ -151,12 +151,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   // a chat card can take its paper away, as a note can (2026-11-25)
   const chat = panel.panel === "chat";
   const app = hasAppBridge(panel);
-  const extras = app ? <AppAccess key={panel.url} panel={panel} /> : (
-    <>
-      {chat && <ChatBareButton panel={panel} />}
-      <PanelActions panel={panel} />
-    </>
-  );
+  const primary = app ? <AppAccess key={panel.url} panel={panel} /> : chat ? <ChatBareButton panel={panel} /> : null;
 
   const body =
     panel.panel === "machine" && (panel.machine || panel.vm || panel.remote) ? (
@@ -290,16 +285,15 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       // a character is something a person paid to make: its card asks before it goes (the server takes the
       // character off every council with it; what was drawn stays in the archive)
       confirmRemove={panel.panel === "character" ? { name: panel.name, note: "Its pictures and files stay in the archive." } : undefined}
-      headerExtras={extras}
-      barMenu={app ? () => [
-        ...panelShortcuts(panel),
-        { icon: "⛶", label: "Frame it", action: () => requestSnap({ kind: "object", id: panel.id }) },
-      ] : undefined}
+      primary={primary}
+      moreItems={() => getUi().role === "viewer" ? [] : panelShortcuts(panel)}
       bodyClass={`panel-body panel-${panel.panel}`}
       farName={WORD_PANELS.has(panel.panel)}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
-      // FileTray uses the reserved bottom row.
-      tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} paper={paper} /> : undefined}
+      // A full-screen model already has a FileTray inside its CAD viewer.
+      tray={panel.panel === "file" && panel.status !== "running" && !(fullscreen && cad && MODEL_EXT.test(fileOf(panel).name))
+        ? <FileTray panel={panel} paper={paper} />
+        : undefined}
       data={{ "panel-id": panel.id, ...(tint && { "card-paper": tint }), ...(paper && { "cad-paper": paper.value }) }}
       openUrl={panel.url}
       overlay={panel.ports.length ? <div className="port-rail">{ports}</div> : null}

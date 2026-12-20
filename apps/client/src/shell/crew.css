@@ -447,12 +447,9 @@
 
 /* a note or table an agent made says which one, at rest: violet, because an agent did it */
 .card-maker {
-  position: absolute;
-  left: 10px;
-  bottom: 8px;
-  z-index: 1;
   display: inline-flex;
   align-items: center;
+  gap: var(--space-2);
   height: 18px;
   padding: 0 7px;
   border-radius: var(--radius-pill);
@@ -461,10 +458,18 @@
   font: 600 var(--text-11) / 1 var(--font-sans);
   white-space: nowrap;
 }
-/* with the picture of the character the agent wears (characters/AgentPill.tsx): a still, never a live avatar */
-.card-maker {
-  gap: 4px;
+/* Notes already reserve a title row, even without paper. Keep the byline
+   there so neither the first nor the last line scrolls behind it. */
+.frame-header > .card-maker {
+  flex: none;
+  max-width: 45%;
+  margin-inline-start: auto;
 }
+.frame-header .card-maker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* with the picture of the character the agent wears (characters/AgentPill.tsx): a still, never a live avatar */
 .card-maker.has-face {
   height: 22px;
   padding: 0 8px 0 2px;
@@ -503,7 +508,6 @@
   object-position: 50% 14%;
 }
 .card-maker.is-inline {
-  position: static;
   flex-shrink: 0;
   margin: 0 var(--space-2);
 }

@@ -1,4 +1,4 @@
-/* The frame reserves a single row for every file, including while a CAD tool is active. */
+/* One line for every file, including during cutting and drawing. */
 .file-tray {
   height: 100%;
   box-sizing: border-box;
@@ -8,9 +8,9 @@
   container: tray / inline-size;
   user-select: none;
 }
-/* Leave the resize corner entirely clear, including the last colour or tool. */
-.frame-tray .file-tray {
-  padding-inline: var(--space-2) var(--space-6);
+/* The floating shell supplies the other half of its inset. */
+.frame-tray > .file-tray {
+  padding-inline: var(--space-2);
 }
 .tray-line {
   display: flex;
@@ -126,7 +126,7 @@
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-paper);
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--color-mist);
   font: 500 var(--text-12) / 1 var(--font-sans);
@@ -139,7 +139,8 @@
 .tray-tool {
   flex: none;
 }
-.tray-tool b {
+.tray-tool b,
+.tray-looks b {
   display: none;
   font-weight: 500;
 }
@@ -159,7 +160,7 @@
   outline: 2px solid var(--color-pulse);
   outline-offset: -2px;
 }
-/* pressed in: a piece of the face, as everything chosen on the carrier is */
+/* Selected tools sit on a small piece of paper. */
 .tray-tool[aria-pressed="true"],
 .tray-seg button[aria-checked="true"] {
   background: var(--color-raise);
@@ -246,7 +247,7 @@
 }
 .tray-inks button[aria-checked="true"]::before {
   box-shadow:
-    0 0 0 2px var(--carrier),
+    0 0 0 2px var(--color-raise),
     0 0 0 3.5px var(--color-frost);
 }
 .tray-hint {
@@ -271,6 +272,19 @@
     padding-inline: var(--space-2) var(--space-3);
   }
   .tray-tool[data-tray-act] b {
+    display: inline;
+  }
+  .cad-dock :is(.tray-tool, .tray-seg button) {
+    min-width: var(--space-7);
+    height: var(--space-7);
+  }
+}
+@container tray (min-width: 840px) {
+  .cad-dock .tray-looks button {
+    width: auto;
+    padding-inline: var(--space-3);
+  }
+  .cad-dock .tray-looks b {
     display: inline;
   }
 }

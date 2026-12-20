@@ -149,21 +149,24 @@ test("a note being written is one box: its bar on its top edge, its toolbar on i
     const cardBox = (await card.boundingBox())!;
     const hb = (await head.boundingBox())!;
     const tb = (await tools.boundingBox())!;
-    // The header occupies the first row inside the card's border. Opening
-    // the format row extends the carrier under it. Picking lifts both together.
-    const { edge, rim, height } = await card.evaluate(el => {
+    // The header stays inside the card. Tools share the corner or open on their own row.
+    const { edge, height } = await card.evaluate(el => {
       const style = getComputedStyle(el);
       const scale = el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth;
       const length = (key: string) => parseFloat(style.getPropertyValue(key)) * scale;
-      return { edge: length("border-top-width"), rim: length("--space-2"), height: length("--card-bar-h") };
+      return { edge: length("border-top-width"), height: length("--card-bar-h") };
     });
     expect(Math.abs(hb.y - (cardBox.y + edge))).toBeLessThan(1);
     expect(Math.abs(hb.height - height)).toBeLessThan(1);
     expect(Math.abs(hb.x - (cardBox.x + edge))).toBeLessThan(1);
     expect(Math.abs(hb.width - (cardBox.width - 2 * edge))).toBeLessThan(1);
-    expect(Math.abs(tb.y - (cardBox.y + cardBox.height))).toBeLessThan(1);
-    expect(Math.abs(tb.x - (cardBox.x - rim))).toBeLessThan(1);
-    expect(Math.abs(tb.width - (cardBox.width + 2 * rim))).toBeLessThan(1);
+    const pill = (await card.locator(".card-pill").boundingBox())!;
+    const bottom = cardBox.y + cardBox.height;
+    expect(pill.y).toBeLessThan(bottom);
+    expect(pill.y + pill.height).toBeGreaterThan(bottom);
+    expect(pill.x + pill.width).toBeLessThan(cardBox.x + cardBox.width);
+    if (Math.abs(tb.y - pill.y) < 1) expect(tb.x + tb.width).toBeLessThan(pill.x);
+    else expect(tb.y).toBeGreaterThanOrEqual(pill.y + pill.height);
     // The words hold still within the card.
     expect(Math.abs((await firstLine()) - y0)).toBeLessThan(0.5);
     // one ring: the words draw none of their own
@@ -177,7 +180,7 @@ test("a note being written is one box: its bar on its top edge, its toolbar on i
     const menu = p.locator("[role=menu]").last();
     await expect(menu.locator(".menu-scope")).toContainText("Selected text");
     await expect(menu.getByRole("button", { name: /Remove/ })).toHaveCount(0);
-    await expect(head.getByRole("button", { name: "Remove" })).toBeVisible();
+    await expect(card.locator(".card-pill [data-card-more]")).toBeVisible();
     await p.screenshot({ path: `${SHOTS}/03_note-right-click-${scheme === "dark" ? "night" : "day"}.png` });
     await menu.getByRole("button", { name: /^Italic/ }).click();
     await expect.poll(async () => p.evaluate((id) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { text: string }> } } }).__foundation.getState().notes[id].text, note)).toContain(`_${sel.trim()}_`);
