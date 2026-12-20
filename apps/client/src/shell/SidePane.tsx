@@ -591,7 +591,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   };
   const sortLine = listed.length > 1 && (
     <div className="grid-sort-line">
-      <button type="button" className="grid-sort" onClick={sortMenu} aria-haspopup="menu" aria-label={`Sorted by ${SORT_NAME[sorting.sort]}${sorting.byKind ? ", by kind" : ""}: change`} data-tip="Sort All Grids: your order, name or last change; by kind or one list" data-grid-sort={sorting.sort}>
+      <button type="button" className="grid-sort" onClick={sortMenu} aria-haspopup="menu" aria-label={`Sorted by ${SORT_NAME[sorting.sort]}${sorting.byKind ? ", by kind" : ""}: change`} data-tip={`Sort grids · ${SORT_NAME[sorting.sort]}${sorting.byKind ? " · By kind" : ""}`} data-grid-sort={sorting.sort}>
         <SortGlyph />
         <span>{SORT_NAME[sorting.sort]}</span>
         {sorting.byKind && <span className="grid-sort-by">· by kind</span>}
@@ -730,8 +730,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                 ? <><div className="pane-eyebrow">Recently opened</div>{recent.map((b) => row(b, 0, false))}</>
                 : (
                   <>
-                    <FindInGrids grids={listed} notes={notesOn} tables={tablesOn} onSwitch={onSwitch}>
-                    {sortLine}
+                    <FindInGrids grids={listed} notes={notesOn} tables={tablesOn} onSwitch={onSwitch} sort={sortLine}>
                     {!sorting.byKind
                       ? kidsOf(null, listed).map((b) => row(b, 0, true))
                       : kindsShown.map((k) => {
@@ -782,6 +781,12 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                       </motion.div>
                     );
                   })}
+                    {!viewer && !FLOWFORM && (
+                      <button type="button" className="pane-archived" onClick={(e) => void showArchived(e)} data-archived-grids>
+                        <span className="pane-glyph" aria-hidden><ArchiveGlyph /></span>
+                        Archived grids
+                      </button>
+                    )}
                     </FindInGrids>
                   </>
                 )}
@@ -799,14 +804,6 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                 <div className={`grid-top-drop${over === "top" ? " is-over" : ""}`} {...dropProps(null)}>
                   Drop here to bring it to the top
                 </div>
-              )}
-              {ui.spacesView !== "recent" && !viewer && !FLOWFORM && (
-                <button type="button" className="pane-archived" onClick={(e) => void showArchived(e)} data-archived-grids>
-                  <span className="pane-glyph" aria-hidden>
-                    <ArchiveGlyph />
-                  </span>
-                  Archived grids
-                </button>
               )}
             </section>
             )}

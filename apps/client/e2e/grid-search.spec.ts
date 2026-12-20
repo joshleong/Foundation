@@ -1,14 +1,20 @@
 import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-for (const shared of [true, false]) test(`open a Grid by title from Today on a ${shared ? "shared" : "full"} server`, async ({ page, request }) => {
+const grid = JSON.parse(readFileSync(new URL("../../../docs/grids/first-swarm.grid.json", import.meta.url), "utf8"));
+
+for (const shared of [true, false]) test(`open an imported Grid by title from Today on a ${shared ? "shared" : "full"} server`, async ({ page, request }) => {
   const theme = shared ? "day" : "night";
   const data = { name: "Studio", email: `studio-search-${theme}@normal.dev` };
   for (const client of [page.request, request]) expect((await client.post("/auth/dev", { data })).ok()).toBeTruthy();
   const name = shared ? "Arc A6.1 · Illustrated assembly" : "Arc A6.2 · Joint study";
-  const response = await request.post("/api/boards", { data: { name, kind: "grid" } });
-  expect(response.ok()).toBeTruthy();
-  const { id } = await response.json();
+  const response = await request.post("/api/grids", { data: { grid, name, request_id: randomUUID() } });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const imported = await response.json();
+  expect(imported).toMatchObject({ name, cards: grid.cards.length, dropped: 0 });
+  const id = imported.board as string;
   await page.addInitScript(night => localStorage.setItem("foundation-night", night), shared ? "0" : "1");
   if (shared) await page.route("**/api/capabilities", route => route.fulfill({ json: { grids: "sync" } }));
   let searches = 0;

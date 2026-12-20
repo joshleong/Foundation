@@ -369,7 +369,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   foundations: ["The mark", "Surfaces", "Ink & accents", "Usability & contrast", "Themes", "Type", "Shape"],
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
-  floor: ["The floor", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
+  floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
   cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
@@ -1127,7 +1127,7 @@ function DesignSections() {
         <div className="floor-demo-caption">Search stays on the left. The tools in the middle follow the grid, section or card you’re using. Right-click a tool to change the bar or pick favourites. As the room narrows, More tools (+) holds what no longer fits. Voice, More and the council stay on the right.</div>
       </Section>
 
-      <Section title="All Grids, arranged by hand and sorted" note="2026-12-15, Josh: “I also don't see the left panel all grids section as movable or re-arrangle or re-sortable by different types.” Every row of All Grids that can move shows a grip under the pointer: six dim dots in its left gutter. A grid, a kind group by its name (Grids, Presentations, Apps, Web pages) and a section under a grid (Apps, Design…) are picked up whole; what's held fades to 40 %, a pulse line with a dot at its start draws out where it lands (above or below, at its depth), and on the drop the rows spring to their places (springs.drag). A grid's middle still takes it inside. Over the first group, a quiet line says how the list is sorted (Your order, Name or Recently changed; by kind or one list) and opens a menu to change it. Sorting never rewrites your order; moving a row while sorted makes what showed your order, and says so. All of it is yours, on every device, and writes no grid.">
+      <Section title="All Grids, arranged by hand and sorted" note="Search by grid, section or item name. Use a type filter to narrow the results. In the tree, the arrow reveals child grids and the list button shows notes and tables. Sort by name or recent changes, or drag a row to set a personal order.">
         <MenuArrangeDemo />
       </Section>
 

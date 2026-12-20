@@ -253,7 +253,7 @@
   left: var(--space-3);
   top: var(--space-3);
   /* over every card, a Free section's stack included */
-  z-index: 10002;
+  z-index: var(--z-section-mode);
   display: inline-flex;
   align-items: center;
   gap: 5px;

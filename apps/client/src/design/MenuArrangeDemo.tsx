@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Grip } from "../shell/MenuGrip";
-import { ArchiveGlyph, ChevronGlyph, ContentsGlyph, SectionGlyph, SpaceGlyph } from "../shell/SpaceGlyph";
+import { GridFilters } from "../shell/FindInGrids";
+import { SheetGlyph } from "../sheets/GridTablesTree";
+import { ChevronGlyph, ContentsGlyph, SectionGlyph, SpaceGlyph } from "../shell/SpaceGlyph";
 import type { SpaceKind } from "../lib/grids";
 
 /**
@@ -91,13 +93,15 @@ export function MenuArrangeDemo() {
       <div>
         <div className="side-pane f-paper" style={pane}>
           <section className="pane-group">
-            <div className="grid-find">
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
-                <circle cx="6.8" cy="6.8" r="4.6" /><path d="m10.3 10.3 3.4 3.4" />
-              </svg>
-              <input aria-label="Find in grids" placeholder="Find in grids" tabIndex={-1} readOnly />
+            <div className="grid-find-bar">
+              <div className="grid-find">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+                  <circle cx="6.8" cy="6.8" r="4.6" /><path d="m10.3 10.3 3.4 3.4" />
+                </svg>
+                <input aria-label="Find in grids" placeholder="Find in grids" tabIndex={-1} readOnly />
+              </div>
+              <Sort by="Your order" kind />
             </div>
-            <Sort by="Your order" kind />
             <Kind name="Grids" n={3}>
               <Row id="supply" name="Supply" caret current count={4} grip />
               <Row id="stock" name="Inventory" d={1} />
@@ -134,15 +138,19 @@ export function MenuArrangeDemo() {
       <div>
         <div className="side-pane f-paper" style={pane}>
           <section className="pane-group">
-            <Sort by="Name" kind={false} />
-            <Row id="crm" name="CRM" kind="app" />
-            <Row id="design" name="Design" />
-            <Row id="ops" name="Operations" />
-            <Row id="supply" name="Supply" count={4} />
-            <button type="button" className="pane-archived" tabIndex={-1}><ArchiveGlyph /> Archived grids</button>
+            <GridFilters active="Tables" counts={{ All: 5, Grids: 1, Notes: 2, Tables: 2 }} />
+            <div className="grid-find-count">2 results</div>
+            <div className="grid-results" role="listbox" aria-label="Workshop matches">
+              {["Sample register", "Order history"].map((name, i) => (
+                <button type="button" className="pane-row grid-hit" role="option" key={name} tabIndex={-1} aria-selected={!i}>
+                  <span className="pane-glyph" aria-hidden><SheetGlyph /></span>
+                  <span className="pane-label">{name}<small>Supply › Workshop</small></span>
+                </button>
+              ))}
+            </div>
           </section>
         </div>
-        <div className="floor-demo-caption">Sorted by name, one list (or by last change; your order kept)</div>
+        <div className="floor-demo-caption">Filter by type and check the path before opening a result.</div>
       </div>
     </div>
   );

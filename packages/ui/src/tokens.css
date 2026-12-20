@@ -180,6 +180,61 @@
   /* what lies behind a sheet or a dialog, dimmed: ink at a tenth, so it follows day and night */
   --scrim: color-mix(in srgb, var(--color-frost) 10%, transparent);
 
+  /* Within a card. The resize grips stay reachable under the action row. */
+  --z-card-header: 4;
+  --z-card-rim: 4;
+  --z-card-edge: 5;
+  --z-card-grip: 6;
+  --z-card-tools: 7;
+  --z-card-menu: 8;
+
+  /* Within the grid and its clipped world. Free placement ranks stay local to a section. */
+  --z-world: 1;
+  --z-card-active: 4;
+  --z-section-drag: 40;
+  --z-wire-lifted: 54;
+  --z-port-lifted: 55;
+  --z-peer-cursors: 60;
+  --z-crew-cursors: 61;
+  --z-section-uploads: 62;
+  --z-wire-chips: 69;
+  --z-wire-tip: 70;
+  --z-wire-bar: 71;
+  --z-free-active: 10000;
+  --z-free-drag: 10001;
+  --z-section-mode: 10002;
+
+  /* Floor and places. On phones a scrim separates the council from the open sheet. */
+  --z-hud: 30;
+  --z-crew-guide: 32;
+  --z-page: 35;
+  --z-pane: 40;
+  --z-phone-council: 40;
+  --z-sheet-scrim: 41;
+  --z-sheet-pane: 42;
+  --z-top-bar: 45;
+  --z-search-pop: 50;
+  --z-pane-menu: 60;
+  --z-repo-drawer: 70;
+  --z-presentation: 80;
+
+  /* Page overlays. The port preview, text effects and tooltip share the document body. */
+  --z-command: 100;
+  --z-lightbox: 100;
+  --z-toast: 120;
+  --z-menu-shade: 200;
+  --z-menu: 201;
+  --z-menu-detail: 202;
+  --z-login: 900;
+  --z-update: 910;
+  --z-window-controls: 920;
+  --z-carry: 950;
+  --z-held: 960;
+  --z-port-card: 1000;
+  --z-text-effects: 1001;
+  --z-tooltip: 1002;
+  --z-skip-link: 1100;
+
   /* shadows */
   --shadow-sheet: 0 4px 12px -6px rgb(15 18 22 / 0.12), 0 1px 0 0 rgb(15 18 22 / 0.05);
   --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 1px 0 rgb(32 30 25 / 0.06), 0 14px 28px -12px rgb(32 30 25 / 0.3);
@@ -406,7 +461,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   position: fixed;
   inset-block-start: var(--space-4);
   inset-inline-start: var(--space-4);
-  z-index: 2000;
+  z-index: var(--z-skip-link);
   width: 1px;
   height: 1px;
   padding: 0;
@@ -523,7 +578,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
 /* roll-over label (shell/Tip.tsx): one per app, in screen space, ink on paper */
 .f-tip {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--z-tooltip);
   left: 0;
   top: 0;
   display: inline-flex;
