@@ -276,7 +276,7 @@
    It appears on selection or in full screen. */
 .cad-gizmo {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   top: var(--space-2);
   right: var(--space-2);
   display: none;
@@ -567,7 +567,7 @@ body.is-connecting .cad-gizmo {
 
 .cad-note-bar {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   top: 0;
   left: 0;
   display: grid;
@@ -755,7 +755,7 @@ body.is-connecting .cad-gizmo {
 
 .cad-specs {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   top: var(--space-5);
   left: var(--space-5);
   display: grid;
@@ -895,7 +895,7 @@ body.is-connecting .cad-gizmo {
 
 .cad-field {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   width: min(190px, 46%);
   height: 28px;
   box-sizing: border-box;

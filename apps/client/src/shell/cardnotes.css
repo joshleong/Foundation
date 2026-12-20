@@ -12,7 +12,7 @@
 /* … and on a picture, a pile, a video, a voice or video note, a sound or an embed: inside, at its bottom right, over
    the media (the marks' layer lifted over the card's body for it) */
 .media-card > .trail-marks {
-  z-index: 4;
+  z-index: var(--z-header);
 }
 .media-card .cn {
   top: auto;
@@ -119,7 +119,7 @@
   position: absolute;
   right: 0;
   top: calc(100% + var(--space-2));
-  z-index: 3;
+  z-index: var(--z-tools);
   display: flex;
   flex-direction: column;
   width: 300px;

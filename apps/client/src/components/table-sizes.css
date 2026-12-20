@@ -7,7 +7,7 @@
 }
 .table-edge {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   touch-action: none;
 }
 .table-edge.is-col {
@@ -65,7 +65,7 @@
    line between letters still pulls a width (.table-edge). The line's length is the sheet's, --sheet-w and --sheet-h. */
 .table-insert {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   padding: 0;
   border: 0;
   background: transparent;
@@ -176,11 +176,11 @@
 /* the sheet lies over the bumps, so they slide out from under its edge */
 .sheet-wrap > .sheet {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 .table-bump {
   position: absolute;
-  z-index: 0;
+  z-index: var(--z-base);
   display: grid;
   place-items: center;
   padding: 0;
@@ -250,7 +250,7 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 9000;
+  z-index: var(--z-picture-drag);
   pointer-events: none;
   border-radius: var(--radius-paper);
   overflow: hidden;

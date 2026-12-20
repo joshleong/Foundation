@@ -1,7 +1,7 @@
 /* Only the floating meeting window follows the pointer (lib/rimGlow.ts). */
 .rim-glow {
   position: absolute;
-  z-index: 4;
+  z-index: var(--z-header);
   /* the rim's own band: 4 px outside the face's 1 px edge */
   inset: -5px;
   padding: 4px;

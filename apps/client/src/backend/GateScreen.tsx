@@ -73,7 +73,7 @@ export function GateScreen() {
     <>
       <GateScreenView gate={gate} server={currentServer()} busy={busy} onRetry={() => void retry()} onUpdate={() => void checkForUpdate(true)} />
       {/* another server is a way out of either */}
-      <div style={{ position: "fixed", zIndex: 901, inset: "auto 0 0 auto" }}>
+      <div style={{ position: "fixed", zIndex: "var(--z-gate-switch)", inset: "auto 0 0 auto" }}>
         <ServerSwitch day />
       </div>
     </>

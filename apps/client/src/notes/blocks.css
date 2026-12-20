@@ -145,7 +145,7 @@
 /* the handle beside the block under the pointer: drag to move, press for its menu */
 .note-block-handle {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   width: 18px;
   height: 22px;
   display: grid;
@@ -165,7 +165,7 @@
 .note-block-handle:focus-visible { outline: 2px solid var(--color-pulse); outline-offset: 1px; }
 .note-block-drop {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   height: 2px;
   margin-top: -1px;
   border-radius: var(--radius-pill);
@@ -176,7 +176,7 @@
 /* the slash menu: a sheet at the caret */
 .note-slash {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-pane-menu);
   width: 264px;
   max-height: min(360px, 60vh);
   overflow-y: auto;

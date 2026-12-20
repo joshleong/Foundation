@@ -132,7 +132,7 @@
 .frame-anchor.is-stack-target .media-host::after {
   content: "Stack";
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   left: 50%;
   top: 50%;
   translate: -50% -50%;
@@ -148,7 +148,7 @@
 
 .media-crop-edit {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   inset: 0;
   overflow: hidden;
   cursor: default;
@@ -248,7 +248,7 @@ body.is-viewer .frame-card.media-card {
    the top picture off (.media-peel follows the pointer, the face clear under it so the pile shows). */
 .media-pile {
   position: absolute;
-  z-index: -1;
+  z-index: var(--z-behind);
   inset: 0;
   pointer-events: none;
 }
@@ -294,7 +294,7 @@ body.is-viewer .frame-card.media-card {
 }
 .media-peel {
   position: fixed;
-  z-index: 80;
+  z-index: var(--z-modal);
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--color-panel);
@@ -437,7 +437,7 @@ body.is-viewer .media-pile > i {
    settling apart; pressed, it comes up further, and a drag takes it off (.media-peel). */
 .media-take {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   /* the bar sits on the picture's top edge, half on it, half off (2026-12-10, Josh: "make the pull tab for the stack
      image at the edge"); the button reaches above it, so the lift never slides it out from under the pointer */
   top: -17px;
@@ -490,7 +490,7 @@ body.is-viewer .media-pile > i {
    fades as it goes up behind the word (the word's glass is over it) */
 .media-take-hint {
   position: absolute;
-  z-index: 1;
+  z-index: var(--z-content);
   left: 50%;
   bottom: calc(100% + 2px);
   display: inline-flex;
@@ -515,7 +515,7 @@ body.is-viewer .media-pile > i {
 }
 .media-take-arrow {
   position: absolute;
-  z-index: 0;
+  z-index: var(--z-base);
   left: 50%;
   /* from just over the bar (its top is 4.5px over the button's middle) */
   bottom: calc(50% + 6px);

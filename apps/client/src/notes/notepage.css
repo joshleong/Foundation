@@ -3,7 +3,7 @@
 
 .note-page {
   position: absolute;
-  z-index: 4;
+  z-index: var(--z-header);
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--color-void);
@@ -80,5 +80,5 @@
   right: auto;
   bottom: var(--space-4);
   margin-top: var(--space-2);
-  z-index: 5;
+  z-index: var(--z-edge);
 }

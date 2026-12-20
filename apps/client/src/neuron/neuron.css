@@ -14,7 +14,7 @@
   position: fixed;
   inset: 44px 0 0 0;
   /* over the grid, its bottom bar and its council (60); under the floor's panes, ⌘K and toasts */
-  z-index: 62;
+  z-index: var(--z-neuron);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -132,7 +132,7 @@
 }
 .neuron-field {
   position: relative;
-  z-index: 2;
+  z-index: var(--z-overlay);
   min-width: 0;
   /* its empty space lets the pointer through to the roads under it; what is in it takes it back */
   pointer-events: none;
@@ -179,7 +179,7 @@
 /* ---- the column: outlined edge to edge, so in and out are told apart at a glance ---- */
 .neuron-column {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   min-width: 0;
   border-inline: 1px solid var(--color-line);
   /* no paper of its own: the room shows through it (row 12s) */
@@ -341,7 +341,7 @@
 }
 .neuron-node.is-held {
   cursor: grabbing;
-  z-index: 5;
+  z-index: var(--z-edge);
 }
 /* a slip of raised paper, as a card on the grid is: a hairline, the card radius, a lift with its top edge caught
    by the light. No colour of its own: the type's tone is on its road and its label, never on the card */
@@ -550,7 +550,7 @@
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  z-index: 0;
+  z-index: var(--z-base);
 }
 .neuron-road {
   --tone: var(--color-pulse);
@@ -729,7 +729,7 @@
 .neuron-callout {
   --tone: var(--color-pulse);
   position: absolute;
-  z-index: 6;
+  z-index: var(--z-grip);
   display: grid;
   gap: 2px;
   max-width: 300px;
@@ -1167,7 +1167,7 @@ a.neuron-commit-sha:hover {
 .neuron-ghost {
   /* a copy of the subject as it looks on the grid, moved and scaled whole */
   position: fixed;
-  z-index: 63;
+  z-index: var(--z-neuron-ghost);
   pointer-events: none;
   transform-origin: 0 0;
   will-change: transform, opacity;
@@ -1185,7 +1185,7 @@ a.neuron-commit-sha:hover {
 /* its edges: either one widens it, both move */
 .neuron-col-grip {
   position: absolute;
-  z-index: 4;
+  z-index: var(--z-header);
   top: 0;
   bottom: 0;
   width: 9px;
@@ -1217,7 +1217,7 @@ a.neuron-commit-sha:hover {
 .neuron-links {
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: var(--z-base);
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -1261,7 +1261,7 @@ a.neuron-commit-sha:hover {
   display: none;
 }
 .neuron-column-in {
-  z-index: 1;
+  z-index: var(--z-content);
 }
 .neuron-subject {
   position: relative;
@@ -1290,7 +1290,7 @@ a.neuron-commit-sha:hover {
 /* the card: its picture first and large, its words a quiet line under it */
 .neuron-core-card {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   gap: var(--space-3);
   padding: var(--space-3);
 }
@@ -1353,7 +1353,7 @@ a.neuron-commit-sha:hover {
 }
 .neuron-pane-grip {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   left: 0;
   right: 0;
   top: -4px;
@@ -1522,7 +1522,7 @@ a.neuron-commit-sha:hover {
 .neuron-place {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: var(--z-popover);
   display: grid;
   place-items: center;
   padding: var(--space-6);
@@ -1631,7 +1631,7 @@ a.neuron-commit-sha:hover {
 }
 .neuron-place-ghost {
   position: fixed;
-  z-index: 71;
+  z-index: var(--z-neuron-drop);
   translate: -50% -50%;
   pointer-events: none;
   box-shadow: var(--shadow-sheet);
@@ -1983,7 +1983,7 @@ a.neuron-commit-sha:hover {
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
-  z-index: 2;
+  z-index: var(--z-overlay);
 }
 .neuron-fold.is-pane {
   margin-left: auto;
@@ -2014,13 +2014,13 @@ a.neuron-commit-sha:hover {
   position: relative;
 }
 .neuron-prim-sheet[data-depth="0"] {
-  z-index: 3;
+  z-index: var(--z-tools);
 }
 .neuron-prim-sheet[data-depth="1"] {
-  z-index: 2;
+  z-index: var(--z-overlay);
 }
 .neuron-prim-sheet[data-depth="2"] {
-  z-index: 1;
+  z-index: var(--z-content);
 }
 
 /* ==== a picture or a pile on the ground (2026-12-10, Josh: "the stack shouldn't be in a card in the center, all of that
@@ -2485,7 +2485,7 @@ a.neuron-commit-sha:hover {
   grid-row: 1;
   grid-column: 1;
   position: relative;
-  z-index: 2;
+  z-index: var(--z-overlay);
   background: none;
 }
 .neuron-scroll,
@@ -2493,7 +2493,7 @@ a.neuron-commit-sha:hover {
   grid-row: 2;
   grid-column: 1;
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 .neuron-pane,
 .neuron-council-line {

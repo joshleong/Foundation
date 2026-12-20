@@ -180,6 +180,56 @@
   /* what lies behind a sheet or a dialog, dimmed: ink at a tenth, so it follows day and night */
   --scrim: color-mix(in srgb, var(--color-frost) 10%, transparent);
 
+  /* Local depth within a component or a stack of cards. */
+  --z-paper: -2;
+  --z-behind: -1;
+  --z-base: 0;
+  --z-content: 1;
+  --z-overlay: 2;
+  --z-tools: 3;
+  --z-header: 4;
+  --z-edge: 5;
+  --z-grip: 6;
+  --z-tray: 7;
+  --z-local-menu: 8;
+  --z-hover: 9;
+  --z-stack: 10;
+  --z-thread: 12;
+  --z-popover: 20;
+  --z-picker: 30;
+  --z-slide: 100;
+
+  /* The grid, calls and full-page views. */
+  --z-free: 2;
+  --z-drop: 35;
+  --z-council-section: 45;
+  --z-call: 31;
+  --z-timeline: 35;
+  --z-today: 35;
+  --z-settings: 36;
+  --z-chat: 36;
+  --z-floor: 40;
+  --z-council: 60;
+  --z-floating-call: 60;
+  --z-neuron: 62;
+  --z-neuron-ghost: 63;
+  --z-page-menu: 70;
+  --z-neuron-drop: 71;
+  --z-trail: 75;
+  --z-modal: 80;
+  --z-modal-detail: 90;
+  --z-image-view: 110;
+  --z-meeting: 180;
+  --z-team-room: 620;
+
+  /* Window controls and overlays that cross views. */
+  --z-bell: 890;
+  --z-gate: 901;
+  --z-gate-switch: 902;
+  --z-server-switch: 905;
+  --z-capture: 2000;
+  --z-picture-drag: 9000;
+
   /* Within a card. The resize grips stay reachable under the action row. */
   --z-card-header: 4;
   --z-card-rim: 4;

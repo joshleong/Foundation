@@ -1,7 +1,7 @@
 /* the ping picker (chat/PingPicker.tsx, 2026-11-27): glass at the right-click, a field, the groups */
 .ping-pick {
   position: fixed;
-  z-index: 80;
+  z-index: var(--z-modal);
   display: flex;
   flex-direction: column;
   max-height: min(440px, calc(100vh - 16px));

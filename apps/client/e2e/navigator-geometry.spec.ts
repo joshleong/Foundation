@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { geometry } from "./control-geometry";
 import { randomUUID } from "node:crypto";
 import { CLIENT, person, settle, waitLive } from "./helpers";
 
@@ -9,33 +10,9 @@ const shots = "../../docs/evidence/2026-12-19_grid-filters/";
 // Measure transformed CSS pixels. An intentional scroll viewport may hide a row
 // at its edge, but any control a person can see must own its visible centre.
 async function verify(root: Locator, state: string) {
-  const report = await root.evaluate((box) => {
-    const errors: string[] = [];
-    const panel = box.getBoundingClientRect();
-    let checked = 0;
-    for (const control of box.querySelectorAll<HTMLElement>("a[href], button, input, textarea, select, [role=button], [role=switch], [role=option]")) {
-      if (!control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-      const rect = control.getBoundingClientRect();
-      if (!rect.width || !rect.height) continue;
-      const name = control.getAttribute("aria-label") || control.textContent?.trim().slice(0, 42) || control.className;
-      // The scrolling list deliberately clips whole rows. Use the intersection
-      // for hit testing and keep the full horizontal containment requirement.
-      const scroll = control.closest(".grid-browse, .grid-results")?.getBoundingClientRect();
-      const top = Math.max(rect.top, scroll?.top ?? rect.top);
-      const bottom = Math.min(rect.bottom, scroll?.bottom ?? rect.bottom);
-      if (bottom <= top) continue;
-      checked++;
-      if (rect.left < Math.max(0, panel.left) - 1 || rect.right > Math.min(innerWidth, panel.right) + 1 ||
-          top < Math.max(0, panel.top) - 1 || bottom > Math.min(innerHeight, panel.bottom) + 1)
-        errors.push(name + " spills outside panel or viewport");
-      const x = rect.left + rect.width / 2, y = (top + bottom) / 2;
-      const hit = document.elementFromPoint(x, y);
-      if (!hit || !control.contains(hit)) errors.push(name + " covered by " + (hit?.getAttribute("class") ?? hit?.tagName));
-    }
-    return { checked, errors };
-  });
+  const report = await geometry(root, ".grid-browse, .grid-results");
   expect(report.checked, state).toBeGreaterThan(3);
-  expect(report.errors, state).toEqual([]);
+  expect(report.failures, state).toEqual([]);
 }
 
 test("navigator controls fit and receive presses on Design and on a shared grid", async ({browser}) => {

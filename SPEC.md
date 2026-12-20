@@ -1802,6 +1802,10 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**Reachable controls and simulated cycles (2026-12-19, #366, Review).** The Layers sample on Design reads all 91 named depths. In All Grids, a fold arrow turns inside a stationary button. A wire stays lit across its connector’s full target. While a grid is waiting for its search index, the notes list reads that grid’s current rows under the same grid and page permissions. This removes a one-refresh delay after a new note.
+
+FactoryForm cards in one window share a connector read and a refresh timer. A failed request clears Live on both, and a later update restores both. The simulated cycle shows elapsed and total seconds independently. Missing elapsed time is distinct from zero. A late cycle keeps its actual time even at the end of the bar. The server summary and the card use the same calculation. [Day and night examples and checks](docs/evidence/2026-12-19_geometry-twin/README.md).
+
 **Find in grids (2026-12-19, Review).** Narrow matches to Grids, Notes or Tables. The list scrolls independently of the field. Escape steps back through the type filter and then the query. Sort sits beside the field. The All Grids example now appears in the Floor chapter of Design. Named layers separate port details, text effects and the tooltip.
 
 **Grid navigation (2026-12-19, Review).** All Grids has a local search field for visible grid names and the notes and tables indexed by grid and section. The chevron opens child grids. The list button shows contents separately. Sheet expansion preserves the range and keyboard focus. Note authors share the header. The corner tools follow the visible card when the viewport cuts off an edge. [Checks](docs/evidence/2026-12-19_grid-navigator/README.md).
@@ -2303,9 +2307,15 @@ Every integration is off until its key exists; the server always starts. Copy `.
 
 ## 7. Known issues
 
-**Navigator checks (2026-12-19, #366).** The new browser spec checks the All Grids examples and a seeded board at three widths and two zooms. Full design-library coverage is still open. Check real imports across clients and title search with `grid-list-refresh.spec.ts` and `grid-search.spec.ts` before closing #405 or #406. [Verification notes](docs/evidence/2026-12-19_grid-filters/README.md).
+**Simulated time and control coverage (2026-12-19, #366).** Older Foundation servers may already have replaced an absent elapsed time with zero. A client cannot recover that distinction. Checks used simulated data only. Comparing against measured cycles is tracked in #412. The geometry checks exercise selected Design samples and seeded grids. Other chapters, packaged desktop windows and real FactoryForm equipment remain unverified. A vendored sign-in canvas retains one literal stacking value.
+
+**Navigator checks (2026-12-19, #366).** The navigator examples and a seeded grid passed at 260, 400 and 560 px and at 100% and 125%. Chromium also passed the cross-client import and title search tests for #405 and #406, including permission changes. The test boards were local. Full Design coverage is still open. [Browser evidence](docs/evidence/2026-12-19_geometry-twin/README.md).
 
 **Corner tools (2026-12-18).** Automated browser checks covered the day and night corner tools, formatting, CAD, and viewport edges on a development build. Search covers names and paths in the local indexes. A section without a note or table has no search result. Large board performance and cross-device navigation still need a separate pass. The expanded sheet keeps its fixed row height, so long wrapped text can be clipped after two lines. The formula field shows the full value.
+
+**Browser shutdown in tests (2026-12-19).** The host sign-in test twice timed out waiting ten seconds for its headless browser to exit on a busy Mac. It passed unchanged on the next full run. The T3 test fixture now publishes a complete command by rename, which fixes a separate race when a child polls during a write.
+
+**Camera framing (2026-12-19, #409).** On a seeded 200-card board in Chrome, pan, pinch, drag and live-frame pan met the 20.83 ms target at the 95th percentile. Framing took 33.3 ms on both runs, with 8.4% and 7.1% over budget. [Frame measurements](docs/evidence/2026-12-19_geometry-twin/README.md#frame-measurements).
 
 **Frame times on dense boards (2026-12-18, #409).** Panning the Character studio met the 25 ms WebKit target at the 95th percentile. Rapid zoom on that board still drops frames. In Chrome on this Mac, a 200-card pan and pinch met the budget, but a pan while the embedded pages ran, framing, the sign-in transition and opening panes exceeded it. [Frame measurements](docs/evidence/2026-12-18_grid-edit/#frame-times).
 

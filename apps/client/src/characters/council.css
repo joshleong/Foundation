@@ -154,7 +154,7 @@
 /* where it stands. A section's: on the section's top edge, over what's above it. The grid's: on the window's bottom edge */
 .council-place {
   position: absolute;
-  z-index: 60;
+  z-index: var(--z-council);
   height: 170px;
   pointer-events: none;
 }
@@ -162,7 +162,7 @@
   left: 0;
   right: 0;
   bottom: 100%;
-  z-index: 7;
+  z-index: var(--z-tray);
 }
 .council-place.is-board {
   container: stand / inline-size;
@@ -172,7 +172,7 @@
 .section-card[data-council] {
   /* over the section lines' grab strips (7) whatever else the section is doing: a card's tray in use sets the
      section's layer with a longer selector (App.css), and the council's buttons must still take the press */
-  z-index: 45 !important;
+  z-index: var(--z-council-section) !important;
   overflow: visible;
 }
 /* 2026-11-17 (Josh): the agents stand at the right, beside the buttons that called them (a section's Council
@@ -239,7 +239,7 @@
   left: 0;
   width: 100%;
   height: var(--crop-height);
-  z-index: 2;
+  z-index: var(--z-overlay);
   pointer-events: none;
 }
 .council-row {
@@ -285,7 +285,7 @@
 }
 .council-seat:hover,
 .council-seat:focus-within {
-  z-index: 9;
+  z-index: var(--z-hover);
 }
 .council-col {
   display: flex;
@@ -354,7 +354,7 @@
    backs"): the paper half through, blurred, a glass edge and a soft pill shade; over the stage canvas (z 2) and every figure */
 .council-head {
   position: relative;
-  z-index: 8;
+  z-index: var(--z-local-menu);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -703,7 +703,7 @@
 .council-ghosts {
   --ghost-k: 1;
   position: relative;
-  z-index: 0;
+  z-index: var(--z-base);
   flex: none;
   display: flex;
   align-items: flex-end;
@@ -953,7 +953,7 @@
 .council-tools {
   grid-area: tools;
   position: relative;
-  z-index: 6;
+  z-index: var(--z-grip);
   flex: none;
   /* a vertical pill under the council's own mark (2026-12-09, Josh: "that UI should be vertical pill, with the agent
      council icon above it"); it stands clear of the section line's grab strip, which runs 13 to 27 px over the edge */
@@ -1047,7 +1047,7 @@
    another blurs nothing behind it) */
 .council-about {
   position: absolute;
-  z-index: 9;
+  z-index: var(--z-hover);
   right: var(--space-4);
   top: calc(100% + var(--space-3));
   pointer-events: auto;
@@ -1115,7 +1115,7 @@
 .council-tools-say {
   grid-area: line;
   position: relative;
-  z-index: 3;
+  z-index: var(--z-tools);
   width: 100%;
   min-width: 0;
   margin-bottom: var(--space-5);

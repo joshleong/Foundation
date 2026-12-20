@@ -187,7 +187,7 @@ html[data-floor="compact"] .chat-tab-chat .chat-sidebar {
 html[data-floor="compact"] .chat-tab-chat .chat-thread {
   position: absolute;
   inset: 0;
-  z-index: 12;
+  z-index: var(--z-thread);
   width: 100%;
   border-left: 0;
   box-shadow: none;
@@ -229,7 +229,7 @@ html[data-floor="compact"] .chat-strip-search input {
 }
 html[data-floor="compact"] .chat-strip-search:is(:focus-within, :has(input:not(:placeholder-shown))) {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   inset: 0 var(--space-3);
   width: auto;
   height: auto;
@@ -271,7 +271,7 @@ html[data-floor="compact"] .chat-main-foot {
 /* the way back, where a view has no head of its own */
 .chat-view-back {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   top: var(--space-3);
   left: var(--space-3);
 }
