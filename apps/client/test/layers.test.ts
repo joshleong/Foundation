@@ -14,15 +14,15 @@ const CLIENT = fileURLToPath(new URL("../src", import.meta.url));
 const UI = fileURLToPath(new URL("../../../packages/ui/src", import.meta.url));
 
 /** z-index declarations that are a number, not a layer token; may only go down */
-const CEILING = 201;
+const CEILING = 194;
 
 /** numbers at page height that stay, each with its reason; an entry that matches nothing fails (take it out) */
 const HIGH: Array<{ file: string; selector: string; why: string }> = [
   { file: "App.css", selector: ".cell-drop-highlight", why: "inside the zoomed world: over the cards of its own section, under the floor" },
   { file: "App.css", selector: ".section-card.section-dragging", why: "inside the world: the section in the hand rides over its neighbours" },
   { file: "characters/council.css", selector: ".section-card[data-council]", why: "inside the world: the council's section over the others" },
-  { file: "App.css", selector: ".obj-slot[data-free] > .frame-anchor.bar-rise", why: "inside the world: a free card's risen bar clears every card's own order (cards count up from 1)" },
-  { file: "App.css", selector: ".obj-slot[data-free] > :is(.frame-anchor.bar-rise", why: "the same bar while it is used" },
+  { file: "App.css", selector: ".obj-slot[data-free] > :is(.frame-anchor, .map-anchor, .table-anchor):is(:has(> .ctx-active)", why: "inside the world: a free card that is picked, asked about or resized clears every card's own order (cards count up from 2)" },
+  { file: "App.css", selector: ".obj-slot[data-free] > :is(.frame-anchor, .map-anchor, .table-anchor).dragging", why: "the same card while it is carried" },
   { file: "components/section-layout.css", selector: ".sec-mode-chip", why: "inside the world: a section's mode chip over its free cards" },
 ];
 const PAGE_HEIGHT = 35;
