@@ -151,7 +151,7 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "review",
+      "status": "done",
       "body": "Cards show through both panes. Checked the active grid controls and channel names and times over black and white in Chromium, in day and night.",
       "issue": 411
     },
@@ -369,8 +369,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall.",
+      "status": "doing",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall.\n\n2026-12-19. Named the shared card, pane, menu, wire and overlay layers. Added a raw layer count check and a geometry test for the navigation samples and live panel. The other design chapters remain open.",
       "issue": 366
     },
     {
@@ -729,8 +729,8 @@
       "kind": "plan",
       "milestone": "apps",
       "area": "board",
-      "status": "review",
-      "body": "Josh, 2026-12-04. Built (SPEC 0.39, DESIGN 5): All Grids is the side menu's first list and a grid's row unfolds to its grids, notes and sheets by section (shell/GridContents.tsx); in ChatForm the side menu is a rail of icons that opens and folds (state/ui.ts isRail); a note's name is renamed by a double-click on its bar; a bare note's bar is clear and outlined until something on it is under the pointer; Ctrl/Cmd+C and V reach a note's card from inside its words, and Copy, Cut and Paste are on a card's menu; words pasted into a note keep their formatting (Shift for plain); a card docks to its section's left or right side at the section's height, from its menu or by carrying it to the edge with the places drawn (ObjectBaseDoc.side, store.flowAt, lib/dockGuide.ts). Checked: e2e panel-dock.spec.ts (7) in a real browser, chatform-sidemenu.spec.ts updated and passing, npm test 474 and typecheck green. Not on #/design, night only, not in Tauri, WebKit or Rune; the server's layout and tools do not know side docks. See SPEC 7.",
+      "status": "done",
+      "body": "Josh, 2026-12-04. Built (SPEC 0.39, DESIGN 5): All Grids is the side menu's first list and a grid's row unfolds to its grids, notes and sheets by section (shell/GridContents.tsx); in ChatForm the side menu is a rail of icons that opens and folds (state/ui.ts isRail); a note's name is renamed by a double-click on its bar; a bare note's bar is clear and outlined until something on it is under the pointer; Ctrl/Cmd+C and V reach a note's card from inside its words, and Copy, Cut and Paste are on a card's menu; words pasted into a note keep their formatting (Shift for plain); a card docks to its section's left or right side at the section's height, from its menu or by carrying it to the edge with the places drawn (ObjectBaseDoc.side, store.flowAt, lib/dockGuide.ts). Checked: e2e panel-dock.spec.ts (7) in a real browser, chatform-sidemenu.spec.ts updated and passing, npm test 474 and typecheck green. Not on #/design, night only, not in Tauri, WebKit or Rune; the server's layout and tools do not know side docks. See SPEC 7.\n\nDesktop scope checked in the seven panel-dock cases in run 50548341157. Grid contents have a separate list button. Bare note controls appear on selection. Remaining Rune and server layout limitations stay in SPEC §7.",
       "issue": 295
     },
     {
@@ -4221,12 +4221,12 @@
     },
     {
       "id": "hover-and-grid-menu",
-      "title": "A card under the pointer lifts on a soft landing; a grid's right-click in the side menu (copy, archive, restore); names changed where they stand",
+      "title": "Keep cards still on hover and preserve the grid context menu",
       "kind": "plan",
       "milestone": "primitives",
       "area": "design",
-      "status": "review",
-      "body": "Josh, 2026-12-13.\n\nDone 2026-12-13 (SPEC §0.74). Held by e2e/sidemenu-hover.spec.ts and apps/server/test/grid-archive.test.ts."
+      "status": "done",
+      "body": "Josh, 2026-12-13.\n\nDone 2026-12-13 (SPEC §0.74). Held by e2e/sidemenu-hover.spec.ts and apps/server/test/grid-archive.test.ts.\n\nThe selection-only rule supersedes the hover lift. Day and night corner tests in run 50548341157 verified steady card geometry. The updated side-menu test preserves the grid menu assertions."
     },
     {
       "issue": null,

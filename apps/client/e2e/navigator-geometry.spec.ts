@@ -71,8 +71,9 @@ test("navigator controls fit and receive presses on Design and on a shared grid"
     await put("add_note", {title:"Finish samples", section, markdown:"Check the grain in daylight."});
     await put("add_table", {name:"Sample register", section, columns:["Wood","Coats"], rows:[["Ash","2"]]});
     await put("add_table", {name:"Order history", section, columns:["Wood","Sheets"], rows:[["Birch","8"]]});
-    for (const scheme of ["light","dark"] as const) {
+    for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
+      await page.evaluate((theme) => localStorage.setItem("foundation-night", theme === "dark" ? "1" : "0"), scheme);
       await page.goto("/?rafshim&board=" + id);
       await waitLive(page);
       const pane = page.locator(".side-pane.floor-pane");
@@ -80,6 +81,7 @@ test("navigator controls fit and receive presses on Design and on a shared grid"
       if (!await find.isVisible()) await page.getByRole("button", {name:"Open side menu"}).click();
       await expect(find).toBeVisible();
       await settle(page, 750);
+      await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("is-night"))).toBe(scheme === "dark");
       const reveal = pane.locator('[data-grid-reveal="' + id + '"]');
       await expect(reveal).toHaveText("3", {timeout:15000});
       await reveal.click();
@@ -100,8 +102,9 @@ test("navigator controls fit and receive presses on Design and on a shared grid"
         await filters.getByRole("button", {name:"Tables"}).click();
         await expect(options).toHaveCount(2);
         await expect(find).toBeFocused();
+        await expect(options.first()).toHaveAttribute("aria-selected", "true");
         await find.press("ArrowDown");
-        await expect(pane.getByRole("option", { selected:true })).toContainText("Order history");
+        await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
         if (w === 400 && z === 1) await pane.screenshot({path: shots + scheme + "-filters.png"});
         await find.press("Escape");
         await expect(find).toHaveValue("Workshop");
