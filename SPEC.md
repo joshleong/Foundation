@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**The design page sweep (2026-12-19, with #366, Review).** `design-sweep.spec.ts` reads every visible control on the whole of `#/design`, top to bottom, at 1440 and 720 px wide, and fails when one is cut, off the window or covered (`apps/client/e2e/page-sweep.ts`; about five minutes). It sits beside `geometry.spec.ts`, which holds named surfaces to their own boxes. Its first run found the card-menu specimen drawn 46,000 px below the window, where nobody had seen it; that is fixed. The council's WebGL specimens and the CAD gizmo are not read. [Notes and the specimen before and after](docs/evidence/2026-12-17_design-sweep/).
+
 **Reachable controls and simulated cycles (2026-12-19, #366, Review).** The Layers sample on Design reads all 91 named depths. In All Grids, a fold arrow turns inside a stationary button. A wire stays lit across its connector’s full target. While a grid is waiting for its search index, the notes list reads that grid’s current rows under the same grid and page permissions. This removes a one-refresh delay after a new note.
 
 FactoryForm cards in one window share a connector read and a refresh timer. A failed request clears Live on both, and a later update restores both. The simulated cycle shows elapsed and total seconds independently. Missing elapsed time is distinct from zero. A late cycle keeps its actual time even at the end of the bar. The server summary and the card use the same calculation. [Day and night examples and checks](docs/evidence/2026-12-19_geometry-twin/README.md).
