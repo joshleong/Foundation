@@ -20,7 +20,7 @@
 
 .tl-band {
   position: absolute;
-  z-index: var(--z-page);
+  z-index: var(--z-timeline);
   bottom: 0;
   display: flex;
   flex-direction: column;
@@ -345,7 +345,7 @@ b.is-agent,
   margin-left: -0.75px;
   pointer-events: none;
   will-change: transform;
-  z-index: 3;
+  z-index: var(--z-tools);
 }
 .tl-playhead-knob {
   position: absolute;
@@ -371,7 +371,7 @@ b.is-agent,
   width: 0;
   border-left: 1px dashed var(--color-mist);
   pointer-events: none;
-  z-index: 2;
+  z-index: var(--z-overlay);
 }
 /* the words sit on the axis row, clear of the faces at the lanes' starts */
 .tl-begins-words {
@@ -379,7 +379,7 @@ b.is-agent,
   right: 6px;
   /* over the ticks' labels it lands on: the void covers their whole row */
   bottom: -20px;
-  z-index: 1;
+  z-index: var(--z-content);
   padding: 1px 4px;
   border-radius: var(--radius-paper);
   background: var(--color-void);
@@ -401,7 +401,7 @@ b.is-agent,
   width: 0;
   border-left: 1.5px dashed var(--color-frost);
   pointer-events: none;
-  z-index: 2;
+  z-index: var(--z-overlay);
   will-change: transform;
 }
 .tl-marker-name {
@@ -418,7 +418,7 @@ b.is-agent,
 .tl-tip {
   position: absolute;
   left: 0;
-  z-index: 6;
+  z-index: var(--z-grip);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -467,7 +467,7 @@ b.is-agent,
   inset: 0;
   pointer-events: none;
   /* over the "History begins" words, under the playhead (which comes after it) */
-  z-index: 3;
+  z-index: var(--z-tools);
 }
 .tl-over-item {
   position: absolute;
@@ -1113,7 +1113,7 @@ b.is-agent,
   right: 1px;
   /* the body's top (App.css .section-body): the bar unfolds from the header's foot */
   top: 42px;
-  z-index: 6;
+  z-index: var(--z-grip);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1268,7 +1268,7 @@ body.is-looking-back .empty-cell-add {
 }
 .tl-banner {
   position: fixed;
-  z-index: var(--z-popup);
+  z-index: var(--z-pane-menu);
   left: 50%;
   top: calc(var(--h-bar) + var(--space-3));
   transform: translateX(-50%);

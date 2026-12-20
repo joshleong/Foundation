@@ -369,8 +369,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "doing",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall.\n\n2026-12-19. Named the shared card, pane, menu, wire and overlay layers. Added a raw layer count check and a geometry test for the navigation samples and live panel. The other design chapters remain open.",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall.\n\n2026-12-19. Named the shared card, pane, menu, wire and overlay layers. Added a raw layer count check and a geometry test for the navigation samples and live panel. The other design chapters remain open.\n\n2026-12-19. The checker now measures clipping ancestors, the window and the control reached at the centre. The All Grids samples, a seeded navigator, Controls samples and the FactoryForm run card have browser coverage. The grid run checks 260, 400 and 560 px at full and half scale in both themes. Fixed the fold arrow, the wire target and the clipped FactoryForm link. Named all remaining Foundation layers. One literal remains in the vendored sign-in canvas. Other Design chapters still need coverage. See docs/evidence/2026-12-19_geometry-twin/.",
       "issue": 366
     },
     {
@@ -4287,6 +4287,16 @@
       "body": "Use the Grids visible in All Grids to resolve a title immediately on the shared server, including when full-text search is unavailable. Keep the current account and server boundaries, deduplicate results and verify keyboard navigation with an imported title.",
       "status": "review",
       "issue": 406
+    },
+    {
+      "id": "factoryform-run-comparison",
+      "title": "Compare a simulated cycle with a measured cycle at the same station",
+      "kind": "plan",
+      "milestone": "company",
+      "area": "connectors",
+      "status": "backlog",
+      "body": "Josh, 2026-12-19, “develop better simulations and an understanding of reality.”\n\nThe FactoryForm run card shows one simulated cycle. Its elapsed time can be missing, and its duration is a target. Neither is a measured result. See packages/protocol/src/factorytwin.ts and apps/client/src/panels/FactoryTwinView.tsx.\n\nStart with a completed cycle in a table on the current board. Each row identifies the run, facility, station, task, revision, source (simulated or measured), completion time, elapsed seconds and provenance. A person chooses one row of each kind. Match facility, station, task and revision before comparing. Show both durations and the signed difference in seconds (simulated minus measured), with the two sources beside it. Say which field is missing or mismatched when the pair cannot be compared. Leave incomplete and demo observations out of measured results.\n\nKeep this read-only and within the current board’s permissions. Use existing table reads. Never start FactoryForm, a machine or a paid service. Keep the live card available with no history.\n\nTest matching, invalid values, mismatched revisions, equal and overrun times in factorytwin.test.ts. Show a pair with known values and an incomplete pair on #/design, then check a seeded table and its card with geometry.spec.ts by day and night. Use only marked fixtures for those checks.",
+      "issue": 412
     }
   ]
 }

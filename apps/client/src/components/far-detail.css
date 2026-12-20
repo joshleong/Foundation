@@ -54,7 +54,7 @@
 }
 /* the bar's name, drawn over the bar and its tools at a size that reads; it may cover a row or two of bars */
 [data-far] .table-anchor:not(.is-pinned, :has(> .ctx-active), :focus-within) .table-header[data-far-name] {
-  z-index: 4;
+  z-index: var(--z-header);
 }
 [data-far] .table-anchor:not(.is-pinned, :has(> .ctx-active), :focus-within) .table-header[data-far-name]::after {
   content: attr(data-far-name);
@@ -102,7 +102,7 @@
 }
 [data-far] .frame-card:not(.ctx-active, :focus-within, :fullscreen, .is-expanded-file) > .far-name {
   display: block;
-  z-index: 4;
+  z-index: var(--z-header);
   inset: 0 0 auto;
   max-height: 100%;
 }

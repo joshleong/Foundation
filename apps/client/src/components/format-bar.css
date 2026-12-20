@@ -61,7 +61,7 @@
 .frame-card:fullscreen > .rich-bar-slot.is-under {
   position: relative;
   inset: auto;
-  z-index: 7;
+  z-index: var(--z-tray);
   flex: none;
   margin: var(--space-3) var(--space-4) var(--space-4);
   justify-content: center;

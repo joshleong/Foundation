@@ -254,6 +254,12 @@ function indexBoard(board: Board) {
 /** is this board open in memory (its own updates keep its indexes) */
 export const isBoardOpen = (id: string) => boards.has(id);
 
+/** Only a board waiting for its index has newer rows in memory. */
+export function pendingIndexDoc(id: string): Y.Doc | undefined {
+  const board = boards.get(id);
+  return board?.pendingIndex ? board.doc : undefined;
+}
+
 /** a table's cells for search: what was typed, and what each formula comes to (so "16" finds the total, sheetvalues.ts) */
 function searchCells(doc: Y.Doc, tableId: string): Record<string, string> {
   const cells = tableCellsOf(doc, tableId);

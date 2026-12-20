@@ -489,7 +489,7 @@ button.chat-forwarded-head:focus-visible {
 
 .chat-agent-profile-pop {
   position: fixed;
-  z-index: var(--z-view);
+  z-index: var(--z-modal-detail);
   padding: var(--space-5);
   border-radius: var(--radius-pane);
   background: var(--color-raise);

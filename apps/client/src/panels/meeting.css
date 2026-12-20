@@ -127,7 +127,7 @@
   padding: var(--space-3) 0;
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-content);
   background: var(--color-abyss);
   font: 600 var(--text-16) / 1.2 var(--font-display);
 }
@@ -457,7 +457,7 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: var(--z-behind);
   pointer-events: none;
   background: url("./huddle-coast.webp") 70% 55% / cover no-repeat;
   mask-image: linear-gradient(color-mix(in srgb, var(--lobby-ink) 40%, transparent),

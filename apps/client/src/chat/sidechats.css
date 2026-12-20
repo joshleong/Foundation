@@ -70,7 +70,7 @@
 .chat-pin-gap::before {
   content: "";
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   left: var(--space-3);
   right: var(--space-3);
   top: -1px;

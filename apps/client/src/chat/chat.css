@@ -28,7 +28,7 @@
 
 .chatform {
   position: absolute;
-  z-index: var(--z-page-over);
+  z-index: var(--z-chat);
   bottom: 0;
   display: flex;
   flex-direction: column;
@@ -1141,7 +1141,7 @@
   position: absolute;
   top: -14px;
   right: var(--space-6);
-  z-index: 3;
+  z-index: var(--z-tools);
   height: 32px;
   display: flex;
   align-items: center;
@@ -1200,7 +1200,7 @@
 .chat-menu,
 .chat-pop {
   position: absolute;
-  z-index: 20;
+  z-index: var(--z-popover);
   border-radius: var(--radius-pane);
   background: var(--color-raise);
   box-shadow:
@@ -1770,7 +1770,7 @@
 .chat-lightbox {
   position: fixed;
   inset: 0;
-  z-index: var(--z-view);
+  z-index: var(--z-modal-detail);
   display: grid;
   place-items: center;
   padding: var(--space-7);
@@ -2059,7 +2059,7 @@
   position: absolute;
   left: 0;
   bottom: calc(100% + var(--space-3));
-  z-index: 10;
+  z-index: var(--z-stack);
   width: min(380px, 100%);
   padding: var(--space-2);
   border-radius: var(--radius-pane);
@@ -2207,7 +2207,7 @@
   position: absolute;
   left: 50%;
   bottom: var(--space-4);
-  z-index: 4;
+  z-index: var(--z-header);
   height: 28px;
   margin-left: -80px;
   min-width: 160px;
@@ -2372,7 +2372,7 @@
 .chat-modal-scrim {
   position: fixed;
   inset: 0;
-  z-index: var(--z-presentation);
+  z-index: var(--z-modal);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -2661,7 +2661,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    z-index: 12;
+    z-index: var(--z-thread);
     width: min(400px, 100%);
     box-shadow: var(--shadow-pane);
   }
@@ -2821,7 +2821,7 @@
   position: absolute;
   right: var(--space-3);
   bottom: calc(100% + 6px);
-  z-index: 30;
+  z-index: var(--z-picker);
   width: min(420px, calc(100% - 32px));
   max-height: 420px;
   display: flex;

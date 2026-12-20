@@ -1,6 +1,6 @@
 .meeting-door {
   position: fixed;
-  z-index: var(--z-door);
+  z-index: var(--z-meeting);
   top: var(--space-6);
   right: var(--space-6);
   max-width: min(310px, 90vw);

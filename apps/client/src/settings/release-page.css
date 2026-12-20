@@ -349,7 +349,7 @@
   gap: var(--space-6);
 }
 /* a menu is fixed to the window (App.css, later in the sheet and as specific): the specimen's must out-rank it to
-   stand in the page, or it is drawn once, far below the window, and never seen (e2e/geometry.spec.ts found it) */
+   stand in the page, or it is drawn once, far below the window, and never seen (e2e/design-sweep.spec.ts found it) */
 .context-menu.cardmenu-demo-menu {
   position: static;
 }

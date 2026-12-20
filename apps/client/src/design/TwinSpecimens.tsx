@@ -32,9 +32,10 @@ const TWIN: Extract<FactoryTwin, { ok: true }> = {
 
 const now = Date.now();
 const live = (twin: FactoryTwin): TwinConnectorState => ({ ok: true, summary: "", url: BASE, live: true, provenance: "9 stations demo", provenanceLabel: "demo stations", detail: { twin }, checkedAt: now - 2000 });
-const STATES: Array<{ note: string; name: string; view: "run" | "cad"; state: TwinConnectorState; canStart?: boolean }> = [
-  { note: "a run moving: Simulated is always said", name: "Simulated run · FactoryForm", view: "run", state: live(TWIN) },
-  { note: "nothing run since FactoryForm started; its page is older than its source", name: "Simulated run · FactoryForm", view: "run", state: live({ ...TWIN, run: null, stale: true }) },
+const STATES: Array<{ width?: number; note: string; name: string; view: "run" | "cad"; state: TwinConnectorState; canStart?: boolean }> = [
+  { width: 260, note: "Simulated cycle at 260 px", name: "Simulated run · FactoryForm", view: "run", state: live(TWIN) },
+  { note: "Elapsed time with no duration", name: "Simulated run · FactoryForm", view: "run", state: live({ ...TWIN, run: { ...TWIN.run!, seconds: 0 } }) },
+  { width: 560, note: "No run yet and an older page", name: "Simulated run · FactoryForm", view: "run", state: live({ ...TWIN, run: null, stale: true }) },
   { note: "the CAD: the floor and each station cell", name: "CAD · FactoryForm twin", view: "cad", state: live(TWIN) },
   {
     note: "not answering: an admin at the server's computer may start it",
@@ -62,7 +63,7 @@ export function TwinSpecimens() {
     <div className="ftwin-specimens">
       {STATES.map((s) => (
         <figure key={s.note} className="ftwin-specimen">
-          <div className="frame-card live-specimen" style={{ width: 400, height: 380, position: "relative" }}>
+          <div className="frame-card live-specimen" style={{ width: s.width ?? 400, maxWidth: "100%", height: 380, position: "relative" }}>
             <FactoryTwinView name={s.name} view={s.view} state={s.state} canStart={Boolean(s.canStart)} starting={false} />
           </div>
           <figcaption>{s.note}</figcaption>

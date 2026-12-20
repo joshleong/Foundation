@@ -16,7 +16,7 @@
   left: -1px;
   right: -1px;
   bottom: -1px;
-  z-index: 3;
+  z-index: var(--z-tools);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -139,7 +139,7 @@ body.is-connecting .section-foot,
   max-width: calc(100cqi - 2 * var(--space-4));
   overflow-x: auto;
   translate: -50% 0;
-  z-index: 30;
+  z-index: var(--z-picker);
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -189,7 +189,7 @@ body.is-connecting .section-foot,
 
 .tool-sheet {
   position: fixed;
-  z-index: var(--z-popup);
+  z-index: var(--z-pane-menu);
   width: min(520px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   overflow-y: auto;

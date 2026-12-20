@@ -18,6 +18,7 @@
  * 0.1 contract is checked in t3host-v2.test.ts, and its thread shape below.
  */
 
+import { controlWriter } from "./t3-standin.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -118,7 +119,7 @@ const until = async (what: string, ok: () => boolean, ms = 6000) => {
     await new Promise((r) => setTimeout(r, 30));
   }
 };
-const tell = (c: object) => writeFileSync(control, JSON.stringify({ ...c, n: Math.random() }));
+const tell = controlWriter(control);
 
 test("a provider is read as an agent: ready, needs sign-in, missing, off", () => {
   const base = { instanceId: "claudeAgent", driver: "claudeAgent", displayName: "Claude", enabled: true, installed: true, version: "2.1.3", status: "ready", auth: { status: "authenticated", label: "Claude Team Subscription" }, models: [{}, {}, {}] };

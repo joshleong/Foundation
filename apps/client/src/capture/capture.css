@@ -6,7 +6,7 @@
 .cap-stage {
   position: fixed;
   inset: 0;
-  z-index: var(--z-stage);
+  z-index: var(--z-capture);
   overflow: hidden;
   background: var(--color-room-shade);
   user-select: none;
@@ -16,7 +16,7 @@
 .cap-stage.is-in-place {
   position: relative;
   inset: auto;
-  z-index: 0;
+  z-index: var(--z-base);
   border-radius: var(--radius-pane);
 }
 .cap-stage.is-window,

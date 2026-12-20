@@ -59,7 +59,7 @@
   inset: 4% 22% 0;
   border-radius: 50%;
   background: color-mix(in srgb, var(--color-agent) 9%, transparent);
-  z-index: -1;
+  z-index: var(--z-behind);
 }
 .member-portrait .avatar-still { width: 50%; height: 100%; object-fit: contain; object-position: center bottom; animation: none; }
 .member-portrait > svg { position: absolute; inset: 0; width: 100%; opacity: 0; }

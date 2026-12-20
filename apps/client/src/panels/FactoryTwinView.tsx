@@ -13,8 +13,8 @@
  */
 
 import { useEffect, useState } from "react";
+import { twinProgress, type TwinTiming } from "@foundation/protocol";
 import type { PanelMeta } from "../state/store";
-import { isHosted } from "../state/store";
 import { api } from "../lib/api";
 import { onConnectorChange } from "../lib/connectorEvents";
 import { useCapabilities } from "../lib/capabilities";
@@ -25,15 +25,13 @@ export const TWIN_CONNECTOR = "factoryform-twin";
 /** a window event: `{ origin }`, frames showing that origin load again (PanelView's LiveFrame) */
 export const RELOAD_FRAMES = "foundation:reload-frames";
 
-export interface TwinRun {
+export interface TwinRun extends TwinTiming {
   id: string;
   station: string;
   task: string;
   taskName?: string;
   steps?: number;
   state: string;
-  t: number;
-  seconds: number;
   step: { index: number; id: string; label: string } | null;
   by?: string | null;
   source?: string | null;
@@ -67,8 +65,6 @@ export interface TwinConnectorState {
   checkedAt: number;
 }
 
-const secs = (n: number) => (n >= 100 ? `${Math.round(n)} s` : `${n.toFixed(1)} s`);
-
 function ago(at: number, now = Date.now()) {
   const s = Math.max(1, Math.round((now - at) / 1000));
   if (s < 60) return `${s}s ago`;
@@ -101,14 +97,9 @@ export function FactoryTwinView({ name, view, state: st, canStart, starting, onS
       <div className="connector-head">
         <span className={`connector-status ${!st ? "is-checking" : st.ok ? "is-live" : "is-off"}`}>
           <span className={`f-dot ${!st ? "is-live" : st.ok ? "is-ok is-live" : "is-warn"}`} />
-          {!st ? "Checking" : st.ok ? "Live" : older ? "Older FactoryForm" : "Offline"}
+          {!st ? "Checking" : st.ok ? (st.live ? "Live" : "Connected") : older ? "Older FactoryForm" : "Offline"}
         </span>
         <span className="connector-role">{view === "cad" ? "The twin as CAD" : "FactoryForm's digital twin"}</span>
-        {st?.live && (
-          <span className="connector-live" title="Updates arrive live from FactoryForm's twin stream">
-            live
-          </span>
-        )}
         {st?.provenance && (
           <span className="connector-provenance" title={st.provenance}>
             {st.provenanceLabel ?? "demo data"}
@@ -151,10 +142,10 @@ export function FactoryTwinView({ name, view, state: st, canStart, starting, onS
 
 function TwinRunView({ twin }: { twin: Extract<FactoryTwin, { ok: true }> }) {
   const run = twin.run;
-  const share = run && run.seconds > 0 ? Math.min(1, Math.max(0, run.t / run.seconds)) : 0;
+  const progress = run && twinProgress(run);
   return (
     <>
-      {run ? (
+      {run && progress ? (
         <div className="ftwin-run">
           <div className="ftwin-run-head">
             <span className="ftwin-sim" title="FactoryForm's runs are simulated: nothing here moves a robot">
@@ -177,12 +168,13 @@ function TwinRunView({ twin }: { twin: Extract<FactoryTwin, { ok: true }> }) {
               "Between steps"
             )}
           </div>
-          <div className="ftwin-bar" role="progressbar" aria-valuemin={0} aria-valuemax={run.seconds} aria-valuenow={run.t} aria-label="Time through the run">
-            <span style={{ transform: `scaleX(${share})` }} />
-          </div>
-          <div className="ftwin-time">
-            {secs(run.t)} of {secs(run.seconds)}
-          </div>
+          {progress.fraction !== null && (
+            <div className="ftwin-bar" role="progressbar" aria-label="Time through the run"
+              aria-valuemin={0} aria-valuemax={run.seconds} aria-valuenow={Math.min(run.t, run.seconds)} aria-valuetext={progress.label}>
+              <span style={{ transform: `scaleX(${progress.fraction})` }} />
+            </div>
+          )}
+          <div className="ftwin-time">{progress.label}</div>
         </div>
       ) : (
         <div className="ftwin-run is-empty">
@@ -225,30 +217,65 @@ function TwinCad({ twin }: { twin: Extract<FactoryTwin, { ok: true }> }) {
   );
 }
 
+/** The run and CAD cards read the same snapshot. Share one poll and keep only the latest pending refresh. */
+type Snapshot = TwinConnectorState | "unavailable" | null;
+const watchers = new Set<(state: Snapshot) => void>();
+let feed: ReturnType<typeof watchTwin> | undefined;
+
+function watchTwin() {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let current: Snapshot = null;
+  let reading = false;
+  let pending = false;
+  async function refresh() {
+    if (reading) {
+      pending = true;
+      return;
+    }
+    reading = true;
+    do {
+      pending = false;
+      const next = await api<TwinConnectorState>(`/api/connectors/${TWIN_CONNECTOR}`, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      }).catch(() => "unavailable" as const);
+      if (signal.aborted) return;
+      current = next;
+      watchers.forEach((show) => show(next));
+    } while (pending);
+    reading = false;
+  }
+  const timer = setInterval(refresh, 20_000);
+  const off = onConnectorChange(TWIN_CONNECTOR, refresh);
+  void refresh();
+  return {
+    refresh,
+    snapshot: () => current,
+    stop() {
+      controller.abort();
+      clearInterval(timer);
+      off();
+    },
+  };
+}
+
 /** the card on a grid: reads the connector while on screen, refetches as FactoryForm's stream says it moved */
 export function FactoryTwinBody({ panel, live }: { panel: PanelMeta; live: boolean }) {
   const ui = useUi();
   const caps = useCapabilities();
-  const [st, setSt] = useState<TwinConnectorState | null>(null);
+  const [st, setSt] = useState<Snapshot>(null);
   const [starting, setStarting] = useState(false);
-  const load = () =>
-    api<TwinConnectorState>(`/api/connectors/${TWIN_CONNECTOR}`)
-      .then((s) => setSt(s))
-      .catch(() => {});
   useEffect(() => {
     if (!live) return;
-    let stop = false;
-    const get = () =>
-      api<TwinConnectorState>(`/api/connectors/${TWIN_CONNECTOR}`)
-        .then((s) => !stop && setSt(s))
-        .catch(() => {});
-    void get();
-    const t = setInterval(get, 20_000);
-    const off = onConnectorChange(TWIN_CONNECTOR, () => void get());
+    watchers.add(setSt);
+    feed ??= watchTwin();
+    setSt(feed.snapshot());
     return () => {
-      stop = true;
-      clearInterval(t);
-      off();
+      watchers.delete(setSt);
+      if (watchers.size === 0) {
+        feed?.stop();
+        feed = undefined;
+      }
     };
   }, [live]);
   const start = async () => {
@@ -261,17 +288,19 @@ export function FactoryTwinBody({ panel, live }: { panel: PanelMeta; live: boole
       } catch {
         /* not an address */
       }
-      await load();
+      await feed?.refresh();
     } catch (e) {
       toast((e as Error).message, "bad");
     } finally {
       setStarting(false);
     }
   };
+  if (st === "unavailable") {
+    return <div className="ftwin"><div role="status" className="connector-offline">Can’t reach the twin connector. Retrying automatically.</div></div>;
+  }
   const view = panel.source === "cad" ? "cad" : "run";
   return (
     <FactoryTwinView
-      name={isHosted(panel) ? undefined : panel.name}
       view={view}
       state={st}
       canStart={ui.role === "admin" && caps.local.factoryform}

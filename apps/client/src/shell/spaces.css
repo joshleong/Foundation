@@ -216,7 +216,7 @@
 }
 .space-move-pick {
   position: absolute;
-  z-index: 5;
+  z-index: var(--z-edge);
   top: calc(100% + 2px);
   right: 0;
   max-width: 100%;
@@ -353,7 +353,7 @@
 }
 .session-history {
   position: absolute;
-  z-index: 6;
+  z-index: var(--z-grip);
   top: 46px;
   left: var(--space-4);
   right: var(--space-4);
@@ -440,9 +440,11 @@
   color: var(--color-dim);
   font: 500 var(--text-13) / 1 var(--font-sans);
   cursor: pointer;
+}
+.grid-caret > svg {
   transition: rotate var(--dur-quick) var(--ease-out-soft);
 }
-.grid-caret.is-open {
+.grid-caret.is-open > svg {
   rotate: 90deg;
 }
 .grid-caret.is-none {
@@ -474,7 +476,7 @@
 .grid-note-where.is-after::after {
   content: "";
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   left: calc(var(--space-2) + var(--depth, 0) * 16px);
   right: var(--space-2);
   height: 6px;
@@ -512,7 +514,7 @@
 /* the grip: six dots in a row's left gutter, out under the pointer; what's held fades where it was */
 .menu-grip {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   top: 50%;
   left: calc(1px + var(--depth, 0) * 16px);
   translate: 0 -50%;
@@ -873,7 +875,7 @@
 }
 /* the pill stays over the wash (a flex item takes a z-index without becoming what its panel is placed against) */
 .side-pane .pane-low-row .server-switch-place {
-  z-index: 1;
+  z-index: var(--z-content);
   /* its padding is Settings' to press; the pill inside takes the pointer itself (server.css) */
   pointer-events: none;
 }
@@ -1058,7 +1060,7 @@
   display: grid;
   place-items: center;
   position: absolute;
-  z-index: 1;
+  z-index: var(--z-content);
   top: 0;
   left: calc(var(--space-3) + var(--depth, 0) * 16px);
   width: var(--space-5);

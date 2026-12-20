@@ -102,7 +102,7 @@
 .fx-veil {
   position: fixed;
   inset: 0;
-  z-index: var(--z-popup);
+  z-index: var(--z-pane-menu);
   display: grid;
   place-items: center;
   padding: var(--space-5);
@@ -555,7 +555,7 @@
   right: var(--space-5);
   /* above the composer: it never sits on the send button */
   bottom: calc(var(--space-5) + 108px);
-  z-index: 20;
+  z-index: var(--z-popover);
   display: flex;
   align-items: center;
   gap: var(--space-3);

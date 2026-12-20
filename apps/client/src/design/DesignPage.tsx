@@ -366,7 +366,7 @@ const TYPE = [
 
 /** which of the page's sections make up each chapter of the design grid (protocol DESIGN_CHAPTERS), by title */
 export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
-  foundations: ["The mark", "Surfaces", "Ink & accents", "Usability & contrast", "Themes", "Type", "Shape"],
+  foundations: ["The mark", "Surfaces", "Ink & accents", "Usability & contrast", "Themes", "Type", "Shape", "Layers"],
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
@@ -737,6 +737,10 @@ function DesignSections() {
             </div>
           ))}
         </div>
+      </Section>
+
+      <Section title="Layers" note="Higher values sit in front within the same stacking context. Each card orders its own tools. The shell orders the panels and menus above the grid.">
+        <Layers />
       </Section>
 
       <Section title="Controls" note="One primary (ink) per bar. Accent blue is for a single forward action; violet means an agent will act.">
@@ -2638,7 +2642,7 @@ function NotePagesDemo() {
         <div className="effect-label">The blocks at rest: to-dos (one ticked, one a level in), a tip and a warning, a toggle open and one folded, a page inside, a link card, code with its language; the handle beside the heading</div>
       </div>
       <div className="oncall-cell">
-        <div className="note-slash" style={{ position: "relative", zIndex: 0 }} role="listbox" aria-label="Turn into (example)">
+        <div className="note-slash" style={{ position: "relative", zIndex: "var(--z-base)" }} role="listbox" aria-label="Turn into (example)">
           {found.slice(0, 8).map((b, i) => (
             <div key={b.id} className={"note-slash-item" + (i === 1 ? " is-picked" : "")}>
               <span className="note-slash-glyph" data-block={b.id} aria-hidden />
@@ -2828,7 +2832,7 @@ function CrewDemo() {
             <span>Kapaʻa Metals: 3 weeks</span>
           </div>
         </div>
-        <div className="crew-layer" style={{ zIndex: 2 }}>
+        <div className="crew-layer" style={{ zIndex: "var(--z-overlay)" }}>
           {cursor("Wren", 0, "making table “Parts”", 70, 50)}
           {cursor("Kestrel", 2, "writing “Suppliers to call”", 400, 52, "", "Wren")}
           {cursor("Basalt", 1, "✓ done", 260, 170, " is-done")}
@@ -3354,6 +3358,22 @@ function CouncilDemo() {
         <AgentInfoBody seat={seats[0]} seats={seats} sectionId={null} viewer={false} still />
       </div>
     </div>
+  );
+}
+
+function Layers() {
+  const [layers] = useState(() => {
+    const style = getComputedStyle(document.documentElement);
+    return Array.from(style).filter((name) => name.startsWith("--z-"))
+      .map((name) => ({ name, level: Number(style.getPropertyValue(name)) }))
+      .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+  });
+  return (
+    <ol className="design-layers" aria-label="Layers from front to back">
+      {layers.map(({ name, level }) => (
+        <li key={name}><b>{level}</b><code>{name}</code></li>
+      ))}
+    </ol>
   );
 }
 
@@ -3981,7 +4001,7 @@ function HeldStill({ hits, state, count }: { hits: SearchHit[]; state: string; c
             <div
               key={h.id}
               className={`held-card${picture ? " is-picture" : ""}`}
-              style={{ width: picture ? 176 : 232, height: picture ? 132 : 56, zIndex: 3 - i, transform: `translate3d(${f.dx + 12}px, ${f.dy + 12}px, 0)`, ["--fan" as string]: `${f.rotate}deg` }}
+              style={{ width: picture ? 176 : 232, height: picture ? 132 : 56, transform: `translate3d(${f.dx + 12}px, ${f.dy + 12}px, 0)`, ["--fan" as string]: `${f.rotate}deg` }}
             >
               <div className="held-face">
                 {picture ? (

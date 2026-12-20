@@ -140,7 +140,6 @@ export function pickUp(hits: SearchHit[], from: HTMLElement, press: { x: number;
   const springs = shown.map((c, i) => {
     const f = fan(i);
     c.el.style.setProperty("--fan", `${f.rotate}deg`);
-    c.el.style.zIndex = String(STACK_SHOWN - i);
     const s = new Spring2D(r0.left, r0.top, trail(presets.drag, i));
     offs.push(s.onChange((x, y) => (c.el.style.transform = `translate3d(${x}px, ${y}px, 0)`)));
     c.el.style.transform = `translate3d(${r0.left}px, ${r0.top}px, 0)`;

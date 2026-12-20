@@ -190,7 +190,7 @@
 
 .note-rec-anchor {
   position: fixed;
-  z-index: var(--z-popup);
+  z-index: var(--z-pane-menu);
 }
 .note-rec {
   width: 300px;

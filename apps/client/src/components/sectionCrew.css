@@ -80,7 +80,7 @@
   left: 12px;
   bottom: 100%;
   margin-bottom: 5px;
-  z-index: 6;
+  z-index: var(--z-grip);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -358,7 +358,7 @@ body.is-connecting .sec-crew,
   position: fixed;
   left: 0;
   top: 0;
-  z-index: var(--z-popup);
+  z-index: var(--z-pane-menu);
   max-height: min(560px, calc(100dvh - 140px));
   display: flex;
   flex-direction: column;

@@ -92,7 +92,7 @@
 .team-empty strong, .team-blocked strong { color: var(--color-frost); font-weight: 600; }
 .team-room {
   position: fixed;
-  z-index: var(--z-room);
+  z-index: var(--z-team-room);
   background: var(--color-carrier);
   color: var(--color-frost);
   border-radius: var(--radius-pane);

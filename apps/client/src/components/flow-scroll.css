@@ -13,7 +13,7 @@
 /* the section's own scroll bar, at the flow's right edge: a 4 px thumb on no track, wider under the pointer */
 .flow-bar {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   top: var(--space-3);
   bottom: var(--space-3);
   width: 12px;
@@ -61,7 +61,7 @@
 /* at the foot: how many cards are below, and until it is learned the key that reaches them. A press goes down a page */
 .flow-more {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   bottom: var(--space-3);
   translate: -50% 0;
   height: 26px;

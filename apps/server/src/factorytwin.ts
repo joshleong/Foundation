@@ -26,7 +26,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendSection, boardMaps, findSection, sectionBy, putNote, TABLE_PORT, uid, type LinkDoc, type NoteDoc, type PanelDoc, type TableDoc } from "@foundation/protocol";
+import { appendSection, boardMaps, findSection, sectionBy, putNote, TABLE_PORT, uid, type LinkDoc, type NoteDoc, type PanelDoc, type TableDoc, twinProgress, type TwinTiming } from "@foundation/protocol";
 import { siblingDir } from "../../../scripts/siblings.mjs";
 import { audit } from "./audit.ts";
 import { childOptions, spawnChild } from "./child.ts";
@@ -58,13 +58,11 @@ export interface TwinStation {
   twin?: boolean;
 }
 
-export interface TwinRun {
+export interface TwinRun extends TwinTiming {
   id: string;
   station: string;
   task: string;
   state: string;
-  t: number;
-  seconds: number;
   speed?: number;
   loop?: boolean;
   step: { index: number; id: string; label: string } | null;
@@ -91,7 +89,14 @@ interface StateDoc {
   layout?: { source?: string; revision?: number | null };
   stations?: TwinStation[];
   alerts?: { open?: number };
-  run?: (Omit<TwinRun, "simulated"> & { simulated?: boolean; robots?: unknown; io?: unknown; origin?: unknown }) | null;
+  run?: (Omit<TwinRun, "simulated" | keyof TwinTiming> & {
+    t?: unknown;
+    seconds?: unknown;
+    simulated?: boolean;
+    robots?: unknown;
+    io?: unknown;
+    origin?: unknown;
+  }) | null;
   sim?: { session?: { id?: string; state?: string; simulator?: string } | null; lastFrameAt?: string | null; stale?: boolean };
 }
 
@@ -185,6 +190,11 @@ function link(base: string, links: Record<string, string> | undefined, key: stri
   return /^https?:\/\//.test(path) ? path : `${base}${path.startsWith("/") ? "" : "/"}${path}`;
 }
 
+function clockSeconds(raw: unknown): number | null {
+  const n = typeof raw === "string" && raw.trim() ? Number(raw) : raw;
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 /**
  * Read FactoryForm's twin. Throws when FactoryForm doesn't answer (the connector says why, in words); answers
  * `{ ok: false, older }` when it answers without the twin API.
@@ -205,14 +215,16 @@ export async function readFactoryTwin(base = factoryBase()): Promise<FactoryTwin
   const facilityId = facility?.id ?? links?.defaultFacility ?? manifest.facilities?.[0]?.id ?? "facility-kapaa";
   const twins = (manifest.stations ?? []).filter((s) => !s.facility || s.facility === facilityId).map((s) => ({ id: s.id, name: s.name, cell: s.cell }));
   const r = state.run;
+  const elapsed = clockSeconds(r?.t);
   const run = r
     ? {
         id: r.id,
         station: r.station,
         task: r.task,
         state: r.state,
-        t: Number(r.t) || 0,
-        seconds: Number(r.seconds) || 0,
+        t: elapsed ?? 0,
+        ...(elapsed === null ? { elapsedUnknown: true as const } : {}),
+        seconds: clockSeconds(r.seconds) ?? 0,
         speed: r.speed,
         loop: r.loop,
         step: r.step ?? null,
@@ -264,12 +276,10 @@ export async function readFactoryTwin(base = factoryBase()): Promise<FactoryTwin
 
 // ---------- in words ----------
 
-const secs = (n: number) => (n >= 100 ? `${Math.round(n)} s` : `${n.toFixed(1)} s`);
-
-/** "Hipot test cycle on chamber-03 · step 4 of 11, Clamp · 12.4 of 42 s · running" */
+/** "Hipot test cycle on chamber-03 · step 4 of 11, Clamp · 12.4 s of 42.0 s · running" */
 export function runWords(run: NonNullable<Extract<FactoryTwin, { ok: true }>["run"]>): string {
   const step = run.step ? `step ${run.step.index + 1}${run.steps ? ` of ${run.steps}` : ""}, ${run.step.label}` : null;
-  return [`${run.taskName ?? run.task} on ${run.station}`, step, `${secs(run.t)} of ${secs(run.seconds)}`, run.state].filter(Boolean).join(" · ");
+  return [`${run.taskName ?? run.task} on ${run.station}`, step, twinProgress(run).label, run.state].filter(Boolean).join(" · ");
 }
 
 /** which records are demo, in words (FactoryForm's rule: provenance is shown, never hidden) */
@@ -307,7 +317,7 @@ export async function twinConnectorState(): Promise<{
     metrics: [
       { label: "Simulated run", value: run ? run.state : "none", tone: going ? "ok" : undefined },
       { label: "Step", value: run?.step ? `${run.step.index + 1}${run.steps ? ` / ${run.steps}` : ""}` : "—" },
-      { label: "Time", value: run ? `${secs(run.t)} / ${secs(run.seconds)}` : "—" },
+      { label: "Time", value: run ? twinProgress(run).label : "—" },
       { label: "Station twins", value: twin.twins.length },
       { label: "Open alerts", value: twin.alertsOpen, tone: twin.alertsOpen ? "warn" : "ok" },
       { label: "Twin page", value: twin.stale === null ? "unknown" : twin.stale ? "older than source" : "current", tone: twin.stale ? "warn" : twin.stale === false ? "ok" : undefined },

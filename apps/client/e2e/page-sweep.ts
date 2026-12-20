@@ -1,13 +1,10 @@
 /**
- * The geometry check (DESIGN.md §9): every control a person can see lies inside its container and the window, and
- * is on top at its centre. It reads the page as drawn, so it finds a clipped or covered control whatever caused it:
- * an overflow, a width nobody tried, or a layer in the wrong order.
- *
- * What is not a fault: a control scrolled out of a pane that scrolls or under its sticky heading (it can be scrolled
- * back), a control at rest
- * under hover (its opacity is 0 until pointed at), and a card on the grid under the floor or under another card
- * (the paper pans, and where cards lie is the person's own layout), and what lies under a pane the caller names as
- * one that opens over its neighbours.
+ * The page sweep: every control a person can see on a whole page lies inside its container and the window, and is on
+ * top at its centre. `control-geometry.ts` holds one surface to its own box; this reads a page that scrolls, top to
+ * bottom, so it knows what a scrolling page does that is not a fault: a control scrolled out of a pane that scrolls
+ * or under its sticky heading (it can be scrolled back), a control at rest under hover (its opacity is 0 until
+ * pointed at), a wrapped link (no ink at the middle of its box), a card on the grid under the floor or another card,
+ * and what lies under a pane the caller names as one that opens over its neighbours.
  */
 import type { Page } from "@playwright/test";
 
