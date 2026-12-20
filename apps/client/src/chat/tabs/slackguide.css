@@ -102,7 +102,7 @@
 .fx-veil {
   position: fixed;
   inset: 0;
-  z-index: var(--z-sheet);
+  z-index: var(--z-popup);
   display: grid;
   place-items: center;
   padding: var(--space-5);

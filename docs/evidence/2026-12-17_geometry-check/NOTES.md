@@ -31,3 +31,7 @@ WebKit, the packaged desktop app, day theme (geometry does not change with the t
 ## After main of 2026-12-18 was merged in
 
 Main had landed its own side-pane glass (#411) and its own fix for the Vision test, so this branch's earlier versions of both were dropped in the merge and main's kept. `geometry.spec` on the merged tree: 4 passed (4.6 min). One new report, the CAD view's gizmo ("Look from −X" under "Look from −Y"), is a solid figure seen from the camera and is not read.
+
+## After main of 2026-12-19 was merged in
+
+Another session had taken the same card on main and landed its own `--z-*` tokens, its own `layers.test.ts` and `navigator-geometry.spec.ts`. This branch's token list and layer test were dropped for main's. What this branch had named and main had left as numbers now uses main's names where one fits (`--z-pane`, `--z-page`, `--z-presentation`, `--z-login`) and fourteen added ones otherwise. Main's test passes with its ceilings lowered from 211 raw declarations and 37 distinct values to 174 and 21. The card's column on the board is left as main has it (Doing): the other session owns it.

@@ -47,7 +47,6 @@ body {
 
 .f-skip-link {
   position: fixed;
-  z-index: var(--z-skip-link);
   top: var(--space-2);
   left: var(--space-3);
   padding: var(--space-2) var(--space-4);
@@ -102,7 +101,7 @@ body.is-resizing-floor {
 .world-mask {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: var(--z-world);
   pointer-events: none;
   /* its own compositor layer, so the clip moves without repainting the cards */
   will-change: transform;
@@ -118,7 +117,7 @@ body.is-presenting .world-mask {
 /* every floor surface: transparent on the paper, ink on the dots */
 .floor-pane {
   position: absolute;
-  z-index: var(--z-floor);
+  z-index: var(--z-pane);
   top: 44px;
   bottom: 0;
   display: flex;
@@ -1843,7 +1842,7 @@ body.is-carrying * {
    buttons and the pill's tools' row (40 px), the tools 36 px inside a 44 px pill, on the 4 px grid. */
 .hud-room {
   position: absolute;
-  z-index: 30;
+  z-index: var(--z-hud);
   bottom: 0;
   height: 72px;
   pointer-events: none;
@@ -2217,7 +2216,7 @@ body.is-presenting .empty-cell {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: var(--z-cursors);
+  z-index: var(--z-peer-cursors);
 }
 .peer-cursor {
   position: absolute;
@@ -2254,7 +2253,7 @@ body.is-presenting .empty-cell {
 }
 .port-layer.is-lifted,
 .port-layer.port-over {
-  z-index: var(--z-ports-lifted);
+  z-index: var(--z-port-lifted);
 }
 .port-layer.is-lifted:not(.is-dragging) .pipe:not(.is-hover):not(.is-selected),
 .wire-layer.is-lifted .pipe:not(.is-hover):not(.rebinding) {
@@ -2448,7 +2447,7 @@ body.is-presenting .empty-cell {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: var(--z-drawer);
+  z-index: var(--z-wire-tip);
   margin: 14px 0 0 14px;
   display: flex;
   flex-direction: column;
@@ -3498,7 +3497,7 @@ body.is-connecting .port-in.is-snap {
 
 .repo-drawer {
   position: absolute;
-  z-index: var(--z-drawer);
+  z-index: var(--z-repo-drawer);
   top: 72px;
   right: 12px;
   bottom: 12px;
@@ -3658,7 +3657,7 @@ body.is-connecting .port-in.is-snap {
 .present {
   position: absolute;
   inset: 0;
-  z-index: var(--z-present);
+  z-index: var(--z-presentation);
   pointer-events: none;
 }
 .present::before {
@@ -3828,7 +3827,7 @@ body.is-connecting .port-in.is-snap {
 .login {
   position: fixed;
   inset: 0;
-  z-index: var(--z-sign-in);
+  z-index: var(--z-login);
   overflow: hidden;
   color: var(--color-frost);
 }
@@ -5499,7 +5498,7 @@ body.is-viewer .port {
 /* Uploads stay within the visible part of their section, just below its header. */
 .section-uploads {
   position: absolute;
-  z-index: var(--z-uploads);
+  z-index: var(--z-section-uploads);
   left: 0;
   top: 0;
   transform-origin: top left;

@@ -449,7 +449,7 @@
   position: fixed;
   left: 50%;
   bottom: var(--space-7);
-  z-index: var(--z-sheet);
+  z-index: var(--z-popup);
   width: min(560px, calc(100vw - 2 * var(--space-6)));
   transform: translateX(-50%);
   display: flex;

@@ -180,46 +180,75 @@
   /* what lies behind a sheet or a dialog, dimmed: ink at a tenth, so it follows day and night */
   --scrim: color-mix(in srgb, var(--color-frost) 10%, transparent);
 
-  /* layers (DESIGN.md §8): the page's order from the paper up, lowest first. A layer on the page takes one of these
-     names; a number in a component is local to its own card or pane (test/layers.test.ts counts those, and the
-     count may only fall). Two names with one value are two layers that have not yet been told apart. */
-  --z-place: 35;
-  --z-place-page: 36;
-  --z-floor: 40;
-  --z-floor-scrim: 41;
-  --z-floor-sheet: 42;
+  /* Within a card. The resize grips stay reachable under the action row. */
+  --z-card-header: 4;
+  --z-card-rim: 4;
+  --z-card-edge: 5;
+  --z-card-grip: 6;
+  --z-card-tools: 7;
+  --z-card-menu: 8;
+
+  /* Within the grid and its clipped world. Free placement ranks stay local to a section. */
+  --z-world: 1;
+  --z-card-active: 4;
+  --z-section-drag: 40;
+  --z-wire-lifted: 54;
+  --z-port-lifted: 55;
+  --z-peer-cursors: 60;
+  --z-crew-cursors: 61;
+  --z-section-uploads: 62;
+  --z-wire-chips: 69;
+  --z-wire-tip: 70;
+  --z-wire-bar: 71;
+  --z-free-active: 10000;
+  --z-free-drag: 10001;
+  --z-section-mode: 10002;
+
+  /* Floor and places. On phones a scrim separates the council from the open sheet. */
+  --z-hud: 30;
+  --z-crew-guide: 32;
+  --z-page: 35;
+  --z-pane: 40;
+  --z-phone-council: 40;
+  --z-sheet-scrim: 41;
+  --z-sheet-pane: 42;
   --z-top-bar: 45;
   --z-search-pop: 50;
-  --z-wires-lifted: 54;
-  --z-ports-lifted: 55;
-  --z-cursors: 60;
-  --z-council: 60;
-  --z-sheet: 60;
-  --z-crew: 61;
-  --z-uploads: 62;
-  --z-neuron: 62;
-  --z-wire-chips: 69;
-  --z-drawer: 70;
-  --z-trail: 75;
-  --z-present: 80;
-  --z-view: 90;
-  --z-lightbox: 100;
+  --z-pane-menu: 60;
+  --z-repo-drawer: 70;
+  --z-presentation: 80;
+
+  /* Page overlays. The port preview, text effects and tooltip share the document body. */
   --z-command: 100;
-  --z-image-view: 110;
+  --z-lightbox: 100;
   --z-toast: 120;
-  --z-door: 180;
-  --z-menu-backdrop: 200;
+  --z-menu-shade: 200;
   --z-menu: 201;
-  --z-room: 620;
-  --z-bell: 900;
-  --z-sign-in: 900;
-  --z-server-switch: 905;
+  --z-menu-detail: 202;
+  --z-login: 900;
   --z-update: 910;
   --z-window-controls: 920;
   --z-carry: 950;
   --z-held: 960;
-  --z-tip: 1000;
+  --z-port-card: 1000;
+  --z-text-effects: 1001;
+  --z-tooltip: 1002;
   --z-skip-link: 1100;
+
+  /* More of the page, named when the geometry check was written (2026-12-17) at the values each had: places that
+     fill the paper, what floats over the floor, full views, and what must clear even the sign-in page. */
+  --z-page-over: 36;
+  --z-council: 60;
+  --z-popup: 60;
+  --z-neuron: 62;
+  --z-popup-over: 70;
+  --z-trail: 75;
+  --z-view: 90;
+  --z-image-view: 110;
+  --z-door: 180;
+  --z-room: 620;
+  --z-bell: 900;
+  --z-server-switch: 905;
   --z-stage: 2000;
   --z-cell-ghost: 9000;
 
@@ -566,7 +595,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
 /* roll-over label (shell/Tip.tsx): one per app, in screen space, ink on paper */
 .f-tip {
   position: fixed;
-  z-index: var(--z-tip);
+  z-index: var(--z-tooltip);
   left: 0;
   top: 0;
   display: inline-flex;

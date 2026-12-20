@@ -70,7 +70,7 @@
   position: fixed;
   top: calc(var(--h-bar) + var(--space-3));
   right: var(--space-3);
-  z-index: var(--z-floor);
+  z-index: var(--z-pane);
   display: grid;
   justify-items: start;
   gap: var(--space-3);
@@ -111,7 +111,7 @@
 .gate-screen {
   position: fixed;
   inset: 0;
-  z-index: var(--z-sign-in);
+  z-index: var(--z-login);
   display: grid;
   place-items: center;
   padding: var(--space-6);

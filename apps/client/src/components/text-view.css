@@ -156,7 +156,7 @@
 /* the effect menu: raised paper, pane radius, like the top bar's caret menu */
 .text-fx-menu {
   position: fixed;
-  z-index: var(--z-tip);
+  z-index: var(--z-text-effects);
   width: 232px;
   padding: var(--space-1);
   background: var(--paper-raised);

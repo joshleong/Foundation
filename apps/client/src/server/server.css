@@ -319,7 +319,7 @@
 .is-bar .server-switch-lift,
 .is-bar .server-switch[data-still] .server-switch-panel {
   position: absolute;
-  z-index: var(--z-drawer);
+  z-index: var(--z-popup-over);
   top: calc(100% + var(--space-3));
   right: 0;
   transform-origin: top right;

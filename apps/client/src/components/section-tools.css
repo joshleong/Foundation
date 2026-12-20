@@ -189,7 +189,7 @@ body.is-connecting .section-foot,
 
 .tool-sheet {
   position: fixed;
-  z-index: var(--z-sheet);
+  z-index: var(--z-popup);
   width: min(520px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   overflow-y: auto;

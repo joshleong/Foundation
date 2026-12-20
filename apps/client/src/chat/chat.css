@@ -28,7 +28,7 @@
 
 .chatform {
   position: absolute;
-  z-index: var(--z-place-page);
+  z-index: var(--z-page-over);
   bottom: 0;
   display: flex;
   flex-direction: column;
@@ -2372,7 +2372,7 @@
 .chat-modal-scrim {
   position: fixed;
   inset: 0;
-  z-index: var(--z-present);
+  z-index: var(--z-presentation);
   display: flex;
   justify-content: center;
   align-items: flex-start;

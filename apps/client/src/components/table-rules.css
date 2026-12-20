@@ -2,7 +2,7 @@
 
 .table-rules {
   position: fixed;
-  z-index: calc(var(--z-menu) + 1);
+  z-index: var(--z-menu-detail);
   width: 296px;
   padding: var(--space-3);
   display: flex;
