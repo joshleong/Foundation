@@ -15,10 +15,10 @@
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { standinLauncher } from "./t3-standin.ts";
+import { controlWriter, standinLauncher } from "./t3-standin.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "foundation-t3host-v2-"));
 process.env.FOUNDATION_DATA_DIR = join(dir, "data");
@@ -43,7 +43,7 @@ const until = async (what: string, ok: () => boolean, ms = 6000) => {
     await new Promise((r) => setTimeout(r, 30));
   }
 };
-const tell = (c: object) => writeFileSync(file("control.json"), JSON.stringify({ ...c, n: Math.random() }));
+const tell = controlWriter(file("control.json"));
 const work = (id: string) => t3Host().work.find((w) => w.id === id);
 const folder = join(dir, "work", "parts");
 let threadId = "";

@@ -16,7 +16,7 @@
  * The test drives the rest through control.json: {do:"finish"|"approve"|"fail", id}.
  */
 
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -33,4 +33,13 @@ export function standinLauncher(dir: string, settings: Record<string, string>): 
 export function writeStandin(dir: string): { cli: string; control: string; file: (name: string) => string } {
   process.env.T3_STANDIN_DIR = dir;
   return { cli: standinLauncher(dir, { T3_STANDIN_DIR: dir }), control: join(dir, "control.json"), file: (name) => join(dir, name) };
+}
+
+// The child polls this path every 40 ms. Publish a whole command in one rename.
+export function controlWriter(path: string) {
+  return (command: object) => {
+    const next = path + ".next";
+    writeFileSync(next, JSON.stringify({ ...command, n: Math.random() }));
+    renameSync(next, path);
+  };
 }
