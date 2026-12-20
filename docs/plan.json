@@ -379,8 +379,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nWhat is picked being outlined twice, too heavy or a pixel off is the third class (15 of 132). The ring tokens appear in 10 declarations, against 46 selection treatments in 30 files and 263 rings drawn as box-shadows in 12 widths. The table's ring is 2 px where the skill says 1 px: Josh to say which holds for a sheet.\n\nDone when one part draws the pick ring and one the focus ring, a lint holds selection and focus selectors to them, and a browser check picks every primitive and measures one ring within half a pixel.",
+      "status": "doing",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nWhat is picked being outlined twice, too heavy or a pixel off is the third class (15 of 132). The ring tokens appear in 10 declarations, against 46 selection treatments in 30 files and 263 rings drawn as box-shadows in 12 widths. The table's ring is 2 px where the skill says 1 px: Josh to say which holds for a sheet.\n\nDone when one part draws the pick ring and one the focus ring, a lint holds selection and focus selectors to them, and a browser check picks every primitive and measures one ring within half a pixel.\n\n2026-12-19. Tabs and plan cards share the selection token. Keyboard focus on corner controls, the shell and the grid finder uses the shared focus token. Keep this open for the remaining surfaces, selector checks and per-primitive measurements.",
       "issue": 367
     },
     {
@@ -4275,7 +4275,7 @@
       "milestone": "polish",
       "area": "shell",
       "body": "When a teammate imports a Grid, a person on Today should see it in All Grids without reloading the app. Check the list on return to the window as well. Keep the current Grid, ordering and unsaved work intact. Verify with a second client.",
-      "status": "review",
+      "status": "done",
       "issue": 405
     },
     {
@@ -4285,7 +4285,7 @@
       "milestone": "polish",
       "area": "shell",
       "body": "Use the Grids visible in All Grids to resolve a title immediately on the shared server, including when full-text search is unavailable. Keep the current account and server boundaries, deduplicate results and verify keyboard navigation with an imported title.",
-      "status": "review",
+      "status": "done",
       "issue": 406
     },
     {

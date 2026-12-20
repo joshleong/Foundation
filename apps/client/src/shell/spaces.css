@@ -1717,8 +1717,10 @@ html[data-theme="room"] .pane-more-menu {
   background: var(--color-panel);
   box-shadow: inset 0 0 0 1px var(--color-line);
 }
-.grid-find:focus-within {
-  box-shadow: inset 0 0 0 var(--ring-w) var(--color-pulse);
+.grid-find:has(input:focus) {
+  box-shadow: none;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .grid-find input {
   min-width: 0;
@@ -1736,13 +1738,20 @@ html[data-theme="room"] .pane-more-menu {
   opacity: 1;
 }
 .grid-find button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--radius-pill);
   width: var(--space-6);
   height: var(--space-6);
   color: inherit;
   border: 0;
   background: transparent;
-  font-size: var(--text-16);
   cursor: pointer;
+}
+.grid-find button:hover {
+  color: var(--color-frost);
+  background: var(--select-soft);
 }
 .grid-find-count {
   margin: var(--space-3) var(--space-5);
@@ -1753,14 +1762,25 @@ html[data-theme="room"] .pane-more-menu {
   height: calc(var(--space-7) + var(--space-5));
   line-height: 1.35;
 }
-.grid-hit small {
+.grid-hit-name, .grid-hit bdi {
   display: block;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.grid-hit small {
+  display: flex;
+  gap: var(--space-2);
   margin-top: var(--space-1);
   color: var(--color-mist);
   font-size: var(--text-12);
+}
+.grid-hit bdi + span + bdi { flex: none; max-width: 65%; }
+.grid-hit small > span { color: var(--color-dim); }
+.grid-hit .grid-enter, .grid-hit[aria-selected="true"] .pane-glyph {
+  flex: none;
+  color: var(--color-pulse);
 }
 .side-pane .grid-hit[aria-selected="true"] {
   background: var(--color-pulse-dim);
@@ -1882,7 +1902,7 @@ html[data-theme="room"] .pane-more-menu {
   color: var(--color-on-fill);
 }
 .grid-filters button:focus-visible, .grid-find button:focus-visible {
-  outline: var(--ring-w) solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: var(--space-1);
 }
 .grid-filters button span {

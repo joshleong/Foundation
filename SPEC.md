@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**Keyboard navigation (2026-12-19, #367 in progress).** Find in grids keeps an arrow selection by item identity across list updates. If the item disappears, choose another result with the arrow keys. Search waits for the current grid list. A narrow row keeps the section name beside the shortened parent path. The field and its clear button take keyboard focus separately. Corner controls, the shell and the finder share a focus token.
+
 **The design page sweep (2026-12-19, with #366, Review).** `design-sweep.spec.ts` reads every visible control on the whole of `#/design`, top to bottom, at 1440 and 720 px wide, and fails when one is cut, off the window or covered (`apps/client/e2e/page-sweep.ts`; about five minutes). It sits beside `geometry.spec.ts`, which holds named surfaces to their own boxes. Its first run found the card-menu specimen drawn 46,000 px below the window, where nobody had seen it; that is fixed. The council's WebGL specimens and the CAD gizmo are not read. [Notes and the specimen before and after](docs/evidence/2026-12-17_design-sweep/).
 
 **Reachable controls and simulated cycles (2026-12-19, #366, Review).** The Layers sample on Design reads all 91 named depths. In All Grids, a fold arrow turns inside a stationary button. A wire stays lit across its connector’s full target. While a grid is waiting for its search index, the notes list reads that grid’s current rows under the same grid and page permissions. This removes a one-refresh delay after a new note.
@@ -1810,7 +1812,7 @@ FactoryForm cards in one window share a connector read and a refresh timer. A fa
 
 **Find in grids (2026-12-19, Review).** Narrow matches to Grids, Notes or Tables. The list scrolls independently of the field. Escape steps back through the type filter and then the query. Sort sits beside the field. The All Grids example now appears in the Floor chapter of Design. Named layers separate port details, text effects and the tooltip.
 
-**Grid navigation (2026-12-19, Review).** All Grids has a local search field for visible grid names and the notes and tables indexed by grid and section. The chevron opens child grids. The list button shows contents separately. Sheet expansion preserves the range and keyboard focus. Note authors share the header. The corner tools follow the visible card when the viewport cuts off an edge. [Checks](docs/evidence/2026-12-19_grid-navigator/README.md).
+**Grid navigation (2026-12-19).** All Grids has a local search field for visible grid names and the notes and tables indexed by grid and section. The chevron opens child grids. The list button shows contents separately. Sheet expansion preserves the range and keyboard focus. Note authors share the header. The corner tools follow the visible card when the viewport cuts off an edge. [Checks](docs/evidence/2026-12-19_grid-navigator/README.md).
 
 **Corner tools (2026-12-18, Review).** Select a primitive to see its main action, Expand and More at the bottom right. For a stack, press the picture count to flip. Aa on notes and tables and File tools on models open a single row beside the pill, or a separate row on narrow cards. Expanded notes, sheets and models have dedicated ribbons. Files can expand inside a window that blocks native full screen. Moving the pointer over a card leaves its face unchanged. A translucent blue rim appears only during resize. [Browser checks and measurements](docs/evidence/2026-12-18_corner-tools/README.md).
 
@@ -2308,6 +2310,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Keyboard navigation checks (2026-12-19, #367).** The matching and keyboard logic passed 30 isolated assertions with sample data and stand-in callbacks. The new refresh case in grid-navigator.spec.ts and the long-path and focus checks in navigator-geometry.spec.ts still need a browser run. The earlier browser evidence for #405 and #406 covers importing and opening shared grids.
 
 **Simulated time and control coverage (2026-12-19, #366).** Older Foundation servers may already have replaced an absent elapsed time with zero. A client cannot recover that distinction. Checks used simulated data only. Comparing against measured cycles is tracked in #412. The geometry checks exercise selected Design samples and seeded grids. Other chapters, packaged desktop windows and real FactoryForm equipment remain unverified. A vendored sign-in canvas retains one literal stacking value.
 

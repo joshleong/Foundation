@@ -64,3 +64,55 @@ for (const scheme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("Find in grids keeps an arrow choice through refresh and never opens its replacement", async ({ page }) => {
+  const data = { name: "Studio", email: "studio-navigator-refresh@normal.dev" };
+  expect((await page.request.post("/auth/dev", { data })).ok()).toBeTruthy();
+  await page.addInitScript(() => localStorage.setItem("foundation-boards", JSON.stringify([
+    { id: "old", name: "Bench from another sign-in", role: "viewer" },
+  ])));
+  await page.route("**/api/capabilities", (route) => route.fulfill({ json: { grids: "sync" } }));
+  let order: string[] | null = null;
+  await page.route("**/api/boards", (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    if (!order) return route.fulfill({ status: 503 });
+    return route.fulfill({ json: { boards: order.map((id) => ({ id, name: "Bench " + id, role: "viewer" })) } });
+  });
+  await page.goto("/?rafshim#/today");
+  const find = page.getByRole("combobox", { name: "Find in grids" });
+  await expect(find).toBeVisible({ timeout: 45_000 });
+  await find.fill("Bench");
+  const list = page.getByRole("listbox", { name: "Search results" });
+  const active = list.getByRole("option", { selected: true });
+  await expect(page.locator(".grid-find-count")).toHaveText("Grid list unavailable");
+  await expect(list.getByRole("option")).toHaveCount(0);
+  async function refresh(ids: string[]) {
+    order = ids;
+    await page.evaluate(() => window.dispatchEvent(new Event("foundation:boards")));
+    await expect(list.getByRole("option")).toHaveCount(ids.length);
+  }
+  await refresh(["A", "B"]);
+  await find.press("ArrowDown");
+  await expect(active).toContainText("Bench B");
+  await refresh(["C", "A", "B"]);
+  await expect(active).toContainText("Bench B");
+  expect(await find.getAttribute("aria-activedescendant")).toBe(await active.getAttribute("id"));
+  await refresh(["C", "A"]);
+  await expect(active).toHaveCount(0);
+  expect(await find.getAttribute("aria-activedescendant")).toBeNull();
+  await find.press("Enter");
+  await expect(find).toHaveValue("Bench");
+  await expect(page.locator(".today")).toBeVisible();
+  await find.press("ArrowDown");
+  await expect(active).toContainText("Bench C");
+  await find.press("ArrowUp");
+  await expect(active).toContainText("Bench A");
+  await find.press("Tab");
+  const clear = page.getByRole("button", { name: "Clear search" });
+  await expect(clear).toBeFocused();
+  await expect(clear).toHaveCSS("outline-style", "solid");
+  await expect(page.locator(".grid-find")).toHaveCSS("outline-style", "none");
+  await clear.press("Enter");
+  await expect(find).toHaveValue("");
+  await expect(find).toBeFocused();
+});

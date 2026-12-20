@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Grip } from "../shell/MenuGrip";
-import { GridFilters } from "../shell/FindInGrids";
+import { GridFilters, GridMatchLabel } from "../shell/FindInGrids";
 import { SheetGlyph } from "../sheets/GridTablesTree";
 import { ChevronGlyph, ContentsGlyph, SectionGlyph, SpaceGlyph } from "../shell/SpaceGlyph";
 import type { SpaceKind } from "../lib/grids";
@@ -143,8 +143,7 @@ export function MenuArrangeDemo() {
             <div className="grid-results" role="listbox" aria-label="Workshop matches">
               {["Sample register", "Order history"].map((name, i) => (
                 <button type="button" className="pane-row grid-hit" role="option" key={name} tabIndex={-1} aria-selected={!i}>
-                  <span className="pane-glyph" aria-hidden><SheetGlyph /></span>
-                  <span className="pane-label">{name}<small>Supply › Workshop</small></span>
+                  <GridMatchLabel icon={<SheetGlyph />} name={name} where="Supply › Workshop" selected={!i} />
                 </button>
               ))}
             </div>

@@ -329,6 +329,9 @@
   --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
   --ring-w: 1px;
   --ring-ink: color-mix(in srgb, var(--color-frost) 42%, transparent);
+  --pick-ring: inset 0 0 0 var(--ring-w) var(--ring-ink);
+  --focus-w: var(--space-1);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   /* one card lying on another (a pile of pictures): the shade the upper one drops on the one under it, close and
      soft, the same by day and at night (a shadow is dark in any room) */
   /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */
@@ -400,6 +403,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   --color-line: color-mix(in srgb, var(--color-over-room) 24%, transparent);
   --color-line-strong: color-mix(in srgb, var(--color-over-room) 44%, transparent);
   --color-pulse: var(--color-over-room);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   --color-volt: var(--color-over-room);
   --color-pulse-dim: color-mix(in srgb, var(--color-over-room) 16%, transparent);
   --color-agent: var(--color-over-room);
@@ -474,25 +478,12 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
     [role="tab"],
     [role="menuitem"]
   ):focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 
 @media (forced-colors: active) {
-  :where(
-      button,
-      a,
-      input,
-      textarea,
-      select,
-      [tabindex],
-      [role="button"],
-      [role="tab"],
-      [role="menuitem"]
-    ):focus-visible {
-    outline: 2px solid CanvasText;
-    outline-offset: 2px;
-  }
+  :root { --focus-ink: CanvasText; }
 }
 
 .f-sr-only {

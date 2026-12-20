@@ -36,7 +36,7 @@ test("navigator controls fit and receive presses on Design and on a shared grid"
       await demo.evaluate((el) => { el.style.width = "260px"; el.style.zoom = ""; });
     }
     const api = context.request;
-    const created = await api.post(CLIENT + "/api/boards", { data: {name: "Assembly bench"} });
+    const created = await api.post(CLIENT + "/api/boards", { data: {name: "Assembly bench and finish review for the garden concert stage"} });
     const { id } = await created.json();
     const put = async (name:string, data:object) => {
       const response = await api.post(CLIENT + "/api/boards/" + id + "/tools/" + name,
@@ -82,6 +82,14 @@ test("navigator controls fit and receive presses on Design and on a shared grid"
         await expect(options.first()).toHaveAttribute("aria-selected", "true");
         await find.press("ArrowDown");
         await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+        await expect(options.nth(1).locator(".grid-enter")).toBeVisible();
+        await expect(options.nth(0).locator(".grid-enter")).toHaveCount(0);
+        const sectionName = options.nth(1).locator("small bdi:last-child");
+        await expect(sectionName).toHaveText("Workshop");
+        expect(await sectionName.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await expect(pane.locator(".grid-find")).toHaveCSS("outline-width", "2px");
+        await expect(find).toHaveCSS("outline-style", "none");
+        await verify(pane, "Filtered " + w + " at " + z);
         if (w === 400 && z === 1) await pane.screenshot({path: shots + scheme + "-filters.png"});
         await find.press("Escape");
         await expect(find).toHaveValue("Workshop");

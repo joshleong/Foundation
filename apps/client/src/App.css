@@ -2660,8 +2660,8 @@ body.is-viewer .sec-rest-open.is-make {
   background: color-mix(in srgb, var(--color-frost) 10%, transparent);
 }
 .card-pill > button:focus-visible {
-  outline: var(--space-1) solid var(--color-pulse);
-  outline-offset: calc(-1 * var(--space-1));
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .card-pill > .icon-btn > svg {
   width: var(--space-5);
@@ -2751,8 +2751,8 @@ body.is-viewer .sec-rest-open.is-make {
 }
 .frame-engage:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .panel-card.kind-connector .frame-body,
 .panel-card.kind-ask .frame-body,
