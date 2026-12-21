@@ -1,0 +1,204 @@
+/* The people of a huddle, standing together (panels/Together.tsx; DESIGN.md "Together"). A row of figures whose
+   shoulders overlap by a quarter; each is --fig-w wide and one and a half as tall, cut by the row's foot. A figure is
+   drawn in two fills and one ink: quiet tones until its person is in (or pointed at), then that person's colour. */
+.together {
+  --fig-w: 84px;
+  --fig-lap: calc(var(--fig-w) * -0.13);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  row-gap: var(--space-4);
+  min-width: 0;
+  padding-inline: calc(var(--fig-w) * 0.13);
+}
+.together.is-wrap { flex-wrap: wrap; }
+.together-seat {
+  --fig-fill: var(--color-people-blank);
+  --fig-ink: var(--color-people-blank-ink);
+  position: relative;
+  flex: 0 1 var(--fig-w);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline: var(--fig-lap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+}
+.together-seat:nth-child(even) { --fig-fill: var(--color-people-blank-2); }
+button.together-seat { cursor: pointer; }
+button.together-seat:disabled { cursor: default; }
+.together-stand {
+  flex: none;
+  display: grid;
+  place-items: end center;
+  width: var(--fig-w);
+  height: calc(var(--fig-w) * 1.5);
+  transform-origin: 50% 100%;
+}
+.together-figure {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.together-fill { fill: var(--fig-fill); }
+.together-ink { fill: var(--fig-ink); }
+.together-line {
+  fill: none;
+  stroke: var(--fig-ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.together-fill, .together-ink, .together-line {
+  transition: fill var(--dur-pane) var(--ease-out-soft), stroke var(--dur-pane) var(--ease-out-soft);
+}
+.together-name {
+  max-width: 100%;
+  padding-inline: var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.together-tick {
+  flex: none;
+  width: var(--text-12);
+  height: var(--text-12);
+  fill: none;
+  stroke: var(--color-ok);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* coloured in: in the huddle or invited, and whoever the pointer or the keyboard is on */
+.together-seat.is-on,
+button.together-seat:enabled:focus-visible {
+  --fig-ink: var(--color-people-ink);
+  color: var(--color-frost);
+}
+.together-seat.is-on:has([data-hue="0"]), button.together-seat:enabled:focus-visible:has([data-hue="0"]) { --fig-fill: var(--color-people-0); }
+.together-seat.is-on:has([data-hue="1"]), button.together-seat:enabled:focus-visible:has([data-hue="1"]) { --fig-fill: var(--color-people-1); }
+.together-seat.is-on:has([data-hue="2"]), button.together-seat:enabled:focus-visible:has([data-hue="2"]) { --fig-fill: var(--color-people-2); }
+.together-seat.is-on:has([data-hue="3"]), button.together-seat:enabled:focus-visible:has([data-hue="3"]) { --fig-fill: var(--color-people-3); }
+.together-seat.is-on:has([data-hue="4"]), button.together-seat:enabled:focus-visible:has([data-hue="4"]) { --fig-fill: var(--color-people-4); }
+.together-seat.is-on:has([data-hue="5"]), button.together-seat:enabled:focus-visible:has([data-hue="5"]) { --fig-fill: var(--color-people-5); }
+@media (hover: hover) {
+  button.together-seat:enabled:hover {
+    --fig-ink: var(--color-people-ink);
+    color: var(--color-frost);
+  }
+  button.together-seat:enabled:hover:has([data-hue="0"]) { --fig-fill: var(--color-people-0); }
+  button.together-seat:enabled:hover:has([data-hue="1"]) { --fig-fill: var(--color-people-1); }
+  button.together-seat:enabled:hover:has([data-hue="2"]) { --fig-fill: var(--color-people-2); }
+  button.together-seat:enabled:hover:has([data-hue="3"]) { --fig-fill: var(--color-people-3); }
+  button.together-seat:enabled:hover:has([data-hue="4"]) { --fig-fill: var(--color-people-4); }
+  button.together-seat:enabled:hover:has([data-hue="5"]) { --fig-fill: var(--color-people-5); }
+}
+button.together-seat:focus-visible { outline: none; }
+button.together-seat:focus-visible .together-name {
+  border-radius: var(--radius-paper);
+  outline: var(--ring-w) solid var(--color-pulse);
+  outline-offset: 1px;
+}
+.together-seat.is-invited .together-name { color: var(--color-ok); }
+
+/* an agent stands with them as its own character: a shadow until pointed at, then its picture */
+/* the character sizes and crops itself to its stand (characters/Council.tsx, CouncilSilhouette): a bust, cut by the foot */
+.together-seat.is-agent .together-stand {
+  position: relative;
+  container-type: size;
+  height: calc(var(--fig-w) * 1.28);
+  overflow: clip;
+}
+.together-seat.is-agent .meeting-agent-shadow {
+  opacity: 0.4;
+  --i: 0;
+  --fig-h: 100%;
+  transition: opacity var(--dur-pane) var(--ease-out-soft);
+}
+.together-seat.is-agent .meeting-agent-shadow .council-figure,
+.together-seat.is-agent .meeting-agent-shadow .avatar-still { animation: none; }
+.together-seat.is-agent .meeting-agent-shadow .council-ghost-eye { stroke: var(--color-raise); }
+.together-seat.is-agent:enabled:is(:hover, :focus-visible) { color: var(--color-agent); }
+.together-seat.is-agent:enabled:is(:hover, :focus-visible) .meeting-agent-shadow { opacity: 1; }
+.together-seat.is-agent:enabled:is(:hover, :focus-visible) .council-figure[data-ghost="picture"] .avatar-still { filter: none; }
+.together-seat.is-agent:enabled:is(:hover, :focus-visible) .council-figure[data-ghost="picture"] [data-council-eye] { opacity: 0; }
+.together-seat.is-agent:enabled:is(:hover, :focus-visible) .council-ghost-plain { fill: var(--color-agent); filter: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* a person rises inside their own box, so the body still runs off the foot of the row */
+  .together-rise { transition: translate var(--dur-pane) var(--ease-spring); }
+  .together-stand { transition: translate var(--dur-pane) var(--ease-spring), scale var(--dur-quick) var(--ease-out-soft); }
+  button.together-seat:enabled:focus-visible .together-rise { translate: 0 -6px; }
+  button.together-seat.is-agent:enabled:focus-visible .together-stand { translate: 0 calc(-1 * var(--space-2)); }
+  @media (hover: hover) {
+    button.together-seat:enabled:hover .together-rise { translate: 0 -6px; }
+    button.together-seat.is-agent:enabled:hover .together-stand { translate: 0 calc(-1 * var(--space-2)); }
+  }
+  button.together-seat:enabled:active .together-stand { scale: 0.97; transition-duration: var(--dur-press); }
+  .together-seat.is-sending .together-stand { animation: together-wait var(--dur-rise) ease-in-out infinite alternate; }
+}
+@keyframes together-wait { to { opacity: 0.55; } }
+
+/* the poster a huddle's card wears when it is drawn too small to read (panels/HuddleView.tsx) */
+.together-poster {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-overlay);
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--color-raise);
+  color: var(--color-frost);
+  pointer-events: none;
+}
+.together-poster-name {
+  position: absolute;
+  inset: 6cqh 6cqw auto;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font: 600 clamp(var(--text-24), 11cqh, 96px) / 1.08 var(--font-display);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.together-poster-name.is-live::before {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.3em;
+  border-radius: 50%;
+  background: var(--color-ok);
+  vertical-align: 0.08em;
+}
+.together-poster .together {
+  --fig-w: min(calc(96cqw / (var(--fig-n, 3) * 0.74 + 0.52)), 42cqh);
+  width: 100%;
+}
+.together-poster .together-name { display: none; }
+.together-poster .together-seat { gap: 0; }
+
+/* #/design */
+.together-sample { display: grid; gap: var(--space-5); max-width: calc(12 * var(--h-bar)); margin-block-end: var(--space-5); }
+.together-sample-posters { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+.together-sample-posters > div {
+  position: relative;
+  width: calc(5.5 * var(--h-bar));
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-pane);
+  box-shadow: var(--shadow-sheet);
+}

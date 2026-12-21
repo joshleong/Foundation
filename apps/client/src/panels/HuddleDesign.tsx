@@ -7,6 +7,7 @@
 import type { ChatMessage } from "@foundation/protocol";
 import type { RoomView } from "../lib/huddle";
 import { LobbySpecimen } from "./MeetingLobby";
+import { TogetherSpecimen } from "./Together";
 import { TranscriptSpecimen } from "./HuddleView";
 import { MeetingSpecimen } from "./MeetingSchedule";
 import { HelperFace, MeetingAgents, VoiceChoice } from "./MeetingAgents";
@@ -78,9 +79,11 @@ export function HuddleDemo() {
   return (
     <div className="chat-demo-row hdemo">
       <div>
+        <p className="chat-demo-cap">Together · you and who is in it coloured in; someone to invite quiet until pointed at; sending; invited. Then the card’s poster when zoomed far out, live and quiet</p>
+        <TogetherSpecimen />
         <p className="chat-demo-cap">The call extends the toolbar · select Invite to see people</p>
         <TraySpecimen />
-        <p className="chat-demo-cap">Before joining · find people and agents, then press a name to invite them</p>
+        <p className="chat-demo-cap">Before joining · point at someone to colour them in, press to invite · permissions in the bar</p>
         <LobbySpecimen />
         <p className="chat-demo-cap">Live meeting · open the pill for the transcript and invitations</p>
         <MeetingStackSpecimen />

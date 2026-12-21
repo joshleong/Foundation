@@ -24,8 +24,8 @@ test("a Huddle shows live Grid presence and only the UTC offset a teammate choos
       const { boards } = await (await context.request.get(CLIENT + "/api/whereabouts")).json();
       return boards[id]?.people.some((p: { id: string }) => p.id === other.id);
     }).toBe(true);
-    await expect(seat).toContainText("On this Grid");
-    await expect(seat).not.toContainText("UTC");
+    await expect(seat).toHaveAttribute("aria-description", /On this Grid/);
+    await expect(seat).not.toHaveAttribute("aria-description", /UTC/);
 
     const profile = guest.page.locator("[data-me]");
     if (!await profile.isVisible()) await guest.page.locator(".pane-fold").first().click();
@@ -34,19 +34,19 @@ test("a Huddle shows live Grid presence and only the UTC offset a teammate choos
     const share = dialog.getByRole("checkbox", { name: "Share UTC+5:45 on this Grid" });
     await expect(share).not.toBeChecked();
     await share.check();
-    await expect(seat).toContainText("UTC+5:45");
+    await expect(seat).toHaveAttribute("aria-description", /UTC\+5:45/);
     if (process.env.ACTIVITY_SHOTS) {
       await dialog.screenshot({ path: process.env.ACTIVITY_SHOTS + "/profile.png", animations: "disabled" });
       await seat.screenshot({ path: process.env.ACTIVITY_SHOTS + "/presence.png", animations: "disabled" });
     }
     await share.uncheck();
-    await expect(seat).not.toContainText("UTC");
-    await expect(seat).toContainText("On this Grid");
+    await expect(seat).not.toHaveAttribute("aria-description", /UTC/);
+    await expect(seat).toHaveAttribute("aria-description", /On this Grid/);
     await share.check();
-    await expect(seat).toContainText("UTC+5:45");
+    await expect(seat).toHaveAttribute("aria-description", /UTC\+5:45/);
     await dialog.getByRole("button", { name: "Sign out" }).click();
-    await expect(seat).toContainText("pinged", { timeout: 15_000 });
-    await expect(seat).not.toContainText("UTC");
+    await expect(seat).toHaveAttribute("aria-description", /pinged/, { timeout: 15_000 });
+    await expect(seat).not.toHaveAttribute("aria-description", /UTC/);
   } finally {
     await Promise.all([host.context.close(), guest.context.close()]);
   }

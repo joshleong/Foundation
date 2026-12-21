@@ -29,10 +29,8 @@ import { activeBoard } from "../sync/board";
 import { getState, requestSnap } from "../state/store";
 import { toast } from "../state/ui";
 import { Avatar } from "../characters/Avatar";
-import { CouncilSilhouette } from "../characters/Council";
 import { meetingSeats, readyCharacters, useRoster } from "../characters/roster";
 import { initials } from "../shell/Presence";
-import { GuestSilhouette } from "./GuestSilhouette";
 import "./huddlecall.css";
 
 // ---------- the stage ----------
@@ -203,15 +201,9 @@ function AgentTile({ seat, character, mood, find, children, hearing, voiceLevel 
 }
 
 /** a person's face when their camera is off: the character they wear, else their initials on their colour */
-export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number | "seat" | "suggestion" }) {
+export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number | "seat" }) {
   const roster = useRoster();
   const worn = roster.avatars[name] ? readyCharacters(roster).find((c) => c.id === roster.avatars[name]) : undefined;
-  if (size === "suggestion") {
-    if (worn) return <CouncilSilhouette character={worn} portrait />;
-    return <span className="meeting-person-portrait" aria-hidden>
-      <GuestSilhouette name={name} />
-    </span>;
-  }
   if (size === "seat") return <span className="meeting-person-portrait" aria-hidden>
     {worn ? <Avatar character={worn} mood="idle" framing="bust" still /> : <span>{initials(name) || "?"}</span>}
   </span>;

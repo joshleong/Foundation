@@ -15,7 +15,7 @@ A shared server confirms each renewable seat every 25 seconds after checking acc
 
 People and agents stand together above the meeting bar. Type in **Find by name** to search all suggestions, including those outside the preview. Press a person’s name or the attached plus to send a ChatForm invitation. A check mark means the invitation was sent. Choose **Show all** to browse the full list. On a narrow card, use the arrows, swipe sideways or press Tab. The upper right holds **Start with agents**, **Previous huddles** and the local recording option when available.
 
-Under **Settings → General → Cards**, choose **Grey** to see the coast in daylight on white paper and in moonlight on graphite. **Deep blue** keeps the moonlit scene and **Yellow** keeps the sunlit one in either mode. This choice applies to supported cards on your device. Other participants keep their own colors.
+Since 2026-12-20 the lobby has no coast picture: it takes the card's paper colour only, and the rest of this paragraph applies to that colour. Under **Settings → General → Cards**, choose **Grey** to see the coast in daylight on white paper and in moonlight on graphite. **Deep blue** keeps the moonlit scene and **Yellow** keeps the sunlit one in either mode. This choice applies to supported cards on your device. Other participants keep their own colors.
 
 **Grid access** shows who can join. On the shared server, viewers can watch and editors can join. An invitation alone does not grant Grid access. Mic and camera show the browser’s permission state when available. Neither opens in setup.
 

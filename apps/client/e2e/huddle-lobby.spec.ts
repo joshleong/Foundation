@@ -2,34 +2,17 @@ import { expect, test } from "@playwright/test";
 import { CLIENT, person, waitLive } from "./helpers";
 
 test("three people and three agent silhouettes fit above the join controls in day and night", async ({ browser }) => {
-  const illustrations = new Set<string>();
   for (const colorScheme of ["light", "dark"] as const) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, colorScheme });
     try {
       await page.goto(CLIENT + "/?rafshim#/design/chat");
       const card = page.locator(".meeting-example-lobby");
       const seats = card.getByRole("group", { name: "Suggested people" });
-      const visibleSeats = () => seats.evaluate(row => {
-        const bounds = row.getBoundingClientRect();
-        return Array.from(row.children).flatMap((seat, index) => {
-          const { left, right } = seat.getBoundingClientRect();
-          if (right <= bounds.left + 1 || left >= bounds.right - 1) return [];
-          return [left >= bounds.left - 1 && right <= bounds.right + 1 ? index : "clipped"];
-        });
-      });
-      await expect(seats.locator("button.meeting-seat")).toHaveCount(6, { timeout: 30000 });
+      await expect(seats.locator("button.together-seat")).toHaveCount(6, { timeout: 30000 });
       await expect(seats.locator("canvas, video")).toHaveCount(0);
-      const portraits = seats.locator(".meeting-person-portrait > svg");
-      expect(await portraits.evaluateAll(items => new Set(items.map(el => el.innerHTML)).size)).toBe(3);
       const lobby = card.locator(".meeting-lobby");
-      illustrations.add(await lobby.evaluate(async el => {
-        const url = getComputedStyle(el, "::before").backgroundImage.match(/url\("(.+?)"\)/)?.[1];
-        if (!url) throw Error("Missing Huddle illustration");
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        return image.src;
-      }));
+      // no picture behind the lobby, and nothing drawn before it
+      expect(await lobby.evaluate(el => [getComputedStyle(el).backgroundImage, getComputedStyle(el, "::before").content])).toEqual(["none", "none"]);
       await page.evaluate(() => document.fonts.ready);
       for (const [width, height] of [[260, 360], [400, 420], [560, 420], [560, 620], [1100, 650]]) {
         await card.evaluate((el, [w, h]) => {
@@ -37,46 +20,17 @@ test("three people and three agent silhouettes fit above the join controls in da
         }, [width, height]);
         await card.scrollIntoViewIfNeeded();
         const dock = card.locator(".meeting-footbar");
-        await expect(seats.locator("[data-huddle-invite] .meeting-person-portrait:visible")).toHaveCount(3);
-        await expect(seats.locator("[data-huddle-invite] .meeting-person-portrait > svg")).toHaveCount(3);
-        await expect(seats.locator(".meeting-work-echo")).toHaveText("Reading the Grid");
-        await expect(seats.locator(".meeting-invite-label .meeting-seat-name + .meeting-invite-mark svg:visible")).toHaveCount(6);
-        expect(await seats.locator("button.meeting-seat").evaluateAll(items => items.every(item =>
-          getComputedStyle(item).boxShadow === "none" && item.clientWidth >= 44 && item.clientHeight >= 44))).toBeTruthy();
+        await expect(seats.locator("[data-huddle-invite] svg.together-figure:visible")).toHaveCount(3);
+        await expect(seats.locator("span.together-seat.is-on")).toHaveText("You");
+        await expect(card.locator(".meeting-invite-mark, .meeting-invite-label, .huddle-tray-badge, .meeting-lobby .f-pill")).toHaveCount(0);
+        await expect(seats.locator('[data-meeting-suggestion="Wren"]')).toHaveAttribute("aria-description", /Reading the Grid/);
+        expect(await seats.locator("button.together-seat").evaluateAll(items => items.every(item =>
+          getComputedStyle(item).boxShadow === "none" && getComputedStyle(item).backgroundColor === "rgba(0, 0, 0, 0)" &&
+            item.clientWidth >= 24 && item.clientHeight >= 44))).toBeTruthy();
         await expect(seats.locator('[data-meeting-suggestion] .council-ghost [data-ghost="picture"] .avatar-still:visible')).toHaveCount(3);
         await expect(seats.locator("[data-meeting-suggestion] [data-council-eye]")).toHaveCount(6);
-        const layout = await card.evaluate(el => {
-          const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect();
-          const images = Array.from(el.querySelectorAll(".meeting-seat-image"), image => image.getBoundingClientRect());
-          const labels = Array.from(el.querySelectorAll(".meeting-invite-label"));
-          const bottoms = [rect(".meeting-people").bottom, rect(".meeting-footbar").top, ...images.map(image => image.bottom)];
-          const room = rect(".meeting-lobby"), options = rect(".meeting-quick");
-          const lefts = [rect(".meeting-identity").left, rect(".meeting-title").left, rect(".meeting-invite-search").left];
-          return {
-            indent: Math.max(...lefts) - Math.min(...lefts),
-            labelsAbove: labels.every((label, i) => label.getBoundingClientRect().bottom <= images[i].top + 1),
-            spread: Math.max(...bottoms) - Math.min(...bottoms),
-            top: options.top - room.top, right: room.right - options.right,
-          };
-        });
-        expect(layout.labelsAbove).toBe(true);
-        expect(layout.indent).toBeLessThanOrEqual(1);
-        expect(layout.spread).toBeLessThanOrEqual(1);
-        if (width >= 560) {
-          expect(Math.abs(layout.top)).toBeLessThanOrEqual(16);
-          expect(Math.abs(layout.right)).toBeLessThanOrEqual(16);
-          await expect.poll(visibleSeats).toEqual([0, 1, 2, 3, 4, 5]);
-        } else {
-          const previous = card.getByRole("button", { name: "Previous suggestions" });
-          const next = card.getByRole("button", { name: "Next suggestions" });
-          await expect(previous).toBeDisabled();
-          await next.click();
-          await expect(next).toBeDisabled();
-          await expect.poll(visibleSeats).toEqual(width === 260 ? [3, 4, 5] : [2, 3, 4, 5]);
-          await previous.click();
-          await expect(previous).toBeDisabled();
-          await expect.poll(visibleSeats).toEqual(width === 260 ? [0, 1, 2] : [0, 1, 2, 3]);
-        }
+        // one row: every seat stands on the same line, whatever the width
+        expect(new Set(await seats.locator(".together-stand").evaluateAll(items => items.map(item => Math.round(item.getBoundingClientRect().bottom)))).size).toBe(1);
         for (const area of [lobby, dock]) {
           expect(await area.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
         }
@@ -91,34 +45,21 @@ test("three people and three agent silhouettes fit above the join controls in da
         await page.keyboard.press("Escape");
         await expect(card.getByRole("dialog", { name: "Devices" })).toHaveCount(0);
       }
-      const search = card.getByLabel("Find a suggestion");
-      await search.fill("wren");
-      await expect(seats.locator(".meeting-seat-name")).toHaveText(["Wren"]);
-      await search.press("Escape");
-      await expect(search).toHaveValue("");
-      await search.fill("nobody here");
-      await expect(card.getByText("No matching suggestions")).toBeVisible();
-      await expect(seats.locator(".meeting-seat")).toHaveCount(0);
-      await card.getByRole("button", { name: "Clear search" }).click();
-      await expect(search).toBeFocused();
-      await expect(seats.locator(".meeting-seat")).toHaveCount(6);
-      await expect(seats.locator(".is-invited .meeting-seat-name")).toHaveText(["Ivo Sato"]);
+      await expect(seats.locator(".is-invited .together-name")).toHaveText(["Ivo"]);
       const kai = seats.getByRole("button", { name: "Invite Kai Moreno" });
       await card.scrollIntoViewIfNeeded();
       await kai.hover();
       const tip = page.locator(".f-tip.is-on");
       await expect(tip).toContainText("Kai Moreno");
-      await expect.poll(() => kai.evaluate(el => {
-        const label = document.querySelector(".f-tip.is-on")?.getBoundingClientRect();
-        return label ? label.bottom - el.getBoundingClientRect().top : Infinity;
-      })).toBeLessThanOrEqual(0);
+      // pointed at, they are coloured in: no longer the quiet tone
+      await expect.poll(() => kai.locator(".together-fill").first().evaluate(el => getComputedStyle(el).fill)).toBe("rgb(239, 200, 67)");
       await kai.press("Enter");
       const sent = seats.getByRole("button", { name: "Kai Moreno: invited" });
       await expect(sent).toBeDisabled();
-      await expect(sent).toContainText("Kai Moreno");
+      await expect(sent).toHaveClass(/is-on/);
+      await expect(sent).toHaveText("Kai");
     } finally { await page.close(); }
   }
-  expect(illustrations.size).toBe(2);
 });
 
 test("the lobby follows the device’s card paper", async ({ page }) => {
@@ -244,12 +185,25 @@ test("shared Grid suggestions follow the server’s Council and helper capabilit
     await page.goto(CLIENT + "/" + new URL(result.link).search + "&rafshim");
     await waitLive(page);
     const card = page.locator('[data-obj-id="' + result.id + '"]');
-    const seats = card.locator(".meeting-seat");
+    const seats = card.locator("button.together-seat");
     await expect(seats).toHaveCount(6);
+    await expect(card.getByLabel("Find a suggestion")).toHaveCount(0);
     await card.getByRole("button", { name: /^Show all / }).click();
     await expect(card.locator(".meeting-agent-shadow")).toHaveCount(7);
-    await expect(card.getByRole("button", { name: "Start muted to invite Wren" })).toContainText("Section Council");
-    await expect(card.getByRole("button", { name: "Start muted to invite Vale" })).toContainText("Grid Council");
+    // everyone is out: a line to find one by name
+    const search = card.getByLabel("Find a suggestion");
+    await search.fill("wren");
+    await expect(seats.locator(".together-name")).toHaveText(["Wren"]);
+    await search.press("Escape");
+    await expect(search).toHaveValue("");
+    await search.fill("nobody here");
+    await expect(card.getByText("No matching suggestions")).toBeVisible();
+    await expect(seats).toHaveCount(0);
+    await card.getByRole("button", { name: "Clear search" }).click();
+    await expect(search).toBeFocused();
+    await expect(card.locator(".meeting-agent-shadow")).toHaveCount(7);
+    await expect(card.getByRole("button", { name: "Start muted to invite Wren" })).toHaveAttribute("aria-description", /Section Council/);
+    await expect(card.getByRole("button", { name: "Start muted to invite Vale" })).toHaveAttribute("aria-description", /Grid Council/);
     await expect(seats.locator("video, canvas")).toHaveCount(0);
     await card.getByRole("button", { name: "Start muted to invite Wren" }).click();
     await expect(page.locator(".toast").filter({ hasText: "Start the local Council companion" })).toBeVisible();
@@ -266,4 +220,41 @@ test("shared Grid suggestions follow the server’s Council and helper capabilit
     await expect(card.getByRole("button", { name: "Start the huddle" })).toBeVisible();
     await expect(card.locator(".meeting-agent-shadow")).toHaveCount(0);
   } finally { await context.close(); }
+});
+
+test("zoomed far out, a huddle's card wears its poster; back in, the lobby returns", async ({ browser }) => {
+  const host = await person(browser, "Posy Far", "posy-far@normal.dev");
+  try {
+    const { page, context } = host;
+    const { id } = await (await context.request.post(CLIENT + "/api/boards", { data: { name: "Far huddle" } })).json();
+    const { result } = await (await context.request.post(CLIENT + "/api/boards/" + id + "/tools/schedule_meeting", {
+      data: { name: "Seen from afar", starts_at: new Date(Date.now() + 3600000).toISOString(), request_id: "far-poster" },
+    })).json();
+    await page.goto(CLIENT + "/" + new URL(result.link).search + "&rafshim");
+    await waitLive(page);
+    const body = page.locator('[data-obj-id="' + result.id + '"] .huddle-body').first();
+    await expect(body.locator(".meeting-lobby span.together-seat.is-on")).toHaveText("You");
+    await expect(body.locator("[data-huddle-poster]")).toHaveCount(0);
+    const drawn = () => body.evaluate(el => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
+    const wheel = async (dy: number, until: (scale: number) => boolean) => {
+      const box = (await body.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      for (let i = 0; i < 60 && !until(await drawn()); i++) {
+        await page.keyboard.down("Control");
+        await page.mouse.wheel(0, dy);
+        await page.keyboard.up("Control");
+        await page.waitForTimeout(50);
+      }
+    };
+    await wheel(240, scale => scale < 0.3);
+    const poster = body.locator('[data-huddle-poster="quiet"]');
+    await expect(poster).toBeVisible();
+    await expect(poster.locator(".together-poster-name")).toHaveText("Seen from afar");
+    await expect(poster.locator("svg.together-figure")).toHaveCount(3);
+    // read from afar: the name is drawn at 9 px or more on screen where the lobby's would be under 6
+    expect(await poster.locator(".together-poster-name").evaluate(el => parseFloat(getComputedStyle(el).fontSize)) * await drawn()).toBeGreaterThanOrEqual(9);
+    await wheel(-240, scale => scale > 0.7);
+    await expect(body.locator("[data-huddle-poster]")).toHaveCount(0);
+    await expect(body.locator(".meeting-lobby")).toBeVisible();
+  } finally { await host.context.close(); }
 });

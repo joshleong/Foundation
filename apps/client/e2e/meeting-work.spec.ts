@@ -27,8 +27,8 @@ test("the meeting picker uses posted seats and Sage adds a note in the meetingâ€
     const transcript = page.locator('[data-obj-id="' + result.transcript + '"]');
     const lobby = card.locator(".meeting-lobby");
     const wren = lobby.getByRole("button", { name: "Start muted to invite Wren" });
-    await expect(wren).toContainText("Section Council");
-    await expect(lobby.getByRole("button", { name: "Start muted to invite Rowan" })).toContainText("Grid Council");
+    await expect(wren).toHaveAttribute("aria-description", /Section Council/);
+    await expect(lobby.getByRole("button", { name: "Start muted to invite Rowan" })).toHaveAttribute("aria-description", /Grid Council/);
     if (process.env.E2E_STARTER) {
       await expect(wren.locator(".meeting-agent-shadow .avatar-still")).toBeVisible();
       if (process.env.LOBBY_SHOTS) await card.locator(".huddle-body").screenshot({

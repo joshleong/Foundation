@@ -46,6 +46,7 @@ import { recordHuddle } from "../timeline/recordHuddle";
 import { openMeetingTimeline } from "../timeline/model";
 import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
 import { MeetingGlyph } from "./MeetingGlyph";
+import { TogetherPoster } from "./Together";
 import { AgentPortals, CadControl, findPortal, MeetingCad, PortalControls, PortalHandle } from "./MeetingPortals";
 
 export function HuddleBody({ panel }: { panel: PanelMeta }) {
@@ -205,6 +206,9 @@ function quickAdd(room: HuddleRoom, { name, council }: QuickAgent) {
   void ready();
 }
 
+/** a huddle’s card drawn under this scale shows its poster: its words would be under 6 px on screen */
+const POSTER_BELOW = 0.45;
+
 function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const caps = useCapabilities();
@@ -224,6 +228,9 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const onScreen = useOnScreen(host, liveOnly || (inThis && !FLOWFORM) ? 0 : 0.25);
   const live = panel.huddle?.people ?? [];
   const grid = !FLOWFORM && !fromChat;
+  // drawn too small to read (the grid zoomed far out): the card wears its poster
+  const near = useOnScreen(host, 0);
+  const readable = useOnScreen(host, POSTER_BELOW);
   const privateRoom = grid && panel.meeting?.private === true;
   const sharedLive = live.length > 0 || Boolean(panel.huddle?.liveSince && (!fromChat || !panel.huddle.lastEndedAt));
   const privateCall = privateRoom && inThis;
@@ -476,6 +483,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   );
   return (
     <div ref={host} className={grid ? "huddle-body meeting-room meeting-stack" : "huddle-body"}>
+      {grid && near && !readable && <TogetherPoster name={panel.name} people={privateRoom && !connected ? [] : people} live={isLive} seed={panel.id} />}
       {grid && !liveOnly && connected && room && view.agents.length > 0 && <AgentPortals room={room} host={host} canMove={canPresent} />}
       {!grid && <div className="huddle-head">{status}</div>}
       {tab === "schedule" && grid && liveOnly ? (
