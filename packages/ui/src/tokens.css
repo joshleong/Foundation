@@ -355,7 +355,7 @@
   --card-bar-h: 36px;
   --card-button: 30px;
   --card-tools-h: 40px;
-  --card-linger: 140ms;
+  --dur-linger: 140ms;
   --section-header-rest: 0.9;
 
   --dur-press: 80ms;
@@ -703,6 +703,8 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    /* once, then the element's resting look: a 1 ms loop with no end restarts hundreds of times a second */
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
 }

@@ -3277,7 +3277,7 @@ body.is-viewer .chrome-icons .frame-card {
     box-shadow 0.3s ease,
     scale 0.3s var(--ease-spring),
     translate var(--dur-pane) var(--ease-spring),
-    border-color var(--dur-land) var(--ease-land) var(--card-linger);
+    border-color var(--dur-land) var(--ease-land) var(--dur-linger);
   /* no layer of its own at rest (2026-11-25): its anchor is already one, and a second per card doubled a
      board's layers (a studio: 432). It is lifted while it is carried, below, and while its lean eases.
      Still its own stacking context, as the layer made it */

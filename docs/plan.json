@@ -409,8 +409,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token.",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token.\n\nBuilt 2026-12-21: the global rule runs each animation once; `reduced-motion.spec.ts` finds no loop on the company grid or the design page (28 kinds before); `--dur-linger`. Loops with no specimen on the design page were not seen one by one, though the rule covers them.",
       "issue": 370
     },
     {
@@ -499,8 +499,8 @@
       "kind": "bug",
       "milestone": "primitives",
       "area": "tables",
-      "status": "next",
-      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`=SUMPRODUCT((A2:A21=\"Open\")*(C2:C21))` gives #VALUE (`packages/protocol/src/sheet/evaluate.ts`); the agents used COUNTIFS and SUMIFS instead. A person coming from a spreadsheet will type this.\n\nA comparison over a range gives an array of true and false, and arithmetic on arrays goes element by element. Check against formula.js's own cases. The server and the client give the same value (`test/table-sheet.test.ts`).",
+      "status": "review",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`=SUMPRODUCT((A2:A21=\"Open\")*(C2:C21))` gives #VALUE (`packages/protocol/src/sheet/evaluate.ts`); the agents used COUNTIFS and SUMIFS instead. A person coming from a spreadsheet will type this.\n\nA comparison over a range gives an array of true and false, and arithmetic on arrays goes element by element. Check against formula.js's own cases. The server and the client give the same value (`test/table-sheet.test.ts`).\n\nBuilt 2026-12-21: `blockOf` in `evaluate.ts` (a column across a block, one value with every cell, blanks as zero, different sizes #VALUE), one evaluator for the server and the client. It follows Excel's rules as we know them; it was not compared with Excel or with formula.js's own cases. `IF` over a range still gives #VALUE.",
       "issue": 325
     },
     {
