@@ -44,7 +44,7 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
-import { BOARD_SCHEMA, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
+import { BOARD_SCHEMA, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, NOTE_BODY, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
 import { ROOT, applyRemote, getState, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
 import { workbook } from "../engine/workbook";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
@@ -537,8 +537,9 @@ class BoardSync {
     if (this.ready) return;
     this.ready = true;
     const m = boardMaps(this.doc);
-    // the This computer grid is laid by the server as it finds projects: never seeded from the store's starter
-    if (m.sections.size === 0 && seed && !this.readOnly && this.boardId !== LOCAL_GRID_ID) {
+    // the This computer grid is laid by the server as it finds projects: never seeded from the store's starter. A note
+    // page has no sections either, and isn't new: its board is only read
+    if (m.sections.size === 0 && !m.objects.has(NOTE_BODY) && seed && !this.readOnly && this.boardId !== LOCAL_GRID_ID) {
       this.pushAll(getState());
     } else {
       this.pullGrid();

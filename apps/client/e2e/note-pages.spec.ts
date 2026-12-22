@@ -138,6 +138,7 @@ test("a grid's own note becomes a page from its card's menu: the card stays, sho
   const words = "**Kept** as written\n\n- one\n- two";
   const r = await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_note`, { data: { title: `Old note ${stamp}`, markdown: words } });
   const id = ((await r.json()) as { result: { id: string } }).result.id;
+  await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_note`, { data: { title: `Stays on the grid ${stamp}`, markdown: "only here" } });
   const sec = await a.evaluate((nid) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { sectionId: string }> } } }).__foundation.getState().notes[nid]?.sectionId, id);
   await frame(a, "section", sec);
   const slot = a.locator(`.obj-slot[data-obj-id="${id}"]`);
@@ -156,6 +157,14 @@ test("a grid's own note becomes a page from its card's menu: the card stays, sho
   await slot.locator(".note-rendered").hover();
   await a.keyboard.press("ControlOrMeta+Enter");
   await expect(a.locator(`[data-note-page="${page}"]`)).toBeVisible();
+  await expect(pageWords(a).locator("strong")).toHaveText("Kept");
+  // opened from a grid, the page is still one note: none of that grid's sections or cards were written into it
+  await expect.poll(() => a.evaluate(() => (window as unknown as { __foundationBoard: () => { status: string } | null }).__foundationBoard()?.status)).toBe("live");
+  await settle(a);
+  const read = await ada.request.post(`${CLIENT}/api/boards/${page}/tools/read_board`, { data: {} });
+  const held = JSON.stringify(((await read.json()) as { result: unknown }).result);
+  expect(held).toContain("## Note page");
+  expect(held).not.toContain("Stays on the grid");
   await expect(pageWords(a).locator("strong")).toHaveText("Kept");
   await ada.close();
 });
