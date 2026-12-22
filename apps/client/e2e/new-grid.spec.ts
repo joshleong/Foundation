@@ -1,12 +1,13 @@
 /**
  * A new grid, reached from another one (2026-12-21, found by using it): it is laid out with its own columns and rows,
- * an empty one holds one blank section and nothing of the grid before it, and the first table on it is whole.
+ * an empty one holds one blank section and nothing of the grid before it, the first table on it is whole, and a section
+ * added to it comes up with its name on the screen, in Chromium and WebKit.
  *
  *   npm run e2e -w @foundation/client -- new-grid
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, chromium, webkit, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-21_new-grid";
 type Tracks = { cols: number[]; rows: number[] };
@@ -82,5 +83,29 @@ for (const scheme of ["light", "dark"] as const) {
     await settle(page);
     await page.screenshot({ path: `${SHOTS}/table-${scheme === "dark" ? "night" : "day"}.png`, clip: { x: Math.max(0, card.x - 24), y: Math.max(0, card.y - 24), width: card.width + 48, height: card.height + 48 } });
     await context.close();
+  });
+}
+
+for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as const) {
+  test(`a section added to a grid is framed from its corner, its name on the screen (${name})`, async () => {
+    const browser = await engine.launch();
+    const { page, context } = await person(browser, "Ada Test", "ada@normal.dev");
+    const made = await context.request.post(`${CLIENT}/api/boards`, { data: { name: `Second ${name} ${Date.now().toString(36)}` } });
+    await page.goto(`${CLIENT}/?board=${((await made.json()) as { id: string }).id}`);
+    await waitLive(page);
+    await settle(page, 800);
+    await page.locator(".section-card[data-section-id] .add-section-right").first().focus();
+    await page.keyboard.press("Enter");
+    const added = page.locator(".section-card[data-section-id]").nth(1);
+    await expect(added).toBeVisible();
+    await settle(page, 1500);
+    const title = added.locator("[data-section-name]");
+    await expect(title).toBeInViewport({ ratio: 1 });
+    const [at, card, screen] = [(await title.boundingBox())!, (await added.boundingBox())!, page.viewportSize()!];
+    // clear of the bar along the top, and the section fills most of what is left
+    expect(at.y).toBeGreaterThan(40);
+    expect(card.width).toBeGreaterThan(screen.width * 0.5);
+    await page.screenshot({ path: `${SHOTS}/new-section-${name.toLowerCase()}.png` });
+    await browser.close();
   });
 }

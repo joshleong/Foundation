@@ -1,6 +1,7 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
 import { cardWheel, wheelPixels } from "../lib/cardScroll";
 import { farRepaint } from "../lib/farDetail";
+import { emptyCardIn } from "../lib/sectionStart";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
 import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
 import { NOTCH_WAIT_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
@@ -115,7 +116,7 @@ export const FLOOR_FADE = 56;
 
 /**
  * What "frame this section" should show: the cards it holds (plus its header)
- * when they're a small part of it, the middle of it when it's empty, the whole
+ * when they're a small part of it, the "Bring work here" card when it's empty and shows one, the whole
  * card otherwise — so sparse sections come up close enough to read.
  */
 function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s: Parameters<typeof sectionCardRect>[1]): Rect {
@@ -128,6 +129,8 @@ function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s: Parame
     .map((o) => objectWorldRect(o))
     .filter((r): r is NonNullable<typeof r> => Boolean(r));
   if (objs.length === 0) {
+    // blank: from its top-left corner, where its name is (the middle of it is an empty screen)
+    if (!emptyCardIn(s.id, Object.values(getState().sections))) return { ...card, w: Math.min(card.w, 1600), h: Math.min(card.h, 1200) };
     const w = Math.min(card.w, 1000);
     const h = Math.min(card.h, 700);
     return { x: card.x + (card.w - w) / 2, y: card.y + (card.h - h) / 2, w, h };

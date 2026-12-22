@@ -28,3 +28,11 @@ Chromium with `prefers-reduced-motion: reduce`, the design page left alone for t
 | After | 0 | 0 | 2 | 456 ms |
 
 One run of each. The counts do not depend on load; the busy times do.
+
+## A section added to a grid
+
+It used to come up as a blank screen: the middle of an empty section, with its name off the top. That framing was for
+the "Bring work here" card, which since 4 December shows only in the top-left section unless Settings asks for it in every
+one. A blank section without the card is now framed from its corner, where its name and tools are
+(`new-section-chromium.png`, `new-section-webkit.png`). `new-grid.spec.ts` adds one in Chromium and WebKit and looks for
+its name on the screen; both fail with the earlier framing.
