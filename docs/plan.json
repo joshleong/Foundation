@@ -4297,6 +4297,15 @@
       "status": "backlog",
       "body": "Josh, 2026-12-19, “develop better simulations and an understanding of reality.”\n\nThe FactoryForm run card shows one simulated cycle. Its elapsed time can be missing, and its duration is a target. Neither is a measured result. See packages/protocol/src/factorytwin.ts and apps/client/src/panels/FactoryTwinView.tsx.\n\nStart with a completed cycle in a table on the current board. Each row identifies the run, facility, station, task, revision, source (simulated or measured), completion time, elapsed seconds and provenance. A person chooses one row of each kind. Match facility, station, task and revision before comparing. Show both durations and the signed difference in seconds (simulated minus measured), with the two sources beside it. Say which field is missing or mismatched when the pair cannot be compared. Leave incomplete and demo observations out of measured results.\n\nKeep this read-only and within the current board’s permissions. Use existing table reads. Never start FactoryForm, a machine or a paid service. Keep the live card available with no history.\n\nTest matching, invalid values, mismatched revisions, equal and overrun times in factorytwin.test.ts. Show a pair with known values and an incomplete pair on #/design, then check a seeded table and its card with geometry.spec.ts by day and night. Use only marked fixtures for those checks.",
       "issue": 412
+    },
+    {
+      "id": "side-pane-archived-inline",
+      "title": "Archived grids opens in the side panel, aligned; no grips; a line under the sort",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "2026-12-21, Josh: Archived grids sat left of the other icons and opened as a menu; the grids' grab handles were drawn; no line parted the sort from the grids.\n\nNow Archived grids is a group head in the grids' columns and opens in the panel as rows with Restore; no grip is drawn; a hairline sits under the field and sort. Evidence: `docs/evidence/2026-12-21_side-pane-archived/`."
     }
   ]
 }

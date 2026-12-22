@@ -511,34 +511,10 @@
     transform: scaleX(0.4);
   }
 }
-/* the grip: six dots in a row's left gutter, out under the pointer; what's held fades where it was */
-.menu-grip {
-  position: absolute;
-  z-index: var(--z-overlay);
-  top: 50%;
-  left: calc(1px + var(--depth, 0) * 16px);
-  translate: 0 -50%;
-  color: var(--color-dim);
-  opacity: 0;
-  transition: opacity var(--dur-quick) var(--ease-out-soft);
-  pointer-events: none;
-}
-.grid-kind-head .menu-grip {
-  left: 1px;
-}
-@media (hover: hover) {
-  .space-row[draggable="true"]:hover > .menu-grip,
-  .grid-kind-head:hover > .menu-grip,
-  .grid-note-where-btn:hover > .menu-grip {
-    opacity: 1;
-  }
-}
-.menu-grip.is-shown {
-  opacity: 1;
-}
 .side-pane .grid-note-where {
   position: relative;
 }
+/* what's held fades where it was */
 .grid-kind.is-dragging,
 .grid-note-section.is-dragging {
   opacity: 0.4;
@@ -1084,14 +1060,14 @@
   background: var(--color-pulse);
   color: var(--color-on-fill);
 }
-.side-pane .space-row.is-current:not(.chat-pin) :is(.grid-caret, .menu-grip, .pane-glyph, .pane-when, .here-more, .space-move) {
+.side-pane .space-row.is-current:not(.chat-pin) :is(.grid-caret, .pane-glyph, .pane-when, .here-more, .space-move) {
   color: var(--color-on-fill);
 }
 .side-pane .space-row.is-current:not(.chat-pin) > :focus-visible {
   outline-color: currentColor;
   outline-offset: calc(-1 * var(--space-1));
 }
-/* The caret button rotates. Keep its focus ring square so it clears the grip and grid icon. */
+/* The caret button rotates. Keep its focus ring square so it clears the grid icon. */
 .side-pane .space-row.is-current > .grid-caret:focus-visible {
   outline: none;
 }
@@ -1587,33 +1563,6 @@ html[data-theme="room"] .pane-more-menu {
   backdrop-filter: blur(24px) saturate(1.2);
 }
 
-/* the foot of All Grids: the archived ones, a quiet row that opens them with Restore (SidePane.tsx) */
-.pane-archived {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  height: 28px;
-  margin-top: var(--space-3);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-card);
-  background: transparent;
-  color: var(--color-dim);
-  font: 500 var(--text-12) / 1 var(--font-sans);
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .pane-archived:hover {
-    background: color-mix(in srgb, var(--color-frost) 6%, transparent);
-    color: var(--color-mist);
-  }
-}
-.pane-archived:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
-}
-
 /* One baseline for the type mark and the name across All Grids, Recent,
    Notes and Tables. Group labels have stronger ink than passive counts. */
 .side-pane .pane-glyph {
@@ -1621,7 +1570,7 @@ html[data-theme="room"] .pane-more-menu {
   place-items: center;
   flex: 0 0 var(--space-5);
 }
-.side-pane :is(.grid-kind-head, .grid-note-where-btn, .pane-eyebrow, .grid-sort, .pane-archived, .pane-more-hint, .pane-when) {
+.side-pane :is(.grid-kind-head, .grid-note-where-btn, .pane-eyebrow, .grid-sort, .pane-more-hint, .pane-when) {
   color: var(--color-mist);
 }
 .side-pane :is(.grid-kind-head, .grid-note-where-btn) {
@@ -1631,7 +1580,7 @@ html[data-theme="room"] .pane-more-menu {
   text-transform: none;
   padding-right: var(--space-5);
 }
-.side-pane :is(.grid-kind-head, .grid-note-where-btn) > svg:not(.menu-grip) {
+.side-pane :is(.grid-kind-head, .grid-note-where-btn) > svg {
   flex: 0 0 var(--space-5);
 }
 .side-pane :is(.grid-kind-head, .grid-note-where-btn):hover {
@@ -1829,6 +1778,12 @@ html[data-theme="room"] .pane-more-menu {
   gap: var(--space-2);
   margin: 0 var(--space-4) var(--space-3);
 }
+/* a hairline under the field and the sort, before the grids (2026-12-21, Josh: "there can be a line between your
+   order and grids") */
+.side-pane .grid-find-bar {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
 .grid-find-bar .grid-find {
   flex: 1;
   min-width: 0;
@@ -1921,10 +1876,6 @@ html[data-theme="room"] .pane-more-menu {
 }
 .grid-results .grid-hit .pane-label { font-weight: 600; }
 .grid-results .grid-hit small { font-weight: 400; }
-.side-pane .grid-browse .pane-archived {
-  padding-inline: calc(var(--space-6) + var(--space-1));
-  gap: var(--space-3);
-}
 .side-pane .grid-browse .grid-note-row .pane-row {
   font-weight: 500;
   color: var(--color-frost);
@@ -1938,9 +1889,6 @@ html[data-theme="room"] .pane-more-menu {
 .side-pane .grid-browse .space-row > .grid-caret {
   left: calc(var(--space-3) + var(--indent));
 }
-.side-pane .grid-browse .space-row > .menu-grip {
-  left: var(--indent);
-}
 .side-pane .grid-browse .grid-note-where-btn {
   padding-left: calc(var(--space-3) + min(calc(var(--depth, 0) * var(--space-5)), 20cqi));
 }
@@ -1950,4 +1898,52 @@ html[data-theme="room"] .pane-more-menu {
   .side-pane .grid-browse .space-row:has(> .grid-caret) .space-open {
     padding-left: calc(var(--touch-min) + var(--space-2) + var(--indent));
   }
+}
+
+/* Archived grids, the foot of All Grids: a group head like Grids or Apps (its caret, mark and name in theirs) under
+   the same hairline as a group, and open, the archived grids as the panel's own rows, each with Restore
+   (ArchivedGrids.tsx; 2026-12-21) */
+.side-pane .pane-archived {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+.side-pane .pane-archived-row .space-open {
+  padding-right: calc(var(--space-3) + 2 * var(--space-7) + var(--space-2));
+  cursor: default;
+}
+.side-pane .pane-archived-row :is(.pane-glyph, .pane-label) {
+  color: var(--color-mist);
+}
+.pane-restore {
+  position: absolute;
+  right: var(--space-3);
+  height: var(--space-6);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .pane-restore:enabled:hover {
+    border-color: transparent;
+    background: var(--color-pulse);
+    color: var(--color-on-fill);
+  }
+}
+.pane-restore:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-1);
+}
+.pane-restore:disabled {
+  color: var(--color-dim);
+  cursor: progress;
+}
+.pane-archived-none {
+  padding: var(--space-2) var(--space-4) var(--space-2) calc(var(--space-6) + var(--space-1) + var(--space-5) + var(--space-3));
+  color: var(--color-dim);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
 }
