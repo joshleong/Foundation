@@ -27,8 +27,28 @@ Three more runs after: 25, 19, 19 ms. Of the six, five pass whole; the first mis
 frame) and the other five read 18–20 ms there. Earlier pairs at a load of 18–30 read 28–38 ms before; an almost final
 version read 24–27 ms after, one of three over the limit.
 
-**The worst frame is longer, by about 30 ms.** The repaint and the marking now share one frame. The frames over 60 ms add
-up to 420–480 ms a zoom, where they were 630–930.
+**The worst frame is the repaint itself, and it is no shorter.** The check's own runs read it about 30 ms longer after, and
+this page first said why: the repaint and the marking share a frame. Measured again, that is not so. Eight zooms each, a
+fresh page for every one, code before and after taking turns (load 13–22):
+
+| | Worst frame, median (range) | Frames over 60 ms, a zoom |
+|---|---|---|
+| Before | 209 ms (129–285) | 796–1,389 ms |
+| After | 210 ms (171–284) | 519–781 ms |
+
+Four zooms of each way to split it:
+
+| Tried | Worst frame | p95 |
+|---|---|---|
+| As built: marks in the repaint's frame | 214–235 ms | 19–25 ms |
+| Words to bars in that frame, name sizes at rest | 202–253 ms | 23–27 ms |
+| Name sizes two frames later | 215–266 ms | 21–26 ms |
+| Every mark at rest | 220–743 ms | 23–35 ms |
+| Hidden wire chips moved as before | 185–235 ms | 25–35 ms |
+| One repaint, straight to a quarter size | 169–356 ms | 25–35 ms |
+| The repaint kept for when the zoom rests | 122–1,329 ms | 38–66 ms |
+
+None shortens it and keeps the 25 ms, so it stays as built.
 
 ## Held by
 
@@ -38,5 +58,8 @@ its wire at its size), and `raster-step`, `far-detail`, `flows`, `section-modes`
 
 ## Left
 
-The board's repaint at a step, 120–230 ms three times a zoom; character cards filling in as they come into view, about
+The board's repaint at a step, 120–280 ms three times a zoom (60–80 ms of it is layout, the rest paint). It is one CSS
+`zoom` on the whole board, so it is all or nothing. The larger idea, not built and for a person to decide: give each
+section its own step and change them a few at a time, the ones nearest the middle first, so the same work is spread over
+several frames. It touches every place that turns a point on the screen into one on the board. Also left: character cards filling in as they come into view, about
 30 ms each; one marking as the zoom ends. Not run in the installed app, and not on an idle machine.
