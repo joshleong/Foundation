@@ -6,8 +6,7 @@
  * should also be able to be undone. If we haven't implemented a strong sequence for undo and redo of actions
  * on the grid we should do so now."), in a real browser with real mouse moves and keys:
  *
- *  1. an image is picked up anywhere on it and moves; its full screen button is in its top-right corner
- *     and opens it full screen; it has no ✕
+ *  1. an image is picked up anywhere on it. Selecting it reveals a pill at the bottom right with full screen and More.
  *  2. Delete removes the selected image; the right-click menu's Remove does too; ⌘Z brings each back, ⇧⌘Z
  *     (and Ctrl+Y) takes it away again; a move is undone and redone as one step however many frames it took
  *  3. undo is yours: a second person's move of another card isn't undone by your ⌘Z, and sees yours undone
@@ -16,7 +15,7 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, waitLive, noteMenuPick } from "./helpers";
+import { CLIENT, person, selectCard, settle, waitLive, noteMenuPick } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-24_media-undo";
 const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#6f8f6a"/><circle cx="160" cy="100" r="60" fill="#d9c8a0"/></svg>')}`;
@@ -101,23 +100,25 @@ test.beforeAll(async ({ browser }) => {
   await expect.poll(() => media(bo, CLIP)).not.toBeNull();
 });
 
-// 2026-12-09: a picture wears the bar every card wears (Josh: "some of that functionality should be at the top of the
-// image … try to keep the UI unified"): nothing at rest, the bar above it under the pointer, full screen on the bar
-test("1 · an image is picked up anywhere on it; its bar rises over it, with full screen on it", async () => {
+test("1 · an image moves from anywhere on it and shows full screen in the selected corner pill", async () => {
   await frame(ada, PIC);
   await settle(ada, 1400);
   const s = slot(ada, PIC);
-  await expect(s.locator(".frame-corner")).toHaveCount(0);
-  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "hidden");
+  await expect(s.locator(".card-pill")).toBeHidden();
   const c = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
   await ada.mouse.move(c.x, c.y, { steps: 5 });
   await settle(ada, 500);
-  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await expect(s.locator(".card-pill"), "hover leaves the picture alone").toBeHidden();
   await expect(s.locator(".frame-card")).toHaveCSS("cursor", "grab");
-  // (later the same day) a picture's chrome is a small pill: its handle and More, which holds full screen
-  await expect(s.locator('.frame-header [data-media-act="more"]')).toBeVisible();
+  const pill = await selectCard(s);
+  await expect(pill.locator(".fs-open")).toBeVisible();
+  await expect(pill.locator('[data-media-act="more"]')).toBeVisible();
+  const tools = (await pill.boundingBox())!;
+  expect(tools.y).toBeLessThan(c.b.y + c.b.height);
+  expect(tools.y + tools.height).toBeGreaterThan(c.b.y + c.b.height);
+  expect(tools.x + tools.width / 2).toBeGreaterThan(c.x);
   await expect(s.locator(".frame-tray")).toHaveCount(0);
-  await ada.screenshot({ path: `${SHOTS}/01_image-hover-night.png`, clip: { x: c.b.x - 40, y: c.b.y - 40, width: c.b.width + 80, height: c.b.height + 80 } });
+  await ada.screenshot({ path: `${SHOTS}/01_image-selected-night.png`, clip: { x: c.b.x - 40, y: c.b.y - 40, width: c.b.width + 80, height: c.b.height + 80 } });
 
   // picked up by the picture itself
   const before = (await media(ada, PIC))!;
@@ -129,11 +130,8 @@ test("1 · an image is picked up anywhere on it; its bar rises over it, with ful
   expect(JSON.stringify(after.cell)).not.toBe(JSON.stringify(before.cell));
   await expect.poll(() => media(bo, PIC), { message: "the other person sees it move" }).toEqual(after);
 
-  // the corner's full screen opens it
-  const c2 = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
-  await ada.mouse.move(c2.x, c2.y, { steps: 4 });
-  await settle(ada, 500);
-  await s.locator('.frame-header [data-media-act="more"]').click();
+  // Full screen is also available in More.
+  await (await selectCard(s)).locator('[data-media-act="more"]').click();
   // a picture zooms in out of its card and fills the window (components/ImageView.tsx); Back returns the grid as it was
   const camBefore = await ada.locator(".world").evaluate((e) => (e as HTMLElement).style.transform);
   await ada.locator(".context-menu").getByRole("button", { name: /Full screen/ }).click();
@@ -239,10 +237,7 @@ test("4 · in a note, ⌘Z and Backspace are the note's", async () => {
   await frame(ada, NOTE);
   await settle(ada, 1400);
   const pic = (await media(ada, PIC))!;
-  // the note as its markdown (CodeMirror, through its bar's Markdown button), with the caret in it
-  await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .note-rendered`).hover();
-  // (2026-12-09) a note's bar comes with its selection, not with the pointer: pick the note first
-  await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .frame-card`).click();
+  // The note as markdown (CodeMirror) with the caret in it.
   await noteMenuPick(ada, ada.locator(`.obj-slot[data-obj-id="${NOTE}"]`), /markdown/i);
   await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .cm-content`).waitFor();
   await ada.waitForFunction((i) => document.activeElement?.closest(`[data-obj-id="${i}"]`) != null, NOTE);
@@ -263,7 +258,7 @@ test("5 · day: the corner and the selected image", async () => {
   await settle(ada, 1600);
   const c = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
   await click(ada, c.x, c.y);
-  await ada.mouse.move(c.x + 10, c.y, { steps: 3 });
+  await expect(slot(ada, PIC).locator(".card-pill .fs-open")).toBeVisible();
   await settle(ada, 600);
-  await ada.screenshot({ path: `${SHOTS}/06_image-hover-selected-day.png`, clip: { x: c.b.x - 40, y: c.b.y - 40, width: c.b.width + 80, height: c.b.height + 80 } });
+  await ada.screenshot({ path: `${SHOTS}/06_image-selected-day.png`, clip: { x: c.b.x - 40, y: c.b.y - 40, width: c.b.width + 80, height: c.b.height + 80 } });
 });

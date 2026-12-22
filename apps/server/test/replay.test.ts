@@ -184,6 +184,12 @@ test("a take: placed while recording starts it, bursts merge, recording off stop
   await until(() => replay.liveTakes().length === 1);
   const takeId = replay.liveTakes()[0];
 
+  // Placement mirrors the live huddle onto the grid. Keep that change separate
+  // even when the first edits arrive before the 80 ms burst timer fires.
+  replay._flushAll();
+  const placement = parsedTakes(h.session)[0].updates;
+  assert.ok(placement <= 1, "the live huddle is mirrored at most once");
+
   // the state at chosen times, as the live board was
   const snaps: Array<{ at: number; state: string }> = [{ at: Date.now(), state: stateOf(getBoard(g.id).doc) }];
   await sleep(30);
@@ -206,18 +212,18 @@ test("a take: placed while recording starts it, bursts merge, recording off stop
   await until(() => replay.liveTakes().length === 0);
   const rows = parsedTakes(h.session);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].updates, 3, "three bursts kept, the first one merged from three edits");
+  assert.equal(rows[0].updates - placement, 3, "three bursts kept, the first one merged from three edits");
   assert.ok(rows[0].ended, "recording off ended it");
   // more edits after recording stopped aren't kept
   addNote(g.id, g.section, "after");
   await sleep(150);
-  assert.equal(parsedTakes(h.session)[0].updates, 3);
+  assert.equal(parsedTakes(h.session)[0].updates, rows[0].updates);
 
   // the wire: framing round trip, then the exact document at each chosen time
   const r = await ok(C.kai, "GET", `/api/replay/takes/${takeId}`);
   const frames = decodeTake(r.bytes);
   assert.equal(frames.head.id, takeId);
-  assert.equal(frames.updates.length, 3);
+  assert.equal(frames.updates.length, rows[0].updates);
   assert.deepEqual(decodeTake(encodeTake(frames)).updates.map((u) => [u.at, u.update.length]), frames.updates.map((u) => [u.at, u.update.length]));
   const player = new TakePlayer(frames, 2);
   assert.equal(boardMaps(player.docAt(frames.head.from)).huddles.get(h.id)?.people.length, 2, "the opening frame includes the live room");

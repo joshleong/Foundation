@@ -8,7 +8,7 @@
   position: fixed;
   inset: 44px 0 0 0;
   /* over the grid's council (60) and the bottom bar */
-  z-index: 75;
+  z-index: var(--z-trail);
   display: grid;
   grid-template-rows: auto 1fr;
   background: var(--color-void);

@@ -11,7 +11,7 @@
  */
 
 import { NOTE_BODY, NOTE_LINK, boardMaps, noteTextOf, putNote, setNoteText, type NoteDoc } from "@foundation/protocol";
-import { createBoardRow, editBoard, getBoard, isNoteKind, listBoards, setBoardParent, type BoardRow } from "./boards.ts";
+import { createBoardRow, editBoard, getBoard, isNoteKind, listBoards, pendingIndexDoc, setBoardParent, type BoardRow } from "./boards.ts";
 import { one, run } from "./db.ts";
 import { HttpError } from "./http.ts";
 import { hiddenBoards } from "./members.ts";
@@ -135,6 +135,6 @@ export function gridNotesFor(user: UserInfo): Record<string, IndexedNote[]> {
   const rows = listBoards().filter((b) => !hidden.has(b.id));
   const grids = rows.filter((b) => (b.kind === "grid" || b.kind === "deck") && !b.id.startsWith("foundation-")).map((b) => b.id);
   const pages = new Set(rows.filter((b) => b.kind === "note").map((b) => b.id));
-  const by = notesByGrid(grids);
+  const by = notesByGrid(grids, pendingIndexDoc);
   return Object.fromEntries(Object.entries(by).map(([g, notes]) => [g, notes.filter((n) => !n.ref || pages.has(n.ref))]));
 }

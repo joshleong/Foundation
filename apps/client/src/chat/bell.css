@@ -44,7 +44,7 @@
 
 .chat-bell-anchor {
   position: fixed;
-  z-index: 900;
+  z-index: var(--z-bell);
   width: 0;
   height: 0;
 }

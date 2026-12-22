@@ -6,9 +6,8 @@
  *   ⌘X / Ctrl+X   copy it and remove it, the way Delete does (⌘Z puts it back; a card that asks first still asks)
  *   ⌘V / Ctrl+V   paste copies (new ids, no wires) into the section under the pointer, else the one you're in
  *
- * The copy is held here (and in localStorage, so another window of the app can paste it); the OS clipboard gets
- * only a marker, `foundation-cards:<n>`. A paste takes the cards only while that marker is what's on the OS
- * clipboard, so copying a picture or a file afterwards pastes the file (UploadTray) as it always did. Where the
+ * The copy is held here and in localStorage. The OS clipboard gets its words and a marker, `foundation-cards:<n>`.
+ * A newer file on the clipboard goes to UploadTray. Where the
  * browser fires no copy or paste event (nothing selected, on some webviews) the keys fall back to the async
  * clipboard, and when that can't be read either, to the cards if they were the last thing copied in Foundation.
  *
@@ -36,11 +35,13 @@
 import { parseYouTube } from "./youtube";
 import { openUrlAsPanel } from "../shell/CommandBar";
 import { activeBoard } from "../sync/board";
-import { getObject, getState, leafSection, putCards, sectionAtWorld, sectionById, sectionCardRect, sectionFit, uid, CONTENT_PAD, SECTION_HEADER, type AnyObject, type MediaMeta } from "../state/store";
+import { getObject, getState, leafSection, putCards, revealInFlow, sectionAtWorld, sectionById, sectionCardRect, sectionFit, uid, CONTENT_PAD, SECTION_HEADER, type AnyObject, type MediaMeta } from "../state/store";
+import { camera, toWorld } from "../state/camera";
 import { getUi, toast } from "../state/ui";
 import { IMG_PREFIX, workbook } from "../engine/workbook";
-import { clipOf, markerOf, parseMarker, pasteCards, type Clip, type ClipCard } from "../state/cardClip";
+import { clipOf, markerOf, parseMarker, pasteCards, type Clip } from "../state/cardClip";
 import { clipActs, kindWord, removeCard } from "../components/cardMenu";
+import { liftToFront } from "./flowCarry";
 import { gridPointAt } from "./ingest";
 import { holdsKeys } from "./keysHeld";
 import { keys } from "./keys";
@@ -50,10 +51,6 @@ const KEY = "foundation.cardclip.v1";
 let held: Clip | null = null;
 /** something else was copied in Foundation since (text in a note, a link): the cards are no longer the last copy */
 let superseded = false;
-/** how many times the held cards were pasted: each paste steps a little further */
-let rounds = 0;
-/** the copy or paste the key started was handled by its clipboard event */
-let handled = false;
 /** the plain text the last card copy put on the OS clipboard beside its marker */
 let lastWords: string | null = null;
 /** pastes the cards took from text being written in (a note's ⌘⇧V fallback asks: RichText.tsx) */
@@ -182,7 +179,6 @@ export function holdPicture(name: string, src: string, size: { w: number; h: num
   const clip: Clip = { n: Date.now(), board: activeBoard()?.boardId ?? "", cards: [{ kind: "media", card }] };
   held = clip;
   superseded = false;
-  rounds = 0;
   lastWords = null;
   store(clip);
   return markerOf(clip.n);
@@ -196,11 +192,6 @@ export function heldPictureRaw(marker: string | null | undefined): string | null
   if (one?.kind !== "media" || one.card.media !== "image" || !/^(\/files\/|data:image\/)/.test(one.card.src)) return null;
   if (clip!.board && clip!.board !== (activeBoard()?.boardId ?? "")) return null; // its file is that grid's
   return `${IMG_PREFIX}${one.card.name.replace(/::/g, ":") || "picture"}::${one.card.src}`;
-}
-
-/** copy the selected card into Foundation's clipboard; the marker and the words to put on the OS clipboard, or null */
-function copySelected(cut: boolean): { marker: string; words: string } | null {
-  return copyCard(selected(), cut);
 }
 
 /** copy a card into Foundation's clipboard (cut: and remove it); the marker and its words, or null */
@@ -220,7 +211,6 @@ function copyCard(o: AnyObject | null, cut: boolean): { marker: string; words: s
   const clip: Clip = { n: Date.now(), board: activeBoard()?.boardId ?? "", cards: [r.clip] };
   held = clip;
   superseded = false;
-  rounds = 0;
   store(clip);
   const name = o.name || kindWord(o);
   const words = wordsOf(o);
@@ -239,7 +229,7 @@ function clipFor(n: number): Clip | null {
   const s = readStored();
   if (s?.n === n) {
     held = s;
-    rounds = 0;
+    lastWords = null;
     return s;
   }
   return null;
@@ -250,10 +240,13 @@ function sameWords(text: string): Clip | null {
   return held && !superseded && lastWords !== null && text === lastWords ? held : null;
 }
 
-let pointer: { x: number; y: number } | null = null;
+type Point = { x: number; y: number };
+let pointer: Point | null = null;
+const pointerTarget = () => pointer ? gridPointAt(pointer.x, pointer.y) : null;
+let lastPaste: { n: number; section: string; at: Point | null; round: number } | null = null;
 
 /** paste the held cards where the pointer is (or the section you're in, or the one they came from) */
-function paste(clip: Clip) {
+function paste(clip: Clip, at = pointerTarget()) {
   if (getUi().role === "viewer") {
     toast("View only: pasting needs someone who can edit this board", "warn");
     return;
@@ -266,7 +259,6 @@ function paste(clip: Clip) {
     return;
   }
   const st = getState();
-  const at = pointer ? gridPointAt(pointer.x, pointer.y) : null;
   const under = at ? sectionAtWorld(at.x, at.y) : null;
   const first = clip.cards[0]?.card;
   let sec = under ?? st.sections[st.activeSectionId] ?? (first ? sectionById(first.sectionId) : undefined);
@@ -283,16 +275,22 @@ function paste(clip: Clip) {
     const s = sectionFit(sec.id);
     local = { x: (at.x - card.x - 1) / s - CONTENT_PAD - 24, y: (at.y - card.y - 1 - SECTION_HEADER) / s - CONTENT_PAD - 16 };
   }
-  rounds++;
+  const round = lastPaste?.n === clip.n && lastPaste.section === sec.id && lastPaste.at?.x === at?.x && lastPaste.at?.y === at?.y
+    ? lastPaste.round + 1 : 1;
+  lastPaste = { n: clip.n, section: sec.id, at, round };
   activeBoard()?.gridStep();
-  const pasted = pasteCards(clip.cards as ClipCard[], { sectionId: sec.id, at: local }, {
-    round: rounds,
+  const pasted = pasteCards(clip.cards, { sectionId: sec.id, at: local }, {
+    round,
     now: Date.now(),
     id: uid,
     tableNames: Object.values(getState().tables).map((t) => t.name),
   });
   putCards(pasted, sec.id);
-  for (const p of pasted) if (p.drawn) activeBoard()?.bringCadNotes(p.card.id, p.drawn);
+  for (const p of pasted) {
+    liftToFront(p.card.id);
+    revealInFlow(p.card.id);
+    if (p.drawn) activeBoard()?.bringCadNotes(p.card.id, p.drawn);
+  }
   const one = pasted.length === 1 ? pasted[0].card : null;
   toast(`Pasted ${one ? one.name || kindWord(one) : `${pasted.length} cards`}${clip.cards.some((c) => c.kind === "panel" && c.card.feed) ? " · unlinked from its app: it keeps its last model" : ""}`);
 }
@@ -303,8 +301,8 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
     pointer = { x: e.clientX, y: e.clientY };
   };
 
-  // a copy this file started from the key (null: none): whether it's a cut
-  let forcing: boolean | null = null;
+  let forcing: { card: AnyObject; cut: boolean } | null = null;
+  let pastes = 0;
 
   // the clipboard events: the marker goes on the OS clipboard with the copy, and a paste reads it back
   const onCopy = (e: ClipboardEvent, cut: boolean) => {
@@ -313,9 +311,11 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
       superseded = true;
       return;
     }
-    handled = true;
-    const got = copySelected(forcing ?? cut);
+    const requested = forcing;
+    forcing = null;
+    const got = requested ? copyCard(requested.card, requested.cut) : copyCard(selected(), cut);
     e.preventDefault();
+    e.stopPropagation();
     if (!got || !e.clipboardData) return;
     e.clipboardData.setData("text/plain", got.words);
     try {
@@ -328,6 +328,7 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
   const copy = (e: ClipboardEvent) => onCopy(e, false);
   const cut = (e: ClipboardEvent) => onCopy(e, true);
   const onPaste = (e: ClipboardEvent) => {
+    pastes++;
     const aim = aimOf(e.target);
     if (e.defaultPrevented || !free(aim, onGrid, true)) return;
     const cd = e.clipboardData;
@@ -336,11 +337,14 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
     const n = parseMarker(cd.getData(MARKER_TYPE)) ?? parseMarker(cd.getData("text/plain"));
     // in a note's words, only a card copy is ours: anything else (its own words too) is the note's to paste
     if (words && n === null) return;
-    handled = true;
     // files on the clipboard are newer than any card copy: they're UploadTray's
-    if (cd.files.length || [...cd.items].some((i) => i.kind === "file")) return;
+    if (cd.files.length || [...cd.items].some((i) => i.kind === "file")) {
+      superseded = true;
+      return;
+    }
     const clip = n === null ? sameWords(cd.getData("text/plain")) : clipFor(n);
     if (!clip) {
+      superseded = true;
       // a YouTube link pasted on the grid is its video, in the section in use (components/YouTubeCard.tsx)
       const text = cd.getData("text/plain").trim();
       if (!words && !/\s/.test(text) && parseYouTube(text) && getUi().role !== "viewer") {
@@ -366,7 +370,21 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
     if ((held || readStored()) && free(aimOf(e.target), onGrid)) e.preventDefault();
   };
 
-  // ⌘C and ⌘X copy from the key, before the note's words (which keep their keys to themselves) see it
+  // The keyboard and the menu both put the card's words and its marker on the clipboard in one write.
+  const copyObject = (card: AnyObject | null, cut: boolean) => {
+    if (!card) return;
+    forcing = { card, cut };
+    try {
+      document.execCommand("copy");
+    } catch {
+      /* no copy command here: below */
+    }
+    if (!forcing) return;
+    forcing = null;
+    const got = copyCard(card, cut);
+    if (got) void navigator.clipboard?.writeText?.(got.marker).catch(() => {});
+  };
+
   const onCopyKey = (e: KeyboardEvent) => {
     const mod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
     if (!mod || e.repeat || e.defaultPrevented) return;
@@ -375,70 +393,46 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
       const isCut = k === "x";
       if (!copiesCard(e.target, onGrid, isCut)) return;
       e.preventDefault();
-      handled = false;
-      forcing = isCut;
-      try {
-        document.execCommand("copy");
-      } catch {
-        /* no copy command here: below */
-      } finally {
-        forcing = null;
-      }
-      if (handled) return;
-      // no copy event came of it: the async clipboard takes the marker
-      const got = copySelected(isCut);
-      if (got) void navigator.clipboard?.writeText?.(got.marker).catch(() => {});
+      copyObject(selected(), isCut);
     }
   };
-  // ⌘V waits for its paste event; where none follows, the async clipboard
-  const onKey = (e: KeyboardEvent) => {
-    const mod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
-    if (!mod || e.repeat || e.key.toLowerCase() !== "v") return;
-    if (!free(e.target, onGrid)) return;
-    handled = false;
-    setTimeout(() => {
-      if (handled || !held || getUi().role === "viewer") return;
-      const mine = held;
-      const os = navigator.clipboard?.readText?.();
-      if (!os) {
-        if (!superseded) paste(mine);
+  // A second key must never re-arm the previous key's fallback after its native paste arrived.
+  const readPaste = (at: Point | null, menu: boolean) => {
+    const board = activeBoard();
+    const mine = held;
+    const seen = pastes;
+    const current = () => seen === pastes && held === mine && board === activeBoard() && (menu ? onGrid() : free(document.activeElement, onGrid));
+    const read = async () => {
+      if (!current()) return;
+      const text = await navigator.clipboard?.readText?.().catch(() => undefined);
+      if (!current()) return;
+      if (text === undefined) {
+        const last = mine ?? (menu ? readStored() : null);
+        if (last && !superseded) paste(last, at);
+        else if (menu) toast("Nothing copied from a grid is on the clipboard", "warn");
         return;
       }
-      os.then(
-        (t) => {
-          const n = parseMarker(t);
-          const c = n === null ? sameWords(t) : clipFor(n);
-          if (c) paste(c);
-        },
-        // the clipboard can't be read here: the cards, if they were the last thing copied in Foundation
-        () => {
-          if (!superseded && held === mine) paste(mine);
-        },
-      );
-    }, 0);
+      const n = parseMarker(text);
+      const clip = n === null ? sameWords(text) : clipFor(n);
+      if (clip) paste(clip, at);
+      else if (menu) toast("The clipboard holds something else now: copy the card again", "warn");
+    };
+    if (menu) void read();
+    else setTimeout(read, 0);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const mod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+    if (!mod || e.repeat || e.defaultPrevented || e.key.toLowerCase() !== "v") return;
+    if (!held || getUi().role === "viewer" || !free(e.target, onGrid)) return;
+    readPaste(pointerTarget(), false);
   };
 
   // a card's menu and a section's (cardMenu.ts, sectionMenu.ts): the same copy, cut and paste, by hand
-  clipActs.copy = (id, cut) => {
-    const got = copyCard(getObject(id), cut);
-    if (got) void navigator.clipboard?.writeText?.(got.marker).catch(() => {});
-  };
+  clipActs.copy = (id, cut) => copyObject(getObject(id), cut);
   clipActs.canPaste = () => getUi().role !== "viewer" && !!(held ?? readStored());
   clipActs.paste = (at) => {
-    if (at) pointer = at;
-    const mine = held ?? readStored();
-    const fallback = () => {
-      if (mine && !superseded) paste(mine);
-      else toast("Nothing copied from a grid is on the clipboard", "warn");
-    };
-    const os = navigator.clipboard?.readText?.();
-    if (!os) return fallback();
-    os.then((t) => {
-      const n = parseMarker(t);
-      const c = n === null ? sameWords(t) : clipFor(n);
-      if (c) paste(c);
-      else toast("The clipboard holds something else now: copy the card again", "warn");
-    }, fallback);
+    // The fading menu can still cover the original click during hit testing.
+    readPaste(at ? toWorld(at.x - camera.left, at.y - camera.top) : pointerTarget(), true);
   };
 
   window.addEventListener("pointermove", move, { passive: true });

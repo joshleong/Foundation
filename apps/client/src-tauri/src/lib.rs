@@ -12,11 +12,14 @@
 //! any other localhost port). The bundled client still opens when
 //! the server is down, so the device's board copies keep working offline.
 
+mod capture;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
 mod server;
 mod team_link;
+mod tucked;
+mod window_size;
 
 use std::net::TcpListener;
 use tauri::webview::{PermissionKind, PermissionResponse};
@@ -110,12 +113,48 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // the server switch, bottom right: a person can start Foundation's server from a checkout here
         .manage(local_server::LocalServer::default())
+        .manage(local_server::MeetingModels::default())
+        // the capture clipboard: the tray, the stage over a screen, Win+Shift+S (src/capture.rs)
+        .manage(capture::Capture::default())
+        // the window's size and place, kept between starts (src/window_size.rs)
+        .manage(window_size::WindowSize::default())
         .invoke_handler(tauri::generate_handler![
             take_team_link,
             local_server::local_server_status,
+            local_server::start_meeting_models,
             local_server::start_local_server,
-            local_server::stop_local_server
-        ]);
+            local_server::stop_local_server,
+            capture::capture_shell,
+            capture::capture_set_hotkey,
+            capture::capture_start,
+            capture::capture_info,
+            capture::capture_frame,
+            capture::capture_ready,
+            capture::capture_pill,
+            capture::capture_end,
+            capture::clip_save,
+            capture::clip_drag,
+            capture::clip_forget,
+            capture::clipboard_window,
+            capture::open_foundation
+        ])
+        // Closing the window puts Foundation in the tray, where its clipboard and the capture
+        // shortcut still answer; Quit is in the tray's menu. Without the tray (the port-taken
+        // page) a close is a close.
+        .on_window_event(|window, event| {
+            if window.label() == "main"
+                && matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) | tauri::WindowEvent::CloseRequested { .. })
+            {
+                window_size::changed(window.app_handle());
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.app_handle().tray_by_id("foundation").is_none() {
+                    return;
+                }
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        });
     // the plugin's server panics on its own thread if it can't bind; check first and say why instead
     let port_free = dev || port_free(PORT);
     if !dev && port_free {
@@ -132,9 +171,7 @@ pub fn run() {
             };
             let win = WebviewWindowBuilder::new(app, "main", url)
                 .title("Foundation")
-                .inner_size(1440.0, 900.0)
-                .min_inner_size(960.0, 600.0)
-                .center()
+                .min_inner_size(window_size::MIN.0, window_size::MIN.1)
                 // files dropped on the window go to the page (uploads), not to Tauri
                 .disable_drag_drop_handler()
                 // ChatForm's desktop notifications (chat/notify.ts): left alone, WebView2 refuses the web
@@ -159,7 +196,26 @@ pub fn run() {
             // a Mac keeps its own lights, laid over the bar's left end
             #[cfg(target_os = "macos")]
             let win = if port_free { win.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true) } else { win };
+            // large on the first start, where it was left after that (window_size.rs); this size and
+            // centring stand only if no screen is known
+            let opening = window_size::opening(app.handle());
+            let win = match opening {
+                Some(o) => win.inner_size(o.size().0, o.size().1).position(o.position().0, o.position().1).maximized(o.maximized),
+                None => win.inner_size(1440.0, 900.0).center(),
+            };
+            // an update taken while Foundation sat in the tray comes back to the tray (tucked.rs)
+            let win = if port_free && tucked::take_start_hidden(app.handle()) { win.visible(false) } else { win };
             let win = win.build()?;
+            if let Some(o) = opening {
+                window_size::opened(app.handle(), &win, o);
+            }
+            if port_free {
+                window_size::watch(app.handle().clone());
+                capture::setup(app.handle(), dev, PORT)?;
+                if !dev {
+                    tucked::watch_for_updates(app.handle().clone());
+                }
+            }
             // a refusal WebView2 saved before the window answered for itself is forgotten (notify_permission.rs)
             #[cfg(windows)]
             if port_free {
@@ -178,6 +234,10 @@ pub fn run() {
                 if let Some(link) = team_link::destination(urls.iter().map(|url| url.as_str())) {
                     reopen(app, Some(link));
                 }
+            }
+            // the window's last size and place, written as Foundation quits
+            if let RunEvent::ExitRequested { .. } = event {
+                window_size::save(app);
             }
             // a server this app started goes when it quits
             if let RunEvent::Exit = event {

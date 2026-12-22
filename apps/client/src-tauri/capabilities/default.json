@@ -21,6 +21,7 @@
     "allow-take-team-link",
     "allow-local-server-status",
     "allow-start-local-server",
+    "allow-start-meeting-models",
     "allow-stop-local-server"
   ],
   "remote": {

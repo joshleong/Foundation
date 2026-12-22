@@ -136,7 +136,10 @@ export function AgentSetupDemo() {
         {[260, 400, 560].map((width) => (
           <div key={width} className="agents-pane-specimen is-tall" style={{ width }} data-design-shared-add={width}>
             <div className="agents-scroll">
-              <SharedAgentForm place={width === 400 ? "review" : "*"} placeName={width === 400 ? "the Design review section" : "this grid"} providers={[{ key: "claude", name: "Claude" }, { key: "api:openai", name: "ChatGPT" }]} />
+              <SharedAgentForm place={width === 400 ? "review" : "*"} placeName={width === 400 ? "Design review" : "this grid"}
+                members={[{ name: "Mira", id: "mira", place: "review", home: "Design review", role: "challenger" }]}
+                providers={["Claude", "ChatGPT", "Gemini", "Kimi", "Amazon"].map(name => ({ key: name.toLowerCase(), name }))}
+                onPick={noop} />
             </div>
           </div>
         ))}

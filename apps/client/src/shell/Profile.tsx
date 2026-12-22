@@ -10,7 +10,9 @@ import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { api, ApiError, authHeaders, logout, rememberMe, serverUrl, SERVER_NAME } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
-import { initials } from "./Presence";
+import { initials, useActiveBoard } from "./Presence";
+import { FLOWFORM } from "../backend/line";
+import { shareGridOffset, utcLabel } from "../lib/gridOffset";
 import { toast } from "../state/ui";
 import { refreshFaces } from "../lib/faces";
 
@@ -46,7 +48,18 @@ async function uploadPhoto(file: File): Promise<UserInfo> {
 
 const ROLE: Record<UserInfo["role"], string> = { admin: "Admin", member: "Member", viewer: "Viewer" };
 
-export function ProfileFoot({ user }: { user: UserInfo }) {
+export function GridOffsetChoice({ minutes, initial, onChange }: {
+  minutes: number; initial: boolean; onChange?: (on: boolean) => void;
+}) {
+  return <label className="profile-grid-offset" data-tip="Share your UTC offset with people on this Grid until you leave it">
+    <input type="checkbox" defaultChecked={initial} onChange={e => onChange?.(e.currentTarget.checked)} />
+    Share {utcLabel(minutes)} on this Grid
+  </label>;
+}
+
+export function ProfileFoot({ user, grid }: { user: UserInfo; grid: string }) {
+  const board = useActiveBoard();
+  const minutes = -new Date().getTimezoneOffset();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
@@ -113,6 +126,10 @@ export function ProfileFoot({ user }: { user: UserInfo }) {
                 {ROLE[user.role]} · on {SERVER_NAME || "this server"}
               </span>
             </div>
+            {!FLOWFORM && board?.boardId === grid && board.user.id === user.id &&
+              <GridOffsetChoice key={grid} minutes={minutes}
+                initial={board.awareness.getLocalState()?.gridOffset?.userId === user.id}
+                onChange={on => shareGridOffset(board, on ? minutes : null)} />}
             <div className="profile-actions">
               {user.photo && (
                 <button type="button" className="f-pill" onClick={() => void remove()} disabled={busy}>

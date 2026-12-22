@@ -27,7 +27,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 0;
+  z-index: var(--z-base);
   overflow: visible;
   pointer-events: none;
 }
@@ -115,7 +115,7 @@
   border-radius: var(--radius-pill);
   background: var(--color-abyss);
   box-shadow: inset 0 0 0 1.3px color-mix(in srgb, var(--color-frost) 55%, transparent);
-  z-index: 2;
+  z-index: var(--z-overlay);
 }
 .ckflow-terminal.is-in {
   left: -4px;
@@ -134,7 +134,7 @@
 /* ---- the source: the rows that came in ---- */
 .ckflow-source {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   align-self: flex-start;
   margin-left: -30px;
   display: flex;
@@ -204,7 +204,7 @@
 /* ---- the cards ---- */
 .ckflow-card {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -411,7 +411,7 @@
 /* what the card guards against, at a glance */
 .ckflow-overview {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -528,7 +528,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 3;
+  z-index: var(--z-tools);
   display: flex;
   flex-direction: column;
   gap: 3px;

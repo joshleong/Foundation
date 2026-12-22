@@ -68,9 +68,14 @@ import { ChatMark } from "../chat/Icons";
 import { PinnedChat } from "../chat/PinnedChat";
 import { ChatToolButton } from "../chat/ChatButton";
 import { ToolClose, ToolHead, ToolName } from "./ToolHead";
+import { ClipBoard } from "../capture/ClipBoard";
+import { CaptureGlyph } from "../capture/glyphs";
+import "../capture/capture.css";
+import { FLOWFORM } from "../backend/line";
 
 export const TOOLS: Array<{ id: ToolId; name: string; tip: string; glyph: ReactNode }> = [
   { id: "chat", name: "ChatForm", tip: "ChatForm: a conversation pinned beside your work", glyph: <ChatMark size={16} /> },
+  { id: "capture", name: "Clipboard", tip: "Clipboard: capture the screen, mark it up, drag it out", glyph: <CaptureGlyph /> },
   { id: "terminal", name: "Terminal", tip: "Terminal: a shell on the server's computer (admins)", glyph: <TerminalGlyph /> },
   { id: "browser", name: "Browser", tip: "Browser: a page, here, and onto the grid", glyph: <BrowserGlyph /> },
   { id: "files", name: "Files", tip: "Files: this grid's, and this computer's folders", glyph: <FilesGlyph /> },
@@ -84,7 +89,8 @@ export function ToolButtons() {
   const { t3 } = useAvailable();
   return (
     <div className="tool-buttons" role="group" aria-label="Tools">
-      {TOOLS.map((t) => t.id === "chat" ? <ChatToolButton key={t.id} /> : (
+      {/* the capture clipboard is Foundation's own line: Beta's bar stays as it was */}
+      {TOOLS.filter((t) => !(FLOWFORM && t.id === "capture")).map((t) => t.id === "chat" ? <ChatToolButton key={t.id} /> : (
         <button
           key={t.id}
           type="button"
@@ -120,10 +126,21 @@ export function ToolPane() {
           name and folds the pane (ToolHead.tsx) */}
       {seen.map((id) => (
         <div key={id} className="tool-body" hidden={id !== ui.tool} data-tool-body={id}>
-          {id === "chat" ? <PinnedChat shown={id === ui.tool} /> : id === "terminal" ? <TerminalTool shown={id === ui.tool} /> : id === "browser" ? <BrowserTool /> : id === "files" ? <FilesTool /> : id === "changes" ? <ChangesTool /> : <T3Tool shown={id === ui.tool} />}
+          {id === "chat" ? <PinnedChat shown={id === ui.tool} /> : id === "capture" ? <CaptureTool /> : id === "terminal" ? <TerminalTool shown={id === ui.tool} /> : id === "browser" ? <BrowserTool /> : id === "files" ? <FilesTool /> : id === "changes" ? <ChangesTool /> : <T3Tool shown={id === ui.tool} />}
         </div>
       ))}
     </aside>
+  );
+}
+
+// ---------------------------------------------------------------- the capture clipboard
+
+function CaptureTool() {
+  return (
+    <div className="capture-tool">
+      <ToolHead glyph={<CaptureGlyph />} name="Clipboard" />
+      <ClipBoard />
+    </div>
   );
 }
 

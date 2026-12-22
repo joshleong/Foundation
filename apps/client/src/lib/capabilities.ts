@@ -38,7 +38,11 @@ export interface ServerCapabilities {
   gridHuddleLinks?: boolean;
   gridHuddleHelpers?: boolean;
   gridHuddleCouncil?: boolean;
+  /** A named seat can join another section of this shared Grid. */
+  gridHuddleCouncilSections?: boolean;
   gridHuddleHistory?: boolean;
+  /** Shared servers opt into Grid history separately from saved Huddles. */
+  timeline?: boolean;
   activeGrids?: boolean;
   /** A shared council can hold seats without running agents. */
   gridCouncil?: "roster";
@@ -94,7 +98,9 @@ export async function fetchCapabilities(force = false): Promise<ServerCapabiliti
       gridHuddleLinks: raw.gridHuddleLinks === true,
       gridHuddleHelpers: raw.gridHuddleHelpers === true,
       gridHuddleCouncil: raw.gridHuddleCouncil === true,
+      gridHuddleCouncilSections: raw.gridHuddleCouncilSections === true,
       gridHuddleHistory: raw.gridHuddleHistory === true,
+      timeline: raw.timeline === true,
       activeGrids: raw.activeGrids === true,
       gridCouncil: raw.gridCouncil === "roster" ? "roster" : undefined,
       images: {

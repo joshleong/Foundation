@@ -501,7 +501,9 @@ async fn change(st: &St, room: &Room, owner: &str, op: Change) -> Result<Roster>
     if !closing {
         panel(&doc, &room.portal)?;
     }
+    let capture = crate::grids::history::Capture::begin(&mut tx, &room.board, &doc).await?;
     let seq: Option<i64> = if let Some(bytes) = grid_update(&doc, &room.portal, roster.state(), now) {
+        capture.commit(&mut tx, &room.board, &doc, None).await?;
         Some(
             sqlx::query_scalar("insert into grid_updates(board_id,conn_id,user_id,data,at) values ($1,'',null,$2,$3) returning seq")
                 .bind(&room.board)

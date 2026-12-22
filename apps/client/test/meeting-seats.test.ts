@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Roster, RosterCharacter } from "../src/characters/roster.ts";
-import { meetingSeats, seats } from "../src/characters/seats.ts";
+import { meetingSeats, seats, sharedAvatars } from "../src/characters/seats.ts";
 
 const model: RosterCharacter = {
   id: "model", name: "Ember", set: "abstract", form: "model", files: { clips: "ember-clips.glb" },
@@ -13,6 +13,21 @@ const other = { ...tri, id: "dot", name: "Dot" };
 // As in the starter set, both helpers would choose Tri first, with the 3D Ember next.
 const starter: Roster = { characters: [other, tri, model, mesh], avatars: {}, loaded: true };
 const helpers = ["Piper", "Sage"];
+
+test("a shared member keeps their portrait from the section to the Grid, Huddle and solo profile", () => {
+  const first = [{ name: "ChatGPT", alias: "Mira", at: 100 }];
+  const second = [{ name: "Claude", alias: "Kit", at: 105, avatarKey: "tri" }];
+  const available = [other, tri, mesh, { ...mesh, id: "dot-2" }];
+  const avatars = sharedAvatars(available, [first, second]);
+  assert.deepEqual(sharedAvatars(available, [second, first]), avatars);
+  assert.equal(avatars.Kit, "tri");
+  assert.equal(new Set(Object.values(avatars)).size, 4);
+  const roster = { ...starter, characters: available, avatars };
+  const solo = seats(roster, ["Mira"]).Mira;
+  assert.ok(solo);
+  assert.equal(solo, seats(roster, ["Kit", "Mira"]).Mira);
+  assert.equal(solo, meetingSeats(roster, ["Mira", ...helpers]).Mira);
+});
 
 test("a meeting uses Ember's speaking face without changing the regular roster", () => {
   const { Piper, Sage } = meetingSeats(starter, helpers);

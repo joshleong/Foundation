@@ -1106,7 +1106,24 @@ export class HuddleRoom {
 
   private async changeHelper(t: "invite-helper" | "dismiss-helper", name: string) {
     if (this.closed || !this.sending || this.ws?.readyState !== WebSocket.OPEN) throw new Error("Join the huddle first.");
+    if (t === "invite-helper") this.watchInvitation(name);
     this.send({ t, name });
+  }
+
+  // Both Quick Add and the in-call picker need a roster acknowledgement on shared Grids.
+  // Forget it on leave, or as soon as the guest joins, even if they leave again immediately.
+  private watchInvitation(name: string, invitation?: string) {
+    const timer = setTimeout(() => {
+      unsubscribe();
+      if (this.closed || !this.sending || this.view.status !== "live") return;
+      toast(name + " hasn’t joined yet. Try inviting them again from the call bar.", "warn");
+    }, 6000);
+    const unsubscribe = this.subscribe(() => {
+      if (this.view.status === "live" && this.sending &&
+          !this.view.agents.some(a => invitation ? a.invitation === invitation : a.name === name)) return;
+      clearTimeout(timer);
+      unsubscribe();
+    });
   }
 
   /** seat an agent in the room (a person's press) */
@@ -1115,6 +1132,7 @@ export class HuddleRoom {
       if (this.closed || !this.sending || this.ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Join the huddle first."));
       const request_id = crypto.randomUUID();
       this.invitations.add(request_id);
+      this.watchInvitation(name, request_id);
       this.send({ t: "invite-council", board: this.board, request_id, council: options.council });
       return Promise.resolve();
     }
@@ -1481,4 +1499,12 @@ const noop = () => () => {};
 
 export function useRoom(room: HuddleRoom | null): RoomView {
   return useSyncExternalStore(room ? room.subscribe : noop, room ? room.snapshot : () => closedView);
+}
+
+/** Nearby lobbies only need changes to the agents, never mic levels or interim captions. */
+export function useLiveAgents(room: HuddleRoom | null) {
+  return useSyncExternalStore(room ? room.subscribe : noop, () => {
+    const view = room?.snapshot();
+    return view?.status === "live" ? view.agents : closedView.agents;
+  });
 }

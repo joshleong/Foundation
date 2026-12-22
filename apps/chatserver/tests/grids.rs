@@ -18,6 +18,8 @@ use yrs::{
 mod huddles;
 #[path = "grids/council.rs"]
 mod council;
+#[path = "grids/history.rs"]
+mod history;
 
 fn admin_url() -> String {
     std::env::var("CHATSERVER_TEST_ADMIN_URL").unwrap_or_else(|_| "postgres://postgres@127.0.0.1:15432/postgres".into())
@@ -438,6 +440,11 @@ async fn the_log_folds_into_the_grid_and_nothing_is_lost() {
         assert_eq!(c.get("objects", &format!("o{i}")), Some(format!("card {i}")));
     }
     assert_eq!(c.get("objects", "fresh").as_deref(), Some("just now"));
+    let (status, history) = call("GET", &base, "/api/boards/company/timeline?from=0", &ada, None).await;
+    assert_eq!(status, 200);
+    assert_eq!(history["events"].as_array().unwrap().len(), 61);
+    assert_eq!(history["events"][60]["actor"]["id"], ada.id);
+    assert_eq!(history["density"].as_array().unwrap().iter().map(|n| n.as_i64().unwrap()).sum::<i64>(), 61);
     assert_eq!(c.get("meta", "epoch"), Some(epoch));
 }
 
@@ -941,6 +948,9 @@ async fn someone_taken_off_a_restricted_grid_loses_it_at_once_everywhere() {
     assert_eq!(call("POST", &one, &path, &boss, Some(json!({ "remove": ["ada@formindustries.co"] }))).await.0, 200);
     a.pump(1500).await;
     assert_eq!(a.closed, Some(4001), "her open window is closed at once");
+    for route in ["timeline", "history"] {
+        assert_eq!(fetch_at(&two, &ada, &format!("/api/boards/{id}/{route}")).await, 404);
+    }
     let (_, t) = call("POST", &two, "/api/ws-ticket", &ada, Some(json!({ "path": format!("/sync/{id}") }))).await;
     let ws = two.replace("http://", "ws://");
     assert!(tokio_tungstenite::connect_async(format!("{ws}/sync/{id}?ticket={}&epoch={epoch}", t["ticket"].as_str().unwrap())).await.is_err(), "and the next is refused");

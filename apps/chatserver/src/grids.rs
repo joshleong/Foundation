@@ -52,6 +52,8 @@ use crate::{
     util::{new_id, now_ms},
 };
 
+#[path = "grid_history.rs"]
+pub mod history;
 #[path = "huddles.rs"]
 pub mod huddles;
 #[path = "active_grids.rs"]
@@ -119,6 +121,12 @@ fn read_bytes<'a>(b: &'a [u8], at: &mut usize) -> Option<&'a [u8]> {
     *at = end;
     Some(s)
 }
+fn timeline_message(now: i64) -> Vec<u8> {
+    let mut msg = vec![2];
+    write_var(&mut msg, now as u64);
+    msg
+}
+
 fn sync_message(kind: u64, body: &[u8]) -> Vec<u8> {
     let mut m = Vec::with_capacity(body.len() + 8);
     write_var(&mut m, MSG_SYNC);
@@ -433,7 +441,8 @@ async fn ensure_company(st: &St) -> Result<()> {
     if there.is_none() {
         let (doc, epoch) = fresh_doc("grid");
         let now = now_ms();
-        sqlx::query("insert into grid_boards (id, name, kind, epoch, doc, created_at, updated_at) values ('company', 'Form Industries', 'grid', $1, $2, $3, $3) on conflict (id) do nothing").bind(epoch).bind(doc).bind(now).execute(&st.db).await?;
+        sqlx::query("with made as (insert into grid_boards (id, name, kind, epoch, doc, created_at, updated_at) values ('company', 'Form Industries', 'grid', $1, $2, $3, $3) on conflict (id) do nothing returning id,epoch,created_at,doc)
+        insert into grid_history(board_id,epoch,revision,at,checkpoint) select id,epoch,0,created_at,doc from made").bind(epoch).bind(doc).bind(now).execute(&st.db).await?;
     }
     Ok(())
 }
@@ -498,12 +507,15 @@ pub async fn capabilities(State(st): State<St>) -> Json<Value> {
         "gridHuddleLinks": crate::section_page::huddle_links(&st.cfg),
         "gridHuddleHelpers": true,
         "gridHuddleCouncil": true,
+        "gridHuddleCouncilSections": true,
         "gridHuddleHistory": true,
         "activeGrids": true,
         "gridCouncil": "roster",
         "agents": false,
         "search": false,
-        "timeline": false,
+        "timeline": true,
+        "gridImportHistory": true,
+        "gridImportMedia": true,
         "tools": false,
     }))
 }
@@ -517,7 +529,7 @@ pub async fn server_info(State(st): State<St>, headers: HeaderMap) -> Result<Jso
         "you": "elsewhere",
         "serves": ["grids", "files", "chat"],
         // what a Foundation server of its own has and this one doesn't, for the server panel
-        "limits": "This server shares Grids, live Huddles, saved reviews, Council seats, files (4 MB each) and ChatForm. A local companion runs invited Council members. Full Grid history, search and machines need a full Foundation server.",
+        "limits": "This server shares Grids, live Huddles, saved reviews, Council seats, files (4 MB each) and ChatForm. A local companion runs invited Council members. Grid edits have a shared timeline. Search and machines need a full Foundation server.",
         "signIn": { "google": st.cfg.google_ready(), "invite": false, "email": false },
         "secure": st.cfg.public_url.starts_with("https://"),
     });
@@ -589,7 +601,8 @@ pub async fn create(State(st): State<St>, headers: HeaderMap, Json(body): Json<V
     let id = new_id("b");
     let (doc, epoch) = fresh_doc(kind);
     let now = now_ms();
-    sqlx::query("insert into grid_boards (id, name, kind, folder, parent, epoch, doc, created_by, request_id, created_at, updated_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)")
+    sqlx::query("with made as (insert into grid_boards (id, name, kind, folder, parent, epoch, doc, created_by, request_id, created_at, updated_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) returning id,epoch,created_at,doc)
+        insert into grid_history(board_id,epoch,revision,at,checkpoint) select id,epoch,0,created_at,doc from made")
         .bind(&id)
         .bind(&name)
         .bind(kind)
@@ -878,6 +891,11 @@ pub async fn import(State(st): State<St>, headers: HeaderMap, Json(body): Json<V
     if section_count(&doc) == 0 {
         return Err(bad("update: a grid with no sections can't be brought in"));
     }
+    let media = crate::grid_media::References::new(&doc);
+    let imported = history::read_import(&doc, &epoch, &body["history"], &media)?;
+    if body.get("media").is_some() || body.get("history").is_some() {
+        media.validate(&body["media"])?;
+    }
     let id = match body["id"].as_str().filter(|s| !s.is_empty()) {
         Some(s) if s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') => s.to_string(),
         Some(_) => return Err(bad("id: letters, digits, _ and - only")),
@@ -902,12 +920,12 @@ pub async fn import(State(st): State<St>, headers: HeaderMap, Json(body): Json<V
     // brought in; any other grid that exists is never written over
     let mut tx = st.db.begin().await?;
     /// who made it, when it was first written to, when it was archived, how many updates wait in its log
-    type There = (Option<String>, Option<i64>, Option<i64>, i64);
+    type There = (Option<String>, Option<i64>, Option<i64>, i64, String);
     let there: Option<There> =
-        sqlx::query_as("select created_by, written_at, archived_at, (select count(*) from grid_updates where board_id = $1) from grid_boards where id = $1 for update").bind(&id).fetch_optional(&mut *tx).await?;
-    if let Some((made_by, written, archived, log)) = there {
+        sqlx::query_as("select created_by, written_at, archived_at, (select count(*) from grid_updates where board_id = $1), epoch from grid_boards where id = $1 for update").bind(&id).fetch_optional(&mut *tx).await?;
+    if let Some((made_by, written, archived, log, original_epoch)) = there {
         // only the company's own grid, as this server made it and with nothing ever written to it, gives way
-        let untouched = id == "company" && made_by.is_none() && written.is_none() && archived.is_none() && log == 0;
+        let untouched = id == "company" && made_by.is_none() && written.is_none() && archived.is_none() && log == 0 && original_epoch != epoch;
         if !untouched {
             return Err(http(StatusCode::CONFLICT, "That grid is already on this server. Bringing a grid in never writes over one."));
         }
@@ -924,6 +942,8 @@ pub async fn import(State(st): State<St>, headers: HeaderMap, Json(body): Json<V
     for email in &viewers {
         sqlx::query("insert into grid_email_roles (board_id, email, role) values ($1, $2, 'viewer') on conflict (board_id, email) do update set role = 'viewer'").bind(&id).bind(email).execute(&mut *tx).await?;
     }
+    crate::grid_media::attach(&mut tx, &user, &id, &request_id, &body["media"]).await?;
+    history::install(&mut tx, &id, &epoch, imported).await?;
     tx.commit().await?;
     // a window already on the grid that gave way holds the old one: it closes and opens the one brought in
     hub::publish(&st, json!({ "t": "grid-reset", "board": id })).await;
@@ -1256,6 +1276,7 @@ async fn store(st: &St, board: &str, epoch: &str, conn: &str, user: &str, update
         Some(_) => {}
     }
     let Some((doc, _)) = read_grid(&mut *tx, board).await? else { return Err(not_found("No such grid")) };
+    let capture = history::Capture::begin(&mut tx, board, &doc).await?;
     let back = guard(&doc, update);
     let closed = huddles::invalid_rooms(&doc);
     let (seq,): (i64,) = sqlx::query_as("insert into grid_updates (board_id, conn_id, user_id, data, at) values ($1, $2, $3, $4, $5) returning seq").bind(board).bind(conn).bind(user).bind(update).bind(now).fetch_one(&mut *tx).await?;
@@ -1275,6 +1296,7 @@ async fn store(st: &St, board: &str, epoch: &str, conn: &str, user: &str, update
             seqs.push(seq);
         }
     }
+    capture.commit(&mut tx, board, &doc, Some(user)).await?;
     sqlx::query("update grid_boards set written_at = $2 where id = $1 and written_at is null").bind(board).bind(now).execute(&mut *tx).await?;
     sqlx::query("update grid_boards set updated_at = $2 where id = $1 and updated_at < $2 - 5000").bind(board).bind(now).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -1318,6 +1340,7 @@ pub async fn resync(st: &St) {
                 live.cursor = live.cursor.max(top);
                 for c in live.conns.values() {
                     let _ = c.tx.send(Out_::Bin(msg.clone()));
+                    let _ = c.tx.send(Out_::Bin(timeline_message(now_ms())));
                     c.ask.notify_one();
                 }
             }
@@ -1365,17 +1388,25 @@ pub async fn deliver(st: &St, v: &Value) -> Result<()> {
             while live.seen.front().is_some_and(|s| s.1 < now - 2 * OVERLAP_MS) {
                 live.seen.pop_front();
             }
+            let mut changed = false;
             for (seq, from, data) in rows {
                 if live.seen.iter().any(|s| s.0 == seq) {
                     continue;
                 }
                 live.seen.push_back((seq, now));
+                changed = true;
                 live.cursor = live.cursor.max(seq);
                 let msg = sync_message(SYNC_UPDATE, &data);
                 for (id, c) in live.conns.iter() {
                     if *id != from {
                         let _ = c.tx.send(Out_::Bin(msg.clone()));
                     }
+                }
+            }
+            if changed {
+                let nudge = timeline_message(now);
+                for c in live.conns.values() {
+                    let _ = c.tx.send(Out_::Bin(nudge.clone()));
                 }
             }
         }

@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MODEL_EXT, postedAgentsOf, type HuddleLine, type HuddleState } from "@foundation/protocol";
+import { MODEL_EXT, type HuddleLine, type HuddleState } from "@foundation/protocol";
 import type { QuickAgent } from "./MeetingLobby";
 import { IconLock, IconSend } from "../chat/Icons";
 import { Face } from "../components/Face";
@@ -21,10 +21,12 @@ import { MeetingReview, StopReview } from "./MeetingReview";
 import { InvitationStatus, TeamSectionCard } from "./MeetingReceipt";
 import { sharedHuddleLink } from "../lib/sharedMeeting";
 import { MeetingSchedule, SharedSchedule, meetingTime } from "./MeetingSchedule";
-import { requestSnap, usePanel } from "../state/store";
+import { getState, requestSnap, usePanel } from "../state/store";
 import type { PanelMeta } from "../state/store";
 import { HuddleRoom, joinedRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
-import { localCouncilName } from "../lib/sharedCouncil";
+import type { DeviceChoiceOnJoin } from "../lib/huddle";
+import { ensureLocalCouncil } from "../lib/startMeetingModels";
+import { meetingMember, workSection } from "./meetingCouncil";
 import { api, ApiError, SERVER } from "../lib/api";
 import { fetchCapabilities, useCapabilities } from "../lib/capabilities";
 import { HuddleWork } from "./HuddleWork";
@@ -44,6 +46,7 @@ import { recordHuddle } from "../timeline/recordHuddle";
 import { openMeetingTimeline } from "../timeline/model";
 import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
 import { MeetingGlyph } from "./MeetingGlyph";
+import { TogetherPoster } from "./Together";
 import { AgentPortals, CadControl, findPortal, MeetingCad, PortalControls, PortalHandle } from "./MeetingPortals";
 
 export function HuddleBody({ panel }: { panel: PanelMeta }) {
@@ -185,38 +188,26 @@ function quickAdd(room: HuddleRoom, { name, council }: QuickAgent) {
       await api<{ kokoro: boolean }>("/api/meeting-voice").then(v => v.kokoro, () => false);
     if (joinedRoom() !== room || room.snapshot().status !== "live") return;
     const board = activeBoard();
-    if (board?.boardId !== room.board || board.isReadOnly) return;
+    if (board?.boardId !== room.board || board.isReadOnly)
+      return toast("Return to this meeting’s Grid to invite an agent.");
     if (council) {
-      const seat = postedAgentsOf(board.doc, council.place).find(a => (a.id ?? a.key) === council.seatId);
-      if (!seat || (seat.alias?.trim() || seat.name) !== name) return toast("That Council seat changed. Choose it again.");
+      const section = workSection(room.board, board, getState().panels[room.huddleId]);
+      if (!section || !meetingMember(board.doc, section, council, name, !!room.meta.sharedHelpers))
+        return toast("That Council seat changed. Choose it again.");
     } else if (name !== "Sage" && name !== "Piper") return;
     try {
       await room.inviteAgent(name, {
         ...(council ? { council, gridWork: true } : { helper: name === "Sage" ? "Sage" : "Piper" }),
         voice: localVoice ? "kokoro" : "text",
       });
-      // Shared invites resolve on send. The roster is the acknowledgement, even if the agent leaves soon after.
-      if (!room.meta.sharedHelpers) return;
-      const pending = () => {
-        const current = room.snapshot();
-        return joinedRoom() === room && current.status === "live" && current.sending &&
-          !current.agents.some(a => a.name === name);
-      };
-      if (!pending()) return;
-      const timer = window.setTimeout(() => {
-        unsubscribe();
-        if (pending()) toast(name + " hasn’t joined yet. Try inviting them again from the call bar.", "warn");
-      }, 6000);
-      const unsubscribe = room.subscribe(() => {
-        if (pending()) return;
-        window.clearTimeout(timer);
-        unsubscribe();
-      });
     } catch (e) { toast(e instanceof Error ? e.message : "Couldn’t add " + name, "bad"); }
   };
   const off = room.subscribe(ready);
   void ready();
 }
+
+/** a huddle’s card drawn under this scale shows its poster: its words would be under 6 px on screen */
+const POSTER_BELOW = 0.45;
 
 function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const host = useRef<HTMLDivElement>(null);
@@ -237,11 +228,16 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const onScreen = useOnScreen(host, liveOnly || (inThis && !FLOWFORM) ? 0 : 0.25);
   const live = panel.huddle?.people ?? [];
   const grid = !FLOWFORM && !fromChat;
+  // drawn too small to read (the grid zoomed far out): the card wears its poster
+  const near = useOnScreen(host, 0);
+  const readable = useOnScreen(host, POSTER_BELOW);
   const privateRoom = grid && panel.meeting?.private === true;
   const sharedLive = live.length > 0 || Boolean(panel.huddle?.liveSince && (!fromChat || !panel.huddle.lastEndedAt));
   const privateCall = privateRoom && inThis;
   const [tab, setTab] = useState<Tab>("room");
-  const [devices, setDevices] = useState({ mic: true, cam: true });
+  const [devices, setDevices] = useState<DeviceChoiceOnJoin>({ mic: true, cam: true });
+  const latestDevices = useRef(devices);
+  latestDevices.current = devices;
   const [listen, setListen] = useState(false);
   const [chooseAgents, setChooseAgents] = useState(false);
   // Acknowledgement can arrive before the grid's live pin. Begin watching right away.
@@ -313,21 +309,31 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const checkingAgent = useRef(false);
   const join = async (agents: boolean | QuickAgent = false) => {
     if (checkingAgent.current || (inThis && view.status === "connecting")) return;
+    let startedWhisper = false;
     if (typeof agents === "object") {
       // Check on the press only. An unavailable seat must not start a room or replace an active call.
       if (joinedRoom()) return toast("Leave your current huddle before starting another one with an agent.");
       if (liveOnly && agents.council) {
         checkingAgent.current = true;
-        const model = await localCouncilName().catch(() => undefined).finally(() => { checkingAgent.current = false; });
-        if (joinedRoom() || !host.current?.querySelector(".meeting-lobby") || activeBoard()?.boardId !== where.board) return;
-        if (!model) return toast("Start the local Council companion in Foundation desktop to invite this agent.");
+        try {
+          const model = await ensureLocalCouncil().catch(() => undefined);
+          startedWhisper = !!model?.whisper && /^en\b/i.test(navigator.language);
+          if (joinedRoom() || !host.current?.querySelector(".meeting-lobby") || activeBoard() !== board) return;
+          const section = workSection(where.board, board, getState().panels[where.huddleId]);
+          if (!board || !section || !meetingMember(board.doc, section, agents.council, agents.name, true))
+            return toast("That Council seat changed. Choose it again.");
+          if (!model) return toast(agents.name + " is on the Council. Start the local Council companion on this computer and try again.");
+        } finally {
+          checkingAgent.current = false;
+        }
       }
     }
     setChooseAgents(agents === true);
     // A retry must respect device and transcription changes made since entering the room.
-    const inputs = inThis ? { mic: !view.muted, cam: !view.camOff, transcription: view.transcription } : devices;
+    const inputs = inThis ? { mic: !view.muted, cam: !view.camOff, transcription: view.transcription } : latestDevices.current;
     const r = await joinHuddle(where.board, where.huddleId, { name: me }, {
-      devices: agents ? { ...inputs, cam: false, mic: false } : grid ? inputs : undefined,
+      devices: agents ? { cam: false, mic: false, transcription: inputs.transcription ?? (startedWhisper ? "whisper" : undefined) }
+        : grid ? inputs : undefined,
       recording: Boolean(recording),
       meta: { name: panel.name, liveOnly, sharedHelpers,
         deviceHistory: grid && canSave && !privateRoom ? recordMedia ? "media" : "actions" : undefined,
@@ -477,6 +483,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   );
   return (
     <div ref={host} className={grid ? "huddle-body meeting-room meeting-stack" : "huddle-body"}>
+      {grid && near && !readable && <TogetherPoster name={panel.name} people={privateRoom && !connected ? [] : people} live={isLive} seed={panel.id} />}
       {grid && !liveOnly && connected && room && view.agents.length > 0 && <AgentPortals room={room} host={host} canMove={canPresent} />}
       {!grid && <div className="huddle-head">{status}</div>}
       {tab === "schedule" && grid && liveOnly ? (

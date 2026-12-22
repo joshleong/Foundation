@@ -1736,7 +1736,7 @@ r.post("/api/agent", async (req, res) => {
   const send = sse(res);
   const session = body.session && /^ses_[a-z0-9]{6,24}$/.test(body.session) ? body.session : undefined;
   // the run lives on the server: closing this stream detaches, it doesn't stop it
-  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, as: body.as, section, focus, picked });
+  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, seatId: seat?.id, as: seat?.alias ?? body.as, section, focus, picked });
   await new Promise<void>((done) => {
     const detach = followRun(r.id, user.id, send, done);
     res.on("close", () => (detach?.(), done()));

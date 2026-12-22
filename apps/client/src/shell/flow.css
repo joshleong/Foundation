@@ -9,7 +9,7 @@
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 1000;
+  z-index: var(--z-port-card);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -124,7 +124,7 @@
   width: 0;
   height: 0;
   pointer-events: none;
-  z-index: 69;
+  z-index: var(--z-wire-chips);
 }
 .flow-chip {
   position: absolute;
@@ -172,6 +172,11 @@
 /* a wire shorter than its chip and 16 px shows it only on roll-over of the wire or a port it lands on (DESIGN §5.1):
    at rest a chip never sits on a card (PortWires measures it) */
 .flow-chip[data-short]:not(.is-hot) {
+  visibility: hidden;
+}
+/* the board drawn small (GridViewport markCamera): a chip is screen-sized, and a grid's worth of them covered the
+   cards and each other. They rest with the wires' pulses; the wire under the pointer still says what it carries */
+.port-layer[data-far] ~ .flow-chips .flow-chip:not(.is-hot) {
   visibility: hidden;
 }
 /* a value just arrived: the dot rings once */
@@ -230,7 +235,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 71;
+  z-index: var(--z-wire-bar);
   display: flex;
   flex-direction: column;
   gap: 6px;

@@ -5,8 +5,10 @@ import { useEffect, useState } from "react";
 import { useActiveBoard } from "../shell/Presence";
 import { usePanel } from "../state/store";
 import { workSection } from "./meetingCouncil";
-import type { HuddleRoom } from "../lib/huddle";
+import { joinedRoom, type HuddleRoom } from "../lib/huddle";
 import { localCouncilName } from "../lib/sharedCouncil";
+import { canStartLocalCouncil, ensureLocalCouncil } from "../lib/startMeetingModels";
+import { useWhisper } from "./MeetingTranscription";
 import { useCapabilities } from "../lib/capabilities";
 
 const helpers = [
@@ -51,7 +53,10 @@ function SharedCouncil({ room, seats, invite }: {
   const { gridHuddleCouncil } = useCapabilities();
   const active = useActiveBoard();
   const section = workSection(room.board, active, usePanel(room.huddleId));
-  const [model, setModel] = useState<string | null>();
+  // Empty during the local probe, null when this device cannot reach its companion.
+  const [model, setModel] = useState<string | null>("");
+  const [failed, setFailed] = useState(false);
+  const whisper = useWhisper(true);
   useEffect(() => {
     let here = true;
     if (gridHuddleCouncil && section) void localCouncilName().catch(() => null).then(m => {
@@ -61,12 +66,29 @@ function SharedCouncil({ room, seats, invite }: {
   }, [gridHuddleCouncil, section]);
   if (!gridHuddleCouncil || !section) return null;
   const full = seats.filter(s => s.council).length >= 3;
+  const prepare = async () => {
+    setModel("");
+    const ready = await ensureLocalCouncil().catch(() => undefined);
+    setFailed(!ready);
+    setModel(ready?.model ?? null);
+    const view = room.snapshot();
+    return !!ready && joinedRoom() === room && view.status === "live" && view.sending &&
+      view.agents.filter(s => s.council).length < 3;
+  };
+  const canStart = model === null && canStartLocalCouncil();
   return <>
     <strong>Council</strong>
     <MeetingCouncil room={room} section={section} present={seats}
-      local={model || "Local model offline"} invite={model && !full ? invite : undefined} />
-    {!model && <p className="huddle-pop-note">{model === null
-      ? "Start the local Council companion on this computer to invite these seats." : "Checking the local model…"}</p>}
+      local={model} invite={(model || canStart) && !full ? invite : undefined} prepare={canStart ? prepare : undefined} />
+    {!model && <p className="huddle-pop-note" role="status">{model === null ? <>
+      {failed ? "Couldn’t reach the local model. Check the Council companion on this computer." :
+        canStart ? "Invite starts the registered local model." : "The local model is offline. Use Foundation desktop on this computer."}{" "}
+      <button type="button" className="huddle-link" onClick={prepare}>Retry local model</button>
+    </> : "Checking the local model…"}</p>}
+    {whisper && room.snapshot().transcription === "off" && <p className="huddle-pop-note">
+      Agents can only read typed notes.{" "}
+      <button type="button" className="huddle-link" onClick={() => room.setTranscription("whisper")}>Use local Whisper</button>
+    </p>}
     {full && <p className="huddle-pop-note">Three Council members are here. Let one go to change the group.</p>}
   </>;
 }

@@ -30,7 +30,7 @@
  * server is older than the app on the other two.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
 import { useCapabilities } from "../lib/capabilities";
@@ -41,7 +41,9 @@ import { refreshAvailable, useAvailable, type OfferedAgent } from "../lib/agents
 import { claudeModels, refreshClaude, useClaude, type ClaudeModel, type ClaudeStatus } from "../lib/claudeAgents";
 import { GRID_PLACE, postAgent, usePosted, type AvailableAgent } from "../lib/posted";
 import { useCouncilOpen, type CouncilScope } from "../lib/councilOpen";
-import { getState } from "../state/store";
+import { getState, subscribe } from "../state/store";
+import { councilHome } from "../characters/councilPlaces";
+import { selectSharedMember } from "../lib/openSharedMember";
 import { setUi, toast, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { openExternal } from "../utils/media";
@@ -54,7 +56,7 @@ import { T3AddForm, type T3Agent, type T3Local, type T3Preset } from "./AgentsPa
 import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, OlderCard, Readiness, wayState, type ClaudeWayId } from "./AgentSetup";
 import { VendorConnect, VendorModelPicker } from "./VendorSetup";
 import { GuideCard } from "./GuideCard";
-import { AgentServers, COUNCIL_UPDATE, LOCAL_CLAUDE, SharedAgentForm } from "./SharedAgentForm";
+import { AgentServers, COUNCIL_UPDATE, LOCAL_CLAUDE, MemberRoles, SharedAgentForm } from "./SharedAgentForm";
 import { refreshVendors, useVendors, type VendorId } from "../lib/vendorAgents";
 import type { CouncilRole } from "@foundation/protocol";
 import { RolePicker } from "../characters/CouncilSession";
@@ -480,9 +482,13 @@ export function AddAgent({ onDone }: { onDone(): void }) {
 
 type AddProps = { target: ReturnType<typeof useAddPlace>; onDone(): void };
 
+const councilSections = () => getState().allSections;
+
 function SharedAddAgent({ target: { place, placeName }, onDone }: AddProps) {
   const { role } = useUi();
   const { agents, loaded } = useAvailable();
+  const posted = usePosted();
+  const sections = useSyncExternalStore(subscribe, councilSections);
   if (role === "viewer") return <p className="agents-empty">Viewers can see this council. An editor can add agents.</p>;
   if (!loaded) return <p className="agents-empty" role="status">Loading providers…</p>;
   if (!agents.length) return <GuideCard guide={{ tone: "error", title: "Couldn’t load providers", body: "Check your connection to the shared server.", action: { label: "Try again", onPress: () => void refreshAvailable() } }} />;
@@ -491,6 +497,11 @@ function SharedAddAgent({ target: { place, placeName }, onDone }: AddProps) {
       place={place}
       placeName={placeName}
       providers={agents}
+      members={Object.entries(posted).flatMap(([where, seats]) => seats.map(s => ({
+        place: where, id: s.id ?? s.key, name: s.alias?.trim() || s.name, role: s.role ?? "builder",
+        home: where === GRID_PLACE || sections[where] ? councilHome(where, sections) : undefined,
+      })))}
+      onPick={selectSharedMember}
       onAdd={async (agent, details) => {
         const seat = await postAgent(place, agent, undefined, details);
         if (!seat) throw new Error("Open the grid and try again.");
@@ -1033,7 +1044,7 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
             {found.name} already sits on this council. Adding it again seats another one, with a name, a character and sessions of its own.
           </p>
         )}
-        <label className="add-name">
+        <label className={FLOWFORM ? "add-name" : "add-name member-name"}>
           <span>Its name on the council</span>
           <input type="text" maxLength={40} value={alias} placeholder="One is chosen for it" onChange={(e) => setAlias(e.target.value)} data-add-alias />
         </label>
@@ -1045,10 +1056,10 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
             This names the OpenAI seat Codex and selects Builder. Ask it to prepare a meeting here, then review the invitation.
           </p>
         )}
-        <div className="add-role" data-add-role>
+        {FLOWFORM ? <div className="add-role" data-add-role>
           <span>Its role when the council works in dialog</span>
           <RolePicker value={role} onPick={setRole} words />
-        </div>
+        </div> : <MemberRoles value={role} change={setRole} />}
         {found?.key.startsWith("t3:") && (
           <label className="add-check">
             <input type="checkbox" checked={session} onChange={(e) => setSessionKey(e.target.checked ? found.key : null)} />

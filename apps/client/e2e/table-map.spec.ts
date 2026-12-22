@@ -1,5 +1,5 @@
 /**
- * Tables and maps as Josh asked for them on 2026-12-09: a table's grey bar with its name and icons, white row and
+ * Tables and maps on the grid: a table's title, selection tools and raised row and
  * column headers, columns that hold more than text (a picture, a checkbox), a picture in a cell that is easy to
  * leave ("it was very difficult to get back to the grid, the preview took over the screen, please test for this in
  * the future"), and a map that stands alone with a line to look an address up. The lookup itself is not made here
@@ -8,7 +8,7 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, frame } from "./helpers";
+import { CLIENT, person, selectCard, settle, frame } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-09_tables-maps";
 let page: Page;
@@ -57,12 +57,12 @@ test.beforeAll(async ({ browser }) => {
 });
 
 let table = "";
-test("a table's bar is grey at rest with its name and icons on it; its row and column headers are white", async () => {
+test("a table keeps its title and raised headers at rest, with actions in the selection pill", async () => {
   await add(/^.?\s*Table$/);
   table = Object.keys((await st()).tables)[0];
   expect(table).toBeTruthy();
   await snapTo(table);
-  await page.mouse.move(2, 500);
+  await page.mouse.click(2, 500);
   await settle(page, 600);
   const t = page.locator(`.obj-slot[data-obj-id="${table}"]`);
   const look = await t.evaluate((el) => {
@@ -75,14 +75,32 @@ test("a table's bar is grey at rest with its name and icons on it; its row and c
       d.remove();
       return c;
     };
-    return { bar: css(".table-header", "::before").backgroundColor, col: css(".colhead").backgroundColor, row: css(".rownum").backgroundColor, corner: css(".corner").backgroundColor, carrier: probe("var(--carrier)"), raise: probe("var(--color-raise)"), name: el.querySelector(".table-header")!.textContent };
+    return {
+      bar: css(".table-header").backgroundColor,
+      underlay: css(".table-header", "::before").content,
+      col: css(".colhead").backgroundColor,
+      row: css(".rownum").backgroundColor,
+      corner: css(".corner").backgroundColor,
+      raise: probe("var(--color-raise)"),
+      name: el.querySelector(".table-header")!.textContent,
+    };
   });
-  expect(look.bar, "the bar is the carrier, with nothing under the pointer").toBe(look.carrier);
+  expect(look.underlay).toBe("none");
+  expect(look.bar, "the title rests on the table's own paper").toBe("rgba(0, 0, 0, 0)");
   expect(look.col).toBe(look.raise);
   expect(look.row).toBe(look.raise);
   expect(look.corner).toBe(look.raise);
   expect(look.name).toContain("Table");
   await page.screenshot({ path: `${SHOTS}/01_table-at-rest-night.png` });
+  await t.locator(".table-header").hover();
+  await expect(t.locator(".card-pill")).toBeHidden();
+  const pill = await selectCard(t);
+  await expect(pill.locator("[data-format-toggle]")).toBeVisible();
+  await expect(pill.locator("[data-table-sheet]")).toBeVisible();
+  await pill.locator("[data-card-more]").click();
+  await expect(page.locator(".context-menu").getByRole("button", { name: /Pin to section/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".context-menu")).toHaveCount(0);
 });
 
 test("a column holds what it is told to: a checkbox is ticked, a picture is put in", async () => {
@@ -147,10 +165,22 @@ test("a map stands alone: no table is tied to it, and it has a line to look an a
   await snapTo(map.id);
   const m = page.locator(`.obj-slot[data-obj-id="${map.id}"]`);
   await expect(m.locator("[data-map-source]")).toHaveValue("");
-  await m.locator(".map-card").first().hover();
+  await page.mouse.click(2, 500);
+  await m.locator(".map-card").hover();
   const search = m.locator("[data-map-search]");
+  await expect(m.locator(".card-pill")).toBeHidden();
+  await expect(search).toBeHidden();
+  const pill = await selectCard(m);
+  await expect(pill.locator(".fs-open")).toBeVisible();
+  await expect(pill.locator("[data-card-more]")).toBeVisible();
+  const places = pill.locator("[data-map-tools]");
+  await places.click();
+  await expect(places).toHaveAttribute("aria-expanded", "true");
+  await expect(m.locator("[data-map-tray] .map-3d")).toBeVisible();
   await expect(search).toBeVisible();
   expect(`${await search.getAttribute("placeholder")} ${await search.getAttribute("data-tip")} ${await search.getAttribute("aria-label")}`).toMatch(/OpenStreetMap/);
   await settle(page, 900);
   await page.screenshot({ path: `${SHOTS}/04_map-alone-night.png` });
+  await places.click();
+  await expect(search).toBeHidden();
 });

@@ -74,4 +74,5 @@ const server = createServer({ requestTimeout: 5_000, headersTimeout: 5_000 }, as
   });
 });
 server.maxConnections = 12;
+if (process.argv.includes("--desktop")) process.stdin.once("end", () => process.exit(0)).resume();
 server.listen(port, "127.0.0.1", () => console.log("Foundation Kokoro is ready on this computer."));

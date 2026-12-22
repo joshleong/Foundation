@@ -38,6 +38,7 @@ export * from "./council.ts";
 export * from "./voice.ts";
 export * from "./plan.ts";
 export * from "./formtools.ts";
+export * from "./factorytwin.ts";
 export * from "./vision.ts";
 export * from "./reviews.ts";
 export * from "./checklists.ts";
@@ -372,11 +373,8 @@ export interface NoteDoc extends ObjectBaseDoc, NoteV7Fields {
    */
   ref?: string;
   /**
-   * A Text (2026-12-04, Josh: "a general Text Primitive … just a single line, that can be increased in size more like
-   * a powerpoint text tool than a note, that also doesn't show up as a note in the notes interface"): one line of
-   * words set large, for showing, not a page of writing. Its words are its `noteText` like any note's (so two people
-   * type into it at once), but it isn't listed in Notes and has no paper unless it's asked for (`bare: false` is
-   * spelled `paper: true` here). Its size is `px`, set by pulling its corner; its width follows its words.
+   * A Text uses shared `noteText` with explicit line breaks. The `line` flag identifies the card kind regardless
+   * of line count. It stays out of Notes and has no paper unless `paper: true`. Pulling its corner changes `px`.
    */
   line?: boolean;
   /** a Text's type size in px (unset: TEXT_PX) */

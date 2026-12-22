@@ -12,12 +12,18 @@
 /* … and on a picture, a pile, a video, a voice or video note, a sound or an embed: inside, at its bottom right, over
    the media (the marks' layer lifted over the card's body for it) */
 .media-card > .trail-marks {
-  z-index: 4;
+  z-index: var(--z-header);
 }
 .media-card .cn {
   top: auto;
   right: var(--space-2);
   bottom: var(--space-2);
+}
+
+/* Leave the tool row and the corner handle clear while a card is selected. */
+:is(.frame-card, .table-card, .map-card):has(> .card-pill) .cn {
+  top: auto;
+  bottom: calc(var(--space-6) * var(--tools-scale, 1));
 }
 
 /* the pill */
@@ -113,7 +119,7 @@
   position: absolute;
   right: 0;
   top: calc(100% + var(--space-2));
-  z-index: 3;
+  z-index: var(--z-tools);
   display: flex;
   flex-direction: column;
   width: 300px;

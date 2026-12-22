@@ -6,10 +6,8 @@
  * press away the two servers' grids met in one copy: the other server's grid would be merged into this one, or the
  * copy with its waiting edits set aside as "reset". And a copy was shared by whoever signed in on the device.
  *
- * So a copy is its server's and its account's own:
- *  - on the server the app was built for (the computer's own, or the page's own origin) the name is the grid's id,
- *    as it always was, so nobody's existing copy or waiting edit is orphaned by this change;
- *  - on any server a person chose instead, the name carries that server's origin and the account.
+ * A chosen server's copies already belong to one account. The original built-in server used the bare id.
+ * Those older copies have no owner to verify, so we leave them on disk and use the scoped form for new writes.
  * Both still begin `foundation-board:` / `foundation-pending:`, so signing out forgets them all (lib/api.ts logout).
  */
 export function offlineCopyKey(boardId: string, server: string, builtServer: string, userId: string): string {
@@ -21,4 +19,10 @@ export function offlineCopyKey(boardId: string, server: string, builtServer: str
   } catch { /* not an address: used as it is */ }
   // each part is encoded, so no account and grid can spell another pair's name
   return `@${origin}#${encodeURIComponent(userId)}:${encodeURIComponent(boardId)}`;
+}
+
+/** A verified copy, including on the built-in server. A reset gets a new slot without deleting pending work. */
+export function scopedCopyKey(boardId: string, origin: string, userId: string, resetEpoch?: string): string {
+  const key = offlineCopyKey(boardId, origin, "", userId);
+  return resetEpoch ? key + ":" + encodeURIComponent(resetEpoch) : key;
 }

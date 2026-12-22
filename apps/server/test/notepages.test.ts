@@ -189,19 +189,25 @@ test("a members-only page answers only to its members: not placed, not read thro
 
 // ---------- every grid's notes, for the side menu's Notes (noteindex.ts) ----------
 
-test("every grid's notes are listed by grid and section path, kept as the board changes; a page's card is listed too", async () => {
-  const { indexNotes } = await import("../src/noteindex.ts");
+test("every grid's notes are listed by grid and section path, kept as the board changes; a page's card is listed too", async (t) => {
+  const { notesByGrid } = await import("../src/noteindex.ts");
   const { gridNotesFor } = await import("../src/notes.ts");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const doc = grid("g-list");
   const top = [...boardMaps(doc).sections.values()][0];
   // a section inside the section: its path names both
   doc.transact(() => boardMaps(doc).sections.set("sec-inner", { id: "sec-inner", name: "Rim drive", c0: 0, r0: 0, c1: 0, r1: 0, parent: top.id }));
   const a = (await runTool(as(ada, "g-list"), "add_note", { title: "Torque", markdown: "## Torque\n\n**12 Nm** at the hub", section: "Rim drive" })) as { id: string };
   const page = makeNotePage({ title: "Supplier calls" });
-  const placed = (await runTool(as(ada, "g-list"), "place_note", { note: page.id })) as { id: string };
+  const placed = (await runTool(as(ada, "g-list"), "place_note", { note: page.id, section: "Assembly" })) as { id: string };
+  const fresh = gridNotesFor(ada)["g-list"];
+  assert.deepEqual(fresh?.map((n) => n.id), [placed.id, a.id], "immediate reads sort by section path");
+  assert.deepEqual(notesByGrid(["g-list"]), {}, "reading leaves the delayed index alone");
   // kept by the board's own index a beat after the edit
-  await new Promise((r) => setTimeout(r, 1100));
+  t.mock.timers.tick(1100);
   const mine = gridNotesFor(ada)["g-list"];
+  assert.deepEqual(mine, fresh);
+  assert.deepEqual(notesByGrid(["g-list"])["g-list"], fresh);
   assert.ok(mine, "the grid is listed");
   const torque = mine.find((n) => n.id === a.id)!;
   assert.equal(torque.name, "Torque");
@@ -211,19 +217,20 @@ test("every grid's notes are listed by grid and section path, kept as the board 
   assert.equal(card.ref, page.id);
   // a removed note leaves the list
   await runTool(as(ada, "g-list"), "delete_card", { id: a.id, confirm: true });
-  indexNotes("g-list", doc);
-  assert.ok(!gridNotesFor(ada)["g-list"].some((n) => n.id === a.id));
+  assert.deepEqual(gridNotesFor(ada)["g-list"], [card]);
+  await runTool(as(ada, "g-list"), "delete_card", { id: placed.id, confirm: true });
+  assert.equal(gridNotesFor(ada)["g-list"], undefined, "empty grids disappear immediately");
+  assert.deepEqual(notesByGrid(["g-list"])["g-list"], fresh, "both deletes are still pending");
+  t.mock.timers.tick(1100);
+  assert.deepEqual(notesByGrid(["g-list"]), {});
 });
 
-test("Notes lists only grids a person can see; a card of a page they can't see is left out; nothing is written", async () => {
-  const { indexNotes } = await import("../src/noteindex.ts");
+test("Notes lists only grids a person can see; a card of a page they can't see is left out; nothing is written", async (t) => {
   const { gridNotesFor } = await import("../src/notes.ts");
-  const doc = grid("g-members");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  grid("g-members");
   await runTool(as(ada, "g-members"), "add_note", { title: "Board minutes", markdown: "secret" });
   run("insert into board_members (board_id, user_id, role, source, added_at) values (?, ?, 'editor', 'test', ?)", "g-members", ada.id, Date.now());
-  indexNotes("g-members", doc);
-  assert.ok(gridNotesFor(ada)["g-members"]?.length);
-  assert.equal(gridNotesFor(kai)["g-members"], undefined, "a members-only grid Kai isn't on isn't there");
   // a page only Ada can see, on an open grid: Kai sees the grid's other notes, not that card
   const open = grid("g-open");
   const secret = makeNotePage({ title: "Ada's page" });
@@ -231,12 +238,19 @@ test("Notes lists only grids a person can see; a card of a page they can't see i
   await runTool(as(ada, "g-open"), "place_note", { note: secret.id });
   await runTool(as(ada, "g-open"), "add_note", { title: "Open note", markdown: "hello" });
   const before = Y.encodeStateVector(open);
-  indexNotes("g-open", open);
-  assert.deepEqual(gridNotesFor(kai)["g-open"].map((n) => n.name), ["Open note"]);
-  assert.equal(gridNotesFor(ada)["g-open"].length, 2);
-  assert.deepEqual(Y.encodeStateVector(open), before, "listing writes nothing to the grid");
-  // note pages' own boards aren't grids here
-  assert.equal(gridNotesFor(ada)[secret.id], undefined);
+  function checkVisibility() {
+    const mine = gridNotesFor(ada);
+    const theirs = gridNotesFor(kai);
+    assert.ok(mine["g-members"]?.length);
+    assert.equal(theirs["g-members"], undefined, "a members-only grid Kai isn't on isn't there");
+    assert.deepEqual(theirs["g-open"].map((n) => n.name), ["Open note"]);
+    assert.equal(mine["g-open"].length, 2);
+    assert.deepEqual(Y.encodeStateVector(open), before, "listing writes nothing to the grid");
+    assert.equal(mine[secret.id], undefined, "a note page is not a grid");
+  }
+  checkVisibility();
+  t.mock.timers.tick(1100);
+  checkVisibility();
 });
 
 test("a Text (one line, NoteDoc.line) isn't a note: Notes leaves it out, and read_card says it's text", async () => {
@@ -256,7 +270,7 @@ test("a Text (one line, NoteDoc.line) isn't a note: Notes leaves it out, and rea
   assert.equal(read.markdown, "Launch day 🚀");
 });
 
-test("an agent makes a Text with add_text: one line, sized and animated within bounds, not a note; a viewer can't", async () => {
+test("add_text and update_card keep line breaks, size and animate a Text within bounds, and refuse a viewer", async () => {
   const { indexNotes } = await import("../src/noteindex.ts");
   const { gridNotesFor } = await import("../src/notes.ts");
   const doc = grid("g-add-text");
@@ -269,16 +283,16 @@ test("an agent makes a Text with add_text: one line, sized and animated within b
   assert.equal(o.px, 480, "held to the largest size");
   assert.equal(o.fx, "confetti");
   assert.equal(o.paper, true);
-  assert.equal(noteTextOf(doc, { id: out.id }), "Launch day 🚀", "a line break is a space");
+  assert.equal(noteTextOf(doc, { id: out.id }), "Launch\nday 🚀");
+  assert.equal(boardMaps(doc).objects.get(out.id)?.name, "Launch day 🚀", "the name stays on one line");
   assert.equal(boardMaps(doc).sections.get(o.sectionId)?.name, "Slides");
   assert.ok(o.w > o.h && o.h >= 480, "its box is about its words'");
-  // update_card: its size and effect; its words stay one line
-  await runTool(as(ada, "g-add-text"), "update_card", { id: out.id, size_px: 64, effect: "none", markdown: "Q1\r\nreview" });
+  await runTool(as(ada, "g-add-text"), "update_card", { id: out.id, size_px: 64, effect: "none", markdown: "Q1\r\n\r\nreview" });
   const u = boardMaps(doc).objects.get(out.id) as { px?: number; fx?: string; h: number };
   assert.equal(u.px, 64);
   assert.equal(u.fx, undefined);
-  assert.equal(u.h, Math.round(64 * 1.2));
-  assert.equal(noteTextOf(doc, { id: out.id }), "Q1 review");
+  assert.equal(u.h, Math.round(64 * 1.2 * 3));
+  assert.equal(noteTextOf(doc, { id: out.id }), "Q1\n\nreview");
   // a note's size isn't a px: size_px and effect are a Text's
   const note = (await runTool(as(ada, "g-add-text"), "add_note", { title: "Plain", markdown: "x" })) as { id: string };
   await assert.rejects(() => runTool(as(ada, "g-add-text"), "update_card", { id: note.id, effect: "wave" }), /a Text's/);
@@ -292,6 +306,7 @@ test("an agent makes a Text with add_text: one line, sized and animated within b
 });
 
 test("a board not open since the index began is read once from its stored updates", async () => {
+  const { isBoardOpen } = await import("../src/boards.ts");
   const { backfillNoteIndex } = await import("../src/noteindex.ts");
   const { gridNotesFor } = await import("../src/notes.ts");
   const { putNote } = await import("@foundation/protocol");
@@ -306,5 +321,6 @@ test("a board not open since the index began is read once from its stored update
   run("insert into board_updates (board_id, update_blob, at) values (?, ?, ?)", "g-old", Y.encodeStateAsUpdate(d), 1);
   backfillNoteIndex(() => false);
   const old = gridNotesFor(ada)["g-old"];
+  assert.equal(isBoardOpen("g-old"), false);
   assert.deepEqual(old?.map((n) => [n.name, n.sectionPath, n.preview]), [["From before", "Old section", "kept"]]);
 });

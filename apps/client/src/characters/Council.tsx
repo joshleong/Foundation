@@ -38,7 +38,8 @@ import type { CouncilRole, CrewAct, CrewPlan, Mood } from "@foundation/protocol"
 import { closeCouncil, councilSelection, keepLine, logSaid, placeOf, selectSeat, useCouncilLines, useCouncilOpen, useSayAllRequest, takeSayAll, answersBySeat, type SeatAnswer, type CouncilScope } from "../lib/councilOpen";
 import { useCrew, boardWhere } from "../lib/crewWatch";
 import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
-import { GRID_PLACE, usePosted, type PostedAgent } from "../lib/posted";
+import { GRID_PLACE, useCouncilNotice, usePosted, type PostedAgent } from "../lib/posted";
+import { councilHome, councilPlaces } from "./councilPlaces";
 import { useAvailable } from "../lib/agentsAvailable";
 import { useCapabilities } from "../lib/capabilities";
 import { FLOWFORM } from "../backend/line";
@@ -105,6 +106,7 @@ export interface CouncilSeat {
   offline?: boolean;
   /** A seat shared on a server without an agent runtime. */
   shared?: boolean;
+  sharedHome?: string;
   why?: string;
   /** its run's plan, latest reasoning and start, from its cursor (docs/agent-harness.md §2; an older server sends none) */
   plan?: CrewPlan | null;
@@ -130,10 +132,10 @@ const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >
 
 /**
  * The agents of a scope, as seats: the ones seated there (working or at rest), then anyone else at work there.
- * 2026-11-17 (Josh: "every section has a different council"): a council is its place's alone. The grid's holds the
- * grid's seats and agents at work outside any section; a section's, its own seats and who works inside it.
+ * Section councils keep their own membership. Only a shared Grid's read-only directory also shows the
+ * other councils. It keeps each seat's original place for profile updates, removals and selection.
  */
-export function buildSeats(scope: CouncilScope, posted: Record<string, PostedAgent[]>, crew: CrewPeer[], roster: Roster, me: string | undefined, moods: Record<string, Mood>): CouncilSeat[] {
+export function buildSeats(scope: CouncilScope, posted: Record<string, PostedAgent[]>, crew: CrewPeer[], roster: Roster, me: string | undefined, moods: Record<string, Mood>, sharedSections?: ReturnType<typeof sectionsOf>): CouncilSeat[] {
   // an agent asked from a council is that council's while it works, wherever it works (on the asker's screen); others
   // belong where they work: in a section, that section's council; outside any, the grid's
   const here = scopeKey(scope);
@@ -146,7 +148,7 @@ export function buildSeats(scope: CouncilScope, posted: Record<string, PostedAge
   const named = (p: CrewPeer, alias: string) => p.user.name === alias || p.user.name.startsWith(`${alias} `);
   const live = crew;
   const taken = new Set<string>();
-  const places = [scope.kind === "section" ? scope.id : GRID_PLACE];
+  const places = councilPlaces(scope, sharedSections);
   const out: CouncilSeat[] = [];
   const fromPeer = (p: CrewPeer): Partial<CouncilSeat> => ({ name: p.user.name, hue: p.crew.hue, status: p.crew.status, doing: p.crew.doing, act: p.crew.act, task: p.crew.task, askerName: p.crew.askerName, leadName: p.crew.leadName, mine: p.crew.asker === me, crewId: p.crew.id, mood: moods[p.crew.id] ?? "idle", plan: p.crew.plan ?? null, thought: p.crew.thought, started: p.crew.started, on: p.crew.target?.kind === "object" ? p.crew.target.id : undefined });
 
@@ -237,15 +239,16 @@ export function useCouncilSeats(scope: CouncilScope | null): { seats: CouncilSea
   const moods = useMoods(crew.map((p) => ({ id: p.crew.id, status: p.crew.status, doing: p.crew.doing, asking: Boolean(p.crew.guide), act: p.crew.act })));
   const me = board?.user.id;
   const moodKey = JSON.stringify(moods);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const built = useMemo(() => (scope ? buildSeats(scope, posted, crew, roster, me, moods) : []), [scope, posted, crew, roster, me, moodKey]);
-  // how each stands with its service: one that can't be reached says so, and looks it
-  const available = useAvailable();
   const caps = useCapabilities();
   const shared = !FLOWFORM && caps.grids === "sync";
+  const directory = shared && scope?.kind === "board" ? sections : undefined;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const built = useMemo(() => (scope ? buildSeats(scope, posted, crew, roster, me, moods, directory) : []), [scope, posted, crew, roster, me, moodKey, directory]);
+  // how each stands with its service: one that can't be reached says so, and looks it
+  const available = useAvailable();
   const seats = useMemo(() => built.map((s) => shared
-    ? { ...s, where: undefined, shared: true }
-    : { ...s, ...reach(s, available) }), [built, available, shared]);
+    ? { ...s, where: undefined, tools: undefined, shared: true, sharedHome: s.place && directory ? councilHome(s.place, directory) : undefined }
+    : { ...s, ...reach(s, available) }), [built, available, shared, directory]);
   const section = scope?.kind === "section" ? sections[scope.id] : undefined;
   return { seats, title: scope?.kind === "section" ? (section?.name ?? "a section") : "this grid", sectionId: scope?.kind === "section" ? scope.id : null };
 }
@@ -565,9 +568,12 @@ export interface Eyes {
   right: number;
   y: number;
   w: number;
+  /** Bounds of the bust, excluding transparent padding. */
+  bust: { center: number; width: number; top: number; bottom: number };
 }
 /** the plain figure's: its head is the circle at (50, 44) r 25 of 100 × 150, drawn at 88 % × 92 % from (6 %, 8 %) */
-const PLAIN_EYES: Eyes = { left: 0.06 + 0.88 * 0.4, right: 0.06 + 0.88 * 0.6, y: 0.08 + 0.92 * (46 / 150), w: 0.12 };
+const PLAIN_EYES: Eyes = { left: 0.06 + 0.88 * 0.4, right: 0.06 + 0.88 * 0.6, y: 0.08 + 0.92 * (46 / 150), w: 0.12,
+  bust: { center: 0.5, width: 0.88, top: 0.08 + 0.92 * (19 / 150), bottom: 0.8 } };
 /** each picture silhouette's eyes, by character: null when its picture can't be read (it then stands as the plain figure) */
 const ghostEyes = new Map<string, Eyes | null>();
 /** every council showing that silhouette redraws once its eyes are found */
@@ -619,7 +625,15 @@ export function eyesOf(img: HTMLImageElement): Eyes | null {
         }
     if (r - l < w * 0.08) return null;
     const third = (r - l) / 3;
-    return { left: (l + third) / w, right: (r - third) / w, y: (top + headEnd) / 2 / h, w: Math.min(0.14, Math.max(0.05, (r - l) / w / 4.5)) };
+    const eyes = { left: (l + third) / w, right: (r - third) / w, y: (top + headEnd) / 2 / h,
+      w: Math.min(0.14, Math.max(0.05, (r - l) / w / 4.5)) };
+    // A wide shoulder can extend well beyond the head. Fit the whole visible bust.
+    const cut = top + Math.round((bottom - top) * 0.74);
+    for (let y = headEnd + 1; y <= cut; y++) {
+      for (let x = 0; x < l; x++) if (solid(x, y)) { l = x; break; }
+      for (let x = w - 1; x > r; x--) if (solid(x, y)) { r = x; break; }
+    }
+    return { ...eyes, bust: { center: (l + r + 1) / (2 * w), width: (r - l + 1) / w, top: top / h, bottom: cut / h } };
   } catch {
     return null;
   }
@@ -657,19 +671,23 @@ function GhostFigure({ ghost, seen }: { ghost?: RosterCharacter; seen?: Eyes | n
   </span>;
 }
 
-/** Standalone version for a seat outside the Council row. No canvas or speaking rig. */
-export function CouncilSilhouette({ character }: { character?: RosterCharacter }) {
+/** Huddle's lineup uses the same crop for sleeping agents and people wearing a character. */
+export function CouncilSilhouette({ character, portrait = false }: { character?: RosterCharacter; portrait?: boolean }) {
   useSyncExternalStore(subEyes, () => eyesV);
   const seen = character && ghostEyes.get(character.id);
-  const ratio = seen && character ? figureAr(character, true) : PLAIN_AR;
-  return <span className="council-ghost meeting-agent-shadow" aria-hidden style={{ aspectRatio: ratio }}
+  const worn = portrait && character;
+  const ratio = seen || worn ? figureAr(character, true) : PLAIN_AR;
+  const { center, width, top, bottom } = seen?.bust ?? (worn ? { center: 0.5, width: 1, top: 0, bottom: 0.8 } : PLAIN_EYES.bust);
+  const height = `min(${100 / (bottom - top)}cqh, ${88 / (ratio * width)}cqw)`;
+  return <span className={worn ? "meeting-person-portrait meeting-portrait-cutout" : "council-ghost meeting-agent-shadow"} aria-hidden
+    style={{ position: "absolute", inset: "auto auto 0 50%", aspectRatio: ratio, height, translate: `${-center * 100}% ${(1 - bottom) * 100}%` }}
     onLoadCapture={e => {
       const img = e.target;
       if (!character || !(img instanceof HTMLImageElement) || !img.naturalHeight || ghostEyes.has(character.id)) return;
       stillAr.set(character.id, img.naturalWidth / img.naturalHeight);
       setGhostEyes(character.id, eyesOf(img));
     }}>
-    <GhostFigure ghost={character} seen={seen} />
+    {worn ? <Avatar character={worn} mood="idle" framing="bust" still /> : <GhostFigure ghost={character} seen={seen} />}
   </span>;
 }
 
@@ -690,10 +708,10 @@ export function figureAr(c: RosterCharacter | undefined, still = false): number 
 /** a figure's full height, at full size (148 of it shows above the edge: council.css) */
 const FIG_H = 190;
 
-type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "shared" | "why" | "status" | "doing" | "crewId" | "mine" | "session" | "pending">;
+type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "shared" | "sharedHome" | "why" | "status" | "doing" | "crewId" | "mine" | "session" | "pending">;
 
 function seatState(seat: BarSeat) {
-  if (seat.shared) return "shared seat";
+  if (seat.shared) return seat.sharedHome ? `shared seat · ${seat.sharedHome}` : "shared seat";
   if (seat.offline) return `not connected${seat.why ? ` (${seat.why})` : ""}`;
   return seat.pending ? "starting" : SEAT_STATUS[seat.status];
 }
@@ -818,11 +836,11 @@ export function SeatBar({ seat, onAbout, say, onLeave }: { seat: BarSeat; onAbou
             {/* 2026-12-15 (Josh: "just having a profile image and their name, and … a small light icon that cycles between
                 their agent source, cloud status and etc"): its picture, its name, and one light that turns through the rest */}
             <AgentIcon name={seat.name} size={22} className="council-bar-icon" />
-            <b className="council-mark-name" data-council-name data-tip={working && seat.doing ? `${seat.name} · ${seat.doing}` : seat.name}>
+            <b className="council-mark-name" data-council-name data-tip={working && seat.doing ? `${seat.name} · ${seat.doing}` : seat.sharedHome ? `${seat.name} · ${seat.sharedHome}` : seat.name}>
               {seat.name}
             </b>
             {seat.shared ? (
-              <span className="council-mark" role="img" aria-label="Shared seat" data-tip="Shared seat · agents don’t run on this server" data-council-shared>
+              <span className="council-mark" role="img" aria-label="Shared seat" data-tip={seat.sharedHome ?? "Shared seat"} data-council-shared>
                 <CouncilGlyph size={12} />
               </span>
             ) : (
@@ -870,6 +888,7 @@ interface ViewProps {
   seats: CouncilSeat[];
   /** the one silhouette beside the agents (undefined: a plain figure) */
   ghost?: RosterCharacter;
+  notice?: string;
   canAsk: boolean;
   onVoice?: (words: string) => void;
   onSay?: (text: string, to: CouncilSeat[], all: boolean) => void;
@@ -899,7 +918,7 @@ const statusOf = (s: CouncilSeat): RunSnap["status"] => (s.offline ? "idle" : s.
 const TALK_W = 320;
 const figW = (s: CouncilSeat) => FIG_H * figureAr(s.character, s.offline);
 
-export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice, onAdd, onAbout, onHover, onPanel, panelOpen, onClose, inline, hot, answers, box }: ViewProps) {
+export function CouncilView({ title, kind, seats, ghost, notice, canAsk, onSay, onVoice, onAdd, onAbout, onHover, onPanel, panelOpen, onClose, inline, hot, answers, box }: ViewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<AvatarStage | null>(null);
@@ -1100,6 +1119,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice,
                 className={`council-seat is-${s.status}${s.offline ? " is-offline" : ""}${s.pending ? " is-pending" : ""}${say ? " is-saying" : ""}${f ? ` is-facing-${f.side}` : ""}`}
                 style={{ ["--crew" as string]: `var(--color-crew-${s.hue % 6})`, ["--i" as string]: i, ["--fig-ar" as string]: figureAr(s.character, s.offline).toFixed(4), ...(talkW ? { ["--talk-w" as string]: `${Math.round(talkW)}px` } : {}) } as CSSProperties}
                 data-council-seat={s.name}
+                data-council-place={s.place}
                 data-council-agent={s.agentKey}
                 data-mood={s.offline ? "sad" : s.mood}
                 data-facing={f ? f.with : undefined}
@@ -1175,7 +1195,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice,
               </div>
             );
           })}
-          {canAsk && onAdd && (
+          {canAsk && onAdd && !notice && (
             // 2026-11-25 (Josh): one silhouette, asleep, and the + is on it: the silhouette itself adds an agent. Alone on
             // the council it stands full size; beside agents it is much smaller and peeks out from behind the last one's
             // right side, as if around a wall. The room the last one keeps for its tag and thoughts is at its
@@ -1195,7 +1215,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice,
               </button>
             </div>
           )}
-          {!seats.length && !canAsk && <p className="council-none">No agents are on this council.</p>}
+          {!seats.length && (!canAsk || notice) && <p className="council-none" role="status">{notice ?? "No agents are on this council."}</p>}
         </div>
 
         <div className={`council-tools${open ? " is-open" : " is-folded"}`} data-council-tools data-council-box={open ? "open" : "folded"}>
@@ -1229,7 +1249,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice,
             </button>
           )}
           {open && onPanel && (
-            <button type="button" className={`council-tool${panelOpen ? " is-on" : ""}`} aria-pressed={panelOpen} aria-label={panelOpen ? "Close agents panel" : "Open agents panel"} data-tip={`The council of ${title}: its conversation, in the agents panel`} data-council-panel onClick={onPanel}>
+            <button type="button" className={`council-tool${panelOpen ? " is-on" : ""}`} aria-pressed={panelOpen} aria-label={panelOpen ? "Close agents panel" : "Open agents panel"} data-tip={onSay ? `The council of ${title}: its conversation, in the agents panel` : "Members by section"} data-council-panel onClick={onPanel}>
               <PanelGlyph />
             </button>
           )}
@@ -1245,7 +1265,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice,
         {/* what it is, said once in a line by the box: outside it, as the line to all is (glass inside glass can't blur the grid) */}
         {about && (
           <p className="council-about f-paper" role="note" data-council-about-line>
-            <b>The council</b> shows the agents assigned to {kind === "board" ? "this grid" : title}. {canAsk && onSay ? "Choose an agent to talk to them or use the message button to address everyone. Open the agents panel for the full conversation." : "Select an agent to view their profile."}
+            <b>The council</b> shows the agents assigned to {kind === "board" ? onSay ? "this grid" : "this grid and its sections" : title}. {canAsk && onSay ? "Choose an agent to talk to them or use the message button to address everyone. Open the agents panel for the full conversation." : "Select an agent to view their profile."}
           </p>
         )}
         {all && canAsk && onSay && (
@@ -1363,6 +1383,7 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
   const roster = useRoster();
   const board = useActiveBoard();
   const { seats: built, title, sectionId } = useCouncilSeats(scope);
+  const notice = useCouncilNotice();
   const waiting = usePending();
   const seats = useMemo(() => built.map((s) => (waiting.has(s.id) && !s.crewId ? { ...s, pending: true } : s)), [built, waiting]);
   // the conversation the server keeps for this council: each seat's answer to the last line rests under its bar
@@ -1506,6 +1527,7 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
         kind={scope.kind}
         seats={seats}
         ghost={ghost}
+        notice={shared && !seats.length ? notice : undefined}
         canAsk={canAsk}
         panelOpen={ui.agents && ui.agentsTab === "council"}
         onClose={closeCouncil}

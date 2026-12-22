@@ -4,7 +4,7 @@
   /* a place in the shell: it fills the open paper (the shell sets left, top and right from the floor) */
   position: absolute;
   bottom: 0;
-  z-index: 35;
+  z-index: var(--z-today);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
   grid-template-rows: minmax(0, 1fr);
@@ -810,7 +810,7 @@ a.today-chip:not(:disabled):active {
    in the panel, and fully on the edge itself (shell.css, .floor-edge) */
 .today-edge {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   bottom: 0;
   width: 0;
   --color-pulse: var(--color-over-room);

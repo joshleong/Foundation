@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getState, moveMedia, removeMedia, resizeMedia, setMediaFlag, setYouTube, subscribe, type MediaMeta } from "../state/store";
 import { toast, useUi } from "../state/ui";
 import { ObjectFrame } from "./ObjectFrame";
+import { CardButton } from "./CardChrome";
 import { parseYouTube, PLAYER_ORIGIN, playerUrl, stillUrl, watchUrl, youTubeSize, youTubeTitle } from "../lib/youtube";
 
 interface Props {
@@ -18,9 +19,8 @@ interface Props {
  * - **At rest** it is its still and nothing else: no player, no YouTube page, no cookies, nothing drawn per frame.
  * - **It plays** on a press of the card, or, with "Play on focus" on, when a person focuses its section (or the card
  *   itself); when the focus leaves, the player goes and the still comes back. Nothing starts it but a person.
- * - **Focused**, its options show in its corner without a hover: another video, play on focus, sound, and YouTube's
- *   own controls (on, the player takes the pointer while it plays: seek, volume, its own full screen; off, the
- *   player is a picture and a press on it stops it).
+ * - **Selected**, the pill offers sound and full screen. More lets an editor
+ *   swap videos, play on focus, show YouTube's controls and loop.
  *
  * The player is framed from youtube-nocookie.com, sandboxed to what it needs (scripts, its own origin, full screen,
  * opening YouTube in a tab): a fixed address, never one a person typed.
@@ -82,51 +82,7 @@ export const YouTubeCard = memo(function YouTubeCard({ item, pos, isActive, getS
     return true;
   };
 
-  const showOptions = focused && !viewer;
-  const icons = showOptions ? (
-    <>
-      <button className="frame-icon" data-tip="Another video" aria-label="Another video" onClick={() => setSwapping((s) => !s)}>
-        <SwapGlyph />
-      </button>
-      <button
-        className={"frame-icon" + (item.autoplay ? " is-on" : "")}
-        data-tip={item.autoplay ? "Plays when its section is focused · turn off" : "Play when its section is focused"}
-        aria-label="Play on focus"
-        aria-pressed={item.autoplay}
-        onClick={() => setMediaFlag(item.id, { autoplay: !item.autoplay })}
-      >
-        <FocusPlayGlyph />
-      </button>
-      <button
-        className={"frame-icon" + (item.muted ? "" : " is-on")}
-        data-tip={item.muted ? "Turn sound on" : "Mute"}
-        aria-label={item.muted ? "Turn sound on" : "Mute"}
-        aria-pressed={!item.muted}
-        onClick={() => setMediaFlag(item.id, { muted: !item.muted })}
-      >
-        <SoundGlyph off={item.muted} />
-      </button>
-      <button
-        className={"frame-icon" + (e.controls ? " is-on" : "")}
-        data-tip={e.controls ? "YouTube's controls: on (the player takes the pointer) · turn off" : "Show YouTube's controls (seek, volume) while it plays"}
-        aria-label="YouTube's controls"
-        aria-pressed={!!e.controls}
-        onClick={() => setYouTube(item.id, { embed: { controls: !e.controls || undefined } })}
-      >
-        <ControlsGlyph />
-      </button>
-      <button
-        className={"frame-icon" + (e.loop ? " is-on" : "")}
-        data-tip={e.loop ? "Plays again at the end · turn off" : "Play again at the end"}
-        aria-label="Loop"
-        aria-pressed={!!e.loop}
-        onClick={() => setYouTube(item.id, { embed: { loop: !e.loop || undefined } })}
-      >
-        <LoopGlyph />
-      </button>
-    </>
-  ) : null;
-
+  const showOptions = isActive && !viewer;
   return (
     <ObjectFrame
       id={item.id}
@@ -140,11 +96,26 @@ export const YouTubeCard = memo(function YouTubeCard({ item, pos, isActive, getS
       onResize={(dw, dh) => resizeMedia(item.id, item.w + dw, item.h + dh)}
       onRemove={() => removeMedia(item.id)}
       chrome="icons"
-      icons={icons}
+      primary={showOptions && (
+        <CardButton
+          className={item.muted ? undefined : "is-on"}
+          label={item.muted ? "Turn sound on" : "Mute"}
+          aria-pressed={!item.muted}
+          onClick={() => setMediaFlag(item.id, { muted: !item.muted })}
+        >
+          <SoundGlyph off={item.muted} />
+        </CardButton>
+      )}
+      moreItems={() => showOptions ? [
+        { face: <SwapGlyph />, label: "Another video", action: () => setSwapping((s) => !s) },
+        { row: "playback", glyph: <FocusPlayGlyph />, label: "Play on focus", on: !!item.autoplay, action: () => setMediaFlag(item.id, { autoplay: !item.autoplay }) },
+        { row: "playback", glyph: <ControlsGlyph />, label: "YouTube's controls", on: !!e.controls, action: () => setYouTube(item.id, { embed: { controls: !e.controls || undefined } }) },
+        { row: "playback", glyph: <LoopGlyph />, label: "Loop", on: !!e.loop, action: () => setYouTube(item.id, { embed: { loop: !e.loop || undefined } }) },
+      ] : []}
       onTap={onTap}
       openUrl={item.src}
       bodyClass="media-body"
-      cardClass={"media-card yt-card" + (showOptions ? " is-focused" : "") + (playing ? " is-playing" : "") + (playing && e.controls ? " is-live" : "")}
+      cardClass={"media-card yt-card" + (playing ? " is-playing" : "") + (playing && e.controls ? " is-live" : "")}
       overlay={swapping && showOptions ? <SwapField onDone={() => setSwapping(false)} onSwap={swap} /> : null}
     >
       <div className="media-host yt-host" style={{ width: item.w, height: item.h }}>

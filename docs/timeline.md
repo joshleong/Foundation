@@ -1,10 +1,10 @@
 # The timeline
 
-On the full Foundation server, [Grid meetings](grid-meetings.md) create a timeline interval for each section they visit. Each interval points to the original session and counts non-system lines without copying the transcript. Older calls use the current section. Channel sessions require channel membership. Shared Grids on ChatForm use [Huddle history](#shared-grid-huddles) instead.
+On the full Foundation server, [Grid meetings](grid-meetings.md) create a timeline interval for each section they visit. Each interval points to the original session and counts non-system lines without copying the transcript. Older calls use the current section. Channel sessions require channel membership. On servers advertising `timeline` and `gridHuddleHistory`, [shared Grids](#shared-grid-history) combine server edit history with [saved Huddles](#shared-grid-huddles).
 
 > Josh, 2026-11-25: "a timeline feature to every grid that also maintains its history of adding and deleting things, and chats that were had during that time frame. So as you move through the past you also see the chat associated with that moment of time in the section, this should be connected to a larger timeline of the whole grid, but you can temporarily scrub the timeline of a section. You should also see the agents that are working on the grid, and people's interaction with the grid, you should see video notes that people leave, and audio notes. There may in fact be agent work that is done behind the scenes of a section, not all agent work must be represented by cursors … terminal level commands … harness prompt, or agent council which should be a top meta level header for every section and every grid. Remember a section is a grid or a view and link to a grid."
 
-This is the architecture. The shared types are `packages/protocol/src/timeline.ts`; the server is `apps/server/src/timeline.ts`; the client is `apps/client/src/timeline/`. What is built and what is not is said at the end, and in SPEC §3 and §7.
+The shared types live in `packages/protocol/src/timeline.ts`. The full server uses `apps/server/src/timeline.ts`, the shared server uses `apps/chatserver/src/grid_history.rs` and both use `apps/client/src/timeline/` for playback.
 
 ## 1. What was there before
 
@@ -29,17 +29,45 @@ A **place** is a section's id, or `*` for the grid itself (`GRID_PLACE`, the wor
 
 A section that hosts a `grid` card **is** that grid: its timeline is the child grid's own, asked by that grid's id. A plain section's timeline is the grid's, filtered to that section and the sections inside it. So there is one timeline per board, and a section's is always a part of some grid's.
 
+### Shared Grid history
+
+When `/api/capabilities` reports `grids: "sync"` and `timeline: true`, press **H** to
+replay edits from the shared server, even on a fresh device. A section clock filters the marks to that
+section and its descendants. The server sets the start and current time. Scrubbing draws a read-only
+copy. Choose **Back to now** to resume editing.
+
+Postgres keeps `grid_history` per Grid and epoch, independently of the short sync log. An existing Grid
+starts with its state just before the first recorded edit. Earlier changes already folded into the Grid
+cannot be recovered. [An import](shared-grids.md#moving-a-grid-here-and-back) can supply a retained
+document history. The server derives marks from those changes and labels them **Grid import**.
+
+Both [read routes](#the-wire) require current access to an unarchived Grid. A viewer can read them.
+
+- `timeline` returns up to 2,000 marks, newest retained and displayed oldest first. One revision can
+  carry up to 64 marks. The shared server records Grid changes only. Chat, agent runs, cursors and
+  meeting recordings have no event stream here.
+- `history` rebuilds the document from a checkpoint and subsequent updates. The shared server sends
+  at most 600 timed steps and a 4 MiB response. It refuses a read requiring over 100,000 updates or
+  32 MiB of changes since the checkpoint. Try a shorter range. A base over 4 MiB cannot play here.
+
 ### Shared Grid Huddles
 
 Joining an open section Huddle as an editor starts a **Device timeline**. Watching, private meetings and channel calls are excluded. The client checkpoints the **whole Grid** and its edits, portal movements and sizes, call events, your own notes and transcription, and agent replies. **Record my media locally** also saves your camera, microphone and screen share. Other participants’ streams and Huddle notes stay out of your recording.
 
 IndexedDB keeps each take in this app or browser profile, scoped to the server, account, Grid and Grid version (`epoch`). Switching Grids ends capture. The 512 MiB budget or available storage can cut a take short. Clearing site data removes local history.
 
-**Previous huddles** lists this Huddle’s sessions. Choose **Open on timeline** after leaving. The Grid timeline (`H`) covers the board. A section clock filters to that section and its descendants. Playback reconstructs the recorded section while the live Grid stays editable. Agent speech can be synthesized again from saved replies.
+**Previous huddles** lists this Huddle’s sessions. Choose **Open on timeline** after leaving.
+**Today → Saved Huddles** browses calls while the Grid stays live, including calls older than the
+server's Grid history. Shared servers with saved reviews and no `timeline` capability also open this
+view from **H**. Agent speech can be synthesized again from saved replies.
 
 **Fit section** shows the surrounding work if the Huddle would otherwise look small in the timeline. **Focus Huddle** returns to the room without seeking. On wide timelines select a line next to the recording to jump to that moment. On narrow timelines choose **Transcript** first. **Recorded Grid** brings back the section. The compact view fits portals to the available space and may nudge them away from other faces. Export retains the original positions.
 
-**Save to timeline** publishes [your lines and agent replies](chatform.md#3-the-place) to Grid members. After an authorized history read, `savedHistory` combines the latest 30 published reviews with local takes, preferring the device copy for a linked review.
+**Save to timeline** publishes [your lines and agent replies](chatform.md#3-the-place) to Grid members.
+With `gridHuddleHistory`, the client reads `GET /api/grids/:id/huddle-history` before looking up local
+takes. It combines the latest 30 published reviews with device takes, showing a linked call once with
+its local recording. Calls overlapping the Grid's range appear beside edits. If reviews cannot load,
+Grid replay still works. Neither sync nor Grid import uploads device recordings.
 
 #### Inspect an exported take
 
@@ -89,8 +117,9 @@ From the repository root, inspect a moment offline with `node scripts/replay-hud
 ### The wire
 
 - `GET /api/boards/:id/timeline?section=&from=&to=&limit=` → `TimelineSlice`: the events, a `density` of changes for the bar's texture, the sections named, when keeping began.
-- `GET /api/boards/:id/history?from=&to=` → a take's wire (`FRT1`): the board at `from`, then the changes to `to`, thinned to a few hundred steps however long the stretch (a week and an hour cost the same to scrub), and the cursors. `TakePlayer` plays it.
-- A tool, `read_timeline`, gives an agent the same slice as words (a read; `READ_TOOLS`).
+- `GET /api/boards/:id/history?from=&to=` returns `FRT1` for `TakePlayer`. It holds the board at `from`,
+  timed changes through `to` and, on the full server, cursor samples.
+- On the full server, `read_timeline` gives an agent the same slice as words.
 - **Live.** Whenever the server keeps a burst or records an event it nudges every window on that grid over the board's own socket (message type 2: the time, nothing else). A window with that grid's timeline open at now reads it again within 1.5 s, as the person it is, so who may read what stays the route's to say. A timeline that is looking back keeps what it has and reads again when it comes back to now. A grid this window isn't joined to (a section that is another grid) is read again every 20 s while open.
 
 ## 3. What a person sees
@@ -109,7 +138,7 @@ Portraits and small pictures share the track with icons for calls, messages and 
 
 ## 4. Voice and video notes
 
-A note left to be played back is a `media` card with `note` set (`MediaDoc.note`: who, when, how long, the file, a voice note's wave) and `media: "audio" | "video"`. The clip is an ordinary upload: archived, never deleted, served as passive media. Recording starts only on a person's press of Record (the microphone or camera is not opened before it), runs at most 5 minutes of voice or 2 of video, and can be thrown away before it is left. Nothing is sent outside Foundation; there is no transcript yet (the local transcriber is on the plan). On the timeline a note is an event in its own lane, and plays from there even after its card is gone.
+A note left to be played back is a `media` card with `note` set (`MediaDoc.note`: who, when, how long, the file, a voice note's wave) and `media: "audio" | "video"`. The clip is an ordinary upload: archived, never deleted, served as passive media. Recording starts only on a person's press of Record (the microphone or camera is not opened before it), runs at most 5 minutes of voice or 2 of video, and can be thrown away before it is left. Nothing is sent outside Foundation; there is no transcript yet (the local transcriber is on the plan). On the full server a note has its own timeline lane and plays there even after its card is gone. A shared Grid keeps the card change and a reference to its Grid file.
 
 ## 5. Built, and not
 

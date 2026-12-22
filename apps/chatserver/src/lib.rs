@@ -31,6 +31,7 @@ pub mod db;
 pub mod error;
 pub mod exchange;
 pub mod files;
+mod grid_media;
 pub mod grids;
 pub mod hub;
 pub mod meet;
@@ -152,6 +153,9 @@ pub fn app(st: St) -> Router {
         .route("/api/boards/{id}/people", get(grids::people).post(grids::set_role))
         .route("/api/boards/{id}/presence", get(grids::presence))
         .route("/api/boards/{id}/export", get(grids::export))
+        .route("/api/boards/{id}/import-media", post(grid_media::stage))
+        .route("/api/boards/{id}/timeline", get(grids::history::timeline))
+        .route("/api/boards/{id}/history", get(grids::history::frames))
         .route("/api/boards/{id}/members", get(grids::members).post(grids::set_members))
         .route("/api/boards/{id}/archive", post(grids::archive))
         .route("/api/boards/{id}/restore", post(grids::restore))

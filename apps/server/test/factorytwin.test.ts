@@ -19,6 +19,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
+import type { TwinTiming } from "@foundation/protocol";
 
 process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-ftwin-"));
 process.env.FOUNDATION_STARTER_DIR = "";
@@ -102,6 +103,42 @@ test("the twin connector reads the manifest and the state: stations, the simulat
   const rows = connectorValue(st).rows;
   assert.deepEqual(rows.map((r) => r.id), ["testing", "brazing"]);
   assert.equal(rows[1].provenance, "demo");
+});
+
+test("a simulated run keeps missing times unknown, zero elapsed and the actual time past the end", async () => {
+  const { readConnector, forgetTwin, takeStreamedState } = await load();
+  const { twinProgress } = await import("@foundation/protocol");
+  const task = { id: "r1", station: "chamber-03", task: "hipot-cycle", state: "running", step: null };
+  forgetTwin();
+  try {
+    for (const [clock, t, seconds, label, fraction] of [
+      [{}, null, null, "Time unknown", null],
+      [{ t: null, seconds: 42 }, null, 42, "Elapsed time unknown · 42.0 s total", null],
+      [{ t: " 17.4 ", seconds: 0 }, 17.4, null, "17.4 s elapsed · duration unknown", null],
+      [{ t: " ", seconds: true }, null, null, "Time unknown", null],
+      [{ t: -1, seconds: -3 }, null, null, "Time unknown", null],
+      [{ t: "1e999", seconds: "42s" }, null, null, "Time unknown", null],
+      [{ t: 0, seconds: "42" }, 0, 42, "0.0 s of 42.0 s", 0],
+      [{ t: 21, seconds: 42 }, 21, 42, "21.0 s of 42.0 s", 0.5],
+      [{ t: 45, seconds: 42 }, 45, 42, "45.0 s of 42.0 s", 1],
+    ] as const) {
+      run = { ...task, ...clock };
+      const st = await readConnector("factoryform-twin", true);
+      assert.equal(st.ok, true, st.summary);
+      const timing = (st.detail as { twin: { run: TwinTiming } }).twin.run;
+      assert.deepEqual([timing.t, timing.seconds], [t ?? 0, seconds ?? 0], "old clients expect two numbers");
+      assert.equal(timing.elapsedUnknown, t === null ? true : undefined, JSON.stringify(clock));
+      assert.deepEqual(twinProgress(timing), { label, fraction });
+      assert.ok(st.summary.includes(label), st.summary);
+      assert.equal(st.metrics.find((m) => m.label === "Time")?.value, label);
+    }
+    takeStreamedState(process.env.FACTORYFORM_URL!, { schema: "factoryform.twin/1", run: { ...task, t: 0 } });
+    const streamed = await readConnector("factoryform-twin", true);
+    assert.match(streamed.summary, /0\.0 s elapsed · duration unknown/);
+  } finally {
+    run = null;
+    forgetTwin();
+  }
 });
 
 test("a stale page is said; with no run the card says there's none", async () => {

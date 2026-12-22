@@ -110,6 +110,19 @@
   --color-crew-3: color-mix(in srgb, #e07ac0 calc(var(--night-hard) * 100%), #a8488f);
   --color-crew-4: color-mix(in srgb, #a99bff calc(var(--night-hard) * 100%), #4a3fa8);
   --color-crew-5: color-mix(in srgb, #b0a8e8 calc(var(--night-hard) * 100%), #6f6aa8);
+  /* the people of a huddle, standing together (2026-12-20): six flat colours a person is coloured in with, the same
+     by day and by night, and the one ink their lines are drawn in on any of them. A person, never an agent or a state */
+  --color-people-0: #3f74c0;
+  --color-people-1: #e0814a;
+  --color-people-2: #4fa98a;
+  --color-people-3: #efc843;
+  --color-people-4: #e48aa9;
+  --color-people-5: #d9433f;
+  --color-people-ink: #15142b;
+  /* not coloured in yet: two quiet tones, so two neighbours still read as two */
+  --color-people-blank: color-mix(in srgb, var(--color-frost) 13%, var(--color-raise));
+  --color-people-blank-2: color-mix(in srgb, var(--color-frost) 21%, var(--color-raise));
+  --color-people-blank-ink: color-mix(in srgb, var(--color-frost) 46%, var(--color-raise));
   --color-wire: var(--color-pulse);
   --color-wire-formula: var(--color-ok);
 
@@ -180,6 +193,111 @@
   /* what lies behind a sheet or a dialog, dimmed: ink at a tenth, so it follows day and night */
   --scrim: color-mix(in srgb, var(--color-frost) 10%, transparent);
 
+  /* Local depth within a component or a stack of cards. */
+  --z-paper: -2;
+  --z-behind: -1;
+  --z-base: 0;
+  --z-content: 1;
+  --z-overlay: 2;
+  --z-tools: 3;
+  --z-header: 4;
+  --z-edge: 5;
+  --z-grip: 6;
+  --z-tray: 7;
+  --z-local-menu: 8;
+  --z-hover: 9;
+  --z-stack: 10;
+  --z-thread: 12;
+  --z-popover: 20;
+  --z-picker: 30;
+  --z-slide: 100;
+
+  /* The grid, calls and full-page views. */
+  --z-free: 2;
+  --z-drop: 35;
+  --z-council-section: 45;
+  --z-call: 31;
+  --z-timeline: 35;
+  --z-today: 35;
+  --z-settings: 36;
+  --z-chat: 36;
+  --z-floor: 40;
+  --z-council: 60;
+  --z-floating-call: 60;
+  --z-neuron: 62;
+  --z-neuron-ghost: 63;
+  --z-page-menu: 70;
+  --z-neuron-drop: 71;
+  --z-trail: 75;
+  --z-modal: 80;
+  --z-modal-detail: 90;
+  --z-image-view: 110;
+  --z-meeting: 180;
+  --z-team-room: 620;
+
+  /* Window controls and overlays that cross views. */
+  --z-bell: 890;
+  --z-gate: 901;
+  --z-gate-switch: 902;
+  --z-server-switch: 905;
+  --z-capture: 2000;
+  --z-picture-drag: 9000;
+
+  /* Within a card. The resize grips stay reachable under the action row. */
+  --z-card-header: 4;
+  --z-card-rim: 4;
+  --z-card-edge: 5;
+  --z-card-grip: 6;
+  --z-card-tools: 7;
+  --z-card-menu: 8;
+
+  /* Within the grid and its clipped world. Free placement ranks stay local to a section. */
+  --z-world: 1;
+  --z-card-active: 4;
+  --z-section-drag: 40;
+  --z-wire-lifted: 54;
+  --z-port-lifted: 55;
+  --z-peer-cursors: 60;
+  --z-crew-cursors: 61;
+  --z-section-uploads: 62;
+  --z-wire-chips: 69;
+  --z-wire-tip: 70;
+  --z-wire-bar: 71;
+  --z-free-active: 10000;
+  --z-free-drag: 10001;
+  --z-section-mode: 10002;
+
+  /* Floor and places. On phones a scrim separates the council from the open sheet. */
+  --z-hud: 30;
+  --z-crew-guide: 32;
+  --z-page: 35;
+  --z-pane: 40;
+  --z-phone-council: 40;
+  --z-sheet-scrim: 41;
+  --z-sheet-pane: 42;
+  --z-top-bar: 45;
+  --z-search-pop: 50;
+  --z-pane-menu: 60;
+  --z-repo-drawer: 70;
+  --z-presentation: 80;
+
+  /* Page overlays. The port preview, text effects and tooltip share the document body. */
+  --z-command: 100;
+  --z-lightbox: 100;
+  --z-toast: 120;
+  --z-menu-shade: 200;
+  --z-menu: 201;
+  --z-menu-detail: 202;
+  --z-login: 900;
+  --z-update: 910;
+  --z-window-controls: 920;
+  --z-carry: 950;
+  --z-held: 960;
+  --z-port-card: 1000;
+  --z-text-effects: 1001;
+  --z-tooltip: 1002;
+  --z-skip-link: 1100;
+
   /* shadows */
   --shadow-sheet: 0 4px 12px -6px rgb(15 18 22 / 0.12), 0 1px 0 0 rgb(15 18 22 / 0.05);
   --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 1px 0 rgb(32 30 25 / 0.06), 0 14px 28px -12px rgb(32 30 25 / 0.3);
@@ -194,6 +312,10 @@
   --glass-fill-quiet: color-mix(in srgb, var(--color-abyss) 48%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
   --glass-blur: blur(18px) saturate(1.4);
+  /* Keep card edges visible, with extra tint at night for white images behind light text. */
+  --pane-fill: color-mix(in srgb, var(--color-void) calc(58% + var(--night-hard) * 8%), transparent);
+  --pane-blur: blur(4px);
+  --pane-secondary: color-mix(in srgb, var(--color-frost) 94%, var(--color-dim));
   /* light glass over a room (a picture, Today's Shiba): a white veil, a white edge, a lit top; white words on it.
      The neuron view's agent bubbles (DESIGN.md, wires row 12s) */
   --glass-light-fill: color-mix(in srgb, var(--color-over-room) 16%, transparent);
@@ -220,12 +342,16 @@
   --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
   --ring-w: 1px;
   --ring-ink: color-mix(in srgb, var(--color-frost) 42%, transparent);
+  --pick-ring: inset 0 0 0 var(--ring-w) var(--ring-ink);
+  --focus-w: var(--space-1);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   /* one card lying on another (a pile of pictures): the shade the upper one drops on the one under it, close and
      soft, the same by day and at night (a shadow is dark in any room) */
   /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */
   --shadow-pill: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 26px -12px color-mix(in srgb, var(--color-room-shade) 34%, transparent);
   --shadow-pile: 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 24px -10px color-mix(in srgb, var(--color-room-shade) 36%, transparent);
-  /* Controls that fade into the reserved rows of a grid card. */
+  /* Grid card titles, floating tools and resize feedback. */
+  --card-resize-glass: color-mix(in srgb, #9edaff calc(56% - 16% * var(--night)), transparent);
   --card-bar-h: 36px;
   --card-button: 30px;
   --card-tools-h: 40px;
@@ -290,6 +416,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   --color-line: color-mix(in srgb, var(--color-over-room) 24%, transparent);
   --color-line-strong: color-mix(in srgb, var(--color-over-room) 44%, transparent);
   --color-pulse: var(--color-over-room);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   --color-volt: var(--color-over-room);
   --color-pulse-dim: color-mix(in srgb, var(--color-over-room) 16%, transparent);
   --color-agent: var(--color-over-room);
@@ -364,25 +491,12 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
     [role="tab"],
     [role="menuitem"]
   ):focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 
 @media (forced-colors: active) {
-  :where(
-      button,
-      a,
-      input,
-      textarea,
-      select,
-      [tabindex],
-      [role="button"],
-      [role="tab"],
-      [role="menuitem"]
-    ):focus-visible {
-    outline: 2px solid CanvasText;
-    outline-offset: 2px;
-  }
+  :root { --focus-ink: CanvasText; }
 }
 
 .f-sr-only {
@@ -401,7 +515,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   position: fixed;
   inset-block-start: var(--space-4);
   inset-inline-start: var(--space-4);
-  z-index: 2000;
+  z-index: var(--z-skip-link);
   width: 1px;
   height: 1px;
   padding: 0;
@@ -518,7 +632,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
 /* roll-over label (shell/Tip.tsx): one per app, in screen space, ink on paper */
 .f-tip {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--z-tooltip);
   left: 0;
   top: 0;
   display: inline-flex;

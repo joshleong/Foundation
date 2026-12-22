@@ -21,7 +21,7 @@ pub async fn must_be_named(db: &PgPool, want: &str) -> Result<(), String> {
     }
 }
 
-pub const SCHEMA: &str = r#"
+pub const SCHEMA: &str = concat!(r#"
 create table if not exists users (
   id text primary key,
   email text not null unique,
@@ -301,7 +301,7 @@ create table if not exists grid_email_roles (
   role text not null,
   primary key (board_id, email)
 );
-"#;
+"#, include_str!("grid_history.sql"), include_str!("grid_media.sql"));
 
 pub async fn migrate(db: &PgPool) -> Result<(), sqlx::Error> {
     // two instances starting at once mustn't race on the same create

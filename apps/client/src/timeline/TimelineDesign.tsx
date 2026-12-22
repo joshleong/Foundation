@@ -16,7 +16,7 @@ import { Moment } from "./Moment";
 import { SectionTimelineBar } from "./SectionTimeline";
 import { TimelineBand } from "./TimelineBar";
 import { Playhead, type Timeline } from "./model";
-import { savedHistory } from "./savedHuddles";
+import { savedHistory, withSavedHuddles } from "./savedHuddles";
 import { rangeBounds, type Range } from "./logic";
 import "./timeline.css";
 import "../panels/replay.css";
@@ -181,8 +181,10 @@ function TimelineExamples() {
       lines: [{ id: "request", at: session.startedAt - 120_000, speaker: "Ada", source: "typed", text: "Let’s review the shroud." },
         ...lines.map(l => l.source === "agent" ? { ...l, cardId: "tbl_sample", text: "- [ ] Measure the root.\n- [ ] Compare both samples under the same load." } : l)],
     }] }, "b_demo", null, "hour", {});
-    return { ...fixture("design:saved", { range: "hour", events: history.slice.events }), ...history };
-  }, [now, recording]);
+    const grid = fixture("design:saved", { range: "day", start: now - 10 * HOUR, player,
+      events: busyEvents(now).filter(e => e.kind.startsWith("card.")) });
+    return { ...grid, ...withSavedHuddles(grid.slice!, history) };
+  }, [now, recording, player]);
   const quiet = useMemo(() => fixture("design:quiet", { events: busyEvents(now).filter((e) => e.kind === "card.add").slice(0, 2), range: "hour" }), [now]);
   const begins = useMemo(() => fixture("design:begins", { events: busyEvents(now).filter((e) => e.at > now - 3 * HOUR), range: "day", start: now - 3.5 * HOUR }), [now]);
   const sections = useMemo(() => [260, 400, 560].map((w, k) => ({ w, tl: fixture(`design:sec${w}`, { events: busyEvents(now), scope: "section", t: k ? now - (3 + k) * HOUR : null, detached: k === 2 }) })), [now]);
@@ -208,7 +210,7 @@ function TimelineExamples() {
         <TimelineBand tl={meeting} still sampleReplay={recording} />
       </div>
       <div data-tl-saved-demo>
-        <p className="tldemo-cap">Shared Grid · Replay the conversation or follow a reply to the work it created.</p>
+        <p className="tldemo-cap">Shared Grid · Scrub through Grid edits or replay a saved Huddle.</p>
         <TimelineBand tl={saved} still />
       </div>
       <div>

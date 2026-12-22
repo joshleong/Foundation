@@ -72,12 +72,12 @@ export function PeerCursors() {
 
 /** everyone else on the board (you're the avatar at the end of the capsule) */
 /** someone on the grid now: their photo when they have one (2026-12-12), else their initials on their colour */
-function PeerAvatar({ name, color, agent, z }: { name: string; color: string; agent: boolean; z: number }) {
+function PeerAvatar({ name, color, agent, index }: { name: string; color: string; agent: boolean; index: number }) {
   // the photo is found by the name the server gave them (lib/faces.ts), never by anything the peer says of itself
   const face = useFace(null, agent ? null : name);
   const src = useFileSrc(face?.photo ?? null, Boolean(face?.photo), { width: 96 });
   return (
-    <span className={`presence-avatar${agent ? " is-agent" : ""}${src ? " has-photo" : ""}`} style={{ background: agent || src ? undefined : color, zIndex: z }} title={name}>
+    <span className={`presence-avatar${agent ? " is-agent" : ""}${src ? " has-photo" : ""}`} style={{ background: agent || src ? undefined : color, zIndex: `calc(var(--z-stack) - ${index})` }} title={name}>
       {agent ? "✦" : src ? <img src={src} alt="" draggable={false} /> : initials(name)}
     </span>
   );
@@ -96,7 +96,7 @@ export function PresenceStack() {
             key={p.clientId}
             type="button"
             className="presence-avatar is-agent is-interactive"
-            style={{ background: `var(--color-crew-${p.crew.hue % 6})`, zIndex: 10 - i }}
+            style={{ background: `var(--color-crew-${p.crew.hue % 6})`, zIndex: `calc(var(--z-stack) - ${i})` }}
             aria-label={`Open council for ${p.user.name}`}
             data-tip={`${p.user.name} · Open council`}
             onClick={() => openCouncil({ kind: "board" })}
@@ -104,7 +104,7 @@ export function PresenceStack() {
             ✦
           </button>
         ) : (
-          <PeerAvatar key={p.clientId} name={p.user.name} color={p.user.color} agent={!!p.user.agent} z={10 - i} />
+          <PeerAvatar key={p.clientId} name={p.user.name} color={p.user.color} agent={!!p.user.agent} index={i} />
         ),
       )}
       {people.length > shown.length && <span className="presence-more">+{people.length - shown.length}</span>}

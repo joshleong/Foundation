@@ -47,7 +47,6 @@ body {
 
 .f-skip-link {
   position: fixed;
-  z-index: 1100;
   top: var(--space-2);
   left: var(--space-3);
   padding: var(--space-2) var(--space-4);
@@ -73,16 +72,8 @@ body {
 }
 
 /* ---------- the floor: chrome drawn on the paper (DESIGN.md → The floor) ----------
-   The top bar, side pane, an open session and search sit on the grid's own
-   paper — no glass, no card; the dots run underneath. The cards stop at the
-   floor's edge (.world-mask clips them) behind a hairline, like an editor's
-   panels, and the camera frames into what's left. */
+   The camera frames between panes even where cards show through the glass. */
 
-@property --floor-l {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 @property --floor-t {
   syntax: "<length>";
   inherits: false;
@@ -97,7 +88,6 @@ body {
    .grid-viewport restyled every card on the board on each frame of a pane opening (e2e/frames.spec.ts) */
 .world-mask {
   transition:
-    --floor-l 0.42s var(--ease-move),
     --floor-t 0.42s var(--ease-move),
     --floor-r 0.42s var(--ease-move);
 }
@@ -111,12 +101,11 @@ body.is-resizing-floor {
 .world-mask {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: var(--z-world);
   pointer-events: none;
   /* its own compositor layer, so the clip moves without repainting the cards */
   will-change: transform;
-  /* the cards stop at a pane's edge, cut clean (no fade): the pane's own hairline marks the edge */
-  clip-path: inset(var(--floor-t) var(--floor-r) 0 var(--floor-l));
+  clip-path: inset(var(--floor-t) var(--floor-r) 0 0);
 }
 .world-mask > .world {
   pointer-events: auto;
@@ -128,7 +117,7 @@ body.is-presenting .world-mask {
 /* every floor surface: transparent on the paper, ink on the dots */
 .floor-pane {
   position: absolute;
-  z-index: 40;
+  z-index: var(--z-pane);
   top: 44px;
   bottom: 0;
   display: flex;
@@ -149,7 +138,7 @@ body.is-presenting .world-mask {
 /* …and it's the edge you drag: under the pointer the hairline turns blue and doubles */
 .floor-edge {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   top: 0;
   bottom: 0;
   width: 9px;
@@ -203,7 +192,7 @@ body.is-presenting .world-mask {
 
 .top-bar {
   position: absolute;
-  z-index: 45;
+  z-index: var(--z-top-bar);
   top: 0;
   left: 0;
   right: 0;
@@ -305,7 +294,7 @@ button.tab,
   -webkit-backdrop-filter: var(--glass-blur-thin);
   backdrop-filter: var(--glass-blur-thin);
   color: var(--color-frost);
-  box-shadow: inset 0 0 0 var(--ring-w) var(--ring-ink);
+  box-shadow: var(--pick-ring);
 }
 .tab-title {
   min-width: 0;
@@ -378,7 +367,7 @@ button.tab,
 }
 .window-controls {
   position: fixed;
-  z-index: 920;
+  z-index: var(--z-window-controls);
   top: 0;
   right: 0;
   height: 44px;
@@ -639,7 +628,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   left: 0;
   bottom: calc(100% + var(--space-3));
   width: max(100%, 248px);
-  z-index: 30;
+  z-index: var(--z-picker);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -703,6 +692,15 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
 .profile-meta {
   font-size: var(--text-11);
   color: var(--color-dim);
+}
+.profile-grid-offset {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--h-pill);
+  font-size: var(--text-12);
+  accent-color: var(--color-pulse);
+  cursor: pointer;
 }
 .profile-actions {
   display: flex;
@@ -1314,7 +1312,7 @@ body.is-dragging-hit * {
 /* ---------- a result in the hand (lib/pickup.ts): screen space, over everything ---------- */
 .held {
   position: fixed;
-  z-index: 960;
+  z-index: var(--z-held);
   left: 0;
   top: 0;
   pointer-events: none;
@@ -1391,7 +1389,7 @@ body.is-dragging-hit * {
 }
 .held-count {
   position: absolute;
-  z-index: 1;
+  z-index: var(--z-content);
   top: -9px;
   right: -9px;
   min-width: 20px;
@@ -1593,7 +1591,7 @@ body.is-dragging-hit * {
   margin-left: -8px;
 }
 .clip-card:hover {
-  z-index: 1;
+  z-index: var(--z-content);
   translate: 0 -4px;
   rotate: 0deg;
   box-shadow: var(--shadow-lift), 0 0 0 1px var(--color-line-strong);
@@ -1775,7 +1773,7 @@ body.is-carrying * {
 }
 .carry-ghost {
   position: fixed;
-  z-index: 950;
+  z-index: var(--z-carry);
   left: 0;
   top: 0;
   pointer-events: none;
@@ -1844,7 +1842,7 @@ body.is-carrying * {
    buttons and the pill's tools' row (40 px), the tools 36 px inside a 44 px pill, on the 4 px grid. */
 .hud-room {
   position: absolute;
-  z-index: 30;
+  z-index: var(--z-hud);
   bottom: 0;
   height: 72px;
   pointer-events: none;
@@ -2071,7 +2069,7 @@ body.is-carrying * {
 }
 .search-pane.search-pop {
   position: absolute;
-  z-index: 50;
+  z-index: var(--z-search-pop);
   left: 0;
   bottom: calc(100% + var(--space-3) + var(--hud-rise));
   width: min(440px, calc(100cqi - 2 * var(--space-5)));
@@ -2218,7 +2216,7 @@ body.is-presenting .empty-cell {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 60;
+  z-index: var(--z-peer-cursors);
 }
 .peer-cursor {
   position: absolute;
@@ -2251,11 +2249,11 @@ body.is-presenting .empty-cell {
   left: 0;
   top: 0;
   pointer-events: none;
-  z-index: -1;
+  z-index: var(--z-behind);
 }
 .port-layer.is-lifted,
 .port-layer.port-over {
-  z-index: 55;
+  z-index: var(--z-port-lifted);
 }
 .port-layer.is-lifted:not(.is-dragging) .pipe:not(.is-hover):not(.is-selected),
 .wire-layer.is-lifted .pipe:not(.is-hover):not(.rebinding) {
@@ -2449,7 +2447,7 @@ body.is-presenting .empty-cell {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 70;
+  z-index: var(--z-wire-tip);
   margin: 14px 0 0 14px;
   display: flex;
   flex-direction: column;
@@ -2608,6 +2606,9 @@ body.is-presenting .empty-cell {
     padding-inline: var(--space-2);
   }
 }
+[data-design-save-app] .frame-anchor {
+  margin-bottom: var(--space-7);
+}
 [data-design-save-app] .frame-card {
   height: calc(var(--card-bar-h) + var(--space-1));
 }
@@ -2648,7 +2649,7 @@ body.is-presenting .empty-cell {
   opacity: 0.7;
   /* over the card's resize edges (.frame-edge, 5 and 6): a port stands on the edge, and the band along it had
      covered the pill's middle since 2026-11-26, so a port could be rolled over or pulled only by its outer sliver */
-  z-index: 7;
+  z-index: var(--z-tray);
   transition:
     transform var(--dur-quick) var(--ease-spring),
     opacity var(--dur-quick) var(--ease-out-soft),
@@ -2779,11 +2780,11 @@ body.is-connecting .port-in.is-snap {
   opacity: 1;
 }
 .port:has(.port-label.is-open) {
-  z-index: 9;
+  z-index: var(--z-hover);
 }
 /* over everything else on the card while it's read */
 .port:hover {
-  z-index: 9;
+  z-index: var(--z-hover);
 }
 
 /* live frames */
@@ -2818,10 +2819,6 @@ body.is-connecting .port-in.is-snap {
   padding: var(--space-4);
   opacity: 0;
   transition: opacity var(--dur-quick) var(--ease-out-soft);
-}
-.frame-engage:hover {
-  opacity: 1;
-  background: linear-gradient(180deg, transparent 60%, color-mix(in srgb, var(--color-frost) 8%, transparent));
 }
 .frame-poster {
   position: absolute;
@@ -3353,7 +3350,7 @@ body.is-connecting .port-in.is-snap {
 .cmd-scrim {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-command);
   background: color-mix(in srgb, var(--color-frost) 10%, transparent);
   display: flex;
   justify-content: center;
@@ -3500,7 +3497,7 @@ body.is-connecting .port-in.is-snap {
 
 .repo-drawer {
   position: absolute;
-  z-index: 70;
+  z-index: var(--z-repo-drawer);
   top: 72px;
   right: 12px;
   bottom: 12px;
@@ -3638,7 +3635,7 @@ body.is-connecting .port-in.is-snap {
 }
 .toast {
   position: fixed;
-  z-index: 120;
+  z-index: var(--z-toast);
   left: 50%;
   bottom: 28px;
   translate: -50% 0;
@@ -3660,7 +3657,7 @@ body.is-connecting .port-in.is-snap {
 .present {
   position: absolute;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-presentation);
   pointer-events: none;
 }
 .present::before {
@@ -3830,7 +3827,7 @@ body.is-connecting .port-in.is-snap {
 .login {
   position: fixed;
   inset: 0;
-  z-index: 900;
+  z-index: var(--z-login);
   overflow: hidden;
   color: var(--color-frost);
 }
@@ -3840,7 +3837,7 @@ body.is-connecting .port-in.is-snap {
 .login-paper {
   position: absolute;
   inset: 0;
-  z-index: -2;
+  z-index: var(--z-paper);
   background: var(--color-void);
 }
 /* where the form sits; nothing draws it */
@@ -4156,7 +4153,7 @@ body.is-connecting .port-in.is-snap {
 .design-chapter-head {
   position: sticky;
   top: calc(-1 * var(--space-7));
-  z-index: 3;
+  z-index: var(--z-tools);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -5012,7 +5009,7 @@ body.is-connecting .port-in.is-snap {
 
 .hosted-app {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   /* the section's body in world space (store.ts → sectionBodyRect): under the header, out to the card's border */
   left: -1px;
   right: -1px;
@@ -5173,6 +5170,7 @@ body.is-connecting .port-in.is-snap {
 
 /* Still views of the grid at 100%: same spacing and dot size as gl/background.ts. */
 .floor-demo,
+.section-lines-demo,
 .crew-demo-board {
   background: radial-gradient(circle, var(--color-line) 0.45px, transparent 1.05px) 0 0 / 28px 28px var(--color-void);
 }
@@ -5185,14 +5183,14 @@ body.is-connecting .port-in.is-snap {
   box-shadow: 0 0 0 1px var(--color-line);
 }
 .floor-demo .floor-pane {
-  z-index: 3;
+  z-index: var(--z-tools);
 }
 .floor-demo .top-bar {
-  z-index: 4;
+  z-index: var(--z-header);
 }
 .floor-demo-grid {
   position: absolute;
-  inset: 44px 210px 0 460px;
+  inset: 44px 210px 0 360px;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -5242,7 +5240,6 @@ body.is-viewer .gutter-knob,
 body.is-viewer .gutter-trace,
 body.is-viewer .map-resize,
 body.is-viewer .frame-edge,
-body.is-viewer .frame-header .header-actions,
 body.is-viewer .frame-icon.is-remove,
 body.is-viewer .tab-new,
 body.is-viewer .pane-row.is-new {
@@ -5501,7 +5498,7 @@ body.is-viewer .port {
 /* Uploads stay within the visible part of their section, just below its header. */
 .section-uploads {
   position: absolute;
-  z-index: 62;
+  z-index: var(--z-section-uploads);
   left: 0;
   top: 0;
   transform-origin: top left;
@@ -5976,7 +5973,7 @@ body.is-viewer .port {
 }
 
 /* full screen: the card leaves the grid (top layer) and fills the window */
-.fs-able:fullscreen {
+.fs-able:is(:fullscreen, .is-expanded-file) {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -5989,20 +5986,31 @@ body.is-viewer .port {
   rotate: none;
   scale: none;
 }
-.fs-able:fullscreen::backdrop {
+/* In-app file expansion shares the native layout above. Clear the UA popover defaults. */
+.frame-card.fs-able.is-expanded-file {
+  position: fixed;
+  inset: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  color: var(--color-frost);
+  overflow: hidden;
+  transform: none !important;
+}
+.fs-able:is(:fullscreen, .is-expanded-file)::backdrop {
   background: var(--color-abyss);
 }
-.fs-able:fullscreen > .frame-header,
-.fs-able:fullscreen > .map-resize,
-.fs-able:fullscreen > .frame-edge,
-.fs-able:fullscreen > .port-rail,
-.fs-able:fullscreen .frame-engage,
-.fs-able:fullscreen .map-shield {
+.fs-able:is(:fullscreen, .is-expanded-file) > .frame-header,
+.fs-able:is(:fullscreen, .is-expanded-file) > .map-resize,
+.fs-able:is(:fullscreen, .is-expanded-file) > .frame-edge,
+.fs-able:is(:fullscreen, .is-expanded-file) > .port-rail,
+.fs-able:is(:fullscreen, .is-expanded-file) .frame-engage,
+.fs-able:is(:fullscreen, .is-expanded-file) .map-shield {
   display: none;
 }
-.fs-able:fullscreen > .frame-body,
-.fs-able:fullscreen > .panel-body,
-.fs-able:fullscreen > .map-body-wrap {
+.fs-able:is(:fullscreen, .is-expanded-file) > .frame-body,
+.fs-able:is(:fullscreen, .is-expanded-file) > .panel-body,
+.fs-able:is(:fullscreen, .is-expanded-file) > .map-body-wrap {
   position: relative;
   flex: 1;
   min-height: 0;
@@ -6010,21 +6018,21 @@ body.is-viewer .port {
   width: 100%;
   border-radius: 0;
 }
-.fs-able:fullscreen .panel-inner,
-.fs-able:fullscreen .media-host {
+.fs-able:is(:fullscreen, .is-expanded-file) .panel-inner,
+.fs-able:is(:fullscreen, .is-expanded-file) .media-host {
   width: 100% !important;
   height: 100% !important;
 }
-.fs-able:fullscreen .media-host img,
-.fs-able:fullscreen .media-host video {
+.fs-able:is(:fullscreen, .is-expanded-file) .media-host img,
+.fs-able:is(:fullscreen, .is-expanded-file) .media-host video {
   width: 100% !important;
   height: 100% !important;
   object-fit: contain;
 }
-.fs-able:fullscreen .live-frame iframe {
+.fs-able:is(:fullscreen, .is-expanded-file) .live-frame iframe {
   pointer-events: auto;
 }
-.fs-able:fullscreen .live-frame.is-engaged {
+.fs-able:is(:fullscreen, .is-expanded-file) .live-frame.is-engaged {
   box-shadow: none;
 }
 .fs-bar {
@@ -6053,7 +6061,7 @@ body.is-viewer .port {
   color: var(--color-dim);
   white-space: nowrap;
 }
-.fs-able:not(:fullscreen) > .fs-bar {
+.fs-able:not(:fullscreen, .is-expanded-file) > .fs-bar {
   display: none;
 }
 
@@ -6093,7 +6101,7 @@ body.is-viewer .port {
 /* the held card drawn still, in the page's flow */
 .held.design-held {
   position: relative;
-  z-index: 0;
+  z-index: var(--z-base);
   height: 164px;
 }
 @media (max-width: 760px) {
@@ -6516,8 +6524,8 @@ html[data-theme="room"] .tool-frame.is-themed {
   .design-search-clear,
   .login-or
 ):focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 
 :is(
@@ -6532,8 +6540,8 @@ html[data-theme="room"] .tool-frame.is-themed {
   .tool-log-head,
   .stage-checklist button
 ):focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 
 :is(.hud-ask-send, .hud-agents .hud-icon, .hud-talk, .top-btn.is-agent):focus-visible {
@@ -6553,18 +6561,20 @@ html[data-theme="room"] .tool-frame.is-themed {
   text-wrap: pretty;
 }
 
-/* The left panes are glass over the grid (2026-12-09, Josh: "the left panel completely covers the grid view, where as
-   it should be slightly transparent to allow you to see some semblence of grid contents below it"): the cards are no
-   longer cut at the side menu's edge; they pass under it, and the menu (and a session column beside it) is a wash of
-   the grid's paper over a blur, so what is under reads as shapes and the menu's words keep their contrast. Not in
-   the room (Today), where the panes are clear over the picture. The top bar and the right panes still cut the cards. */
-.world-mask {
-  clip-path: inset(var(--floor-t) var(--floor-r) 0 0);
-}
-:root:not([data-theme="room"]) .floor-pane:is(.side-pane, .session) {
-  background: color-mix(in srgb, var(--color-void) 72%, transparent);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+/* One layer per desktop pane. Sheets and the room keep their own surfaces. */
+:root:not([data-theme="room"]):not([data-floor]) .floor-pane:is(.side-pane, .session, .tool-pane[data-tool="chat"]) {
+  background: var(--color-void);
+  @supports (backdrop-filter: blur(0)) or (-webkit-backdrop-filter: blur(0)) {
+    @media not (prefers-reduced-transparency: reduce) {
+      background: var(--pane-fill);
+      -webkit-backdrop-filter: var(--pane-blur);
+      backdrop-filter: var(--pane-blur);
+      & .chat-pin:where(:not(.is-current, .is-agent, .is-unread)) :is(.pane-label, .chat-pin-mark),
+      & .chat-pinned :is(.chat-msg-time, .chat-msg-gutter-time, .chat-intro p) {
+        color: var(--pane-secondary);
+      }
+    }
+  }
 }
 /* The top bar is glass over the grid too (2026-12-11, Josh: "the top bar is actually glass blurring just the grid
    background, but it should be glass blurring the content of the grid, instead of creating a mask there"): the cards

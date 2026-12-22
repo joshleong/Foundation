@@ -1,15 +1,6 @@
-/**
- * Resizing reads as a glow in the card's own rim (2026-12-13, Josh: "the re-size handles I want to be ephemeral
- * highlights of the light grey area it's close to instead of the just faded in fade out ones, I want it to be more
- * part of that dark grey area so that it's an elegant extension of that visual").
- *
- * With the pointer on a card's edge (its .frame-edge bands, a table's or a map's corner) the carrier rim round the card
- * lights a step brighter where the pointer is, fading out along the rim either way; it follows the pointer, stays
- * while the edge is pulled, and goes when the pointer leaves the edge. One listener for every card: it sets the
- * pointer's place on the card (--rim-x, --rim-y, card px) and `is-rim-lit`; components/rim-glow.css draws it.
- */
-
-const CARD = ".frame-card, .table-card, .map-card, .meeting-flight";
+/** The floating meeting window keeps its pointer highlight. Grid primitives
+ * draw their own rim exclusively during an active resize. */
+const CARD = ".meeting-flight";
 const EDGE = ".frame-edge, .map-resize";
 let lit: HTMLElement | null = null;
 

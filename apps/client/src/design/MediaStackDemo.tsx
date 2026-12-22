@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { CardBar, CardButton } from "../components/CardChrome";
+import { CardPill, CardButton } from "../components/CardChrome";
 import { FlipGlyph, MoreDots, Picture, StackPile } from "../components/MediaView";
 import { ExpandGlyph } from "../components/Fullscreen";
 import { pileUnder, WHOLE, type Crop, type Fit } from "../lib/mediaStack";
@@ -10,9 +10,9 @@ import { pileUnder, WHOLE, type Crop, type Fit } from "../lib/mediaStack";
  * default photos"): the specimens are the company's own renders, kept on this machine only in
  * public/design-photos (git-ignored: the repo is public); where they're missing the frame shows a quiet ground.
  *
- * At rest a picture is only the picture; under the pointer its pill floats under its bottom right (a pile's: which one
- * of how many, which is the flip, its neuron view, More). A pile is its pictures, each at its own tilt; its top one
- * comes off by the glass grab bar at its top edge, and on the bar it lifts off the pile a little.
+ * At rest a picture is only the picture; on selection its pill floats under its bottom right (a pile's: which one
+ * of how many, which is the flip, expand, More). A pile is its pictures, each at its own tilt; its top one
+ * comes off by the glass grab bar at its top edge, and while dragging it lifts off the pile a little.
  */
 
 const PHOTOS = [
@@ -37,9 +37,9 @@ interface Spec {
   pics: number[];
   fit?: Fit;
   crop?: Crop;
-  /** the pointer on it: its pill out, a pile's grab bar showing */
-  hover?: boolean;
-  /** the pointer on the grab bar: the top picture lifted off the pile */
+  /** selected, its pill out, a pile's grab bar showing */
+  selected?: boolean;
+  /** holding the grab bar: the top picture lifted off the pile */
   lift?: boolean;
   state?: string;
   /** which one of the pile is on top, from 0 (its index says it) */
@@ -47,11 +47,11 @@ interface Spec {
   onFlip?(): void;
 }
 
-function PictureCard({ w, h, pics, fit, crop, hover, lift, state, at = 0, onFlip }: Spec) {
+function PictureCard({ w, h, pics, fit, crop, selected, lift, state, at = 0, onFlip }: Spec) {
   const top = PHOTOS[pics[0] % PHOTOS.length];
   const many = pics.length > 1;
   const pill: ReactNode = (
-    <CardBar grip={false}>
+    <CardPill>
       {many && (
         <button type="button" className="media-stack-count media-flip" aria-label={`Picture ${at + 1} of ${pics.length}: flip to the next`} onClick={onFlip}>
           <FlipGlyph key={at} />
@@ -66,12 +66,12 @@ function PictureCard({ w, h, pics, fit, crop, hover, lift, state, at = 0, onFlip
       <CardButton className="media-more" label="More">
         <MoreDots />
       </CardButton>
-    </CardBar>
+    </CardPill>
   );
   return (
-    <div className={`frame-anchor bar-rise oncall-static${hover ? " is-hover" : ""}${state ? ` ${state}` : ""}`} style={{ width: w }}>
-      <div className={`frame-card media-card has-pill${many ? " is-stack" : ""}`}>
-        {pill}
+    <div className={`frame-anchor chrome-icons oncall-static${state ? ` ${state}` : ""}`} style={{ width: w }}>
+      <div className={`frame-card media-card has-pill${selected ? " ctx-active" : ""}${many ? " is-stack" : ""}`}>
+        {selected && pill}
         <div className="frame-body media-body">
           <div className={`media-host media-demo-host${fit === "contain" ? " is-contain" : ""}${lift ? " is-lift" : ""}`} style={{ width: w, height: h }}>
             <Picture frame={{ w, h }} natural={{ w: top.w, h: top.h }} crop={crop ?? WHOLE} fit={fit}>
@@ -111,8 +111,8 @@ export function MediaStackDemo() {
         <div className="effect-label">A picture at rest: only the picture, its corners the card's, no bar and no stroke</div>
       </div>
       <div className="oncall-cell">
-        <PictureCard w={260} h={170} pics={[0]} hover />
-        <div className="effect-label">Full screen and More fade into the corner of the picture. Drag the picture to move it.</div>
+        <PictureCard w={260} h={170} pics={[0]} selected />
+        <div className="effect-label">Select the picture to see Full screen and More. Drag the picture to move it.</div>
       </div>
       <div className="oncall-cell">
         <PictureCard w={200} h={200} pics={[3]} />
@@ -131,19 +131,19 @@ export function MediaStackDemo() {
         <div className="effect-label">A pile at rest: the pictures under the top one, each itself at its own small tilt, a few px off its neighbour; one soft shade each</div>
       </div>
       <div className="oncall-cell">
-        <PictureCard w={280} h={180} pics={[2, 0, 1, 4]} hover />
-        <div className="effect-label">The pointer on it: the pill (which one of how many, which is the flip; its neuron view; More) and the glass grab bar at its top edge</div>
+        <PictureCard w={280} h={180} pics={[2, 0, 1, 4]} selected />
+        <div className="effect-label">Select the stack to flip, expand or open More. Drag the top grip to take one picture out.</div>
       </div>
       <div className="oncall-cell">
-        <PictureCard w={280} h={180} pics={[2, 0, 1, 4]} hover lift />
-        <div className="effect-label">On the grab bar: it widens and the top picture lifts off the pile, leaning, its shade deeper; drag it and that one comes off</div>
+        <PictureCard w={280} h={180} pics={[2, 0, 1, 4]} selected lift />
+        <div className="effect-label">Hold the grab bar to lift the top picture, then drag it off the stack.</div>
       </div>
       <div className="oncall-cell">
         <PictureCard w={220} h={150} pics={[5]} state="is-stack-target" />
         <div className="effect-label">A picture held over another's face: the one that would take it lights and says so; letting go stacks</div>
       </div>
       <div className="oncall-cell">
-        <PictureCard w={300} h={200} pics={order} at={at} hover onFlip={flip} />
+        <PictureCard w={300} h={200} pics={order} at={at} selected onFlip={flip} />
         <div className="effect-label">Live: press its index to flip to the next; the number rolls and the mark's cards trade places</div>
       </div>
     </div>

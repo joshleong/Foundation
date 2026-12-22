@@ -26,7 +26,7 @@ export function HereStack({ boardId, me, all: given }: { boardId: string; me?: s
   return (
     <span className="here-stack" data-here={boardId} data-here-people={people.length} data-here-agents={agents.length} data-tip={line} aria-label={line} role="img">
       {faces.slice(0, SHOWN).map((f, i) => (
-        <span key={f.key} className={`here-face${f.agent ? " is-agent" : ""}${f.working ? " is-working" : ""}`} style={{ background: f.color, zIndex: SHOWN - i }} aria-hidden>
+        <span key={f.key} className={`here-face${f.agent ? " is-agent" : ""}${f.working ? " is-working" : ""}`} style={{ background: f.color, zIndex: `calc(var(--z-base) + ${SHOWN - i})` }} aria-hidden>
           {f.label}
         </span>
       ))}

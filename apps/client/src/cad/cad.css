@@ -17,7 +17,6 @@
 .frame-anchor[data-cad-paper] > .frame-card {
   --shadow-card: var(--shadow-cad);
   --shadow-picked: var(--shadow-cad-lift);
-  --shadow-hover: var(--shadow-cad-lift);
   background: var(--cad-paper) url("./paper.svg");
 }
 [data-cad-paper] .frame-card > .frame-body,
@@ -26,12 +25,11 @@
 [data-cad-paper] .file-preview .cad-stage img {
   background: transparent;
 }
-/* Colour runs through the whole carrier. Keep independent ink and annotation
-   colours on the part itself. */
+/* The model follows its paper. Floating controls keep the room’s ink and glass. */
 .frame-anchor[data-cad-paper]:not([data-cad-paper="grey"]) > .frame-card {
   --carrier: color-mix(in srgb, var(--cad-paper) 94%, var(--color-room-shade));
 }
-[data-cad-paper]:not([data-cad-paper="grey"]) :is(.frame-header, .file-tray, .cad-gizmo-tools, .cad-details) {
+[data-cad-paper]:not([data-cad-paper="grey"]) :is(.frame-header, .cad-gizmo-tools, .cad-details) {
   --color-frost: var(--cad-print);
   --color-mist: var(--cad-print);
   --color-dim: var(--color-mist);
@@ -57,8 +55,8 @@
   color: var(--color-on-fill);
   background: var(--color-bad);
 }
-[data-cad-paper]:not([data-cad-paper="grey"]) .file-tray .tray-tool.is-agent .tray-glyph {
-  color: inherit;
+.file-tray {
+  --cad-print: var(--color-frost);
 }
 [data-cad-paper] :is(.cad-loading, .cad-error, .cad-glyph, .cad-ext, .cad-header) {
   color: var(--cad-print);
@@ -249,15 +247,13 @@
   text-align: center;
 }
 
-/* In full screen the tools stay centred below the viewer. */
+/* Expanded models have room to label every rendering mode and file action. */
 .cad-dock {
   flex: none;
   align-self: center;
-  width: min(680px, 100%);
-  height: var(--card-tools-h);
+  width: min(calc(29 * var(--space-7)), 100% - 2 * var(--space-3));
+  height: calc(var(--card-tools-h) + var(--space-3));
   margin: var(--space-3) 0 var(--space-4);
-  border-radius: var(--radius-pane);
-  background: var(--carrier);
 }
 
 /* the inks, as the notes and the pen's line both show them (stage.ts INK_TOKEN draws the strokes in the same) */
@@ -277,10 +273,10 @@
 /* ---------- the axis gizmo (cad/CadGizmo.tsx) ---------- */
 
 /* ink with a rim of paper round every mark, and no tile: it reads on a pale ground, a dark one or the part itself.
-   There at once while the card is pointed at, picked or full screen, and not at rest */
+   It appears on selection or in full screen. */
 .cad-gizmo {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   top: var(--space-2);
   right: var(--space-2);
   display: none;
@@ -291,14 +287,8 @@
   pointer-events: none;
 }
 .frame-card.ctx-active .cad-gizmo,
-.frame-anchor:is(.is-hover, :focus-within) .cad-gizmo,
 .cad-view.is-full .cad-gizmo {
   display: grid;
-}
-@media (hover: hover) {
-  .frame-anchor:hover .cad-gizmo {
-    display: grid;
-  }
 }
 /* carried, or with a wire over it, a card is what it is at rest */
 .frame-anchor.dragging .cad-gizmo,
@@ -577,7 +567,7 @@ body.is-connecting .cad-gizmo {
 
 .cad-note-bar {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   top: 0;
   left: 0;
   display: grid;
@@ -765,7 +755,7 @@ body.is-connecting .cad-gizmo {
 
 .cad-specs {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   top: var(--space-5);
   left: var(--space-5);
   display: grid;
@@ -905,7 +895,7 @@ body.is-connecting .cad-gizmo {
 
 .cad-field {
   position: absolute;
-  z-index: 3;
+  z-index: var(--z-tools);
   width: min(190px, 46%);
   height: 28px;
   box-sizing: border-box;

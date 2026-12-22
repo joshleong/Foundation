@@ -1,34 +1,33 @@
 import { useState } from "react";
-import { CardBar, CardButton, CardRemove } from "../components/CardChrome";
+import { CardBar, CardButton, CardPill, CardMore } from "../components/CardChrome";
 import { cellFormatAt, formatCellNumber, MARK_TONES, patchCellFormats, type CellFormats } from "@foundation/protocol";
 import { FormatGlyph } from "../components/FormatToggle";
 import { NUM_KINDS, TableFormatControls, TONE_NAMES } from "../components/TableFormatBar";
 import { RichToolbar } from "../components/RichText";
-import { BareGlyph } from "../components/NoteView";
+import { ExpandGlyph } from "../components/Fullscreen";
 import "../components/format-bar.css";
 
 /**
  * Formatting, folded (2026-12-15, Josh: "please provide notes some level of top level formatting options for the
  * notes, as well as the tables, you can make that menu collapsible to maintain the minimal look of the interface").
- * The note's and the table's own classes, held still: the one button on the bar, folded and open; a note written in
+ * The note's and the table's own classes, held still: the one button in the pill, folded and open; a note written in
  * with its row out; a table with cells picked and its row out (live: press its buttons), and its two menus.
  */
 
 const NOTE_MARKS = { bold: true, italic: false, underline: false, strike: false, ul: false, ol: false, quote: false, style: "p" as const };
 
-/** a card's bar, its view toggles at the right: formatting folded or open, beside the background's eye */
 function Bar({ open }: { open: boolean }) {
   return (
-    <div className="frame-anchor chrome-bar bar-rise oncall-static is-hover" style={{ width: 300, marginTop: "var(--space-7)" }}>
+    <div className="frame-anchor chrome-bar bar-rise oncall-static" style={{ width: 300, marginBlock: "var(--space-7)" }}>
       <div className="frame-card note-card ctx-active">
-        <CardBar title="Launch plan">
+        <CardBar title="Launch plan" />
+        <CardPill>
           <CardButton className={"format-toggle" + (open ? " is-on" : "")} aria-pressed={open} label="Formatting" tip={open ? "Fold the formatting away" : "Formatting"}>
             <FormatGlyph open={open} />
           </CardButton>
-          <CardButton className="note-bare-btn" label="No background">
-            <BareGlyph off={false} />
-          </CardButton>
-        </CardBar>
+          <CardButton label="Expand"><ExpandGlyph /></CardButton>
+          <CardMore />
+        </CardPill>
         <div className="frame-body note-body">
           <div className="note-inner card-fill" style={{ ["--h" as string]: "100px" }}>
             <div className="note-rendered rich-text">
@@ -69,14 +68,16 @@ function FormattedTable() {
   });
   const block = { c0: 1, c1: 2, r0: 1, r1: 2 };
   return (
-    <div className="table-anchor carrier-demo-table is-hover" style={{ width: 420, marginBottom: 56 }}>
+    <div className="table-anchor carrier-demo-table" style={{ width: 420, marginBottom: 56 }}>
       <div className="table-card ctx-active">
-        <CardBar kind="table" title="Parts">
+        <CardBar kind="table" title="Parts" />
+        <CardPill>
           <CardButton className="format-toggle is-on" aria-pressed label="Formatting">
             <FormatGlyph open />
           </CardButton>
-          <CardRemove label="Delete table" />
-        </CardBar>
+          <CardButton label="Expand"><ExpandGlyph /></CardButton>
+          <CardMore />
+        </CardPill>
         <div className="sheet-wrap">
           <div className="sheet" style={{ gridTemplateColumns: "44px repeat(4, 1fr)", gridTemplateRows: "28px repeat(4, 34px)", ["--sheet-w" as string]: "418px", ["--sheet-h" as string]: "164px" }}>
             <div className="corner" style={{ gridColumn: 1, gridRow: 1 }} />
@@ -116,9 +117,7 @@ function FormattedTable() {
           </div>
         </div>
         <div className="rich-bar-slot table-fmt-slot">
-          <div className="rich-bar table-fmt-bar" role="toolbar" aria-label="Cell formatting">
-            <TableFormatControls formats={formats} block={block} onPatch={(p) => setFormats(patchCellFormats(formats, block, p))} />
-          </div>
+          <TableFormatControls formats={formats} block={block} onPatch={(p) => setFormats(patchCellFormats(formats, block, p))} />
         </div>
       </div>
     </div>
@@ -131,11 +130,11 @@ export function FormatBarDemo() {
       <div style={{ display: "flex", gap: "var(--space-6)", flexWrap: "wrap", alignItems: "flex-start" }}>
         <div>
           <Bar open={false} />
-          <div className="floor-demo-caption">Folded (the default): one button on the bar, nothing under the card</div>
+          <div className="floor-demo-caption">Formatting stays folded until you press Aa.</div>
         </div>
         <div>
           <Bar open />
-          <div className="floor-demo-caption">Open: the button pressed, its rule drawn in</div>
+          <div className="floor-demo-caption">When formatting is open, Aa is underlined.</div>
         </div>
       </div>
       <div className="frame-card note-card oncall-static" style={{ position: "relative", width: 420, height: 90, margin: "var(--space-6) 0 calc(var(--space-7) + var(--space-3))" }}>

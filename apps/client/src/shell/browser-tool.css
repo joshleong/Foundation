@@ -502,7 +502,7 @@
   position: absolute;
   top: var(--space-4);
   right: var(--space-4);
-  z-index: 3;
+  z-index: var(--z-tools);
   width: min(360px, calc(100% - 2 * var(--space-4)));
   display: grid;
   grid-template-columns: auto 1fr;
@@ -571,7 +571,7 @@
   position: absolute;
   top: calc(100% + var(--space-2));
   right: 0;
-  z-index: 4;
+  z-index: var(--z-header);
   width: 280px;
   padding: var(--space-3);
   border-radius: var(--radius-pane);

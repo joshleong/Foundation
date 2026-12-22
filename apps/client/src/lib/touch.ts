@@ -95,7 +95,7 @@ export function installLongPress(): () => void {
 }
 
 /** what keeps its own drag under a finger: a handle made to be pulled, and the bars over the grid */
-const OWN = ".frame-header, .frame-edge, .frame-corner, .map-resize, .gutter, .hud-room, .viewport-toolbar, .crew-guide-slot, [data-touch-own]";
+const OWN = ".frame-header, .frame-edge, .map-resize, .gutter, .hud-room, .viewport-toolbar, .crew-guide-slot, [data-touch-own]";
 
 export interface TouchGridMoves {
   /** a finger took the paper (a card in use lets go, as it does for the wheel) */

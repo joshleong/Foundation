@@ -1,0 +1,53 @@
+{
+  "browser": "webkit 27.2",
+  "viewport": "1440×900",
+  "characters": 11,
+  "pictures": 12,
+  "results": [
+    {
+      "label": "at rest (3 s)",
+      "frames": 191,
+      "fps": 63.6,
+      "p50": 16,
+      "p95": 19,
+      "max": 24,
+      "longPct": 0
+    },
+    {
+      "label": "pan at the opening zoom (3 s)",
+      "frames": 298,
+      "fps": 64.4,
+      "p50": 16,
+      "p95": 18,
+      "max": 21,
+      "longPct": 0
+    },
+    {
+      "label": "zoom out and in (2 s)",
+      "frames": 287,
+      "fps": 38.7,
+      "p50": 16,
+      "p95": 74,
+      "max": 308,
+      "longPct": 26.5
+    },
+    {
+      "label": "pan after the zoom (3 s)",
+      "frames": 298,
+      "fps": 64.5,
+      "p50": 16,
+      "p95": 18,
+      "max": 23,
+      "longPct": 0
+    },
+    {
+      "label": "pan far out, the board fitted (3 s)",
+      "frames": 304,
+      "fps": 56.4,
+      "p50": 16,
+      "p95": 21,
+      "max": 158,
+      "longPct": 3.6
+    }
+  ]
+}

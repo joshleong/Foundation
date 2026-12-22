@@ -135,7 +135,7 @@ export function Present() {
           const op = 1 - Math.min(ad, 3) * 0.22;
           kids[i].style.transform = `translate3d(${d * STEP - SLIDE_W / 2}px, 0, 0) scale(${scale})`;
           kids[i].style.opacity = String(Math.max(0.35, op));
-          kids[i].style.zIndex = String(100 - Math.round(ad * 10));
+          kids[i].style.zIndex = `calc(var(--z-slide) - ${Math.round(ad * 10)})`;
         }
       }
       raf = requestAnimationFrame(tick);

@@ -35,6 +35,8 @@ async function open(page: Page) {
   const { id } = await made.json();
   const added = await request.post(`${CLIENT}/api/boards/${id}/tools/add_section`, { data: { name: "Drafts", request_id: "rune-drafts" } });
   expect(added.ok()).toBe(true);
+  const prefs = await request.post(`${CLIENT}/api/prefs`, { data: { key: "format.bar", value: "open" } });
+  expect(prefs.ok()).toBe(true);
   await page.addInitScript(() => {
     localStorage.setItem("foundation-floor", JSON.stringify({ pane: false, tabs: [], tab: null, search: false }));
     localStorage.setItem("foundation-night", "0");
@@ -108,7 +110,7 @@ test("a press selects, a framed double-click edits in place, Escape restores the
   expect((await scene(page)).cards.some((c) => c.id === id)).toBe(false);
   const editor = (await slot.locator(".note-card").boundingBox())!;
   for (const k of ["x", "y", "width", "height"] as const) expect(Math.abs(editor[k] - box[k]), k).toBeLessThan(3);
-  await page.keyboard.press("Control+End");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "Control+End");
   await page.keyboard.type(" two");
   const text = () => page.evaluate((id) => (window as unknown as Hooks).__foundation.getState().notes[id].text, id);
   await expect.poll(text).toBe("Draft two");
@@ -145,7 +147,7 @@ test("Text and a Flow section with a side dock keep their ordinary controls", as
   await expect(slot.locator("[data-rich-note]")).toHaveCount(0);
   await slot.locator(".text-words").dblclick();
   await slot.locator(".text-field").fill("Plan");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect(slot.locator(".text-words")).toHaveText("Plan");
   await slot.locator(".text-words").click({ button: "right" });
   await expect(page.locator(".context-menu")).toBeVisible();

@@ -178,7 +178,7 @@ export function ChannelSpecimen() {
         ].map((c) => (
           <div key={c.name} className="design-channel-card" style={{ left: c.r.x, top: c.r.y, width: c.r.w, height: c.r.h }}>
             <b>{c.name}</b>
-            <span className={`nub nub-${c.nub}`} style={{ top: 14, ["--wire-tone" as string]: "var(--color-wire-formula)", ...(lit && c.nub === "in" ? { opacity: 1, transform: "scale(1.3)" } : {}) }} />
+            <span className={`nub nub-${c.nub}${lit && c.nub === "in" ? " is-lit" : ""}`} style={{ top: 14, ["--wire-tone" as string]: "var(--color-wire-formula)" }} />
           </div>
         ))}
         <em>{lit ? "The pointer on Summary's input: over the cards, flowing" : "At rest: under the sections, through their paper"}</em>

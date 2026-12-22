@@ -5,6 +5,7 @@
  */
 
 import { MenuArrangeDemo } from "./MenuArrangeDemo";
+import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
 import { VoiceDesk } from "../shell/VoiceDesk";
@@ -267,7 +268,7 @@ import { SlackMarkView } from "../components/SlackMark";
 import { SectionCrewView, type CrewFace } from "../components/SectionCrew";
 import { SectionAgentsChipView, SectionAgentsView } from "../components/SectionAgents";
 import { BlockKindRows, RichToolbar } from "../components/RichText";
-import { BareGlyph, MarkdownGlyph, PageGlyph } from "../components/NoteView";
+import { FormatGlyph } from "../components/FormatToggle";
 import { rankBlocks, renderNote } from "../notes/blocks";
 import "../notes/blocks.css";
 import { AgentRow, AgentsPaneBody, T3AddForm, T3BlockView, type AgentRowData, type AgentsPlace, type T3Host, type T3Preset } from "../shell/AgentsPane";
@@ -322,7 +323,7 @@ import { fan } from "../lib/pickupMath";
 import type { UploadItem } from "../lib/uploads";
 import { snippetHtml } from "../lib/snippet";
 import { RuneDesign } from "../rune/RendererTab";
-import { CardBar, CardButton, CardDock, CardMore, CardRemove } from "../components/CardChrome";
+import { CardBar, CardButton, CardMore, CardPill } from "../components/CardChrome";
 import { ExpandGlyph } from "../components/Fullscreen";
 import { AppConnection, AppTrustTip } from "../panels/AppConnection";
 import { CardChromeDemo } from "./CardChromeDemo";
@@ -342,6 +343,7 @@ import { UploaderDemo } from "./UploaderDemo";
 import { UsabilityDemo } from "./UsabilityDemo";
 import { AgentSetupDemo } from "./AgentSetupDemo";
 import { CadFeedDemo } from "./CadFeedDemo";
+import { CaptureDemo } from "./CaptureDemo";
 import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
@@ -364,11 +366,11 @@ const TYPE = [
 
 /** which of the page's sections make up each chapter of the design grid (protocol DESIGN_CHAPTERS), by title */
 export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
-  foundations: ["The mark", "Surfaces", "Ink & accents", "Usability & contrast", "Themes", "Type", "Shape"],
+  foundations: ["The mark", "Surfaces", "Ink & accents", "Usability & contrast", "Themes", "Type", "Shape", "Layers"],
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
-  floor: ["The floor", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "Pictures and links from elsewhere", "Writing together"],
+  floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -737,6 +739,10 @@ function DesignSections() {
         </div>
       </Section>
 
+      <Section title="Layers" note="Higher values sit in front within the same stacking context. Each card orders its own tools. The shell orders the panels and menus above the grid.">
+        <Layers />
+      </Section>
+
       <Section title="Controls" note="One primary (ink) per bar. Accent blue is for a single forward action; violet means an agent will act.">
         <div className="controls-row">
           <button className="f-pill">Secondary</button>
@@ -936,7 +942,7 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="The floor" note="A tab is a space (a grid ▦, a presentation ▶, a web page ◳); ＋ makes a grid space. The left pane files spaces by recent or by project folder; the ⓘ on a space's tab opens that space's own people and activity in its place; a session with the agent opens from Ask in the bottom bar. The top bar, the panes, an open session and search are drawn on the grid's own paper — no glass, no card. The dots run underneath; the cards stop at a pane's edge, cut clean behind a hairline (no fade), like an editor's panels, and the view slides over to stay in the middle of what's left. That hairline is the edge you drag: it turns blue under the pointer, and a double-click resets the width.">
+      <Section title="The floor" note="A tab is a space (a grid ▦, a presentation ▶, a web page ◳); ＋ makes a grid space. The left pane files spaces by recent or by project folder; the ⓘ on a space's tab opens that space's own people and activity in its place; a session with the agent opens from Ask in the bottom bar. Cards pass behind the top bar, menu, session and pinned chat. A light blur keeps their shapes visible while you read. The view stays centred between the panes. That hairline is the edge you drag: it turns blue under the pointer, and a double-click resets the width.">
         <div className="floor-demo">
           <header className="top-bar">
             <span className="top-btn is-on">
@@ -1125,7 +1131,7 @@ function DesignSections() {
         <div className="floor-demo-caption">Search stays on the left. The tools in the middle follow the grid, section or card you’re using. Right-click a tool to change the bar or pick favourites. As the room narrows, More tools (+) holds what no longer fits. Voice, More and the council stay on the right.</div>
       </Section>
 
-      <Section title="All Grids, arranged by hand and sorted" note="2026-12-15, Josh: “I also don't see the left panel all grids section as movable or re-arrangle or re-sortable by different types.” Every row of All Grids that can move shows a grip under the pointer: six dim dots in its left gutter. A grid, a kind group by its name (Grids, Presentations, Apps, Web pages) and a section under a grid (Apps, Design…) are picked up whole; what's held fades to 40 %, a pulse line with a dot at its start draws out where it lands (above or below, at its depth), and on the drop the rows spring to their places (springs.drag). A grid's middle still takes it inside. Over the first group, a quiet line says how the list is sorted (Your order, Name or Recently changed; by kind or one list) and opens a menu to change it. Sorting never rewrites your order; moving a row while sorted makes what showed your order, and says so. All of it is yours, on every device, and writes no grid.">
+      <Section title="All Grids, arranged by hand and sorted" note="Search by grid, section or item name. Use a type filter to narrow the results. In the tree, the arrow reveals child grids and the list button shows notes and tables. Sort by name or recent changes, or drag a row to set a personal order.">
         <MenuArrangeDemo />
       </Section>
 
@@ -1145,6 +1151,7 @@ function DesignSections() {
                   <span className="profile-email">josh@formindustries.co</span>
                   <span className="profile-meta">Admin · on localhost:4410</span>
                 </div>
+                <GridOffsetChoice initial={photo} minutes={345} />
                 <div className="profile-actions">
                   {photo && <span className="f-pill">Remove photo</span>}
                   <span className="f-pill">Sign out</span>
@@ -1168,7 +1175,7 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="Chrome on call" note="The grid runs edge to edge. Everything else waits to be called: search is a small pill at the bottom, a card's bar drops in on hover, and an image's icons slide out from behind it.">
+      <Section title="Chrome on call" note="Search stays at the foot of the grid. Select a card to see its tools at the bottom right.">
         <div className="oncall-row">
           <div className="oncall-cell">
             <div className="oncall-hud">
@@ -1201,16 +1208,17 @@ function DesignSections() {
             <div className="effect-label">Talking: the words as they're heard; the pill sends them when you stop (Esc drops them)</div>
           </div>
           <div className="oncall-cell">
-            <div className="frame-anchor chrome-icons oncall-static is-hover" style={{ width: 200 }}>
-              <div className="frame-card">
+            <div className="frame-anchor chrome-icons oncall-static" style={{ width: 200, marginBottom: "var(--space-7)" }}>
+              <div className="frame-card ctx-active">
                 <div className="frame-body oncall-media" />
-                <div className="frame-corner">
-                  <span className="frame-icon is-on">♪</span>
-                  <span className="frame-icon">⤢</span>
-                </div>
+                <CardPill>
+                  <CardButton label="Mute">&#9834;</CardButton>
+                  <CardButton label="Full screen"><ExpandGlyph /></CardButton>
+                  <CardMore />
+                </CardPill>
               </div>
             </div>
-            <div className="effect-label">Video, hovered: mute and full screen in its top-right corner; the rest of it is the handle</div>
+            <div className="effect-label">Select a video to mute it, go full screen or open More.</div>
           </div>
           <div className="oncall-cell">
             <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 120 }} data-chrome="rest">
@@ -1420,7 +1428,7 @@ function DesignSections() {
 
       <Section
         title="Using a card"
-        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card keeps 36 px at the top for its controls. File tools use one 40 px row at the bottom. Both fade in without moving the content or covering nearby cards. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. A resize is said by the carrier: the side or corner of the rim under the pointer takes a darker step of its tone; nothing at rest, no gleam or handle on the face. A card that would lose something (a character) asks before it's removed.`}
+        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. Select a card to see its tools at the lower right. Open More for card actions, or expand for the full editor. A pale blue edge appears only while you resize. A card that would lose something (a character) asks before it's removed.`}
       >
         <div className="adapt-row">
           <div className="oncall-cell">
@@ -1437,7 +1445,7 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">At rest: the pointer on it shows how to use it; the wheel still pans</div>
+            <div className="effect-label">Hold the modifier to see how to use the app. The wheel still pans.</div>
           </div>
           <div className="oncall-cell" data-design-save-app>
             {[
@@ -1446,14 +1454,14 @@ function DesignSections() {
               { state: "saved" as const, wires: 2 },
             ].map((connection) => (
               <div key={connection.state}>
-                <div className="frame-anchor bar-rise is-hover oncall-static" style={{ width: 400 }}>
+                <div className="frame-anchor bar-rise oncall-static" style={{ width: 400 }}>
                   <div className="frame-card panel-card kind-app">
-                    <CardBar title="Stock count">
+                    <CardBar title="Stock count" />
+                    <CardPill>
                       <AppConnection {...connection} />
                       <CardButton label="Full screen"><ExpandGlyph /></CardButton>
                       <CardMore />
-                      <CardRemove />
-                    </CardBar>
+                    </CardPill>
                   </div>
                 </div>
                 {connection.state === "trust" && <AppTrustTip origin={connection.origin} />}
@@ -1936,15 +1944,15 @@ function DesignSections() {
         <EgressDemo />
       </Section>
 
-      <Section title="Note" note={`One kind of note (2026-11-24: the text box and the markdown note are the same card). It is written as formatted text: what you see is what's kept. Click in it to write; a toolbar rides the card's foot while it has the caret (raised paper, card radius, 34 tall): the style (Body, Title, Heading, Subheading), the text size (a small A and a large A: a step smaller or larger, the whole note's, five sizes), bold, italic, underline, strikethrough, bulleted and numbered lists, quote, link, clear. A mark that's on is the pulse tint. ${keys("mod+B")}, ${keys("mod+I")} and ${keys("mod+U")} work as in any word processor. It is kept as markdown in the note's shared text, so search, agents and the other renderer read what was written; underline is kept as <u>. The card's bar carries two buttons of the note's own, at its right: Background (a sheet; dashed when the paper is off) takes the paper, edge and shadow away so the words stand on the section, and Markdown (the M and arrow) turns the card to its markdown, in the editor's mono on the abyss, and back. On, each is the pulse on its tint. From the right-click menu (Note), a section's toolbar, and an empty section's Write.`}>
+      <Section title="Note" note="Click in a note to write. Select Aa for text styles, lists, links and inline formatting. More lets you hide the background or edit the shared Markdown directly. Full screen opens the note with its complete writing ribbon.">
         <NoteDemo />
       </Section>
 
-      <Section title="Formatting, folded" note="2026-12-15, Josh: “please provide notes some level of top level formatting options for the notes, as well as the tables, you can make that menu collapsible to maintain the minimal look of the interface.” A note and a table keep their formatting folded to one button on their bar (Aa, beside the card's other view toggles). Pressed, it stays open for that person on every note and table and every device until pressed again: a note's row slides down out of its foot while it is written in, a table's while cells are picked, both on the carrier (Card chrome 3, 11). Folded, nothing shows under the card; ⌘B and ⌘I (and ⌘U in a note) still format, and a note's right-click menu still has every mark. A note's formatting is its markdown; a table's is its cells' look (cellFormat): bold, italic, the words' colour and the fill in the marks' five tones, left, centre or right, how a number shows (as typed, number, currency, percent, date), wrap, and a box round the cell. The words in a cell never change.">
+      <Section title="Formatting, folded" note="Aa opens one row of tools beside the corner pill, or below it on a narrow card. More formatting holds the commands that do not fit. Notes and tables remember the setting across devices. Keyboard shortcuts work with the row folded.">
         <FormatBarDemo />
       </Section>
 
-      <Section title="Text" note={`2026-12-04 (components/TextView.tsx): one line set large, for showing, as a slide's text box rather than a note. Added from a section's tools (T) or ${keys("mod+K")} Add text; the maker's caret goes in. It stands on the section's own paper: no fill, edge or shadow by default; under the pointer, while it's written in and while it's carried, a dashed hairline (line-strong) shows its box, and its corner comes in 40 px above it so it never covers the words: ☺ an emoji at the caret (the chat picker; an emoji is one letter to every effect), ✦ the effect, ▭ paper (raised paper, the hairline, the sheet's shadow). Display face, 600, -0.02em, 1.2 line; 48 px when new; pulling its corner or an edge scales the type (12 to 480 px) and the box follows the words, never wrapping. Effects run on transform and opacity alone: the letters' (wave, rise, shimmer, typewriter) and particles on a canvas past the words (sparkle, embers, confetti), coloured from tokens, shying from the pointer and bouncing off the section's other cards, running only on screen and not at all for less motion. Two people write in it at once; it isn't listed in Notes, and an agent reading it is told it's text.`}>
+      <Section title="Text" note={`Press T or choose Add text from ${keys("mod+K")}. Double-click to edit. Enter adds a line and ${keys("mod+Enter")} finishes. The box fits the widest line. Pull a corner to resize the type. The controls above the words add emoji, effects or paper.`}>
         <TextDemo />
       </Section>
 
@@ -1954,6 +1962,10 @@ function DesignSections() {
 
       <Section title="Voice and video notes" note={`2026-11-25, Josh: "where you can leave a short video note for someone to play back." A section's microphone (its tools, next to the note), its right-click menu and ${keys("mod+K")} (Voice note, Video note) open the recorder: raised paper off the section's top-right, drawn on the screen, 300 wide. Voice or Video, then Record: the microphone (and camera) opens only then, and every track stops when the recording stops, is discarded or the recorder closes. While it records, the state colour (red by day, orange at night) breathes on a dot, a meter or the mirrored camera shows it's live, the time counts up in tabular figures to the cap (5 minutes of voice, 2 of video), and the last ten seconds count down in the waiting colour. Review: play it back, Leave it here (the one blue action), Record again, Discard. It uploads, then the card is put down whole (never a placeholder). An upload that fails keeps the clip, with Try again; closing over a clip asks first. A viewer has no microphone. A voice note is a player on paper, 320 × 100 (240 to 560 wide; its height is its own): play, the wave from its 48 steps with what's played in ink (press or drag to go there; arrows step 5 s), elapsed / total, who and when, and 1× · 1.5× · 2×. A video note is the clip at its own shape (320 on its long side) over its first frame, a round play button, who / when / how long under it; it never plays by itself and plays with its sound, in place or full screen. Both are picked up anywhere, and ask before they go: the clip stays in the archive.`}>
         <MediaNotesDemo />
+      </Section>
+
+      <Section title="The capture clipboard" note={`2026-12-17, Josh: "a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it". A press of the top bar's Clipboard tool, the tray's New capture, or Win+Shift+S once a person has made that Foundation's, holds the screen still under one dim sheet. A bar of glass at its top chooses Region (a reticle of two hairlines, then the pull), Window (the one under the pointer is lit and named) or Screen, and Picture or Video; the pick is at full light with a hairline and its size in tabular figures. Esc leaves with nothing taken. The capture lands on the board, newest first, and in the Screenshots folder: a picture at its own shape on panel paper, with what it shows and its size under it, and small tags for a video's length, a voice note and its marks. Pressed, it opens: a pen, an arrow, a box and words in six fixed inks that read on any screenshot, Undo, a note, and Talk over it (the microphone opens only on that press). Pulled off the board it goes faint where it was and travels as files: the picture with its marks drawn in, the voice note, and a notes file with the words and what the capture is.`}>
+        <CaptureDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">
@@ -2523,21 +2535,16 @@ function NoteDemo() {
       )}
     </div>
   );
-  /** a note with its bar showing: which of its two buttons is on */
+  /** The same selected note in Markdown and with a transparent background. */
   const barred = (on: "markdown" | "bare", body: React.ReactNode, size = "m") => (
-    <div className="frame-anchor chrome-bar bar-rise oncall-static is-hover" style={{ width: 400, marginTop: "var(--space-6)" }}>
+    <div className="frame-anchor chrome-bar bar-rise oncall-static" style={{ width: 400, marginBlock: "var(--space-7)" }}>
       <div className={`frame-card note-card ctx-active${on === "bare" ? " is-bare" : ""}`}>
-        <CardBar title="Launch plan">
-          <CardButton className={`note-bare-btn${on === "bare" ? " is-on" : ""}`} label="Paper">
-            <BareGlyph off={on === "bare"} />
-          </CardButton>
-          <CardButton className={`note-md-btn${on === "markdown" ? " is-on" : ""}`} label="Markdown">
-            <MarkdownGlyph />
-          </CardButton>
+        <CardBar title="Launch plan" />
+        <CardPill>
+          {on !== "markdown" && <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>}
           <CardButton label="Full screen"><ExpandGlyph /></CardButton>
-          <CardDock />
-          <CardRemove />
-        </CardBar>
+          <CardMore />
+        </CardPill>
         <div className="frame-body note-body">
           <div className="note-inner card-fill" style={{ ["--h" as string]: "300px" }} data-size={size}>
             {body}
@@ -2550,7 +2557,7 @@ function NoteDemo() {
     <div className="adapt-row note-demo">
       <div className="oncall-cell">
         {box(false)}
-        <div className="effect-label">At rest: the words alone on the note's paper. Writing in it, its bar and its formatting tray come out as one carrier (Using a card)</div>
+        <div className="effect-label">Select the note and press Aa to see formatting tools.</div>
       </div>
       <div className="oncall-cell">
         <div className="rich-kinds is-specimen" role="menu" aria-label="Text style">
@@ -2570,7 +2577,7 @@ function NoteDemo() {
       </div>
       <div className="oncall-cell">
         {barred("bare", <div className="note-rendered rich-text" dangerouslySetInnerHTML={{ __html: renderMarkdown("# Launch week\n\nEverything for **0.4** lives here.") }} />, "xl")}
-        <div className="effect-label">Background off, extra large: a label on the section's own paper (the dashed edge shows under the pointer)</div>
+        <div className="effect-label">With the background off, large text sits directly on the section.</div>
       </div>
     </div>
   );
@@ -2635,7 +2642,7 @@ function NotePagesDemo() {
         <div className="effect-label">The blocks at rest: to-dos (one ticked, one a level in), a tip and a warning, a toggle open and one folded, a page inside, a link card, code with its language; the handle beside the heading</div>
       </div>
       <div className="oncall-cell">
-        <div className="note-slash" style={{ position: "relative", zIndex: 0 }} role="listbox" aria-label="Turn into (example)">
+        <div className="note-slash" style={{ position: "relative", zIndex: "var(--z-base)" }} role="listbox" aria-label="Turn into (example)">
           {found.slice(0, 8).map((b, i) => (
             <div key={b.id} className={"note-slash-item" + (i === 1 ? " is-picked" : "")}>
               <span className="note-slash-glyph" data-block={b.id} aria-hidden />
@@ -2651,11 +2658,12 @@ function NotePagesDemo() {
       </div>
       <div className="oncall-cell">
         <div className="frame-card note-card is-page oncall-static" style={{ position: "relative", width: 360 }}>
-          <CardBar title="Rotor plan" grip={false}>
-            <CardButton className="note-open-btn" label="Open the page"><PageGlyph /></CardButton>
+          <CardBar title="Rotor plan" grip={false} />
+          <CardPill>
+            <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>
             <CardButton label="Full screen"><ExpandGlyph /></CardButton>
-            <CardRemove />
-          </CardBar>
+            <CardMore />
+          </CardPill>
           <div className="note-inner" style={{ height: 160 }}>
             <div className="note-rendered rich-text" dangerouslySetInnerHTML={{ __html: renderNote("- [x] Balance the rotor\n- [ ] Ask Acme for a quote\n\n> [!NOTE] The same note as the page: edit it here or there.").replace(/>\n</g, "><") }} />
           </div>
@@ -2824,7 +2832,7 @@ function CrewDemo() {
             <span>Kapaʻa Metals: 3 weeks</span>
           </div>
         </div>
-        <div className="crew-layer" style={{ zIndex: 2 }}>
+        <div className="crew-layer" style={{ zIndex: "var(--z-overlay)" }}>
           {cursor("Wren", 0, "making table “Parts”", 70, 50)}
           {cursor("Kestrel", 2, "writing “Suppliers to call”", 400, 52, "", "Wren")}
           {cursor("Basalt", 1, "✓ done", 260, 170, " is-done")}
@@ -3353,6 +3361,22 @@ function CouncilDemo() {
   );
 }
 
+function Layers() {
+  const [layers] = useState(() => {
+    const style = getComputedStyle(document.documentElement);
+    return Array.from(style).filter((name) => name.startsWith("--z-"))
+      .map((name) => ({ name, level: Number(style.getPropertyValue(name)) }))
+      .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+  });
+  return (
+    <ol className="design-layers" aria-label="Layers from front to back">
+      {layers.map(({ name, level }) => (
+        <li key={name}><b>{level}</b><code>{name}</code></li>
+      ))}
+    </ol>
+  );
+}
+
 function Section({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
   NOTES.set(title, note);
   const filter = useContext(Only);
@@ -3846,7 +3870,7 @@ const NET_STATES: Array<{ label: string; props: Partial<ServerSwitchViewProps> }
   {
     label: "On the team's shared server (Vercel: grids and ChatForm; what it leaves out, in its own words)",
     props: {
-      info: { ...INFO_BASE, kind: "hosted", you: "elsewhere", secure: true, version: "0.1.0", address: "https://foundation-chatserver.vercel.app", data: undefined, startedAt: undefined, network: undefined, canManage: false, people: 4, limits: "This server shares grids, their files (4 MB each) and ChatForm. Today, agents, search, the timeline, note pages and machines need a Foundation server of its own." },
+      info: { ...INFO_BASE, kind: "hosted", you: "elsewhere", secure: true, version: "0.1.0", address: "https://foundation-chatserver.vercel.app", data: undefined, startedAt: undefined, network: undefined, canManage: false, people: 4, limits: "This server shares Grids, live Huddles, saved reviews, Council seats, files (4 MB each) and ChatForm. A local companion runs invited Council members. Grid edits have a shared timeline. Search and machines need a full Foundation server." },
       current: "https://foundation-chatserver.vercel.app",
       network: NET_BASE,
       now: NET_NOW,
@@ -3977,7 +4001,7 @@ function HeldStill({ hits, state, count }: { hits: SearchHit[]; state: string; c
             <div
               key={h.id}
               className={`held-card${picture ? " is-picture" : ""}`}
-              style={{ width: picture ? 176 : 232, height: picture ? 132 : 56, zIndex: 3 - i, transform: `translate3d(${f.dx + 12}px, ${f.dy + 12}px, 0)`, ["--fan" as string]: `${f.rotate}deg` }}
+              style={{ width: picture ? 176 : 232, height: picture ? 132 : 56, transform: `translate3d(${f.dx + 12}px, ${f.dy + 12}px, 0)`, ["--fan" as string]: `${f.rotate}deg` }}
             >
               <div className="held-face">
                 {picture ? (

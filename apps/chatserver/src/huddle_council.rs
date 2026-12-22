@@ -6,11 +6,19 @@ use yrs::{MapPrelim, TextPrelim};
 fn posted(doc: &Doc, card: &Value, key: &Value) -> Option<Value> {
     let place = key["place"].as_str()?;
     let id = key["seatId"].as_str()?;
-    if id.is_empty() || (place != "*" && card["sectionId"] != place) {
-        return None;
-    }
+    let destination = card["sectionId"].as_str()?;
+    let sections = doc.get_or_insert_map("sections");
     let map = doc.get_or_insert_map("agents");
     let tx = doc.transact();
+    // A visitor keeps the original seat. Look it up on this Grid at invitation and
+    // again at reply. Only the meeting card chooses where to put any new work.
+    let active = |section: &str| {
+        let value = json!(sections.get(&tx, section).map(|s| s.to_json(&tx)));
+        value["id"] == section && value["archived"] != true && value["archivedAt"].is_null()
+    };
+    if id.is_empty() || !active(destination) || (place != "*" && place != destination && !active(place)) {
+        return None;
+    }
     let list = json!(map.get(&tx, place)?.to_json(&tx));
     list.as_array()?.iter().find(|a| a["id"] == id).cloned()
 }
@@ -388,9 +396,11 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
             .bind(&seat.user.id).fetch_one(&mut *tx).await?);
         let request = requested_card(&task).filter(|_| own_device && !declined_draft(&answer));
         if let Some(request) = request {
+            let capture = crate::grids::history::Capture::begin(&mut tx, &room.board, &doc).await?;
             let Some((id, bytes)) = place_card(&doc, &card, name, &answer, request) else {
                 return Ok(());
             };
+            capture.commit(&mut tx, &room.board, &doc, None).await?;
             seq = Some(sqlx::query_scalar("insert into grid_updates(board_id,conn_id,user_id,data,at) values ($1,'',null,$2,$3) returning seq")
                 .bind(&room.board).bind(bytes).bind(now_ms()).fetch_one(&mut *tx).await?);
             sqlx::query("update grid_boards set written_at=coalesce(written_at,$2),updated_at=$2 where id=$1")

@@ -14,6 +14,7 @@ import { FLOWFORM } from "../backend/line";
 import { cachedBytes } from "../lib/byteCache";
 import { withVersion } from "../lib/imageCache";
 import { activeBoard, onBoardChange } from "../sync/board";
+import { sharedAvatars } from "./seats";
 
 export interface RosterCharacter extends CharacterState {
   boardId: string;
@@ -24,7 +25,7 @@ export interface RosterCharacter extends CharacterState {
 
 export interface Roster {
   characters: RosterCharacter[];
-  /** agent name → character id, where someone chose */
+  /** Agent name → character id. On shared Grids this also pins each member's starter portrait. */
   avatars: Record<string, string>;
   loaded: boolean;
 }
@@ -51,13 +52,7 @@ function set(next: Roster) {
 function sharedRoster() {
   if (!starters) return;
   const b = activeBoard();
-  const avatars: Record<string, string> = Object.create(null);
-  if (b) {
-    for (const seats of boardMaps(b.doc).agents.values()) {
-      if (!Array.isArray(seats)) continue;
-      for (const seat of seats) if (seat?.avatarKey) avatars[seat.alias ?? seat.name] = seat.avatarKey;
-    }
-  }
+  const avatars = sharedAvatars(starters, b ? boardMaps(b.doc).agents.values() : []);
   set({ characters: starters, avatars, loaded: true });
 }
 

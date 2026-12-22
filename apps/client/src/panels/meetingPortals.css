@@ -58,8 +58,8 @@
 }
 .meeting-flight.is-example { position: relative; }
 .meeting-flight:has(> [data-found]),
-.meeting-flight:focus-within { z-index: 1; }
-.meeting-flight[data-held] { z-index: 2; }
+.meeting-flight:focus-within { z-index: var(--z-content); }
+.meeting-flight[data-held] { z-index: var(--z-overlay); }
 .meeting-floating {
   display: block;
   border: 0;
@@ -81,7 +81,7 @@
   outline-offset: var(--space-1);
 }
 .meeting-floating[data-found] {
-  z-index: 1;
+  z-index: var(--z-content);
   outline: var(--space-1) solid var(--color-pulse);
   outline-offset: var(--space-1);
   animation: meeting-found var(--dur-lift) var(--ease-out-soft) var(--dur-rise);
@@ -234,7 +234,7 @@
 /* The whole remote seat finds the face. On a movable seat leave its grip clear. */
 .meeting-find {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   pointer-events: auto;
   padding: 0;
   border: 0;

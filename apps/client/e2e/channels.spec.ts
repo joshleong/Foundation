@@ -44,7 +44,7 @@ const layers = (p: Page) =>
       portZ: z(".port-layer:not(.port-over)"),
       sheet: pipes.map((g) => `${g.dataset.from}>${g.dataset.to}`).sort(),
       lit: pipes.filter((g) => g.classList.contains("is-hover")).map((g) => `${g.dataset.from}>${g.dataset.to}`).sort(),
-      dim: pipes.filter((g) => getComputedStyle(g).getPropertyValue("--pipe-opacity").trim() === "0.1").length,
+      dim: pipes.filter((g) => Number(getComputedStyle(g).getPropertyValue("--pipe-opacity")) === 0.1).length,
       app: [...document.querySelectorAll(".port-layer .pipe")].length,
       appLit: [...document.querySelectorAll(".port-layer .pipe.is-hover")].length,
     };
@@ -171,6 +171,12 @@ test("the pointer on a table's input lifts the layer and lights the channels int
   expect(lit.lit.every((e) => e.endsWith(`>${ids.summary}`))).toBe(true);
   await settle(ada, 300);
   await shot("02_summary-input-lit-night");
+  // The wire covers the dot. Moving to the edge of its larger button must keep the same inputs lit.
+  const box = (await nub.boundingBox())!;
+  const [target, dot] = await nub.evaluate((el) => [el.offsetHeight, parseFloat(getComputedStyle(el, "::before").height)]);
+  expect(target).toBeGreaterThan(dot);
+  await ada.mouse.move(box.x + box.width / 2, box.y + box.height * 0.1);
+  await expect.poll(async () => (await layers(ada)).lit).toEqual(lit.lit);
 
   // the giving side of Parts: only what Parts feeds is lit, the rest step back
   await ada.locator(`.obj-slot[data-obj-id="${ids.parts}"] .nub-out`).hover();

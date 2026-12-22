@@ -6,6 +6,7 @@ import {
   type CheckItem, type HuddleLine, type MeetingSeat, type PanelDoc, type TableDoc,
 } from "@foundation/protocol";
 import { liveCouncilSection, councilContext, councilReadback } from "../src/lib/councilContext";
+import { meetingMember } from "../src/panels/meetingCouncil";
 
 const base = { sectionId: "here", bornAt: 1, float: false, x: 0, y: 0 };
 const call: PanelDoc = { ...base, id: "call", kind: "panel", panel: "huddle", ports: [], name: "Meeting", w: 500, h: 400 };
@@ -180,6 +181,34 @@ test("a local Council turn requires the same live, editable meeting and valid se
   assert.equal(check(), undefined);
 });
 
+test("a visiting seat reads the meeting section only, and is rechecked at its original place", () => {
+  const { doc, m } = fixture();
+  const board = { doc, boardId: "studio", status: "live", isReadOnly: false, fromDevice: false };
+  const member: MeetingSeat = { name: "Mira", role: "reviewer", state: "listening", by: "Lee",
+    council: { place: "source", seatId: "m" } };
+  const live = () => liveCouncilSection(board, "studio", "call", member);
+  m.agents.set("source", [{ id: "m", key: "claude", name: "Claude", alias: "Mira", role: "reviewer",
+    where: "cloud", provider: "claude", service: "Claude", tools: false, at: 1, by: "a", byName: "Lee" }]);
+  assert.equal(live(), undefined);
+  const source = { id: "source", name: "Other", c0: 2, c1: 3, r0: 0, r1: 1 };
+  m.sections.set("source", source);
+  putNote(doc, { ...base, id: "secret", kind: "note", name: "Unrelated", w: 300, h: 300,
+    sectionId: "source", text: "Unrelated draft" });
+  assert.equal(live(), "here");
+  assert.equal(meetingMember(doc, "here", member.council!, member.name, false), undefined);
+  const context = councilContext(doc, live()!, question, [draft, question]);
+  assert.match(context.section, /Rowan · Checklist/);
+  assert.doesNotMatch(context.section, /Unrelated/);
+  assert.equal(liveCouncilSection(board, "studio", "call", { ...member, role: "lead" }), undefined);
+  assert.equal(liveCouncilSection(board, "studio", "call", { ...member, name: "Other" }), undefined);
+  m.sections.set("source", { ...source, archived: true });
+  assert.equal(live(), undefined);
+  m.sections.set("source", source);
+  m.agents.set("*", m.agents.get("source")!);
+  m.agents.delete("source");
+  assert.equal(live(), undefined);
+});
+
 test("a request to read one task quotes the live words and checkbox, without depending on the draft", () => {
   const { doc } = fixture();
   const read = (task: string) => councilReadback(doc, "here", task);
@@ -287,6 +316,36 @@ test("a spoken inventory reads only this section’s live CAD, drawing or table 
   assert.match(read("Which drawings do we have?")!, /don’t see any drawing cards/);
   m.objects.set("list", { ...checklist, name: "Current tests" });
   assert.match(read("Read the table names")!, /Current tests/);
+});
+
+test("Mira names the live section’s notes and counts distinct cards with matching titles", () => {
+  const { doc, m } = fixture();
+  const read = (task = "What notes are in this section?") => councilReadback(doc, "here", task);
+  const note = { ...base, kind: "note" as const, id: "a", name: "Build · Review", w: 300, h: 300 };
+  m.objects.set("away", { ...note, id: "away", sectionId: "elsewhere" });
+  m.objects.set("copy", note);
+  m.objects.set("page", { ...note, id: "page", ref: "another-board" });
+  m.objects.set("heading", { ...note, id: "heading", line: true });
+  m.objects.set("margin", { ...note, id: "margin", name: "Margin comment", about: "list" });
+  m.objects.set("legacy", { ...note, id: "legacy", placeholder: { kind: "other", reason: "unsupported_kind" } });
+  assert.equal(read(), "I don’t see any notes in this section.");
+  for (const id of ["a", "b", "c", "d"]) {
+    putNote(doc, { ...note, id, name: id < "c" ? note.name : "Design · Review", text: "Do not recite the body." });
+  }
+  const before = Y.encodeStateAsUpdate(doc);
+  assert.equal(read(), "I see 4 notes in this section. 2 named “Build · Review” and 2 named “Design · Review”.");
+  assert.equal(read("Which notes do we have here?"), read());
+  assert.equal(read("Please list the note titles."), read());
+  assert.deepEqual(Y.encodeStateAsUpdate(doc), before);
+  m.objects.delete("b");
+  m.objects.delete("c");
+  m.objects.delete("d");
+  m.objects.set("a", { ...note, name: "Renamed" });
+  assert.equal(read(), "I see one note in this section, “Renamed”.");
+  m.objects.set("a", { ...note, name: "https://private.test" });
+  assert.equal(read(), "I can’t read the note names here.");
+  for (const task of ["What notes are missing?", "Read the notes", "Which notes need updating?", "List the notes and make a table"])
+    assert.equal(read(task), undefined);
 });
 
 test("spoken inventories omit unsafe titles and never cut a file name at the voice limit", () => {

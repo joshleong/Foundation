@@ -17,7 +17,7 @@
 
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { frame, person, sectionBox, settle, waitLive } from "./helpers";
+import { frame, person, sectionBox, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-13_section-cells";
 let ada: Page;
@@ -64,8 +64,7 @@ const onCell = (x: number, y: number, g: { x0: number; cell: number; gap: number
 /** pick a card up by its grip and carry it to a point on the page (still held) */
 async function lift(page: Page, id: string, to: { x: number; y: number }) {
   const slot = page.locator(`.obj-slot[data-obj-id="${id}"]`);
-  await page.evaluate(({ id, hook }) => (window as unknown as Record<string, Hook>)[hook].setState({ activeObjectId: id, focusLevel: "object" }), { id, hook });
-  await body(page, id).hover();
+  await selectCard(slot);
   await settle(page, 500);
   const grip = (await slot.locator(".frame-header .grip, .table-header .grip").first().boundingBox())!;
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
@@ -251,10 +250,8 @@ test("carried into a Free section a card stands where it was let go, in front; c
   // in the Free section, its ⋯ menu: Send to back
   await inUse(ada, other);
   await settle(ada, 900);
-  await ada.evaluate(({ id, hook }) => (window as unknown as Record<string, Hook>)[hook].setState({ activeObjectId: id, focusLevel: "object" }), { id: moving.id, hook });
-  await body(ada, moving.id).hover();
-  await settle(ada, 500);
-  await ada.locator(`.obj-slot[data-obj-id="${moving.id}"] [data-card-more]`).first().click();
+  const pill = await selectCard(ada.locator(`.obj-slot[data-obj-id="${moving.id}"]`));
+  await pill.locator("[data-card-more]").click();
   await expect(ada.locator(".context-menu").getByRole("button", { name: /Send to back/ })).toBeVisible();
   await shot(ada, "06_order-in-the-menu-night", ada.locator(".context-menu"), 8);
   await ada.locator(".context-menu").getByRole("button", { name: /Send to back/ }).click();
@@ -354,7 +351,7 @@ test("a picture an older path left floating in a Grid section is carried in the 
   expect(landed.cell).toBeTruthy();
 });
 
-test("the rim lights where the pointer is on an edge, a step past the carrier, fading along it (2x, night and day)", async () => {
+test("only an active resize paints the glass rim on a note edge or table corner (2x, night and day)", async () => {
   await ben.emulateMedia({ colorScheme: "dark" });
   await ben.reload();
   await waitLive(ben);
@@ -364,29 +361,35 @@ test("the rim lights where the pointer is on an edge, a step past the carrier, f
   for (const when of ["night", "day"] as const) {
     if (when === "day") await day(ben);
     const note = (await cards(ben)).find((o) => "text" in o && !o.line && !("media" in o))!;
-    const b = (await body(ben, note.id).boundingBox())!;
-    await body(ben, note.id).hover();
-    await settle(ben, 400);
-    // on its right edge, a third of the way down
-    await ben.mouse.move(b.x + b.width + 1, b.y + b.height * 0.66, { steps: 6 });
-    await settle(ben, 500);
-    const fc = ben.locator(`.obj-slot[data-obj-id="${note.id}"] .frame-card`);
-    await expect(fc).toHaveClass(/is-rim-lit/);
-    await expect(fc.locator(".rim-glow")).toHaveCSS("opacity", "1");
-    await shot(ben, `15_rim-lit-on-an-edge-2x-${when}`, fc, 24);
-    // the table's corner
-    const table = (await cards(ben)).find((o) => "cols" in o)!;
-    const tc = ben.locator(`.obj-slot[data-obj-id="${table.id}"] .table-card`);
-    const tb = (await tc.boundingBox())!;
-    await tc.hover();
-    await settle(ben, 300);
-    await ben.mouse.move(tb.x + tb.width - 6, tb.y + tb.height - 6, { steps: 6 });
-    await settle(ben, 500);
-    await expect(tc).toHaveClass(/is-rim-lit/);
-    await shot(ben, `16_table-corner-lit-2x-${when}`, tc, 24);
-    await ben.mouse.move(4, 450);
-    await settle(ben, 400);
-    await expect(fc).not.toHaveClass(/is-rim-lit/);
+    const table = (await cards(ben)).find((o) => "cols" in o && !o.pinned)!;
+    for (const [id, handle, name] of [[note.id, ".frame-edge.is-e", "15_note-edge"], [table.id, ".table-resize", "16_table-corner"]] as const) {
+      const face = body(ben, id);
+      const pill = await selectCard(ben.locator(`.obj-slot[data-obj-id="${id}"]`));
+      const rim = () => face.evaluate((el) => getComputedStyle(el, "::before").content);
+      await face.locator(handle).hover();
+      await settle(ben, 400);
+      expect(await rim(), "the pointer alone leaves the edge clear").toBe("none");
+      await expect(pill).toBeVisible();
+      await ben.mouse.down();
+      try {
+        await expect(face.locator("..")).toHaveClass(/is-resizing/);
+        await expect(pill).toBeHidden();
+        expect(await rim()).not.toBe("none");
+        expect(await face.evaluate((el) => {
+          const probe = document.createElement("i");
+          probe.style.color = "var(--card-resize-glass)";
+          el.append(probe);
+          const glass = getComputedStyle(probe).color;
+          probe.remove();
+          return getComputedStyle(el, "::before").backgroundColor === glass;
+        })).toBe(true);
+        await shot(ben, `${name}-resizing-2x-${when}`, face, 24);
+      } finally {
+        await ben.mouse.up();
+      }
+      await expect.poll(rim).toBe("none");
+      await expect(pill).toBeVisible();
+    }
   }
 });
 
@@ -399,9 +402,8 @@ test("resized by its edge, a card follows the pointer, the cells show where it w
   await settle(ada, 1400);
   const note = (await cards(ada)).find((o) => "text" in o && !o.line && !("media" in o))!;
   const before = (await laid(ada)).cells[note.id];
-  await ada.evaluate(({ id, hook }) => (window as unknown as Record<string, Hook>)[hook].setState({ activeObjectId: id, focusLevel: "object" }), { id: note.id, hook });
+  await selectCard(ada.locator(`.obj-slot[data-obj-id="${note.id}"]`));
   const fc = ada.locator(`.obj-slot[data-obj-id="${note.id}"] .frame-card`);
-  await fc.hover();
   await settle(ada, 400);
   const edge = (await ada.locator(`.obj-slot[data-obj-id="${note.id}"] .frame-edge.is-e`).boundingBox())!;
   const g = (await laid(ada)).grid;

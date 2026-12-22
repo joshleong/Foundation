@@ -9,9 +9,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { goChat } from "../lib/place";
-import { KIND_GLYPH, KIND_NAME, type SpaceKind } from "../lib/grids";
+import { KIND_NAME, type SpaceKind } from "../lib/grids";
 import { setUi, toggleTool, useUi } from "../state/ui";
-import { TimeGlyph } from "./glyphs";
+import { CloseGlyph, PenGlyph, PresentGlyph, SearchGlyph, TimeGlyph } from "./glyphs";
+import { SpaceGlyph } from "./SpaceGlyph";
 import { requestSnap } from "../state/store";
 import { TOOLS } from "./Tools";
 
@@ -89,19 +90,19 @@ export function TopMore(p: TopMoreProps) {
               {/* a phone opens a grid on one section (GridViewport.tsx snapTo): this is the whole of it */}
               {timed && (
                 <button type="button" className="tab-new-item" role="menuitem" onClick={run(() => requestSnap({ kind: "all", whole: true }))} data-top-more-item="fit">
-                  <span className="tab-glyph" aria-hidden>▦</span>
+                  <span className="tab-glyph" aria-hidden><SpaceGlyph space={{ kind: "grid" }} /></span>
                   <span className="tab-new-name">Fit the whole grid</span>
                 </button>
               )}
               {p.onRename && (
                 <button type="button" className="tab-new-item" role="menuitem" onClick={run(p.onRename)} data-top-more-item="rename">
-                  <span className="tab-glyph" aria-hidden>✎</span>
+                  <span className="tab-glyph" aria-hidden><PenGlyph /></span>
                   <span className="tab-new-name">Rename</span>
                 </button>
               )}
               {p.canClose && (
                 <button type="button" className="tab-new-item" role="menuitem" onClick={run(p.onClose)} data-top-more-item="close">
-                  <span className="tab-glyph" aria-hidden>✕</span>
+                  <span className="tab-glyph" aria-hidden><CloseGlyph /></span>
                   <span className="tab-new-name">Close this tab</span>
                 </button>
               )}
@@ -112,7 +113,7 @@ export function TopMore(p: TopMoreProps) {
               <span className="top-more-label">New</span>
               {(["grid", "deck", "page", "note"] as SpaceKind[]).map((k) => (
                 <button key={k} type="button" className="tab-new-item" role="menuitem" onClick={run(() => p.onNew(k))} data-top-more-item={`new-${k}`}>
-                  <span className="tab-glyph" aria-hidden>{KIND_GLYPH[k]}</span>
+                  <span className="tab-glyph" aria-hidden><SpaceGlyph space={{ kind: k }} /></span>
                   <span className="tab-new-name">{KIND_NAME[k]}</span>
                   <span className="tab-new-hint">{NEW_HINT[k]}</span>
                 </button>
@@ -129,12 +130,12 @@ export function TopMore(p: TopMoreProps) {
           {/* the bottom bar drops these two where it is narrow, and a phone has no key for them */}
           <span className="top-more-label">Foundation</span>
           <button type="button" className="tab-new-item" role="menuitem" onClick={run(() => setUi({ command: true }))} data-top-more-item="commands">
-            <span className="tab-glyph" aria-hidden>⌘</span>
+            <span className="tab-glyph" aria-hidden><SearchGlyph /></span>
             <span className="tab-new-name">Commands</span>
           </button>
           {p.grid && (
             <button type="button" className="tab-new-item" role="menuitem" onClick={run(() => setUi({ presenting: true }))} data-top-more-item="present">
-              <span className="tab-glyph" aria-hidden>▶</span>
+              <span className="tab-glyph" aria-hidden><PresentGlyph /></span>
               <span className="tab-new-name">Present</span>
             </button>
           )}

@@ -35,7 +35,7 @@ import {
   type Fit,
 } from "../lib/mediaStack";
 import "./media-card.css";
-import { clipActs, placeItems, removeCard } from "./cardMenu";
+import { attributionItems, clipActs, placeItems, removeCard } from "./cardMenu";
 import { noteMenuItems } from "../shell/CardNotes";
 import type { MenuItem } from "./menuLayout";
 
@@ -119,8 +119,11 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   const [cropHeight, setCropHeight] = useState(0);
   useLayoutEffect(() => {
     if (!cropping) return;
-    const bar = hostRef.current?.closest(".frame-card")?.querySelector<HTMLElement>(".frame-header");
-    if (bar) setCropHeight(Math.max(1, bar.offsetTop));
+    const host = hostRef.current;
+    const pill = host?.closest(".frame-card")?.querySelector<HTMLElement>(".card-pill");
+    if (!host || !pill) return;
+    const rect = host.getBoundingClientRect();
+    if (rect.height) setCropHeight(Math.max(1, Math.min(item.h, (pill.getBoundingClientRect().top - rect.top) * item.h / rect.height)));
   }, [cropping, item.w, item.h]);
   const frame = cropping && cropHeight ? { w: item.w, h: cropHeight } : item;
   const natural = useNatural(image ? pic.src : null);
@@ -255,10 +258,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     };
   });
 
-  // A pile is taken apart by hand (2026-12-09, Josh: "being able to be moved as a group with a handle, but also
-  // being able to remove one image at a time"): the bar moves the whole pile; a drag on its face lifts the top
-  // picture off (it follows the pointer, the pile showing under where it lay) and puts it down where it is let go,
-  // as a card of its own. Let go back on the pile, or Esc, and it is back on top.
+  // Drag the face or a visible edge to move a whole pile. The top tab peels off
+  // one picture. Drop it back on the pile or press Escape to put it back.
   // In the hand it leans the way it is carried (its tilt follows the pointer's speed, eased) and, let go back on the
   // pile or on Esc, it springs back to where it lay before the pile takes it (2026-12-10, Josh: "animate and indicate
   // that it's going to drag a photo off").
@@ -369,13 +370,15 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   // many options when selecting images … the grab handle which should be simpler should also have a ... option for
   // actual features of the image, render the image more simply without the animated grey context menu")
   const more = (e: React.MouseEvent<HTMLElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
+    const button = e.currentTarget;
+    const r = button.getBoundingClientRect();
     const fit = pic.fit ?? "cover";
     const canInvert = clear && (night || !!pic.invert);
     openContextMenu(
       r.left,
       r.bottom + 6,
       [
+        ...attributionItems(item.id),
         // its notes first, and a line to add one (shell/CardNotes.tsx)
         ...withDivider(noteMenuItems(item.id, viewer)),
         ...(viewer
@@ -395,7 +398,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         ...placeItems(item),
         ...(viewer ? [] : [{ divider: true as const }, { icon: "🗑", label: many ? "Delete the pile…" : "Remove", danger: true, action: () => void removeCard(item.id) }]),
       ],
-      { kind: many ? "Pile" : "Image", name: many ? `${all.length} pictures` : pic.name, el: hostRef.current?.closest(".frame-card") ?? null },
+      { kind: many ? "Pile" : "Image", name: many ? `${all.length} pictures` : pic.name, el: hostRef.current?.closest(".frame-card") ?? null, onDismiss: () => button.focus({ preventScroll: true }) },
     );
   };
 
@@ -403,31 +406,40 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   const dropOnto = useMemo(() => stackDropFor(item.id), [item.id]);
   const stackable = isStackable(item) && !viewer;
 
-  const invert = image ? !!pic.invert : !!item.invert;
-  // the chrome is a couple of round icons that slide out from behind the card on hover
-  const icons =
-    item.media === "image" ? (
-      clear && (night || invert) && !viewer ? (
-        <button
-          className={"icon-btn" + (invert ? " is-on" : "")}
-          data-tip={invert ? "Show as it is on dark" : "Invert on dark"}
-          aria-label={invert ? "Show as it is on dark" : "Invert on dark"}
-          aria-pressed={invert}
-          onClick={() => setMediaView(item.id, at, { invert: !invert })}
-        >
-          <InvertGlyph />
-        </button>
-      ) : null
-    ) : item.media === "video" ? (
-      <button
-        className={"frame-icon" + (item.muted ? "" : " is-on")}
-        data-tip={item.muted ? "Turn sound on" : "Mute"}
-        aria-label={item.muted ? "Turn sound on" : "Mute"}
-        onClick={() => setMediaFlag(item.id, { muted: !item.muted })}
-      >
-        {item.muted ? <SoundGlyph off /> : <SoundGlyph />}
+  const primary = cropping ? (
+    <span className="media-crop-acts">
+      <button type="button" className="rich-btn is-word is-on" onClick={keepCrop} data-media-act="crop-done" data-tip="Keep this crop (Enter)">
+        Done
       </button>
-    ) : null;
+      <button type="button" className="rich-btn is-word" onClick={() => setCropDraft(null)} data-media-act="crop-cancel" data-tip="Leave it as it was (Esc)">
+        Cancel
+      </button>
+    </span>
+  ) : many ? (
+    <button
+      type="button"
+      className="media-stack-count media-flip"
+      data-media-count={all.length}
+      data-media-act="flip"
+      aria-label={`Picture ${at + 1} of ${all.length}: flip to the next`}
+      data-tip="Flip to the next (→)"
+      onClick={() => turn(1)}
+    >
+      <FlipGlyph key={`f${at}`} />
+      <b key={at}>{at + 1}</b>
+      <span className="media-total"><i>/</i>{all.length}</span>
+    </button>
+  ) : !image && !viewer ? (
+    <button
+      type="button"
+      className={"icon-btn" + (item.muted ? "" : " is-on")}
+      data-tip={item.muted ? "Turn sound on" : "Mute"}
+      aria-label={item.muted ? "Turn sound on" : "Mute"}
+      onClick={() => setMediaFlag(item.id, { muted: !item.muted })}
+    >
+      <SoundGlyph off={item.muted} />
+    </button>
+  ) : null;
 
   return (
     <ObjectFrame
@@ -436,64 +448,27 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       pos={pos}
       width={item.w}
       float={item.float}
-      isActive={isActive}
+      isActive={isActive || cropping}
       getScale={getScale}
       onMove={(x, y) => moveMedia(item.id, x, y)}
       onResize={(dw, dh) => resizeMedia(item.id, item.w + dw, item.h + dh)}
       onRemove={() => removeMedia(item.id)}
-      // A picture's compact menu uses the frame's bar. A video keeps its corner icons.
-      chrome={image ? "bar" : "icons"}
-      // a picture, and a pile, is picked up anywhere on it (2026-12-09, Josh: "grabbing the stack anywhere should move
-      // the stack"); a pile's top picture is taken out by its own handle (TakeHandle, peelHandlers)
-      grabBody={image}
+      chrome="icons"
       fullLabel={image ? (many ? "See them all" : "See the picture") : undefined}
-      // a pile is picked up whole by the edges of the pictures showing under its top one, as by its menu's handle
-      grabAt={many && !viewer ? ".media-pile" : undefined}
-      headerExtras={
-        image ? (
-          <>
-            {cropping && (
-              <span className="media-crop-acts">
-                <button type="button" className="rich-btn is-word is-on" onClick={keepCrop} data-media-act="crop-done" data-tip="Keep this crop (Enter)">
-                  Done
-                </button>
-                <button type="button" className="rich-btn is-word" onClick={() => setCropDraft(null)} data-media-act="crop-cancel" data-tip="Leave it as it was (Esc)">
-                  Cancel
-                </button>
-              </span>
-            )}
-            {many && !cropping && (
-              <>
-                {/* how many, and which shows, is the flip itself (2026-12-10, Josh: "the flip icon is not needed, perhaps that
-                    just happens when you press on the index … or also animates in a small flip icon when you roll over
-                    the index"): a press turns to the next, the number rolls, the cards in the icon trade places */}
-                <button
-                  type="button"
-                  className="media-stack-count media-flip"
-                  data-media-count={all.length}
-                  data-media-act="flip"
-                  aria-label={`Picture ${at + 1} of ${all.length}: flip to the next`}
-                  data-tip="Flip to the next (→)"
-                  onClick={() => turn(1)}
-                >
-                  <FlipGlyph key={`f${at}`} />
-                  <b key={at}>{at + 1}</b>
-                  <span className="media-total"><i>/</i>{all.length}</span>
-                </button>
-                <button type="button" className="icon-btn media-more" aria-label="More for this pile" aria-haspopup="menu" data-tip="More" data-media-act="more" onClick={more}>
-                  <MoreDots />
-                </button>
-              </>
-            )}
-            {!many && !cropping && (
-              <button type="button" className="icon-btn media-more" aria-label="More for this image" aria-haspopup="menu" data-tip="More" data-media-act="more" onClick={more}>
-                <MoreDots />
-              </button>
-            )}
-          </>
-        ) : undefined
-      }
-      icons={image ? undefined : icons}
+      primary={primary}
+      customMore={!image ? undefined : cropping ? null : (
+        <button
+          type="button"
+          className="icon-btn media-more"
+          aria-label={many ? "More for this pile" : "More for this image"}
+          aria-haspopup="menu"
+          data-tip="More"
+          data-media-act="more"
+          onClick={more}
+        >
+          <MoreDots />
+        </button>
+      )}
       onTap={item.media === "video" ? () => setMediaFlag(item.id, { autoplay: !item.autoplay }) : undefined}
       bodyClass="media-body"
       cardClass={"media-card" + (clear ? " is-clear" : "") + (image ? " has-pill" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "")}
@@ -1078,16 +1053,6 @@ async function readAlpha(src: string, name: string): Promise<boolean> {
   return false;
 }
 
-function InvertGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <circle cx="8" cy="8" r="5.5" />
-      <path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/** a corner's grip: two short strokes along the corner, as a page's dog-ear is picked up */
 /** two pictures, one on the other: on a flip the front one swings off to the back and the back one comes forward */
 export const FlipGlyph = () => (
   <svg className="flip-mark" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden>

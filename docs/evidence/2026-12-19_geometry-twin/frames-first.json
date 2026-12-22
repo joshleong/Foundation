@@ -1,0 +1,247 @@
+{
+  "when": "2026-12-20T02:08:50.511Z",
+  "machine": {
+    "viewport": "1440×900 @2x",
+    "browser": "chromium 159.0.8154.108 (headed)",
+    "wind": {
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Max, Unspecified Version)",
+      "canvas": "2886×1820",
+      "medianMs": 0,
+      "p90Ms": 0
+    },
+    "firstWindMs": 422
+  },
+  "budget": "p95 ≤ 16.7 ms × 1.25; ≤ 5 % of frames over; the wind at ≥ 55 fps while it runs",
+  "results": [
+    {
+      "label": "sign-in: arriving (frame opens, wind reveals, 2.5 s)",
+      "frames": 146,
+      "p50": 16.6,
+      "p95": 18.6,
+      "max": 117.2,
+      "over": 1,
+      "overPct": 0.7,
+      "loaf": 2,
+      "loafBlockingMax": 14,
+      "loafTop": [
+        "127ms: ",
+        "68ms: http://localhost:1650/assets/main-CPVqefRx.js main-CPVqefRx.js 63ms"
+      ],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 49.8,
+      "windP95": 18.6
+    },
+    {
+      "label": "sign-in: at rest (4 s)",
+      "frames": 239,
+      "p50": 16.6,
+      "p95": 18.6,
+      "max": 18.8,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": [],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 59.9,
+      "windP95": 18.6
+    },
+    {
+      "label": "sign-in: the cursor stirs the wind (3 s)",
+      "frames": 365,
+      "p50": 16.7,
+      "p95": 18.6,
+      "max": 18.7,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": [],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 60,
+      "windP95": 18.5
+    },
+    {
+      "label": "sign-in: presses ripple (3 s)",
+      "frames": 175,
+      "p50": 16.7,
+      "p95": 18.6,
+      "max": 18.7,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": [],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 60.1,
+      "windP95": 18.6
+    },
+    {
+      "label": "sign-in: typing stirs the wind (name + email)",
+      "frames": 117,
+      "p50": 16.7,
+      "p95": 18.6,
+      "max": 18.7,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": [],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 60,
+      "windP95": 18.6
+    },
+    {
+      "label": "sign-in: the board loads behind the page (wind keeps turning)",
+      "frames": 18,
+      "p50": 16.9,
+      "p95": 131.7,
+      "max": 131.7,
+      "over": 3,
+      "overPct": 16.7,
+      "loaf": 3,
+      "loafBlockingMax": 105,
+      "loafTop": [
+        "160ms: MessagePort.onmessage glyphs-qtKm9qOk.js 152ms",
+        "57ms: IMG[src=\"/assets/profile-right-H5IfKonx.webp\"].onload main-CPVqefRx.js 27ms",
+        "56ms: DOMWebSocket.onmessage board-CSZfxuNu.js 49ms"
+      ],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 38.7,
+      "windP95": 159.4
+    },
+    {
+      "label": "sign-in: the page dissolves into the board",
+      "frames": 75,
+      "p50": 16.7,
+      "p95": 18.5,
+      "max": 18.6,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": [],
+      "windFps": 59.5,
+      "windP95": 18.5
+    },
+    {
+      "label": "board: at rest (3 s)",
+      "frames": 179,
+      "p50": 16.7,
+      "p95": 18.5,
+      "max": 18.7,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": []
+    },
+    {
+      "label": "board: pan (trackpad scroll, 3 s)",
+      "frames": 536,
+      "p50": 16.7,
+      "p95": 18.5,
+      "max": 18.7,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": []
+    },
+    {
+      "label": "board: pinch zoom (ctrl + wheel, 3 s)",
+      "frames": 544,
+      "p50": 16.7,
+      "p95": 18.5,
+      "max": 149.1,
+      "over": 1,
+      "overPct": 0.2,
+      "loaf": 1,
+      "loafBlockingMax": 0,
+      "loafTop": [
+        "150ms: "
+      ]
+    },
+    {
+      "label": "board: drag a card (2 s)",
+      "frames": 276,
+      "p50": 16.7,
+      "p95": 18.5,
+      "max": 133.2,
+      "over": 2,
+      "overPct": 0.7,
+      "loaf": 2,
+      "loafBlockingMax": 0,
+      "loafTop": [
+        "134ms: ",
+        "119ms: "
+      ]
+    },
+    {
+      "label": "board: pan with live frames running (3 s)",
+      "frames": 553,
+      "p50": 16.7,
+      "p95": 18.5,
+      "max": 18.7,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": []
+    },
+    {
+      "label": "board: side pane, search and ⌘K open and close",
+      "frames": 264,
+      "p50": 16.7,
+      "p95": 18.5,
+      "max": 18.7,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": []
+    },
+    {
+      "label": "board: framing glides (0, ⇧1, F)",
+      "frames": 202,
+      "p50": 16.7,
+      "p95": 33.3,
+      "max": 35.3,
+      "over": 17,
+      "overPct": 8.4,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": []
+    }
+  ]
+}

@@ -92,7 +92,7 @@
   position: absolute;
   inset: 0;
   /* the newest on top, the rest fanned behind it */
-  z-index: calc(10 - var(--i));
+  z-index: calc(var(--z-stack) - var(--i));
   transform: translate(calc(var(--i) * 9px), calc(var(--i) * -7px)) rotate(calc(var(--i) * 2.2deg));
   transition: transform var(--dur-lift) var(--ease-spring);
 }

@@ -25,7 +25,7 @@ export function useWorn(name: string) {
 export function AgentIcon({ name, size = 18, className = "" }: { name: string; size?: number; className?: string }) {
   const worn = useWorn(name);
   const role = worn ? stillRole(worn, "bust") : null;
-  const path = worn && role ? characterFilePath(worn.id, role) : null;
+  const path = worn && role ? characterFilePath(worn.id, role, worn.files[role as keyof typeof worn.files]) : null;
   const src = useFileSrc(path);
   const [failed, setFailed] = useState<string | null>(null);
   const showPicture = Boolean(src) && failed !== src;

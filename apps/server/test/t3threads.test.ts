@@ -24,10 +24,10 @@
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
-import { writeStandin } from "./t3-standin.ts";
+import { controlWriter, writeStandin } from "./t3-standin.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "foundation-t3threads-"));
 process.env.FOUNDATION_DATA_DIR = join(dir, "data");
@@ -73,7 +73,7 @@ const until = async (what: string, ok: () => boolean, ms = 6000) => {
     await new Promise((r) => setTimeout(r, 25));
   }
 };
-const tell = (c: object) => writeFileSync(standin.control, JSON.stringify({ ...c, n: Math.random() }));
+const tell = controlWriter(standin.control);
 const dispatched = () => (existsSync(standin.file("dispatch.json")) ? (JSON.parse(readFileSync(standin.file("dispatch.json"), "utf8")) as Array<Record<string, any>>) : []);
 const settings = () => JSON.parse(readFileSync(standin.file("settings.json"), "utf8")) as Record<string, any>;
 const crew = () => crewOn(BOARD).filter((m) => !m.left);

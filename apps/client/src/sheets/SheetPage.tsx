@@ -20,8 +20,8 @@
  * Rows are drawn only where they are looked at, so a pulled list of two thousand rows scrolls as a short one.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { toCsv } from "@foundation/protocol";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { cellFormatAt, formatCellNumber, toCsv } from "@foundation/protocol";
 import { workbook, parseFileRaw, parseImageRaw, isLinkRaw, type Precedent } from "../engine/workbook";
 import { colToName, FUNCTIONS } from "../engine/formula";
 import { formatValue } from "../lib/cellText";
@@ -32,6 +32,8 @@ import { floorInsets, getUi, setUi, toast, useUi } from "../state/ui";
 import { openContextMenu } from "../components/ContextMenu";
 import { channelsOf } from "../components/ChannelNubs";
 import { TableFeed } from "../components/TableFeed";
+import { TableFormatBar, toggleCellFormat } from "../components/TableFormatBar";
+import { formatKey } from "../lib/keys";
 import { CellPicture } from "../components/TableView";
 import { a1, bracketName, ERROR_WORDS, fillCells, fromTsv, inRange, isOne, pasteCells, quoteName, rangeA1, rangeOf, statsOf, toTsv, typingAt, type Pos, type Range } from "./sheetOps";
 import { BackToGrid } from "../components/BackToGrid";
@@ -52,13 +54,14 @@ export function SheetPage({ board, tableId, gridName }: { board: string; tableId
   const insets = floorInsets(ui);
   const table = st.tables[tableId];
   const close = () => setUi({ tableOpen: null });
+  const scroller = useRef<HTMLDivElement>(null);
   // Esc or Back: the grid as it was (lib/wayBack.ts); inside the sheet itself, Esc first lets go of what is being written or picked
-  useWayBack(close);
+  useWayBack(close, scroller);
   const section = table ? st.sections[table.sectionId] : undefined;
   const path: { id: string; name: string }[] = [];
   for (let s = section, n = 0; s && n < 16; s = s.parent ? st.sections[s.parent] : undefined, n++) path.unshift({ id: s.id, name: s.name });
   return (
-    <div className="sheet-page" style={{ left: insets.left, right: insets.right, top: insets.top, bottom: insets.bottom }} data-sheet={tableId}>
+    <div className="sheet-page" role="dialog" aria-label={table?.name || "Sheet"} style={{ left: insets.left, right: insets.right, top: insets.top, bottom: insets.bottom }} data-sheet={tableId}>
       <header className="note-page-head sheet-head">
         <nav className="note-page-path" aria-label="Where it is">
           <button type="button" className="note-page-crumb is-grid" onClick={close} data-tip="Back to the grid">
@@ -79,7 +82,7 @@ export function SheetPage({ board, tableId, gridName }: { board: string; tableId
           <BackToGrid onClick={close} />
         </div>
       </header>
-      {table ? <Sheet key={tableId} board={board} table={table} st={st} close={close} /> : <div className="note-page-wait sheet-wait">{Object.keys(st.sections).length ? "This table isn't on the grid any more." : "Opening the table…"}</div>}
+      {table ? <Sheet key={tableId} board={board} table={table} st={st} close={close} scroller={scroller} /> : <div className="note-page-wait sheet-wait">{Object.keys(st.sections).length ? "This table isn't on the grid any more." : "Opening the table…"}</div>}
       <SheetTabs board={board} st={st} current={tableId} />
     </div>
   );
@@ -115,18 +118,19 @@ function SheetTabs({ board, st, current }: { board: string; st: AppState; curren
 
 const nameOfAny = (st: AppState, id: string) => (st.tables[id] ?? st.maps[id] ?? st.notes[id] ?? st.panels[id] ?? st.media[id] ?? st.sections[id])?.name ?? "something that's gone";
 
-function Sheet({ board, table, st, close }: { board: string; table: TableMeta; st: AppState; close(): void }) {
+function Sheet({ board, table, st, close, scroller }: { board: string; table: TableMeta; st: AppState; close(): void; scroller: RefObject<HTMLDivElement | null> }) {
   const id = table.id;
   const canWrite = getUi().role !== "viewer";
   const [, force] = useState(0);
-  /** the active cell (where typing goes) and the selection's far corner */
-  const [anchor, setAnchor] = useState<Pos>({ c: 0, r: 0 });
-  const [far, setFar] = useState<Pos>({ c: 0, r: 0 });
+  // Until the first sheet gesture, keep the card's whole ring, including any merged cells.
+  const [opening] = useState(() => getUi().tableOpen?.selection);
+  const [anchor, setAnchor] = useState<Pos>(opening?.anchor ?? { c: 0, r: 0 });
+  const [endpoint, setFar] = useState<Pos | null>(null);
+  const far = endpoint ?? opening?.far ?? anchor;
   const [editing, setEditing] = useState<{ c: number; r: number; from: "cell" | "bar" } | null>(null);
   const [text, setText] = useState("");
   const [view, setView] = useState({ top: 0, height: 800 });
   const [find, setFind] = useState("");
-  const scroller = useRef<HTMLDivElement>(null);
   const cellInput = useRef<HTMLInputElement>(null);
   const barInput = useRef<HTMLInputElement>(null);
   /** what was last copied from this sheet, so a paste of the same text moves its formulas */
@@ -142,7 +146,7 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
     leaving.current = false;
   };
 
-  const sel = rangeOf(anchor, far);
+  const sel = !endpoint && opening ? opening.range : rangeOf(anchor, far);
   const clamp = useCallback((p: Pos): Pos => ({ c: Math.max(0, Math.min(table.cols - 1, p.c)), r: Math.max(0, Math.min(table.rows - 1, p.r)) }), [table.cols, table.rows]);
 
   useEffect(() => workbook.subscribe(id, () => force((n) => n + 1)), [id]);
@@ -160,7 +164,7 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
       ro.disconnect();
       el.removeEventListener("scroll", read);
     };
-  }, []);
+  }, [scroller]);
 
   const reveal = useCallback((p: Pos) => {
     const el = scroller.current;
@@ -171,7 +175,11 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
     else if (x + CW > el.scrollLeft + el.clientWidth) el.scrollLeft = x + CW - el.clientWidth;
     if (y - HEAD < el.scrollTop) el.scrollTop = y - HEAD;
     else if (y + RH > el.scrollTop + el.clientHeight) el.scrollTop = y + RH - el.clientHeight;
-  }, []);
+  }, [scroller]);
+
+  useLayoutEffect(() => {
+    if (opening) reveal(opening.anchor);
+  }, [opening, reveal]);
 
   const select = useCallback(
     (p: Pos, extend = false) => {
@@ -313,7 +321,7 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
       if (!p) return;
       const pt = pointing.current;
       if (pt) setText((t) => t.slice(0, pt.at) + rangeA1(rangeOf(pt.from, p)));
-      else setFar((was) => (was.c === p.c && was.r === p.r ? was : p));
+      else setFar((was) => (was?.c === p.c && was.r === p.r ? was : p));
     };
     const up = () => {
       if (dragging.current && pointing.current) {
@@ -367,6 +375,13 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (editing) return;
+    const format = canWrite ? formatKey(e) : null;
+    if (format === "bold" || format === "italic") {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleCellFormat(table, sel, format);
+      return;
+    }
     const step = (dc: number, dr: number) => {
       e.preventDefault();
       if (e.shiftKey) {
@@ -524,6 +539,7 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
     const cells = [];
     for (let c = 0; c < table.cols; c++) {
       const cell = workbook.getCell(id, c, r);
+      const fmt = cellFormatAt(table.cellFormat, c, r);
       const isEdit = editing?.c === c && editing.r === r;
       let content: React.ReactNode = null;
       if (isEdit) content = editing.from === "bar" ? <span className="sheet-text">{text}</span> : null;
@@ -544,7 +560,7 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
               <span className="link-label">{linkLabel(cell.raw).label}</span>
             </button>
           );
-        else content = <span className="sheet-text">{cell.error ?? formatValue(cell.value)}</span>;
+        else content = <span className="sheet-text">{cell.error ?? ((fmt.num && formatCellNumber(cell.value, fmt.num)) || formatValue(cell.value))}</span>;
       }
       cells.push(
         <div
@@ -553,6 +569,13 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
           aria-selected={inRange(sel, c, r)}
           className={`sheet-cell${r === 0 ? " is-header" : ""}${cell?.error ? " is-err" : ""}${cell && typeof cell.value === "number" && !cell.error ? " is-num" : ""}${cell?.raw.startsWith("=") ? " is-formula" : ""}`}
           data-cell={a1(c, r)}
+          data-bold={fmt.bold || undefined}
+          data-italic={fmt.italic || undefined}
+          data-ink={fmt.ink}
+          data-fill={fmt.fill}
+          data-align={fmt.align}
+          data-wrap={fmt.wrap || undefined}
+          data-border={fmt.border || undefined}
           title={cell?.error ? ERROR_WORDS[cell.error] : undefined}
         >
           {content}
@@ -640,6 +663,7 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
           </button>
         </div>
         <TableFeed table={table} />
+        <TableFormatBar table={table} block={sel} shown={canWrite} />
 
         {/* the formula bar: the cell's name, its text as typed */}
         <div className="sheet-bar">

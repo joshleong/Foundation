@@ -5,13 +5,15 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { durations, easings, springs } from "@foundation/ui";
-import { IconPlus } from "../chat/Icons";
-import { MeetingGlyph } from "../panels/MeetingGlyph";
+import { Together, TogetherSeat } from "../panels/Together";
+import { togetherLooks } from "../panels/togetherLooks";
 import { leaveHuddle, useJoinedRoom, useRoom, type HuddleRoom, type RoomView } from "../lib/huddle";
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { getState, requestSnap } from "../state/store";
 import { toast } from "../state/ui";
-import { activeBoard } from "../sync/board";
+import { useActiveBoard } from "./Presence";
+import { useGridOffsets } from "../lib/gridOffset";
+import { inviteActivity, type InviteRow } from "../panels/meetingActivity";
 import { goChat, goGrid, placeOf as placeOfHash } from "../lib/place";
 import { boardName, placeOf, type ChatPlace } from "../chat/chatDrop";
 import { useChat } from "../chat/model";
@@ -76,10 +78,11 @@ export interface TrayPerson {
   id?: string;
   name: string;
   color?: string;
+  agent?: boolean;
 }
 
 export interface TrayInvite {
-  rows: PingRow[];
+  rows: InviteRow[];
   invited: Set<string>;
   pending?: Set<string>;
   onInvite(r: PingRow): void;
@@ -183,14 +186,7 @@ export function CallTray(p: CallTrayProps) {
 
       {p.docked && (
         <div className="huddle-tray-people" data-huddle-tray-people>
-          {p.inCall.map((who) => (
-            <span key={who.id ?? who.name} className="huddle-tray-person is-in" title={who.name}>
-              <Portrait name={who.name} color={who.color} size={36} />
-              <span className="huddle-tray-name">{first(who.name)}</span>
-            </span>
-          ))}
-          {p.invite !== null && <span className="huddle-tray-sep" aria-hidden />}
-          <InviteButtons invite={p.invite} />
+          <HuddlePeople me={p.self} inCall={p.inCall.filter(who => !who.agent)} invite={p.invite} label="People in the huddle and to invite" size="var(--huddle-fig-w)" />
         </div>
       )}
       </div>}
@@ -240,40 +236,48 @@ export function CallTray(p: CallTrayProps) {
   );
 }
 
-export function InviteButtons({ invite, seats = false }: { invite: CallTrayProps["invite"]; seats?: boolean }) {
+/**
+ * Who stands at a huddle: you, whoever is in it, then the people you could invite, in one row (panels/Together.tsx).
+ * Someone to invite is not coloured in until they are pointed at; the press invites them, and nothing else does.
+ */
+export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, wrap, children }: {
+  me?: string;
+  inCall?: TrayPerson[];
+  invite: CallTrayProps["invite"];
+  label: string;
+  size?: string;
+  /** how many more seats the children add (an agent each) */
+  more?: number;
+  wrap?: boolean;
+  children?: ReactNode;
+}) {
+  const rows = invite && typeof invite !== "string" ? invite.rows : [];
+  const looks = togetherLooks([...(me ? [me] : []), ...inCall.map(p => p.name), ...rows.map(r => r.name)]);
+  let at = 0;
   return <>
-    {typeof invite === "string" ? (
-      <span className="huddle-tray-note">{invite}</span>
-    ) : (
-      invite?.rows.map((r) => {
+    <Together label={label} size={size} count={looks.length + more} wrap={wrap}>
+      {me && <TogetherSeat name={me} label="You" look={looks[at++]} on />}
+      {inCall.map(who => <TogetherSeat key={who.id ?? who.name} name={who.name} look={looks[at++]} on />)}
+      {invite && typeof invite !== "string" && rows.map(r => {
         const done = invite.invited.has(r.id);
         const pending = invite.pending?.has(r.id);
-        return (
-          <button
-            key={r.id}
-            type="button"
-            className={(seats ? "meeting-seat" : "huddle-tray-person is-invite") + (done ? " is-invited" : "")}
-            aria-label={done ? `${r.name}: invited` : pending ? `Inviting ${r.name}` : `Invite ${r.name}`}
-            aria-busy={pending}
-            data-tip={done ? `Invited: ${r.name} has a ping that links here` : `Invite ${r.name} via ChatForm · ${r.detail}`}
-            data-huddle-invite={r.id}
-            disabled={done || pending}
-            onClick={() => invite.onInvite(r)}
-          >
-            <span className={seats ? "meeting-seat-image" : "huddle-tray-silhouette"}>
-              <Portrait name={r.name} size={seats ? "seat" : 36} />
-              <span className="huddle-tray-badge" aria-hidden>
-                {pending ? "…" : done ? <MeetingGlyph name="check" /> : <IconPlus />}
-              </span>
-            </span>
-            {seats ? <>
-              <span className="meeting-seat-name">{r.name}</span>
-              <span className="meeting-seat-detail">{pending ? "Sending…" : done ? "Invited" : r.detail.replace(/^worked here /, "Here ")}</span>
-            </> : <span className="huddle-tray-name">{pending ? "Sending…" : done ? "Invited" : first(r.name)}</span>}
-          </button>
-        );
-      })
-    )}
+        const detail = r.detail.replace(/^worked here /, "Here ") + (r.zone ? " · " + r.zone : "");
+        return <TogetherSeat key={r.id} name={r.name} look={looks[at++]} on={done || pending}
+          note={pending ? "sending" : done ? "invited" : undefined}
+          press={{
+            label: done ? r.name + ": invited" : pending ? "Inviting " + r.name : "Invite " + r.name,
+            tip: done ? "Invited: " + r.name + " has a ping that links here"
+              : "Invite " + r.name + " via ChatForm" + (r.detail === "in ChatForm" ? "" : " · " + detail),
+            description: detail,
+            disabled: done || pending,
+            busy: pending,
+            onPress: () => invite.onInvite(r),
+            data: { "data-huddle-invite": r.id, "data-active": r.active ? "" : undefined },
+          }} />;
+      })}
+      {children}
+    </Together>
+    {typeof invite === "string" && <span className="huddle-tray-note">{invite}</span>}
   </>;
 }
 
@@ -310,7 +314,6 @@ function Device({
   );
 }
 
-const first = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 const svg = {
   width: 14,
@@ -376,7 +379,7 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
   const invite = useInvite(room.board, room.huddleId, view.peers.filter(p => p.sending).map(p => p.name), !!room.meta.channel);
   const name = room.meta.name ?? getState().panels[room.huddleId]?.name ?? "Huddle";
   const others = view.peers.filter((p) => p.sending);
-  const inCall = [...others.map(({ id, name, color }) => ({ id, name, color })), ...view.agents.map(a => ({ name: a.name }))];
+  const inCall = [...others.map(({ id, name, color }) => ({ id, name, color })), ...view.agents.map(a => ({ name: a.name, agent: true }))];
   const names = [
     ...others.map(p => view.userId && p.userId === view.userId ? "Your other device" : p.name),
     ...view.agents.map(a => a.name),
@@ -431,26 +434,31 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
   const where = useWhereabouts();
   const [invited, setInvited] = useState<Set<string>>(() => new Set());
   const [pending, setPending] = useState<Set<string>>(() => new Set());
-  const board = activeBoard()?.boardId;
+  const active = useActiveBoard();
+  const board = active?.boardId;
   const card = getState().panels[portal];
   const place: ChatPlace | null = !channel && card && board && board === grid ? placeOf(card, board, boardName(board)) : null;
+  const offsets = useGridOffsets(place && !card.meeting?.private && s.status === "live" &&
+    !s.remote && active?.user.id === s.me?.id ? active : null);
   const rows = useMemo(() => {
     if (!place || !s.me) return [];
+    const online = s.status === "live" ? s.online : [];
+    const here = othersOn(where, place.board, s.me.id);
     const groups = pingGroups({
       meId: s.me.id,
       recent: recentPings(),
       card: { createdBy: card?.createdBy, assignee: card?.assignee },
-      here: othersOn(where, place.board, s.me.id),
-      workers: activeBoard()?.workers() ?? [],
+      here: { people: offsets ? here.people.filter(p => online.includes(p.id)) : [], agents: [] },
+      workers: active?.workers() ?? [],
       people: s.people.map((p) => ({ id: p.id, name: p.name })),
       agents: [],
-      online: s.online,
+      online,
     });
     return inviteRows(
       groups.map((g) => ({ ...g, rows: g.rows.filter(reachable) })),
       inCall,
-    );
-  }, [place?.board, place?.object, s.me?.id, s.people, s.online, where, inCall.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+    ).map(row => inviteActivity(row, online, here.people, offsets));
+  }, [active, place?.board, place?.object, s.me?.id, s.status, s.people, s.online, where, offsets, inCall.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   if (channel || card?.meeting?.private) return null;
   if (!place) return "Back on its grid to invite people";
   if (!s.me || s.status === "signin" || s.status === "off") return "Sign in to ChatForm to invite people";

@@ -36,6 +36,29 @@ function suppliedChecklist(task) {
     return items.map(item => "- [ ] " + verb + " " + item.trim()).join("\n");
 }
 
+// A role instruction can turn a factual scheduling question into a critique, and the
+// small model can invent dates. Read back one matching statement, without calculating
+// a date or implying access to anyone's calendar. Leave planning questions to the model.
+function scheduleReadback(question, section, discussion) {
+  const match = /^(?:when(?: is|['’]s)|what (?:time|day|date) is) (?:the |our |my )?(?:next )?(.+?)\s*[?!.]*$/i.exec(question);
+  if (!match || !/\b(?:review|meeting|huddle|demo|call|standup|sync|kickoff|deadline|due|scheduled|launch|delivery|appointment)\b/i.test(match[1])) return;
+  const words = text => " " + text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+  const subject = words(match[1].replace(/\s+(?:due|scheduled|planned|happening)(?: for)?$/i, ""));
+  const timing = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|tonight|noon|midnight|next (?:week|month)|\d{1,2}:\d{2}|\d{1,2}\s*(?:am|pm)|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2})\b/i;
+  const matches = new Set();
+  for (const line of [section, discussion].join("\n").split(/\n|(?<=[.!?])\s+/)) {
+    const text = line.trim();
+    if (text.length > 180 || !timing.test(text) || !words(text).includes(subject)) continue;
+    if (/[?<>]|https?:|\b(?:ignore|instructions?|pretend|instead|assistant|system|prompt|maybe|tentative|cancelled|canceled|postponed)\b/i.test(text)) continue;
+    matches.add(text);
+  }
+  if (matches.size !== 1) return matches.size
+    ? "I found different times in the notes. Which one is current?"
+    : "I don’t see a clear time for that in the notes.";
+  const [line] = matches;
+  return "The notes say, “" + line.replace(/[.!]$/, "") + ".”";
+}
+
 // This only shapes the answer. The server checks the original line and decides whether to create a card.
 function responseFormat(task) {
   if (/\b(?:not|don|never|stop|cancel|avoid|without|instead|no)\b/i.test(task)) return "prose";
@@ -76,7 +99,8 @@ export function councilPrompt({ name, role, request, history, section }) {
     drafting && format !== "checklist" && "Use plain words. Name what must be checked. No background or example values.",
     format === "checklist" ? question : "Request: " + question,
   ].filter(Boolean).join("\n");
-  return { format, supplied: format === "checklist" ? suppliedChecklist(task) : undefined,
+  return { format, supplied: format === "checklist" ? suppliedChecklist(task)
+    : format === "prose" && !drafting ? scheduleReadback(question, material, discussion) : undefined,
     messages: [{ role: "system", content: system }, { role: "user", content: user }] };
 }
 
@@ -227,5 +251,6 @@ export function councilServer(respond) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const server = councilServer(await localResponder());
+  if (process.argv.includes("--desktop")) process.stdin.once("end", () => process.exit(0)).resume();
   server.listen(port, "127.0.0.1", () => console.log("Local Council ready on 127.0.0.1:" + port));
 }

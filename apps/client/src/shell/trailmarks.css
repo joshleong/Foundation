@@ -7,7 +7,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: var(--z-base);
 }
 
 /* the trace: a faint ring round the whole card, just outside it (never a stripe on one side: DESIGN, no edge accents) */
@@ -96,7 +96,7 @@
   box-shadow: var(--shadow-pane);
   font: 500 var(--text-12) / 1.35 var(--font-sans);
   color: var(--color-frost);
-  z-index: 3;
+  z-index: var(--z-tools);
 }
 .trail-tip b {
   font-weight: 600;
@@ -116,7 +116,7 @@
 
 /* a tip or an open thread of notes is drawn over the neighbouring cards, as a risen bar is (App.css) */
 :is(.frame-anchor, .table-anchor):has(.trail-chip-wrap:hover, .trail-chip-wrap:focus-within, .cn.is-open) {
-  z-index: 3;
+  z-index: var(--z-tools);
 }
 
 /* one run's steps, in order: a dotted line in its colour and a number at each stop, no arrows */
@@ -197,7 +197,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 .trail-demo-path-label {
   position: absolute;

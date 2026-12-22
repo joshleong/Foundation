@@ -18,7 +18,7 @@
   box-shadow: inset 0 0 0 2px transparent;
 }
 .pc.is-picked {
-  box-shadow: inset 0 0 0 var(--ring-w) var(--ring-ink);
+  box-shadow: var(--pick-ring);
   background: color-mix(in srgb, var(--color-frost) 5%, transparent);
 }
 .pc.is-refused {
@@ -449,7 +449,7 @@
   position: fixed;
   left: 50%;
   bottom: var(--space-7);
-  z-index: 60;
+  z-index: var(--z-pane-menu);
   width: min(560px, calc(100vw - 2 * var(--space-6)));
   transform: translateX(-50%);
   display: flex;
@@ -553,7 +553,7 @@
 .pc-full {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--z-modal-detail);
   display: grid;
   place-items: center;
   padding: var(--space-7);

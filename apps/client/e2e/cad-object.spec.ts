@@ -13,7 +13,7 @@
 import { test, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { bracketStep } from "./stepFile";
 
-import { CLIENT, person, settle, waitLive } from "./helpers";
+import { CLIENT, person, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-11_cad-object";
 
@@ -45,12 +45,15 @@ async function frameCard(p: Page, id: string) {
   await p.evaluate((i) => (window as unknown as Win).__foundation.setState({ snapRequest: { kind: "object", id: i, nonce: Math.random() } }), id);
   await settle(p, 1400);
 }
-async function point(p: Page, id: string) {
-  await card(p, id).locator(".cad-stage").hover({ position: { x: 20, y: 60 } });
-  await expect(card(p, id).locator(".file-tray")).toBeVisible();
+async function openTools(p: Page, id: string) {
+  const c = card(p, id);
+  const toggle = (await selectCard(c)).locator("[data-card-tools]");
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(c.locator(".frame-tray.is-out .file-tray")).toBeVisible();
   await settle(p, 350);
 }
-/** A single line inside the frame, including the picker, pen and cut controls. */
+/** One line of tools inside the tray, including the picker, pen and cut controls. */
 const cutOff = (c: Locator) =>
   c.locator(".file-tray").evaluate((tray) => {
     const r = tray.getBoundingClientRect();
@@ -62,10 +65,10 @@ const cutOff = (c: Locator) =>
     });
   });
 
-/** Keep a little space for the card's shadow. */
+/** Include the floating tools below the frame. */
 async function shoot(c: Locator, path: string) {
   const b = (await c.locator(".frame-card").first().boundingBox())!;
-  await c.page().screenshot({ path, clip: { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 16), width: b.width + 32, height: b.height + 32 } });
+  await c.page().screenshot({ path, clip: { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 16), width: b.width + 32, height: b.height + 116 } });
 }
 
 let ada: Page;
@@ -97,7 +100,7 @@ test.afterAll(async () => {
   await ctx?.close();
 });
 
-test("cad object · facts in the viewer and one row of tools inside the card at every width", async () => {
+test("cad object - facts in the viewer and a single tool row at every width", async () => {
   test.setTimeout(150_000);
   await frameCard(ada, step);
   // OpenCascade is a ~10 MB WebAssembly module: give the first read time
@@ -110,7 +113,7 @@ test("cad object · facts in the viewer and one row of tools inside the card at 
     }, [step, w] as const);
     await settle(ada, 600);
     await frameCard(ada, step);
-    await point(ada, step);
+    await openTools(ada, step);
     const c = card(ada, step);
     const viewer = c.locator(".cad-stage");
     await expect(viewer.locator('[data-tray-fact="kind"]')).toHaveText("STEP");
@@ -119,14 +122,18 @@ test("cad object · facts in the viewer and one row of tools inside the card at 
     await expect(c.locator(".frame-tray [data-tray-fact]")).toHaveCount(0);
     await expect(c.locator(".frame-tray .tray-line")).toHaveCount(1);
     expect(await cutOff(c), `cut off at ${w}`).toEqual([]);
-    const scale = await c.locator(".frame-card").evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
     const face = (await c.locator(".frame-card").boundingBox())!;
+    const pill = (await c.locator(".card-pill").boundingBox())!;
     const tray = (await c.locator(".frame-tray").boundingBox())!;
-    expect(Math.abs(tray.height - 40 * scale)).toBeLessThan(1.5);
-    expect(Math.abs(face.y + face.height - tray.y - tray.height)).toBeLessThan(2 * scale);
+    expect(Math.abs(tray.height - pill.height)).toBeLessThan(1.5);
+    const wrapped = tray.y >= pill.y + pill.height;
+    if (wrapped) expect(Math.abs(tray.x + tray.width - face.x - face.width)).toBeLessThan(3);
+    else {
+      expect(Math.abs(tray.y - pill.y)).toBeLessThan(1.5);
+      expect(tray.x + tray.width).toBeLessThan(pill.x);
+    }
     const paper = c.locator(".cad-papers:visible, .cad-paper-compact:visible");
-    const paperBox = (await paper.boundingBox())!;
-    expect(Math.abs(tray.x + tray.width - paperBox.x - paperBox.width - 24 * scale)).toBeLessThan(1.5);
+    await expect(paper).toBeVisible();
     expect(await paper.locator("input, select").last().evaluate(control => {
       const box = control.getBoundingClientRect();
       return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === control;
@@ -156,7 +163,7 @@ test("cad object · the gizmo looks from a side, from the corner, in parallel, f
   await ada.evaluate(() => (window as unknown as Win).__foundation.setState({ activeObjectId: null, focusLevel: "section" }));
   await settle(ada, 400);
   await expect(c.locator(".cad-gizmo")).toBeHidden();
-  await point(ada, block);
+  await openTools(ada, block);
   await expect(c.locator(".cad-gizmo")).toBeVisible();
 
   const before = await stillOf(c);
@@ -189,7 +196,7 @@ test("cad object · the gizmo looks from a side, from the corner, in parallel, f
   await expect(ada.locator("canvas.cad-live")).toHaveCount(0, { timeout: 5000 });
 
   // an STL comes in standing on y; looked at from +z, that side is made the top
-  await point(ada, block);
+  await openTools(ada, block);
   // from the keyboard: an end seen end-on is behind its partner and takes no pointer, but it takes the key
   await c.locator('[data-axis="+z"]').focus();
   await ada.keyboard.press("Enter");
@@ -202,7 +209,7 @@ test("cad object · the gizmo looks from a side, from the corner, in parallel, f
 
 test("cad object · the cut: across an axis, moved, the other side, open or solid, and whole again", async () => {
   await frameCard(ada, step);
-  await point(ada, step);
+  await openTools(ada, step);
   const c = card(ada, step);
   const whole = await stillOf(c);
   await c.locator('[data-cad-act="cut"]').click();
@@ -227,7 +234,7 @@ test("cad object · the cut: across an axis, moved, the other side, open or soli
   const cut = await stillOf(c);
   expect(cut).not.toBe(whole);
   await c.locator(".frame-card").first().screenshot({ path: `${SHOTS}/cut-at-rest-night.png` });
-  await point(ada, step);
+  await openTools(ada, step);
   await c.locator('[data-cad-act="cut-off"]').click();
   await expect(line).toHaveCount(0);
   await expect.poll(async () => (await viewOf(ada, step))!.cut).toBe(null);
@@ -236,7 +243,7 @@ test("cad object · the cut: across an axis, moved, the other side, open or soli
 test("cad object · drawn on: a stroke and words on the board, seen by others, taken back, rubbed out; a viewer only looks", async ({ browser }) => {
   test.setTimeout(150_000);
   await frameCard(ada, block);
-  await point(ada, block);
+  await openTools(ada, block);
   const c = card(ada, block);
   await c.locator('[data-cad-view="iso"]').click();
   await settle(ada, 600);
@@ -288,7 +295,7 @@ test("cad object · drawn on: a stroke and words on the board, seen by others, t
   await waitLive(vic);
   await frameCard(vic, block);
   await expect(card(vic, block).locator(".cad-pin")).toHaveText("Break this edge", { timeout: 30_000 });
-  await point(vic, block);
+  await openTools(vic, block);
   await expect(card(vic, block).locator('[data-cad-act="note"]')).toHaveCount(0);
   await expect(card(vic, block).locator('[data-cad-act="notes-seen"] .tray-count')).toHaveText("3");
   // a viewer's own client refuses too, whatever asks it to write
@@ -306,7 +313,8 @@ test("cad object · drawn on: a stroke and words on the board, seen by others, t
   // Esc puts the pen down; the card removed takes its notes, and undo brings both back
   await ada.keyboard.press("Escape");
   await expect(c.locator("[data-cad-pen]")).toHaveCount(0);
-  await c.locator(".frame-header .is-remove").click();
+  await (await selectCard(c)).locator("[data-card-more]").click();
+  await ada.locator(".context-menu").getByRole("button", { name: /Remove/ }).click();
   await expect.poll(async () => (await notesOn(ada, block)).length).toBe(0);
   await ada.evaluate(() => (window as unknown as Win).__foundationBoard().undo());
   await expect.poll(async () => (await notesOn(ada, block)).length).toBe(2);
@@ -332,7 +340,7 @@ test("cad object · a drawn note is picked and moved, across and in depth, laid 
   await waitLive(p);
   await frameCard(p, block);
   await expect(card(p, block).locator(".cad-stage img")).toHaveCount(1, { timeout: 30_000 });
-  await point(p, block);
+  await openTools(p, block);
   const c = card(p, block);
   await c.locator('[data-cad-view="iso"]').click();
   await settle(p, 600);
@@ -342,7 +350,7 @@ test("cad object · a drawn note is picked and moved, across and in depth, laid 
   const before = (await notesOn(p, block)).length;
   await p.mouse.move(...at(0.44, 0.5));
   await p.mouse.down();
-  for (const q of [[0.5, 0.45], [0.56, 0.52], [0.5, 0.58]] as const) await p.mouse.move(...at(...q), { steps: 6 });
+  for (const [x, y] of [[0.5, 0.45], [0.56, 0.52], [0.5, 0.58]]) await p.mouse.move(...at(x, y), { steps: 6 });
   await p.mouse.up();
   await expect.poll(async () => (await notesOn(p, block)).length).toBe(before + 1);
   const drawn = (await notesOn(p, block)).at(-1)!;
@@ -400,9 +408,9 @@ test("cad object · a drawn note is picked and moved, across and in depth, laid 
 
 test("cad object · full screen has the gizmo, the cut and the pen too", async () => {
   await frameCard(ada, step);
-  await point(ada, step);
+  await openTools(ada, step);
   const c = card(ada, step);
-  await c.locator(".frame-header .fs-open").click();
+  await c.locator(".card-pill .fs-open").click();
   await expect(c.locator(".cad-dock .file-tray")).toBeVisible();
   // the specs, whole, on a sheet on the part
   await expect(c.locator("[data-cad-specs]")).toContainText("Triangles");
@@ -420,34 +428,44 @@ test("cad object · full screen has the gizmo, the cut and the pen too", async (
   await ada.evaluate(() => document.exitFullscreen());
 });
 
-test("cad object · the paper stays on this device and the bars fade without moving the part", async ({}, info) => {
+test("cad object - paper stays on this device and toggling the tools keeps the part in place", async ({}, info) => {
   await frameCard(ada, block);
   const c = card(ada, block);
   const anchor = c.locator(".frame-anchor");
   const size = () => c.locator(".cad-stage").evaluate(el => [el.clientWidth, el.clientHeight]);
   await expect(c.locator(".cad-stage img")).toHaveCount(1);
   await ada.mouse.move(10, 10);
-  await expect(c.locator(".frame-tray")).toHaveCSS("opacity", "0");
+  await ada.evaluate(() => (window as unknown as Win).__foundation.setState({ activeObjectId: null, focusLevel: "section" }));
+  await c.locator(".cad-stage").hover();
+  await expect(c.locator(".frame-tray")).toBeHidden();
+  await expect(c.locator(".card-pill")).toBeHidden();
   const atRest = await size();
   const view = await viewOf(ada, block);
   const snapshot = () => ada.evaluate(id => (window as unknown as Win).__foundation.getState().panels[id], block);
   const original = await snapshot();
-  await point(ada, block);
-  for (const bar of [".frame-header", ".frame-tray"]) {
-    await expect(c.locator(bar)).toHaveCSS("opacity", "1");
-    await expect(c.locator(bar)).toHaveCSS("transition-property", "opacity, visibility");
-    await expect(c.locator(bar)).toHaveCSS("transition-duration", "0.28s, 0s");
-    await expect(c.locator(bar)).toHaveCSS("translate", "none");
-    await expect(c.locator(bar)).toHaveCSS("clip-path", "none");
-  }
+  await openTools(ada, block);
+  expect(await size()).toEqual(atRest);
+  const toggle = c.locator("[data-card-tools]");
+  await toggle.click();
+  await expect(c.locator(".frame-tray")).toBeHidden();
+  expect(await size()).toEqual(atRest);
+  await toggle.click();
+  await expect(c.locator(".frame-tray")).toBeVisible();
   const picker = c.getByRole("radiogroup", { name: "CAD paper on this device" });
+  const compact = c.getByRole("combobox", { name: "CAD paper on this device" });
   const follow = picker.getByRole("radio", { name: "Follow device" });
-  await expect(follow).toBeChecked();
-  await picker.getByRole("radio", { name: "Deep blue" }).check();
+  const checkFollowing = async () => {
+    if (await compact.isVisible()) await expect(compact).toHaveValue("device");
+    else await expect(follow).toBeChecked();
+  };
+  await checkFollowing();
+  if (await compact.isVisible()) await compact.selectOption("blue");
+  else await picker.getByRole("radio", { name: "Deep blue" }).check();
   await expect(anchor).toHaveAttribute("data-cad-paper", "blue");
   await c.locator(".cad-stage").hover();
   await shoot(c, info.outputPath("blue.png"));
-  await ada.keyboard.press("ArrowRight");
+  if (await compact.isVisible()) await compact.press("ArrowDown");
+  else await ada.keyboard.press("ArrowRight");
   await expect(anchor).toHaveAttribute("data-cad-paper", "yellow");
   await shoot(c, info.outputPath("yellow.png"));
   expect(await size()).toEqual(atRest);
@@ -461,12 +479,12 @@ test("cad object · the paper stays on this device and the bars fade without mov
   await frameCard(ada, block);
   await expect(anchor).toHaveAttribute("data-cad-paper", "yellow");
   await ada.mouse.move(10, 10);
-  await expect(c.locator(".frame-tray")).toHaveCSS("opacity", "0");
+  await expect(c.locator(".frame-tray")).toBeHidden();
   await shoot(c, info.outputPath("yellow-rest.png"));
   await ada.emulateMedia({ reducedMotion: "reduce" });
-  await point(ada, block);
-  await expect(c.locator(".frame-tray")).toHaveCSS("transition-property", "none");
-  await c.locator(".frame-header .fs-open").click();
+  await openTools(ada, block);
+  await expect(c.locator(".frame-tray")).toHaveCSS("transition-duration", "0s");
+  await c.locator(".card-pill .fs-open").click();
   await expect(c.locator(".cad-dock .cad-papers")).toBeVisible();
   await picker.getByRole("radio", { name: "Grey" }).check();
   await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
@@ -475,10 +493,15 @@ test("cad object · the paper stays on this device and the bars fade without mov
   await ada.reload();
   await waitLive(ada);
   await frameCard(ada, block);
-  await point(ada, block);
+  await openTools(ada, block);
   await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
-  await expect(picker.getByRole("radio", { name: "Grey" })).toBeChecked();
-  await follow.check();
+  if (await compact.isVisible()) {
+    await expect(compact).toHaveValue("grey");
+    await compact.selectOption("device");
+  } else {
+    await expect(picker.getByRole("radio", { name: "Grey" })).toBeChecked();
+    await follow.check();
+  }
   await expect(anchor).toHaveAttribute("data-cad-paper", "blue");
   // Another window changes the device preference. This card follows it again.
   const other = await ctx.newPage();
@@ -486,7 +509,7 @@ test("cad object · the paper stays on this device and the bars fade without mov
     await other.goto("/foundation.svg");
     await other.evaluate(() => localStorage.removeItem("foundation.card-paper"));
     await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
-    await expect(follow).toBeChecked();
+    await checkFollowing();
   } finally {
     await other.close();
   }

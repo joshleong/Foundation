@@ -15,6 +15,7 @@
  */
 
 import { CardPaperSetting } from "./CardPaperPicker";
+import { IS_MAC } from "../lib/keys";
 import { setWheelMode, wheelMode } from "../lib/wheel";
 import { setEmptyCardWhere, useEmptyCardWhere } from "../lib/sectionStart";
 import { useEffect, useState } from "react";
@@ -225,7 +226,7 @@ function GeneralTab({ user }: { user: UserInfo }) {
         </Row>
       </Group>
 
-      <Group title="Cards" note="Paper for notes, tables, checklists, text with a background and CAD on this device. Choose Grey to follow day and night. Individual CAD choices take priority.">
+      <Group title="Cards" note="Paper for Huddle lobbies, notes, tables, checklists, text with a background and CAD on this device. Choose Grey to follow day and night. Individual CAD choices take priority.">
         <CardPaperSetting />
       </Group>
 
@@ -246,11 +247,19 @@ function GeneralTab({ user }: { user: UserInfo }) {
             }}
           />
         </Row>
-        <Row name="The wheel on a grid" detail={wheel === "zoom" ? "Zooms around the pointer. Drag the paper to move it; Shift+wheel slides it sideways." : "Moves the paper. Ctrl+wheel (⌘ on a Mac) zooms."}>
+        <Row
+          name="The wheel on a grid"
+          detail={wheel === "auto"
+            ? "Pan with two fingers. Pinch or turn the mouse wheel to zoom."
+            : wheel === "zoom"
+              ? "Scroll to zoom around the pointer. Hold Shift to pan sideways."
+              : `Scroll to pan. Pinch or hold ${IS_MAC ? "⌘" : "Ctrl"} while scrolling to zoom.`}
+        >
           <Seg
             label="The wheel on a grid"
             value={wheel}
             options={[
+              { id: "auto", label: "Auto" },
               { id: "zoom", label: "Zooms" },
               { id: "pan", label: "Pans" },
             ]}

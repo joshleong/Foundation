@@ -159,7 +159,7 @@
   position: absolute;
   bottom: calc(100% + 8px);
   left: 0;
-  z-index: 20;
+  z-index: var(--z-popover);
   width: 280px;
   display: flex;
   flex-direction: column;
@@ -217,7 +217,7 @@
   position: absolute;
   right: var(--space-4);
   bottom: calc(100% + 8px);
-  z-index: 30;
+  z-index: var(--z-picker);
   width: 300px;
   display: flex;
   flex-direction: column;

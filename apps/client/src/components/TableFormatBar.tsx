@@ -1,23 +1,12 @@
-/**
- * A table's formatting (2026-12-15, Josh: "please provide notes some level of top level formatting options for the
- * notes, as well as the tables, you can make that menu collapsible to maintain the minimal look of the interface").
- *
- * One row under the table's foot, on its carrier (DESIGN §5 Card chrome 3 and 13: what you do with what a card holds
- * slides out below), while cells are picked and the person has the row open (lib/formatBar.ts; folded, it is one
- * button on the table's bar). It acts on every picked cell: bold, italic, the words' colour and the cell's fill (the
- * marks' five tones, from the data colours' tokens), alignment, how a number shows, wrap, a box round the cell, and
- * clear. ⌘B and ⌘I do the first two whether the row is out or not. What it writes is the table's `cellFormat`
- * (protocol cellformat.ts): a cell's words stay as they were.
- */
-
+/** The grid and the expanded sheet share one set of controls. A patch applies to every
+ * picked cell's cellFormat, leaving the underlying values and formulas alone. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { FormatRow, type FormatItem } from "./FormatRow";
 import { blockHas, cellFormatAt, MARK_TONES, type CellAlign, type CellFormatKey, type CellFormatPatch, type CellNum, type MarkTone } from "@foundation/protocol";
 import { setCellFormat, type TableMeta } from "../state/store";
 import { floorInsets } from "../state/ui";
 import { keys } from "../lib/keys";
-import "./format-bar.css";
 
 export interface Block {
   c0: number;
@@ -66,20 +55,19 @@ export function TableFormatControls({ formats, block, onPatch }: { formats: unkn
       </button>
     );
   };
-  return (
-    <>
-      {btn("bold", <b>B</b>, "Bold", "mod+B")}
-      {btn("italic", <i>I</i>, "Italic", "mod+I")}
-      <ColourPicker ink={first.ink} fill={first.fill} onPatch={onPatch} />
-      <span className="rich-sep" />
-      {alignBtn("left", "Align left")}
-      {alignBtn("center", "Centre")}
-      {alignBtn("right", "Align right")}
-      <span className="rich-sep" />
-      <NumberPicker now={first.num ?? "plain"} onPick={(num) => onPatch({ num: num === "plain" ? null : num })} />
-      {btn("wrap", <WrapGlyph />, "Wrap the words in the cell")}
-      {btn("border", <BorderGlyph />, "A box round each cell")}
-      <span className="rich-sep" />
+  const items: FormatItem[] = [
+    { key: "bold", node: btn("bold", <b>B</b>, "Bold", "mod+B") },
+    { key: "italic", node: btn("italic", <i>I</i>, "Italic", "mod+I") },
+    { key: "colour", node: <ColourPicker ink={first.ink} fill={first.fill} onPatch={onPatch} /> },
+    { key: "number", node: <NumberPicker now={first.num ?? "plain"} onPick={(num) => onPatch({ num: num === "plain" ? null : num })} /> },
+    { key: "sep1", sep: true, node: <span className="rich-sep" /> },
+    { key: "left", node: alignBtn("left", "Align left") },
+    { key: "center", node: alignBtn("center", "Centre") },
+    { key: "right", node: alignBtn("right", "Align right") },
+    { key: "sep2", sep: true, node: <span className="rich-sep" /> },
+    { key: "wrap", node: btn("wrap", <WrapGlyph />, "Wrap the words in the cell") },
+    { key: "border", node: btn("border", <BorderGlyph />, "A box round each cell") },
+    { key: "clear", node: (
       <button
         type="button"
         className="rich-btn"
@@ -90,33 +78,17 @@ export function TableFormatControls({ formats, block, onPatch }: { formats: unkn
       >
         <ClearGlyph />
       </button>
-    </>
-  );
+    ) },
+  ];
+  return <FormatRow items={items} table />;
 }
 
-/** the row under a table's foot: slides down out of it on the carrier, and back (as a note's formatting does) */
 export function TableFormatBar({ table, block, shown }: { table: TableMeta; block: Block | null; shown: boolean }) {
+  if (!shown || !block) return null;
   return (
-    <AnimatePresence>
-      {shown && block && (
-        <motion.div
-          key="fmt"
-          className="rich-bar-slot table-fmt-slot"
-          initial={{ y: "-100%", clipPath: "inset(100% 6px -6px 6px)" }}
-          animate={{ y: 0, clipPath: "inset(0% 0px -6px 0px)", transitionEnd: { clipPath: "none" }, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
-          exit={{ y: "-100%", clipPath: "inset(100% 6px -6px 6px)", transition: { duration: 0.16, delay: 0.14, ease: [0.22, 1, 0.36, 1] } }}
-          // the sheet keeps the keyboard: a press here is not a press on the cells, and doesn't take their focus
-          onPointerDown={(e) => e.stopPropagation()}
-          onMouseDown={(e) => {
-            if (!(e.target as HTMLElement).closest("input")) e.preventDefault();
-          }}
-        >
-          <div className="rich-bar table-fmt-bar" role="toolbar" aria-label="Cell formatting" data-table-format>
-            <TableFormatControls formats={table.cellFormat} block={block} onPatch={(p) => setCellFormat(table.id, block, p)} />
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div className="rich-bar-slot table-fmt-slot">
+      <TableFormatControls formats={table.cellFormat} block={block} onPatch={(p) => setCellFormat(table.id, block, p)} />
+    </div>
   );
 }
 

@@ -1,6 +1,4 @@
-/* A Text (TextView.tsx): one line, set large, standing on the section's own paper. No fill, no edge, no shadow
-   unless it's given paper; under the pointer, while it's written in and while it's carried, a dashed hairline shows
-   its box. Its corner's buttons sit just above it, so they never cover the words. Tokens only (DESIGN.md §2). */
+/* Display text shares the selection pill. The background is optional. */
 .frame-card.text-card {
   background: transparent;
   border: 1px dashed transparent;
@@ -10,7 +8,7 @@
 .frame-card.text-card > .frame-body {
   overflow: visible;
 }
-.frame-anchor:is(:hover, .is-hover, .dragging, :focus-within) .frame-card.text-card:not(.has-paper),
+.frame-anchor:is(.dragging, :focus-within) .frame-card.text-card:not(.has-paper),
 .frame-card.text-card.is-editing:not(.has-paper) {
   border-color: var(--line-strong);
 }
@@ -29,10 +27,6 @@
 }
 .frame-card.text-card.has-paper:is(.ctx-active, [data-menu-for]) {
   box-shadow: var(--shadow-picked);
-}
-.frame-card.text-card > .frame-corner {
-  top: -40px;
-  right: 0;
 }
 
 .text-inner {
@@ -79,6 +73,8 @@
   white-space: pre;
 }
 .text-field {
+  resize: none;
+  overflow: hidden;
   width: 100%;
   padding: 0;
   margin: 0;
@@ -160,7 +156,7 @@
 /* the effect menu: raised paper, pane radius, like the top bar's caret menu */
 .text-fx-menu {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--z-text-effects);
   width: 232px;
   padding: var(--space-1);
   background: var(--paper-raised);
@@ -207,6 +203,6 @@
   color: var(--ink-faint);
   font-size: 12px;
 }
-.frame-corner .icon-btn.is-on {
+.card-pill .icon-btn.is-on {
   color: var(--color-pulse);
 }

@@ -108,6 +108,83 @@
   ],
   "cards": [
     {
+      "id": "grid-navigator",
+      "title": "Find grids, notes and tables from the left panel",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "done",
+      "body": "Josh, 2026-12-19. Give each type a consistent mark. Keep child grids and contents separate. Preserve table selections on expansion and keep corner controls visible when panning. Passed all 21 browser cases in the navigation and corner tool run. See docs/evidence/2026-12-19_grid-navigator/README.md."
+    },
+    {
+      "id": "primitive-corner-tools",
+      "title": "Select a card to use its corner tools, expand for the full ribbon",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "done",
+      "body": "Josh, 2026-12-18. Share a compact bottom-right pill across primitives. Keep the common actions in reach and the rest in More. Expand editing and CAD tools on demand. No rollover. Show the pale blue glass rim only during a resize. Checked on a scratch grid by day and night. See docs/evidence/2026-12-18_corner-tools/README.md for coverage and the 2026-12-19 grid navigation checks for browser coverage."
+    },
+    {
+      "id": "grid-pan-edit",
+      "title": "Pan with two fingers, place pasted cards and write multiple lines in Text",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "review",
+      "body": "Auto pans with two fingers and zooms on a pinch or mouse notch. It waits 24 ms only for a coarse first step that could start a swipe. Pasted cards appear where requested and repeated pastes step apart. Enter adds a line in Text. Command or Ctrl with Enter finishes. Checked with WebKit and Chromium in day and night, including cut, paste, undo and blank lines. Verified Auto and an open grid in the rebuilt Apple silicon app. Physical trackpad feel and native Windows input still need a hands-on check. See docs/evidence/2026-12-18_grid-edit/. On WebKit, label sizes refresh once zoom settles. Panning met the frame budget. Fast zoom on a dense studio and Chrome panning with live apps still drop frames. Timings and limits are in the evidence folder.",
+      "issue": 409
+    },
+    {
+      "id": "grid-far-detail",
+      "title": "Draw a zoomed-out grid as shapes: bars for table cells and note lines, names kept readable",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-18: \"the tables are not rendering well here, the data does not need to be visible at all zoom levels, keep it more spatial\". Under half size a section draws its cards as their shape (lib/farDetail.ts, components/far-detail.css): cells and lines as bars, table and section names larger, tools and wire chips at rest. Checked: e2e/far-detail.spec.ts in WebKit and Chromium by day and night, test/far-detail.test.ts, the specimen on #/design. Evidence docs/evidence/2026-12-18_far-detail/. Verified a zoomed-out grid in the rebuilt Mac app. Hover, focus and full screen restore detail in browser checks. Panels and small text cards follow (words as bars, a word panel under its name). Open: only logic panels were looked at on a grid; wire chips can overlap at middle zooms.",
+      "issue": 410
+    },
+    {
+      "id": "grid-pane-glass",
+      "title": "Keep grid cards visible behind the side menu and pinned chat",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "done",
+      "body": "Cards show through both panes. Checked the active grid controls and channel names and times over black and white in Chromium, in day and night.",
+      "issue": 411
+    },
+    {
+      "id": "capture-clipboard",
+      "title": "The capture clipboard: pick from the screen, mark up, talk over, drag out; in the tray with Win+Shift+S",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "desktop",
+      "status": "review",
+      "body": "Josh, 2026-12-17: \"a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it to something like chatgpt or claude\". Built (docs/capture.md, SPEC §3): the top bar's Clipboard tool, the stage (region, window, screen; picture or video), the board and a clip's editor (pen, arrow, box, words, note, voice), drag onto a grid or out to another app with the voice note and a notes file, the Screenshots folder, the tray with its small window, close to the tray, Win+Shift+S behind a person's switch, and updates taken while the window is closed. Checked: test/capture.test.ts, the shell's unit tests, e2e/capture.spec.ts by day and night, and a check copy of the shell on the Office PC (one real grab and pick, files written, refusals). For a person, in the installed app: press Win+Shift+S after switching it on, drag a clip into a chat in a browser and onto a grid, record a video from the stage, talk over a clip, and leave Foundation in the tray across a release. Open: one screen at a time; a voice note lands on a grid as a file card; the search pane's clipboard shares the name."
+    },
+    {
+      "id": "shared-grid-source",
+      "title": "Keep shared Grids, their media and their timeline on the server",
+      "kind": "plan",
+      "milestone": "hosted",
+      "area": "grid",
+      "status": "review",
+      "body": "Use the shared server as the source of truth. Keep offline edits on the device and merge independent changes on reconnect. Preserve referenced media and Grid history when transferring a local Grid. Keep private recordings on their devices. Check with two people and a fresh browser.",
+      "issue": 404
+    },
+    {
+      "id": "section-glass-huddle-line",
+      "title": "The grid shows through sections and Huddle guests stand together above the controls",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Show the grid faintly through a section with one clean resting boundary. (December 20: the Huddle lobby's coast, name pills, plus and illustrated profiles were replaced by figures standing together; see grid-meetings.) Line up Huddle portraits along the meeting bar and crop them at the torso. Put each name and plus in a small pill above the portrait. Give people distinct illustrated profiles. Align the title and search on the left, with options in the upper right. Blend a solarpunk coast into the card paper in daylight and moonlight. Check the section edges through zoom, the narrow and wide layouts, invitations and device controls in both themes.",
+      "issue": 403
+    },
+    {
       "id": "development-checkout",
       "title": "Continue work from a fresh copy of main",
       "kind": "plan",
@@ -253,7 +330,7 @@
       "milestone": "huddles",
       "area": "huddles",
       "status": "review",
-      "body": "Before joining a Huddle, check access and set up devices in the bottom bar. Raised cards show recent people, Council silhouettes and meeting helpers. A plus sends one ChatForm invitation. A waveform adds the selected agent in one press, with the mic and camera off. Council cutouts, portrait initials, rim resizing and folding the toolbar on Leave were checked at multiple sizes. Shared Grid editors can replay their Huddle, portal positions, notes and harness edits on this device, optionally including their own media. Export supports programmatic playback. The timeline centers the Huddle with an option to fit the whole section. Wide views keep the transcript beside the Grid. Two local shared servers verified two-way video, resizing and private replay after reload. Kokoro, Whisper and the local Council model completed a generated speech round trip. Real mic verification remains open. Trusted apps receive new inputs while idle. A three-app Grid passed both directions of a revision change. Sage reads labeled decisions and a declined Council draft stays out of the checklist. App and formula wires remain visible through section paper. Chromium and WebKit checked wire visibility and hover, dot masking and paper tone during drag. Settings previews Grey, Deep blue and Yellow across review notes, tables, checklists, text with paper and CAD. Each CAD card can also follow or override that choice. The live call extends the tool strip horizontally. See suggestions and earlier saves on a Huddle, start quietly with agents, resize a Grid camera and drag it back. Council can name the section’s CAD and table cards. Local speech uses Kokoro by default. Two browser clients checked placement, reconnect and timeline history. Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Four and then six browsers exchanged media across two local ChatForm servers. The call survived a signaling reconnect and a participant rejoined with all feeds. The deployed link reached Google sign-in on the company meeting page. Verify a call on separate team devices. The meeting card can now link an existing Calendar event. A recorded agent review played both stored voices from the timeline without opening a device. The team section now has a local camera preview and desktop link. A browser seat and shared transcript appeared on the linked Grid card. Tested leaving the browser, joining on the Grid and docking the call beside the transcript. The Grid timeline now plays one card per meeting, synchronized with video, agent voices and transcript. Device settings work before and during calls. The Council composer folds into an icon. Editors can invite Sage or a posted Council member to build on the Grid. Verified with temporary data and real board tools. Shared Rust server update, December 15. Two desktops can join the same open Huddle card. Verified with two Chromium clients, synthetic cameras and microphones, separate Rust processes and one Postgres database. Both clients received video and audio after a forced reconnect. A pinned portal returned and live notes crossed the Grid. Verify on separate team networks. Shared Grid calls have no media archive. Shared calls now renew their signaling socket without replacing cameras, count each device, and offer local Whisper and Kokoro with Sage and Piper. Two same-account Chromium clients stayed connected past five minutes on two Rust processes. Verify on the team’s networks. The section clock now opens the discussion at the selected time. The bracket review verified moving avatars, Ember’s speaking mouth and CAD presentation. Two synthetic cameras verified that video keeps playing as the tile moves and returns. The call tray now keeps the second device quiet until Listen is pressed. Tested with two local Rust servers, separate Chromium sessions, a five-minute call, a forced reconnect and camera toggles. The first replay frame includes everyone already in a channel call when it moves to a Grid. The owner joined successfully from a second client. Shared Council seats can answer through a local model and create editable notes, checklists and tables. Explicitly saved reviews replay on Grid and section timelines. Today lists active Grids. One video surface remains after moving a portal. Verified two clients, concurrent cell edits, a review restart and replay across quiet intervals locally. Verified four restricted live reviews on the shared server and Today on Windows. Audio and video are not archived on the shared server. When a connection stays open but goes quiet, both desktops and the review host now renew their seat early. Two Chromium clients on separate local servers kept their cameras, streams and pinned portal during the handoff. Shared Grid editors can copy an HTTPS link to a Huddle and preview a Google Calendar draft or download an .ics file. The desktop checks Grid access before opening the card. The organizer sends from the calendar app. On Today, the busiest Huddle can open its last saved exchange on the Grid timeline. Replay can follow a Council reply to its current note or table. After a call restarts, Replay earlier call keeps the last saved exchange on that Huddle available until the new call has a save of its own. Desktop Council members can answer questions about edits to checklists and tables in the live section. Verified a second participant’s edit, local reply, shared transcript and timeline voice playback. Direct requests for a row or task quote its synced text and checkbox state. Checked local speech recognition, readback and replay with a synthetic microphone on separate clients. A review owner can retry missing Council invitations in Today. A browser and two local servers verified recovery on the next host connection without repeating greetings or changing the session. On Vercel a new server waits for signaling before taking a seat. Verified first offer delivery and uninterrupted notes during a stalled handoff on local servers. Repeat starts skip unchanged table alterations and desktop-only pushes can keep the live server running. Find on grid reveals a hidden video from its seat at the same zoom. Two browsers kept one video per moved camera with the host view unchanged. From Today, Saved Huddles opens a Grid timeline even after everyone leaves. Three local clients verified cross-Grid replay, agent voices and two linked cards. A 368 px timeline kept all 30 entries reachable. Shared Grids skip unsupported background readers. The same local Huddle check saw 16 missing-route responses, down from 126.",
+      "body": "Before joining a Huddle, check access and set up devices in the bottom bar. You, recent people, Council members and meeting helpers stand together in one row of figures with a first name under each (December 20: no panel, tiles, pills or plus). Pointing at someone colours them in; the press sends a single ChatForm invitation or starts muted with that agent. Zoomed far out, the card shows a poster of its name and people. Shared Grids can call a named member from another active section without copying the seat or its home context. Desktop invitations can start registered local models and retry local speech during startup. Asking which notes are in the section lists note card titles and groups repeated names. Status uses public activity and optional live UTC offsets. Shared Grid editors can replay their Huddle, portal positions, notes and harness edits on this device, optionally including their own media. Export supports programmatic playback. The timeline centers the Huddle with an option to fit the whole section. Wide views keep the transcript beside the Grid. Two local shared servers verified two-way video, resizing and private replay after reload. Kokoro, Whisper and the local Council model completed a generated speech round trip. Real mic verification remains open. Trusted apps receive new inputs while idle. A three-app Grid passed both directions of a revision change. Sage reads labeled decisions and a declined Council draft stays out of the checklist. App and formula wires remain visible through section paper. Chromium and WebKit checked wire visibility and hover, dot masking and paper tone during drag. Settings previews Grey, Deep blue and Yellow across review notes, tables, checklists, text with paper and CAD. Each CAD card can also follow or override that choice. The live call extends the tool strip horizontally. See suggestions and earlier saves on a Huddle, start quietly with agents, resize a Grid camera and drag it back. Council can name the section’s CAD and table cards. Local speech uses Kokoro by default. Two browser clients checked placement, reconnect and timeline history. Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Four and then six browsers exchanged media across two local ChatForm servers. The call survived a signaling reconnect and a participant rejoined with all feeds. The deployed link reached Google sign-in on the company meeting page. Verify a call on separate team devices. The meeting card can now link an existing Calendar event. A recorded agent review played both stored voices from the timeline without opening a device. The team section now has a local camera preview and desktop link. A browser seat and shared transcript appeared on the linked Grid card. Tested leaving the browser, joining on the Grid and docking the call beside the transcript. The Grid timeline now plays one card per meeting, synchronized with video, agent voices and transcript. Device settings work before and during calls. The Council composer folds into an icon. Editors can invite Sage or a posted Council member to build on the Grid. Verified with temporary data and real board tools. Shared Rust server update, December 15. Two desktops can join the same open Huddle card. Verified with two Chromium clients, synthetic cameras and microphones, separate Rust processes and one Postgres database. Both clients received video and audio after a forced reconnect. A pinned portal returned and live notes crossed the Grid. Verify on separate team networks. Shared Grid calls have no media archive. Shared calls now renew their signaling socket without replacing cameras, count each device, and offer local Whisper and Kokoro with Sage and Piper. Two same-account Chromium clients stayed connected past five minutes on two Rust processes. Verify on the team’s networks. The section clock now opens the discussion at the selected time. The bracket review verified moving avatars, Ember’s speaking mouth and CAD presentation. Two synthetic cameras verified that video keeps playing as the tile moves and returns. The call tray now keeps the second device quiet until Listen is pressed. Tested with two local Rust servers, separate Chromium sessions, a five-minute call, a forced reconnect and camera toggles. The first replay frame includes everyone already in a channel call when it moves to a Grid. The owner joined successfully from a second client. Shared Council seats can answer through a local model and create editable notes, checklists and tables. Explicitly saved reviews replay on Grid and section timelines. Today lists active Grids. One video surface remains after moving a portal. Verified two clients, concurrent cell edits, a review restart and replay across quiet intervals locally. Verified four restricted live reviews on the shared server and Today on Windows. Audio and video are not archived on the shared server. When a connection stays open but goes quiet, both desktops and the review host now renew their seat early. Two Chromium clients on separate local servers kept their cameras, streams and pinned portal during the handoff. Shared Grid editors can copy an HTTPS link to a Huddle and preview a Google Calendar draft or download an .ics file. The desktop checks Grid access before opening the card. The organizer sends from the calendar app. On Today, the busiest Huddle can open its last saved exchange on the Grid timeline. Replay can follow a Council reply to its current note or table. After a call restarts, Replay earlier call keeps the last saved exchange on that Huddle available until the new call has a save of its own. Desktop Council members can answer questions about edits to checklists and tables in the live section. Verified a second participant’s edit, local reply, shared transcript and timeline voice playback. Direct requests for a row or task quote its synced text and checkbox state. Checked local speech recognition, readback and replay with a synthetic microphone on separate clients. A review owner can retry missing Council invitations in Today. A browser and two local servers verified recovery on the next host connection without repeating greetings or changing the session. On Vercel a new server waits for signaling before taking a seat. Verified first offer delivery and uninterrupted notes during a stalled handoff on local servers. Repeat starts skip unchanged table alterations and desktop-only pushes can keep the live server running. Find on grid reveals a hidden video from its seat at the same zoom. Two browsers kept one video per moved camera with the host view unchanged. From Today, Saved Huddles opens a Grid timeline even after everyone leaves. Three local clients verified cross-Grid replay, agent voices and two linked cards. A 368 px timeline kept all 30 entries reachable. Shared Grids skip unsupported background readers. The same local Huddle check saw 16 missing-route responses, down from 126.",
       "issue": 377
     },
     {
@@ -292,8 +369,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall.",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall.\n\n2026-12-19. Named the shared card, pane, menu, wire and overlay layers. Added a raw layer count check and a geometry test for the navigation samples and live panel. The other design chapters remain open.\n\n2026-12-19. The checker now measures clipping ancestors, the window and the control reached at the centre. The All Grids samples, a seeded navigator, Controls samples and the FactoryForm run card have browser coverage. The grid run checks 260, 400 and 560 px at full and half scale in both themes. Fixed the fold arrow, the wire target and the clipped FactoryForm link. Named all remaining Foundation layers. One literal remains in the vendored sign-in canvas. Other Design chapters still need coverage. See docs/evidence/2026-12-19_geometry-twin/.",
       "issue": 366
     },
     {
@@ -302,8 +379,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nWhat is picked being outlined twice, too heavy or a pixel off is the third class (15 of 132). The ring tokens appear in 10 declarations, against 46 selection treatments in 30 files and 263 rings drawn as box-shadows in 12 widths. The table's ring is 2 px where the skill says 1 px: Josh to say which holds for a sheet.\n\nDone when one part draws the pick ring and one the focus ring, a lint holds selection and focus selectors to them, and a browser check picks every primitive and measures one ring within half a pixel.",
+      "status": "doing",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nWhat is picked being outlined twice, too heavy or a pixel off is the third class (15 of 132). The ring tokens appear in 10 declarations, against 46 selection treatments in 30 files and 263 rings drawn as box-shadows in 12 widths. The table's ring is 2 px where the skill says 1 px: Josh to say which holds for a sheet.\n\nDone when one part draws the pick ring and one the focus ring, a lint holds selection and focus selectors to them, and a browser check picks every primitive and measures one ring within half a pixel.\n\n2026-12-19. Tabs and plan cards share the selection token. Keyboard focus on corner controls, the shell and the grid finder uses the shared focus token. Keep this open for the remaining surfaces, selector checks and per-primitive measurements.",
       "issue": 367
     },
     {
@@ -633,7 +710,7 @@
       "milestone": "crew",
       "area": "crew",
       "status": "review",
-      "body": "Josh, 2026-12-09: the buttons over a section could not be pressed (\"the section mover is triggering\"), the agent's pane clipped its portrait and hid its facts, the add panel was one long sheet, and a Gemini key copied from AI Studio was refused. Built (SPEC 0.54): the council's place on its section is an attribute a render cannot drop, and its buttons are a vertical pill under the council's mark; the pane is a profile (portrait whole, tags, facts), the conversation as turns with thinking in a card and every tool step opening to what it was given and got back, formulas set, and a composer with a microphone and dropped or pasted pictures that reach a model API as pictures; Add is a two-column grid, then a kind's steps on an index with other ways and guide cards; the agents panel has three tabs (Council, Activity, Add); a Google key is tidied, takes its newer shape, and a refusal says which kind it was.\n\n**How it is checked:** `apps/server/test/vendors.test.ts` (a Google-style 400, a key with dots, a paste with quotes and a line break, a project without the API, a picture in an ask), `apps/client/test/agent-turns.test.ts`, `key-guides.test.ts`, and `e2e/agent-pane.spec.ts` (each button is what is on top at its own middle after the section's classes are rewritten; the pane; the grid and the index), day and night. Evidence: docs/evidence/2026-12-09_council-agent-pane/.\n\n**Open:** no real Gemini, Claude API or T3 seat has run through it: the agents were the script runtime, and Josh's own key was not seen. A Claude on this computer's sign-in and a T3 session are given a picture's address, not the picture. The math setter is small (no matrices, no aligned equations). Not looked at in the desktop window or under Rune.",
+      "body": "December 17. The shared Council now shows section members on the Grid and links duplicate names to the existing profile. The creation form previews the name and portrait, offers provider marks and four illustrated role choices. See docs/evidence/2026-12-17_council-huddle.\n\nJosh, 2026-12-09: the buttons over a section could not be pressed (\"the section mover is triggering\"), the agent's pane clipped its portrait and hid its facts, the add panel was one long sheet, and a Gemini key copied from AI Studio was refused. Built (SPEC 0.54): the council's place on its section is an attribute a render cannot drop, and its buttons are a vertical pill under the council's mark; the pane is a profile (portrait whole, tags, facts), the conversation as turns with thinking in a card and every tool step opening to what it was given and got back, formulas set, and a composer with a microphone and dropped or pasted pictures that reach a model API as pictures; Add is a two-column grid, then a kind's steps on an index with other ways and guide cards; the agents panel has three tabs (Council, Activity, Add); a Google key is tidied, takes its newer shape, and a refusal says which kind it was.\n\n**How it is checked:** `apps/server/test/vendors.test.ts` (a Google-style 400, a key with dots, a paste with quotes and a line break, a project without the API, a picture in an ask), `apps/client/test/agent-turns.test.ts`, `key-guides.test.ts`, and `e2e/agent-pane.spec.ts` (each button is what is on top at its own middle after the section's classes are rewritten; the pane; the grid and the index), day and night. Evidence: docs/evidence/2026-12-09_council-agent-pane/.\n\n**Open:** no real Gemini, Claude API or T3 seat has run through it: the agents were the script runtime, and Josh's own key was not seen. A Claude on this computer's sign-in and a T3 session are given a picture's address, not the picture. The math setter is small (no matrices, no aligned equations). Not looked at in the desktop window or under Rune.",
       "issue": 330
     },
     {
@@ -652,8 +729,8 @@
       "kind": "plan",
       "milestone": "apps",
       "area": "board",
-      "status": "review",
-      "body": "Josh, 2026-12-04. Built (SPEC 0.39, DESIGN 5): All Grids is the side menu's first list and a grid's row unfolds to its grids, notes and sheets by section (shell/GridContents.tsx); in ChatForm the side menu is a rail of icons that opens and folds (state/ui.ts isRail); a note's name is renamed by a double-click on its bar; a bare note's bar is clear and outlined until something on it is under the pointer; Ctrl/Cmd+C and V reach a note's card from inside its words, and Copy, Cut and Paste are on a card's menu; words pasted into a note keep their formatting (Shift for plain); a card docks to its section's left or right side at the section's height, from its menu or by carrying it to the edge with the places drawn (ObjectBaseDoc.side, store.flowAt, lib/dockGuide.ts). Checked: e2e panel-dock.spec.ts (7) in a real browser, chatform-sidemenu.spec.ts updated and passing, npm test 474 and typecheck green. Not on #/design, night only, not in Tauri, WebKit or Rune; the server's layout and tools do not know side docks. See SPEC 7.",
+      "status": "done",
+      "body": "Josh, 2026-12-04. Built (SPEC 0.39, DESIGN 5): All Grids is the side menu's first list and a grid's row unfolds to its grids, notes and sheets by section (shell/GridContents.tsx); in ChatForm the side menu is a rail of icons that opens and folds (state/ui.ts isRail); a note's name is renamed by a double-click on its bar; a bare note's bar is clear and outlined until something on it is under the pointer; Ctrl/Cmd+C and V reach a note's card from inside its words, and Copy, Cut and Paste are on a card's menu; words pasted into a note keep their formatting (Shift for plain); a card docks to its section's left or right side at the section's height, from its menu or by carrying it to the edge with the places drawn (ObjectBaseDoc.side, store.flowAt, lib/dockGuide.ts). Checked: e2e panel-dock.spec.ts (7) in a real browser, chatform-sidemenu.spec.ts updated and passing, npm test 474 and typecheck green. Not on #/design, night only, not in Tauri, WebKit or Rune; the server's layout and tools do not know side docks. See SPEC 7.\n\nDesktop scope checked in the seven panel-dock cases in run 50548341157. Grid contents have a separate list button. Bare note controls appear on selection. Remaining Rune and server layout limitations stay in SPEC §7.",
       "issue": 295
     },
     {
@@ -4144,12 +4221,12 @@
     },
     {
       "id": "hover-and-grid-menu",
-      "title": "A card under the pointer lifts on a soft landing; a grid's right-click in the side menu (copy, archive, restore); names changed where they stand",
+      "title": "Keep cards still on hover and preserve the grid context menu",
       "kind": "plan",
       "milestone": "primitives",
       "area": "design",
-      "status": "review",
-      "body": "Josh, 2026-12-13.\n\nDone 2026-12-13 (SPEC §0.74). Held by e2e/sidemenu-hover.spec.ts and apps/server/test/grid-archive.test.ts."
+      "status": "done",
+      "body": "Josh, 2026-12-13.\n\nDone 2026-12-13 (SPEC §0.74). Held by e2e/sidemenu-hover.spec.ts and apps/server/test/grid-archive.test.ts.\n\nThe selection-only rule supersedes the hover lift. Day and night corner tests in run 50548341157 verified steady card geometry. The updated side-menu test preserves the grid menu assertions."
     },
     {
       "issue": null,
@@ -4190,6 +4267,36 @@
       "body": "Two simultaneous imports of the same CAD revision can produce a Windows rename error or duplicate archive entries. Publish the bytes once and preserve the existing per-board and chat access rules. Verify concurrent retries, separate boards and cleanup of unfinished writes.",
       "status": "review",
       "issue": 400
+    },
+    {
+      "id": "shared-grid-index-freshness",
+      "title": "Show Grids created on another computer in All Grids",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "shell",
+      "body": "When a teammate imports a Grid, a person on Today should see it in All Grids without reloading the app. Check the list on return to the window as well. Keep the current Grid, ordering and unsaved work intact. Verify with a second client.",
+      "status": "done",
+      "issue": 405
+    },
+    {
+      "id": "find-imported-grids",
+      "title": "Open an imported Grid by title from the command bar",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "shell",
+      "body": "Use the Grids visible in All Grids to resolve a title immediately on the shared server, including when full-text search is unavailable. Keep the current account and server boundaries, deduplicate results and verify keyboard navigation with an imported title.",
+      "status": "done",
+      "issue": 406
+    },
+    {
+      "id": "factoryform-run-comparison",
+      "title": "Compare a simulated cycle with a measured cycle at the same station",
+      "kind": "plan",
+      "milestone": "company",
+      "area": "connectors",
+      "status": "backlog",
+      "body": "Josh, 2026-12-19, “develop better simulations and an understanding of reality.”\n\nThe FactoryForm run card shows one simulated cycle. Its elapsed time can be missing, and its duration is a target. Neither is a measured result. See packages/protocol/src/factorytwin.ts and apps/client/src/panels/FactoryTwinView.tsx.\n\nStart with a completed cycle in a table on the current board. Each row identifies the run, facility, station, task, revision, source (simulated or measured), completion time, elapsed seconds and provenance. A person chooses one row of each kind. Match facility, station, task and revision before comparing. Show both durations and the signed difference in seconds (simulated minus measured), with the two sources beside it. Say which field is missing or mismatched when the pair cannot be compared. Leave incomplete and demo observations out of measured results.\n\nKeep this read-only and within the current board’s permissions. Use existing table reads. Never start FactoryForm, a machine or a paid service. Keep the live card available with no history.\n\nTest matching, invalid values, mismatched revisions, equal and overrun times in factorytwin.test.ts. Show a pair with known values and an incomplete pair on #/design, then check a seeded table and its card with geometry.spec.ts by day and night. Use only marked fixtures for those checks.",
+      "issue": 412
     }
   ]
 }

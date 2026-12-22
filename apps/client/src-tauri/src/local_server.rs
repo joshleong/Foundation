@@ -378,8 +378,61 @@ pub fn stop_local_server(app: AppHandle, state: State<'_, LocalServer>) -> Statu
     status_of(&app, &mut slot)
 }
 
+/// Installed explicitly by voice:register. The webview supplies no path, arguments or model.
+/// Keep stdin open while Foundation is running. Never adopt or stop somebody else's process.
+#[derive(Default)]
+pub struct MeetingModels(Mutex<Vec<(u16, Child)>>);
+
+#[derive(Deserialize)]
+struct ModelInstall {
+    root: String,
+    node: PathBuf,
+}
+
+#[tauri::command]
+pub async fn start_meeting_models(window: tauri::WebviewWindow) -> Result<(), String> {
+    let url = window.url().map_err(|e| e.to_string())?;
+    if window.label() != "main" || url.scheme() != "http" || url.host_str() != Some("localhost") || url.port() != Some(crate::PORT) {
+        return Err("Use Foundation desktop.".into());
+    }
+    let file = window.path().home_dir().map_err(|e| e.to_string())?.join(".foundation/meeting-models.json");
+    let data = fs::read(file).map_err(|_| "No local models registered.")?;
+    let install: ModelInstall = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
+    let root = check_folder(&install.root)?;
+    if !install.node.is_absolute() || !matches!(install.node.file_name().and_then(|n| n.to_str()), Some("node" | "node.exe")) {
+        return Err("Register the local models again.".into());
+    }
+    let state = window.state::<MeetingModels>();
+    let mut children = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    children.retain_mut(|(_, child)| matches!(child.try_wait(), Ok(None)));
+    for (port, script, model) in [
+        (31442, "council.mjs", "meeting-council/onnx/model_quantized.onnx"),
+        (31441, "companion.mjs", "meeting-voice/onnx/model.onnx"),
+    ] {
+        if children.iter().any(|(p, _)| *p == port) || !root.join(".tools").join(model).is_file() || listening(port) {
+            continue;
+        }
+        let child = hidden(&mut Command::new(&install.node))
+            .current_dir(&root)
+            .arg(root.join("scripts/meeting-voice").join(script))
+            .arg("--desktop")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn().map_err(|e| e.to_string())?;
+        children.push((port, child));
+    }
+    Ok(())
+}
+
 /// the app is quitting: a server it started goes with it
 pub fn shutdown(app: &AppHandle) {
+    if let Some(state) = app.try_state::<MeetingModels>() {
+        for (_, mut child) in state.0.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
     if let Some(state) = app.try_state::<LocalServer>() {
         let mut slot = state.0.lock().unwrap_or_else(|e| e.into_inner());
         stop(&mut slot);

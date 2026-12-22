@@ -1,5 +1,5 @@
 /* The side menu's Chats (chat/SideChats.tsx; 2026-11-20). The rows are the grids' rows (spaces.css: 34 tall,
-   full width, hover a quiet ink wash, current the accent's tint and a 2 px bar); this adds what a
+   full width, hover a quiet ink wash, current in the accent); this adds what a
    conversation says on its row. Tokens only. */
 
 .chat-pins {
@@ -16,16 +16,11 @@
 .chat-pin .pane-label {
   color: var(--color-mist);
 }
-.chat-pin.is-unread .pane-label,
-.chat-pin.is-current .pane-label {
-  color: var(--color-frost);
-}
 /* unread is the name in ink at 700, as in ChatForm's own list */
 .chat-pin.is-unread .pane-label {
   font-weight: 700;
 }
-.chat-pin.is-unread .chat-pin-mark,
-.chat-pin.is-current .chat-pin-mark {
+.chat-pin.is-unread :is(.pane-label, .chat-pin-mark) {
   color: var(--color-frost);
 }
 .chat-pin.is-muted .pane-label {
@@ -33,6 +28,9 @@
 }
 .chat-pin.is-agent .pane-label {
   color: var(--color-agent);
+}
+.chat-pin.is-current :is(.pane-label, .chat-pin-mark) {
+  color: inherit;
 }
 .chat-pin .chat-count {
   flex: none;
@@ -72,7 +70,7 @@
 .chat-pin-gap::before {
   content: "";
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-overlay);
   left: var(--space-3);
   right: var(--space-3);
   top: -1px;

@@ -18,7 +18,7 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, selectCard, settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-03_channels-sheets";
 const MOD = process.platform === "darwin" ? "Meta" : "Control";
@@ -217,7 +217,8 @@ test("tabs go to the grid's other tables, the card has the same door, and anothe
   // the grid is as it was left (no reframing on the way back, lib/wayBack.ts): bring the card into view first
   await ada.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: { kind: "object", id, nonce: Math.random() } }), ids.summary);
   await ada.waitForTimeout(1200);
-  await ada.locator(`.obj-slot[data-obj-id="${ids.summary}"] [data-table-sheet]`).click({ force: true });
+  const pill = await selectCard(ada.locator(`.obj-slot[data-obj-id="${ids.summary}"]`));
+  await pill.locator("[data-table-sheet]").click();
   await expect(ada.locator(`.sheet-page[data-sheet="${ids.summary}"]`)).toBeVisible();
   await expect(cell(ada, "B2")).toHaveText("26");
   // a viewer-safe read: Esc on a single cell closes it

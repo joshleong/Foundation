@@ -71,11 +71,12 @@ test("what a person does with the band open is on it within seconds, and plays b
 
   // 3. she drags the note by its bar, 160 px right
   const slot = p.locator(`.obj-slot[data-obj-id="${note}"]`);
-  const before = (await state(p)).notes[note];
+  const drawnX = () => slot.locator(".frame-card").evaluate(el => el.getBoundingClientRect().x);
   await frame(p, "section", sec);
   await words.click();
   const grip = slot.locator(".frame-header .grip");
   await grip.hover();
+  const before = await drawnX();
   const bar = (await grip.boundingBox())!;
   const x = bar.x + bar.width / 2;
   const y = bar.y + bar.height / 2;
@@ -83,9 +84,9 @@ test("what a person does with the band open is on it within seconds, and plays b
   await p.mouse.down();
   await p.mouse.move(x + 160, y, { steps: 12 });
   await p.mouse.up();
-  await expect.poll(async () => Math.abs((await drawnX()) - before.drawn), { timeout: 5000 }).toBeGreaterThan(40);
+  await expect.poll(async () => Math.abs((await drawnX()) - before), { timeout: 5000 }).toBeGreaterThan(40);
   await settle(p, 500);
-  const after = { ...(await state(p)).notes[note], drawn: await drawnX() };
+  const after = await drawnX();
   await expect.poll(async () => (await mine("card.place", note)).length, { timeout: 8000 }).toBe(1);
   await settle(p, 600);
   await p.locator("[data-tl-band]").screenshot({ path: `${SHOTS}/01_band-with-edit-cell-and-drag-night.png` });
@@ -111,7 +112,7 @@ test("what a person does with the band open is on it within seconds, and plays b
   const head = () => p.evaluate(() => (window as unknown as { __timeline: { get(k: string): { head: { t: number | null } } | null } }).__timeline.get("grid")?.head.t ?? null);
   expect(await head()).toBeLessThan(placed);
   await expect.poll(pastX, { timeout: 8000 }).toBeLessThan(xAfter - 40);
-  expect(after.drawn - before.drawn).toBeGreaterThan(40);
+  expect(after - before).toBeGreaterThan(40);
   await p.keyboard.press("Escape");
   await context.close();
 });
@@ -131,29 +132,42 @@ test("a note being written is one box: its bar on its top edge, its toolbar on i
     await frame(p, "section", Object.values((await state(p)).sections)[0].id);
     const slot = p.locator(`.obj-slot[data-obj-id="${note}"]`);
     const words = slot.locator(".note-rendered");
-    const firstLine = async () => (await words.locator("h1").boundingBox())!.y;
+    const firstLine = () => words.locator("h1").evaluate(el =>
+      el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y);
     await words.locator("p").hover();
     await settle(p, 500);
     const y0 = await firstLine();
-    const k = await slot.locator(".frame-card").evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
     await words.locator("p").click();
     const card = slot.locator(".frame-card");
     const head = slot.locator(".frame-header");
+    const toggle = card.locator("[data-format-toggle]");
+    await expect(toggle).toBeVisible();
+    if ((await toggle.getAttribute("aria-pressed")) === "false") await toggle.click();
     const tools = slot.locator(".rich-bar");
     await expect(tools).toBeVisible();
     await settle(p, 500);
     const cardBox = (await card.boundingBox())!;
     const hb = (await head.boundingBox())!;
     const tb = (await tools.boundingBox())!;
-    // Both bars meet the card and extend across the carrier's 4 px rim on each side.
-    const rim = (4 * cardBox.width) / (await card.evaluate((el) => (el as HTMLElement).offsetWidth));
-    expect(Math.abs(hb.y + hb.height - cardBox.y)).toBeLessThan(1);
-    expect(Math.abs(tb.y - (cardBox.y + cardBox.height))).toBeLessThan(1);
-    for (const bar of [hb, tb]) {
-      expect(Math.abs(bar.x - (cardBox.x - rim))).toBeLessThan(1);
-      expect(Math.abs(bar.width - (cardBox.width + 2 * rim))).toBeLessThan(1);
-    }
-    // the words held still
+    // The header stays inside the card. Tools share the corner or open on their own row.
+    const { edge, height } = await card.evaluate(el => {
+      const style = getComputedStyle(el);
+      const scale = el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth;
+      const length = (key: string) => parseFloat(style.getPropertyValue(key)) * scale;
+      return { edge: length("border-top-width"), height: length("--card-bar-h") };
+    });
+    expect(Math.abs(hb.y - (cardBox.y + edge))).toBeLessThan(1);
+    expect(Math.abs(hb.height - height)).toBeLessThan(1);
+    expect(Math.abs(hb.x - (cardBox.x + edge))).toBeLessThan(1);
+    expect(Math.abs(hb.width - (cardBox.width - 2 * edge))).toBeLessThan(1);
+    const pill = (await card.locator(".card-pill").boundingBox())!;
+    const bottom = cardBox.y + cardBox.height;
+    expect(pill.y).toBeLessThan(bottom);
+    expect(pill.y + pill.height).toBeGreaterThan(bottom);
+    expect(pill.x + pill.width).toBeLessThan(cardBox.x + cardBox.width);
+    if (Math.abs(tb.y - pill.y) < 1) expect(tb.x + tb.width).toBeLessThan(pill.x);
+    else expect(tb.y).toBeGreaterThanOrEqual(pill.y + pill.height);
+    // The words hold still within the card.
     expect(Math.abs((await firstLine()) - y0)).toBeLessThan(0.5);
     // one ring: the words draw none of their own
     expect(await words.evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
@@ -166,7 +180,7 @@ test("a note being written is one box: its bar on its top edge, its toolbar on i
     const menu = p.locator("[role=menu]").last();
     await expect(menu.locator(".menu-scope")).toContainText("Selected text");
     await expect(menu.getByRole("button", { name: /Remove/ })).toHaveCount(0);
-    await expect(head.getByRole("button", { name: "Remove" })).toBeVisible();
+    await expect(card.locator(".card-pill [data-card-more]")).toBeVisible();
     await p.screenshot({ path: `${SHOTS}/03_note-right-click-${scheme === "dark" ? "night" : "day"}.png` });
     await menu.getByRole("button", { name: /^Italic/ }).click();
     await expect.poll(async () => p.evaluate((id) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { text: string }> } } }).__foundation.getState().notes[id].text, note)).toContain(`_${sel.trim()}_`);
