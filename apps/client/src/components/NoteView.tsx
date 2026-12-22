@@ -157,7 +157,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
           ) : (
             <>
               {!pageRow && page?.status === "live" && <div className="note-page-gone">This note page was archived. Its words are kept, read-only.</div>}
-              <RichNote note={note} onWritingChange={setWriting} words={{ text: page?.text ?? "", write: (md) => page?.write(md), readOnly: pageReadOnly }} page={note.ref} />
+              <RichNote note={note} onWritingChange={setWriting} words={{ text: page?.text ?? "", write: (md) => page?.write(md), history: () => page?.history() ?? null, readOnly: pageReadOnly }} page={note.ref} />
             </>
           )
         ) : source ? (

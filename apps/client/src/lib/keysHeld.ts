@@ -45,3 +45,12 @@ export function escEscToLeave(leave: () => void, now: () => number = () => perfo
     return false;
   };
 }
+
+/** a key as the grid's undo sees it (lib/gridUndo.ts); `text` is the text it was pressed in, null when in none */
+export interface TextKey {
+  text: unknown;
+  key: string;
+  mod: boolean;
+}
+/** a key that carries on the writing the last key was in (a letter, a space, Backspace) starts no new step: a pause does */
+export const carriesOn = (last: TextKey | null, k: TextKey): boolean => !!k.text && last?.text === k.text && !k.mod && !/^(Enter|Tab|Escape)$/.test(k.key);

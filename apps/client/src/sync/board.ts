@@ -864,9 +864,9 @@ class BoardSync {
    * so taking a step back can't undo a teammate's work. It sits on the board's
    * Y.Doc: an undo is an ordinary change to the shared board (everyone sees the
    * card come back), and the store follows it the way it follows a remote
-   * edit. Writing in a note keeps its own stack (noteUndoManager), so the
-   * grid's never takes back a keystroke. A new press or key starts a new step
-   * (gridStep); the frames of one drag or resize are one.
+   * edit. In a note ⌘Z is the note's own (noteUndoManager); from the grid its
+   * words come back a phrase at a time, never a keystroke. A new press or key
+   * starts a new step (gridStep); the frames of one drag or resize are one.
    */
   private gridUndo: Y.UndoManager | null = null;
 
@@ -922,7 +922,9 @@ class BoardSync {
    * Undo (or redo) in a note takes back only what *you* typed there: other
    * people's words stay. One stack per note, kept while the board is open
    * (across closing and reopening the editor); keystrokes within half a second
-   * are one step. The editor adds its own origin to it while it's open.
+   * are one step. Both of the note's editors use it: the formatted words
+   * (RichText.tsx) write through the store, as LOCAL, and the markdown editor
+   * adds its own origin to it while it's open.
    */
   noteUndoManager(id: string): Y.UndoManager | null {
     const t = boardMaps(this.doc).noteText.get(id);

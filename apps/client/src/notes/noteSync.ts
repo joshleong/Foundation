@@ -121,6 +121,16 @@ class PageSync {
     return Math.min(15_000, 400 * 2 ** this.retry++) * (0.75 + Math.random() * 0.5);
   }
 
+  private undoer: Y.UndoManager | null = null;
+  /** what this person wrote on the page here, to take back (as a grid's own note has: sync/board.ts noteUndoManager) */
+  history(): Y.UndoManager | null {
+    const t = boardMaps(this.doc).noteText.get(NOTE_BODY);
+    if (!t) return null;
+    if (this.undoer?.scope[0] === t) return this.undoer;
+    this.undoer?.destroy();
+    return (this.undoer = new Y.UndoManager(t, { trackedOrigins: new Set(["page-card"]), captureTimeout: 500 }));
+  }
+
   /** the page's words, written as the smallest edit (someone typing elsewhere in it keeps theirs) */
   write(md: string) {
     if (this.status === "locked") return;
@@ -156,7 +166,7 @@ function give(s: PageSync) {
 }
 
 /** a note page's words and how its sync stands, for a card showing it */
-export function useNotePage(id: string | undefined): { text: string; status: PageStatus; write(md: string): void } | null {
+export function useNotePage(id: string | undefined): { text: string; status: PageStatus; write(md: string): void; history(): Y.UndoManager | null } | null {
   const [sync, setSync] = useState<PageSync | null>(null);
   useEffect(() => {
     if (!id) return;
@@ -170,7 +180,7 @@ export function useNotePage(id: string | undefined): { text: string; status: Pag
   );
   if (!id || !sync) return null;
   const [status, ...rest] = snap.split("\u0000");
-  return { status: (status || "connecting") as PageStatus, text: rest.join("\u0000"), write: (md) => sync.write(md) };
+  return { status: (status || "connecting") as PageStatus, text: rest.join("\u0000"), write: (md) => sync.write(md), history: () => sync.history() };
 }
 
 // dev: the open page syncs, for headless checks
