@@ -23,3 +23,14 @@ export function mapCaret(at: number, before: string, after: string): number {
 
 /** a step back or forward in your own words: the end of what it changed */
 export const changeEnd = (before: string, after: string): number => after.length - shared(before, after)[1];
+
+/**
+ * The spaces typed just before the caret that the note's markdown doesn't hold yet: at the end of a line it keeps none
+ * until a letter follows. `held` is what the surface says, `kept` what the markdown drawn afresh would say.
+ */
+export function looseSpaces(at: number, held: string, kept: string): string {
+  const n = held.length - kept.length;
+  if (n <= 0 || n > at) return "";
+  const loose = held.slice(at - n, at);
+  return !loose.trim() && held.slice(0, at - n) + held.slice(at) === kept ? loose : "";
+}

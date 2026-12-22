@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { carriesOn, type TextKey } from "../src/lib/keysHeld.ts";
-import { changeEnd, mapCaret } from "../src/lib/caret.ts";
+import { changeEnd, looseSpaces, mapCaret } from "../src/lib/caret.ts";
 
 const note = {};
 const k = (key: string, text: unknown = note, mod = false): TextKey => ({ text, key, mod });
@@ -33,4 +33,13 @@ test("when someone else writes, the caret stays with the words it was among", ()
   assert.equal(mapCaret(4, "mine", "theirs mine"), 11, "written before it");
   assert.equal(mapCaret(4, "mine", "mine theirs"), 4, "written after it");
   assert.equal(mapCaret(0, "", "theirs"), 0);
+});
+
+test("the spaces at the caret that the markdown doesn't hold are known, and nothing else is taken for them", () => {
+  assert.equal(looseSpaces(5, "mine ", "mine"), " ");
+  assert.equal(looseSpaces(6, "mine  theirs", "minetheirs"), "  ", "at the end of a line with another after it");
+  assert.equal(looseSpaces(4, "mine", "mine"), "");
+  assert.equal(looseSpaces(3, "a b c", "a b c"), "", "a space inside a line is held");
+  assert.equal(looseSpaces(5, "mine!", "mine"), "", "a letter is never dropped as a space");
+  assert.equal(looseSpaces(2, "a bc ", "a bc"), "", "not where the caret is");
 });

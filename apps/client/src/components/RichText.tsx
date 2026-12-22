@@ -37,7 +37,7 @@ import { uploadFile } from "../lib/api";
 import { focusBeforeMenu, openContextMenu, type MenuItem } from "./ContextMenu";
 import { cardMenuItems } from "./cardMenu";
 import { cardPastesInWords } from "../lib/cardClipboard";
-import { changeEnd, mapCaret } from "../lib/caret";
+import { changeEnd, looseSpaces, mapCaret } from "../lib/caret";
 import { formatKey, IS_MAC, keys } from "../lib/keys";
 import { renderNote } from "../notes/blocks";
 import { NoteBlocks } from "../notes/BlockUi";
@@ -242,6 +242,47 @@ function placeCaret(root: HTMLElement, offset: number) {
 
 /** the note's markdown as the editing surface holds it: no line breaks between blocks, so its text is only its words */
 const surfaceHtml = (md: string) => renderNote(md).replace(/>\n</g, "><");
+/** a surface's words, a space being a space whichever kind the browser typed */
+const wordsOf = (n: Node) => (n.textContent ?? "").replace(/\u00a0/g, " ");
+/** the words that markdown draws */
+function wordsDrawn(md: string): string {
+  const t = document.createElement("template");
+  t.innerHTML = surfaceHtml(md);
+  return wordsOf(t.content);
+}
+
+/** the line of the surface the caret is in: its bullet, or else its paragraph (a block of the surface's own) */
+function caretLine(root: HTMLElement, bullet = true): HTMLElement | null {
+  const at = window.getSelection()?.focusNode ?? null;
+  const li = bullet ? (at instanceof Element ? at : at?.parentElement)?.closest("li") : null;
+  if (li && root.contains(li)) return li;
+  let n: Node | null = at;
+  while (n && n.parentNode !== root) n = n.parentNode;
+  return n instanceof HTMLElement ? n : null;
+}
+
+/** the line the caret is on, when Enter made it and nothing is on it yet: the markdown holds no such line */
+function newLineAt(root: HTMLElement): HTMLElement | null {
+  const line = caretLine(root);
+  return line?.previousElementSibling && /^(P|DIV|LI)$/.test(line.tagName) && !line.textContent && !line.querySelector("img") ? line : null;
+}
+
+/** what was typed at the caret that the markdown doesn't hold yet goes back in: a new line with nothing on it, or spaces */
+function putLoose(root: HTMLElement, line: HTMLElement | null, spaces: string) {
+  const sel = window.getSelection();
+  if (!sel) return;
+  if (line) {
+    const above = caretLine(root, line.tagName === "LI");
+    if (above) above.after(line);
+    else root.append(line);
+    sel.collapse(line, 0);
+  }
+  if (!spaces) return;
+  // the kind that shows at the end of a line, as the browser types it
+  const typed = new Text("\u00a0".repeat(spaces.length));
+  sel.getRangeAt(0).insertNode(typed);
+  sel.collapse(typed, typed.length);
+}
 
 // ---------- the toolbar ----------
 
@@ -846,14 +887,21 @@ export function RichNote({ note, words, page, onWritingChange }: { note: NoteMet
     const host = el.current;
     if (!host || shown.current === text) return;
     const at = document.activeElement === host ? caretOffset(host) : null;
-    const before = host.textContent ?? "";
+    const before = wordsOf(host);
+    const typing = at !== null && !stepping.current;
+    const spaces = typing ? looseSpaces(at, before, wordsDrawn(shown.current ?? "")) : "";
+    const newLine = typing ? newLineAt(host) : null;
     host.innerHTML = surfaceHtml(text);
     shown.current = text;
     wrote.current = false;
     drawn.current = at !== null ? htmlToMarkdown(host) : null;
     // someone else wrote while the caret was here: it stays with the words it was among
-    const now = host.textContent ?? "";
-    if (at !== null) placeCaret(host, stepping.current ? changeEnd(before, now) : mapCaret(at, before, now));
+    const now = wordsOf(host);
+    if (typing) {
+      const from = at - spaces.length;
+      placeCaret(host, mapCaret(from, before.slice(0, from) + before.slice(at), now));
+      putLoose(host, newLine, spaces);
+    } else if (at !== null) placeCaret(host, changeEnd(before, now));
     stepping.current = false;
   }, [text]);
 
