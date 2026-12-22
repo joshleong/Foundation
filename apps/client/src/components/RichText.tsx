@@ -1133,6 +1133,11 @@ export function RichNote({ note, words, page, onWritingChange }: { note: NoteMet
         }}
         // the board's one-key shortcuts and the grid's keys stand down while writing
         onKeyDown={(e) => {
+          // a new line is a step of its own, as it is from the grid (lib/keysHeld.ts carriesOn)
+          if (e.key === "Enter") {
+            commit();
+            history()?.stopCapturing();
+          }
           e.stopPropagation();
           if (e.key === "Escape") (e.currentTarget as HTMLElement).blur();
           const z = e.key.toLowerCase();

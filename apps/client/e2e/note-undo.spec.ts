@@ -7,6 +7,7 @@
  *  3. in and out of a note, however undo and redo are mixed, no word is ever there twice
  *  4. a teammate's words that land in the note while you write in it stay when you step back
  *  5. ⌘Z in a field that has nothing to undo leaves the notes alone (the browser's own history is the whole page's)
+ *  6. lines typed without a pause come back a line at a time in the note too
  */
 import { test, expect, chromium, webkit, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { CLIENT, person, settle, waitLive } from "./helpers";
@@ -73,6 +74,22 @@ for (const [name, engine] of [["chromium", chromium], ["webkit", webkit]] as con
       // and writing goes on from the caret
       await page.keyboard.type("!");
       expect((await texts())["Note 2"]).toBe("Call the supplier on Friday!");
+    });
+
+    test("6 · lines typed without a pause come back a line at a time", async () => {
+      await write("");
+      await page.keyboard.type("Rotor balance", { delay: 25 });
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("Ask Grace", { delay: 25 });
+      await page.waitForTimeout(100);
+      const all = (await texts())["Note 1"];
+      expect(all).toMatch(/^Rotor balance\n+Ask Grace$/);
+      await undo();
+      expect((await texts())["Note 1"].trimEnd()).toBe("Rotor balance");
+      await undo();
+      expect((await texts())["Note 1"]).toBe("");
+      await redo(2);
+      expect((await texts())["Note 1"]).toBe(all);
     });
 
     test("2 · from the grid, a phrase at a time, then the note", async () => {
