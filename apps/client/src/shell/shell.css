@@ -1938,6 +1938,12 @@ body.is-carrying * {
   align-items: center;
   gap: 2px;
 }
+/* the last place's tools fade where they stood while the row takes the new ones' width */
+.tool-run-in.is-leaving {
+  position: absolute;
+  width: max-content;
+  pointer-events: none;
+}
 /* the tools for where you are lie in a faint tray of their own, so they read as a set that comes and goes */
 .tool-run.is-place {
   overflow: hidden;

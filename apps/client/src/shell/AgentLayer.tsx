@@ -432,6 +432,7 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
   useEffect(() => {
     let raf = 0;
     const lastD = new Map<string, string>();
+    const chipKeys = new WeakMap<HTMLElement, string>();
     let lastVersion = -1;
     const tick = () => {
       const frames = routesFor(links);
@@ -486,18 +487,28 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
       }
       // the chips ride their wires at a constant size on screen
       const k = 1 / (camera.scale || 1);
+      const far = camera.scale < FAR_ZOOM;
       for (const [id, chip] of chips.current) {
         const g = groups.current.get(id);
         const hidden = !g || g.style.display === "none" || chip.dataset.x === undefined;
-        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden},${chip.dataset.run},${chip.textContent}`;
-        if (chip.dataset.key === key) continue;
-        chip.dataset.key = key;
+        // on show (flow.css): its wire is pointed at, or it has something to say and the board isn't drawn small
+        const on = chip.classList;
+        const shows = on.contains("is-hot") || (!far && (on.contains("is-fresh") || !on.contains("is-idle")));
+        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden},${chip.dataset.run},${chip.textContent},${shows}`;
+        if (chipKeys.get(chip) === key) continue;
+        chipKeys.set(chip, key);
         // a wire shorter than its chip and 16 px shows its chip only when it or a port it lands on is pointed at
         // (DESIGN §5.1): at rest a chip never sits on a card. Its width on the paper is its screen width over the zoom
         // (a data attribute, not a class: React owns the chip's class and would take it off at its next render)
         const w = (chip.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
-        if (!hidden && Number(chip.dataset.run ?? 0) < (w + 16) * k) chip.dataset.short = "";
-        else delete chip.dataset.short;
+        const short = !hidden && Number(chip.dataset.run ?? 0) < (w + 16) * k;
+        if (short !== (chip.dataset.short !== undefined)) {
+          if (short) chip.dataset.short = "";
+          else delete chip.dataset.short;
+        }
+        // one nobody sees stays where it was: each is a layer WebKit repaints at every step of a zoom, seen or not
+        // (2026-12-21). It is placed on the frame it shows
+        if (!shows) continue;
         chip.style.display = hidden ? "none" : "";
         chip.style.transform = `translate3d(${chip.dataset.x}px, ${chip.dataset.y}px, 0) scale(${k})`;
       }

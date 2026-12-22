@@ -26,5 +26,4 @@ The whole check, before (four runs, two on main's client files): p95 33.3–33.4
 **Held by** `far-detail.test.ts` (each step has its number, and never on the section) and `far-detail.spec.ts` (a
 table's and a panel's name at its section's step, Chromium and WebKit, day and night).
 
-**Open.** `webkit-frames` misses on "zoom out and in", on main as here: p95 31–49 ms against 25 in five runs, two of
-them on main's client files. This change does not move it (40 and 33 ms after). Not run on a quiet machine.
+`webkit-frames` missed on "zoom out and in" at the time, on main as well: `../2026-12-21_webkit-zoom/NOTES.md`.

@@ -1,5 +1,6 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
 import { cardWheel, wheelPixels } from "../lib/cardScroll";
+import { farRepaint } from "../lib/farDetail";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
 import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
 import { NOTCH_WAIT_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
@@ -242,6 +243,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         if (q !== raster.current) {
           raster.current = q;
           el.style.zoom = q === 1 ? "" : String(q);
+          farRepaint(zoom.value);
         }
         el.style.transform = q === 1 ? `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})` : `translate3d(${camera.x.value / q}px, ${camera.y.value / q}px, 0) scale(${zoom.value / q})`;
         // zoomed in past what it's painted at: it sharpens once the camera rests
