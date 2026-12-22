@@ -92,6 +92,7 @@ import { FormatToggle } from "./FormatToggle";
 import { TableFormatBar, toggleCellFormat } from "./TableFormatBar";
 import { useFormatBarOpen } from "../lib/formatBar";
 import { formatKey } from "../lib/keys";
+import { enterCol, tabbed, type TabRun } from "../lib/tabRun";
 
 interface Props {
   table: TableMeta;
@@ -326,8 +327,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   // ----- editing -----
   /** Esc pressed in the editor: the blur that follows as the keys go back to the sheet keeps nothing */
   const cancelling = useRef(false);
+  /** a row being typed with Tab: Enter goes back under where it began */
+  const tabRun = useRef<TabRun | null>(null);
   const commitEdit = useCallback(
-    (move: "down" | "right" | "stay" | "none") => {
+    (move: "down" | "up" | "right" | "left" | "none") => {
       if (!editing || cancelling.current) return;
       const { col, row } = editing;
       const words = editText.trim();
@@ -355,13 +358,18 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         workbook.setCell(table.id, col, row, editText);
       }
       setEditing(null);
-      const below = visibleRows(table).find((r) => r > editing.row);
-      if (move === "down" && below !== undefined) {
-        pick(editing.col, below);
-      } else if (move === "right" && editing.col < table.cols - 1) {
-        pick(editing.col + 1, editing.row);
-      } else if (move !== "none") {
-        pick(editing.col, editing.row);
+      if (move !== "none") {
+        const shown = visibleRows(table);
+        const m = mergeAt(merges, col, row);
+        if (move === "right" || move === "left") {
+          const to = Math.max(0, Math.min(table.cols - 1, move === "right" ? (m?.c1 ?? col) + 1 : col - 1));
+          tabRun.current = tabbed(tabRun.current, col, row, to);
+          pick(to, row);
+        } else {
+          const next = move === "down" ? shown.find((r) => r > (m?.r1 ?? row)) : shown.filter((r) => r < row).pop();
+          // on the last row there is nowhere further down: it stays on the cell just written
+          pick(next === undefined ? col : enterCol(tabRun.current, col, row), next ?? row);
+        }
       }
       sheetRef.current?.focus();
     },
@@ -489,7 +497,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       const m = mergeAt(merges, sel.col, sel.row);
       const fromC = m && dc > 0 ? m.c1 : sel.col;
       const fromR = m && dr > 0 ? m.r1 : sel.row;
-      pick(Math.max(0, Math.min(table.cols - 1, fromC + dc)), dr ? stepRow(fromR, dr) : sel.row);
+      const to = Math.max(0, Math.min(table.cols - 1, fromC + dc));
+      if (e.key === "Tab") tabRun.current = tabbed(tabRun.current, sel.col, sel.row, to);
+      pick(to, dr ? stepRow(fromR, dr) : sel.row);
     };
     if (mod && e.key.toLowerCase() === "a") {
       e.preventDefault();
@@ -816,10 +826,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       e.stopPropagation();
       if (e.key === "Enter") {
         e.preventDefault();
-        commitEdit("down");
+        commitEdit(e.shiftKey ? "up" : "down");
       } else if (e.key === "Tab") {
         e.preventDefault();
-        commitEdit("right");
+        commitEdit(e.shiftKey ? "left" : "right");
       } else if (e.key === "Escape") {
         e.preventDefault();
         cancelling.current = true;

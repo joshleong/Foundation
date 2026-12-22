@@ -44,8 +44,8 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
-import { BOARD_SCHEMA, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
-import { ROOT, applyRemote, getState, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
+import { BOARD_SCHEMA, readTracks, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
+import { ROOT, applyRemote, blankStore, getState, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
 import { workbook } from "../engine/workbook";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
 import { toSectionDoc } from "./records";
@@ -539,6 +539,8 @@ class BoardSync {
     const m = boardMaps(this.doc);
     // the This computer grid is laid by the server as it finds projects: never seeded from the store's starter
     if (m.sections.size === 0 && seed && !this.readOnly && this.boardId !== LOCAL_GRID_ID) {
+      // the store still holds the grid that was open before this one: its sections and cards are not this one's
+      if (storeOf !== null && storeOf !== this.boardId) blankStore();
       this.pushAll(getState());
     } else {
       this.pullGrid();
@@ -547,6 +549,7 @@ class BoardSync {
       this.pullLinks();
       this.pullCells(null);
     }
+    storeOf = this.boardId;
     setSyncHook((next, prev) => this.push(next, prev));
     // from here on, what this device changes on the grid can be taken back (and put again): see undo()
     this.gridUndo = new Y.UndoManager([m.grid, m.sections, m.objects, m.links, m.cells, m.noteText, m.cadNotes], {
@@ -691,9 +694,9 @@ class BoardSync {
 
   // ---------- doc → store ----------
 
+  /** a grid that never had its columns or rows changed stores none: the standard ones, never those of the grid open before it */
   private pullGrid() {
-    const tracks = boardMaps(this.doc).grid.get("tracks");
-    if (tracks) applyRemote({ grids: { ...getState().grids, [ROOT]: tracks } });
+    applyRemote({ grids: { ...getState().grids, [ROOT]: readTracks(this.doc) } });
   }
 
   /** every section, at every depth; a section with a grid of its own brings its tracks (the store derives what's in view) */
@@ -1150,6 +1153,8 @@ function fromObjectDoc(o: ObjectDoc, doc: Y.Doc): AnyObject {
 // ---------- the active board ----------
 
 let current: BoardSync | null = null;
+/** the grid whose sections and cards the store holds; null until one is wired (it holds the starter section) */
+let storeOf: string | null = null;
 const boardListeners = new Set<() => void>();
 
 export function joinBoard(boardId: string, user: UserInfo): BoardSync {

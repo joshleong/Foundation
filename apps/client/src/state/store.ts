@@ -839,14 +839,14 @@ function cellOf(o: AnyObject, g: GridSpec): GridPlace | undefined {
 /**
  * How a card covers cells (2026-12-13, Josh: "place them in those grid slots, and re-size them accordingly"): its own
  * size rounded to whole cells, drawn at exactly that size. A picture keeps its shape: as wide as its cells and as tall
- * as that makes it, covering the rows it reaches. A Text and a minimized card keep their own size (their words, their
- * bar) and cover the cells they reach.
+ * as that makes it, covering the rows it reaches. A table (always its cells, whole), a Text and a minimized card keep
+ * their own size and cover the cells they reach: a section narrower than a table draws smaller, and never cuts it.
  */
 function gridBox(o: AnyObject, g: GridSpec): { w: number; h: number; px: { w: number; h: number } } {
   const own = objectPixelSize(o);
   const pitch = g.cell + g.gap;
   const reach = (px: number) => Math.max(1, Math.ceil((px + g.gap) / pitch - 1e-6));
-  if (o.folded || (o as { line?: boolean }).line) return { w: Math.min(g.cols, reach(own.w)), h: reach(own.h), px: own };
+  if ("cols" in o || o.folded || (o as { line?: boolean }).line) return { w: Math.min(g.cols, reach(own.w)), h: reach(own.h), px: own };
   const w = spanOf(own.w, g, g.cols);
   const width = spanPx(w, g);
   if ("media" in o && own.w > 0) {
@@ -1446,6 +1446,23 @@ let applyingRemote = false;
 
 export function setSyncHook(fn: typeof syncHook) {
   syncHook = fn;
+}
+
+/** the store as it starts: one blank section, no cards (an empty grid is seeded from this, never from the last one) */
+export function blankStore() {
+  const id = uid("sec");
+  applyRemote({
+    level: null,
+    allSections: { [id]: { ...firstSection, id } },
+    grids: { [ROOT]: DEFAULT_GRID },
+    archivedSections: {},
+    tables: {},
+    maps: {},
+    notes: {},
+    media: {},
+    panels: {},
+    links: {},
+  });
 }
 
 export function applyRemote(partial: Partial<AppState>) {
