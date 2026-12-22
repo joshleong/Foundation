@@ -25,6 +25,7 @@ import { shiftRaw } from "../sheets/sheetOps";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type TableFeed, type TextFx } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
+import { nextName } from "../lib/nextName";
 import { addToStack, applyPatch, canStack, pictures, setView, showPicture, stepStack, takeOut, type PictureView } from "../lib/mediaStack";
 
 let idCounter = 0;
@@ -1926,7 +1927,8 @@ export function neighborSection(fromId: string, dir: "left" | "right" | "up" | "
 
 // ---------- section actions ----------
 
-let sectionCount = 1;
+/** a grid starts with its first section, so a new one is at least its second */
+const nextSectionName = () => nextName("Section", Object.values(state.sections), 2);
 
 /**
  * Split a section like a spreadsheet: if it spans multiple tracks, hand the
@@ -1938,10 +1940,9 @@ export function splitSection(sectionId: string, dir: "h" | "v") {
   if (!s) return;
   const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
   const sections: Record<string, Section> = { ...state.sections };
-  sectionCount++;
   const fresh: Section = {
     id: uid("sec"),
-    name: `Section ${sectionCount}`,
+    name: nextSectionName(),
     c0: 0,
     r0: 0,
     c1: 0,
@@ -2013,10 +2014,9 @@ export function addSectionAdjacent(
   if (!s) return;
   const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
   const sections: Record<string, Section> = { ...state.sections };
-  sectionCount++;
   const fresh: Section = {
     id: uid("sec"),
-    name: `Section ${sectionCount}`,
+    name: nextSectionName(),
     c0: 0,
     r0: 0,
     c1: 0,
@@ -2405,10 +2405,9 @@ export function moveSectionToEdge(id: string, edge: BoardEdge) {
 /** create a fresh section in an uncovered grid cell, started as the person's default (lib/sectionStart.ts) */
 export function createSectionAt(c: number, r: number, start: SectionStart = sectionStartDefault()) {
   if (sectionCovering(c, r)) return;
-  sectionCount++;
   const fresh: Section = {
     id: uid("sec"),
-    name: `Section ${sectionCount}`,
+    name: nextSectionName(),
     c0: c,
     c1: c,
     r0: r,
@@ -2931,8 +2930,7 @@ export function moveObjectToSection(id: string, sectionId: string, at?: { wx: nu
 /** a fresh, empty section in an uncovered cell, without moving the camera (a card is about to land in it) */
 export function newSectionAt(c: number, r: number): string | null {
   if (sectionCovering(c, r) || c < 0 || r < 0 || c >= state.grid.cols.length || r >= state.grid.rows.length) return null;
-  sectionCount++;
-  const fresh: Section = { id: uid("sec"), name: `Section ${sectionCount}`, c0: c, c1: c, r0: r, r1: r };
+  const fresh: Section = { id: uid("sec"), name: nextSectionName(), c0: c, c1: c, r0: r, r1: r };
   set({ sections: { ...state.sections, [fresh.id]: fresh } });
   return fresh.id;
 }
@@ -2945,9 +2943,8 @@ export function newSectionAt(c: number, r: number): string | null {
 export function newSectionAtEdge(edge: BoardEdge): string {
   const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
   const sections: Record<string, Section> = { ...state.sections };
-  sectionCount++;
   const id = uid("sec");
-  const name = `Section ${sectionCount}`;
+  const name = nextSectionName();
   if (edge === "left" || edge === "right") {
     if (edge === "left") {
       grid.cols.unshift(DEFAULT_COL_W);
@@ -2980,7 +2977,6 @@ function unhostFor(sectionId: string): Partial<AppState> {
   return { sections: { ...state.sections, [sectionId]: { ...sec, host: undefined } } };
 }
 
-let noteCount = 0;
 /** the note this window just made empty: its maker's caret goes in it (nobody else's does) */
 let freshNote: string | null = null;
 export function takeFreshNote(id: string): boolean {
@@ -2997,11 +2993,10 @@ export function takeFreshNote(id: string): boolean {
  */
 export function addNote(sectionId: string, text?: string, opts: { focus?: boolean; float?: boolean; x?: number; y?: number } = {}): NoteMeta {
   sectionId = leafSection(sectionId); // a section that is a grid of sections: its first one
-  noteCount++;
   const meta: NoteMeta = {
     id: uid("note"),
     sectionId,
-    name: `Note ${noteCount}`,
+    name: nextName("Note", Object.values(state.notes)),
     x: opts.x ?? 0,
     y: opts.y ?? 0,
     w: NOTE_W,
@@ -3023,15 +3018,13 @@ export function addNote(sectionId: string, text?: string, opts: { focus?: boolea
  * A Text (components/TextView.tsx) opens with its maker's caret in it.
  * Its box is sized by its words; `w` and `h` are kept for the section's flow and follow what it measures.
  */
-let textCount = 0;
 export function addText(sectionId: string, opts: { text?: string; focus?: boolean; float?: boolean; x?: number; y?: number; px?: number; fx?: TextFx } = {}): NoteMeta {
   sectionId = leafSection(sectionId);
-  textCount++;
   const px = opts.px ?? TEXT_PX;
   const meta: NoteMeta = {
     id: uid("text"),
     sectionId,
-    name: `Text ${textCount}`,
+    name: nextName("Text", Object.values(state.notes)),
     x: opts.x ?? 0,
     y: opts.y ?? 0,
     w: Math.round(px * 6),
@@ -3109,8 +3102,7 @@ export function setNoteAbout(id: string, about: string | null) {
 export function addNoteAbout(cardId: string, text: string): NoteMeta | null {
   const card = getObject(cardId);
   if (!card || !text) return null;
-  noteCount++;
-  const meta: NoteMeta = { id: uid("note"), sectionId: card.sectionId, name: `Note ${noteCount}`, x: 0, y: 0, w: NOTE_W, h: NOTE_H, text, float: false, bornAt: Date.now(), about: cardId };
+  const meta: NoteMeta = { id: uid("note"), sectionId: card.sectionId, name: nextName("Note", Object.values(state.notes)), x: 0, y: 0, w: NOTE_W, h: NOTE_H, text, float: false, bornAt: Date.now(), about: cardId };
   set({ notes: { ...state.notes, [meta.id]: meta } });
   return meta;
 }
@@ -3813,18 +3805,16 @@ export function setColumnType(id: string, col: number, type: ColumnType) {
 
 const MAP_W = 640;
 const MAP_H = 440;
-let mapCount = 0;
 
 export function createMap(sectionId: string, atX?: number, atY?: number): MapMeta {
   sectionId = leafSection(sectionId); // a section that is a grid of sections: its first one
   const id = uid("map");
-  mapCount++;
   // a new map stands alone: it shows its own places, and a table is connected only by a person's choice
   // (2026-12-09, Josh: "The map object shouldn't automatically connect to a table")
   const meta: MapMeta = {
     id,
     sectionId,
-    name: `Map ${mapCount}`,
+    name: nextName("Map", Object.values(state.maps)),
     x: atX ?? 0,
     y: atY ?? 0,
     w: MAP_W,
