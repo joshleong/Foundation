@@ -15,7 +15,8 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -80,9 +81,12 @@ before(async () => {
   throw new Error(`the server didn't come up:\n${said}`);
 });
 
-after(() => {
+after(async () => {
   child?.stdin?.end();
   child?.kill();
+  // its folder goes once the server has let go of it, however the tests went
+  if (child && child.exitCode === null && child.signalCode === null) await once(child, "exit");
+  if (home) rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 interface CallOpts {
