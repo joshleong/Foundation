@@ -22,8 +22,8 @@ export function HitPicture({ hit, width = 256 }: { hit: SearchHit; width?: numbe
   return src ? <img src={src} alt="" loading="lazy" decoding="async" draggable={false} /> : null;
 }
 
-/** press-and-pull on an element picks `hits` up; a press that doesn't move calls `onPress` */
-export function usePull(hits: () => SearchHit[], opts: { fromClipboard?: boolean; onPress?: (e: React.PointerEvent) => void } = {}) {
+/** press-and-pull on an element picks `hits` up; a press that doesn't move, or Enter on it, calls `onPress` */
+export function usePull(hits: () => SearchHit[], opts: { fromClipboard?: boolean; onPress?: (e: React.MouseEvent) => void } = {}) {
   const d = useRef<{ x: number; y: number; held: Pickup | null } | null>(null);
   return {
     onPointerDown(e: React.PointerEvent<HTMLElement>) {
@@ -52,6 +52,10 @@ export function usePull(hits: () => SearchHit[], opts: { fromClipboard?: boolean
     onPointerCancel() {
       d.current?.held?.cancel();
       d.current = null;
+    },
+    // the pointer's press is told on its way up: a click with no pointer behind it is a key's
+    onClick(e: React.MouseEvent<HTMLElement>) {
+      if (e.detail === 0) opts.onPress?.(e);
     },
   };
 }
