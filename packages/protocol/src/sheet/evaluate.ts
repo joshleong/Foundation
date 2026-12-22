@@ -80,6 +80,53 @@ function nameValue(ref: NameRef, ctx: EvalContext): NameValue {
   return ctx.getName(ref);
 }
 
+/** one value under a sign */
+function negated(op: string, v: CellValue): number {
+  const n = toNum(v);
+  return op === "-" ? -n : n;
+}
+
+/** two values under an operator */
+function combined(op: string, left: CellValue, right: CellValue): CellValue {
+  if (op === "&") return toStr(left) + toStr(right);
+  if (["=", "<>", "<", ">", "<=", ">="].includes(op)) {
+    const cmp = compare(left, right);
+    switch (op) {
+      case "=":
+        return cmp === 0;
+      case "<>":
+        return cmp !== 0;
+      case "<":
+        return cmp < 0;
+      case ">":
+        return cmp > 0;
+      case "<=":
+        return cmp <= 0;
+      default:
+        return cmp >= 0;
+    }
+  }
+  const l = toNum(left);
+  const r = toNum(right);
+  switch (op) {
+    case "+":
+      return l + r;
+    case "-":
+      return l - r;
+    case "*":
+      return l * r;
+    case "/":
+      if (r === 0) throw new FormulaError("#DIV/0");
+      return l / r;
+    case "%":
+      if (r === 0) throw new FormulaError("#DIV/0");
+      return l % r;
+    case "^":
+      return Math.pow(l, r);
+  }
+  throw new FormulaError("#ERR", `bad op ${op}`);
+}
+
 export function evaluate(node: AstNode, ctx: EvalContext): CellValue {
   switch (node.kind) {
     case "num":
@@ -96,74 +143,70 @@ export function evaluate(node: AstNode, ctx: EvalContext): CellValue {
     }
     case "range":
       throw new FormulaError("#VALUE", "range outside function");
-    case "unary": {
-      const v = toNum(evaluate(node.operand, ctx));
-      return node.op === "-" ? -v : v;
-    }
-    case "binary": {
-      const { op } = node;
-      if (op === "&") return toStr(evaluate(node.left, ctx)) + toStr(evaluate(node.right, ctx));
-      if (["=", "<>", "<", ">", "<=", ">="].includes(op)) {
-        const cmp = compare(evaluate(node.left, ctx), evaluate(node.right, ctx));
-        switch (op) {
-          case "=":
-            return cmp === 0;
-          case "<>":
-            return cmp !== 0;
-          case "<":
-            return cmp < 0;
-          case ">":
-            return cmp > 0;
-          case "<=":
-            return cmp <= 0;
-          default:
-            return cmp >= 0;
-        }
-      }
-      const l = toNum(evaluate(node.left, ctx));
-      const r = toNum(evaluate(node.right, ctx));
-      switch (op) {
-        case "+":
-          return l + r;
-        case "-":
-          return l - r;
-        case "*":
-          return l * r;
-        case "/":
-          if (r === 0) throw new FormulaError("#DIV/0");
-          return l / r;
-        case "%":
-          if (r === 0) throw new FormulaError("#DIV/0");
-          return l % r;
-        case "^":
-          return Math.pow(l, r);
-      }
-      throw new FormulaError("#ERR", `bad op ${op}`);
-    }
+    case "unary":
+      return negated(node.op, evaluate(node.operand, ctx));
+    case "binary":
+      return combined(node.op, evaluate(node.left, ctx), evaluate(node.right, ctx));
     case "call":
       return callFunction(node.name, node.args, ctx);
   }
 }
 
-/** one argument as a list: a range's cells, a name's list, or the one value */
-function listOf(a: AstNode | undefined, ctx: EvalContext): CellValue[] {
-  if (!a) throw new FormulaError("#ERR", "missing argument");
-  if (a.kind === "range") return ctx.getRange(a.range);
-  if (a.kind === "name") {
-    const v = nameValue(a.ref, ctx);
-    return Array.isArray(v) ? v : [v];
-  }
-  return [evaluate(a, ctx)];
+/** a block of values, row by row */
+interface Block {
+  w: number;
+  h: number;
+  cells: CellValue[];
 }
+
+/**
+ * An argument as a block: a range's cells, a name's list (one column), and arithmetic or a comparison over them cell by
+ * cell, so (A2:A9="Open")*C2:C9 is eight numbers. One value, row or column goes with every cell across from it. Only a
+ * function takes a block: in a cell of its own, a range still has no single value.
+ */
+function blockOf(a: AstNode | undefined, ctx: EvalContext): Block {
+  if (!a) throw new FormulaError("#ERR", "missing argument");
+  switch (a.kind) {
+    case "range": {
+      const cells = ctx.getRange(a.range);
+      const w = a.range.c1 - a.range.c0 + 1;
+      return { w, h: Math.ceil(cells.length / w), cells };
+    }
+    case "name": {
+      const v = nameValue(a.ref, ctx);
+      const cells = Array.isArray(v) ? v : [v];
+      return { w: 1, h: cells.length, cells };
+    }
+    case "unary": {
+      const b = blockOf(a.operand, ctx);
+      return { ...b, cells: b.cells.map((v) => negated(a.op, v)) };
+    }
+    case "binary": {
+      const l = blockOf(a.left, ctx);
+      const r = blockOf(a.right, ctx);
+      const along = (m: number, n: number) => {
+        if (m === n || n === 1) return m;
+        if (m === 1) return n;
+        throw new FormulaError("#VALUE", "ranges of different sizes");
+      };
+      const w = along(l.w, r.w);
+      const h = along(l.h, r.h);
+      const at = (b: Block, x: number, y: number) => b.cells[(b.h === 1 ? 0 : y) * b.w + (b.w === 1 ? 0 : x)] ?? null;
+      const cells: CellValue[] = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push(combined(a.op, at(l, x, y), at(r, x, y)));
+      return { w, h, cells };
+    }
+    default:
+      return { w: 1, h: 1, cells: [evaluate(a, ctx)] };
+  }
+}
+
+const listOf = (a: AstNode | undefined, ctx: EvalContext): CellValue[] => blockOf(a, ctx).cells;
 
 /** an argument as rows of cells (a range keeps its shape; a list is one column) */
 function gridOf(a: AstNode | undefined, ctx: EvalContext): CellValue[][] {
-  const flat = listOf(a, ctx);
-  if (a?.kind !== "range") return flat.map((v) => [v]);
-  const w = a.range.c1 - a.range.c0 + 1;
-  const rows: CellValue[][] = [];
-  for (let i = 0; i < flat.length; i += w) rows.push(flat.slice(i, i + w));
-  return rows;
+  const { w, h, cells } = blockOf(a, ctx);
+  return Array.from({ length: h }, (_, y) => cells.slice(y * w, y * w + w));
 }
 
 function argValues(args: AstNode[], ctx: EvalContext): CellValue[] {
