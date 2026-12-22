@@ -60,6 +60,20 @@ for (const browserName of ["webkit", "chromium"] as const) {
         expect(panel.name, "a logic panel shows its name").toBe("block");
         expect(panel.text.length).toBeGreaterThan(0);
         expect(panel.ink).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+        // a name is drawn at its section's step: the number reaches a table's name and a panel's
+        const names = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")].flatMap((sec) => {
+            const k = Number(sec.dataset.farK ?? 1);
+            const px = (el: Element, pseudo?: string) => parseFloat(getComputedStyle(el, pseudo).fontSize) / k;
+            return [
+              ...[...sec.querySelectorAll(".table-anchor:not(.is-pinned) .table-header[data-far-name]")].map((e) => ({ of: "table", k, px: px(e, "::after") })),
+              ...[...sec.querySelectorAll(".frame-card > .far-name")].map((e) => ({ of: "panel", k, px: px(e) })),
+            ];
+          }),
+        );
+        expect(new Set(names.map((n) => n.of)).size, "tables and panels both wear names").toBe(2);
+        expect(names.some((n) => n.k > 1), "drawn larger than written").toBe(true);
+        for (const n of names) expect(n.px, `${n.of} at step ${n.k}`).toBeCloseTo(13, 1);
         // the mark is paint only: with it taken off, nothing has moved or changed size
         const worst = await page.evaluate((before) => {
           const secs = [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")];

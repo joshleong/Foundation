@@ -5,7 +5,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FAR_NAME_MAX, FAR_WORDS, FAR_WORDS_BACK, isFar, nameStep } from "../src/lib/farDetail";
+import { readFileSync } from "node:fs";
+import { FAR_NAME_MAX, FAR_STEPS, FAR_WORDS, FAR_WORDS_BACK, isFar, nameStep } from "../src/lib/farDetail";
 
 test("words give way under half size and come back a little above it", () => {
   assert.equal(isFar(0.6, false), false);
@@ -44,5 +45,16 @@ test("a name is drawn larger in a few steps, never smaller than written and neve
   for (let z = 0.25; z < FAR_WORDS; z += 0.01) {
     const px = 14 * nameStep(z) * z;
     assert.ok(px > 9 && px < 15, `${px.toFixed(1)} px at ${z.toFixed(2)}`);
+  }
+});
+
+test("each step has its number in the styles, set on the names and never on the section", () => {
+  const css = readFileSync(new URL("../src/components/far-detail.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const set = (prop: string) => [...css.matchAll(new RegExp(`([^{}]+)\\{\\s*--${prop}:\\s*([\\d.]+);\\s*\\}`, "g"))].map((m) => ({ on: m[1].trim(), k: Number(m[2]) }));
+  for (const [prop, wears] of [["far-hk", "> .section-header"], ["far-k", ":is(.table-header, .far-name)"]] as const) {
+    const rules = set(prop);
+    assert.deepEqual(rules.map((r) => r.k), FAR_STEPS.filter((k) => k !== 1), prop);
+    // on the section itself the number would be inherited: every step of a zoom would restyle every card on the grid
+    for (const r of rules) assert.equal(r.on, `[data-${prop}="${r.k}"] ${wears}`);
   }
 });

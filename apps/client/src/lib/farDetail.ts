@@ -8,8 +8,9 @@
  * Two marks on the section's card, each written only when it flips:
  *   data-far-head  the camera is far out: the section's name is drawn larger and its tools rest
  *   data-far       its cards are drawn small (the camera's scale times the section's fit)
- * and two numbers beside them, `--far-hk` and `--far-k`: how much larger a name is drawn to stay readable, in a
- * few coarse steps so a zoom restyles the section a handful of times, never per frame.
+ * and two steps beside them, `data-far-hk` and `data-far-k`: how much larger a name is drawn to stay readable, in a
+ * few coarse steps. The step is a mark, and the styles set its number on the names alone: as a variable on the
+ * section it was inherited, so each step restyled every element of every card (21 ms on 200 cards, 2026-12-21).
  */
 import { camera, onCamera, paintsScaledLayersInFull } from "../state/camera";
 import { GESTURE_GAP_MS } from "./wheel";
@@ -20,7 +21,7 @@ export const FAR_WORDS_BACK = 0.56;
 /** names grow to stay about this share of their own size on screen, up to FAR_NAME_MAX times */
 const FAR_NAME_AT = 0.86;
 export const FAR_NAME_MAX = 4;
-const STEPS = [1, 1.25, 1.6, 2, 2.5, 3.2, FAR_NAME_MAX] as const;
+export const FAR_STEPS = [1, 1.25, 1.6, 2, 2.5, 3.2, FAR_NAME_MAX] as const;
 
 /** was it far, and is it now: with the gap between the two thresholds */
 export function isFar(scale: number, was: boolean): boolean {
@@ -30,8 +31,8 @@ export function isFar(scale: number, was: boolean): boolean {
 /** how much larger a name is drawn at this scale: the step nearest to keeping it readable */
 export function nameStep(scale: number): number {
   const want = Math.min(FAR_NAME_MAX, Math.max(1, FAR_NAME_AT / Math.max(scale, 0.01)));
-  let best: number = STEPS[0];
-  for (const s of STEPS) if (Math.abs(s - want) < Math.abs(best - want)) best = s;
+  let best: number = FAR_STEPS[0];
+  for (const s of FAR_STEPS) if (Math.abs(s - want) < Math.abs(best - want)) best = s;
   return best;
 }
 
@@ -63,13 +64,13 @@ function mark(e: Entry, scale: number) {
   }
   if (hk !== e.hk) {
     e.hk = hk;
-    if (hk === 1) e.el.style.removeProperty("--far-hk");
-    else e.el.style.setProperty("--far-hk", String(hk));
+    if (hk === 1) delete e.el.dataset.farHk;
+    else e.el.dataset.farHk = String(hk);
   }
   if (k !== e.k) {
     e.k = k;
-    if (k === 1) e.el.style.removeProperty("--far-k");
-    else e.el.style.setProperty("--far-k", String(k));
+    if (k === 1) delete e.el.dataset.farK;
+    else e.el.dataset.farK = String(k);
   }
 }
 
@@ -106,8 +107,8 @@ export function watchFar(id: string, el: HTMLElement, fit: number): () => void {
     sections.delete(id);
     delete el.dataset.far;
     delete el.dataset.farHead;
-    el.style.removeProperty("--far-k");
-    el.style.removeProperty("--far-hk");
+    delete el.dataset.farK;
+    delete el.dataset.farHk;
     if (!sections.size) {
       stop?.();
       stop = null;

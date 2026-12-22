@@ -10,6 +10,46 @@
   --far-bar-strong: color-mix(in srgb, var(--ink) 34%, transparent);
 }
 
+/* how much larger a name is drawn, a step at a time (FAR_STEPS in lib/farDetail.ts, held by far-detail.test.ts). The
+   number is set on what wears a name and nowhere above it: set on the section it would be inherited by, and restyle,
+   everything on its cards at every step of a zoom. */
+[data-far-hk="1.25"] > .section-header {
+  --far-hk: 1.25;
+}
+[data-far-k="1.25"] :is(.table-header, .far-name) {
+  --far-k: 1.25;
+}
+[data-far-hk="1.6"] > .section-header {
+  --far-hk: 1.6;
+}
+[data-far-k="1.6"] :is(.table-header, .far-name) {
+  --far-k: 1.6;
+}
+[data-far-hk="2"] > .section-header {
+  --far-hk: 2;
+}
+[data-far-k="2"] :is(.table-header, .far-name) {
+  --far-k: 2;
+}
+[data-far-hk="2.5"] > .section-header {
+  --far-hk: 2.5;
+}
+[data-far-k="2.5"] :is(.table-header, .far-name) {
+  --far-k: 2.5;
+}
+[data-far-hk="3.2"] > .section-header {
+  --far-hk: 3.2;
+}
+[data-far-k="3.2"] :is(.table-header, .far-name) {
+  --far-k: 3.2;
+}
+[data-far-hk="4"] > .section-header {
+  --far-hk: 4;
+}
+[data-far-k="4"] :is(.table-header, .far-name) {
+  --far-k: 4;
+}
+
 /* ---------- the section's own name row ---------- */
 [data-far-head] > .section-header > .section-name {
   font-size: calc(var(--text-14) * var(--far-hk, 1));
