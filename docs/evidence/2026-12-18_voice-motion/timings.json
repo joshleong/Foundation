@@ -1,0 +1,118 @@
+{
+  "when": "2026-12-18T11:52:27.34Z",
+  "budget": "p95 ≤ 16.7 ms × 1.25; ≤ 5 % of frames over; the wind at ≥ 55 fps while it runs",
+  "controls": [
+    {
+      "which": "voice",
+      "frames": 272,
+      "p95_ms": 19,
+      "over20_8_percent": 0
+    },
+    {
+      "which": "setup",
+      "frames": 351,
+      "p95_ms": 18.5,
+      "over20_8_percent": 1.1
+    }
+  ],
+  "grid": [
+    {
+      "label": "sign-in: arriving (frame opens, wind reveals, 2.5 s)",
+      "frames": 151,
+      "p50": 17.5,
+      "p95": 34.3,
+      "overPct": 5.3
+    },
+    {
+      "label": "sign-in: at rest (4 s)",
+      "frames": 228,
+      "p50": 17.5,
+      "p95": 18,
+      "overPct": 0
+    },
+    {
+      "label": "sign-in: the cursor stirs the wind (3 s)",
+      "frames": 357,
+      "p50": 17.5,
+      "p95": 18,
+      "overPct": 0
+    },
+    {
+      "label": "sign-in: presses ripple (3 s)",
+      "frames": 169,
+      "p50": 17.5,
+      "p95": 18,
+      "overPct": 0
+    },
+    {
+      "label": "sign-in: typing stirs the wind (name + email)",
+      "frames": 117,
+      "p50": 17.5,
+      "p95": 17.8,
+      "overPct": 0
+    },
+    {
+      "label": "sign-in: the board loads behind the page (wind keeps turning)",
+      "frames": 32,
+      "p50": 17.5,
+      "p95": 315.7,
+      "overPct": 18.8
+    },
+    {
+      "label": "sign-in: the page dissolves into the board",
+      "frames": 52,
+      "p50": 17.5,
+      "p95": 18.1,
+      "overPct": 1.9
+    },
+    {
+      "label": "board: at rest (3 s)",
+      "frames": 171,
+      "p50": 17.5,
+      "p95": 17.9,
+      "overPct": 0
+    },
+    {
+      "label": "board: pan (trackpad scroll, 3 s)",
+      "frames": 537,
+      "p50": 17.5,
+      "p95": 18,
+      "overPct": 0
+    },
+    {
+      "label": "board: pinch zoom (ctrl + wheel, 3 s)",
+      "frames": 537,
+      "p50": 17.5,
+      "p95": 18,
+      "overPct": 0.2
+    },
+    {
+      "label": "board: drag a card (2 s)",
+      "frames": 316,
+      "p50": 17.5,
+      "p95": 18.1,
+      "overPct": 4.4
+    },
+    {
+      "label": "board: pan with live frames running (3 s)",
+      "frames": 477,
+      "p50": 17.5,
+      "p95": 35.1,
+      "overPct": 14.9
+    },
+    {
+      "label": "board: side pane, search and ⌘K open and close",
+      "frames": 250,
+      "p50": 17.5,
+      "p95": 18.1,
+      "overPct": 4.4
+    },
+    {
+      "label": "board: framing glides (0, ⇧1, F)",
+      "frames": 196,
+      "p50": 17.5,
+      "p95": 18.1,
+      "overPct": 4.6
+    }
+  ]
+}

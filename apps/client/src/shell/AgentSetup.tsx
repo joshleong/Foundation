@@ -23,7 +23,7 @@ import { toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { openExternal } from "../utils/media";
 import { useAvailable } from "../lib/agentsAvailable";
-import { claudeFederation, claudeModels, forgetClaudeKey, forgetFederation, mcpCommand, mintAgentToken, saveFederation, setClaudeModel, storeClaudeKey, type ClaudeModels, type ClaudeStatus, type FederationInput, type FederationState } from "../lib/claudeAgents";
+import { claudeFederation, claudeModels, forgetClaudeKey, forgetFederation, mcpCommand, mintAgentToken, refreshClaude, saveFederation, setClaudeModel, storeClaudeKey, useClaude, type ClaudeModels, type ClaudeStatus, type FederationInput, type FederationState } from "../lib/claudeAgents";
 import { errorGuide } from "../lib/keyGuides";
 import { GuideCard } from "./GuideCard";
 import "./agentSetup.css";
@@ -110,10 +110,18 @@ export function ApiKeyForm({ company, keyPage, uses, hint, region, checking, onS
       onKeyDown={(e) => e.stopPropagation()}
     >
       <div className="setup-key-guide" data-setup-key-guide>
-        <button type="button" className="setup-link" disabled={!onStore} onClick={() => void openExternal(keyPage)} data-setup-get-key>
-          Get a key from {company}
-        </button>
-        <p className="add-note">Create a key, copy it and paste it below. {company} bills the API account for {uses} on this server.</p>
+        <svg viewBox="0 0 52 40" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="8" width="34" height="24" rx="3" fill="var(--color-abyss)" />
+          <path d="M3 15h34M8 11.5h1m4 0h1M8 21h12m-12 5h6" />
+          <path fill="var(--color-raise)" stroke="var(--color-pulse)" d="M31 24a9 9 0 1 1 5 5L28 37h-7v-5l3-3h4v-3z" />
+          <circle cx="41" cy="18" r="2" stroke="var(--color-pulse)" />
+        </svg>
+        <div>
+          <button type="button" className="setup-link" disabled={!onStore} onClick={() => void openExternal(keyPage)} data-setup-get-key>
+            Get a key from {company}
+          </button>
+          <p className="add-note">{company} bills your API account for {uses} on this server.</p>
+        </div>
       </div>
       <label className="t3-field">
         <span>API key</span>
@@ -131,7 +139,7 @@ export function ApiKeyForm({ company, keyPage, uses, hint, region, checking, onS
           {checking ? `Checking with ${company}…` : "Check and store"}
         </button>
       </span>
-      <p className="add-note">Foundation checks the key with {company}, then encrypts it on this server. Only the last four characters stay visible.</p>
+      <p className="add-note">Foundation checks the key with {company} and encrypts it here. Only the last four characters stay visible.</p>
     </form>
   );
 }
@@ -194,7 +202,7 @@ export function ClaudeKeyView({ api, admin, busy, error, askingForget = false, o
           </div>
           {asking && (
             <div className="setup-confirm" role="alertdialog" aria-label="Forget the stored key?" data-setup-confirm>
-              <p>Forget the stored key? API-key seats stop answering until another key is stored. Anthropic still has the key: revoke it there too if it's done with.</p>
+              <p>Forget the stored key? Claude seats and decision previews using it will need another key. To revoke the key, visit Anthropic.</p>
               <span className="setup-key-acts">
                 <button type="button" className="crew-row-btn" onClick={() => setAsking(false)}>
                   Keep it
@@ -219,7 +227,7 @@ export function ClaudeKeyView({ api, admin, busy, error, askingForget = false, o
         <ApiKeyForm
           company="Anthropic"
           keyPage="https://console.anthropic.com/settings/keys"
-          uses="Claude API seats"
+          uses="Claude seats and decision previews"
           hint="sk-ant-…"
           checking={busy === "store"}
           onStore={onStore && store}
@@ -231,12 +239,28 @@ export function ClaudeKeyView({ api, admin, busy, error, askingForget = false, o
   );
 }
 
-/** the key, live: store and forget through the server, its refusal in its own words. `onNext` (the add flow) is where a just-stored key points. */
-export function ClaudeKey({ api, admin, onNext }: { api: ClaudeStatus["api"] | null; admin: boolean; onNext?: () => void }) {
+export type VoiceSetup = { onStored: () => void; onBusy: (busy: boolean) => void };
+
+/** Voice can connect a missing key. Replacement and removal stay in agent settings. */
+export function VoiceClaudeSetup(props: VoiceSetup) {
+  const { status, loaded, older } = useClaude();
+  useEffect(() => { void refreshClaude(); }, []);
+  if (older) return <OlderCard />;
+  if (!loaded) return <p className="add-note" role="status">Checking Claude…</p>;
+  if (!status) return <GuideCard guide={{ tone: "error", title: "Couldn’t check Claude", body: "Check your connection to Foundation.", action: { label: "Try again", onPress: () => void refreshClaude() } }} />;
+  return <div data-voice-claude><ClaudeKey api={status.api} admin voice={props} /></div>;
+}
+
+export function ClaudeKey({ api, admin, onNext, voice }: { api: ClaudeStatus["api"] | null; admin: boolean; onNext?: () => void; voice?: VoiceSetup }) {
   const [busy, setBusy] = useState<"store" | "forget" | null>(null);
   const [error, setError] = useState<string | null>(null);
   // stored in this sitting: the card that says so, until it is put away
   const [fresh, setFresh] = useState(false);
+  if (voice && (api?.configured || fresh)) return (
+    <p className="add-note">
+      An Anthropic key is already stored. <button type="button" className="setup-link" onClick={voice.onStored}>Refresh voice access</button>
+    </p>
+  );
   return (
     <>
     <ClaudeKeyView
@@ -246,6 +270,8 @@ export function ClaudeKey({ api, admin, onNext }: { api: ClaudeStatus["api"] | n
       error={error}
       onReset={() => (setError(null), setFresh(false))}
       onStore={async (key) => {
+        if (busy || (voice && api?.configured)) return false;
+        voice?.onBusy(true);
         setBusy("store");
         setError(null);
         setFresh(false);
@@ -253,12 +279,14 @@ export function ClaudeKey({ api, admin, onNext }: { api: ClaudeStatus["api"] | n
           await storeClaudeKey(key);
           toast("The key is stored", "ok");
           setFresh(true);
+          voice?.onStored();
           return true;
         } catch (e) {
           setError((e as Error).message);
           return false;
         } finally {
           setBusy(null);
+          voice?.onBusy(false);
         }
       }}
       onForget={() => {

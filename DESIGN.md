@@ -79,6 +79,43 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 
 **Section surface (2026-12-17, Josh, “see the grid in the back” and “a clean line, faded”).** Let the same dots continue softly through the section paper. Keep the cards legible above it. Give each resting grid boundary one faint hairline, including the turn at the corner. Leave the resize handles and active guides independent of that line.
 
+### Voice and agent illustrations (2026-12-18)
+
+| Part | Treatment |
+| --- | --- |
+| Voice sheet | A quiet `--color-abyss` surface with `--radius-bubble` outside. Keep the scope and model together in one `--color-panel` row. Give the draft and action keys a `--color-raise` face. |
+| Action keys | Three equal columns at `--space-3` gaps. Draw the grid fitting into fixed corners, a council reply and a selection following the cursor. Set the names in semibold `--text-12`. Reserve violet for the council. |
+| Motion | On hover animate the object inside a key with `--ease-move` over `--dur-pane`. A keyboard focus shows the destination immediately. Idle art stays still. A listening signal runs only while speech recognition is active. |
+| Approval | The switch slides toward the chosen use of a picture. Keep the image and its controls still during a drag. Mark a proposed point at its final coordinates immediately. Only a successful send draws the check. |
+| Setup | The council illustration shows a conversation. A decision preview shows a framed target. The provider and its next action stay legible without hover. Reduced motion keeps every control and result in place. |
+
+### Council setup and desktop regions (2026-12-17)
+
+Keep the preview beside the bottom microphone. Direct talk and preview have separate press surfaces.
+When the sheet is empty, offer illustrated examples that need no key to preview. With a picture,
+the raised half of a two-way switch identifies the task. Show only the recipient for that task.
+Changing the task never sends the picture. A target ring in the picture previews one click.
+Drawing again replaces the selection only when the person finishes a new box.
+
+Keep target and model in one quiet strip. A row of illustrated keys leads into a single
+writing surface with speech and attachment controls under the draft. On review, put
+the proposed action and its one-use approval together below the picture. Keep the centre
+of the reticle legible on light and dark content. After a cropped step, release the
+picture. Offer one fresh look at the same area for a minute, only on a press.
+
+Use an ink line drawing beside a 600-weight `--text-16` heading to distinguish an assistant at work on
+the grid from a pointer in a bounded window. Give seats two columns of raised cards where they fit.
+Give decisions a row per provider with its next action. Keep key and model details folded until needed.
+Use `--text-12` for guidance and `--space-3` between related controls. In the voice sheet the chosen
+picture is the work surface. A `--color-pulse` rectangle marks the part to keep. Show the isolated
+crop before sharing, a ring at a proposed point, and one filled pill to advance. Resizing the sheet
+keeps the selection attached to the picture. All controls wrap at 260 px.
+
+Josh, 2026-12-17, “add physicality”. Give choices a resting face on `--shadow-sheet`. A pointer
+lifts the card by `--lift-picked` onto `--shadow-hover`, then presses it back down in `--dur-press`.
+The selection has four corner grips you can pull, and its middle moves the whole box. Keep the pointer
+and the edge together without a transition. Under reduced motion, change only the shade and ink.
+
 **Vision desktop and server access (2026-12-15).** A Vision section shows the chosen window or one list at a time. A local preview stays private. A separate, named action shares a list or a CAD file with the grid. The grid keeps its last published rows when Vision disconnects. On the shared server, an admin sees one email field above the list of individual sign-in approvals. Revocation names the address and asks for confirmation. Domain and admin settings stay with the server operator.
 
 ### Shared council (2026-12-15)
