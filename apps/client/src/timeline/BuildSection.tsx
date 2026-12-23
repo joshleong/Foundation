@@ -10,7 +10,7 @@
 import { boardMaps, type ObjectDoc } from "@foundation/protocol";
 import { drawing, OldCards } from "../panels/ReplayView";
 import { getState, sectionFlow, SECTION_HEADER } from "../state/store";
-import { stateAt } from "./build";
+import { stateAt, type CardState } from "./build";
 import { getWatch, useBuildKey, type Watch } from "./watch";
 
 /** the live card is the one to show at k: it stands in the section it stands in now, as it is now (or it fills it) */
@@ -54,13 +54,20 @@ export function paintBuild(look = false) {
     const on =
       k >= script.n ||
       (kind === "section" ? !!stateAt(script.sections.get(id), k)?.there : kind === "wire" ? !!stateAt(script.wires.get(id), k)?.there : cardIn(id) && (kind === "card" || cardIn(to!)));
-    if ((el.getAttribute("data-build") === "in") !== on) on ? el.setAttribute("data-build", "in") : el.removeAttribute("data-build");
+    if ((el.getAttribute("data-build") === "in") === on) continue;
+    // a card that was already up, drawn from the past, is swapped for the live one where it stands: it doesn't come in again
+    if (kind === "card") el.toggleAttribute("data-build-swap", on && wasUp(script.cards.get(id), k));
+    on ? el.setAttribute("data-build", "in") : el.removeAttribute("data-build");
   }
 }
+const wasUp = (list: CardState[] | undefined, k: number) => {
+  const now = stateAt(list, k);
+  return !!now && stateAt(list, now.k - 1)?.section === now.section;
+};
 /** a build is no longer watched: the grid is its own again */
 export function clearBuild() {
   drawn = [];
-  document.querySelectorAll("[data-build]").forEach((el) => el.removeAttribute("data-build"));
+  document.querySelectorAll("[data-build]").forEach((el) => (el.removeAttribute("data-build"), el.removeAttribute("data-build-swap")));
 }
 
 export function BuildSection({ sectionId }: { sectionId: string }) {

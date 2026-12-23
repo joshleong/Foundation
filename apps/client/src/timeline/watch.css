@@ -17,6 +17,10 @@ body.is-watching .pipe:not([data-build="in"]) {
 body.is-watching .obj-slot[data-build="in"] {
   animation: bw-arrive 420ms var(--ease-land) backwards;
 }
+body.is-watching .section-card .obj-slot[data-build-swap] {
+  transition: none;
+  animation: none;
+}
 .bw-section .rp-slot.is-entering {
   animation: bw-in var(--dur-land) var(--ease-out-soft) backwards;
 }

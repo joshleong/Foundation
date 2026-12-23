@@ -15,7 +15,7 @@
 
 import * as Y from "yjs";
 import { boardMaps, noteTextOf, tableCellsOf, type CursorSample, type ObjectDoc, type TakeFrames, type TimelineEvent } from "@foundation/protocol";
-import { clamp } from "./logic";
+import { clamp, PACE_LEAD, PACE_TAIL } from "./logic";
 
 // ---------- what is on the grid, change by change ----------
 
@@ -149,8 +149,8 @@ export function buildScript(frames: Pick<TakeFrames, "base" | "updates">, now: Y
 
 // ---------- who did what ----------
 
-/** what is shown happening: the changes the document itself made. Tool calls and reads are behind the scenes */
-const STEP_KINDS = new Set(["card.add", "card.remove", "card.move", "card.place", "card.rename", "card.edit", "section.add", "section.remove", "section.rename", "section.move", "wire.add", "wire.remove", "note.audio", "note.video"]);
+/** what is shown happening: the changes the document itself made. Tool calls and reads are behind the scenes, and a section moving is only the others making room for a new one */
+const STEP_KINDS = new Set(["card.add", "card.remove", "card.move", "card.place", "card.rename", "card.edit", "section.add", "section.remove", "section.rename", "wire.add", "wire.remove", "note.audio", "note.video"]);
 
 export interface Who {
   /** the same worker, step to step */
@@ -264,10 +264,8 @@ export interface Shot {
   cap: number;
 }
 
-/** a frame is held at least this long: the way there, and time to read */
-export const SHOT_HOLD = 4_600;
-/** it sets off this long before the first change it is for */
-export const SHOT_AHEAD = 1_100;
+/** a frame stands still at least this long, the way there not counted: time to find what is new, and read it */
+export const SHOT_HOLD = 3_600;
 /**
  * The scale at which a card's words are still words (lib/farDetail.ts draws them as bars under 0.56): the zoom times
  * the fit its section draws it at. A frame that holds several sections is never smaller.
@@ -289,15 +287,21 @@ const pull = (s: BuildStep) => (s.who.kind === "system" ? 0.1 : s.kind === "sect
 /**
  * What to frame, and when, for the whole build at once, so a move is never undone a moment later. It opens and ends
  * on the whole grid. Between, it looks a hold ahead: the busiest section, with the others at work beside it while all
- * of them stay legible in one frame. It stays where it is while the work does. A section too large to read whole is
- * framed on the cards being worked on.
+ * of them stay legible in one frame; a section not looked at yet has a little pull of its own, so that with six at work
+ * each is seen. It stays where it is while the work does, and sets off early enough to be there when the change comes.
+ * A section too large to read whole is framed on the cards being worked on.
  */
 export function planShots(steps: BuildStep[], o: { sectionRect: (id: string) => Rect | null; fit?: (id: string) => number; cardRect: (id: string) => Rect | null; whole: Rect; view: { w: number; h: number }; length: number }): Shot[] {
   const fit = (id: string) => clamp(o.fit?.(id) ?? 1, 0.2, 1);
   const capOf = (id: string) => Math.min(CLOSEST, 1.1 / fit(id));
   /** how large the cards of these sections would be drawn */
   const drawn = (r: Rect, ids: string[]) => Math.min(o.view.w / Math.max(1, r.w), o.view.h / Math.max(1, r.h), Math.min(...ids.map(capOf))) * Math.min(...ids.map(fit));
+  const seenFrom = (s: Pick<Shot, "rect" | "cap">): View => {
+    const scale = Math.min(s.cap, o.view.w / Math.max(1, s.rect.w), o.view.h / Math.max(1, s.rect.h));
+    return { x: s.rect.x + s.rect.w / 2, y: s.rect.y + s.rect.h / 2, w: o.view.w / scale };
+  };
   const shots: Shot[] = [{ p: 0, rect: o.whole, sections: [], cap: 1 }];
+  const seen = new Set<string>();
   const at = steps.flatMap((s) => {
     const rect = s.section ? o.sectionRect(s.section) : null;
     return rect ? [{ s, id: s.section!, rect }] : [];
@@ -305,13 +309,13 @@ export function planShots(steps: BuildStep[], o: { sectionRect: (id: string) => 
   let i = 0;
   let next = 0;
   while (i < at.length) {
-    const start = Math.max(next, at[i].s.p - SHOT_AHEAD);
-    const until = Math.max(start, at[i].s.p) + SHOT_HOLD;
+    const last = shots[shots.length - 1];
+    const until = Math.max(next, at[i].s.p) + SHOT_HOLD;
     const near: typeof at = [];
     for (let j = i; j < at.length && at[j].s.p < until; j++) near.push(at[j]);
     i += near.length;
     const busy = new Map<string, number>();
-    for (const n of near) busy.set(n.id, (busy.get(n.id) ?? 0) + pull(n.s));
+    for (const n of near) busy.set(n.id, (busy.get(n.id) ?? 0) + pull(n.s) * (seen.has(n.id) ? 1 : 1.3));
     const order = [...busy.entries()].sort((a, b) => b[1] - a[1]);
     const total = order.reduce((n, [, w]) => n + w, 0);
     // the busiest section, near enough to read: all of it, or the part being worked on
@@ -327,7 +331,6 @@ export function planShots(steps: BuildStep[], o: { sectionRect: (id: string) => 
       const r = { x: clamp(u.x + u.w / 2 - w / 2, whole.x, whole.x + whole.w - w), y: clamp(u.y + u.h / 2 - h / 2, whole.y, whole.y + whole.h - h), w, h };
       return drawn(r, [id]) > drawn(whole, [id]) * 1.2 ? r : whole;
     };
-    const last = shots[shots.length - 1];
     const [busiest] = order[0];
     const want = focus(busiest);
     // stay: what is framed holds the busiest work, and most of the rest
@@ -344,11 +347,21 @@ export function planShots(steps: BuildStep[], o: { sectionRect: (id: string) => 
       rect = wider;
       ids.push(id);
     }
-    shots.push({ p: start, rect, sections: ids, cap: Math.min(...ids.map(capOf)) });
-    next = start + SHOT_HOLD;
+    const shot = { rect, sections: ids, cap: Math.min(...ids.map(capOf)) };
+    const way = cameraPath(seenFrom(last), seenFrom(shot)).ms;
+    // the whole grid is seen first: the opening is never cut short
+    const p = Math.max(next, near[0].s.p - way, shots.length === 1 ? PACE_LEAD / 2 : 0);
+    shots.push({ p, ...shot });
+    for (const id of ids) seen.add(id);
+    next = p + way + SHOT_HOLD;
   }
   // and the whole grid again, once the last change has been seen
-  if (shots.length > 1) shots.push({ p: Math.min(o.length, Math.max(next - SHOT_HOLD + 2_400, at[at.length - 1].s.p + 900)), rect: o.whole, sections: [], cap: 1 });
+  if (shots.length > 1) {
+    const p = Math.max(at[at.length - 1].s.p, Math.min(o.length - PACE_TAIL + 1_000, Math.max(next - SHOT_HOLD + 1_200, at[at.length - 1].s.p + 900)));
+    // a frame that would only just have been reached gives way to it
+    while (shots.length > 1 && shots[shots.length - 1].p > p - 1_500) shots.pop();
+    shots.push({ p, rect: o.whole, sections: [], cap: 1 });
+  }
   return shots;
 }
 
@@ -441,7 +454,7 @@ export function wordsFor(steps: BuildStep[]): string {
   some(objects(["card.edit", "card.rename"]), "edited a card", "edited # cards");
   some(objects(["card.place", "card.move"]), "moved a card", "moved # cards");
   some(steps.filter((s) => s.kind.endsWith(".remove")).length, "removed a thing", "removed # things");
-  some(steps.filter((s) => s.kind === "section.rename" || s.kind === "section.move" || s.kind.startsWith("note.")).length, "changed a section", "changed # sections");
+  some(steps.filter((s) => s.kind === "section.rename" || s.kind.startsWith("note.")).length, "changed a section", "changed # sections");
   const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   const newest = [...steps].reverse().find((s) => s.name)?.name;
   return newest ? `${said}, the last ${quoted(newest)}` : said;
@@ -463,7 +476,7 @@ export function buildCaptions(steps: BuildStep[], shots: Shot[]): Caption[] {
     const by = new Map<string, { w: number; steps: BuildStep[] }>();
     for (const s of near) {
       const e = by.get(s.who.key) ?? { w: 0, steps: [] };
-      e.w += pull(s) * (!shot.sections.length || (s.section && shot.sections.includes(s.section)) ? 3 : 1);
+      e.w += pull(s) * (!shot.sections.length || (s.section && shot.sections.includes(s.section)) ? 12 : 1);
       e.steps.push(s);
       by.set(s.who.key, e);
     }
@@ -484,15 +497,46 @@ export function captionAt<T extends { p: number }>(list: T[], p: number): T | nu
 /** a line said stays up long enough to read it: about fifteen letters a second, 3 to 9 s */
 export const sayMs = (s: string) => clamp((s.length / 15) * 1000 + 800, 3_000, 9_000);
 
-export function sayAt(says: BuildSay[], p: number, lead?: string): BuildSay | null {
-  let best: BuildSay | null = null;
-  for (const s of says) {
-    if (s.p > p) break;
-    if (p > s.p + sayMs(s.text)) continue;
-    // the one the caption is about, when several speak
-    if (!best || s.who.key === lead || best.who.key !== lead) best = s;
+/** a line on the strip: when it goes up, and when it may come down */
+export interface SaidLine extends BuildSay {
+  until: number;
+}
+/** how long after it was said a line may still go up */
+const SAY_LATE = 3_000;
+
+/**
+ * Which of the lines said are shown, one at a time and each up long enough to read: with six agents talking there are
+ * more than anyone could read. When the strip is free it takes the line of whoever the caption is about, else one said
+ * in the frame, else the newest. The rest are in the grid's timeline, all of them.
+ */
+export function planSays(says: BuildSay[], captions: Caption[], shots: Shot[]): SaidLine[] {
+  const out: SaidLine[] = [];
+  let free = 0;
+  let i = 0;
+  while (i < says.length) {
+    const p = Math.max(free, says[i].p);
+    while (i < says.length && says[i].p < p - SAY_LATE) i++;
+    if (i >= says.length) break;
+    if (says[i].p > p) continue;
+    const lead = captionAt(captions, p)?.who.key;
+    const framed = shotAt(shots, p).sections;
+    let best = says[i];
+    let rank = -1;
+    let j = i;
+    for (; j < says.length && says[j].p <= p; j++) {
+      const r = (says[j].who.key === lead ? 2 : 0) + (says[j].section && framed.includes(says[j].section!) ? 1 : 0);
+      if (r >= rank) [best, rank] = [says[j], r];
+    }
+    i = j;
+    free = p + sayMs(best.text);
+    out.push({ ...best, p, until: free });
   }
-  return best;
+  return out;
+}
+
+export function sayAt(lines: SaidLine[], p: number): SaidLine | null {
+  const s = captionAt(lines, p);
+  return s && p < s.until ? s : null;
 }
 
 /** a worker counts as at work this long after its last step */

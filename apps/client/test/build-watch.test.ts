@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import * as Y from "yjs";
 import { boardMaps, type CursorSample, type ObjectDoc, type TimelineEvent } from "@foundation/protocol";
 import { buildPace, MAX_BEAT, PACE_LEAD, PACE_TAIL } from "../src/timeline/logic";
-import { CAMERA_SPEED, CAPTION_HOLD, LEGIBLE, SHOT_HOLD, buildBeats, buildCaptions, buildScript, buildSteps, cameraPath, captionAt, planShots, sayAt, shotAt, standsOf, stateAt, whoWords, wordsFor, workingAt, type BuildStep, type Rect } from "../src/timeline/build";
+import { CAMERA_SPEED, CAPTION_HOLD, LEGIBLE, SHOT_HOLD, buildBeats, buildCaptions, buildScript, buildSteps, cameraPath, captionAt, planSays, planShots, sayAt, shotAt, standsOf, stateAt, whoWords, wordsFor, workingAt, type BuildStep, type Rect } from "../src/timeline/build";
 
 const T0 = 1_760_000_000_000;
 const MIN = 60_000;
@@ -179,10 +179,43 @@ test("the camera opens and ends on the whole grid, and is there before the work 
 test("it holds each frame long enough to read, however the work jumps about", () => {
   const steps = Array.from({ length: 300 }, (_, i) => step(2400 + i * 550, ["s1", "s3", "big"][i % 3], `w${i % 3}`));
   const shots = plan(steps);
-  for (let i = 2; i < shots.length - 1; i++) assert.ok(shots[i].p - shots[i - 1].p >= SHOT_HOLD - 1, `shot ${i} came after ${shots[i].p - shots[i - 1].p} ms`);
+  const from = (s: { rect: Rect }) => ({ x: s.rect.x + s.rect.w / 2, y: s.rect.y + s.rect.h / 2, w: Math.max(s.rect.w, s.rect.h * 2, view.w / 1.1) });
+  for (let i = 1; i < shots.length - 2; i++) {
+    const still = shots[i + 1].p - shots[i].p - cameraPath(from(shots[i - 1]), from(shots[i])).ms;
+    assert.ok(still >= SHOT_HOLD * 0.9, `shot ${i} stood still ${still} ms`);
+  }
   for (const s of steps.slice(0, -1)) assert.ok(shotAt(shots, s.p).rect.w > 0);
 });
 
+test("a build of the size it is for: six at once, five columns of seven, 900 steps", () => {
+  // 1920 px columns, 1080 px rows; each agent works down its own column, the sixth goes round
+  const at = (c: number, r: number) => `c${c}r${r}`;
+  const rect = (id: string) => ({ x: Number(id[1]) * 1960, y: Number(id[3]) * 1120, w: 1920, h: 1080 });
+  const events: TimelineEvent[] = [];
+  for (let i = 0; i < 900; i++) {
+    const who = i % 6;
+    const s = who < 5 ? at(who, Math.floor((i / 900) * 7)) : at(i % 5, Math.floor((i / 900) * 7));
+    const actor = { kind: "agent", id: `crew:${who}`, name: "Stage's agent", for: "Stage" } as TimelineEvent["actor"];
+    const data = { as: `Agent ${who}`, claimed: true, card: "note" };
+    events.push(ev("card.add", i * 6000 + (who === 0 ? 0 : who * 300), { section: s, actor, data, object: `o${i}` }));
+    if (i % 5 === 0) events.push(ev("agent.say", i * 6000 + 2000, { section: s, actor, data, text: "A made-up line about why this card is here, long enough to read." }));
+  }
+  const updates = events.filter((e) => e.kind === "card.add").map((e) => e.at);
+  for (const minutes of [1, 3, 5]) {
+    const pace = buildPace(buildBeats(events, updates), { length: minutes * MIN });
+    const { steps, says } = buildSteps(events, updates, pace.playAt);
+    const shots = planShots(steps, { sectionRect: rect, cardRect: () => null, whole: { x: 0, y: 0, w: 9800, h: 7840 }, view: { w: 1864, h: 880 }, length: pace.length });
+    assert.ok(shots.at(-1)!.p <= pace.length - 2_500 && shots.at(-1)!.p >= steps.at(-1)!.p, "the whole grid is back before the end, after the last change");
+    const looked = new Set(shots.flatMap((s) => s.sections));
+    assert.ok(shots.length - 2 <= (minutes * 60) / 4, `${shots.length} shots in ${minutes} min`);
+    if (minutes === 5) assert.ok(looked.size >= 28, `${looked.size} of 35 sections were looked at`);
+    const captions = buildCaptions(steps, shots);
+    assert.equal(captions.reduce((n, c) => n + c.n, 0) > 0, true);
+    const lines = planSays(says, captions, shots);
+    assert.ok(lines.length >= 8 * minutes, `${lines.length} lines in ${minutes} min`);
+    lines.forEach((l, i) => assert.ok(l.until - l.p >= 3_000 && (!i || l.p >= lines[i - 1].until), "each has the strip to itself, long enough to read"));
+  }
+});
 test("work beside work shares a frame while it can be read; else the busiest has it and the rest are named", () => {
   const both = plan([step(2400, "s1", "Ada"), step(2600, "s2", "Bab")])[1];
   assert.deepEqual([...both.sections].sort(), ["s1", "s2"]);
@@ -245,13 +278,16 @@ test("with several at work the line is the one in the frame", () => {
   assert.equal(buildCaptions(steps, plan(steps))[0].who.name, "Ada");
 });
 
-test("what an agent said is under the line while it is recent, its own first", () => {
-  const e = [ev("agent.say", 0, { text: "Prices first, then the total.", data: { as: "Ada", claimed: true } }), ev("agent.say", 100, { text: "I am checking the units.", data: { as: "Bab", claimed: true } })];
+test("what an agent said is under the line while it is recent, the caption's own worker first", () => {
+  const say = (d: number, as: string, text: string) => ev("agent.say", d, { text, data: { as, claimed: true } });
+  const e = [say(0, "Ada", "Prices first, then the total."), say(6000, "Ada", "I am checking the units."), say(6000, "Bab", "This one is mine.")];
   const { says } = buildSteps(e, [T0], (t) => t - T0);
-  assert.equal(sayAt(says, 200)?.text, "I am checking the units.");
-  assert.equal(sayAt(says, 200, says[0].who.key)?.text, "Prices first, then the total.");
-  assert.equal(sayAt(says, 60_000), null);
-  assert.equal(sayAt([], 0), null);
+  const caption = { p: 0, who: says[0].who, what: "", section: null, n: 1 };
+  const lines = planSays(says, [caption], [{ p: 0, rect: whole, sections: [], cap: 1 }]);
+  assert.deepEqual(lines.map((l) => l.text), ["Prices first, then the total.", "I am checking the units."]);
+  assert.equal(sayAt(lines, 200)?.text, "Prices first, then the total.");
+  assert.equal(sayAt(lines, 60_000), null);
+  assert.equal(sayAt(planSays([], [], []), 0), null);
 });
 
 test("an agent's own pointer moves its mark on, a person's never shows, and both lapse", () => {

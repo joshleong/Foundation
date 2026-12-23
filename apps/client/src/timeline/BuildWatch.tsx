@@ -186,7 +186,7 @@ function Strip({ w }: { w: Watch }) {
   // each new line, each new worker in view, each change: nothing between draws
   useBuildKey((x, p, k) => {
     const c = captionAt(x.plan!.captions, p);
-    const s = sayAt(x.plan!.says, p, c?.who.key);
+    const s = sayAt(x.plan!.lines, p);
     return `${c?.p ?? ""}|${s?.p ?? ""}|${k}|${x.head!.playing}|${p >= x.plan!.pace.length}|${elsewhere(x, p).map((o) => o.key + o.where).join()}`;
   }, "");
   const p = head?.playingAt ?? 0;
@@ -195,7 +195,7 @@ function Strip({ w }: { w: Watch }) {
   const k = read && head?.t != null ? read.player.indexAt(head.t) : 0;
   const counts = read?.script.counts[Math.min(k, read.script.n)];
   const caption = plan ? captionAt(plan.captions, p) : null;
-  const say = plan ? sayAt(plan.says, p, caption?.who.key) : null;
+  const say = plan ? sayAt(plan.lines, p) : null;
   const others = plan ? elsewhere(w, p) : [];
   const awake = !idle || state === "error" || state === "paused" || state === "done";
   return (

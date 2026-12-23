@@ -17,7 +17,7 @@ import { activeBoard, onBoardChange } from "../sync/board";
 import { getState, levelUp } from "../state/store";
 import { setUi } from "../state/ui";
 import { GRID, closeTimeline, getTimeline, holdWhole, openGridTimeline, type Playhead } from "./model";
-import { buildBeats, buildCaptions, buildScript, buildSteps, planShots, shotAt, standsOf, workingAt, type BuildSay, type BuildScript, type BuildStep, type Caption, type Rect, type Shot, type Stand, type Who } from "./build";
+import { buildBeats, buildCaptions, buildScript, buildSteps, planSays, planShots, shotAt, standsOf, workingAt, type BuildSay, type BuildScript, type BuildStep, type Caption, type Rect, type SaidLine, type Shot, type Stand, type Who } from "./build";
 import { buildPace, type Pace } from "./logic";
 
 /** the finest history the server gives (apps/server/src/timeline.ts HISTORY_STEPS_MAX) */
@@ -50,6 +50,8 @@ export interface BuildPlan {
   stands: Stand[];
   shots: Shot[];
   captions: Caption[];
+  /** the lines said that are shown, one at a time */
+  lines: SaidLine[];
 }
 export interface Watch {
   board: string;
@@ -245,7 +247,8 @@ export function planWatch(geo: Geometry) {
   const { steps, says } = buildSteps(r.events, r.at, pace.playAt);
   const shots = planShots(steps, { ...geo, length: pace.length });
   const first = !w.plan;
-  patch({ plan: { pace, steps, says, stands: standsOf(r.player.frames.cursors, pace.playAt), shots, captions: buildCaptions(steps, shots) } });
+  const captions = buildCaptions(steps, shots);
+  patch({ plan: { pace, steps, says, lines: planSays(says, captions, shots), stands: standsOf(r.player.frames.cursors, pace.playAt), shots, captions } });
   head.setPace(pace);
   if (!first) return;
   head.seekPlaying(0);
