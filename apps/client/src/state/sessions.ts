@@ -9,9 +9,12 @@
 import { useSyncExternalStore } from "react";
 import type { AgentEvent } from "@foundation/protocol";
 import { api, followRun, streamAgent } from "../lib/api";
+import { hasGridAgents } from "../lib/capabilities";
+import { placeOf } from "../lib/place";
+import { gridContext } from "./agentView";
 import { activeBoard } from "../sync/board";
 import { getState } from "./store";
-import { getUi, newSession, newSessionId, renameSession, toast } from "./ui";
+import { floorInsets, getUi, newSession, newSessionId, renameSession, toast } from "./ui";
 import { READ_ONLY, TOOL_WORDS } from "./toolWords";
 export { READ_ONLY, TOOL_WORDS };
 
@@ -100,7 +103,7 @@ async function follow(id: string, open: (ctrl: AbortController, on: (e: AgentEve
     // leaving the page detaches; the run carries on on the server
     if ((err as Error).name !== "AbortError") last((t) => ({ ...t, status: "error", events: [...t.events, { type: "error", message: (err as Error).message }] }));
   } finally {
-    stopped.delete(id);
+    if (stopped.delete(id)) waiting.delete(id);
     if (ctrls.get(id) === ctrl) ctrls.delete(id);
     patch(id, (x) => ({ ...x, busy: false }));
     void refreshLists();
@@ -108,25 +111,34 @@ async function follow(id: string, open: (ctrl: AbortController, on: (e: AgentEve
 }
 const stopped = new Set<string>();
 
-/** `as`: a council seat's own name, which its cursor wears while it works; `section`: the section it was asked in;
- * `focus`: the node it was asked from (a node's terminal in the neuron view: the server tells the agent about it) */
-export async function sendToSession(id: string, prompt: string, runtime?: string, as?: string, section?: string, focus?: string, picked?: string[]) {
+/** Snapshot the grid once for each ask. The node terminal supplies its own focus. */
+function whereNow(section?: string, focus?: string) {
+  const current = activeBoard();
+  const board = current?.boardId ?? "company";
+  if (focus || !hasGridAgents() || current?.status !== "live" || getUi().view !== "grid" || placeOf(location.hash).kind !== "grid") {
+    return { board, section, focus };
+  }
+  return { board, ...gridContext(floorInsets(), section) };
+}
+
+export async function sendToSession(id: string, prompt: string, runtime?: string, as?: string, where = whereNow()) {
   const text = prompt.trim();
   const r = runs.get(id) ?? EMPTY;
   if (!text || r.busy) return;
   if (r.turns.length === 0) renameSession(id, titleOf(text));
   patch(id, (x) => ({ ...x, loaded: true, turns: [...x.turns, { prompt: text, events: [], status: "running", at: Date.now() }] }));
-  await follow(id, (ctrl, on) => streamAgent({ board: activeBoard()?.boardId ?? "company", prompt: text, runtime, session: id, as, ...(section ? { section } : {}), ...(focus ? { focus } : {}), ...(picked?.length ? { picked } : {}) }, on, ctrl.signal));
+  await follow(id, (ctrl, on) => streamAgent({ ...where, prompt: text, runtime, session: id, as }, on, ctrl.signal));
   // a line said to it while it worked goes on in the same conversation, now that it's free (sendOrWait)
   const next = waiting.get(id)?.shift();
   if (!waiting.get(id)?.length) waiting.delete(id);
-  if (next && !stopped.has(id)) void sendToSession(id, next.text, next.runtime, next.as, next.section, next.focus);
-  else if (stopped.has(id)) waiting.delete(id);
-  if (next) emit();
+  if (next) {
+    void sendToSession(id, next.text, next.runtime, next.as, next.where);
+    emit();
+  }
 }
 
 /** lines said to a session's agent while it was at work, in order: each goes into the same session as the run before it ends */
-const waiting = new Map<string, Array<{ text: string; runtime?: string; as?: string; section?: string; focus?: string }>>();
+const waiting = new Map<string, Array<{ text: string; runtime?: string; as?: string; where: ReturnType<typeof whereNow> }>>();
 
 /**
  * Say something to an agent's session: at once if it's free; if it's at work, after its run, in the same session, so
@@ -134,11 +146,12 @@ const waiting = new Map<string, Array<{ text: string; runtime?: string; as?: str
  * council-conversation). Claude Code can't hear words in the middle of a turn, so this is as close as it goes.
  */
 export function sendOrWait(id: string, text: string, runtime?: string, as?: string, section?: string, focus?: string): "sent" | "waiting" {
+  const where = whereNow(section, focus);
   if (!runs.get(id)?.busy) {
-    void sendToSession(id, text, runtime, as, section, focus);
+    void sendToSession(id, text, runtime, as, where);
     return "sent";
   }
-  waiting.set(id, [...(waiting.get(id) ?? []), { text: text.trim(), runtime, as, section, focus }]);
+  waiting.set(id, [...(waiting.get(id) ?? []), { text: text.trim(), runtime, as, where }]);
   emit();
   return "waiting";
 }
@@ -149,21 +162,7 @@ export function sayToAgent(text: string) {
   const showing = ui.sessions.find((t) => t.id === ui.session && t.kind === "agent");
   const id = showing && !runs.get(showing.id)?.busy ? showing.id : newSession().id;
   const pref = localStorage.getItem("foundation-runtime");
-  const w = whereNow();
-  void sendToSession(id, text, pref && pref !== "auto" ? pref : undefined, undefined, w.section, undefined, w.picked);
-}
-
-/**
- * Where the person is on the grid as they ask (2026-12-10: the agent didn't know which section, or that the card they
- * held was a pile): the section they are in and what they picked, as ids. The server checks each is on the grid and
- * says what it is (focus.ts whereBlock); zoomed out to the whole grid, they are in no section.
- */
-export function whereNow(): { section?: string; picked?: string[] } {
-  const s = getState();
-  const section = s.focusLevel !== "grid" && s.sections[s.activeSectionId] ? s.activeSectionId : undefined;
-  const card = s.focusLevel === "object" ? s.activeObjectId : null;
-  const picked = [...(card ? [card] : []), ...s.pickedSections.filter((id) => id !== section && s.sections[id])];
-  return { ...(section ? { section } : {}), ...(picked.length ? { picked } : {}) };
+  void sendToSession(id, text, pref && pref !== "auto" ? pref : undefined);
 }
 
 // ---------- the crew: asks from the voice sheet run without a tab ----------
@@ -224,7 +223,7 @@ async function followHelper(session: string, runId: string, name: string) {
 export function askCrew(text: string, as?: string, section?: string, focus?: string): string {
   const id = newSessionId();
   const pref = localStorage.getItem("foundation-runtime");
-  void sendToSession(id, text, pref && pref !== "auto" ? pref : undefined, as, section, focus).then(() => {
+  void sendToSession(id, text, pref && pref !== "auto" ? pref : undefined, as, whereNow(section, focus)).then(() => {
     // no tab shows this run, so a failure says so here, in the agent's name and its own words
     const t = runs.get(id)?.turns.at(-1);
     if (t?.status !== "error") return;

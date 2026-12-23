@@ -1,8 +1,8 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { usePaperColor } from "../lib/cardPaper";
 import { createPortal } from "react-dom";
 import { onLook } from "@foundation/ui";
-import { TEXT_PX, type TextFx } from "@foundation/protocol";
+import { MARK_TONES, TEXT_PX, type MarkTone, type TextFont, type TextFx, type TextList } from "@foundation/protocol";
 import { moveNote, removeNote, setTextLook, takeFreshNote, updateNoteText, type NoteMeta } from "../state/store";
 import { getUi } from "../state/ui";
 import { countRender } from "../state/renders";
@@ -11,6 +11,7 @@ import { CardButton, CardMore, CardPill } from "./CardChrome";
 import { ExpandGlyph } from "./Fullscreen";
 import { ChannelNubs } from "./ChannelNubs";
 import { EmojiPicker } from "../chat/EmojiPicker";
+import { FONT_LABEL, INK_LABEL, LIST_LABEL } from "./textFormat";
 import "./text-view.css";
 
 /** text set under this is a bar once its section is drawn small; larger, it is the label that still reads (far-detail.css) */
@@ -87,15 +88,32 @@ function inkOf(lines: string[], el: HTMLElement) {
   }
   return { ascent, descent, left, right };
 }
-/** the air between the ink and its outline, as a share of the type's size */
-const TEXT_AIR = 0.1;
+/**
+ * the air between the ink and its outline, as a share of the type's size, and the least of it (2026-12-20, Josh:
+ * "the selector box around it is too cramped as well around the text box"; it was a tenth, 3 px at least)
+ */
+const TEXT_AIR = 0.28;
+const TEXT_AIR_MIN = 8;
+/** room past the last letter for the caret, as a share of the type's size */
+const FIELD_SPILL = 0.1;
+
+/** a list's dots or numbers, a line each, in a column of their own beside the words */
+function Marks({ list, n, at }: { list: TextList; n: number; at?: Ref<HTMLSpanElement> }) {
+  return (
+    <span ref={at} className="text-marks" data-list={list} aria-hidden>
+      {Array.from({ length: n }, (_, i) => (
+        <span key={i}>{list === "number" ? `${i + 1}.` : "•"}</span>
+      ))}
+    </span>
+  );
+}
 
 const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * A Text shares its words through noteText. Explicit breaks set the lines. Pulling a corner or an edge
  * scales the type while keeping those breaks in place.
- * The selection pill inserts emoji. More holds effects and background options.
+ * The selection pill formats (face, colour, list) and inserts emoji. More holds effects and background options.
  */
 export const TextView = memo(function TextView({ note, pos, isActive, getScale }: Props) {
   countRender("TextView");
@@ -105,12 +123,15 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note.text);
   const input = useRef<HTMLTextAreaElement>(null);
-  const sizer = useRef<HTMLSpanElement>(null);
+  const twin = useRef<HTMLSpanElement>(null);
+  const marks = useRef<HTMLSpanElement>(null);
   const baseline = useRef<HTMLElement>(null);
   const lastBaseline = useRef<HTMLElement>(null);
   const caret = useRef<number | null>(null);
   const [picker, setPicker] = useState<HTMLElement | null>(null);
   const [fxMenu, setFxMenu] = useState<HTMLElement | null>(null);
+  const [fmtMenu, setFmtMenu] = useState<HTMLElement | null>(null);
+  const list = note.list;
   // the effect plays again when it's chosen (a typewriter types its words out again)
   const [replay, setReplay] = useState(0);
 
@@ -139,20 +160,21 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   // of the letters from the type itself (inkOf), and the line is set inside so its ink sits TEXT_AIR from each edge
   const [box, setBox] = useState({ w: note.w, h: note.h, top: 0, left: 0, adv: note.w });
   useLayoutEffect(() => {
-    const el = sizer.current;
+    const el = twin.current;
     const base = baseline.current;
     const last = lastBaseline.current;
     if (!el || !base || !last) return;
     const measure = () => {
       const ink = inkOf(lines, el);
-      const air = Math.max(3, Math.round(px * TEXT_AIR));
+      const air = Math.max(TEXT_AIR_MIN, Math.round(px * TEXT_AIR));
       const adv = Math.ceil(el.offsetWidth);
+      const column = marks.current?.offsetWidth ?? 0;
       // Marks on the first and last baselines keep even a trailing empty line in the box.
       const line = base.offsetTop;
       const ascent = ink ? ink.ascent : line;
       const descent = ink ? ink.descent : Math.max(0, el.offsetHeight - last.offsetTop);
-      const left = ink ? ink.left : 0;
-      const w = Math.ceil(left + Math.max(adv, ink ? ink.right : adv)) + air * 2;
+      const left = ink && !column ? ink.left : 0;
+      const w = Math.ceil(left + column + Math.max(adv, ink ? ink.right : adv)) + air * 2;
       const h = Math.ceil(ascent + last.offsetTop - line + descent) + air * 2;
       // set inside its 1 px edge
       const next = { w, h, top: Math.round(air - 1 + ascent - line), left: Math.round(air - 1 + left), adv };
@@ -163,7 +185,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
     fonts?.addEventListener?.("loadingdone", measure);
     return () => fonts?.removeEventListener?.("loadingdone", measure);
-  }, [lines, px]);
+  }, [lines, px, note.font, list]);
   // the section's flow reads `w` and `h`: whoever is writing in it (or just sized it) keeps them up to date, so the
   // cards around it make room as it grows
   const mine = useRef(false);
@@ -201,6 +223,12 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     else requestAnimationFrame(() => input.current?.setSelectionRange(at + char.length, at + char.length));
   };
 
+  // a face or a list changes its box: whoever chose it keeps its size up to date
+  const format = (look: { font?: TextFont | null; ink?: MarkTone | null; list?: TextList | null }) => {
+    mine.current = true;
+    setTextLook(note.id, look);
+  };
+
   const letters = useMemo(() => graphemes(note.text), [note.text]);
   const letterFx = note.fx && !PARTICLE_FX.has(note.fx) ? note.fx : null;
   const particles = note.fx && PARTICLE_FX.has(note.fx) ? (note.fx as keyof typeof KINDS) : null;
@@ -220,9 +248,14 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
       onOpen={canWrite && !editing ? () => setEditing(true) : undefined}
       chrome="icons"
       primary={canWrite && (
-        <CardButton className="text-emoji-btn" label="Add an emoji" onClick={(e) => setPicker(picker ? null : e.currentTarget)}>
-          ☺
-        </CardButton>
+        <>
+          <CardButton className="text-format-btn" label="Format: font, colour, list" aria-haspopup="menu" aria-expanded={!!fmtMenu} onClick={(e) => setFmtMenu(fmtMenu ? null : e.currentTarget)}>
+            <span className="text-format-glyph" aria-hidden>Aa</span>
+          </CardButton>
+          <CardButton className="text-emoji-btn" label="Add an emoji" onClick={(e) => setPicker(picker ? null : e.currentTarget)}>
+            ☺
+          </CardButton>
+        </>
       )}
       moreItems={(button) => canWrite ? [
         { icon: "✦", label: "Effect", sub: note.fx ? FX_LABEL[note.fx] : undefined, action: () => setFxMenu(button) },
@@ -234,24 +267,30 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     >
       <div
         className="text-inner"
+        data-font={note.font}
+        data-ink={note.ink}
         data-far-small={px < FAR_SMALL_TEXT ? "" : undefined}
         style={{ ["--text-px" as string]: `${px}px`, height: box.h - 2 }}
         data-tip={canWrite && !note.text && !editing ? "Double-click to write" : undefined}
       >
         <ChannelNubs id={note.id} />
-        <span ref={sizer} className="text-sizer" aria-hidden>
-          <i ref={baseline} className="text-baseline" />
-          {shown}
-          <i ref={lastBaseline} className="text-baseline" />
+        <span className="text-sizer" aria-hidden>
+          {list && <Marks list={list} n={lines.length} at={marks} />}
+          <span ref={twin} className="text-twin">
+            <i ref={baseline} className="text-baseline" />
+            {shown}
+            <i ref={lastBaseline} className="text-baseline" />
+          </span>
         </span>
         <div className="text-line" style={{ top: box.top, left: box.left }}>
+        {list && <Marks list={list} n={lines.length} />}
         {editing ? (
           <textarea
             ref={input}
             className="text-field"
             rows={lines.length}
             wrap="off"
-            style={{ width: box.adv + Math.ceil(px * TEXT_AIR), height: `calc(${lines.length}lh + ${TEXT_AIR}em)` }}
+            style={{ width: box.adv + Math.ceil(px * FIELD_SPILL), height: `calc(${lines.length}lh + ${FIELD_SPILL}em)` }}
             value={draft}
             aria-label={`${note.name}: its words`}
             spellCheck={false}
@@ -259,9 +298,9 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
             onChange={(e) => write(e.target.value)}
             onPointerDown={(e) => e.stopPropagation()}
             onBlur={(e) => {
-              // a press on its own emoji button or picker keeps it open
-              if ((e.relatedTarget as Element | null)?.closest?.(".text-emoji-btn, .chat-emoji-picker")) return;
-              if (picker) return;
+              // a press on its own format or emoji button, or what they open, keeps it open
+              if ((e.relatedTarget as Element | null)?.closest?.(".text-format-btn, .text-emoji-btn, .chat-emoji-picker, .text-fx-menu")) return;
+              if (picker || fmtMenu) return;
               done();
             }}
             onKeyDown={(e) => {
@@ -297,26 +336,33 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
             onClose={() => setPicker(null)}
           />
         )}
+      {fmtMenu &&
+        createPortal(
+          <TextPop anchor={fmtMenu} label="Format" onClose={() => setFmtMenu(null)}>
+            <FormatRows font={note.font} ink={note.ink} list={list} onFont={(font) => format({ font })} onInk={(ink) => format({ ink })} onList={(to) => format({ list: to })} />
+          </TextPop>,
+          document.body,
+        )}
       {fxMenu &&
         createPortal(
-          <FxMenu
-            anchor={fxMenu}
-            current={note.fx}
-            onPick={(fx) => {
-              setTextLook(note.id, { fx });
-              setReplay((r) => r + 1);
-              setFxMenu(null);
-            }}
-            onClose={() => setFxMenu(null)}
-          />,
+          <TextPop anchor={fxMenu} label="Effect" onClose={() => setFxMenu(null)}>
+            <FxRows
+              current={note.fx}
+              onPick={(fx) => {
+                setTextLook(note.id, { fx });
+                setReplay((r) => r + 1);
+                setFxMenu(null);
+              }}
+            />
+          </TextPop>,
           document.body,
         )}
     </ObjectFrame>
   );
 });
 
-/** The effects picker opens from More and flips up near the bottom of the window. */
-function FxMenu({ anchor, current, onPick, onClose }: { anchor: HTMLElement; current?: TextFx; onPick(fx: TextFx | null): void; onClose(): void }) {
+/** A small menu a Text's pill opens (Format, Effect). It flips up near the bottom of the window. */
+function TextPop({ anchor, label, onClose, children }: { anchor: HTMLElement; label: string; onClose(): void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -324,7 +370,7 @@ function FxMenu({ anchor, current, onPick, onClose }: { anchor: HTMLElement; cur
     const w = box.current?.offsetWidth ?? 200;
     const h = box.current?.offsetHeight ?? 0;
     const top = a.bottom + 8 + h <= innerHeight - 8 ? a.bottom + 8 : Math.max(8, a.top - h - 8);
-    setAt({ left: Math.max(8, Math.min(a.right - w, innerWidth - w - 8)), top });
+    setAt({ left: Math.max(8, Math.min(a.left, innerWidth - w - 8)), top });
   }, [anchor]);
   useLayoutEffect(() => {
     if (at) box.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
@@ -332,7 +378,8 @@ function FxMenu({ anchor, current, onPick, onClose }: { anchor: HTMLElement; cur
   useEffect(() => {
     const away = (e: PointerEvent) => {
       const t = e.target as Element;
-      if (!box.current?.contains(t)) onClose();
+      // its own button closes it with the click
+      if (!box.current?.contains(t) && !anchor.contains(t)) onClose();
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -349,9 +396,44 @@ function FxMenu({ anchor, current, onPick, onClose }: { anchor: HTMLElement; cur
     };
   }, [anchor, onClose]);
   return (
-    <div ref={box} className="text-fx-menu" role="menu" aria-label="Effect" style={at ? { left: at.left, top: at.top } : { visibility: "hidden" }} onPointerDown={(e) => e.stopPropagation()}>
-      <FxRows current={current} onPick={onPick} />
+    <div ref={box} className="text-fx-menu" role="menu" aria-label={label} style={at ? { left: at.left, top: at.top } : { visibility: "hidden" }} onPointerDown={(e) => e.stopPropagation()}>
+      {children}
     </div>
+  );
+}
+
+/** the Format menu: the face, the colour, and whether it is a list (the menu, and #/design's still copy of it) */
+export function FormatRows({ font, ink, list, onFont, onInk, onList }: { font?: TextFont; ink?: MarkTone; list?: TextList; onFont?(f: TextFont | null): void; onInk?(t: MarkTone | null): void; onList?(l: TextList | null): void }) {
+  return (
+    <>
+      <div className="text-fx-eyebrow">Font</div>
+      <div className="text-format-faces" role="group" aria-label="Font">
+        {FONT_LABEL.map(([f, name]) => (
+          <button key={name} type="button" role="menuitemradio" aria-checked={(font ?? null) === f} className={"text-format-face" + ((font ?? null) === f ? " is-on" : "")} data-font={f ?? undefined} onClick={() => onFont?.(f)}>
+            <span className="text-format-sample" aria-hidden>
+              Ag
+            </span>
+            <span className="text-format-name">{name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="text-fx-eyebrow">Colour</div>
+      <div className="fmt-swatches text-format-inks" role="group" aria-label="Colour">
+        <button type="button" className={"fmt-swatch is-none" + (!ink ? " is-on" : "")} aria-pressed={!ink} aria-label="Colour: ink" data-tip="Ink" onClick={() => onInk?.(null)} />
+        {MARK_TONES.map((t) => (
+          <button key={t} type="button" className={"fmt-swatch is-ink" + (ink === t ? " is-on" : "")} data-tone={t} aria-pressed={ink === t} aria-label={`Colour: ${INK_LABEL[t]}`} data-tip={INK_LABEL[t]} onClick={() => onInk?.(t)} />
+        ))}
+      </div>
+      <div className="text-fx-eyebrow">List</div>
+      <div className="text-format-lists" role="group" aria-label="List">
+        {LIST_LABEL.map(([l, name, glyph]) => (
+          <button key={name} type="button" role="menuitemradio" aria-checked={(list ?? null) === l} className={"text-format-list" + ((list ?? null) === l ? " is-on" : "")} onClick={() => onList?.(l)}>
+            <span aria-hidden>{glyph}</span>
+            {name}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -383,7 +465,7 @@ export function FxRows({ current, onPick }: { current?: TextFx; onPick?(fx: Text
  * A Text held still, for #/design: the grid's own markup (ObjectFrame's, chrome "icons") and the same letters and
  * particles, with nothing that writes.
  */
-export function TextSpecimen({ text, px = TEXT_PX, fx, paper, active, editing }: { text: string; px?: number; fx?: TextFx; paper?: boolean; active?: boolean; editing?: boolean }) {
+export function TextSpecimen({ text, px = TEXT_PX, fx, font, ink, list, paper, active, editing }: { text: string; px?: number; fx?: TextFx; font?: TextFont; ink?: MarkTone; list?: TextList; paper?: boolean; active?: boolean; editing?: boolean }) {
   const letters = useMemo(() => graphemes(text), [text]);
   const letterFx = fx && !PARTICLE_FX.has(fx) ? fx : null;
   const particles = fx && PARTICLE_FX.has(fx) ? (fx as keyof typeof KINDS) : null;
@@ -391,7 +473,9 @@ export function TextSpecimen({ text, px = TEXT_PX, fx, paper, active, editing }:
     <div className="frame-anchor chrome-icons chrome-demo oncall-static">
       <div className={"frame-card text-card" + (active ? " ctx-active" : "") + (paper ? " has-paper" : "") + (editing ? " is-editing" : "")}>
         <div className="frame-body text-body">
-          <div className="text-inner" data-far-small={px < FAR_SMALL_TEXT ? "" : undefined} style={{ ["--text-px" as string]: `${px}px` }}>
+          <div className="text-inner" data-font={font} data-ink={ink} data-far-small={px < FAR_SMALL_TEXT ? "" : undefined} style={{ ["--text-px" as string]: `${px}px`, padding: Math.max(TEXT_AIR_MIN, Math.round(px * TEXT_AIR)) }}>
+            <div className="text-specimen-line">
+            {list && <Marks list={list} n={text.split("\n").length} />}
             {editing ? (
               <textarea className="text-field" readOnly value={text} aria-label="A Text's words" rows={text.split("\n").length} wrap="off" />
             ) : (
@@ -399,11 +483,15 @@ export function TextSpecimen({ text, px = TEXT_PX, fx, paper, active, editing }:
                 <Runs letters={letters} fx={letterFx} />
               </span>
             )}
+            </div>
             {particles && <Particles kind={particles} id="design" px={px} />}
           </div>
         </div>
         {active && (
           <CardPill>
+            <CardButton className="text-format-btn" label="Format: font, colour, list">
+              <span className="text-format-glyph" aria-hidden>Aa</span>
+            </CardButton>
             <CardButton className="text-emoji-btn" label="Add an emoji">☺</CardButton>
             <CardButton label="Full screen"><ExpandGlyph /></CardButton>
             <CardMore />

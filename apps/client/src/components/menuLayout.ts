@@ -252,3 +252,47 @@ export function nextSpot(counts: Counts, at: Spot | null, key: NavKey, col: Menu
   }
   return at;
 }
+
+// ---------- where it opens ----------
+
+/** how far right of the pointer, and below it, a card's menu opens */
+export const MENU_OFF = 16;
+/** the air between a small card and its menu */
+export const MENU_CLEAR = 12;
+/** a card whose foot is no further than this under the pointer is small enough to keep whole: the menu clears it */
+export const MENU_NEAR = 120;
+
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Where a menu opens (2026-12-20, Josh: "The new context menus are too close to the primitives, they should be
+ * further to the right and down, for images it's ok if they overlap a little bit but for the Text object it's way
+ * too close").
+ *
+ * A menu with no card opens at the point it was asked for, kept inside the window. A card's menu opens right of
+ * the pointer and below it. Over a small card (a Text, a line: its foot near under the pointer) it goes clear of
+ * the card: under it, or over it, or beside it, whichever the window has room for, in that order. A tall card (a
+ * picture, a note) is only stepped away from.
+ */
+export function placeMenu(at: { x: number; y: number }, size: { w: number; h: number }, view: { w: number; h: number }, card?: Box | null, margin = 8): { x: number; y: number } {
+  const fitX = (x: number) => Math.max(margin, Math.min(x, view.w - size.w - margin));
+  const fitY = (y: number) => Math.max(margin, Math.min(y, view.h - size.h - margin));
+  if (!card) return { x: fitX(at.x), y: fitY(at.y) };
+  const x = at.x + MENU_OFF;
+  const y = at.y + MENU_OFF;
+  if (card.bottom - at.y > MENU_NEAR) return { x: fitX(x), y: fitY(y) };
+  const under = card.bottom + MENU_CLEAR;
+  if (under + size.h <= view.h - margin) return { x: fitX(x), y: under };
+  const over = card.top - MENU_CLEAR - size.h;
+  if (over >= margin) return { x: fitX(x), y: over };
+  const beside = card.right + MENU_CLEAR;
+  if (beside + size.w <= view.w - margin) return { x: beside, y: fitY(y) };
+  const before = card.left - MENU_CLEAR - size.w;
+  if (before >= margin) return { x: before, y: fitY(y) };
+  return { x: fitX(x), y: fitY(y) };
+}

@@ -52,7 +52,7 @@ export * from "./placed.ts";
 export * from "./tablecells.ts";
 export * from "./cellformat.ts";
 export * from "./kept.ts";
-import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace } from "./tablecells.ts";
+import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace, MarkTone } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
 // ---------- board document layout ----------
@@ -384,6 +384,14 @@ export interface NoteDoc extends ObjectBaseDoc, NoteV7Fields {
   /** a Text's animation or particles (unset: none) */
   fx?: TextFx;
   /**
+   * A Text's formatting (2026-12-20, Josh: "there should be more formatting options as well, i.e. making lists,
+   * changing the font and color"): its face (unset: the display face), its colour (one of the marks' tones; unset:
+   * ink) and whether it is a list. A list marks each line of its words.
+   */
+  font?: TextFont;
+  ink?: MarkTone;
+  list?: TextList;
+  /**
    * A margin note (2026-12-05): the card it is about. It is drawn as a tab on that card's edge rather than in the
    * flow, while that card is on the grid; cleared, it is an ordinary note again. An agent leaves one with leave_note.
    */
@@ -401,6 +409,12 @@ export const TEXT_PX_MAX = 480;
  */
 export const TEXT_FX = ["wave", "rise", "shimmer", "type", "sparkle", "embers", "confetti"] as const;
 export type TextFx = (typeof TEXT_FX)[number];
+/** the faces a Text can be set in besides the display face it starts in */
+export const TEXT_FONTS = ["sans", "serif", "mono"] as const;
+export type TextFont = (typeof TEXT_FONTS)[number];
+/** a Text as a list: a dot before each line, or its number */
+export const TEXT_LISTS = ["bullet", "number"] as const;
+export type TextList = (typeof TEXT_LISTS)[number];
 /** the one note on a note page's own board: the page's words */
 export const NOTE_BODY = "body";
 /** a page line in a note's markdown: `[Title](note:<id>)` alone on its line */
@@ -1559,6 +1573,15 @@ export function describeBoard(doc: Y.Doc): string {
     for (const l of links) lines.push(`- ${l.from.panel}.${l.from.port} → ${l.to.panel}.${l.to.port}${l.label ? ` (${l.label})` : ""}`);
   }
   return lines.join("\n") || "(empty board)";
+}
+
+/** A snapshot of the grid camera at the time of an ask. Only board ids and positions
+ * travel from the client. The server supplies names and contents from the active grid. */
+export const AGENT_VIEW_LIMIT = 24;
+export interface AgentGridView {
+  zoom: number; // percent
+  visible: Array<{ id: string; x: number; y: number }>; // visible centres, percent across and down the viewport
+  cells?: { table: string; c0: number; r0: number; c1: number; r1: number }; // inclusive, zero-based
 }
 
 // ---------- wire messages (agent stream, server → client) ----------

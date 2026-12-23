@@ -179,6 +179,13 @@
 .port-layer[data-far] ~ .flow-chips .flow-chip:not(.is-hot) {
   visibility: hidden;
 }
+/* a chip whose words would lie on another's keeps only its dot (lib/chipPile.ts; PortWires decides each frame
+   something moved); pointed at, its wire's chip says it all again */
+.flow-chip[data-mark]:not(.is-hot) > span {
+  gap: 0;
+  padding: 3px;
+  font-size: 0;
+}
 /* a value just arrived: the dot rings once */
 .flow-chip.is-fresh > span::before {
   animation: flow-arrive 900ms var(--ease-out-soft);

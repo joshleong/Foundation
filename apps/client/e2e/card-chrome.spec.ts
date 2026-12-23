@@ -99,9 +99,11 @@ async function openTools(p: Page, id: string) {
   await expect(slot(p, id).locator(".frame-tray")).toBeVisible();
 }
 
+/** The menu that is open: a Design card on the board draws specimens of menus too. */
+const MENU = ".context-menu:not(.is-specimen, .cardmenu-demo-menu)";
 async function removeCard(p: Page, id: string) {
   await (await selectCard(slot(p, id))).locator("[data-card-more]").click();
-  await p.locator(".context-menu").getByRole("button", { name: /Remove/ }).click();
+  await p.locator(MENU).getByRole("button", { name: /Remove/ }).click();
 }
 const near = (a: number, b: number, by = 0.75) => expect(Math.abs(a - b), `${a} ≈ ${b}`).toBeLessThan(by);
 type Box = { x: number; y: number; w: number; h: number; bottom: number; right: number };
@@ -253,8 +255,8 @@ test("1 · removing a character asks first; removed, it leaves the board, the ro
   await frame(kai.page, ids.Taro);
   const viewerPill = await selectCard(slot(kai.page, ids.Taro));
   await viewerPill.locator("[data-card-more]").click();
-  await expect(kai.page.locator(".context-menu")).toBeVisible();
-  await expect(kai.page.locator(".context-menu").getByRole("button", { name: /Remove/ })).toHaveCount(0);
+  await expect(kai.page.locator(MENU)).toBeVisible();
+  await expect(kai.page.locator(MENU).getByRole("button", { name: /Remove/ })).toHaveCount(0);
   await kai.page.keyboard.press("Escape");
 
   // Remove asks first and leaves the card in place.
@@ -680,7 +682,7 @@ test("2b · a chat card reserves the same top row, and its paper comes off and b
   await leave(ada);
 });
 
-test("3 · Alt-wheel scrolls through a card with more in it than fits and holds at its end; Ctrl-wheel always zooms; the wheel alone still pans", async () => {
+test("3 · Alt-wheel or Ctrl-wheel scrolls through a card with more in it than fits and holds at its end; Ctrl-wheel zooms anywhere else; the wheel alone still pans", async () => {
   await frame(ada, ids.Long);
   const pane = slot(ada, ids.Long).locator(".note-rendered");
   const top = () => pane.evaluate((el) => el.scrollTop);
@@ -725,13 +727,13 @@ test("3 · Alt-wheel scrolls through a card with more in it than fits and holds 
   await settle(ada, 500);
   expect(await world(ada)).toBe(before);
   await ada.keyboard.up("Alt");
-  // Ctrl-wheel over the same card zooms the grid, and the card stays where it was in its text
+  // Ctrl held over the same card scrolls it too, and the grid stays (2026-12-20, Josh: "ctrl + scroll on an object
+  // like a table or note that has overflowing values should scroll that object"; it zoomed here from 2026-11-17)
   const held = await top();
   await ada.keyboard.down("Control");
-  await ada.mouse.wheel(0, 120);
-  await settle(ada, 500);
-  expect(zoomOf(await world(ada))).toBeLessThan(zoomOf(before));
-  expect(await top()).toBe(held);
+  await ada.mouse.wheel(0, -300);
+  await expect.poll(top).toBeLessThan(held - 200);
+  expect(await world(ada)).toBe(before);
   await ada.keyboard.up("Control");
 
   // a card with nothing to scroll: Ctrl-wheel zooms
@@ -742,8 +744,16 @@ test("3 · Alt-wheel scrolls through a card with more in it than fits and holds 
   await ada.mouse.wheel(0, -120);
   await settle(ada, 500);
   expect(zoomOf(await world(ada))).toBeGreaterThan(zoomOf(before));
-  // the paper: zooms
-  await ada.mouse.move(30, 450);
+  // the paper: zooms (a point with no card under it: zoomed in, the long note can reach the window's edge)
+  const bare = await ada.evaluate(() => {
+    for (let y = 120; y < 780; y += 30) for (let x = 30; x < 1410; x += 30) {
+      const el = document.elementFromPoint(x, y);
+      if (el?.closest(".grid-viewport") && !el.closest("[data-obj-id], button, .hud")) return { x, y };
+    }
+    return null;
+  });
+  expect(bare, "some bare paper is in view").not.toBeNull();
+  await ada.mouse.move(bare!.x, bare!.y);
   before = await world(ada);
   await ada.mouse.wheel(0, 120);
   await settle(ada, 500);

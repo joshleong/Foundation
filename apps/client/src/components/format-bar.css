@@ -155,27 +155,27 @@
 
 /* the five tones are the marks' (App.css .cell[data-mark]): the data colours, the same in day and night */
 :is(.fmt-swatch)[data-tone="good"],
-:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="good"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn, .text-inner)[data-ink="good"] {
   --fmt-tone: var(--viz-3);
   --fmt-ink: var(--viz-3);
 }
 :is(.fmt-swatch)[data-tone="warn"],
-:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="warn"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn, .text-inner)[data-ink="warn"] {
   --fmt-tone: var(--viz-2);
   --fmt-ink: var(--viz-2);
 }
 :is(.fmt-swatch)[data-tone="bad"],
-:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="bad"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn, .text-inner)[data-ink="bad"] {
   --fmt-tone: var(--viz-6);
   --fmt-ink: var(--viz-6);
 }
 :is(.fmt-swatch)[data-tone="info"],
-:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="info"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn, .text-inner)[data-ink="info"] {
   --fmt-tone: var(--viz-1);
   --fmt-ink: var(--viz-1);
 }
 :is(.fmt-swatch)[data-tone="violet"],
-:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="violet"] {
+:is(.cell, .sheet-cell, .fmt-colour-btn, .text-inner)[data-ink="violet"] {
   --fmt-tone: var(--viz-4);
   --fmt-ink: var(--viz-4);
 }

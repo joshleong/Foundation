@@ -61,6 +61,18 @@ test("a column by its header, from this table and from another", () => {
   assert.equal(val(wb, "t3", 2, 3), 10);
 });
 
+test("SUMPRODUCT reads comparisons and arithmetic over lists element by element, as a spreadsheet does", () => {
+  const wb = parts();
+  assert.equal(calc(wb, '=SUMPRODUCT((Parts!D2:D5="open")*(Parts!B2:B5))'), 12, "the quantities of the open parts");
+  assert.equal(calc(wb, '=SUMPRODUCT((Parts!Status="DONE")*Parts!Qty*Parts![Unit cost])'), 16, "by header, text without regard to case");
+  assert.equal(calc(wb, "=SUMPRODUCT(--(Parts!B2:B5>5))"), 2, "a double minus counts the trues");
+  assert.equal(calc(wb, "=SUMPRODUCT(Parts!B2:B5>5)"), 0, "trues alone aren't numbers, as in Excel");
+  assert.equal(calc(wb, "=SUMPRODUCT(Parts!B2:B5*2)"), 432, "a list times a value");
+  assert.equal(calc(wb, "=SUMPRODUCT(Parts!B2:B5, Parts!C2:C5)"), 108, "lists side by side, as before");
+  assert.equal(calc(wb, "=SUMPRODUCT((Parts!B2:B5>5)*Parts!B2:B3)"), "#VALUE", "lists of different lengths");
+  assert.equal(calc(wb, "=SUM(Parts!B2:B5)+1"), 217, "outside SUMPRODUCT nothing changes");
+});
+
 test("a column read by name follows its rows, its header and its table's size", () => {
   const wb = parts();
   wb.setCell("t2", 0, 0, "=SUM(Parts!Qty)");

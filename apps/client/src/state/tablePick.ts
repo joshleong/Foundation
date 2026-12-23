@@ -1,23 +1,24 @@
 /**
- * The row picked in each table on this device (0 is the header row; null: none), so a card fed by the table can
- * follow it: a checklist with a model lights the part on the picked row (panels/ChecklistModel.tsx). The device's
- * own, never the board's.
+ * This window's selection. A checklist follows a single row. A council ask can name the active table's cells.
  */
 import { useSyncExternalStore } from "react";
+import type { Range } from "../sheets/sheetOps";
 
-const rows = new Map<string, number>();
+const picks = new Map<string, { row: number | null; range: Range }>();
 const subs = new Set<() => void>();
 
-export function setTableRowPick(table: string, row: number | null) {
-  if ((rows.get(table) ?? null) === row) return;
-  if (row === null) rows.delete(table);
-  else rows.set(table, row);
-  for (const s of subs) s();
+export function setTablePick(table: string, range: Range | null, row: number | null = null) {
+  const before = picks.get(table)?.row ?? null;
+  if (range) picks.set(table, { row, range });
+  else picks.delete(table);
+  if (before !== row) for (const s of subs) s();
 }
+
+export const tableRange = (table: string) => picks.get(table)?.range;
 
 export function useTableRowPick(table: string | null | undefined): number | null {
   return useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),
-    () => (table ? (rows.get(table) ?? null) : null),
+    () => (table ? (picks.get(table)?.row ?? null) : null),
   );
 }

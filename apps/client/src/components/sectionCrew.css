@@ -956,32 +956,128 @@ body.is-connecting .sec-crew,
   color: var(--color-dim);
   font: 400 var(--text-11) / 1 var(--font-sans);
 }
-/* the kind grid (2026-12-09): two columns of tiles. A tile is a flat face with a hairline: the mark, the name,
-   one muted line, and how it stands as a quiet chip at its foot. A tone step under the pointer; the picked one
-   is marked once, by its ring. */
+/* Two columns of paper cards. The ready card holds its own separate Review button. */
 .add-kinds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
 }
-.add-kind {
+.add-kind-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  min-width: 0;
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: var(--setup-edge), var(--shadow-sheet);
+}
+.add-kind {
+  flex: 1;
+  display: grid;
+  grid-template-columns: var(--h-pill) minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-items: start;
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-4) 0;
   border: 0;
-  border-radius: var(--radius-card);
-  background: var(--color-abyss);
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  border-radius: inherit;
+  background: transparent;
   color: var(--color-frost);
   text-align: left;
-  cursor: pointer;}
-.add-kind:hover {
+  cursor: pointer;
+}
+.add-kind:has(+ [data-add-ready]) {
+  grid-template-rows: auto;
+  padding-bottom: var(--space-3);
+}
+.add-kind-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.35 var(--font-sans);
+  text-wrap: pretty;
+}
+.add-kind-text b {
+  color: var(--color-frost);
+  font: 600 var(--text-14) / 1.35 var(--font-sans);
+}
+/* The status stays on the provider button. Only a ready seat has a second hit target. */
+.add-kind-route,
+.add-kind-card [data-add-ready] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  height: auto;
+  min-height: var(--h-pill);
+  margin: 0 var(--space-2) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  font: 600 var(--text-12) / 1.3 var(--font-sans);
+  text-align: start;
+  text-wrap: balance;
+}
+.add-kind-route {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-inline: calc(var(--space-2) - var(--space-4));
+  color: var(--color-dim);
+  background: var(--color-abyss);
+}
+.add-kind-route .add-chip {
+  color: var(--color-mist);
+}
+.add-kind-route .add-chip > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.add-kind-card:has(:focus-visible) {
+  box-shadow: var(--shadow-hover);
+}
+.add-kind:is(:focus-visible, .is-on) .add-kind-route {
+  background: var(--color-pulse-dim);
+  color: var(--color-pulse);
+}
+.add-kind:is(:focus-visible, .is-on) .add-chip {
+  color: inherit;
+}
+@media (hover: hover) {
+  .add-kind-card:hover { box-shadow: var(--setup-edge), var(--shadow-hover); }
+  .add-kind:hover .add-kind-route {
+    background: var(--color-pulse-dim);
+    color: var(--color-pulse);
+  }
+  .add-kind:hover .add-chip { color: inherit; }
+}
+.add-kind-card:has(.add-kind:active) {
   background: var(--color-panel);
+  box-shadow: inset 0 0 0 var(--ring-w) var(--color-line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .add-kind-card {
+    transition: transform var(--dur-quick) var(--ease-land), box-shadow var(--dur-quick) var(--ease-out-soft);
+  }
+  @media (hover: hover) {
+    .add-kind-card:hover { transform: translateY(var(--lift-picked)); }
+  }
+  .add-kind-card:has(.add-kind:active:not(:focus-visible)) {
+    transform: scale(.97);
+    transition-duration: var(--dur-press);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .add-kind-card [data-add-ready]:enabled:active {
+    transform: none;
+    background: color-mix(in srgb, var(--color-pulse) 88%, var(--color-room-shade));
+  }
+}
+@media (pointer: coarse) {
+  .add-kind-card [data-add-ready] { min-height: var(--touch-min); }
 }
 .add-kind:focus-visible,
+.add-kind-card [data-add-ready]:focus-visible,
 .add-avatar:focus-visible,
 .add-way-head:focus-visible,
 .add-other:focus-visible,
@@ -990,25 +1086,22 @@ body.is-connecting .sec-crew,
   outline-offset: 2px;
 }
 .add-kind.is-on {
-  background: var(--color-raise);
-  box-shadow: inset 0 0 0 1px var(--color-pulse);
+  box-shadow: inset 0 0 0 var(--ring-w) var(--color-pulse);
 }
-.add-kind-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  color: var(--color-mist);
-  font: 400 var(--text-11) / 16px var(--font-sans);
-  text-wrap: balance;
-}
-.add-kind-text b {
-  color: var(--color-frost);
-  font: 600 var(--text-13) / 20px var(--font-sans);
-}
-.add-kind > .add-chip {
-  margin-top: auto;
-  max-width: 100%;
+@container agent-setup (max-width: 330px) {
+  .add-kind,
+  .add-kind:has(+ [data-add-ready]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+    padding-top: var(--space-3);
+  }
+  .add-kind-route {
+    margin-inline: calc(-1 * var(--space-2));
+  }
+  .add-kind-text { font-size: var(--text-11); }
+  .add-kind-text b { font-size: var(--text-13); }
 }
 
 /* how a thing stands, quietly: a 6 px dot and a word. The state's colour is on the dot only. */
@@ -1522,7 +1615,7 @@ body.is-connecting .sec-crew,
   cursor: pointer;
 }
 .add-cmd code {
-  font: 500 var(--text-12) / 1.4 var(--font-mono, ui-monospace, monospace);
+  font: 500 var(--text-12) / 1.4 var(--font-code);
   overflow-wrap: anywhere;
   text-align: left;
 }
