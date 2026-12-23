@@ -24,7 +24,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { cellFormatAt, formatCellNumber, toCsv } from "@foundation/protocol";
 import { workbook, parseFileRaw, parseImageRaw, isLinkRaw, type Precedent } from "../engine/workbook";
 import { colToName, FUNCTIONS } from "../engine/formula";
-import { formatValue } from "../lib/cellText";
+import { formatValue, yearColumns } from "../lib/cellText";
 import { openExternal, linkLabel } from "../utils/media";
 import { serverUrl } from "../lib/api";
 import { deleteTableCols, deleteTableRows, insertTableCols, insertTableRows, renameTable, requestSnap, resizeTable, useAppState, type AppState, type TableMeta } from "../state/store";
@@ -535,6 +535,7 @@ function Sheet({ board, table, st, close, scroller }: { board: string; table: Ta
   const first = Math.max(0, Math.floor((view.top - HEAD) / RH) - 6);
   const last = Math.min(table.rows - 1, Math.ceil((view.top + view.height) / RH) + 6);
   const rows = [];
+  const years = yearColumns(workbook.getTable(id)?.cells ?? []);
   for (let r = first; r <= last; r++) {
     const cells = [];
     for (let c = 0; c < table.cols; c++) {
@@ -560,7 +561,7 @@ function Sheet({ board, table, st, close, scroller }: { board: string; table: Ta
               <span className="link-label">{linkLabel(cell.raw).label}</span>
             </button>
           );
-        else content = <span className="sheet-text">{cell.error ?? ((fmt.num && formatCellNumber(cell.value, fmt.num)) || formatValue(cell.value))}</span>;
+        else content = <span className="sheet-text">{cell.error ?? ((fmt.num && formatCellNumber(cell.value, fmt.num)) || formatValue(cell.value, years.has(c)))}</span>;
       }
       cells.push(
         <div

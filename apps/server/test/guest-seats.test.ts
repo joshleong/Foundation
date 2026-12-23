@@ -163,6 +163,8 @@ test("size_card and set_cells change what they name and nothing else", async () 
   await runTool(me, "size_card", { id: n.id, w: 800, h: 420 });
   assert.deepEqual((boardMaps(doc).objects.get(t.id) as { colWidths: unknown }).colWidths, [260, null]);
   assert.deepEqual([(boardMaps(doc).objects.get(n.id) as { w: number }).w, (boardMaps(doc).objects.get(n.id) as { h: number }).h], [800, 420]);
+  await runTool(me, "size_card", { id: n.id, cell: { c: 4, r: 2 } });
+  assert.deepEqual((boardMaps(doc).objects.get(n.id) as { cell: unknown }).cell, { c: 4, r: 2 });
   await assert.rejects(() => runTool(me, "size_card", { id: t.id, w: 900 }), /as large as its cells/);
   await assert.rejects(() => runTool(as(b, "Vera", vic), "set_cells", { table: t.id, cells: { A1: "x" } }), /View only/);
 });
