@@ -59,6 +59,19 @@ grid every 3 s, ends at the `stop` file or `--minutes` (10), and leaves `<name>.
 day. A film over 8 MB is encoded again as VP9 at 15 fps, aiming at 6 MB (at most 600 kbit/s), with the ffmpeg
 Playwright installs (or `FFMPEG`).
 
+**A build, filmed afterwards.** `--replay` films "Watch the build" (docs/timeline.md) rather than the live grid, so nothing
+has to be recorded while the agents work:
+
+```
+node scripts/swarm-film.mjs <name> --replay --minutes 3 --out <folder>          # --day for the light theme
+node scripts/swarm-watch.mjs <name> --minutes 1                                 # checks the replay against the live grid
+```
+
+It leaves `<name>-replay.mp4` at 1920×1080 and 30 fps (H.264; a `.webm` where ffmpeg has no x264) and a still of the end.
+Loading isn't in the film. A minute is about 25 MB, so a film goes outside the repository. `swarm-watch.mjs` plays the
+build in a browser and fails if a card came out of order or early, if the end isn't the live grid, or if watching wrote
+anything.
+
 | Grid | Built by | Film |
 |---|---|---|
 | `first-swarm.grid.json` | Ada, Babbage, Curie (`scripts/swarm-example.mjs`, no model) | `docs/evidence/2026-12-09_kept-grids/` |
