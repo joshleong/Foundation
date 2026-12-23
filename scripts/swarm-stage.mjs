@@ -127,6 +127,8 @@ async function stage() {
     FOUNDATION_DATA_DIR: data,
     FOUNDATION_DEV_LOGIN: "1",
     FOUNDATION_ADMIN_EMAILS: "stage@normal.dev",
+    // a build is watched again long after it was made: its pointers are kept ten years, not the usual fourteen days
+    FOUNDATION_TIMELINE_CURSOR_DAYS: "3650",
     FOUNDATION_CLIENT_URL: client,
     FOUNDATION_SERVER_URL: server,
     FOUNDATION_CLIENT_PORT: String(clientPort),

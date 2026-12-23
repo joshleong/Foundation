@@ -1802,6 +1802,12 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**A council builds a whole grid, and you watch it built (2026-12-22, Review).** Josh: agents "into the grid and building things with us, and being able to replay their build". Agents run elsewhere (a Claude session with a grid token) take a seat of their own by name (`take_seat`, `say`, `leave_seat`), so each has a pointer, a place in the roster with Follow, and its own words under its pointer. They can lay a whole grid as columns of named sections (`lay_columns`), size a card and stand it on a cell (`size_card`), correct cells (`set_cells`) and draw charts. Each agent's step is kept as a change of its own at its own time. **Watch the build** (the grid's timeline, or `?watch=build`) plays it back following the work, then pulls back to the whole. A build of 35 sections and about 250 cards by six agents was rehearsed end to end. [How to run one](docs/agent-harness.md).
+
+**Chart card (2026-12-22, Review).** A table on the grid drawn as a graph (bar, stacked, line, area). It holds no numbers of its own: an edited cell moves the chart for everyone, a kept grid carries it, and in the past it draws the table as it was. Projected is dashed, simulated is dotted, and both say the word. Agents make them (`add_chart`, `set_chart`); there is no editor for a person yet. [Day, night and past](docs/evidence/2026-12-22_chart-card/).
+
+**Very large grids (2026-12-22, Review).** Zooming out goes as far as shows the whole grid, however large. Past 40 million pixels the board is painted at a smaller step once the camera rests; before this, a grid of 35 sections showed under half its cards when zoomed out, and never the rest. Years in a table read 2027, not 2,027, in a column of years.
+
 **Keyboard navigation (2026-12-19, #367 in progress).** Find in grids keeps an arrow selection by item identity across list updates. If the item disappears, choose another result with the arrow keys. Search waits for the current grid list. A narrow row keeps the section name beside the shortened parent path. The field and its clear button take keyboard focus separately. Corner controls, the shell and the finder share a focus token.
 
 **The design page sweep (2026-12-19, with #366, Review).** `design-sweep.spec.ts` reads every visible control on the whole of `#/design`, top to bottom, at 1440 and 720 px wide, and fails when one is cut, off the window or covered (`apps/client/e2e/page-sweep.ts`; about five minutes). It sits beside `geometry.spec.ts`, which holds named surfaces to their own boxes. Its first run found the card-menu specimen drawn 46,000 px below the window, where nobody had seen it; that is fixed. The council's WebGL specimens and the CAD gizmo are not read. [Notes and the specimen before and after](docs/evidence/2026-12-17_design-sweep/).
@@ -2314,6 +2320,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**A council's build (2026-12-22).** Huddles are not carried by a kept grid, and a kept grid has no history: the build is watched where it was built. A chart has no editor for a person, and `connect` from a table to a chart is refused (the line draws itself). Pictures on a very large grid arrive over about ten seconds when it is opened zoomed out. The large-grid painting step was checked in Chromium on Windows with a real graphics card, not in the installed app. Foundation Beta was not checked.
 
 **Keyboard navigation checks (2026-12-19, #367).** The matching and keyboard logic passed 30 isolated assertions with sample data and stand-in callbacks. The new refresh case in grid-navigator.spec.ts and the long-path and focus checks in navigator-geometry.spec.ts still need a browser run. The earlier browser evidence for #405 and #406 covers importing and opening shared grids.
 
