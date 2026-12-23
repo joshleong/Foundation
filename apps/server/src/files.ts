@@ -321,6 +321,15 @@ function recordFile(sha: string, size: number, head: Buffer, f: { name: string; 
 }
 
 /**
+ * Files a person just uploaded for a grid that didn't exist yet (scripts/grid.mjs open, a kept grid's pictures) become
+ * that grid's own, so only people who can see it can see them. Only their own, of no grid, from the last hour: a file
+ * someone else's kept grid names is never moved or shared.
+ */
+export function claimFiles(ids: string[], boardId: string, userId: string): void {
+  for (const id of ids) run("update files set board_id = ? where id = ? and board_id is null and uploaded_by = ? and archived_at is null and created_at > ?", boardId, id, userId, Date.now() - 3_600_000);
+}
+
+/**
  * The same file, kept for another board: a card carried to another board
  * takes its file with it, so the people on that board can open it (a file
  * answers to the board it belongs to). The bytes are shared (content-addressed);

@@ -14,6 +14,7 @@ import { boardMaps, keepGrid, KeptGridError, layKeptGrid, parseKeptGrid, placedM
 import { createBoardRow, editBoard, getBoard, listBoards } from "./boards.ts";
 import { HttpError, type Req } from "./http.ts";
 import { one } from "./db.ts";
+import { claimFiles } from "./files.ts";
 import { actorScope, audit } from "./audit.ts";
 import { isPerson, requireUser } from "./auth.ts";
 import { requireBoard } from "./members.ts";
@@ -86,6 +87,7 @@ export function openKeptGrid(ctx: ToolCtx, body: { grid?: unknown; name?: unknow
       return layKeptGrid(doc, grid, uid);
     }),
   );
+  if (ctx.userId && ctx.userId !== "agent") claimFiles(grid.files, board, ctx.userId);
   // who placed them here: the person whose own session opened it, never a name in the file; an agent's opening stamps no one
   if (ctx.person && ctx.userId && ctx.userId !== "agent") {
     const who = one<{ name: string }>("select name from users where id = ?", ctx.userId)?.name ?? ctx.actor;
