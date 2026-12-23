@@ -173,6 +173,7 @@ test("the camera opens and ends on the whole grid, and is there before the work 
   const shots = plan(steps);
   assert.deepEqual(shots.map((s) => s.sections), [[], ["s1"], ["s3"], []]);
   assert.deepEqual([shots[0].rect, shots.at(-1)!.rect], [whole, whole]);
+  assert.ok(shots[1].p > steps[0].p, "the first change is seen on the whole grid, before the camera leaves it");
   assert.ok(shots[2].p < 60_000);
   assert.deepEqual(plan([]).length, 1);
 });

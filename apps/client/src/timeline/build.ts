@@ -15,7 +15,7 @@
 
 import * as Y from "yjs";
 import { boardMaps, noteTextOf, tableCellsOf, type CursorSample, type ObjectDoc, type TakeFrames, type TimelineEvent } from "@foundation/protocol";
-import { clamp, PACE_LEAD, PACE_TAIL } from "./logic";
+import { clamp, PACE_TAIL } from "./logic";
 
 // ---------- what is on the grid, change by change ----------
 
@@ -267,6 +267,8 @@ export interface Shot {
 
 /** a frame stands still at least this long, the way there not counted: time to find what is new, and read it */
 export const SHOT_HOLD = 3_600;
+/** the whole grid stays this long after the first change on it */
+export const OPENING = 1_100;
 /**
  * The scale at which a card's words are still words (lib/farDetail.ts draws them as bars under 0.56): the zoom times
  * the fit its section draws it at. A frame that holds several sections is never smaller.
@@ -350,8 +352,8 @@ export function planShots(steps: BuildStep[], o: { sectionRect: (id: string) => 
     }
     const shot = { rect, sections: ids, cap: Math.min(...ids.map(capOf)) };
     const way = cameraPath(seenFrom(last), seenFrom(shot)).ms;
-    // the whole grid is seen first: the opening is never cut short
-    const p = Math.max(next, near[0].s.p - way, shots.length === 1 ? PACE_LEAD / 2 : 0);
+    // the whole grid is seen first, with the first change on it (often every section laid at once): then the camera goes in
+    const p = Math.max(next, near[0].s.p - way, shots.length === 1 ? at[0].s.p + OPENING : 0);
     shots.push({ p, ...shot });
     for (const id of ids) seen.add(id);
     next = p + way + SHOT_HOLD;
