@@ -29,7 +29,7 @@ if (!stage?.pids) {
   process.exit(2);
 }
 const [width, height] = arg("--size", "1600x1000").split("x").map(Number);
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: win ? ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] : [] });
 try {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, colorScheme: process.argv.includes("--day") ? "light" : "dark" });
   const signed = await context.request.post(`${stage.client}/auth/dev`, { headers: { origin: stage.client }, data: { email: stage.watcher.email, name: stage.watcher.name } });
