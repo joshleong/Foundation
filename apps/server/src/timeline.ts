@@ -152,6 +152,11 @@ const historyMaxBytes = () => num("FOUNDATION_TIMELINE_HISTORY_MAX_MB", 24) * 10
 
 /** a stretch of history is sent as at most this many steps, however long */
 export const HISTORY_STEPS = 400;
+/**
+ * and a reader may ask for finer ones, up to this many (`steps=`): a build of an hour or two, watched change by
+ * change. The answer is no larger for it (the same changes, merged less) and keeps to the same size cap.
+ */
+export const HISTORY_STEPS_MAX = 4000;
 /** and at most this many pointer samples */
 export const HISTORY_CURSORS = 4000;
 /** the density bar's steps */
@@ -948,13 +953,19 @@ function cursorsNow(b: Board): CursorSample["who"] {
 }
 
 function sampleCursors(l: Live) {
-  if (!l.board.conns.size || l.board.doc.isDestroyed) {
+  if (l.board.doc.isDestroyed) {
     if (l.cursorTimer) clearInterval(l.cursorTimer);
     l.cursorTimer = null;
     return;
   }
   try {
-    const key = JSON.stringify(cursorsNow(l.board));
+    const who = cursorsNow(l.board);
+    if (!l.board.conns.size && !who.length) {
+      if (l.cursorTimer) clearInterval(l.cursorTimer);
+      l.cursorTimer = null;
+      return;
+    }
+    const key = JSON.stringify(who);
     if (key === l.lastCursors) return;
     l.lastCursors = key;
     run("insert into timeline_cursors (board_id, at, json) values (?, ?, ?)", l.id, Date.now(), key);
@@ -964,7 +975,8 @@ function sampleCursors(l: Live) {
 }
 
 function awarenessMoved(l: Live) {
-  if (l.board.conns.size && !l.cursorTimer) {
+  // agents at work with nobody watching are kept too: that is most of a build
+  if (!l.cursorTimer && !l.board.doc.isDestroyed && (l.board.conns.size || cursorsNow(l.board).length)) {
     l.cursorTimer = actorScope.exit(() => setInterval(() => sampleCursors(l), cursorMs()));
     l.cursorTimer.unref?.();
   }
@@ -1129,6 +1141,9 @@ export function recordToolCall(c: { board: string; tool: string; ok: boolean; ac
     let section: string | null = null;
     let madeIt = false;
     const l = lives.get(c.board);
+    // an agent's step is kept as a step of its own, at its own time: several agents building at once were one change
+    // every two seconds, which played as cards landing five at a time (the flush is the server's own, as the timer's is)
+    if (c.writes && l?.buf.length) actorScope.exit(() => flushLive(l));
     const m = (c.target || c.made) && l && !l.board.doc.isDestroyed ? boardMaps(l.board.doc) : null;
     if (m) {
       const named = c.target ? m.objects.get(c.target) : undefined;
@@ -1858,7 +1873,10 @@ export function timelineRoutes(r: Router) {
     const u = requireUser(req);
     seeBoard(u, req.params.id);
     const { from, to } = rangeOf(req.query);
-    const body = Buffer.from(encodeTake(historyFor(req.params.id, from, to)));
+    const rawSteps = req.query.get("steps");
+    const steps = rawSteps === null || rawSteps === "" ? HISTORY_STEPS : Number(rawSteps);
+    if (!Number.isInteger(steps) || steps < 1 || steps > HISTORY_STEPS_MAX) throw new HttpError(400, `steps is 1 to ${HISTORY_STEPS_MAX}`);
+    const body = Buffer.from(encodeTake(historyFor(req.params.id, from, to, steps)));
     res.writeHead(200, { "content-type": "application/octet-stream", "content-length": String(body.length), "cache-control": "no-store" });
     res.end(body);
     return undefined;
