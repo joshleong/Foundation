@@ -21,7 +21,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import * as Y from "yjs";
-import { boardMaps, chartOf, readTracks, decodeTake, noteTextOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
+import { boardMaps, chartOf, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
@@ -587,7 +587,7 @@ export function drawing(doc: Y.Doc, sectionId: string, rect: { w: number; h: num
 function cardSize(o: ObjectDoc, flow?: SectionFlow) {
   const scale = flow?.scale.get(o.id) ?? 1;
   // a table is always as large as its cells, whatever the layout set aside for it (TableView.tsx draws it so)
-  if (o.kind === "table") {
+  if (o.kind === "table" && !FLOWFORM) {
     const cells = objectPixelSize(o as AnyObject);
     return { w: cells.w * scale, h: cells.h * scale };
   }
@@ -613,10 +613,11 @@ function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; si
       </div>
     );
   }
+  if (o.kind === "table" && FLOWFORM) return <BetaTable o={o} doc={doc} />;
   if (o.kind === "table") {
     const t = pastTable(doc, o, { w: size.w / scale, h: size.h / scale });
     return (
-      <div className="rp-card is-table" data-rp-card={o.name} style={scale === 1 ? undefined : { width: size.w / scale, height: size.h / scale, transform: `scale(${scale})` }}>
+      <div className="rp-card is-table is-sheet" data-rp-card={o.name} style={scale === 1 ? undefined : { width: size.w / scale, height: size.h / scale, transform: `scale(${scale})` }}>
         <div className="rp-card-head">{o.name}</div>
         {/* on the sheet's own tracks: the column letters across the top, the row numbers down the side, every row the card has room for */}
         <div className="rp-cells" style={{ gridTemplateColumns: `${ROWNUM_W}px ${t.cols.map((w) => `${w}px`).join(" ")}`, gridTemplateRows: `${COLHEAD_H}px ${t.rows.map((h) => `${h}px`).join(" ")}` }}>
@@ -663,8 +664,34 @@ function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; si
   );
 }
 
+/** Foundation Beta's replays draw a table as they did: its first ten rows and six columns, as typed */
+function BetaTable({ o, doc }: { o: Extract<ObjectDoc, { kind: "table" }>; doc: Y.Doc }) {
+  const cells = tableCellsOf(doc, o.id);
+  const rows = Math.min(o.rows, 10);
+  const cols = Math.min(o.cols, 6);
+  return (
+    <div className="rp-card is-table" data-rp-card={o.name}>
+      <div className="rp-card-head">{o.name}</div>
+      <div className="rp-cells" style={{ gridTemplateColumns: `28px repeat(${cols}, minmax(0, 1fr))` }}>
+        <span className="rp-cells-corner" />
+        {Array.from({ length: cols }, (_, c) => (
+          <span key={`h${c}`} className="rp-cells-head">
+            {String.fromCharCode(65 + c)}
+          </span>
+        ))}
+        {Array.from({ length: rows }, (_, r) => [
+          <span key={`n${r}`} className="rp-cells-num">
+            {r + 1}
+          </span>,
+          ...Array.from({ length: cols }, (_, c) => <span key={`${c},${r}`}>{cells[`${c},${r}`] ?? ""}</span>),
+        ])}
+      </div>
+    </div>
+  );
+}
+
 function OldMedia({ o, w }: { o: Extract<ObjectDoc, { kind: "media" }>; w: number }) {
-  const src = useFileSrc(o.src, o.media === "image", { width: w });
+  const src = useFileSrc(o.src, o.media === "image", FLOWFORM ? undefined : { width: w });
   // a voice or video note in the past draws as one: its player, which plays the archived clip (notes/NoteCards.tsx)
   if (o.media === "audio" || o.note)
     return (
