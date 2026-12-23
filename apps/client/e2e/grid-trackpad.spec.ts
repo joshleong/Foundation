@@ -68,8 +68,9 @@ for (const engine of ["webkit", "chromium"] as const) {
       expect(flick.width).toBeCloseTo(start.width, 1);
 
       await page.mouse.wheel(0, -100);
-      await settle(page, 1000);
-      const zoom = await view(page);
+      // the glide moves by drawn frames, so a busy computer takes longer than any fixed wait
+      let zoom = await view(page);
+      await expect.poll(async () => { const was = zoom.width; await settle(page, 300); zoom = await view(page); return zoom.width === was && zoom.width > flick.width; }, { timeout: 15_000 }).toBe(true);
       expect(zoom.width).toBeGreaterThan(flick.width * 1.1);
       const anchored = (p: typeof start) => (720 - p.x) / p.width;
       expect(anchored(zoom)).toBeCloseTo(anchored(flick), 3);
