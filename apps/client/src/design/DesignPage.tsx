@@ -9,6 +9,8 @@ import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
 import { VoiceDesk } from "../shell/VoiceDesk";
+import { TalkLauncher } from "../shell/Talk";
+import { RegionDemo } from "../shell/VoiceRegion";
 import { CouncilTalkView } from "../shell/CouncilTalk";
 import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
@@ -1036,7 +1038,7 @@ function DesignSections() {
                   </span>
                 </div>
                 <div className="pane-sub">Not in a folder</div>
-                <div className="space-row is-current">
+                <div className="space-row">
                   <span className="pane-row space-open">
                     <span className="pane-glyph">◉</span>
                     <span className="pane-label">Form Industries</span>
@@ -1044,22 +1046,15 @@ function DesignSections() {
                 </div>
               </section>
             </div>
-            {/* the foot (2026-11-17): Settings with the server as a small pill to its right; day and night left of you */}
             <section className="pane-band pane-low pane-low-row">
-              <span className="pane-row pane-place">
+              <span className="pane-row pane-place is-current">
                 <span className="pane-glyph">
                   <SunGlyph />
                 </span>
                 <span className="pane-label">Settings</span>
               </span>
               <div className="server-switch-place is-bar is-pane">
-                <div className="server-switch">
-                  <span className="server-switch-pill">
-                    <i className="server-switch-dot" data-tone="ok" />
-                    <span className="server-switch-addr">localhost:4410</span>
-                    <span className="server-switch-caret">▴</span>
-                  </span>
-                </div>
+                <ServerSwitchView {...SWITCH_BASE} current="https://foundation.example.com" open={false} host={null} />
               </div>
             </section>
             <footer className="pane-foot">
@@ -1879,10 +1874,18 @@ function DesignSections() {
         <CrewDemo />
       </Section>
 
-      <Section title="Voice control" note="Preview one spoken or typed step before applying it. Local rules work immediately. The Jev guide explains where to get a key, how it is stored and what a sample sends.">
+      <Section title="Voice control" note="Preview one spoken or typed step. Draw around a detail to limit the next action to that area. These examples stay on the page.">
+        <div className="voice-specimens voice-launcher-demo">
+          <div className="f-day"><TalkLauncher /></div>
+          <div className="f-night"><TalkLauncher /></div>
+        </div>
         <div className="voice-specimens">
           <div className="f-day"><VoiceDesk /></div>
           <div className="f-night"><VoiceDesk /></div>
+        </div>
+        <div className="voice-specimens">
+          <div className="f-day"><RegionDemo /></div>
+          <div className="f-night"><RegionDemo /></div>
         </div>
         <div className="voice-specimens" data-jev-demo>
           <div className="f-day"><div className="voice-desk"><JevSetup /></div></div>

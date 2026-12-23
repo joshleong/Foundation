@@ -99,9 +99,11 @@ async function openTools(p: Page, id: string) {
   await expect(slot(p, id).locator(".frame-tray")).toBeVisible();
 }
 
+/** The menu that is open: a Design card on the board draws specimens of menus too. */
+const MENU = ".context-menu:not(.is-specimen, .cardmenu-demo-menu)";
 async function removeCard(p: Page, id: string) {
   await (await selectCard(slot(p, id))).locator("[data-card-more]").click();
-  await p.locator(".context-menu").getByRole("button", { name: /Remove/ }).click();
+  await p.locator(MENU).getByRole("button", { name: /Remove/ }).click();
 }
 const near = (a: number, b: number, by = 0.75) => expect(Math.abs(a - b), `${a} ≈ ${b}`).toBeLessThan(by);
 type Box = { x: number; y: number; w: number; h: number; bottom: number; right: number };
@@ -253,8 +255,8 @@ test("1 · removing a character asks first; removed, it leaves the board, the ro
   await frame(kai.page, ids.Taro);
   const viewerPill = await selectCard(slot(kai.page, ids.Taro));
   await viewerPill.locator("[data-card-more]").click();
-  await expect(kai.page.locator(".context-menu")).toBeVisible();
-  await expect(kai.page.locator(".context-menu").getByRole("button", { name: /Remove/ })).toHaveCount(0);
+  await expect(kai.page.locator(MENU)).toBeVisible();
+  await expect(kai.page.locator(MENU).getByRole("button", { name: /Remove/ })).toHaveCount(0);
   await kai.page.keyboard.press("Escape");
 
   // Remove asks first and leaves the card in place.
@@ -335,10 +337,11 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   await expect(s.locator(".card-pill")).toBeHidden();
   await pick(ada, ids.Long);
   await expect(s.locator(".card-pill")).toBeVisible();
-  // (the press put the caret in its words, and its formatting came out below: Esc gives the caret back and the note
-  // stays picked, its bar alone; the formatting is checked further down, on the short note)
+  // (the press put the caret in its words: Esc gives the caret back and the note stays picked, with its formatting out
+  // below it as long as it is (2026-12-22, Josh: "a expanded menu by default"); the formatting is checked further down)
   await ada.keyboard.press("Escape");
-  await expect(s.locator(".rich-bar")).toHaveCount(0);
+  await expect(s.locator(".note-rendered")).not.toHaveClass(/is-writing/);
+  await expect(s.locator(".rich-bar")).toBeVisible();
   await settle(ada, 500);
   await expect(s.locator(".card-pill")).toBeVisible();
   // nothing in the card moved for its bar: picked, the card is up off the paper by the lift as one piece (2026-12-11,
@@ -347,7 +350,12 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   const on = await read();
   const lift = await liftOf(ada, ids.Long);
   expect(lift).toBeLessThan(0);
-  for (const key of ["card", "inner", "body", "first", "corner"] as const) sameBox(on[key], risen(rest[key], lift), key);
+  for (const key of ["card", "inner", "body", "first"] as const) sameBox(on[key], risen(rest[key], lift), key);
+  // the resize handle steps up clear of the pill, which stands over the corner now (2026-12-22), and takes the press there
+  const tools = await rect(ada, sel(ids.Long, ".card-pill"));
+  near(on.corner.x, rest.corner.x, 1);
+  expect(on.corner.y).toBeLessThan(rest.corner.y + lift);
+  expect(await drawnAt(ada, on.corner.x + on.corner.w / 2, Math.min(on.corner.bottom, tools.y) - 2, ids.Long, ".map-resize"), "the resize handle above the pill").toBe(true);
   for (const key of ["other", "section"] as const) expect(on[key], key).toEqual(rest[key]);
   // A one-pixel border surrounds the reserved row, which ends where the words begin.
   const bar = await rect(ada, sel(ids.Long, ".frame-header"));
@@ -417,7 +425,8 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   await toolbar.locator('[aria-label="Bold"]').click();
   await expect(text).toHaveClass(/is-writing/);
   await ada.keyboard.press("Escape");
-  await expect(w.locator(".rich-bar")).toHaveCount(0);
+  await expect(text).not.toHaveClass(/is-writing/);
+  await expect(w.locator(".rich-bar")).toBeVisible(); // out for as long as the note is picked
   await leave(ada);
   // still picked (Esc gave the caret back, not the note): up by the lift and nothing else
   await held("after Esc");
@@ -680,7 +689,7 @@ test("2b · a chat card reserves the same top row, and its paper comes off and b
   await leave(ada);
 });
 
-test("3 · Alt-wheel scrolls through a card with more in it than fits and holds at its end; Ctrl-wheel always zooms; the wheel alone still pans", async () => {
+test("3 · Alt-wheel or Ctrl-wheel scrolls through a card with more in it than fits and holds at its end; Ctrl-wheel zooms anywhere else; the wheel alone still pans", async () => {
   await frame(ada, ids.Long);
   const pane = slot(ada, ids.Long).locator(".note-rendered");
   const top = () => pane.evaluate((el) => el.scrollTop);
@@ -725,13 +734,13 @@ test("3 · Alt-wheel scrolls through a card with more in it than fits and holds 
   await settle(ada, 500);
   expect(await world(ada)).toBe(before);
   await ada.keyboard.up("Alt");
-  // Ctrl-wheel over the same card zooms the grid, and the card stays where it was in its text
+  // Ctrl held over the same card scrolls it too, and the grid stays (2026-12-20, Josh: "ctrl + scroll on an object
+  // like a table or note that has overflowing values should scroll that object"; it zoomed here from 2026-11-17)
   const held = await top();
   await ada.keyboard.down("Control");
-  await ada.mouse.wheel(0, 120);
-  await settle(ada, 500);
-  expect(zoomOf(await world(ada))).toBeLessThan(zoomOf(before));
-  expect(await top()).toBe(held);
+  await ada.mouse.wheel(0, -300);
+  await expect.poll(top).toBeLessThan(held - 200);
+  expect(await world(ada)).toBe(before);
   await ada.keyboard.up("Control");
 
   // a card with nothing to scroll: Ctrl-wheel zooms
@@ -742,8 +751,16 @@ test("3 · Alt-wheel scrolls through a card with more in it than fits and holds 
   await ada.mouse.wheel(0, -120);
   await settle(ada, 500);
   expect(zoomOf(await world(ada))).toBeGreaterThan(zoomOf(before));
-  // the paper: zooms
-  await ada.mouse.move(30, 450);
+  // the paper: zooms (a point with no card under it: zoomed in, the long note can reach the window's edge)
+  const bare = await ada.evaluate(() => {
+    for (let y = 120; y < 780; y += 30) for (let x = 30; x < 1410; x += 30) {
+      const el = document.elementFromPoint(x, y);
+      if (el?.closest(".grid-viewport") && !el.closest("[data-obj-id], button, .hud")) return { x, y };
+    }
+    return null;
+  });
+  expect(bare, "some bare paper is in view").not.toBeNull();
+  await ada.mouse.move(bare!.x, bare!.y);
   before = await world(ada);
   await ada.mouse.wheel(0, 120);
   await settle(ada, 500);

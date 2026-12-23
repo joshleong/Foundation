@@ -13,7 +13,7 @@ import { toast } from "../state/ui";
 import { openExternal } from "../utils/media";
 import { forgetVendorKey, refreshVendors, storeVendorKey, useVendors, vendorModels, type VendorId, type VendorState } from "../lib/vendorAgents";
 import { errorGuide, guideForKeyError, type KeyError } from "../lib/keyGuides";
-import { ApiKeyForm, OlderCard, Readiness } from "./AgentSetup";
+import { ApiKeyForm, OlderCard, Readiness, type VoiceSetup } from "./AgentSetup";
 import { GuideCard } from "./GuideCard";
 
 /** what the server said of a key, kept as its words, its code and its status: never the key */
@@ -21,8 +21,6 @@ const keyError = (e: unknown): KeyError => {
   const x = (e ?? {}) as { message?: unknown; code?: unknown; status?: unknown };
   return { message: typeof x.message === "string" ? x.message : String(e), ...(typeof x.code === "string" ? { code: x.code } : {}), ...(typeof x.status === "number" ? { status: x.status } : {}) };
 };
-
-type VoiceSetup = { onStored: () => void; onBusy: (busy: boolean) => void };
 
 /** Voice reuses the server's OpenAI key. Replacement and removal stay in agent settings. */
 export function VoiceOpenAISetup(props: VoiceSetup) {
@@ -115,7 +113,7 @@ export function VendorKey({ vendor, admin, onNext, voice }: { vendor: VendorStat
           </div>
           {asking && (
             <div className="setup-confirm" role="alertdialog" aria-label="Forget the stored key?" data-setup-confirm>
-              <p>Forget the stored key? {vendor.label} seats stop answering until another key is stored. {vendor.company} still has the key: revoke it there too if it's done with.</p>
+              <p>Forget the stored key? {vendor.label} seats{vendor.vendor === "openai" && " and previews using it"} will need another key. To revoke the key, visit {vendor.company}.</p>
               <span className="setup-key-acts">
                 <button type="button" className="crew-row-btn" onClick={() => setAsking(false)}>
                   Keep it
@@ -145,7 +143,7 @@ export function VendorKey({ vendor, admin, onNext, voice }: { vendor: VendorStat
         <ApiKeyForm
           company={vendor.company}
           keyPage={vendor.keyPage}
-          uses={vendor.vendor === "openai" ? "voice previews and ChatGPT seats" : `${vendor.label} seats`}
+          uses={vendor.vendor === "openai" ? "ChatGPT seats and previews with this key" : `${vendor.label} seats`}
           hint={vendor.keyHint}
           region={vendor.region}
           checking={busy === "store"}

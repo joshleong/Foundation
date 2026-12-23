@@ -345,7 +345,7 @@
 .is-pane .server-switch-pill {
   min-width: 0;
   max-width: 100%;
-  height: 22px;
+  height: var(--space-6);
   gap: var(--space-2);
   padding: 0 var(--space-3);
   font-size: var(--text-11);
