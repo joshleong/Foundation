@@ -14,11 +14,24 @@ import { boardMaps } from "@foundation/protocol";
 import { PastSectionCards, useRewind } from "../panels/ReplayView";
 import { momentOfSection, subscribeAllHeads, type Timeline } from "./model";
 import { sampleAt, whenWords } from "./logic";
+import { BuildSection } from "./BuildSection";
+import { getWatch, subscribeWatch, useWatch } from "./watch";
+
+const subscribeBoth = (fn: () => void) => {
+  const offs = [subscribeAllHeads(fn), subscribeWatch(fn)];
+  return () => offs.forEach((off) => off());
+};
+
+/** a section drawn in miniature shows its cards as they were only while a build is watched */
+export function BuildMini({ sectionId }: { sectionId: string }) {
+  return useWatch() ? <BuildSection sectionId={sectionId} /> : null;
+}
 
 export function TimelinePast({ sectionId }: { sectionId: string }) {
   const rewinding = useRewind(sectionId);
   // the moment, and which change and cursor sample it falls on: the key that redraws
   const key = useCallback(() => {
+    if (getWatch()) return "build";
     const m = momentOfSection(sectionId);
     if (!m) return "now";
     const p = m.tl.player;
@@ -26,7 +39,8 @@ export function TimelinePast({ sectionId }: { sectionId: string }) {
     const frame = meeting ? `${meeting.session.id}:${Math.floor(m.t / 250)}` : "";
     return `${m.tl.key}|${frame}|${p ? `${p.indexAt(m.t)}|${sampleAt(p.frames.cursors, m.t)}` : "-"}|${m.tl.historyState}`;
   }, [sectionId]);
-  const k = useSyncExternalStore(subscribeAllHeads, key);
+  const k = useSyncExternalStore(subscribeBoth, key);
+  if (k === "build") return <BuildSection sectionId={sectionId} />;
   if (rewinding || k === "now") return null;
   const m = momentOfSection(sectionId);
   if (!m) return null;

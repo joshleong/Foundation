@@ -19,7 +19,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { boardMaps, CHARACTER_TYPE, NOTE_PORT, SECTION_COLLECT_MAX, SECTION_COLLECT_PORT, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
 import { addLink, applyWireClip, sourceValueOf, wireSources, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, subscribe, uid, updatePanel, usePanel, wireBackstage, wireClipRect, type PanelMeta } from "../state/store";
 import { boardTool } from "../lib/collectionDrag";
-import { toast } from "../state/ui";
+import { getUi, toast } from "../state/ui";
 import { useActiveBoard } from "./Presence";
 import { toWorld, camera, FAR_ZOOM } from "../state/camera";
 import { polyline, route, routeSides, tunnelGeometry, typesCompatible, type P } from "./wireGeometry";
@@ -434,9 +434,16 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
     let raf = 0;
     const lastD = new Map<string, string>();
     let lastVersion = -1;
+    let lastAt = 0;
     const tick = () => {
-      const frames = routesFor(links);
       const sendNow = Date.now();
+      // while a build is watched no card moves (timeline/watch.ts): the routes are looked at now and then, not at every frame
+      if (getUi().watching && sendNow - lastAt < 400) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      lastAt = sendNow;
+      const frames = routesFor(links);
       for (const l of links) {
         const g = groups.current.get(l.id);
         const f = frames.get(l.id);
@@ -621,6 +628,7 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
           return (
             <g
               key={l.id}
+              data-wire={l.id}
               className={`pipe${live ? " is-live" : ""}${selected === l.id ? " is-selected" : ""}${isHot(l) ? " is-hover" : ""}${isPicked(l) ? " is-picked" : ""}${backstage ? " is-backstage" : ""}`}
               // how the data gets onto it (shell/wireWay.ts): said in its tooltip; every line is solid
               data-way={wayOf(state.panels[l.from.panel])}

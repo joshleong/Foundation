@@ -531,6 +531,12 @@
   background: transparent;
   box-shadow: none;
 }
+/* a chart as it was: the live card's own face, on that moment's table */
+.rp-card.is-chart {
+  display: block;
+  padding: 0;
+  text-align: left;
+}
 .rp-card.is-table {
   flex-direction: column;
   align-items: stretch;
@@ -564,6 +570,40 @@
   color: var(--color-dim);
   font-size: var(--text-11);
   text-align: center;
+}
+/* the live table's own bar, letters and tracks (App.css .table-header, .colhead, .cell): a card swapped for the live one doesn't shift */
+.rp-card.is-sheet {
+  gap: 0;
+  padding: 0;
+  text-align: left;
+  transform-origin: 0 0;
+}
+.is-sheet .rp-card-head {
+  box-sizing: border-box;
+  flex: none;
+  height: 52px;
+  padding: 0 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-14);
+  line-height: 51px;
+}
+.is-sheet .rp-cells span {
+  align-content: center;
+  min-height: 0;
+  padding: 0 12px;
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+}
+.is-sheet .rp-cells .is-num {
+  font-variant-numeric: tabular-nums;
+}
+.is-sheet .rp-cells [data-bold] {
+  font-weight: 600;
+}
+.is-sheet .rp-cells :is(.rp-cells-head, .rp-cells-num, .rp-cells-corner) {
+  padding: 0 4px;
+  font-size: var(--text-11);
 }
 .rp-card.is-media img {
   width: 100%;

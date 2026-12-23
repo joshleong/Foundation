@@ -36,7 +36,7 @@ interface Edge {
   key: string;
   from: string; // object id (data source); a section's id when a formula reads the section
   to: string; // object id (consumer)
-  kind: "map" | "ref";
+  kind: "map" | "chart" | "ref";
 }
 
 /** every formula edge, table → table and card or section → table, as one list and a signature of it */
@@ -203,10 +203,10 @@ const WireLayer = memo(function WireLayer({ found }: { found: string | null }) {
       // a section read by a table inside it has no road to draw: the table is in it
       if (state.sections[c.from] && state.tables[c.to]?.sectionId === c.from) continue;
       if (!state.sections[c.from] && !(state.tables[c.from] ?? state.notes[c.from] ?? state.panels[c.from] ?? state.maps[c.from] ?? state.media[c.from])) continue;
-      out.push({ key: c.id, from: c.from, to: c.to, kind: c.how === "map" ? "map" : "ref" });
+      out.push({ key: c.id, from: c.from, to: c.to, kind: c.how === "map" || c.how === "chart" ? c.how : "ref" });
     }
     return out;
-  }, [slice.maps, slice.tables, slice.others, formulaEdges]);
+  }, [slice.maps, slice.charts, slice.tables, slice.others, formulaEdges]);
 
   // ----- imperative per-frame geometry -----
   useEffect(() => {
@@ -373,13 +373,13 @@ const WireLayer = memo(function WireLayer({ found }: { found: string | null }) {
           data-to={e.to}
           onPointerEnter={() => setHotKey(e.key)}
           onPointerLeave={() => setHotKey((k) => (k === e.key ? null : k))}
-          style={{ ["--wire-tone" as string]: e.kind === "map" ? "var(--color-pulse)" : "var(--color-wire-formula)" }}
+          style={{ ["--wire-tone" as string]: e.kind === "ref" ? "var(--color-wire-formula)" : "var(--color-pulse)" }}
           ref={(el) => {
             if (el) groupRefs.current.set(e.key, el);
             else groupRefs.current.delete(e.key);
           }}
         >
-          <title>{e.kind === "map" ? `${nameOf(e.from)} → ${nameOf(e.to)}: rows with Lat/Lng become pins` : `${nameOf(e.from)} → ${nameOf(e.to)}: a formula in ${nameOf(e.to)} reads ${nameOf(e.from)}`}</title>
+          <title>{e.kind === "map" ? `${nameOf(e.from)} → ${nameOf(e.to)}: rows with Lat/Lng become pins` : e.kind === "chart" ? `${nameOf(e.from)} → ${nameOf(e.to)}: its columns, drawn as they stand` : `${nameOf(e.from)} → ${nameOf(e.to)}: a formula in ${nameOf(e.to)} reads ${nameOf(e.from)}`}</title>
           <defs>
             <clipPath id={`sheet-clip-${e.key.replace(/[^\w-]/g, "_")}`} clipPathUnits="userSpaceOnUse">
               <rect />

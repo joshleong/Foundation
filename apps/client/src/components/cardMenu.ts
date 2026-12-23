@@ -100,10 +100,10 @@ export const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /** does this card have anything coming in or going out: ports of its own, or a wire to it */
 export function hasWiring(o: AnyObject): boolean {
-  if (isPanel(o) && o.ports.length > 0) return true;
+  if (isPanel(o) && (o.ports.length > 0 || o.panel === "chart")) return true; // a chart reads a table
   if ("sourceTableId" in o) return true; // a map reads a table
   const st = getState();
-  if ("cols" in o) return Object.values(st.maps).some((m) => m.sourceTableId === o.id);
+  if ("cols" in o) return Object.values(st.maps).some((m) => m.sourceTableId === o.id) || Object.values(st.panels).some((p) => p.chart?.table === o.id);
   return Object.values(st.links).some((l) => l.from.panel === o.id || l.to.panel === o.id);
 }
 
