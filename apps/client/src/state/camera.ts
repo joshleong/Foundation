@@ -45,11 +45,23 @@ export function rasterStep(scale: number, current: number, moving = false): numb
 }
 
 /**
- * Only WebKit needs the step: Chromium already paints a scaled-down layer at the size it's shown, and a step there
- * is a layout it has no use for (an 80 ms frame in a pinch, measured 2026-12-07). WebKit is the Mac app and Safari.
+ * WebKit always needs the step: Chromium paints most scaled-down layers at the size they're shown, and a step there
+ * is a layout an ordinary board has no use for (an 80 ms frame in a pinch, measured 2026-12-07). WebKit is the Mac
+ * app and Safari. A board past PAINTS_WHOLE needs it in Chromium too, below.
  */
 export function paintsScaledLayersInFull(ua: string = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
   return /AppleWebKit\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua);
+}
+
+/**
+ * The largest board (its own pixels, width times height) Chromium paints whole when drawn small. Its cards, wires and
+ * lines are layers of their own, kept at full size, and past its memory for tiles it leaves the rest blank for good:
+ * a grid of 35 sections (9,700 × 8,200) showed under half its cards, 25 seconds on, on a desktop graphics card
+ * (2026-12-22). Past this the step is taken there as well, once the camera rests, so a zoom keeps its frames.
+ */
+export const PAINTS_WHOLE = 40_000_000;
+export function largeBoardStep(scale: number, current: number, moving: boolean): number {
+  return moving && scale <= current * RASTER_SOFT ? current : rasterStep(scale, current, moving);
 }
 
 export const camera: Camera = { x: 0, y: 0, scale: 0.5, left: 0, top: 0, width: 0, height: 0 };

@@ -203,6 +203,8 @@ const ACTOR_ORIGINS = new Set(["agent", "system", "posted"]);
 interface Actor extends TimelineActor {
   /** an agent's person, by id (kept for reading rules, never shown) */
   forId?: string;
+  /** the name an outside agent goes by (`?as=`): a claim beside who it is, never the name (audit.ts ScopeActor) */
+  claim?: string;
 }
 
 /** who made this transaction: the socket's person, the tool call or person's request in flight, else the server. null: not an event (a load, a migration, the server-map guard) */
@@ -215,7 +217,7 @@ function actorOfOrigin(board: Board, origin: unknown): Actor | null {
   }
   const key = typeof origin === "string" ? origin.slice(0, 40) : "system";
   const s = scopedFor(origin);
-  if (s) return { kind: s.kind, ...(s.id ? { id: s.id } : {}), name: s.name, ...(s.for ? { for: s.for } : {}), ...(s.forId ? { forId: s.forId } : {}) };
+  if (s) return { kind: s.kind, ...(s.id ? { id: s.id } : {}), name: s.name, ...(s.for ? { for: s.for } : {}), ...(s.forId ? { forId: s.forId } : {}), ...(s.claim ? { claim: s.claim } : {}) };
   return { kind: "system", id: key, name: SYSTEM_NAMES[key] ?? "Foundation" };
 }
 
@@ -237,7 +239,7 @@ function userName(id: string | undefined): string | undefined {
   return n || undefined;
 }
 const named = (a: Actor): Actor => (a.kind === "person" && !a.name ? { ...a, name: userName(a.id) ?? "Someone" } : a);
-const actorKey = (a: Actor) => `${a.kind}:${a.id ?? a.name}`;
+const actorKey = (a: Actor) => `${a.kind}:${a.id ?? a.name}${a.claim ? `:${a.claim}` : ""}`;
 
 // ---------- events: recording ----------
 
@@ -275,6 +277,8 @@ const clip = (s: unknown, n: number) => {
 function insertEvent(e: NewEvent): string {
   const id = newId();
   const a = e.actor as Actor;
+  // the label an outside agent goes by rides along on whatever it did, as a claim: a replay can say which of them it was
+  const data = { ...(a.claim ? { as: clip(a.claim, 40), claimed: true } : {}), ...e.data };
   const r = run(
     `insert or ignore into timeline_events (id, board_id, section_id, at, end_at, kind, actor_kind, actor_id, actor_name, actor_for, object_id, text, ref_type, ref_id, ref_within, data_json, request_key)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -293,7 +297,7 @@ function insertEvent(e: NewEvent): string {
     e.ref && idOf(e.ref.id) ? e.ref.type : null,
     e.ref ? idOf(e.ref.id) : null,
     e.ref ? idOf(e.ref.within) : null,
-    e.data && Object.keys(e.data).length ? JSON.stringify(e.data) : null,
+    Object.keys(data).length ? JSON.stringify(data) : null,
     e.requestKey ?? null,
   );
   if (!r.changes && e.requestKey) return one<{ id: string }>("select id from timeline_events where board_id = ? and request_key = ?", e.board, e.requestKey)?.id ?? id;
@@ -1219,8 +1223,8 @@ export function toolCountOf(agentId: string | undefined): number {
 const runSpans = new Map<string, string>();
 
 /** a run starts on a board (agent.ts startRun; T3 asks): its span, and the person's ask */
-export function runStarted(r: { board: string; section?: string | null; runId: string; agent: { id: string; name: string }; user: { id: string; name: string }; ask?: { shown: boolean; body?: string } }) {
-  const actor: Actor = { kind: "agent", id: r.agent.id, name: r.agent.name, for: r.user.name };
+export function runStarted(r: { board: string; section?: string | null; runId: string; agent: { id: string; name: string; claim?: string }; user: { id: string; name: string }; ask?: { shown: boolean; body?: string } }) {
+  const actor: Actor = { kind: "agent", id: r.agent.id, name: r.agent.name, for: r.user.name, ...(r.agent.claim ? { claim: r.agent.claim } : {}) };
   if (r.ask) {
     recordEvent({
       board: r.board,
@@ -1392,6 +1396,9 @@ function stepHidden(r: EventRow, raw: Record<string, unknown>, fact: RunFact | n
   return asker !== reader.id;
 }
 
+/** what an agent did or said as it worked: its person's alone once its run has read beyond the grid */
+const STEP_KINDS = new Set(["agent.tool", "agent.code", "agent.say"]);
+
 const ACTS = new Set<TrailAct>(["read", "write", "made"]);
 /** the most steps one read of the marks looks at */
 const MARK_ROWS = 5000;
@@ -1420,7 +1427,9 @@ export function marksFor(reader: UserInfo, boardId: string): TrailMarks {
       if (act === "read" && Array.isArray(raw._cards) && raw._cards.length) {
         for (const c of raw._cards) if (Array.isArray(c) && idOf(c[0]) && numOf(c[1]) !== null) cards.push([c[0] as string, c[1] as number]);
       } else if (r.object_id) cards.push([r.object_id, r.at]);
-      const agent = clip(r.actor_name, 40) || "An agent";
+      const named = clip(r.actor_name, 40) || "An agent";
+      // an outside agent's name is its own claim (guestseats.ts): said, with whose agent it is beside it
+      const agent = raw.claimed === true && typeof raw.as === "string" ? `${clip(raw.as, 40)} (${named})` : named;
       const hue = numOf(raw._hue);
       const run = r.actor_id?.startsWith("crew_") ? r.actor_id : undefined;
       for (const [card, at] of cards) {
@@ -1466,7 +1475,7 @@ function eventFor(r: EventRow, reader: UserInfo, hideStep = false): TimelineEven
   const data: Record<string, unknown> = {};
   if (hideStep) {
     if (typeof raw.ok === "boolean") data.ok = raw.ok;
-    r = { ...r, object_id: null, text: raw._act === "read" ? "reading" : "changing the grid" };
+    r = { ...r, object_id: null, text: r.kind === "agent.say" ? "said something about its work" : raw._act === "read" ? "reading" : "changing the grid" };
   } else for (const [k, v] of Object.entries(raw)) if (!k.startsWith("_")) data[k] = v;
   let withheld: string | undefined;
   if (r.kind === "chat.ask" || r.kind === "chat.answer") {
@@ -1661,9 +1670,9 @@ export function timelineFor(reader: UserInfo, boardId: string, qy: SliceQuery): 
   const order = new Map<string, number>();
   for (const r of [...rows, ...spans]) order.set(r.id, r.n ?? 0);
   // an agent's step names its card only as the grid's marks do: not to others once its run read beyond the grid
-  const factOf = runFacts(boardId, rows.filter((r) => r.kind === "agent.tool" || r.kind === "agent.code"));
+  const factOf = runFacts(boardId, rows.filter((r) => STEP_KINDS.has(r.kind)));
   const hides = (r: EventRow) => {
-    if (r.kind !== "agent.tool" && r.kind !== "agent.code") return false;
+    if (!STEP_KINDS.has(r.kind)) return false;
     try {
       return stepHidden(r, rec(r.data_json ? JSON.parse(r.data_json) : null) ?? {}, factOf(r), reader);
     } catch {

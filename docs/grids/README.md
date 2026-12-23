@@ -19,6 +19,7 @@ A token is a bearer a person minted (`POST /api/agent/token`, Settings); it is r
 
 ```
 FOUNDATION_TOKEN=… npm run grid:keep -- <server-url> <board-id> <name>   # writes docs/grids/<name>.grid.json
+FOUNDATION_TOKEN=… npm run grid:keep -- <server-url> <board-id> <name> --out <folder> --files   # there instead, with its pictures and files
 FOUNDATION_TOKEN=… npm run grid:open -- <server-url> docs/grids/<name>.grid.json [--name "<grid name>"]
 ```
 
@@ -30,6 +31,9 @@ FOUNDATION_TOKEN=… npm run grid:open -- <server-url> docs/grids/<name>.grid.js
   agent's bearer (as `grid:open` uses) stamps no one. The file's `builtBy` stays a label (`meta.kept` on the grid).
   `grid:open` names its request by the file's contents, so running it twice gives back the same grid while that
   server runs.
+- `--files` keeps the bytes of its pictures and files in `<name>.files/` beside it. `grid:open` uploads them first, and
+  the server makes them the new grid's own (only files the opener uploaded within the hour and no grid holds). **A
+  company's own grid goes to a folder outside this repository** (`--out`): this repository is public.
 - Ids are fresh on the opened grid; keeping it again gives the same file apart from ids and when it was kept.
 
 ## A swarm, filmed

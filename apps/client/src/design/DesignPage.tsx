@@ -283,6 +283,7 @@ import { NodeSpecimens } from "./NodeSpecimens";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
+import { ChartDemo } from "./ChartDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
@@ -370,7 +371,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together", "Chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -1851,6 +1852,10 @@ function DesignSections() {
 
       <Section title="Rules and tests" note="2026-12-11. A checklist with a table wired into its parts port, drawn as rules splitting into their tests (Rules → tests; List keeps the stack). The rows that came in stand as a terminal at the top (the card's name, how many rows, how they come); a trunk runs down the left and splits at a junction for every rule. A rule card says which rows it covers (Critical is Yes · 6 rows) and splits again into its test cards; a test card says what it checks on each row (UL file is filled in), a 3 px meter, how many pass and fail, and the first that fail. A test with a check on the rows is live: its state is the run's, never a press; a rule with live tests takes theirs. A lane is a highway: a light solid road and a light solid line, as wide as its share of the rows; under the pointer or picked, solid segments run along every lane that carries rows. Never dots. A terminal is a capsule straddling the card's edge; a junction a diamond, hollow for a turn, whole where a lane splits three ways or more. Rolled over, a lane brightens, the rest step back to 28 %, and a glass card says what flows through it: how many rows of how many, by which scope or test, the first four, and the first that fails. Here at 900 on an invented parts table, and a viewer's at 420, where the tests stack under their rule.">
         <ChecklistFlowDemo />
+      </Section>
+
+      <Section title="Chart" note="2026-12-22. A table on the grid drawn as a graph: a bar, stacked bar, line or area card that reads the table live and holds no numbers of its own. The title is the finding, as a sentence. Up to five series in --chart-1 to --chart-5, never a state's colour and never violet; words stay ink. Lines are named at their ends when the ends stand apart, else a key names them. Projected is dashed, simulated is dotted, both lighter as bars, and both say the word. The y axis is a few round numbers in one style on hairlines, and starts at zero for a bar and an area. The pointer, or the arrow keys once it has focus, shows every series at that place. A cell that isn't a number is a gap and is named under the chart; what can't be drawn says why in a sentence. Type steps up with the card's width: 11 px under 360, 14 past 1000. Made-up numbers.">
+        <ChartDemo />
       </Section>
 
       <Section title="A page going live, and a sign-in remembered" note="2026-12-10. A page card (PartForm, DeployForm) goes live on a click on its picture, not by being near. While it opens, a glass mark in its bottom right, sized by the card: a ring of three steps (the browser starting, the page loading, its first picture) filled in pulse, a short arc turning over the rest, and the step in words; it shows only once opening takes longer than a moment, counts seconds from four, and past fifteen says why it may be slow (a HyperForm app waking up). Just after a person signs in on a page, a glass sheet in its top right asks Remember this sign-in? with the site and the name (never the password): Not now, and Remember in the accent pill. The key pill in the page's bar lists what is remembered, each with Forget.">

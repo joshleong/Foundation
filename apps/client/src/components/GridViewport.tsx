@@ -36,7 +36,7 @@ import {
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
-import { camera as viewport, FAR_ZOOM, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
+import { camera as viewport, FAR_ZOOM, largeBoardStep, PAINTS_WHOLE, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
@@ -70,6 +70,14 @@ import { RuneIslands } from "../rune/RuneIslands";
 /** a boundary's grab area runs the length of the section edge beside it: the sections sit this far in from their tracks */
 const GUTTER_INSET = SECTION_INSET;
 const MIN_SCALE = 0.12;
+/** a grid too large to be whole at MIN_SCALE zooms out as far as shows it whole, and no further than this */
+const WHOLE_MIN_SCALE = 0.03;
+/** the furthest out this grid zooms in a window `vp`: MIN_SCALE, or whatever shows all of it with a little to spare */
+const leastScale = (vp: { w: number; h: number } | null): number => {
+  if (!vp) return MIN_SCALE;
+  const size = gridSize(getState().grid);
+  return Math.max(WHOLE_MIN_SCALE, Math.min(MIN_SCALE, (vp.w * 0.8) / size.w, (vp.h * 0.7) / size.h));
+};
 const MAX_SCALE = 1.6;
 const FIT_MARGIN = 0.92;
 /** a phone: the least zoom a grid opens at (13 px words are 11 on screen), and the gap it keeps from the screen's edge */
@@ -239,15 +247,17 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       if (el) {
         // drawn small, the board is painted small: CSS zoom at a step, the transform for the rest (camera.ts rasterStep).
         // A length in a zoomed element's own transform is zoomed too, so the offset is divided back
-        const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : 1;
+        const board = STEPS_RASTER ? null : gridSize(getState().grid);
+        const large = !!board && board.w * board.h > PAINTS_WHOLE;
+        const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : large ? largeBoardStep(zoom.value, raster.current, moving) : 1;
         if (q !== raster.current) {
           raster.current = q;
           el.style.zoom = q === 1 ? "" : String(q);
         }
         el.style.transform = q === 1 ? `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})` : `translate3d(${camera.x.value / q}px, ${camera.y.value / q}px, 0) scale(${zoom.value / q})`;
-        // zoomed in past what it's painted at: it sharpens once the camera rests
+        // zoomed in past what it's painted at, it sharpens once the camera rests; a large board takes its step then too
         clearTimeout(rasterRest.current);
-        if (moving && q < 1 && zoom.value > q) rasterRest.current = window.setTimeout(() => paintCamera(false), MOVING_REST_MS);
+        if (moving && ((q < 1 && zoom.value > q) || (large && rasterStep(zoom.value, q) !== q))) rasterRest.current = window.setTimeout(() => paintCamera(false), MOVING_REST_MS);
       }
       if (!moving) return;
       const bg = bgRef.current;
@@ -359,7 +369,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       // the grid's timeline, when open, is the floor's foot: framing fits above it (and the bottom bar above that)
       const availH = Math.max(120, vp.h - top - SAFE_BOTTOM - f.bottom);
       const s = Math.max(
-        MIN_SCALE,
+        WHOLE_MIN_SCALE,
         Math.min(cap, (availW * FIT_MARGIN) / rect.w, (availH * FIT_MARGIN) / rect.h),
       );
       return {
@@ -804,7 +814,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
 
   const pinchAt = useCallback((cx: number, cy: number, ratio: number, dx = 0, dy = 0) => {
     const p = pendingWheel();
-    const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, p.s * ratio));
+    const s = Math.max(leastScale(viewport), Math.min(MAX_SCALE, p.s * ratio));
     const k = s / p.s;
     const x = cx - viewport.left;
     const y = cy - viewport.top;
@@ -834,7 +844,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       const cy = e.clientY - viewport.top;
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? Math.sign(e.deltaY) * 100 : e.deltaY;
       const oldS = zoom.goal;
-      const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, oldS * Math.exp(-dy * 0.0022)));
+      const newS = Math.max(leastScale(viewport), Math.min(MAX_SCALE, oldS * Math.exp(-dy * 0.0022)));
       const ratio = newS / oldS;
       zoom.to(newS);
       camera.to(cx - (cx - camera.x.goal) * ratio, cy - (cy - camera.y.goal) * ratio);
@@ -1048,7 +1058,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       const cx = vp.w / 2;
       const cy = vp.h / 2;
       const oldS = zoom.goal;
-      const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, oldS * factor));
+      const newS = Math.max(leastScale(vp), Math.min(MAX_SCALE, oldS * factor));
       const ratio = newS / oldS;
       zoom.to(newS);
       camera.to(cx - (cx - camera.x.goal) * ratio, cy - (cy - camera.y.goal) * ratio);
@@ -1061,7 +1071,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     (cx: number, cy: number, factor: number) => {
       noteHand();
       const oldS = zoom.goal;
-      const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, oldS * factor));
+      const newS = Math.max(leastScale(viewportRect()), Math.min(MAX_SCALE, oldS * factor));
       const ratio = newS / oldS;
       zoom.to(newS);
       camera.to(cx - (cx - camera.x.goal) * ratio, cy - (cy - camera.y.goal) * ratio);

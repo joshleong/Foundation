@@ -251,7 +251,7 @@ function CrewCursor({ peer, mine, slot }: { peer: CrewPeer; mine: boolean; slot:
           ✦ {peer.user.name}
           {c.leadName && <span className="crew-with"> · with {c.leadName}</span>}
         </span>
-        <span className="crew-doing">{done ? (c.status === "done" ? "✓ done" : c.status === "stopped" ? "stopped" : "hit a problem") : c.doing}</span>
+        <span className={`crew-doing${!done && c.thought && c.thought === c.doing ? " is-said" : ""}`}>{done ? (c.status === "done" ? "✓ done" : c.status === "stopped" ? "stopped" : "hit a problem") : c.doing}</span>
       </div>
     </div>
   );

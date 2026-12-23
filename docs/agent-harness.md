@@ -121,6 +121,18 @@ A grid can be kept as a file (`docs/grids/<name>.grid.json`) and opened again as
 - `POST /api/grids` `{ grid, name?, request_id }` opens one as a new grid. It needs `request_id`, refuses a view-only account, rebuilds every card from the fields a kept grid has (a malformed one is dropped and counted), and stamps `placed` only from a person's own session (an agent's opening stamps no one).
 - A swarm runs on a stage (`scripts/swarm-stage.mjs`): its own no-spend server and client on chosen ports, data outside the repository, one grid, and one agent token per agent, each calling the HTTP tools with its own `?as=` name. `scripts/swarm-film.mjs` films the grid as a viewer; `scripts/swarm-example.mjs` is a three-agent build with no model. Tests: `apps/server/test/kept-grids.test.ts`.
 
+### Seats for agents run elsewhere (2026-12-22, `guestseats.ts`)
+
+An agent that calls the tools from outside (a bearer or MCP, going by `?as=<name>`) used to share one ring with every other agent on that token. With `take_seat` it joins the crew as itself: its own cursor and colour, a row in the crew's list with Follow, its plan, and a span on the timeline.
+
+- **Who it is stays the server's to say.** The actor on every event is "<person>'s agent"; the name it goes by travels beside it as a claim (`data.as`, `claimed: true`). A person's name on the grid, or an agent already there, is refused.
+- **`say`** is one line aloud (200 characters): the words stand whole under its cursor until its next step and are kept on the timeline (`agent.say`) where it was working. An agent that has read beyond the grid says nothing to others, and what it said before leaves their timeline too.
+- **A seat grants nothing.** No helper, no person's view, no council place, no writing as a viewer. Seats are counted apart from Foundation's own runs (6 a grid each). It empties on `leave_seat`, or after 15 minutes without a call.
+- **Shaping what it makes:** `lay_columns` (`columntools.ts`) lays the whole grid as columns on shared rows and changes nothing if a section is left out; `size_card` (size, cell, a table's column widths, row heights and types) and `set_cells` (`shapetools.ts`) do what a person's pull and typing do, within the same bounds.
+- **On a stage,** `scripts/swarm-agent.mjs` is one agent's hands: one call, a paced batch whose later calls name earlier results (`$a`), or an upload; it reads the token by the agent's name, so no prompt holds one. `scripts/swarm-look.mjs` takes one picture of the grid or a section and says which cards overlap or stick out: an agent looks before it says it is done.
+
+Tests: `apps/server/test/guest-seats.test.ts`.
+
 ## 7. Pulling information out of an app's page (2026-12-10, `hostbrowser.ts` READ_TABLES, `outlets.ts`)
 An app shown by the built-in browser (PartForm, DeployForm …) has no API for most of what it shows. What it shows is read off its live page as the person who has it open sees it, and only for them or, with their "Agents" leave, their agent. `card_outlets` on its card offers every list on the page now:
 

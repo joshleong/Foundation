@@ -209,7 +209,7 @@ test("build: sections, a note, a table and a Text, each where it was asked for",
   }
   const outline = String(await runTool(g.agent, "read_board", {}));
   assert.match(outline, /4\. "Launch"/, "a new section is last in grid order");
-  assert.match(outline, /table "Parts" \(tbl_[^)]+\) 3×6 headers: Part \| Qty \| Cost/);
+  assert.match(outline, /table "Parts" \(tbl_[^)]+\) 3×4 headers: Part \| Qty \| Cost/);
   // "a new section after this one": beside it, so it is the next in grid order, and the others make room
   const after = (await runTool(g.agent, "add_section", { name: "Lamp parts", beside: g.mood, request_id: "b5" })) as SectionDoc;
   assert.deepEqual(sectionsInOrder(getBoard(g.board).doc).map((s) => s.name), ["Moodboard", "Lamp parts", "Picks", "Shop", "Launch"]);

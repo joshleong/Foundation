@@ -490,7 +490,7 @@
       "milestone": "crew",
       "area": "agents",
       "status": "next",
-      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nNo tool changes cells in a table that exists, so the agents corrected a table by building a second one beside it and marking the first \"superseded\"; every kept grid carries those leftovers. No tool removes a section, so a section made by mistake stays.\n\n`set_cells` (a block of cells by address, as typed, formulas included; `request_id`; refused for a viewer; never into an archived section) and `remove_section` (only when it holds no cards, or with `confirm`, when its cards go to the trash a person can bring them back from; archiving stays the default a person is offered). Who changed a cell is the session's to say.\n\nCheck: server tests for each rule; a stage run where the challenger corrects a number in place.",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nNo tool changes cells in a table that exists, so the agents corrected a table by building a second one beside it and marking the first \"superseded\"; every kept grid carries those leftovers. No tool removes a section, so a section made by mistake stays.\n\n`set_cells` (a block of cells by address, as typed, formulas included; `request_id`; refused for a viewer; never into an archived section) and `remove_section` (only when it holds no cards, or with `confirm`, when its cards go to the trash a person can bring them back from; archiving stays the default a person is offered). Who changed a cell is the session's to say.\n\nCheck: server tests for each rule; a stage run where the challenger corrects a number in place.\n\n2026-12-22: `set_cells` is built (council-builds-grid). Removing a section is still open.",
       "issue": 324
     },
     {
@@ -4306,6 +4306,42 @@
       "area": "design",
       "status": "review",
       "body": "2026-12-21, Josh: Archived grids sat left of the other icons and opened as a menu; the grids' grab handles were drawn; no line parted the sort from the grids.\n\nNow Archived grids is a group head in the grids' columns and opens in the panel as rows with Restore; no grip is drawn; a hairline sits under the field and sort. Evidence: `docs/evidence/2026-12-21_side-pane-archived/`."
+    },
+    {
+      "id": "council-builds-grid",
+      "title": "A council builds a whole grid in the open: seats, columns, sized cards, said words",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "crew",
+      "status": "review",
+      "body": "2026-12-22, Josh: \"getting our agent council into the grid and building things with us\".\n\nAgents run elsewhere take a named seat (`take_seat`, `say`, `leave_seat`), lay a grid as columns of sections (`lay_columns`), size a card and stand it on a cell (`size_card`) and correct cells (`set_cells`). `scripts/swarm-stage.mjs`, `swarm-agent.mjs` (batches, uploads, `--take`) and `swarm-look.mjs` run and check a build. Tests: `apps/server/test/guest-seats.test.ts`.\n\nOpen: removing a section by tool; huddles in a kept grid."
+    },
+    {
+      "id": "watch-the-build",
+      "title": "Watch the build: a grid plays back being made, following the work",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "grid",
+      "status": "review",
+      "body": "2026-12-22, Josh: \"being able to replay their build\".\n\nThe grid's timeline has Watch the build (`?watch=build&minutes=N`): each agent's step at its own time, the camera on the section being worked in, pointers and said words, then the whole. `scripts/swarm-watch.mjs` fails unless every step came on in order and the end is the live grid.\n\nOpen: a kept grid has no history, so a build is watched where it was made."
+    },
+    {
+      "id": "chart-card",
+      "title": "A chart is a card that draws a table",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "review",
+      "body": "2026-12-22. `add_chart`, `set_chart`; bar, stacked, line, area; projected dashed, simulated dotted; right in the past and carried by a kept grid. Evidence: `docs/evidence/2026-12-22_chart-card/`.\n\nOpen: an editor for a person; `connect` to a chart; frame rate with many charts."
+    },
+    {
+      "id": "very-large-grids",
+      "title": "A grid of 35 sections is whole when zoomed out, and every card paints",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "perf",
+      "status": "review",
+      "body": "2026-12-22. Zoom goes out as far as shows the grid; past 40 million pixels the board is painted at a step once the camera rests (`state/camera.ts` `largeBoardStep`). Before, under half the cards showed zoomed out, for good.\n\nOpen: check in the installed app; pictures take about ten seconds to arrive on opening zoomed out."
     }
   ]
 }
