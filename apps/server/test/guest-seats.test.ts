@@ -7,6 +7,7 @@
  * - It can't pass for a person or for an agent already here, and it leaves by itself when its agent goes quiet.
  * - What it says aloud is kept where it stood, and stops being anyone else's once it has read beyond the grid.
  * - size_card and set_cells change what they name and nothing else, within a person's own bounds.
+ * - A file placed in a section by name goes there, or nowhere: never to the first section instead.
  * - lay_columns names every section or changes nothing, and loses no card.
  */
 
@@ -26,6 +27,7 @@ const { runTool, httpToolCtx, goingBy } = await import("../src/tools.ts");
 const { _emptySeats } = await import("../src/guestseats.ts");
 const { crewOn, markPrivate, _resetCrew } = await import("../src/crew.ts");
 const { flushTimeline, startTimeline, timelineFor } = await import("../src/timeline.ts");
+const { storeFile } = await import("../src/files.ts");
 const { closeBoards, createBoardRow, getBoard } = await import("../src/boards.ts");
 const { boardMaps, placedOf, readTracks, tableCellsOf } = await import("@foundation/protocol");
 
@@ -167,4 +169,20 @@ test("size_card and set_cells change what they name and nothing else", async () 
   assert.deepEqual((boardMaps(doc).objects.get(n.id) as { cell: unknown }).cell, { c: 4, r: 2 });
   await assert.rejects(() => runTool(me, "size_card", { id: t.id, w: 900 }), /as large as its cells/);
   await assert.rejects(() => runTool(as(b, "Vera", vic), "set_cells", { table: t.id, cells: { A1: "x" } }), /View only/);
+});
+
+test("a file placed in a section by its name goes there, or nowhere", async () => {
+  const b = createBoardRow("Files");
+  const me = as(b, "Ada");
+  await runTool(me, "add_section", { name: "First" });
+  const want = (await runTool(me, "add_section", { name: "Pictures" })) as { id: string };
+  await runTool(me, "take_seat", { task: "Put the drawings up", section: "Pictures", steps: ["Find them", { text: "Place them", status: "active" }] });
+  const f = await storeFile(Buffer.from("solid s\nendsolid s\n"), { name: "s.stl", mime: "model/stl", boardId: b, userId: mira.id });
+  const out = (await runTool(me, "place_file", { file: f.id, section: "pictures" })) as { id: string; section: string };
+  assert.equal(out.section, want.id);
+  assert.equal(boardMaps(getBoard(b).doc).objects.get(out.id)?.createdBy, "Ada");
+  const before = boardMaps(getBoard(b).doc).objects.size;
+  await assert.rejects(() => runTool(me, "place_file", { file: f.id, section: "Drawings" }), (e: Error & { status?: number }) => e.status === 404);
+  assert.equal(boardMaps(getBoard(b).doc).objects.size, before);
+  await assert.rejects(() => runTool(me, "say", {}), (e: Error & { status?: number }) => e.status === 400);
 });

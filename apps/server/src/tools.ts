@@ -2028,7 +2028,11 @@ export const TOOLS: BoardTool[] = [
     description: "Put a file you can see (a file shared in a ChatForm message, or another grid's) on a section of this grid as a card: a picture as an image card (the same card a drop makes), anything else as a file card (CAD shows in 3D), so people can talk it over there. To duplicate a card already on a grid, use copy_card. The grid gets its own record of the same bytes.",
     schema: z.object({ file: z.string().describe("the file id"), section: z.string().optional(), request_id: z.string().optional() }),
     write: true,
-    run: (ctx, i) => placeFile(ctx.boardId, { userId: ctx.userId, actor: ctx.actor, person: ctx.person }, { file: i.file, section: i.section }),
+    run: (ctx, i) => {
+      const { name, ...out } = placeFile(ctx.boardId, { userId: ctx.userId, actor: ctx.actor, person: ctx.person }, { file: i.file, section: i.section, quiet: true });
+      touch(ctx, out.id, `placed ${name}`);
+      return out;
+    },
   }),
   def({
     name: "add_slack_channel",
@@ -2430,12 +2434,12 @@ export async function runTool(caller: ToolCtx, name: string, rawInput: unknown):
   const tool = toolByName(name);
   if (!tool) {
     rec({ decision: "refused", reason: "no such tool", result: "error" });
-    throw new Error(`unknown tool ${name}`);
+    throw new HttpError(404, `unknown tool ${name}`);
   }
   const parsed = tool.schema.safeParse(rawInput ?? {});
   if (!parsed.success) {
     rec({ decision: "refused", reason: "invalid input", result: "error" });
-    throw new Error(`invalid input for ${name}: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+    throw new HttpError(400, `invalid input for ${name}: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
   }
   // viewers read: every other tool is a write (or acts for the board) and is refused
   if (!READ_TOOLS.has(name) && !canWrite(ctx.userId, ctx.boardId)) {

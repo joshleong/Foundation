@@ -78,7 +78,7 @@ export function guestTools(crewMember: (id: string | undefined) => CrewMember | 
     if (!m) throw new HttpError(400, "Take a seat first: take_seat gives you a cursor and a name on this grid (call it with ?as=<your name> on your address).");
     return m;
   };
-  const steps = z.array(z.object({ text: z.string().min(1).max(120), status: z.enum(["pending", "active", "done"]) })).max(8);
+  const steps = z.array(z.union([z.string().min(1).max(120).transform((text) => ({ text, status: "pending" as const })), z.object({ text: z.string().min(1).max(120), status: z.enum(["pending", "active", "done"]) })])).max(8);
   return [
     {
       name: "take_seat",
