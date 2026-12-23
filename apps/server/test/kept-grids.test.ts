@@ -271,7 +271,7 @@ test("a file its opener just uploaded becomes the new grid's own; anyone else's,
   const me = httpToolCtx(src, ada, false);
   await runTool(me, "add_section", { name: "Files" });
   const card = (await runTool(me, "place_file", { file: mine.id, section: "Files" })) as { id: string };
-  const { grid } = (await keep(src, cookie(ada.id))) as { grid: { cards: Array<Record<string, unknown>>; files: string[] } };
+  const { grid } = (await keep(src, cookie(ada.id))) as unknown as { grid: { cards: Array<Record<string, unknown>>; files: string[] } };
   const one = grid.cards.find((c) => c.id === card.id)!;
   // the file as its opener's script writes it: the ids are the uploads' (scripts/grid.mjs)
   grid.cards = [mine, theirs, elsewhere].map((f, i) => ({ ...one, id: `pnl_f${i}`, fileId: f.id }));
