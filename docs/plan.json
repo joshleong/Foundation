@@ -136,6 +136,15 @@
       "body": "Josh, 2026-12-18. Share a compact bottom-right pill across primitives. Keep the common actions in reach and the rest in More. Expand editing and CAD tools on demand. No rollover. Show the pale blue glass rim only during a resize. Checked on a scratch grid by day and night. See docs/evidence/2026-12-18_corner-tools/README.md for coverage and the 2026-12-19 grid navigation checks for browser coverage."
     },
     {
+      "id": "mac-trackpad-zoom",
+      "title": "On a Mac two fingers always pan, and the grid zooms in to 400 %",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "review",
+      "body": "Josh, 2026-12-22: \"the two finger pan gets caught on zoom sometimes\" and \"Zooming also needs a deeper level\". A Mac starts in Auto; the drift of panning fingers no longer zooms; a stalled frame does not split a swipe. The limit goes from 160 % to 400 %. Checked in WebKit and Chromium with synthetic gestures. Left: feel it on a real Mac trackpad and in the Mac app."
+    },
+    {
       "id": "grid-pan-edit",
       "title": "Pan with two fingers, place pasted cards and write multiple lines in Text",
       "kind": "bug",

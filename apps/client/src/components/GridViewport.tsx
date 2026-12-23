@@ -2,7 +2,7 @@ import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/car
 import { cardWheel, wheelPixels } from "../lib/cardScroll";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
 import { installScrollHint, noteCardScroll } from "../lib/scrollHint";
-import { NOTCH_WAIT_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
+import { NOTCH_WAIT_MS, gestureAction, guessGesture, newGesture, notePan, pinchStep, startPinch, touchGesture, wheelMode } from "../lib/wheel";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ShaderBackground } from "../gl/background";
@@ -33,6 +33,7 @@ import {
   scrollFlow,
   revealInFlow,
   sectionFit,
+  MIN_FIT,
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
@@ -69,7 +70,9 @@ import { RuneIslands } from "../rune/RuneIslands";
 /** a boundary's grab area runs the length of the section edge beside it: the sections sit this far in from their tracks */
 const GUTTER_INSET = SECTION_INSET;
 const MIN_SCALE = 0.12;
-const MAX_SCALE = 1.6;
+/** any card can be brought up to 160 %, one that its full section draws at the least fit too: 400 % of the grid
+    (2026-12-22, Josh: "Zooming also needs a deeper level"; the grid stopped at 160 %, which was 64 % of such a card) */
+const MAX_SCALE = 1.6 / MIN_FIT;
 const FIT_MARGIN = 0.92;
 /** a phone: the least zoom a grid opens at (13 px words are 11 on screen), and the gap it keeps from the screen's edge */
 const PHONE_READS = 0.85;
@@ -189,6 +192,10 @@ function markCamera(el: HTMLElement | null, scale: number) {
   clearTimeout(movingTimer);
   if (!far) movingTimer = window.setTimeout(() => markLayers(el, { far, moving: false }), MOVING_REST_MS);
 }
+
+/** a trackpad's pinch in Chromium: small Ctrl-wheel steps, which follow the fingers */
+const PINCH_RATE = 0.011;
+const smallStep = (e: WheelEvent) => (e.ctrlKey || e.metaKey) && e.deltaMode === 0 && Math.abs(e.deltaY) < 40;
 
 interface Candidate {
   rect: Rect;
@@ -813,8 +820,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         p.y -= (side ? 0 : e.deltaY) * k;
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.deltaMode === 0 && Math.abs(e.deltaY) < 40) {
-        pinchAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.011));
+      if (smallStep(e)) {
+        pinchAt(e.clientX, e.clientY, Math.exp(-e.deltaY * PINCH_RATE));
         return;
       }
       flushWheel();
@@ -922,14 +929,15 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     const finishFirst = (action: "pan" | "zoom") => {
       if (!first) return;
       clearTimeout(first.timer);
-      gesture.plain = action;
+      guessGesture(gesture, action);
+      if (action === "pan") notePan(gesture, first.event.timeStamp);
       onWheel(first.event, action);
       first = null;
     };
     const keyed = (e: WheelEvent) => e.ctrlKey || e.metaKey;
     const h = (e: WheelEvent) => {
       if (!e.deltaX && !e.deltaY) return;
-      if (touchGesture(gesture, performance.now())) {
+      if (touchGesture(gesture, e.timeStamp)) {
         mode = wheelMode();
         if (!keyed(e) && !e.altKey && e.target instanceof Element) {
           const seats = e.target.closest(".council-row");
@@ -959,15 +967,25 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       }
       if ((e.target as Element | null)?.closest?.(".frame-body, .panel-body, .map-body-wrap, .hosted-app")) e.stopPropagation();
       if (!e.altKey && !ctrl) mask();
+      // ctrl with no key down: the trackpad's own pinch
+      const pinching = smallStep(e) && !e.metaKey && !ctrlHeld();
       if (first) {
         // Two different pixel steps a frame apart are a swipe. Replay both, including the fast first step.
         const sameNotch = e.deltaX === 0 && Math.abs(e.deltaY) === Math.abs(first.event.deltaY);
-        finishFirst(sameNotch || keyed(e) ? "zoom" : "pan");
+        finishFirst(!pinching && (sameNotch || keyed(e)) ? "zoom" : "pan");
+      }
+      if (pinching) {
+        const ratio = pinchStep(gesture, Math.exp(-e.deltaY * PINCH_RATE), e.timeStamp);
+        if (ratio !== 1) pinchAt(e.clientX, e.clientY, ratio);
+        return;
       }
       const action = gestureAction(gesture, e, mode);
       if (action === "wait") {
         first = { event: e, timer: window.setTimeout(() => finishFirst("zoom"), NOTCH_WAIT_MS) };
-      } else onWheel(e, action);
+      } else {
+        if (action === "pan") notePan(gesture, e.timeStamp);
+        onWheel(e, action);
+      }
     };
 
     // Mac WebKit sends cumulative gesture scales. Touchscreens already use installTouchGrid.
@@ -978,6 +996,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       e.preventDefault();
       if (e.type === "gesturestart") {
         lastScale = 1;
+        startPinch(gesture);
         return;
       }
       if (e.type === "gestureend") {
@@ -986,9 +1005,10 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       }
       if (!lastScale || !(e.scale > 0) || !Number.isFinite(e.scale)) return;
       if (lastScale === 1 && Math.abs(e.scale - 1) < 0.01) return;
-      mask();
-      pinchAt(e.clientX, e.clientY, e.scale / lastScale);
+      const ratio = pinchStep(gesture, e.scale / lastScale, e.timeStamp);
       lastScale = e.scale;
+      mask();
+      if (ratio !== 1) pinchAt(e.clientX, e.clientY, ratio);
     };
     const pinches = ["gesturestart", "gesturechange", "gestureend"];
     for (const name of pinches) el.addEventListener(name, pinch, { passive: false, capture: true });

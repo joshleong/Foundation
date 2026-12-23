@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**The trackpad on a Mac, and a deeper zoom (2026-12-22, #409, Review).** Since 2026-12-20 the wheel zoomed by default on every computer, so on a Mac an up or down swipe zoomed and a sideways one panned; and macOS reports the drift of two panning fingers as a pinch, which zoomed after 1 %. Now (`lib/wheel.ts`): a Mac that has not chosen starts in **Auto** (two fingers pan, a pinch or a mouse's wheel zooms) and every other computer still in **Zooms**; a pinch breaks into a pan only once it has gone 8 % within a moment; a swipe's coarse first step taken for a notch is corrected by the next one; and a swipe is timed by its events, so a stalled frame does not cut it in two. The grid zooms in to 400 % (it stopped at 160 %, 64 % of a card in a full section). Checked in WebKit and Chromium on Windows with synthetic gestures (`e2e/grid-trackpad.spec.ts`; the same check fails on the code before) and in `test/wheel-auto.test.ts`. [400 % by day and night](docs/evidence/2026-12-22_mac-trackpad-zoom/).
+
 **Keyboard navigation (2026-12-19, #367 in progress).** Find in grids keeps an arrow selection by item identity across list updates. If the item disappears, choose another result with the arrow keys. Search waits for the current grid list. A narrow row keeps the section name beside the shortened parent path. The field and its clear button take keyboard focus separately. Corner controls, the shell and the finder share a focus token.
 
 **The design page sweep (2026-12-19, with #366, Review).** `design-sweep.spec.ts` reads every visible control on the whole of `#/design`, top to bottom, at 1440 and 720 px wide, and fails when one is cut, off the window or covered (`apps/client/e2e/page-sweep.ts`; about five minutes). It sits beside `geometry.spec.ts`, which holds named surfaces to their own boxes. Its first run found the card-menu specimen drawn 46,000 px below the window, where nobody had seen it; that is fixed. The council's WebGL specimens and the CAD gizmo are not read. [Notes and the specimen before and after](docs/evidence/2026-12-17_design-sweep/).
@@ -2316,6 +2318,10 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**The trackpad on a Mac (2026-12-22, #409).** Not tried with fingers on a real Mac trackpad, nor in the Mac app's own window: the 8 % a pinch must go, the mouse steps macOS sends, and how sharp and how fast WebKit draws the grid at 400 % are to be felt there. Someone who already picked Zooms in Settings keeps it.
+
+**Browser checks that fail on main too (2026-12-22).** `card-chrome.spec.ts` 1 and 2c, and `pointer.spec.ts` 2b and its day and night pictures. Their files run in order, so the checks after them are skipped unless these are left out with `--grep-invert`.
 
 **Keyboard navigation checks (2026-12-19, #367).** The matching and keyboard logic passed 30 isolated assertions with sample data and stand-in callbacks. The new refresh case in grid-navigator.spec.ts and the long-path and focus checks in navigator-geometry.spec.ts still need a browser run. The earlier browser evidence for #405 and #406 covers importing and opening shared grids.
 

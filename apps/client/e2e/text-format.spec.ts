@@ -16,7 +16,7 @@
 
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, openSectionTools, settle, waitLive } from "./helpers";
+import { CLIENT, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-20_text-format";
 mkdirSync(SHOTS, { recursive: true });
@@ -33,14 +33,10 @@ type Text = { line?: boolean; text: string; font?: string; ink?: string; list?: 
 type Win = { __foundation: { getState(): { notes: Record<string, Text> } } };
 const theText = (p: Page) => p.evaluate(() => Object.values((window as unknown as Win).__foundation.getState().notes).find((n) => n.line)!);
 
-async function addTextFromTools(p: Page) {
-  const tool = p.locator('.sec-tool[aria-label="Add a line of text"]').first();
-  const sec = p.locator(".section-card").first();
-  await sec.hover();
-  await openSectionTools(p, sec);
-  if (await tool.isVisible().catch(() => false)) return tool.click();
-  await p.locator("[data-sec-more]").first().click();
-  await p.locator(".tool-sheet").getByText("Text", { exact: true }).click();
+async function addText(p: Page) {
+  await p.keyboard.press("ControlOrMeta+k");
+  await p.locator(".cmd-field input").fill("Add text");
+  await p.locator(".cmd-row-label", { hasText: /^Add text$/ }).click();
 }
 
 const box = async (p: Page, sel: string) => (await p.locator(sel).first().boundingBox())!;
@@ -60,7 +56,7 @@ for (const scheme of ["dark", "light"] as const) {
     await p.goto(`/?board=${grid}`);
     await waitLive(p);
 
-    await addTextFromTools(p);
+    await addText(p);
     await expect(p.locator(".text-card .text-field")).toBeFocused();
     await p.keyboard.type("Launch plan");
     await p.keyboard.press("Escape");

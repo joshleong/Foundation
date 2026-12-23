@@ -370,7 +370,7 @@ function TextPop({ anchor, label, onClose, children }: { anchor: HTMLElement; la
     const w = box.current?.offsetWidth ?? 200;
     const h = box.current?.offsetHeight ?? 0;
     const top = a.bottom + 8 + h <= innerHeight - 8 ? a.bottom + 8 : Math.max(8, a.top - h - 8);
-    setAt({ left: Math.max(8, Math.min(a.right - w, innerWidth - w - 8)), top });
+    setAt({ left: Math.max(8, Math.min(a.left, innerWidth - w - 8)), top });
   }, [anchor]);
   useLayoutEffect(() => {
     if (at) box.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });

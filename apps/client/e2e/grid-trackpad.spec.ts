@@ -91,3 +91,86 @@ for (const engine of ["webkit", "chromium"] as const) {
     }
   });
 }
+
+const zoomOf = (page: Page) => page.locator(".world").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
+const SHOTS = "../../docs/evidence/2026-12-22_mac-trackpad-zoom";
+
+for (const engine of ["webkit", "chromium"] as const) {
+  test(`on a Mac two fingers pan from the first step, and their drift never zooms in ${engine}`, async ({ playwright }) => {
+    const browser = await playwright[engine].launch();
+    try {
+      const { page } = await person(browser, "Mac Test", "grid-mac@normal.dev", "company", { deviceScaleFactor: 2 });
+      // a Mac that has never chosen what the wheel does
+      await page.addInitScript(() => {
+        localStorage.removeItem("foundation-wheel");
+        Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+        Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
+      });
+      await page.reload();
+      await expect(page.locator(".grid-frame").first()).toBeVisible({ timeout: 20_000 });
+      await settle(page, 1800);
+      const start = await view(page);
+
+      // a second of panning down, with the fingers slowly spreading, as a hand does
+      const spread = await page.locator(".grid-viewport").evaluate(async (el, webkit) => {
+        const at = { clientX: 720, clientY: 410, bubbles: true, cancelable: true };
+        const gesture = (name: string, scale: number) => el.dispatchEvent(Object.assign(new MouseEvent(name, at), { scale }));
+        let scale = 1;
+        if (webkit) gesture("gesturestart", 1);
+        for (let i = 0; i < 60; i++) {
+          el.dispatchEvent(new WheelEvent("wheel", { ...at, deltaY: 3 }));
+          scale *= 1.003;
+          if (webkit) gesture("gesturechange", scale);
+          else el.dispatchEvent(new WheelEvent("wheel", { ...at, ctrlKey: true, deltaY: -Math.log(1.003) / 0.011 }));
+          await new Promise(r => setTimeout(r, 12));
+        }
+        if (webkit) gesture("gestureend", scale);
+        return scale;
+      }, engine === "webkit");
+      expect(spread).toBeGreaterThan(1.15);
+      await settle(page, 400);
+      const panned = await view(page);
+      expect(panned.width, "the zoom never moved").toBeCloseTo(start.width, 1);
+      expect(panned.y).toBeCloseTo(start.y - 180, 0);
+
+      // and a pinch meant as one, straight after, zooms
+      await page.locator(".grid-viewport").evaluate(async (el, webkit) => {
+        const at = { clientX: 720, clientY: 410, bubbles: true, cancelable: true };
+        const gesture = (name: string, scale: number) => el.dispatchEvent(Object.assign(new MouseEvent(name, at), { scale }));
+        if (webkit) gesture("gesturestart", 1);
+        for (let i = 1; i <= 20; i++) {
+          if (webkit) gesture("gesturechange", 1.03 ** i);
+          else el.dispatchEvent(new WheelEvent("wheel", { ...at, ctrlKey: true, deltaY: -Math.log(1.03) / 0.011 }));
+          await new Promise(r => setTimeout(r, 8));
+        }
+        if (webkit) gesture("gestureend", 1.03 ** 20);
+      }, engine === "webkit");
+      await settle(page, 300);
+      expect((await view(page)).width / panned.width).toBeGreaterThan(1.5);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the grid zooms in to 400 % and stays sharp by ${colorScheme === "light" ? "day" : "night"} in ${engine}`, async ({ playwright }) => {
+      const browser = await playwright[engine].launch();
+      try {
+        const { page } = await person(browser, "Deep Test", "grid-deep@normal.dev", "company", { colorScheme });
+        await settle(page, 1600);
+        const title = (await page.locator(".section-card .frame-card, .section-card .table-card").first().boundingBox())!;
+        const at = { clientX: title.x + 24, clientY: title.y + 16 };
+        for (let i = 0; i < 8; i++) await page.locator(".grid-viewport").dispatchEvent("wheel", { ...at, ctrlKey: true, deltaY: -400 });
+        await settle(page, 1600);
+        expect(await zoomOf(page)).toBeCloseTo(4, 2);
+        await page.screenshot({ path: `${SHOTS}/400-${colorScheme === "light" ? "day" : "night"}-${engine}.png` });
+        // and back out: the limit is a place to turn round, not to stick
+        await page.locator(".grid-viewport").dispatchEvent("wheel", { ...at, ctrlKey: true, deltaY: 400 });
+        await settle(page, 1200);
+        expect(await zoomOf(page)).toBeLessThan(2);
+      } finally {
+        await browser.close();
+      }
+    });
+  }
+}

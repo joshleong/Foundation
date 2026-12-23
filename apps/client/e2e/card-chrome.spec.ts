@@ -742,8 +742,16 @@ test("3 · Alt-wheel or Ctrl-wheel scrolls through a card with more in it than f
   await ada.mouse.wheel(0, -120);
   await settle(ada, 500);
   expect(zoomOf(await world(ada))).toBeGreaterThan(zoomOf(before));
-  // the paper: zooms
-  await ada.mouse.move(30, 450);
+  // the paper: zooms (a point with no card under it: zoomed in, the long note can reach the window's edge)
+  const bare = await ada.evaluate(() => {
+    for (let y = 120; y < 780; y += 30) for (let x = 30; x < 1410; x += 30) {
+      const el = document.elementFromPoint(x, y);
+      if (el?.closest(".grid-viewport") && !el.closest("[data-obj-id], button, .hud")) return { x, y };
+    }
+    return null;
+  });
+  expect(bare, "some bare paper is in view").not.toBeNull();
+  await ada.mouse.move(bare!.x, bare!.y);
   before = await world(ada);
   await ada.mouse.wheel(0, 120);
   await settle(ada, 500);
