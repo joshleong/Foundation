@@ -5,8 +5,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as Y from "yjs";
-import { boardMaps, type CursorSample, type ObjectDoc, type TimelineEvent } from "@foundation/protocol";
-import { buildPace, MAX_BEAT, PACE_LEAD, PACE_TAIL } from "../src/timeline/logic";
+import { boardMaps, type CursorSample, type ObjectDoc, type TableDoc, type TimelineEvent } from "@foundation/protocol";
+import { pastTable } from "../src/panels/pastTable";
+import { buildPace, MAX_BEAT, PACE_LEAD, PACE_TAIL, playOn } from "../src/timeline/logic";
 import { CAMERA_SPEED, CAPTION_HOLD, LEGIBLE, SHOT_HOLD, buildBeats, buildCaptions, buildScript, buildSteps, cameraPath, captionAt, planSays, planShots, sayAt, shotAt, standsOf, stateAt, whoWords, wordsFor, workingAt, type BuildStep, type Rect } from "../src/timeline/build";
 
 const T0 = 1_760_000_000_000;
@@ -298,4 +299,45 @@ test("an agent's own pointer moves its mark on, a person's never shows, and both
   assert.equal(workingAt(steps, [], stands, 1200)[0].object, "a");
   assert.equal(workingAt(steps, [], stands, 1600)[0].object, "b");
   assert.deepEqual(workingAt(steps, [], stands, 60_000), []);
+});
+
+test("an agent that comes back under its own label is one worker, whichever seat it takes; another's agent isn't", () => {
+  const as = (id: string, whose: string) => ({ actor: { kind: "agent" as const, name: `${whose}'s agent`, id, for: whose }, data: { as: "Ada", claimed: true } });
+  const { steps } = buildSteps([ev("card.add", 1, as("seat-1", "Stage")), ev("card.add", 2, as("seat-2", "Stage")), ev("card.add", 3, as("seat-3", "Mo"))], [T0 + 1, T0 + 2, T0 + 3], (t) => t);
+  assert.equal(steps[0].who.key, steps[1].who.key);
+  assert.notEqual(steps[0].who.key, steps[2].who.key);
+});
+
+test("a line says the two things that say most, not everything done", () => {
+  const { steps } = buildSteps(["card.add", "card.edit", "card.move", "card.remove"].map((k, i) => ev(k, i + 1, { object: `o${i}`, text: k, data: { name: "Beds" } })), [T0 + 1, T0 + 2, T0 + 3, T0 + 4], (t) => t);
+  assert.equal(wordsFor(steps), "added a card and edited a card, the last “Beds”");
+});
+
+test("a watched build keeps to the clock: a slow frame shows more, and takes no longer", () => {
+  const pace = buildPace(longBuild(300), { length: MIN });
+  let p = 0;
+  for (let t = 0, i = 0; t < 30_000; i++) {
+    const dt = i % 2 ? 900 : 16;
+    t += dt;
+    p = playOn(pace, p, dt);
+    near(p, t);
+  }
+  assert.equal(playOn(pace, p, 3_600_000) - p, 2_000, "a window put away for an hour comes back to where it was");
+  assert.equal(playOn(pace, pace.length - 5, 900), pace.length);
+});
+
+test("a table in the past shows what its formulas came to then, on the live table's tracks, every row there is room for", () => {
+  const doc = new Y.Doc();
+  const table = { id: "t", kind: "table", name: "Trays", sectionId: "s", cols: 3, rows: 25, x: 0, y: 0, colWidths: [200, null, null] } as unknown as TableDoc;
+  boardMaps(doc).objects.set("t", table);
+  boardMaps(doc).cells.set("t", { "0,0": "Year", "1,0": "Trays", "0,1": "2027", "1,1": "1200", "1,2": "300", "1,24": "=SUM(B2:B3)", "2,24": "=B25/0" } as never);
+  const t = pastTable(doc, table, { w: 10_000, h: 10_000 });
+  assert.deepEqual([t.cols, t.rows.length], [[200, 148, 148], 25]);
+  assert.equal(t.cells[24][1]?.text, "1,500");
+  assert.match(t.cells[24][2]!.text, /^#/, "an error reads as one");
+  assert.equal(t.cells[1][0]?.text, "2027", "a year is not an amount");
+  assert.equal(t.cells[5][0], null);
+  // only what the card has room for: its bar, its letters and three rows
+  assert.equal(pastTable(doc, table, { w: 10_000, h: 52 + 32 + 120 }).rows.length, 3);
+  assert.equal(pastTable(doc, { ...table, rows: Infinity, cols: "x" } as never, { w: 500, h: 500 }).rows.length, 0, "a malformed size costs the table only");
 });

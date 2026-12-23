@@ -129,6 +129,12 @@ export interface Pace {
 }
 
 /**
+ * How far through a build the playing is, `dt` ms later. It keeps to the clock: a slow frame shows several changes at
+ * once and the build takes no longer. Only a long stop (a window put away) is not caught up.
+ */
+export const playOn = (pace: Pace, p: number, dt: number, speed = 1) => Math.min(pace.length, p + clamp(dt, 0, 2_000) * speed);
+
+/**
  * How a build is watched (docs/timeline.md "Watching a build"). Playing at the clock's pace, an hour with long pauses
  * is nothing and then a flash. Here every moment something changed gets room of its own, by its weight, and the quiet
  * after it adds at most as much again: a pause reads as a pause, an hour of it as a beat. The whole is scaled to

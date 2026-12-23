@@ -189,7 +189,8 @@ export function whoDid(e: TimelineEvent, claims?: Map<string, string>): Who {
   const { kind, name, id } = e.actor;
   // the label an outside agent gives itself: on the event, or on the tool call that made the same card
   const as = kind !== "agent" ? "" : text(e.data?.claimed === true ? e.data.as : undefined) || (e.object ? (claims?.get(`${id ?? name}|${e.object}`) ?? "") : "");
-  return { key: `${kind}:${id ?? name}|${as}`, name: as || name, kind, ...(kind === "agent" && e.actor.for ? { for: e.actor.for } : {}) };
+  // an agent that comes back takes a new seat: the same label working for the same person is one worker to look at
+  return { key: as ? `agent:${as}|${e.actor.for ?? id ?? name}` : `${kind}:${id ?? name}|`, name: as || name, kind, ...(kind === "agent" && e.actor.for ? { for: e.actor.for } : {}) };
 }
 
 /** the labels given on the tool calls this reader may see, by the card each was about */
@@ -433,10 +434,13 @@ export interface Caption {
 /** a caption stays at least this long */
 export const CAPTION_HOLD = 2_000;
 
+/** and gives way to work outside the frame only after this long */
+const CAPTION_STAYS = 6_000;
+
 const CARD_WORDS: Record<string, [string, string]> = { note: ["a note", "notes"], table: ["a table", "tables"], map: ["a map", "maps"], image: ["a picture", "pictures"], video: ["a video", "videos"], chart: ["a chart", "charts"], file: ["a file", "files"], node: ["a node", "nodes"] };
 const quoted = (s: string | undefined) => (s ? `“${s.length > 48 ? `${s.slice(0, 47)}…` : s}”` : "");
 
-/** several steps by one worker, in one line: "added 3 notes and drew 2 wires", ending with the newest named */
+/** several steps by one worker, in one line: the two things that say most ("added 3 notes and drew 2 wires"), ending with the newest named */
 export function wordsFor(steps: BuildStep[]): string {
   const last = steps[steps.length - 1];
   if (steps.length === 1 || steps.every((s) => s.text === last.text)) return last.text;
@@ -455,7 +459,7 @@ export function wordsFor(steps: BuildStep[]): string {
   some(objects(["card.place", "card.move"]), "moved a card", "moved # cards");
   some(steps.filter((s) => s.kind.endsWith(".remove")).length, "removed a thing", "removed # things");
   some(steps.filter((s) => s.kind === "section.rename" || s.kind.startsWith("note.")).length, "changed a section", "changed # sections");
-  const said = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  const said = parts.slice(0, 2).join(" and ");
   const newest = [...steps].reverse().find((s) => s.name)?.name;
   return newest ? `${said}, the last ${quoted(newest)}` : said;
 }
@@ -481,6 +485,10 @@ export function buildCaptions(steps: BuildStep[], shots: Shot[]): Caption[] {
       by.set(s.who.key, e);
     }
     const lead = [...by.values()].sort((a, b) => b.w - a.w)[0].steps;
+    // nothing in the picture just now, only work elsewhere: the line about what is in the picture stays a little longer
+    const shown = out[out.length - 1];
+    const framed = (section: string | null) => !shot.sections.length || (!!section && shot.sections.includes(section));
+    if (shown && framed(shown.section) && p - shown.p < CAPTION_STAYS && !lead.some((s) => framed(s.section))) continue;
     const last = lead[lead.length - 1];
     const places = new Set(lead.map((s) => s.section));
     const named = lead.length === 1 && (last.kind.startsWith("section.") || last.kind === "card.move");

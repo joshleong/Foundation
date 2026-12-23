@@ -3,7 +3,7 @@
  * the playing itself) and the camera that goes with the work. `watch.ts` says what is watched; build.ts what to show.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { camera, driveCamera, onHand } from "../state/camera";
 import { getState, gridSize, objectWorldRect, requestSnap, sectionFlow, subscribe } from "../state/store";
 import { useUi } from "../state/ui";
@@ -15,9 +15,15 @@ import { atWork, getWatch, planWatch, replayWatch, setWatchFollowing, setWatchMi
 import { clearBuild, paintBuild } from "./BuildSection";
 import "./watch.css";
 
-/** room kept round a framed section, and under it for the strip */
+/** room kept round a framed section, and under it for the strip at its tallest (two lines and a line said) and the names over it */
 const EDGE = 28;
-const FOOT = 172;
+const FOOT = 244;
+
+/** the grid's columns and rows, as one word: when they change the shots are worked out again */
+function shapeOf() {
+  const { grid, sections } = getState();
+  return `${grid.cols.join()}|${grid.rows.join()}|${Object.keys(sections).length}`;
+}
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -91,8 +97,8 @@ function useFollow(w: Watch | null) {
       let at = 0;
       let last = performance.now();
       const step = (now: number) => {
-        // a slow frame lengthens the move rather than lurch
-        at += Math.min(50, now - last);
+        // with the clock, as the playing is; only a long stop is not caught up
+        at += Math.min(250, now - last);
         last = now;
         look(path.at(at / path.ms));
         if (at < path.ms) raf = requestAnimationFrame(step);
@@ -112,6 +118,8 @@ function useFollow(w: Watch | null) {
 export function BuildWatch() {
   const w = useWatch();
   const { read, head, minutes, state } = w ?? {};
+  // rows grow as cards are measured, and a framing worked out before that is of a smaller grid
+  const shape = useSyncExternalStore(subscribe, () => (state === "ready" ? shapeOf() : ""));
   // the grid has to have come in before a build can be framed (an address opens both at once)
   useEffect(() => {
     if (state !== "ready" || !read) return;
@@ -128,6 +136,11 @@ export function BuildWatch() {
       window.removeEventListener("resize", again);
     };
   }, [state, read, minutes]);
+  useEffect(() => {
+    if (!getWatch()?.plan) return;
+    const t = setTimeout(() => planWatch(geometry()), 250);
+    return () => clearTimeout(t);
+  }, [shape]);
   useFollow(w);
 
   // what is there yet, on the live grid: at each change, and when the grid itself draws something new
@@ -191,7 +204,7 @@ function Strip({ w }: { w: Watch }) {
   }, "");
   const p = head?.playingAt ?? 0;
   const done = !!plan && p >= plan.pace.length;
-  const state = w.state === "error" ? "error" : !plan || !head || !read ? "reading" : done ? "done" : head.playing ? "playing" : "paused";
+  const state = w.state === "error" ? "error" : !plan || !head || !read || w.waiting ? "reading" : done ? "done" : head.playing ? "playing" : "paused";
   const k = read && head?.t != null ? read.player.indexAt(head.t) : 0;
   const counts = read?.script.counts[Math.min(k, read.script.n)];
   const caption = plan ? captionAt(plan.captions, p) : null;
@@ -215,7 +228,7 @@ function Strip({ w }: { w: Watch }) {
             {state === "error" ? (
               <p className="bw-line" role="alert">{w.why}</p>
             ) : state === "reading" ? (
-              <p className="bw-line">Opening the history of this grid…</p>
+              <p className="bw-line">{plan ? "Loading its pictures…" : "Opening the history of this grid…"}</p>
             ) : done ? (
               <Closing w={w} />
             ) : caption ? (
@@ -245,7 +258,7 @@ function Strip({ w }: { w: Watch }) {
             <dl className="bw-counts" data-bw-counts={`${counts.sections},${counts.cards},${counts.wires}`}>
               <Count n={counts.sections} one="section" />
               <Count n={counts.cards} one="card" />
-              <Count n={counts.wires} one="wire" />
+              {!!read!.script.wires.size && <Count n={counts.wires} one="wire" />}
             </dl>
           )}
         </div>
