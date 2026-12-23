@@ -3,10 +3,10 @@
  * What a stage's grid looks like, as a picture (scripts/swarm-stage.mjs; docs/grids/README.md): an agent that builds a
  * section looks at it before it says it is done.
  *
- *   node scripts/swarm-look.mjs <stage> --out <file.png> [--section "<name>"] [--day] [--size 1600x1000]
+ *   node scripts/swarm-look.mjs <stage> --out <file.png> [--section "<name>"] [--day] [--size 1600x1000] [--marks] [--wait ms]
  *
  * Opens the grid as the stage's watcher (a viewer, so looking changes nothing), frames the whole grid or one section and
- * takes one picture. For a section it also prints each card's place on that picture, any two lying over each other and any
+ * takes one picture, without the agents' marks and list unless --marks. For a section it also prints each card's place on that picture, any two lying over each other and any
  * reaching outside the section.
  */
 import { chromium } from "@playwright/test";
@@ -19,7 +19,7 @@ const name = process.argv[2];
 const arg = (f, d) => (process.argv.includes(f) ? process.argv[process.argv.indexOf(f) + 1] : d);
 const out = arg("--out");
 if (!name || name.startsWith("--") || !out) {
-  console.error('usage: node scripts/swarm-look.mjs <stage> --out <file.png> [--section "<name>"] [--day] [--size 1600x1000]');
+  console.error('usage: node scripts/swarm-look.mjs <stage> --out <file.png> [--section "<name>"] [--day] [--size 1600x1000] [--marks] [--wait ms]');
   process.exit(2);
 }
 const file = join(resolve(process.env.FOUNDATION_SWARM_DATA || (win ? "C:\\Dev\\foundation-swarm-data" : join(homedir(), "foundation-swarm-data"))), name, "stage.json");
@@ -35,6 +35,10 @@ try {
   const signed = await context.request.post(`${stage.client}/auth/dev`, { headers: { origin: stage.client }, data: { email: stage.watcher.email, name: stage.watcher.name } });
   if (!signed.ok()) throw new Error(`dev sign-in for the watcher: ${signed.status()}`);
   await context.addInitScript(() => localStorage.setItem("foundation-floor", JSON.stringify({ pane: false, tabs: [], tab: null, search: false })));
+  if (!process.argv.includes("--marks")) await context.addInitScript(() => {
+    localStorage.setItem("foundation-trail-marks", "off");
+    addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: ".crew-layer, .crew-roster, .crew-list, .crew-guide { visibility: hidden !important }" })));
+  });
   const page = await context.newPage();
   await page.goto(`${stage.client}/?board=${encodeURIComponent(stage.board)}`);
   await page.waitForFunction(() => !!window.__foundation && Object.keys(window.__foundation.getState().sections).length > 0 && window.__foundationBoard?.()?.status === "live", undefined, { timeout: 60_000 });
@@ -45,7 +49,7 @@ try {
     : null;
   if (wanted && !id) throw new Error(`no section “${wanted}”`);
   await page.evaluate((sid) => window.__foundation.setState({ snapRequest: sid ? { kind: "section", id: sid, nonce: Math.random() } : { kind: "all", whole: true, nonce: Math.random() } }), id);
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(Number(arg("--wait", "6000")));
   mkdirSync(dirname(resolve(out)), { recursive: true });
   await page.screenshot({ path: resolve(out) });
   console.log(resolve(out));

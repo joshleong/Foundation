@@ -47,6 +47,18 @@ async function call(name, args) {
   if (!res.ok) throw new Error(`${res.status} ${body.error ?? res.statusText}`);
   return body.result;
 }
+/** a file kept with the grid and put there as a card; a batch does it too: { tool: "upload", args: { file, section, name } } */
+async function upload(file, { section, name: given }) {
+  const path = resolve(file);
+  if (statSync(path).size > 64 * 1024 * 1024) throw new Error("over 64 MB: too large for a stage");
+  const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".pdf": "application/pdf", ".csv": "text/csv", ".json": "application/json", ".md": "text/markdown", ".stl": "model/stl", ".glb": "model/gltf-binary", ".step": "model/step", ".stp": "model/step" };
+  const name = given ?? basename(path);
+  const kept = extname(name) ? name : name + extname(path);
+  const res = await fetch(`${stage.server}/api/files?board=${encodeURIComponent(stage.board)}&name=${encodeURIComponent(kept)}`, { method: "POST", headers: { ...auth, "content-type": MIME[extname(path).toLowerCase()] ?? "application/octet-stream" }, body: readFileSync(path) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`upload: ${res.status} ${body.error ?? ""}`);
+  return call("place_file", { file: body.file.id, section });
+}
 const show = (v) => console.log(typeof v === "string" ? v : JSON.stringify(v, null, 1));
 
 try {
@@ -60,7 +72,8 @@ try {
     for (let i = from; i < calls.length; i++) {
       const c = calls[i];
       try {
-        const out = await call(c.tool, fill(c.args ?? {}));
+        const args = fill(c.args ?? {});
+        const out = c.tool === "upload" ? await upload(args.file, args) : await call(c.tool, args);
         if (c.as && out?.id) ids[c.as] = out.id;
         console.log(`${i} ${c.tool} ${c.as ? `${c.as}=` : ""}${out?.id ?? (typeof out === "string" ? out.slice(0, 160) : "ok")}`);
       } catch (e) {
@@ -71,15 +84,7 @@ try {
     }
     console.log(JSON.stringify(ids));
   } else if (tool === "upload") {
-    const path = resolve(rest[0]);
-    if (statSync(path).size > 64 * 1024 * 1024) throw new Error("over 64 MB: too large for a stage");
-    const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".pdf": "application/pdf", ".csv": "text/csv", ".json": "application/json", ".md": "text/markdown", ".stl": "model/stl", ".glb": "model/gltf-binary", ".step": "model/step", ".stp": "model/step" };
-    const name = flag("--name", basename(path));
-    const kept = extname(name) ? name : name + extname(path);
-    const res = await fetch(`${stage.server}/api/files?board=${encodeURIComponent(stage.board)}&name=${encodeURIComponent(kept)}`, { method: "POST", headers: { ...auth, "content-type": MIME[extname(path).toLowerCase()] ?? "application/octet-stream" }, body: readFileSync(path) });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(`upload: ${res.status} ${body.error ?? ""}`);
-    show(await call("place_file", { file: body.file.id, section: flag("--section") }));
+    show(await upload(rest[0], { section: flag("--section"), name: flag("--name") }));
   } else show(await call(tool, json(rest[0])));
 } catch (e) {
   console.error(e.message);
