@@ -37,7 +37,7 @@ try {
   await context.addInitScript(() => localStorage.setItem("foundation-floor", JSON.stringify({ pane: false, tabs: [], tab: null, search: false })));
   if (!process.argv.includes("--marks")) await context.addInitScript(() => {
     localStorage.setItem("foundation-trail-marks", "off");
-    addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: ".crew-layer, .crew-roster, .crew-list, .crew-guide { visibility: hidden !important }" })));
+    addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: ".crew-layer, .talk-sheet.is-roster, .crew-guide { visibility: hidden !important }" })));
   });
   const page = await context.newPage();
   await page.goto(`${stage.client}/?board=${encodeURIComponent(stage.board)}`);
