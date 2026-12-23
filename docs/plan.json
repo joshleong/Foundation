@@ -108,6 +108,16 @@
   ],
   "cards": [
     {
+      "id": "settings-server-contrast",
+      "title": "The selected Settings row keeps the server address and icons legible",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "shell",
+      "status": "review",
+      "body": "Fill the entire Settings row in the side menu with the theme accent. Reverse the server pill and keep its connection status visible. Check the label, icon, address and arrow in both themes, including hover, keyboard focus and opening the server panel.",
+      "issue": 402
+    },
+    {
       "id": "grid-navigator",
       "title": "Find grids, notes and tables from the left panel",
       "kind": "plan",
