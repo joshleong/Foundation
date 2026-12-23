@@ -120,6 +120,8 @@ export interface CrewMember {
   private?: boolean;
   /** a turn of a council session (councilsession.ts): "reads" refuses every write, and either refuses call_in_help (a helper would be a run outside the session's count) */
   councilTurn?: "reads" | "builds";
+  /** an outside agent's seat (guestseats.ts): seen like the crew, trusted like the token it came on */
+  guest?: boolean;
   /** sections this agent made, and cards it wrote (with createdBy, the board's word for it) */
   sections: string[];
   made: Set<string>;
@@ -178,9 +180,11 @@ function pickHue(boardId: string, seed: string) {
 /** an agent arrives on the board: a name, a colour and a presence everyone sees */
 export function joinCrew(opts: { boardId: string; userId: string; userName: string; runId: string; task: string; lead?: CrewMember;
   seatId?: string; /** its own name (a T3 agent: "Kimi"); a second one on the board is "Kimi 2" */ name?: string;
-  /** the agent's key ("t3:<id>"); the server's own when absent */ via?: string }): CrewMember {
+  /** the agent's key ("t3:<id>"); the server's own when absent */ via?: string;
+  /** an outside agent's seat (guestseats.ts) */ guest?: boolean }): CrewMember {
   if (opts.lead && opts.lead.left) throw new Error("the agent that called for help has finished");
-  if (crewOn(opts.boardId).length >= MAX_CREW_PER_BOARD) throw new Error(`this board already has ${MAX_CREW_PER_BOARD} agents working; wait for one to finish`);
+  // outside agents and runs a person started here are counted apart: neither can take the other's places
+  if (crewOn(opts.boardId).filter((m) => !!m.guest === !!opts.guest).length >= MAX_CREW_PER_BOARD) throw new Error(`this board already has ${MAX_CREW_PER_BOARD} agents working; wait for one to finish`);
   const board = getBoard(opts.boardId);
   const doc = new Y.Doc();
   const awareness = new awarenessProtocol.Awareness(doc);
@@ -205,6 +209,7 @@ export function joinCrew(opts: { boardId: string; userId: string; userName: stri
     sections: [],
     made: new Set(),
     team: [],
+    ...(opts.guest ? { guest: true } : {}),
     state: {
       user: { name, color: "#6b5bd6", agent: true },
       crew: {
@@ -469,6 +474,7 @@ export function leaveCrew(m: CrewMember, status: "done" | "stopped" | "error" = 
 
 /** may this agent call in another? (only within the person's ask, and a few at most) */
 export function canCallHelp(m: CrewMember): string | null {
+  if (m.guest) return "only an agent a person started here can: a helper is a paid run";
   if (m.lead) return "a helper can't call in helpers of its own";
   if (m.helpers >= MAX_HELPERS) return `at most ${MAX_HELPERS} helpers per ask`;
   if (crewOn(m.boardId).length >= MAX_CREW_PER_BOARD) return `this board already has ${MAX_CREW_PER_BOARD} agents working`;

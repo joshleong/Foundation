@@ -108,6 +108,9 @@ import { addCharacterPipeline, collectionOf, copyOut, layOut as layOutCollection
 import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
+import { fromSeat, guestTools } from "./guestseats.ts";
+import { columnTools } from "./columntools.ts";
+import { shapeTools } from "./shapetools.ts";
 import { formToolTools } from "./formtooltools.ts";
 import { reviewTools } from "./reviews.ts";
 import { checklistTools } from "./checklists.ts";
@@ -2257,7 +2260,7 @@ export const TOOLS: BoardTool[] = [
       const t = resolveTarget(ctx.boardId, target);
       if (!t) throw new Error(`nothing called “${target}” on this board`);
       const member = crewMember(ctx.crew);
-      if (!member) return "only Foundation's own agents can move a person's view; use focus to point instead";
+      if (!member || member.guest) return "only Foundation's own agents can move a person's view; use focus to point instead";
       const m = boardMaps(getBoard(ctx.boardId).doc);
       const name = t.kind === "section" ? (m.sections.get(t.id)?.name ?? target) : (m.objects.get(t.id)?.name ?? target);
       guide(member, t, name, note);
@@ -2281,7 +2284,7 @@ export const TOOLS: BoardTool[] = [
       if (cell && o?.kind !== "table") throw new Error("cells are on tables; point at a table's id with cell");
       if (port && (o?.kind !== "panel" || !(o as PanelDoc).ports.some((p) => p.id === port || p.name === port))) throw new Error(`no port “${port}” on that card`);
       const member = crewMember(ctx.crew);
-      if (!member) return "only Foundation's own agents have a cursor to point with";
+      if (!member) return "you have no cursor to point with: take_seat gives an agent its own";
       const spot = cell ? `cell ${cell.toUpperCase()}` : port ? `port “${port}”` : (o?.name ?? target);
       aim(member, { ...t, ...(cell ? { cell: cell.toUpperCase() } : {}), ...(port ? { port } : {}) }, note ?? `pointing at ${spot}`);
       return `pointing at ${spot}`;
@@ -2294,7 +2297,7 @@ export const TOOLS: BoardTool[] = [
     schema: z.object({}),
     run: (ctx) => {
       const member = crewMember(ctx.crew);
-      if (!member) return "only Foundation's own agents work in a crew";
+      if (!member || member.guest) return "only Foundation's own agents work in a crew";
       return crewWork(member);
     },
   }),
@@ -2329,6 +2332,10 @@ export const TOOLS: BoardTool[] = [
   // Foundation's plan (plantools.ts): read it and the feedback on its cards, and answer that feedback; no board
   ...PLAN_TOOLS,
   ...nodeTools({ addPanel, touch }),
+  // an outside agent's own seat, and the whole grid laid as columns (guestseats.ts, columntools.ts)
+  ...guestTools(crewMember),
+  ...columnTools({ touch }),
+  ...shapeTools({ touch }),
   ...formToolTools({ addPanel, touch }),
   // review films from Creation (reviews.ts): the card, its timed notes and their statuses
   ...reviewTools({ addPanel, touch }),
@@ -2349,7 +2356,9 @@ export function toolByName(name: string) {
  */
 export function actorOf(ctx: ToolCtx): Pick<AuditInput, "actor_kind" | "actor_id" | "actor_name" | "for_person"> {
   if (ctx.person) return { actor_kind: "person", actor_id: ctx.userId, actor_name: ctx.actor };
-  const member = crewMember(ctx.crew);
+  // an outside agent in its own seat (guestseats.ts) is still the token it came on
+  const seated = crewMember(ctx.crew);
+  const member = seated?.guest ? undefined : seated;
   if (!member && ctx.userId === "agent") return { actor_kind: "service", actor_id: "agent", actor_name: ctx.actor };
   return { actor_kind: "agent", actor_id: member ? member.id : `agent:${ctx.userId}`, actor_name: ctx.actor, for_person: ctx.userId === "agent" ? null : ctx.userId };
 }
@@ -2360,6 +2369,7 @@ export function scopeActorOf(ctx: ToolCtx): ScopeActor {
   // label a caller gave itself (mcp.ts ?as=, a route's own word) is kept only as a claim beside it
   if (ctx.person) return { kind: "person", id: ctx.userId, name: userName(ctx.userId) ?? ctx.actor };
   const member = crewMember(ctx.crew);
+  if (member?.guest) return { kind: "agent", id: member.id, name: `${member.userName}'s agent`, for: member.userName, forId: member.userId, claim: member.name };
   if (member) return { kind: "agent", id: member.id, name: member.name, for: member.userName, forId: member.userId };
   if (ctx.userId === "agent") return { kind: "agent", id: "agent", name: "Foundation Agent", ...(ctx.actor !== "Foundation Agent" ? { claim: ctx.actor } : {}) };
   const forName = userName(ctx.userId);
@@ -2408,7 +2418,9 @@ function targetOf(boardId: string, name: string, input: unknown): string | null 
 }
 
 /** Run a tool with idempotency on request_id and input validation; every call is recorded (audit.ts). */
-export async function runTool(ctx: ToolCtx, name: string, rawInput: unknown): Promise<unknown> {
+export async function runTool(caller: ToolCtx, name: string, rawInput: unknown): Promise<unknown> {
+  // an outside agent with a seat here acts from it: its own cursor, its own line on the timeline (guestseats.ts)
+  const ctx = fromSeat(caller);
   const door: Door = ctx.door ?? (ctx.person ? "http" : "agent-run");
   // what it acts on, worked out once (the audit rows and the timeline's line share it)
   let tgt: string | null | undefined;
