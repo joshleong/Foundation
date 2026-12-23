@@ -122,12 +122,11 @@ test("cad object - facts in the viewer and a single tool row at every width", as
     await expect(c.locator(".frame-tray [data-tray-fact]")).toHaveCount(0);
     await expect(c.locator(".frame-tray .tray-line")).toHaveCount(1);
     expect(await cutOff(c), `cut off at ${w}`).toEqual([]);
-    const face = (await c.locator(".frame-card").boundingBox())!;
     const pill = (await c.locator(".card-pill").boundingBox())!;
     const tray = (await c.locator(".frame-tray").boundingBox())!;
     expect(Math.abs(tray.height - pill.height)).toBeLessThan(1.5);
     const wrapped = tray.y >= pill.y + pill.height;
-    if (wrapped) expect(Math.abs(tray.x + tray.width - face.x - face.width)).toBeLessThan(3);
+    if (wrapped) expect(Math.abs(tray.x + tray.width - pill.x - pill.width)).toBeLessThan(3);
     else {
       expect(Math.abs(tray.y - pill.y)).toBeLessThan(1.5);
       expect(tray.x + tray.width).toBeLessThan(pill.x);

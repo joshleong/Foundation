@@ -134,7 +134,7 @@ for (const scheme of ["light", "dark"] as const) {
     await near("04_note-picked", `[data-obj-id="${note}"] .frame-card`, 60);
     const notePill = await selectCard(slot(note));
     await expect(notePill.locator("button")).toHaveCount(3);
-    await expect(notePill.locator(".fs-open + [data-card-more]")).toBeVisible();
+    await expect(notePill.locator("[data-card-more] ~ .fs-open")).toBeVisible();
     await noteMenuPick(page, slot(note), /Hide the background/);
     await expect(slot(note).locator(".frame-card")).toHaveClass(/is-bare/);
     await slot(note).locator(".frame-card").click({ position: { x: 60, y: 60 } });

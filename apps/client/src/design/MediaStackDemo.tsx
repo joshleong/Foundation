@@ -51,7 +51,7 @@ function PictureCard({ w, h, pics, fit, crop, selected, lift, state, at = 0, onF
   const top = PHOTOS[pics[0] % PHOTOS.length];
   const many = pics.length > 1;
   const pill: ReactNode = (
-    <CardPill>
+    <CardPill full={<CardButton className="fs-open" label={many ? "See them all" : "See the picture"}><ExpandGlyph /></CardButton>}>
       {many && (
         <button type="button" className="media-stack-count media-flip" aria-label={`Picture ${at + 1} of ${pics.length}: flip to the next`} onClick={onFlip}>
           <FlipGlyph key={at} />
@@ -60,9 +60,6 @@ function PictureCard({ w, h, pics, fit, crop, selected, lift, state, at = 0, onF
           {pics.length}
         </button>
       )}
-      <CardButton className="fs-open" label={many ? "See them all" : "See the picture"}>
-        <ExpandGlyph />
-      </CardButton>
       <CardButton className="media-more" label="More">
         <MoreDots />
       </CardButton>

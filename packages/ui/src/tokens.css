@@ -355,6 +355,8 @@
   --card-bar-h: 36px;
   --card-button: 30px;
   --card-tools-h: 40px;
+  /* a card's tools reach this far past its right edge: the gap between two cards */
+  --card-tools-out: var(--space-5);
   --card-linger: 140ms;
   --section-header-rest: 0.9;
 

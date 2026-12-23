@@ -52,6 +52,7 @@ import { T3Glyph } from "./glyphs";
 import { PaneRename } from "./PaneRename";
 import { settleSpring } from "./MenuGrip";
 import { ArchivedGrids } from "./ArchivedGrids";
+import { SideHuddles } from "./SideHuddles";
 import { flipKind, orderedIds, placeBeside, setOrder, setOrders, setSorting, sortedRows, useFoldedKinds, useGridOrder, useMenuSorting, zoneOf, type Beside, type MenuSort } from "../lib/gridOrder";
 
 interface Props {
@@ -708,6 +709,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                 : (
                   <>
                     <FindInGrids grids={listed} notes={notesOn} tables={tablesOn} onSwitch={onSwitch} sort={sortLine}>
+                    <SideHuddles board={place.kind === "grid" ? current : null} canWrite={!viewer} />
                     {!sorting.byKind
                       ? kidsOf(null, listed).map((b) => row(b, 0, true))
                       : kindsShown.map((k) => {

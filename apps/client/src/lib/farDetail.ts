@@ -9,9 +9,11 @@
  *   data-far-head  the camera is far out: the section's name is drawn larger and its tools rest
  *   data-far       its cards are drawn small (the camera's scale times the section's fit)
  * and two numbers beside them, `--far-hk` and `--far-k`: how much larger a name is drawn to stay readable, in a
- * few coarse steps so a zoom restyles the section a handful of times, never per frame.
+ * few coarse steps so a zoom restyles the section a handful of times, never per frame. `--far-pad` is the room its
+ * cards are drawn with at the section's edge, where its name lines up with them.
  */
 import { camera, onCamera, paintsScaledLayersInFull } from "../state/camera";
+import { CONTENT_PAD } from "../state/store";
 import { GESTURE_GAP_MS } from "./wheel";
 
 /** drawn under this, a card's words give way to bars; it comes back a little above, so a zoom resting here doesn't flicker */
@@ -53,7 +55,10 @@ function mark(e: Entry, scale: number) {
   const k = far ? nameStep(scale * e.fit) : 1;
   if (farHead !== e.farHead) {
     e.farHead = farHead;
-    if (farHead) e.el.dataset.farHead = "1";
+    if (farHead) {
+      e.el.dataset.farHead = "1";
+      e.el.style.setProperty("--far-pad", `${Math.round(CONTENT_PAD * e.fit)}px`);
+    }
     else delete e.el.dataset.farHead;
   }
   if (far !== e.far) {
@@ -108,6 +113,7 @@ export function watchFar(id: string, el: HTMLElement, fit: number): () => void {
     delete el.dataset.farHead;
     el.style.removeProperty("--far-k");
     el.style.removeProperty("--far-hk");
+    el.style.removeProperty("--far-pad");
     if (!sections.size) {
       stop?.();
       stop = null;
@@ -120,5 +126,6 @@ export function farFit(id: string, fit: number) {
   const e = sections.get(id);
   if (!e || e.fit === fit) return;
   e.fit = fit;
+  if (e.farHead) e.el.style.setProperty("--far-pad", `${Math.round(CONTENT_PAD * fit)}px`);
   mark(e, camera.scale);
 }

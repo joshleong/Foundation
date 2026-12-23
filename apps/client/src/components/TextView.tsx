@@ -403,9 +403,8 @@ export function TextSpecimen({ text, px = TEXT_PX, fx, paper, active, editing }:
           </div>
         </div>
         {active && (
-          <CardPill>
+          <CardPill full={<CardButton label="Full screen"><ExpandGlyph /></CardButton>}>
             <CardButton className="text-emoji-btn" label="Add an emoji">☺</CardButton>
-            <CardButton label="Full screen"><ExpandGlyph /></CardButton>
             <CardMore />
           </CardPill>
         )}

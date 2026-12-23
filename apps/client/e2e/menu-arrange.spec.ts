@@ -55,8 +55,9 @@ for (const scheme of ["dark", "light"] as const) {
   test(`All Grids moves by hand and sorts, ${scheme}`, async ({ browser }) => {
     test.setTimeout(180_000);
     mkdirSync(SHOTS, { recursive: true });
-    const p = await person(browser, "Ada Test", `ada-arrange-${scheme}@normal.dev`, "company", { colorScheme: scheme, deviceScaleFactor: 2 });
+    const p = await person(browser, "Ada Test", `ada-arrange-${scheme}@normal.dev`, "company", { colorScheme: scheme, deviceScaleFactor: 2, viewport: { width: 1440, height: 1600 } });
     const page = p.page;
+    // (tall: the mouse can only hold a row that is in the window, and other specs leave their grids in the list)
     const tag = ` ${Date.now().toString(36)}`;
     const made: Record<string, string> = {};
     for (const [name, kind] of [["Alpha", "grid"], ["Bravo", "grid"], ["Charlie", "grid"], ["Deck", "deck"]] as const) {

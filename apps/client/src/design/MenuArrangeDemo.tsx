@@ -3,6 +3,14 @@ import { GridFilters, GridMatchLabel } from "../shell/FindInGrids";
 import { SheetGlyph } from "../sheets/GridTablesTree";
 import { ChevronGlyph, ContentsGlyph, SectionGlyph, SpaceGlyph } from "../shell/SpaceGlyph";
 import type { SpaceKind } from "../lib/grids";
+import { HuddleGroup } from "../shell/SideHuddles";
+import type { HuddlePlace } from "../lib/huddlePlaces";
+
+const HUDDLES: HuddlePlace[] = [
+  { board: "supply", portal: "h1", name: "Fan shroud review", who: "Ada, Kai", live: true },
+  { board: "design", portal: "h2", name: "Design", who: "Mira", live: true },
+  { board: "supply", portal: "h3", name: "Standup", who: "", live: false },
+];
 
 /**
  * All Grids, arranged by hand and sorted (DESIGN §5 Side menu, 2026-12-15, Josh: "I also don't see the left panel all
@@ -98,6 +106,7 @@ export function MenuArrangeDemo() {
               </div>
               <Sort by="Your order" kind />
             </div>
+            <HuddleGroup places={HUDDLES} here="supply" />
             <Kind name="Grids" n={3}>
               <Row id="supply" name="Supply" caret current count={4} />
               <Row id="stock" name="Inventory" d={1} />
@@ -111,12 +120,13 @@ export function MenuArrangeDemo() {
             </Kind>
           </section>
         </div>
-        <div className="floor-demo-caption">The arrow shows child grids. The list opens notes and tables.</div>
+        <div className="floor-demo-caption">Huddles come first: who is in a call now, on any grid you can see, then this grid’s own cards. Press one to go to it.</div>
       </div>
       <div>
         <div className="side-pane f-paper" style={pane}>
           <section className="pane-group">
             <Sort by="Your order" kind />
+            <HuddleGroup places={[]} onAdd={() => {}} />
             <Kind name="Grids" n={3}>
               <Row id="supply" name="Supply" caret count={4} />
               <Where name="Apps" d={1} held />

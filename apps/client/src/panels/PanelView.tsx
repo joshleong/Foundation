@@ -270,10 +270,11 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
     );
   }
 
+  const isModel = panel.panel === "file" && MODEL_EXT.test(fileOf(panel).name);
   return (
     <ObjectFrame
       id={panel.id}
-      title={`${GLYPH[panel.panel]}  ${panel.name}`}
+      title={isModel ? panel.name : `${GLYPH[panel.panel]}  ${panel.name}`}
       pos={pos}
       width={panel.w}
       float={panel.float}
@@ -290,6 +291,10 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       bodyClass={`panel-body panel-${panel.panel}`}
       farName={WORD_PANELS.has(panel.panel)}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
+      // a model's tools are what it is selected for: out with it, folded by its button. Its whole bar drags it, so
+      // the marks at the head of it, which do nothing of their own, are left off
+      trayStartsOpen={isModel}
+      grip={!isModel}
       // A full-screen model already has a FileTray inside its CAD viewer.
       tray={panel.panel === "file" && panel.status !== "running" && !(fullscreen && cad && MODEL_EXT.test(fileOf(panel).name))
         ? <FileTray panel={panel} paper={paper} />

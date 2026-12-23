@@ -68,6 +68,7 @@ async function checkPill(card: Locator) {
   expect(box.x + box.width / 2).toBeGreaterThan(face.x + face.width / 2);
   expect(box.y).toBeLessThan(face.y + face.height);
   expect(box.y + box.height).toBeGreaterThan(face.y + face.height);
+  expect(box.x + box.width, "the pill reaches past the card's right edge").toBeGreaterThan(face.x + face.width + 4);
   const actions = pill.locator("button:visible");
   expect(await actions.count()).toBeGreaterThanOrEqual(2);
   expect(await actions.count()).toBeLessThanOrEqual(3);
@@ -227,8 +228,6 @@ export async function checkCornerTools(browser: Browser, theme: Theme) {
     await page.keyboard.press("Escape");
 
     const model = await choose(page, ids.model, ".cad-stage");
-    await expect(model.locator(".frame-tray")).toBeHidden();
-    await model.locator("[data-card-tools]").click();
     const tray = model.locator(".frame-tray .file-tray");
     await expect(tray.locator(".tray-line")).toHaveCount(1);
     await expect(tray.locator('[data-cad-act="cut"]')).toBeVisible();

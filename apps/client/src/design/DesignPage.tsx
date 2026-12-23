@@ -60,7 +60,7 @@ import { modeInfo } from "../lib/sectionModes";
 const ALL_MODES = (["grid", "flow", "free"] as const).map(modeInfo);
 import { FlowLattice } from "../components/FlowLattice";
 import { SectionLayoutEditor } from "../components/SectionLayoutEditor";
-import { arrange, carryTo, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
+import { arrange, carryTo, cellAtPx, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
 import type { FlowLattice as Lattice } from "../state/store";
 import type { GridPlace, SectionLayout } from "@foundation/protocol";
 import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
@@ -1211,9 +1211,8 @@ function DesignSections() {
             <div className="frame-anchor chrome-icons oncall-static" style={{ width: 200, marginBottom: "var(--space-7)" }}>
               <div className="frame-card ctx-active">
                 <div className="frame-body oncall-media" />
-                <CardPill>
+                <CardPill full={<CardButton label="Full screen"><ExpandGlyph /></CardButton>}>
                   <CardButton label="Mute">&#9834;</CardButton>
-                  <CardButton label="Full screen"><ExpandGlyph /></CardButton>
                   <CardMore />
                 </CardPill>
               </div>
@@ -1306,6 +1305,9 @@ function DesignSections() {
             <div className="effect-label">Flow: cards keep their size and wrap, row by row; the section draws at 100 % and scrolls. One card is pinned to the right (only Flow has pins): it stands the section's height and stays. The section's own scroll bar is at the flow's right edge, a 4 px thumb on no track; at the foot, how many cards are below with the key that reaches them (the key goes once it has been used three times). A press on the pill goes down a page</div>
           </div>
           <div className="oncall-cell" data-design-section-landing>
+            <LandingDemo />
+          </div>
+          <div className="oncall-cell">
             <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 300 }} data-chrome="rest">
               <div className="section-body" style={{ position: "relative", height: 300, inset: 0 }}>
                 <div className="section-content is-carrying" style={{ width: 800, height: 300 }}>
@@ -1320,7 +1322,7 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">What is about to happen, drawn where it will happen, the same mark in every mode: Lands here, a dashed outline in the select colour at the size the card will have. In Flow it is the card's slot, the others already wrapped around it; in Grid its cells; in Free, for a card carried in from another section, its spot. The chip says the mode's rule</div>
+            <div className="effect-label">What is about to happen, drawn where it will happen, the same mark in every mode: Lands here, an outline in the select colour at the size the card will have, held by threads between the paper’s own dots. In Flow it is the card's slot, the others already wrapped around it; in Grid its cells; in Free, for a card carried in from another section, its spot. The chip says the mode's rule</div>
           </div>
           <div className="oncall-cell">
             <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
@@ -1457,9 +1459,8 @@ function DesignSections() {
                 <div className="frame-anchor bar-rise oncall-static" style={{ width: 400 }}>
                   <div className="frame-card panel-card kind-app">
                     <CardBar title="Stock count" />
-                    <CardPill>
+                    <CardPill full={<CardButton label="Full screen"><ExpandGlyph /></CardButton>}>
                       <AppConnection {...connection} />
-                      <CardButton label="Full screen"><ExpandGlyph /></CardButton>
                       <CardMore />
                     </CardPill>
                   </div>
@@ -1948,7 +1949,7 @@ function DesignSections() {
         <NoteDemo />
       </Section>
 
-      <Section title="Formatting, folded" note="Aa opens one row of tools beside the corner pill, or below it on a narrow card. More formatting holds the commands that do not fit. Notes and tables remember the setting across devices. Keyboard shortcuts work with the row folded.">
+      <Section title="Formatting, folded" note="Selecting a note or a table opens one row of tools beside the corner pill, or below it on a narrow card. Aa folds it. More formatting holds the commands that do not fit. Notes and tables remember the setting across devices. Keyboard shortcuts work with the row folded.">
         <FormatBarDemo />
       </Section>
 
@@ -2540,9 +2541,8 @@ function NoteDemo() {
     <div className="frame-anchor chrome-bar bar-rise oncall-static" style={{ width: 400, marginBlock: "var(--space-7)" }}>
       <div className={`frame-card note-card ctx-active${on === "bare" ? " is-bare" : ""}`}>
         <CardBar title="Launch plan" />
-        <CardPill>
+        <CardPill full={<CardButton label="Full screen"><ExpandGlyph /></CardButton>}>
           {on !== "markdown" && <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>}
-          <CardButton label="Full screen"><ExpandGlyph /></CardButton>
           <CardMore />
         </CardPill>
         <div className="frame-body note-body">
@@ -2557,7 +2557,7 @@ function NoteDemo() {
     <div className="adapt-row note-demo">
       <div className="oncall-cell">
         {box(false)}
-        <div className="effect-label">Select the note and press Aa to see formatting tools.</div>
+        <div className="effect-label">Select the note: its formatting tools are out. Press Aa to fold them.</div>
       </div>
       <div className="oncall-cell">
         <div className="rich-kinds is-specimen" role="menu" aria-label="Text style">
@@ -2659,9 +2659,8 @@ function NotePagesDemo() {
       <div className="oncall-cell">
         <div className="frame-card note-card is-page oncall-static" style={{ position: "relative", width: 360 }}>
           <CardBar title="Rotor plan" grip={false} />
-          <CardPill>
+          <CardPill full={<CardButton label="Full screen"><ExpandGlyph /></CardButton>}>
             <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>
-            <CardButton label="Full screen"><ExpandGlyph /></CardButton>
             <CardMore />
           </CardPill>
           <div className="note-inner" style={{ height: 160 }}>
@@ -4378,6 +4377,37 @@ const SPEC_LAYOUTS: { label: string; layout?: SectionLayout; open?: boolean; car
   },
   { label: "Airy: the same cards, cells 28 apart", layout: { gap: 28 } },
 ];
+
+/** where a held card lands, on the paper's own dots: it follows the pointer, a cell at a time */
+function LandingDemo() {
+  const grid = gridSpec(0, 744);
+  const card = { w: 3, h: 2 };
+  const [at, setAt] = useState<GridPlace>({ c: 2, r: 0 });
+  const land = rectOf({ ...at, ...card }, grid);
+  return (
+    <>
+      <div
+        className="section-card oncall-static oncall-section active"
+        style={{ width: 800, height: 420 }}
+        data-chrome="rest"
+        data-design-landing
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          const next = cellAtPx(e.clientX - box.left - 28 - land.w / 2, e.clientY - box.top - 28 - land.h / 2, grid, card.w);
+          const r = Math.min(next.r, 2);
+          if (next.c !== at.c || r !== at.r) setAt({ c: next.c, r });
+        }}
+      >
+        <div className="section-body design-dots" style={{ position: "relative", height: 420, inset: 0 }}>
+          <div className="section-content is-carrying" style={{ width: 800, height: 420 }}>
+            <FlowLattice lattice={{ mode: "grid", grid, carry: land, next: null }} height={420} shown />
+          </div>
+        </div>
+      </div>
+      <div className="effect-label">Move the pointer over the paper. The threads both places share stay still, the new ones draw out dot to dot from where the landing was, and the rest fade.</div>
+    </>
+  );
+}
 
 /** a section's cells laid out by its own rules (lib/cellGrid.ts), with the cards drawn where they stand */
 function SpecLattice({ items, height, layout, carry }: { items: Item[]; height: number; layout?: SectionLayout; carry?: { id: string; w: number; h: number; to: GridPlace } }) {

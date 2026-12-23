@@ -21,11 +21,10 @@ function Bar({ open }: { open: boolean }) {
     <div className="frame-anchor chrome-bar bar-rise oncall-static" style={{ width: 300, marginBlock: "var(--space-7)" }}>
       <div className="frame-card note-card ctx-active">
         <CardBar title="Launch plan" />
-        <CardPill>
+        <CardPill full={<CardButton label="Expand"><ExpandGlyph /></CardButton>}>
           <CardButton className={"format-toggle" + (open ? " is-on" : "")} aria-pressed={open} label="Formatting" tip={open ? "Fold the formatting away" : "Formatting"}>
             <FormatGlyph open={open} />
           </CardButton>
-          <CardButton label="Expand"><ExpandGlyph /></CardButton>
           <CardMore />
         </CardPill>
         <div className="frame-body note-body">
@@ -71,11 +70,10 @@ function FormattedTable() {
     <div className="table-anchor carrier-demo-table" style={{ width: 420, marginBottom: 56 }}>
       <div className="table-card ctx-active">
         <CardBar kind="table" title="Parts" />
-        <CardPill>
+        <CardPill full={<CardButton label="Expand"><ExpandGlyph /></CardButton>}>
           <CardButton className="format-toggle is-on" aria-pressed label="Formatting">
             <FormatGlyph open />
           </CardButton>
-          <CardButton label="Expand"><ExpandGlyph /></CardButton>
           <CardMore />
         </CardPill>
         <div className="sheet-wrap">

@@ -11,9 +11,15 @@
 }
 
 /* ---------- the section's own name row ---------- */
+/* It stands in the middle of the whole band over the cards (its row and the room above them), in line with their left
+   edge, and no larger than leaves it room there (2026-12-22, Josh: "titles when zoomed out can have a bit more
+   padding, they look a be squashed") */
 [data-far-head] > .section-header > .section-name {
-  font-size: calc(var(--text-14) * var(--far-hk, 1));
-  line-height: 1;
+  font-size: calc(var(--text-14) * min(var(--far-hk, 1), 3.6));
+  line-height: 1.2;
+  padding: 0;
+  margin-left: calc(var(--far-pad, 28px) - var(--space-3) - var(--space-1));
+  translate: 0 calc(var(--far-pad, 28px) / 2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -110,7 +116,8 @@
 [data-far] .frame-card > .far-name {
   position: absolute;
   box-sizing: border-box;
-  padding: calc(var(--space-2) * var(--far-k, 1)) calc(var(--space-3) * var(--far-k, 1));
+  /* a small card gives its width to its name first */
+  padding: calc(1.5 * var(--space-2) * var(--far-k, 1)) min(1.25 * var(--space-3) * var(--far-k, 1), 8%);
   border-radius: var(--radius-card) var(--radius-card) 0 0;
   background: var(--carrier);
   color: var(--ink);

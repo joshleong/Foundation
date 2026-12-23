@@ -35,14 +35,13 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
         <CardBar title={glyph ? `${glyph}  ${name}` : name}>
           {note && <AgentPill name="Wren" />}
         </CardBar>
-        {cardClass.includes("ctx-active") && <CardPill>
+        {cardClass.includes("ctx-active") && <CardPill full={<CardButton className="fs-open" label="Full screen"><ExpandGlyph /></CardButton>}>
           {note && (
             <CardButton className={formatting ? "format-toggle is-on" : "format-toggle"} label="Formatting" aria-pressed={formatting}>
               <FormatGlyph open={formatting} />
             </CardButton>
           )}
           {extras}
-          <CardButton className="fs-open" label="Full screen"><ExpandGlyph /></CardButton>
           <CardMore />
         </CardPill>}
         {children}
@@ -68,9 +67,8 @@ function TableCard({ forward, wide = 300 }: { forward: boolean; wide?: number })
     <div className="table-anchor carrier-demo-table" style={{ width: wide }}>
       <div className={forward ? "table-card ctx-active" : "table-card"}>
         <CardBar kind="table" title="Parts" data-far-name="Parts" />
-        {forward && <CardPill>
+        {forward && <CardPill full={<CardButton label="Open as a sheet"><ExpandGlyph /></CardButton>}>
           <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>
-          <CardButton label="Open as a sheet"><ExpandGlyph /></CardButton>
           <CardMore />
         </CardPill>}
         <div className="sheet-wrap">

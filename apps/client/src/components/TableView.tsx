@@ -1388,7 +1388,15 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           }}
         />
         {(isActive || table.folded) && (
-          <CardPill label="Table tools" getScale={getScale}>
+          <CardPill
+            label="Table tools"
+            getScale={getScale}
+            full={(
+              <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table, picked, range)} data-table-sheet>
+                <SheetGlyph />
+              </CardButton>
+            )}
+          >
             {canWrite && table.folded && <CardRestore onClick={() => setObjectFolded(table.id, false)} />}
             {canFormat && (
               <FormatToggle
@@ -1399,9 +1407,6 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
                 }}
               />
             )}
-            <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table, picked, range)} data-table-sheet>
-              <SheetGlyph />
-            </CardButton>
             <CardMore onClick={(e) => openCardMore(table.id, e.currentTarget)} />
           </CardPill>
         )}

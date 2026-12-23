@@ -572,6 +572,36 @@
   letter-spacing: 0;
   text-transform: none;
 }
+/* Huddles, the first group (SideHuddles.tsx): its rows start where the grids' do. Who is in a live one gives way
+   before its name does */
+.side-huddles {
+  margin-bottom: var(--space-3);
+}
+.side-pane .pane-row.side-huddle {
+  padding-left: calc(var(--space-6) + var(--space-1));
+  box-sizing: border-box;
+  text-decoration: none;
+}
+.side-huddle > .pane-label {
+  flex: 0 1 auto;
+}
+.side-huddle > .pane-when {
+  flex: 0 8 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-huddle.is-add {
+  color: var(--color-mist);
+}
+.side-huddles-none {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) var(--space-3) calc(var(--space-6) + var(--space-1));
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.4 var(--font-sans);
+}
 .pane-seg-btn.is-over {
   box-shadow: 0 0 0 2px var(--color-pulse);
   color: var(--color-frost);

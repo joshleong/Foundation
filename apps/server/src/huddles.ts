@@ -1563,6 +1563,37 @@ export function liveHuddlesFor(user: UserInfo): LiveHuddleRow[] {
   return out;
 }
 
+/** a grid with a huddle going on: where it opens (its fullest huddle), and how many are in them */
+export interface ActiveGridRow {
+  board: string;
+  name: string;
+  portal: string;
+  huddles: number;
+  devices: number;
+  agents: number;
+  /** who is in the huddle it opens at */
+  people: string[];
+}
+
+/** the grids with a huddle going on that this person can see; a private meeting only to those invited, admins included */
+export function activeGridsFor(user: UserInfo): ActiveGridRow[] {
+  const out = new Map<string, ActiveGridRow>();
+  const sending = (room: Room) => [...room.conns.values()].filter((c) => c.sending).length;
+  const live = [...rooms.values()].filter((room) => room.home === "board" && sending(room) > 0);
+  for (const room of live.sort((a, b) => b.agents.size - a.agents.size || sending(b) - sending(a))) {
+    const { boardId, huddleId } = room;
+    if (!canSeeBoard(user, boardId) || !mayEnterMeeting(user, boardId, huddleId)) continue;
+    const board = one<{ name: string }>("select name from boards where id = ? and archived_at is null", boardId);
+    if (!board || !huddlePanel(boardId, huddleId)) continue;
+    const row = out.get(boardId) ?? { board: boardId, name: board.name, portal: huddleId, huddles: 0, devices: 0, agents: 0, people: peopleIn(room).slice(0, 20) };
+    row.huddles++;
+    row.devices += sending(room);
+    row.agents += room.agents.size;
+    out.set(boardId, row);
+  }
+  return [...out.values()].sort((a, b) => b.agents - a.agents || b.devices - a.devices || a.name.localeCompare(b.name));
+}
+
 export interface SessionRow {
   id: string;
   huddleId: string;
@@ -1683,6 +1714,8 @@ export function huddleRoutes(r: Router) {
     return startChannelHuddle(u, req.params.id, typeof b.request_id === "string" ? b.request_id.slice(0, 120) : undefined);
   });
   r.get("/api/huddles/live", (req) => ({ live: liveHuddlesFor(requireUser(req)) }));
+  // the side menu's Huddles (client shell/SideHuddles.tsx): the shared server answers the same path with the same shape
+  r.get("/api/grids/active", (req) => ({ grids: activeGridsFor(requirePerson(req)) }));
   r.get("/api/huddles/sessions", (req) => {
     const u = requireUser(req);
     return { sessions: sessionsFor(u, { q: req.query.get("q") ?? "", limit: Number(req.query.get("limit") ?? 50) || 50 }) };

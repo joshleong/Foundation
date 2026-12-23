@@ -89,7 +89,7 @@ async function checkPill(p: Page, id: string) {
   const pill = await rect(p, sel(id, ".card-pill"));
   expect(pill.y).toBeLessThan(card.bottom);
   expect(pill.bottom).toBeGreaterThan(card.bottom);
-  near(pill.right, card.right - 25 * (await scaleOf(p, id)), 2);
+  near(pill.right, card.right + 16 * (await scaleOf(p, id)), 2);
   expect(await frame.evaluate(el => getComputedStyle(el, "::before").content)).toBe("none");
 }
 

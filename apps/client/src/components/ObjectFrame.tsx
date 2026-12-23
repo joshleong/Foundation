@@ -58,8 +58,12 @@ interface Props {
   openUrl?: string;
   /** A removal that could lose someone’s work opens this confirmation first. */
   confirmRemove?: { name: string; note: string };
+  /** false: no grip mark at the head of the bar (the whole bar still drags) */
+  grip?: boolean;
   /** file actions in the bottom row */
   tray?: ReactNode;
+  /** the tray is out when the card is selected, until it is folded with File tools */
+  trayStartsOpen?: boolean;
   /** dropped onto another card's face, it goes into that card (a picture onto a picture: a stack; MediaView.tsx) */
   dropOnto?: DropOnto;
   /** its name can be changed on its bar: a double-click on the name turns it into a field (Enter keeps, Esc drops) */
@@ -126,11 +130,13 @@ export function ObjectFrame({
   openUrl,
   fullLabel,
   confirmRemove,
+  grip,
   tray,
+  trayStartsOpen = false,
   dropOnto,
   onRename,
 }: Props) {
-  const [trayOpen, setTrayOpen] = useState(false);
+  const [trayOpen, setTrayOpen] = useState(trayStartsOpen);
   const [renaming, setRenaming] = useState(false);
   const renameDropped = useRef(false);
   const titleRef = useRef<HTMLSpanElement>(null);
@@ -455,6 +461,7 @@ export function ObjectFrame({
         {fullscreen ? <FullscreenBar id={id} title={title} url={openUrl} /> : <CardTrail id={id} />}
         {chrome === "bar" && (
           <CardBar
+            grip={grip}
             title={renaming && onRename ? (
               <input
                 className="frame-title frame-rename"
@@ -544,15 +551,14 @@ export function ObjectFrame({
         {/* its name, for when the section is drawn too small to read its words (lib/farDetail.ts, far-detail.css) */}
         {farName && !folded && !fullscreen && <span className="far-name" aria-hidden>{title}</span>}
         {!fullscreen && (isActive || folded) && (
-          <CardPill getScale={getScale} label={`${title} tools`}>
-            {folded ? (
-              getUi().role !== "viewer" && <CardRestore onClick={() => setObjectFolded(id, false)} />
-            ) : (
-              <>
-                {tray ? <FileToolsButton open={trayOpen} onClick={() => setTrayOpen((open) => !open)} /> : primary}
-                {customMore !== null && <FullscreenButton id={id} says={fullLabel} />}
-              </>
-            )}
+          <CardPill
+            getScale={getScale}
+            label={`${title} tools`}
+            full={!folded && customMore !== null && <FullscreenButton id={id} says={fullLabel} />}
+          >
+            {folded
+              ? getUi().role !== "viewer" && <CardRestore onClick={() => setObjectFolded(id, false)} />
+              : tray ? <FileToolsButton open={trayOpen} onClick={() => setTrayOpen((open) => !open)} /> : primary}
             {customMore === undefined ? (
               <CardMore onClick={(e) => openCardMore(id, e.currentTarget, folded ? [] : moreItems?.(e.currentTarget))} />
             ) : customMore}
