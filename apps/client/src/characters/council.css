@@ -14,7 +14,7 @@
   display: grid;
   place-items: center;
   color: var(--crew, var(--color-dim));
-  font: 500 var(--text-18, 18px) / 1 var(--font-sans);
+  font: 500 18px / 1 var(--font-sans);
 }
 .avatar-still {
   object-fit: cover;
@@ -200,13 +200,13 @@
   grid-template-rows: auto max-content;
 }
 .council-place.above-hud .council {
-  bottom: calc(2 * var(--space-7) + var(--space-4) + var(--huddle-tray-h, 0px));
+  bottom: calc(2 * var(--space-7) + var(--space-4));
 }
 @container stand (width < 260px) {
   /* Share the two toolbar rows with the council buttons. Leave the full width for a portrait. */
   .council-place.above-hud .council {
     --bar-room: calc(3 * var(--space-7) + var(--space-6) + var(--space-2));
-    bottom: calc(var(--bar-room) + var(--huddle-tray-h, 0px));
+    bottom: var(--bar-room);
     padding-inline: var(--space-3);
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "seats" "line";
@@ -1854,7 +1854,7 @@ button.thought-face:focus-visible,
   text-wrap: pretty;
 }
 .agent-info-code {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-code);
 }
 .agent-info-pick {
   width: 100%;

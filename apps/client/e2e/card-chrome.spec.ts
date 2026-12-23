@@ -99,9 +99,11 @@ async function openTools(p: Page, id: string) {
   await expect(slot(p, id).locator(".frame-tray")).toBeVisible();
 }
 
+/** The menu that is open: a Design card on the board draws specimens of menus too. */
+const MENU = ".context-menu:not(.is-specimen, .cardmenu-demo-menu)";
 async function removeCard(p: Page, id: string) {
   await (await selectCard(slot(p, id))).locator("[data-card-more]").click();
-  await p.locator(".context-menu").getByRole("button", { name: /Remove/ }).click();
+  await p.locator(MENU).getByRole("button", { name: /Remove/ }).click();
 }
 const near = (a: number, b: number, by = 0.75) => expect(Math.abs(a - b), `${a} ≈ ${b}`).toBeLessThan(by);
 type Box = { x: number; y: number; w: number; h: number; bottom: number; right: number };
@@ -253,8 +255,8 @@ test("1 · removing a character asks first; removed, it leaves the board, the ro
   await frame(kai.page, ids.Taro);
   const viewerPill = await selectCard(slot(kai.page, ids.Taro));
   await viewerPill.locator("[data-card-more]").click();
-  await expect(kai.page.locator(".context-menu")).toBeVisible();
-  await expect(kai.page.locator(".context-menu").getByRole("button", { name: /Remove/ })).toHaveCount(0);
+  await expect(kai.page.locator(MENU)).toBeVisible();
+  await expect(kai.page.locator(MENU).getByRole("button", { name: /Remove/ })).toHaveCount(0);
   await kai.page.keyboard.press("Escape");
 
   // Remove asks first and leaves the card in place.

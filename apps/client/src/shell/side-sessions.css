@@ -83,7 +83,7 @@
   border-right: 1.3px solid var(--color-dim);
   border-bottom: 1.3px solid var(--color-dim);
   transform: rotate(-45deg);
-  transition: transform 160ms var(--ease-out, ease-out);
+  transition: transform 160ms var(--ease-out-soft);
 }
 .ss-fold.is-open {
   transform: rotate(45deg);

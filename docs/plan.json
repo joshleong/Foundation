@@ -478,8 +478,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\n`var(--font-mono)` is not a token, and three uses with no fallback leave their text in the parent's font. 17 alias names are used 576 times; `--accent` is ink and `--pulse` is green.\n\nDone when a test proves every `var()` names a token or a local property, the three fonts are fixed, and the aliases are migrated and removed.",
+      "status": "doing",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\n`var(--font-mono)` is not a token, and three uses with no fallback leave their text in the parent's font. 17 alias names are used 576 times; `--accent` is ink and `--pulse` is green.\n\nDone when a test proves every `var()` names a token or a local property, the three fonts are fixed, and the aliases are migrated and removed.\n\n2026-12-22. `test/design.test.ts` proves every `var()` names a token or a property something sets; it found 13 uses that did not (six fonts, a paper colour, two text sizes, an easing and a huddle height nothing sets any more), all fixed. Left: the 17 aliases.",
       "issue": 374
     },
     {

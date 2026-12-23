@@ -303,7 +303,7 @@
   font: 500 var(--text-12) / 1 var(--font-sans);
 }
 .info-url {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-code);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

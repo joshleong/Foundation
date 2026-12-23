@@ -1615,7 +1615,7 @@ body.is-connecting .sec-crew,
   cursor: pointer;
 }
 .add-cmd code {
-  font: 500 var(--text-12) / 1.4 var(--font-mono, ui-monospace, monospace);
+  font: 500 var(--text-12) / 1.4 var(--font-code);
   overflow-wrap: anywhere;
   text-align: left;
 }
