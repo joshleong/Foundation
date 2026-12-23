@@ -814,7 +814,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
 
   const pinchAt = useCallback((cx: number, cy: number, ratio: number, dx = 0, dy = 0) => {
     const p = pendingWheel();
-    const s = Math.max(leastScale(viewport), Math.min(MAX_SCALE, p.s * ratio));
+    const s = Math.max(leastScale({ w: viewport.width, h: viewport.height }), Math.min(MAX_SCALE, p.s * ratio));
     const k = s / p.s;
     const x = cx - viewport.left;
     const y = cy - viewport.top;
@@ -844,7 +844,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       const cy = e.clientY - viewport.top;
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? Math.sign(e.deltaY) * 100 : e.deltaY;
       const oldS = zoom.goal;
-      const newS = Math.max(leastScale(viewport), Math.min(MAX_SCALE, oldS * Math.exp(-dy * 0.0022)));
+      const newS = Math.max(leastScale({ w: viewport.width, h: viewport.height }), Math.min(MAX_SCALE, oldS * Math.exp(-dy * 0.0022)));
       const ratio = newS / oldS;
       zoom.to(newS);
       camera.to(cx - (cx - camera.x.goal) * ratio, cy - (cy - camera.y.goal) * ratio);
