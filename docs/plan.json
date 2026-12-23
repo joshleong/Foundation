@@ -409,8 +409,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token.",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token.\n\n2026-12-17, done: the global reduced-motion rule also sets each animation to run once, so a loop rests on its still style, and its length is the token `--dur-none` (1 ms, so end events still fire). In Chromium with reduced motion on, `#/design` had 169 animations still looping (each at 1 ms a turn) with the old rule and 0 with the new; a grid had none either way; with reduced motion off the loops run as before (298 on `#/design`). Held by a test in `apps/client/test/usability.test.ts`. Each loop was not looked at one by one.",
       "issue": 370
     },
     {
@@ -479,8 +479,8 @@
       "kind": "bug",
       "milestone": "primitives",
       "area": "wires",
-      "status": "next",
-      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nOn all five stages a count, pick or template node held its value (`describe_nodes` showed 12, 17, 2…) while the note wired from it stayed blank or read \"waiting\"; disconnecting and connecting again, and resetting the node, did not fill it. One note in one grid did fill. The stages ran with `scripts/swarm-stage.mjs` (the scripted runtime, no browser with write access open, cards made by agent bearers through the HTTP tools).\n\nReproduce first on a stage with three tool calls (`add_table`, `add_node` count, `add_note`, two `connect`s) and read the note back. Suspect the way of looking before the product: does delivery need a window with the grid open, a person's session, or a note made in a particular way? Fix it where it first goes wrong; if delivery is meant to need an open window, the server should carry it instead (see `formulas-on-the-server`).\n\nCheck: a server test that makes the chain through the tools and reads the note's words; open `docs/grids/factory-line.grid.json` on a stage and see its four blank notes fill.",
+      "status": "review",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nOn all five stages a count, pick or template node held its value (`describe_nodes` showed 12, 17, 2…) while the note wired from it stayed blank or read \"waiting\"; disconnecting and connecting again, and resetting the node, did not fill it. One note in one grid did fill. The stages ran with `scripts/swarm-stage.mjs` (the scripted runtime, no browser with write access open, cards made by agent bearers through the HTTP tools).\n\nReproduce first on a stage with three tool calls (`add_table`, `add_node` count, `add_note`, two `connect`s) and read the note back. Suspect the way of looking before the product: does delivery need a window with the grid open, a person's session, or a note made in a particular way? Fix it where it first goes wrong; if delivery is meant to need an open window, the server should carry it instead (see `formulas-on-the-server`).\n\nCheck: a server test that makes the chain through the tools and reads the note's words; open `docs/grids/factory-line.grid.json` on a stage and see its four blank notes fill.\n\n2026-12-17, checked on today's main: it no longer fails. The fix of 2026-12-10 (a note wired after the node had passed its value on stayed empty until the value next changed) is what the swarms met. The card's recipe over the stage's HTTP tools as an agent bearer (table → count → note, and count → template → a second note) wrote 3 and \"3 orders\" within 600 ms, and kept 3 after a reset. Held by a new test in `apps/server/test/nodes.test.ts` that does it through the tools alone, with no pass run by hand.",
       "issue": 323
     },
     {
@@ -499,8 +499,8 @@
       "kind": "bug",
       "milestone": "primitives",
       "area": "tables",
-      "status": "next",
-      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`=SUMPRODUCT((A2:A21=\"Open\")*(C2:C21))` gives #VALUE (`packages/protocol/src/sheet/evaluate.ts`); the agents used COUNTIFS and SUMIFS instead. A person coming from a spreadsheet will type this.\n\nA comparison over a range gives an array of true and false, and arithmetic on arrays goes element by element. Check against formula.js's own cases. The server and the client give the same value (`test/table-sheet.test.ts`).",
+      "status": "review",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`=SUMPRODUCT((A2:A21=\"Open\")*(C2:C21))` gives #VALUE (`packages/protocol/src/sheet/evaluate.ts`); the agents used COUNTIFS and SUMIFS instead. A person coming from a spreadsheet will type this.\n\nA comparison over a range gives an array of true and false, and arithmetic on arrays goes element by element. Check against formula.js's own cases. The server and the client give the same value (`test/table-sheet.test.ts`).\n\n2026-12-17, done: an argument of SUMPRODUCT is read as a list element by element, so a comparison over a range gives trues and falses and arithmetic on lists goes element by element; one function holds what each operator means, for a value and for a list. `=SUMPRODUCT((Parts!D2:D5=\"open\")*(Parts!B2:B5))` gives 12, by header too; a double minus counts the trues; trues alone count as zero, as in Excel; lists of different lengths are #VALUE. Checked: `apps/client/test/formula.test.ts` (the new case, which failed with #VALUE before) and `table-sheet.test.ts`; the server's sheet tests use the same evaluator.",
       "issue": 325
     },
     {
@@ -509,9 +509,18 @@
       "kind": "bug",
       "milestone": "polish",
       "area": "wires",
-      "status": "next",
-      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nAt a fitted view the pills that say what a wire carries (\"19 rows × 6 columns\") stack on top of each other along a section's edge and cover section headings (see `factory-line` and `product-bom` stills).\n\nRun `playbooks/design.md` with `design/flow.md`: a label has a place it owns, moves along its lane to clear a neighbour, and below a zoom where it cannot be read it is a mark, not words. Check: a browser spec that opens `docs/grids/factory-line.grid.json` and asserts no two labels' boxes intersect at fit, at 50 % and at 100 %.",
+      "status": "review",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nAt a fitted view the pills that say what a wire carries (\"19 rows × 6 columns\") stack on top of each other along a section's edge and cover section headings (see `factory-line` and `product-bom` stills).\n\nRun `playbooks/design.md` with `design/flow.md`: a label has a place it owns, moves along its lane to clear a neighbour, and below a zoom where it cannot be read it is a mark, not words. Check: a browser spec that opens `docs/grids/factory-line.grid.json` and asserts no two labels' boxes intersect at fit, at 50 % and at 100 %.\n\n2026-12-17, done for the chips: where two wire chips' words would meet, the one with less to say folds to its dot (`lib/chipPile.ts`, decided in PortWires' frame loop whenever a chip moved; a chip's words are measured when they change, not at each zoom step). On factory-line.grid.json fitted (13 %) the chips had 3 overlapping pairs and now 0 (2 folded); at 100 % and between, 0. Pointing at a folded chip's wire shows its tip. Checked by script in the browser at each zoom, day and night, and `apps/client/test/chip-pile.test.ts`. Not done: a chip can still sit over a section's name or a table's cells, and the check is a script, not yet a kept e2e spec.",
       "issue": 326
+    },
+    {
+      "id": "agent-pill-clears-note-text",
+      "title": "An agent's name pill never lies over a note's last lines",
+      "kind": "bug",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "next",
+      "body": "Seen 2026-12-17 on `docs/grids/factory-line.grid.json` (opened on a stage, night, near 100 %): in a small note an agent wrote, the bottom-left agent pill (\"✦ Stage's agent\", DESIGN's Note row) sits over the note's last lines, so words are covered (the Brief section's \"Targets disagree with other tables\" and \"Quality: FPY table gives scrap\").\n\nThe pill should have its own room in the card, as the card chrome keeps room for its bar (DESIGN §5 Card chrome, \"Keep the footprint\"): the note's text ends above it, or the pill moves to the note's bar. Check: the geometry of the pill and the last line of text in a browser over the kept grid, day and night, at 100 % and 50 %."
     },
     {
       "id": "swarm-film-follows-the-work",
