@@ -2080,10 +2080,11 @@ export const TOOLS: BoardTool[] = [
     run: (ctx, { section, name, columns, rows = [], source }) => {
       const table = editBoard(ctx.boardId, "agent", (doc) => {
         const sec = cardSection(doc, section);
-        const cols = Math.max(columns.length, ...rows.map((r) => r.length), 3);
+        // as large as what it holds; an empty one opens with room to type in
+        const cols = Math.max(columns.length, ...rows.map((r) => r.length), rows.length ? 1 : 3);
         const by = madeBy(ctx) ?? (ctx.person ? ctx.actor : undefined);
         const copiedFrom = source ? { label: source.label, ...(source.url ? { url: source.url } : {}), ...(source.card ? { card: source.card } : {}), ...(by ? { by } : {}), at: Date.now() } : undefined;
-        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: Math.max(rows.length + 1, 6), ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}) };
+        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: rows.length ? rows.length + 1 : 6, ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}) };
         const raw: Record<string, string> = {};
         columns.forEach((c, i) => c && (raw[`${i},0`] = c));
         rows.forEach((r, ri) => r.forEach((v, ci) => v !== null && v !== "" && (raw[`${ci},${ri + 1}`] = String(v))));
