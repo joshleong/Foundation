@@ -2323,6 +2323,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 
 **The trackpad on a Mac (2026-12-22, #409).** Not tried with fingers on a real Mac trackpad, nor in the Mac app's own window: the 8 % a pinch must go, the mouse steps macOS sends, and how sharp and how fast WebKit draws the grid at 400 % are to be felt there. Someone who already picked Zooms in Settings keeps it.
 
+**Framing glides drop frames, on main too (2026-12-22).** `PERF_GPU=1 E2E_BUILD=1 … -- frames`, the glides of 0, ⇧1 and F: 95th percentile 83 ms, 11 to 17 % of frames over budget, the same on main (0.3.219) and on the merge. Panning with live frames missed once in two runs of the merge (7.7 % over against 5) and passed the other, as main did twice. Every other surface held 60 fps. Zooming past 160 % is not in that check yet.
+
 **Browser checks that fail on main too (2026-12-22).** `card-chrome.spec.ts` 2c, and `pointer.spec.ts` 2b and its day and night pictures. Their files run in order, so the checks after them are skipped unless these are left out with `--grep-invert`.
 
 **Keyboard navigation checks (2026-12-19, #367).** The matching and keyboard logic passed 30 isolated assertions with sample data and stand-in callbacks. The new refresh case in grid-navigator.spec.ts and the long-path and focus checks in navigator-geometry.spec.ts still need a browser run. The earlier browser evidence for #405 and #406 covers importing and opening shared grids.
