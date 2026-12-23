@@ -595,6 +595,7 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
           return (
             <g
               key={l.id}
+              data-wire={l.id}
               className={`pipe${live ? " is-live" : ""}${selected === l.id ? " is-selected" : ""}${isHot(l) ? " is-hover" : ""}${isPicked(l) ? " is-picked" : ""}${backstage ? " is-backstage" : ""}`}
               // how the data gets onto it (shell/wireWay.ts): said in its tooltip; every line is solid
               data-way={wayOf(state.panels[l.from.panel])}

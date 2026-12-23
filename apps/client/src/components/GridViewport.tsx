@@ -36,7 +36,7 @@ import {
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
-import { camera as viewport, FAR_ZOOM, paintsScaledLayersInFull, publishCamera, publishPointer, rasterStep, toWorld } from "../state/camera";
+import { camera as viewport, FAR_ZOOM, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
@@ -47,6 +47,7 @@ import { MeetingPortals } from "../panels/MeetingPortals";
 import { CrewCursors, CrewFollow, CrewGuide } from "../shell/Crew";
 import { LevelBar } from "../shell/LevelBar";
 import { TrailLayer } from "../shell/TrailMarks";
+import { BuildMarks } from "../timeline/BuildMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
 import { PickedSections } from "./PickedSections";
 import { HuddleTray } from "../shell/HuddleTray";
@@ -117,7 +118,7 @@ export const FLOOR_FADE = 56;
  * when they're a small part of it, the middle of it when it's empty, the whole
  * card otherwise — so sparse sections come up close enough to read.
  */
-function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s: Parameters<typeof sectionCardRect>[1]): Rect {
+export function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s: Parameters<typeof sectionCardRect>[1]): Rect {
   const card = sectionCardRect(grid, s);
   // an open section is framed by its width from the top; the wheel reads on down
   if (getState().expandedSection === s.id || s.virtual) return { ...card, h: Math.min(card.h, card.w * 0.7) };
@@ -275,7 +276,14 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     }
     applyCamera();
   }, [camera, zoom, applyCamera]);
-  const panBy = useCallback((dx: number, dy: number) => setView(camera.x.value + dx, camera.y.value + dy), [camera, setView]);
+  const panBy = useCallback((dx: number, dy: number) => {
+    noteHand();
+    setView(camera.x.value + dx, camera.y.value + dy);
+  }, [camera, setView]);
+  useEffect(() => {
+    setCameraDriver(setView);
+    return () => setCameraDriver(null);
+  }, [setView]);
 
   useEffect(() => {
     // Pan X, pan Y and zoom step in one spring tick. Publish one complete
@@ -428,6 +436,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     (fromX?: number, fromY?: number, fromS?: number) => {
       const vp = viewportRect();
       if (!vp) return;
+      noteHand();
       const cx = fromX ?? camera.x.goal;
       const cy = fromY ?? camera.y.goal;
       const cs = fromS ?? zoom.goal;
@@ -524,6 +533,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   useEffect(() => {
     const req = state.snapRequest;
     if (!req) return;
+    noteHand();
     if (snapTo(req)) return;
     // layout not ready yet — retry briefly
     const timer = setInterval(() => {
@@ -779,6 +789,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     setView(p.x, p.y, p.s);
   }, [setView]);
   const pendingWheel = useCallback(() => {
+    noteHand();
     let p = wheelFrame.current;
     if (!p) {
       p = { raf: 0, x: camera.x.value, y: camera.y.value, s: zoom.value };
@@ -818,6 +829,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         return;
       }
       flushWheel();
+      noteHand();
       const cx = e.clientX - viewport.left;
       const cy = e.clientY - viewport.top;
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? Math.sign(e.deltaY) * 100 : e.deltaY;
@@ -1032,6 +1044,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     (factor: number) => {
       const vp = viewportRect();
       if (!vp) return;
+      noteHand();
       const cx = vp.w / 2;
       const cy = vp.h / 2;
       const oldS = zoom.goal;
@@ -1046,6 +1059,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   /** zoom by a factor around a viewport point (world point under it stays put) */
   const zoomAt = useCallback(
     (cx: number, cy: number, factor: number) => {
+      noteHand();
       const oldS = zoom.goal;
       const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, oldS * factor));
       const ratio = newS / oldS;
@@ -1304,6 +1318,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         <PeerCursors />
         <MeetingPortals />
         <CrewCursors />
+        {/* while a build is watched: who was at work, on the card they were working on */}
+        <BuildMarks />
       </div>
       </div>
 

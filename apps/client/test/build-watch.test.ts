@@ -1,0 +1,265 @@
+/**
+ * Watching a build (docs/timeline.md "Watching a build"): the pace, what is on the grid after each change, what the
+ * camera frames and the words under it. Everything here is made up.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as Y from "yjs";
+import { boardMaps, type CursorSample, type ObjectDoc, type TimelineEvent } from "@foundation/protocol";
+import { buildPace, MAX_BEAT, PACE_LEAD, PACE_TAIL } from "../src/timeline/logic";
+import { CAMERA_SPEED, CAPTION_HOLD, LEGIBLE, SHOT_HOLD, buildBeats, buildCaptions, buildScript, buildSteps, cameraPath, captionAt, planShots, sayAt, shotAt, standsOf, stateAt, whoWords, wordsFor, workingAt, type BuildStep, type Rect } from "../src/timeline/build";
+
+const T0 = 1_760_000_000_000;
+const MIN = 60_000;
+const near = (a: number, b: number, by = 1) => assert.ok(Math.abs(a - b) <= by, `${a} is not within ${by} of ${b}`);
+
+// ---------- the pace ----------
+
+/** a long build: bursts of work with pauses of up to forty minutes */
+function longBuild(n = 1500) {
+  let t = T0;
+  let seed = 7;
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  return Array.from({ length: n }, (_, i) => ({ at: (t += i % 200 === 199 ? 40 * MIN : 400 + next() * 9000) }));
+}
+
+test("a build is played over the length chosen, every change at its own moment, in order", () => {
+  const beats = longBuild();
+  for (const minutes of [1, 3, 5]) {
+    const pace = buildPace(beats, { length: minutes * MIN });
+    near(pace.length, minutes * MIN);
+    assert.equal(pace.beats.length, beats.length, "no change is left out");
+    for (let i = 0; i < beats.length; i++) {
+      assert.equal(pace.beats[i].at, beats[i].at);
+      if (i) assert.ok(pace.beats[i].p > pace.beats[i - 1].p, "each after the one before");
+      near(pace.boardAt(pace.beats[i].p), beats[i].at, 0.01);
+      near(pace.playAt(beats[i].at), pace.beats[i].p, 0.01);
+    }
+  }
+});
+
+test("the map only goes forwards, both ways, and its ends are the build's", () => {
+  const pace = buildPace(longBuild(300), { length: 3 * MIN, from: T0 - 5000, to: T0 + 100 * 60 * MIN });
+  let was = -Infinity;
+  for (let p = 0; p <= pace.length; p += 37) {
+    const t = pace.boardAt(p);
+    assert.ok(t > was, `board time stood still at ${p}`);
+    near(pace.playAt(t), p, 0.5);
+    was = t;
+  }
+  assert.equal(pace.boardAt(-10), T0 - 5000);
+  assert.equal(pace.boardAt(pace.length + 10), T0 + 100 * 60 * MIN);
+});
+
+test("forty quiet minutes are a beat, no more than twice an ordinary step", () => {
+  const at = [0, 2_000, 4_000, 4_000 + 40 * MIN, 6_000 + 40 * MIN, 8_000 + 40 * MIN].map((d) => ({ at: T0 + d }));
+  const { beats } = buildPace(at, { length: MIN / 4 });
+  const gap = (i: number) => beats[i + 1].p - beats[i].p;
+  assert.ok(gap(2) > gap(1), "a pause still reads as one");
+  assert.ok(gap(2) <= gap(1) * 2);
+});
+
+test("a short build ends early rather than drag, and an empty one still plays", () => {
+  const few = buildPace([{ at: T0 }, { at: T0 + MIN }, { at: T0 + 2 * MIN }], { length: 5 * MIN });
+  assert.ok(few.length <= PACE_LEAD + PACE_TAIL + 2 * MAX_BEAT);
+  near(few.beats[0].p, PACE_LEAD);
+  assert.ok(buildPace([], { length: MIN, from: T0, to: T0 + 10 }).length > 0);
+  const one = buildPace([{ at: T0 }], { length: MIN });
+  near(one.boardAt(one.beats[0].p), T0, 0.01);
+});
+
+test("changes at one moment are one beat; a heavier change is given more room", () => {
+  const { beats } = buildPace([{ at: T0, weight: 0.3 }, { at: T0, weight: 1.5 }, { at: T0 + 2000, weight: 0.3 }, { at: T0 + 4000 }], { length: 12_000 });
+  assert.equal(beats.length, 3);
+  assert.ok(beats[1].p - beats[0].p > 3 * (beats[2].p - beats[1].p));
+});
+
+// ---------- what is on the grid ----------
+
+const table = (id: string, sectionId: string, more: object = {}) => ({ id, kind: "table", name: id, sectionId, x: 0, y: 0, cols: 2, rows: 2, bornAt: 0, ...more }) as unknown as ObjectDoc;
+function grid(steps: Array<(m: ReturnType<typeof boardMaps>, doc: Y.Doc) => void>) {
+  const doc = new Y.Doc();
+  const base = Y.encodeStateAsUpdate(doc);
+  const updates: Array<{ at: number; update: Uint8Array }> = [];
+  steps.forEach((fn, i) => {
+    let got: Uint8Array | null = null;
+    const keep = (u: Uint8Array) => (got = u);
+    doc.on("update", keep);
+    doc.transact(() => fn(boardMaps(doc), doc));
+    doc.off("update", keep);
+    updates.push({ at: T0 + i * 1000, update: got! });
+  });
+  return { doc, frames: { base, updates } };
+}
+const section = (id: string) => ({ id, name: id, c0: 0, r0: 0, c1: 0, r1: 0 });
+
+test("the script says when each card came, changed and settled, and counts what is there", () => {
+  const { doc, frames } = grid([
+    (m) => m.sections.set("s1", section("s1")),
+    (m) => m.objects.set("a", table("a", "s1")),
+    (m) => m.cells.set("a", { "0,0": "made up" }),
+    (m) => m.objects.set("a", table("a", "s1", { x: 400, w: 300 })), // only moved: the same card to look at
+    (m) => m.objects.set("b", table("b", "s1")),
+    (m) => m.links.set("w", { id: "w", from: { panel: "a", port: "o" }, to: { panel: "b", port: "i" } }),
+    (m) => m.objects.delete("b"),
+    (m) => m.sections.set("s2", { ...section("s2"), archived: true }),
+  ]);
+  const before = Y.encodeStateVector(doc);
+  const s = buildScript(frames, doc);
+  assert.deepEqual(Y.encodeStateVector(doc), before, "the live board is only read");
+  assert.equal(s.n, 8);
+  assert.equal(stateAt(s.cards.get("a"), 1), undefined);
+  assert.deepEqual(stateAt(s.cards.get("a"), 2), { k: 2, section: "s1", same: false });
+  assert.equal(stateAt(s.cards.get("a"), 3)?.same, true);
+  assert.equal(s.cards.get("a")!.length, 2, "a move is not another look");
+  assert.equal(stateAt(s.cards.get("b"), 5)?.same, false, "a card that is gone now is never the live one");
+  assert.equal(stateAt(s.cards.get("b"), 7)?.section, null);
+  assert.equal(stateAt(s.wires.get("w"), 6)?.there, true);
+  assert.deepEqual(s.counts.map((c) => `${c.sections}/${c.cards}/${c.wires}`), ["0/0/0", "1/0/0", "1/1/0", "1/1/0", "1/1/0", "1/2/0", "1/2/1", "1/1/1", "1/1/1"]);
+});
+
+test("a malformed card costs itself, never the script", () => {
+  const { doc, frames } = grid([(m) => m.sections.set("s1", section("s1")), (m) => m.objects.set("bad", 7 as unknown as ObjectDoc), (m) => m.objects.set("odd", { id: "odd", kind: "note" } as unknown as ObjectDoc), (m) => m.objects.set("a", table("a", "s1"))]);
+  const s = buildScript(frames, doc);
+  assert.equal(stateAt(s.cards.get("a"), 4)?.same, true);
+  assert.equal(s.cards.has("bad"), false);
+});
+
+// ---------- who did what ----------
+
+let n = 0;
+const ev = (kind: string, d: number, p: Partial<TimelineEvent> = {}): TimelineEvent =>
+  ({ id: `e${++n}`, at: T0 + d, kind, lane: "changes", actor: { kind: "agent", id: "agent:one", name: "Stage's agent", for: "Stage" }, section: "s1", text: `added a table “T${n}”`, ...p }) as TimelineEvent;
+
+test("the label an agent gives itself is shown as a label, over the server's word on whose it is", () => {
+  const e = [
+    ev("card.add", 0, { object: "a", data: { as: "Ada", claimed: true, card: "table", name: "T" } }),
+    ev("card.add", 10, { object: "b", data: { card: "note" } }),
+    ev("agent.tool", 10, { object: "b", data: { as: "Babbage", claimed: true } }),
+    ev("card.add", 20, { object: "c", data: { as: "Mallory" } }), // not marked as a claim: not a label
+    ev("card.add", 30, { object: "d", actor: { kind: "person", id: "p1", name: "Kai Moreno" }, data: { as: "Ada", claimed: true } }),
+  ] as TimelineEvent[];
+  const { steps } = buildSteps(e, [T0, T0 + 10, T0 + 20, T0 + 30], (t) => t - T0);
+  assert.deepEqual(steps.map((s) => whoWords(s.who)), ["Ada, an agent working for Stage", "Babbage, an agent working for Stage", "Stage's agent", "Kai Moreno"]);
+  assert.equal(whoWords({ key: "", name: "Ada", kind: "agent" }), "Ada, an agent");
+  assert.notEqual(steps[0].who.key, steps[1].who.key, "two labels on one token are two workers");
+});
+
+test("a step held back from this reader is never shown, counted or given room of its own", () => {
+  const hidden = [ev("card.add", 0, { withheld: true, text: "something" } as never), ev("agent.say", 5, { withheld: true, text: "a secret" } as never)];
+  const { steps, says } = buildSteps(hidden, [T0], (t) => t);
+  assert.deepEqual([steps, says], [[], []]);
+  assert.deepEqual(buildBeats(hidden, [T0]), buildBeats([], [T0]));
+  // nor does a tool call become a caption: only what the document itself shows
+  assert.equal(buildSteps([ev("agent.tool", 0), ev("agent.run", 0)], [T0], (t) => t).steps.length, 0);
+});
+
+test("a step is shown with the change that holds it, also when a long history was thinned", () => {
+  const { steps } = buildSteps([ev("card.add", 0), ev("card.add", 400), ev("card.add", 1000)], [T0, T0 + 1000], (t) => t - T0);
+  assert.deepEqual(steps.map((s) => [s.k, s.p]), [[1, 0], [2, 1000], [2, 1000]]);
+});
+
+// ---------- the camera ----------
+
+const view = { w: 1800, h: 900 };
+const rects: Record<string, Rect> = { s1: { x: 0, y: 0, w: 1400, h: 800 }, s2: { x: 1500, y: 0, w: 1400, h: 800 }, s3: { x: 9000, y: 5000, w: 1400, h: 800 }, big: { x: 0, y: 9000, w: 6000, h: 4000 } };
+const whole = { x: 0, y: 0, w: 12_000, h: 13_000 };
+const step = (p: number, sectionId: string, who = "Ada", more: Partial<BuildStep> = {}): BuildStep => ({ id: `s${++n}`, k: 1, p, kind: "card.add", who: { key: who, name: who, kind: "agent" }, section: sectionId, text: "added a table", ...more });
+const plan = (steps: BuildStep[], length = 180_000, cards: Record<string, Rect> = {}) => planShots(steps, { sectionRect: (id) => rects[id] ?? null, cardRect: (id) => cards[id] ?? null, whole, view, length });
+
+test("the camera opens and ends on the whole grid, and is there before the work it is for", () => {
+  const steps = [step(2400, "s1"), step(60_000, "s3")];
+  const shots = plan(steps);
+  assert.deepEqual(shots.map((s) => s.sections), [[], ["s1"], ["s3"], []]);
+  assert.deepEqual([shots[0].rect, shots.at(-1)!.rect], [whole, whole]);
+  assert.ok(shots[2].p < 60_000);
+  assert.deepEqual(plan([]).length, 1);
+});
+
+test("it holds each frame long enough to read, however the work jumps about", () => {
+  const steps = Array.from({ length: 300 }, (_, i) => step(2400 + i * 550, ["s1", "s3", "big"][i % 3], `w${i % 3}`));
+  const shots = plan(steps);
+  for (let i = 2; i < shots.length - 1; i++) assert.ok(shots[i].p - shots[i - 1].p >= SHOT_HOLD - 1, `shot ${i} came after ${shots[i].p - shots[i - 1].p} ms`);
+  for (const s of steps.slice(0, -1)) assert.ok(shotAt(shots, s.p).rect.w > 0);
+});
+
+test("work beside work shares a frame while it can be read; else the busiest has it and the rest are named", () => {
+  const both = plan([step(2400, "s1", "Ada"), step(2600, "s2", "Bab")])[1];
+  assert.deepEqual([...both.sections].sort(), ["s1", "s2"]);
+  assert.ok(Math.min(view.w / both.rect.w, view.h / both.rect.h) >= LEGIBLE);
+  const steps = [step(2400, "s1", "Ada"), step(2500, "s3", "Bab"), step(2600, "s3", "Bab")];
+  const shots = plan(steps);
+  assert.deepEqual(shots[1].sections, ["s3"]);
+  const working = workingAt(steps, [], [], 3000);
+  assert.deepEqual(working.filter((w) => !shots[1].sections.includes(w.section!)).map((w) => `${w.who.name} · ${w.section}`), ["Ada · s1"]);
+});
+
+test("a section that draws its cards small is not shared with another, and is come nearer to", () => {
+  const steps = [step(2400, "s1", "Ada"), step(2600, "s2", "Bab")];
+  const shots = planShots(steps, { sectionRect: (id) => rects[id], cardRect: () => null, fit: () => 0.6, whole, view, length: 60_000 });
+  assert.deepEqual(shots[1].sections, ["s1"]);
+  assert.ok(shots[1].cap > 1.2);
+});
+
+test("a section too large to read whole is framed on the cards being made, inside it", () => {
+  const [, shot] = plan([step(2400, "big", "Ada", { object: "c1" })], 180_000, { c1: { x: 5000, y: 12_000, w: 400, h: 300 } });
+  assert.ok(view.w / shot.rect.w >= LEGIBLE);
+  assert.ok(shot.rect.x + shot.rect.w <= 6000 && shot.rect.y + shot.rect.h <= 13_000);
+  assert.ok(shot.rect.x <= 5000 && shot.rect.x + shot.rect.w >= 5400);
+});
+
+test("a move starts and ends still and never streams past faster than an eye follows", () => {
+  for (const [a, b] of [[{ x: 0, y: 0, w: 2000 }, { x: 9000, y: 5000, w: 1800 }], [{ x: 0, y: 0, w: 12_000 }, { x: 700, y: 400, w: 1500 }], [{ x: 0, y: 0, w: 2000 }, { x: 120, y: 0, w: 2000 }]]) {
+    const path = cameraPath(a, b);
+    assert.deepEqual([path.at(0), path.at(1)], [a, b]);
+    const dt = 1000 / 60;
+    let was = a;
+    for (let t = dt; t <= path.ms; t += dt) {
+      const v = path.at(t / path.ms);
+      const speed = (Math.hypot(v.x - was.x, v.y - was.y) / Math.min(v.w, was.w)) / (dt / 1000);
+      assert.ok(speed < CAMERA_SPEED * 2.2, `${speed} screens a second`);
+      assert.ok(Math.abs(Math.log(v.w / was.w)) / (dt / 1000) < CAMERA_SPEED * 2.2);
+      was = v;
+    }
+    near(path.at(0.999).x, b.x, Math.max(2, Math.abs(b.x - a.x) * 0.001));
+  }
+  assert.equal(cameraPath({ x: 1, y: 1, w: 5 }, { x: 1, y: 1, w: 5 }).ms, 0);
+});
+
+// ---------- the words ----------
+
+test("each line stays up long enough to read, and says the several things one worker did", () => {
+  const steps = Array.from({ length: 40 }, (_, i) => step(2400 + i * 300, "s1", "Ada", { card: "table", name: `T${i}`, text: `added a table “T${i}”` }));
+  const captions = buildCaptions(steps, plan(steps));
+  for (let i = 1; i < captions.length; i++) assert.ok(captions[i].p - captions[i - 1].p >= CAPTION_HOLD);
+  assert.equal(captions.reduce((a, c) => a + c.n, 0), 40);
+  assert.match(captions[0].what, /^added \d+ tables, the last “T\d+”$/);
+  assert.equal(captionAt(captions, 0), null);
+  assert.equal(captionAt(captions, 1e9), captions.at(-1));
+  assert.equal(wordsFor([steps[0]]), "added a table “T0”");
+  assert.equal(wordsFor([steps[0], step(0, "s1", "Ada", { kind: "wire.add" }), step(0, "s1", "Ada", { kind: "wire.add" })]), "added a table and drew 2 wires, the last “T0”");
+});
+
+test("with several at work the line is the one in the frame", () => {
+  const steps = [step(2400, "s3", "Ada"), step(2450, "s1", "Bab"), step(2500, "s3", "Ada")];
+  assert.equal(buildCaptions(steps, plan(steps))[0].who.name, "Ada");
+});
+
+test("what an agent said is under the line while it is recent, its own first", () => {
+  const e = [ev("agent.say", 0, { text: "Prices first, then the total.", data: { as: "Ada", claimed: true } }), ev("agent.say", 100, { text: "I am checking the units.", data: { as: "Bab", claimed: true } })];
+  const { says } = buildSteps(e, [T0], (t) => t - T0);
+  assert.equal(sayAt(says, 200)?.text, "I am checking the units.");
+  assert.equal(sayAt(says, 200, says[0].who.key)?.text, "Prices first, then the total.");
+  assert.equal(sayAt(says, 60_000), null);
+  assert.equal(sayAt([], 0), null);
+});
+
+test("an agent's own pointer moves its mark on, a person's never shows, and both lapse", () => {
+  const steps = [step(1000, "s1", "Ada", { object: "a" })];
+  const cursors = [{ at: 0, who: [{ n: "Ada", a: true, t: "a" }, { n: "Kai", x: 1, y: 1 }] }, { at: 1500, who: [{ n: "Ada (Stage's agent)", a: true, t: "b" }] }, { at: 2500, who: [{ n: "Ada", a: true, t: "b" }] }] as unknown as CursorSample[];
+  const stands = standsOf(cursors, (t) => t);
+  assert.deepEqual(stands.map((s) => [s.p, s.name, s.card]), [[0, "Ada", "a"], [1500, "Ada (Stage's agent)", "b"], [2500, "Ada", "b"]]);
+  assert.equal(workingAt(steps, [], stands, 1200)[0].object, "a");
+  assert.equal(workingAt(steps, [], stands, 1600)[0].object, "b");
+  assert.deepEqual(workingAt(steps, [], stands, 60_000), []);
+});

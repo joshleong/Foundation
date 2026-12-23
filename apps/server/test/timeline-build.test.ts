@@ -116,7 +116,7 @@ test("where an agent stood is kept with nobody on the grid, and stops when it le
   editBoard(id, "system", (doc) => appendSection(doc, "Brief"));
   const count = () => all<{ json: string }>("select json from timeline_cursors where board_id = ? order by at", id);
   const m = joinCrew({ boardId: id, userId: ada.id, userName: ada.name, runId: "run_alone", task: "build", name: "Babbage" });
-  m.state.cursor = { x: 40, y: 60 } as never;
+  (m.state as unknown as { cursor: object }).cursor = { x: 40, y: 60 };
   m.awareness.setLocalState(m.state as never);
   await sleep(80);
   assert.ok(count().some((c) => c.json.includes("Babbage")), "the agent's pointer, with no person's window open");

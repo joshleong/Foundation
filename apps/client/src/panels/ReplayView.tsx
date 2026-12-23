@@ -572,7 +572,7 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
 // ---------- the grid as it was: a section drawn read-only from a rebuilt document ----------
 
 /** One layout for the saved cards and the faces on top of them. */
-function drawing(doc: Y.Doc, sectionId: string, rect: { w: number; h: number }, skip?: (o: ObjectDoc) => boolean) {
+export function drawing(doc: Y.Doc, sectionId: string, rect: { w: number; h: number }, skip?: (o: ObjectDoc) => boolean) {
   const maps = boardMaps(doc);
   const sec = maps.sections.get(sectionId);
   const objects = [...maps.objects.values()].filter(o => o.sectionId === sectionId
@@ -701,10 +701,12 @@ function PastSeats({ timeline, at, line }: MeetingMoment & { line?: HuddleLine }
 }
 
 /** the cards of a section in a rebuilt document, at their places; they move on short springs between moments */
-export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment, layout }: {
+export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment, layout, entering = false }: {
   doc: Y.Doc; sectionId: string; availW: number; skip?: (o: ObjectDoc) => boolean;
   cursors?: ReturnType<TakePlayer["cursorsAt"]>; origin?: { x: number; y: number; fit: number };
   moment?: MeetingMoment; layout?: ReturnType<typeof drawing>;
+  /** a card that wasn't there a moment ago comes in (a watched build); otherwise it is simply there */
+  entering?: boolean;
 }) {
   const { objects, flow } = layout ?? drawing(doc, sectionId, { w: availW, h: 800 }, skip);
   const pos = flow?.pos;
@@ -714,7 +716,7 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
         const p = pos?.get(o.id) ?? o;
         const { w, h } = cardSize(o, flow);
         return (
-          <motion.div key={o.id} className="rp-slot" initial={false} animate={{ x: CONTENT_PAD + p.x, y: CONTENT_PAD + p.y }} transition={{ type: "spring", stiffness: 420, damping: 38 }} style={{ width: w, height: h }} data-rp-obj={o.id}>
+          <motion.div key={o.id} className={`rp-slot${entering ? " is-entering" : ""}`} initial={false} animate={{ x: CONTENT_PAD + p.x, y: CONTENT_PAD + p.y }} transition={{ type: "spring", stiffness: 420, damping: 38 }} style={{ width: w, height: h }} data-rp-obj={o.id}>
             <OldCard o={o} doc={doc} moment={moment} />
           </motion.div>
         );
