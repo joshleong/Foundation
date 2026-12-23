@@ -25,7 +25,7 @@ import { fetchCapabilities } from "../lib/capabilities";
 import { savedHistory, withSavedHuddles, type SavedHuddles } from "./savedHuddles";
 import { deviceSessions } from "./deviceHistory";
 import { savedLineOffset } from "./savedVoice";
-import { clampT, openingRange, playRate, rangeBounds, sectionMoment, type Range } from "./logic";
+import { clampT, openingRange, playRate, rangeBounds, sectionMoment, type Pace, type Range } from "./logic";
 
 // ---------- the playhead ----------
 
@@ -71,6 +71,27 @@ export class Playhead {
   private recording?: { clock: Clock; timeline: ReplayTimeline; detach: () => void; leave: () => void };
   get inMeeting() {
     return !!this.recording;
+  }
+  // While a build is watched (watch.ts), playing follows its pace instead of the clock. `t` stays board time, so a
+  // seek, the lanes and the words read as they always do; `p` is only how far through the playing it is.
+  private pace: Pace | null = null;
+  private p = 0;
+  setPace(pace: Pace | null) {
+    this.pace = pace;
+    if (pace && this.t !== null) this.p = pace.playAt(this.t);
+    this.changed();
+  }
+  /** how far through a watched build, in ms of playing */
+  get playingAt() {
+    return this.p;
+  }
+  /** to a moment of the playing (a watched build's own bar) */
+  seekPlaying(p: number) {
+    if (!this.pace) return;
+    this.p = Math.max(0, Math.min(this.pace.length, p));
+    this.t = this.pace.boardAt(this.p);
+    this.last = performance.now();
+    this.changed();
   }
   meetingIn(sectionId: string) {
     const t = this.recording?.timeline;
@@ -130,6 +151,7 @@ export class Playhead {
     const next = t === null ? null : clampT(t, w.from, w.to, w.start);
     if (next === this.t) return;
     this.t = next;
+    if (this.pace && next !== null) this.p = this.pace.playAt(next);
     this.last = performance.now();
     if (next === null && this.playing) this.stopPlaying();
     this.changed();
@@ -139,6 +161,15 @@ export class Playhead {
     const w = this.window;
     const dt = now - this.last;
     this.last = now;
+    if (this.pace) {
+      // a slow frame slows the playing down rather than jump over a change
+      this.p = Math.min(this.pace.length, this.p + Math.min(dt, 100) * this.speed);
+      this.t = this.pace.boardAt(this.p);
+      if (this.p >= this.pace.length) this.playing = false;
+      this.changed();
+      if (this.playing) this.raf = requestAnimationFrame(this.tick);
+      return;
+    }
     const from = this.t ?? Math.max(w.from, w.start ?? w.from);
     const next = from + dt * playRate(w.to - w.from, this.speed);
     if (next >= w.to) {
@@ -151,9 +182,13 @@ export class Playhead {
   play() {
     if (this.recording) return this.recording.clock.play();
     if (this.playing) return;
+    if (this.pace && (this.t === null || this.p >= this.pace.length)) {
+      this.p = 0;
+      this.t = this.pace.boardAt(0);
+    }
     const w = this.window;
     // from now (or the end), playing starts at the range's beginning
-    if (this.t === null || this.t >= w.to - 1) this.t = Math.max(w.from, w.start ?? w.from);
+    if (!this.pace && (this.t === null || this.t >= w.to - 1)) this.t = Math.max(w.from, w.start ?? w.from);
     this.playing = true;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
@@ -443,6 +478,23 @@ if (typeof window !== "undefined") {
   };
   window.addEventListener("foundation:timeline", nudge);
   window.addEventListener("foundation:huddle-saved", nudge);
+}
+
+/**
+ * The open grid's timeline, given its whole history at once by whoever read it (watch.ts): every read in flight is
+ * let go, and its lanes, range and playhead cover all of it.
+ */
+export function holdWhole(key: string, whole: { slice: TimelineSlice; player: TakePlayer; from: number; to: number }) {
+  const tl = open.get(key);
+  if (!tl) return null;
+  ctrls.get(key)?.abort();
+  clearTimeout(timers.get(key));
+  tl.head.window = { from: whole.from, to: whole.to, start: null };
+  const old = tl.player;
+  patch(key, { ...whole, range: "all", auto: false, sliceState: "ok", sliceWhy: null, historyHead: whole.player.frames.head as HistoryHead, historyState: "ok", historyWhy: null, skew: whole.slice.now - Date.now() });
+  historyAt.set(key, 0); // coming back to now reads it again
+  if (old !== whole.player) old?.destroy();
+  return open.get(key)!;
 }
 
 function schedule(key: string, ms = 160) {

@@ -1,0 +1,286 @@
+/* Watching a build (BuildWatch.tsx): the grid as it fills, who is at work, and the strip at the foot. Tokens only. */
+
+/* what isn't there yet, on the live grid (BuildSection.tsx paintBuild says what is) */
+body.is-watching .section-card,
+body.is-watching .section-card .obj-slot,
+body.is-watching .hosted-app,
+body.is-watching .pipe {
+  transition: opacity var(--dur-lift) var(--ease-out-soft);
+}
+body.is-watching .section-card:not([data-build="in"]),
+body.is-watching .section-card .obj-slot:not([data-build="in"]),
+body.is-watching .hosted-app:not([data-build="in"]),
+body.is-watching .pipe:not([data-build="in"]) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.is-watching .obj-slot[data-build="in"] {
+  animation: bw-arrive 420ms var(--ease-land) backwards;
+}
+.bw-section .rp-slot.is-entering {
+  animation: bw-in var(--dur-land) var(--ease-out-soft) backwards;
+}
+@keyframes bw-arrive {
+  from {
+    translate: 0 14px;
+  }
+}
+@keyframes bw-in {
+  from {
+    opacity: 0;
+  }
+}
+/* the grid's own tools, today's marks and today's pointers have no part in it */
+body.is-watching :is(.peer-cursors, .crew-layer, .trail-marks, .trail-path, .sec-face-tools, .sec-layout, .section-rest, .section-count, .section-empty, .port, .port-rail, .port-over, .flow-chips, .card-pill, .sec-mode-chip, .flow-lattice, .toast) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/*
+ * Chromium keeps a `will-change` layer at the resolution it was first drawn at. The view goes close to every section
+ * in turn and then out to all of them at once: kept at that size, a grid of 400 cards ran out of tiles and left the
+ * last picture half white. Nothing here is dragged, so each is drawn at the size it is shown.
+ */
+body.is-watching .world :is(.section-card, .section-content, .frame-anchor, .table-anchor, .map-anchor) {
+  will-change: auto !important;
+}
+
+/* ---------- on the grid: a pointer and a ring for each agent at work ---------- */
+
+.bw-marks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: var(--z-crew-cursors);
+  pointer-events: none;
+}
+.bw-ring,
+.bw-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.bw-ring {
+  border-radius: var(--radius-card);
+  box-shadow: 0 0 0 calc(2px * var(--inv-scale, 1)) var(--crew), 0 0 0 calc(7px * var(--inv-scale, 1)) color-mix(in srgb, var(--crew) 20%, transparent);
+  animation: bw-in var(--dur-land) var(--ease-out-soft);
+}
+.bw-cursor {
+  transform-origin: 0 0;
+  transition: transform 620ms var(--ease-move);
+  animation: bw-in var(--dur-land) var(--ease-out-soft);
+}
+.bw-cursor svg {
+  display: block;
+  filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--color-room-shade) 24%, transparent));
+}
+.bw-name {
+  position: absolute;
+  left: 15px;
+  top: 19px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--crew);
+  color: var(--color-on-fill);
+  font: 600 var(--text-12) / 1.15 var(--font-sans);
+  white-space: nowrap;
+}
+
+/* ---------- the strip ---------- */
+
+.bw {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-5);
+  z-index: var(--z-presentation);
+  width: min(1080px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-frost);
+  font-family: var(--font-sans);
+}
+.bw-strip {
+  width: 100%;
+  background: var(--glass-fill-strong);
+  padding: var(--space-4) var(--space-5) var(--space-3);
+}
+.bw-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 52px;
+}
+.bw-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.bw-line {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-3);
+  font-size: var(--text-20);
+  line-height: 1.3;
+  animation: bw-in var(--dur-pane) var(--ease-out-soft);
+}
+.bw-line > svg {
+  align-self: center;
+}
+.bw-who {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.bw-who b {
+  font-weight: 650;
+}
+.bw-who.is-agent b {
+  color: var(--crew, var(--color-agent));
+}
+.bw-for,
+.bw-where {
+  color: var(--color-mist);
+}
+.bw-for {
+  margin-left: -8px;
+}
+.bw-dot {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--crew, var(--color-pulse));
+}
+.bw-say {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--color-mist);
+  font-size: var(--text-16);
+  line-height: 1.4;
+  animation: bw-in var(--dur-pane) var(--ease-out-soft);
+}
+.bw-say svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--crew, var(--color-agent));
+}
+.bw-counts {
+  flex: none;
+  margin: 0;
+  display: flex;
+  gap: var(--space-5);
+  text-align: right;
+}
+.bw-counts dd {
+  margin: 0;
+  min-width: 2ch;
+  font: 600 var(--text-24) / 1.1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.bw-counts dt {
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+.bw-bar {
+  margin-top: var(--space-2);
+  padding: 6px 0;
+  cursor: pointer;
+  touch-action: none;
+  border-radius: var(--radius-paper);
+}
+.bw-bar:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 2px;
+}
+.bw-track {
+  display: block;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-line-strong);
+  overflow: hidden;
+}
+.bw-fill {
+  display: block;
+  height: 100%;
+  background: var(--color-frost);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+/* the controls fold away while it plays and nobody touches anything */
+.bw-controls {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--dur-pane) var(--ease-out-soft), opacity var(--dur-quick) linear;
+}
+.bw-controls.is-awake {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.bw-controls-in {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.bw-controls.is-awake .bw-controls-in {
+  padding: 5px 3px 3px;
+}
+.bw-gap {
+  flex: 1;
+}
+.bw-others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+.bw-other {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  color: var(--color-mist);
+  font-size: var(--text-13);
+  white-space: nowrap;
+  animation: bw-in var(--dur-pane) var(--ease-out-soft);
+}
+.bw-other b {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .bw-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+  .bw-counts {
+    text-align: left;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bw *,
+  .bw-marks *,
+  .bw-section *,
+  body.is-watching .obj-slot,
+  body.is-watching .section-card,
+  body.is-watching .pipe {
+    animation: none !important;
+    transition: none !important;
+  }
+}

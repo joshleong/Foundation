@@ -101,6 +101,26 @@ export function onCamera(fn: (c: Camera) => void) {
   };
 }
 
+// ---------- a camera that moves by itself (a watched build, timeline/BuildWatch.tsx), and a person's hand on it ----------
+
+let drive: ((x: number, y: number, scale: number) => void) | null = null;
+/** the viewport says how it is moved (GridViewport) */
+export function setCameraDriver(fn: typeof drive) {
+  drive = fn;
+}
+export function driveCamera(x: number, y: number, scale: number) {
+  drive?.(x, y, scale);
+}
+const handListeners = new Set<() => void>();
+/** a person moved the view: a drag, a wheel, a finger, a key, a framing they asked for */
+export function noteHand() {
+  for (const fn of handListeners) fn();
+}
+export function onHand(fn: () => void) {
+  handListeners.add(fn);
+  return () => void handListeners.delete(fn);
+}
+
 /** viewport-local px → grid world px */
 export function toWorld(vx: number, vy: number) {
   return { x: (vx - camera.x) / camera.scale, y: (vy - camera.y) / camera.scale };

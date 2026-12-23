@@ -79,7 +79,7 @@ import { SectionStartPicker, addSectionAs, startAt, type AddSide } from "./Secti
 import { isFirstSection, sectionStartKind, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
 import { addChatPicker } from "../chat/gridChatPlace";
 import { SectionRewind } from "../panels/ReplayView";
-import { TimelinePast } from "../timeline/TimelinePast";
+import { BuildMini, TimelinePast } from "../timeline/TimelinePast";
 import { SectionClock, SectionTimeline } from "../timeline/SectionTimeline";
 import { NoteRecorderHost } from "../notes/NoteRecorder";
 import { toast, useUi } from "../state/ui";
@@ -889,7 +889,7 @@ export const SectionView = memo(function SectionView({
           {/* a clock card off "now": this section as it was, for this viewer only (ReplayView.tsx) */}
           {!mini && <SectionRewind sectionId={section.id} />}
           {/* a timeline off "now" (the grid's, or this section's own): this section as it was, for this viewer only */}
-          {!mini && <TimelinePast sectionId={section.id} />}
+          {mini ? <BuildMini sectionId={section.id} /> : <TimelinePast sectionId={section.id} />}
           {/* the voice and video note recorder, when it's open for this section (drawn on the screen, not the grid) */}
           {!mini && <NoteRecorderHost sectionId={section.id} />}
           {(() => {
