@@ -117,7 +117,7 @@ From the repository root, inspect a moment offline with `node scripts/replay-hud
 ### The wire
 
 - `GET /api/boards/:id/timeline?section=&from=&to=&limit=` → `TimelineSlice`: the events, a `density` of changes for the bar's texture, the sections named, when keeping began.
-- `GET /api/boards/:id/history?from=&to=` returns `FRT1` for `TakePlayer`. It holds the board at `from`,
+- `GET /api/boards/:id/history?from=&to=&steps=` returns `FRT1` for `TakePlayer`, merged to at most `steps` changes (400 when left out, 4,000 at most). It holds the board at `from`,
   timed changes through `to` and, on the full server, cursor samples.
 - On the full server, `read_timeline` gives an agent the same slice as words.
 - **Live.** Whenever the server keeps a burst or records an event it nudges every window on that grid over the board's own socket (message type 2: the time, nothing else). A window with that grid's timeline open at now reads it again within 1.5 s, as the person it is, so who may read what stays the route's to say. A timeline that is looking back keeps what it has and reads again when it comes back to now. A grid this window isn't joined to (a section that is another grid) is read again every 20 s while open.
@@ -135,6 +135,39 @@ Portraits and small pictures share the track with icons for calls, messages and 
 - **Scrubbing** shows the grid as it was: every section draws its cards from history, for this person only, with a banner that says when, and *Back to now*. People's pointers are drawn where they were, and an agent's on the card it was aimed at (what it was doing then is in its lane, not on its pointer). Nothing can be edited in the past.
 - **The moment**: beside the playhead, what was said around that time (asks, answers, messages, huddles) and the voice and video notes left then, which play there. A chat card in the past is drawn as its mark and name; what was said in it is in the moment.
 - **A section's timeline** opens from its clock: a slim bar that unfolds from under the section's header (where the clock is), over the top of its body, its own range and playhead. Scrubbing it takes only that section into the past; the grid's timeline, if open, shows where the section's playhead is, and *Follow the grid* joins them again. Closing it returns the section to now. A section that is a grid opens that grid's timeline.
+
+### Watching a build
+
+**Watch the build**, in the grid's timeline, plays the whole grid being made, from its first change, over 1, 3 or 5
+minutes. `?board=<id>&watch=build&minutes=<0.25 to 15>` opens straight into it, for an audience or a film
+(`docs/grids/README.md`). It is for the full server's own grids: not a shared Grid, and not Foundation Beta. The ordinary
+Play, meetings and a section's own timeline are as they were.
+
+It is two reads (every page of events this reader may have, and the finest history), and it writes nothing. The code is
+`apps/client/src/timeline`: `logic.ts` (the pace) and `build.ts` (everything decided) are pure and tested in
+`test/build-watch.test.ts`; `watch.ts` holds the one build being watched; `BuildSection`, `BuildMarks` and `BuildWatch`
+draw it.
+
+- **The pace** (`buildPace`) maps playing time to board time, forwards only. Every change has its moment, a quiet hour is a
+  beat, and the length is the one chosen; a short build ends early rather than drag. Seeking, the lanes and the clock stay
+  in board time. It keeps to the clock: a slow machine draws fewer frames and shows several changes at once.
+- **What is drawn.** A card that is already as it is now is the live card, shown by an attribute (`data-build`). One that
+  isn't yet, or is gone, is drawn from the history (`OldCard`). Cards stand where they stand now, so nothing jumps about as
+  a section fills: how a card was moved around is not shown. A table drawn from the history has the live table's columns
+  and rows, and shows what its formulas came to in that document (`panels/pastTable.ts`).
+- **The camera** (`planShots`, `cameraPath`) opens on the whole grid until the first change has landed, frames the busiest
+  section, takes in others at work while the words can still be read (`LEGIBLE`), stands at least 3.6 s, travels at a
+  steady speed, and is back on the whole grid before the end. Who is at work elsewhere is named over the strip. A
+  person's own pan or zoom takes the view at once, and **Follow the work** gives it back. With less motion asked for, it
+  stays on the whole grid.
+- **The strip** says who, what and where, a line an agent said (`agent.say`), and how much is on the grid. Who did a
+  thing is the server's word. A name an outside agent gives itself (`data.as`, `claimed`) is shown as its label, with whose
+  agent it is: "Ada, an agent working for …". A withheld event is never a step, a caption or counted in the words. With
+  several agents talking, one line at a time is up long enough to read; all of them are in the lanes.
+- It starts once the grid's pictures are in, or after 10 s. Space pauses, the arrows move 5 s, F follows, Esc goes back.
+
+An agent's tool calls are each kept as a change of their own, however quickly they follow each other, so a build
+doesn't arrive in lumps.
 
 ## 4. Voice and video notes
 
