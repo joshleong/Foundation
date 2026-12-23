@@ -33,6 +33,8 @@ export interface UiState {
   voice?: { board: string; words: string; provider?: import("@foundation/protocol").VoiceProvider };
   command: boolean;
   presenting: boolean;
+  /** the chrome is away for a watched build (timeline/watch.ts), not for the slides: always with `presenting` */
+  watching: boolean;
   view: "grid" | "company";
   /** the card in use (lib/cardUse.ts): ⌘/Ctrl-clicked or full screen, it alone takes the pointer and the wheel */
   engaged: string | null;
@@ -166,6 +168,7 @@ const clampW = (v: number | undefined, w: { min: number; max: number; initial: n
 let ui: UiState = {
   command: false,
   presenting: false,
+  watching: false,
   view: "grid",
   engaged: null,
   toast: null,

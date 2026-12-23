@@ -19,6 +19,8 @@ import { PipelineBody } from "./PipelineView";
 import { CollectionBody } from "./CollectionView";
 import { LocalBody } from "./LocalView";
 import { NodeBody } from "./NodeView";
+import { ChartBody } from "./ChartView";
+import { ChannelNubs } from "../components/ChannelNubs";
 import { ToolBody } from "./ToolView";
 import { VisionBody } from "./VisionView";
 import { ReviewBody } from "./ReviewView";
@@ -74,7 +76,7 @@ import { FactoryTwinBody, RELOAD_FRAMES, TWIN_CONNECTOR } from "./FactoryTwinVie
  * Panels that are words (a connector's numbers, a list, a conversation): drawn too small to read, their name stands
  * over their top edge (lib/farDetail.ts). A panel that is a picture, a page or a screen keeps its whole face.
  */
-const WORD_PANELS = new Set<string>(["node", "connector", "checklist", "chat", "tool", "slack", "review", "plancard", "local", "kanban", "crew", "ask"]);
+const WORD_PANELS = new Set<string>(["node", "chart", "connector", "checklist", "chat", "tool", "slack", "review", "plancard", "local", "kanban", "crew", "ask"]);
 
 interface Props {
   panel: PanelMeta;
@@ -110,6 +112,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   local: "⌂",
   chat: "#",
   node: "⌁",
+  chart: "▟",
   tool: "⚒",
   review: "▶",
   checklist: "☑",
@@ -200,6 +203,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <ChatCardBody panel={panel} />
     ) : panel.panel === "node" ? (
       <NodeBody panel={panel} />
+    ) : panel.panel === "chart" ? (
+      <ChartBody panel={panel} />
     ) : panel.panel === "tool" ? (
       <ToolBody panel={panel} />
     ) : panel.panel === "review" ? (
@@ -301,7 +306,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
         : undefined}
       data={{ "panel-id": panel.id, ...(tint && { "card-paper": tint }), ...(paper && { "cad-paper": paper.value }) }}
       openUrl={panel.url}
-      overlay={panel.ports.length ? <div className="port-rail">{ports}</div> : null}
+      overlay={panel.panel === "chart" ? <ChannelNubs id={panel.id} /> : panel.ports.length ? <div className="port-rail">{ports}</div> : null}
     >
       <div style={{ ["--h" as string]: `${panel.h}px` }} className="panel-inner card-fill">
         {body}

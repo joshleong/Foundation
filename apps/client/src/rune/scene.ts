@@ -32,7 +32,7 @@ import {
 } from "../state/store";
 import { workbook } from "../engine/workbook";
 import { colName, gutterRuns } from "../lib/gridLines";
-import { formatValue } from "../lib/cellText";
+import { formatValue, yearColumns } from "../lib/cellText";
 import { cardChrome, removeQuestion, sectionTools, type SceneTool } from "./tools";
 
 export const SCENE_VERSION = 6;
@@ -180,10 +180,11 @@ function tableCells(id: string, cols: number, rows: number): SceneCell[] {
   const out: SceneCell[] = [];
   const data = workbook.getTable(id);
   if (!data) return out;
+  const years = yearColumns(data.cells);
   for (const [coord, cell] of data.cells) {
     const [c, r] = coord.split(",").map(Number);
     if (c >= cols || r >= rows) continue;
-    const t = cell.error ? cell.error : formatValue(cell.value);
+    const t = cell.error ? cell.error : formatValue(cell.value, years.has(c));
     if (t) out.push({ c, r, t, n: typeof cell.value === "number" && !cell.error, e: !!cell.error });
   }
   return out.sort((a, b) => a.r - b.r || a.c - b.c);

@@ -24,20 +24,26 @@ import { NextIcon, PauseIcon, PlayIcon, PrevIcon, ReplayIcon, TimelineCrew } fro
 import { Lanes } from "./Lanes";
 import { Moment, replayable } from "./Moment";
 import { GRID, allBackToNow, anyPast, closeTimeline, openTimelines, setRange, subscribeAllHeads, takeMeetingRequest, useTimeline, useTimelines, usePlayhead, type Timeline } from "./model";
+import { FLOWFORM } from "../backend/line";
+import { BuildWatch } from "./BuildWatch";
+import { getWatch, startWatch, useWatch } from "./watch";
 import "./timeline.css";
 
 export function TimelineLayer({ onGrid }: { onGrid: boolean }) {
   const ui = useUi();
   const tl = useTimeline(GRID);
+  const watch = useWatch();
   usePastGuard();
-  const show = onGrid && !ui.presenting && !!tl;
+  // a watched build keeps the band folded until its strip asks for the lanes
+  const show = onGrid && !!tl && (!ui.presenting || (ui.watching && !!watch?.lanes));
   useEffect(() => {
     if (!show) setUi({ timelineH: 0 });
   }, [show]);
   return (
     <>
+      {onGrid && <BuildWatch />}
       {show && <TimelineBand tl={tl!} />}
-      {show && !tl?.huddlesOnly && <PastBanner tl={tl!} />}
+      {show && !watch && !tl?.huddlesOnly && <PastBanner tl={tl!} />}
     </>
   );
 }
@@ -61,6 +67,7 @@ function usePastGuard() {
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       if (e.key === "Escape") {
+        if (getWatch()) return; // the watched build has it (BuildWatch.tsx)
         e.preventDefault();
         e.stopPropagation();
         const close = document.querySelector<HTMLButtonElement>(".tl-band:not(.is-still) [data-tl-meeting-close]");
@@ -237,6 +244,7 @@ function sectionName(id: string): string | null {
 /** play, speed, the moment in words, the range, Back to now and close */
 export function Transport({ tl, selection, seek, onClose, title, compact = false, follow, replaySaved, onToggle }: { tl: Timeline; selection: ReturnType<typeof useTimelineFilter>; seek: (t: number | null) => void; onClose: () => void; title: string; compact?: boolean; follow?: () => void; replaySaved?: () => void; onToggle?: () => void }) {
   const head = usePlayhead(tl.head, 1000)!;
+  const watch = useWatch();
   const words = useRef<HTMLSpanElement>(null);
   // the time in words follows a scrub on every move, without React
   useLayoutEffect(() => {
@@ -282,6 +290,11 @@ export function Transport({ tl, selection, seek, onClose, title, compact = false
         {!compact && (
           <button type="button" className="tl-icon" onClick={replaySaved ?? replay} disabled={tl.huddlesOnly ? !replaySaved : !tl.slice} aria-label="Replay from the start" data-tip={tl.huddlesOnly ? "Replay from the first saved Huddle" : "Replay from the start: the grid built again, card by card"} data-tl-replay>
             <ReplayIcon />
+          </button>
+        )}
+        {!compact && tl.key === GRID && !FLOWFORM && !tl.huddlesOnly && !tl.saved && !watch && (
+          <button type="button" className="tl-now tl-watch" onClick={() => startWatch()} disabled={!tl.slice || !tl.player} data-tip="The whole grid built again, at a pace to watch, with the view following the work" data-tl-watch-open>
+            Watch the build
           </button>
         )}
         {!compact && (

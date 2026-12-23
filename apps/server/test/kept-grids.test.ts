@@ -22,11 +22,12 @@ import type { KeptGrid, ObjectDoc } from "@foundation/protocol";
 
 process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-kept-"));
 
-const { run } = await import("../src/db.ts");
+const { run, one: one_ } = await import("../src/db.ts");
 const auth = await import("../src/auth.ts");
 const { closeBoards, createBoardRow, editBoard, getBoard, listBoards } = await import("../src/boards.ts");
 const { runTool, httpToolCtx, goingBy } = await import("../src/tools.ts");
 const { setMember } = await import("../src/members.ts");
+const { storeFile, canSeeFile } = await import("../src/files.ts");
 const { startPlaced } = await import("../src/placed.ts");
 const { keptGridRoute, openGridRoute } = await import("../src/keptgrids.ts");
 const { boardMaps, logActivity, noteTextOf, placedMap, placedOf, tableCellsOf, KEPT_GRID_FORMAT } = await import("@foundation/protocol");
@@ -259,4 +260,26 @@ test("an agent's `?as=` name is a label on the cards it makes, never a person's 
   // a person's own call carries no such label, even if it asks for one
   const p = (await runTool(goingBy(httpToolCtx(board, ada, true), "Zephyr"), "add_note", { title: "Mine", markdown: "y" })) as { id: string };
   assert.equal(boardMaps(doc).objects.get(p.id)?.createdBy, undefined);
+});
+
+test("a file its opener just uploaded becomes the new grid's own; anyone else's, or another grid's, is left as it was", async () => {
+  const bytes = (t: string) => Buffer.from(`solid ${t}\nendsolid ${t}\n`);
+  const put = (t: string, boardId: string | null, userId: string) => storeFile(bytes(t), { name: `${t}.stl`, mime: "model/stl", boardId, userId });
+  const other = createBoardRow("Kai's own");
+  const [mine, theirs, elsewhere] = [await put("mine", null, ada.id), await put("theirs", null, kai.id), await put("elsewhere", other, kai.id)];
+  const src = createBoardRow("With files");
+  const me = httpToolCtx(src, ada, false);
+  await runTool(me, "add_section", { name: "Files" });
+  const card = (await runTool(me, "place_file", { file: mine.id, section: "Files" })) as { id: string };
+  const { grid } = (await keep(src, cookie(ada.id))) as unknown as { grid: { cards: Array<Record<string, unknown>>; files: string[] } };
+  const one = grid.cards.find((c) => c.id === card.id)!;
+  // the file as its opener's script writes it: the ids are the uploads' (scripts/grid.mjs)
+  grid.cards = [mine, theirs, elsewhere].map((f, i) => ({ ...one, id: `pnl_f${i}`, fileId: f.id }));
+  grid.files = [mine.id, theirs.id, elsewhere.id];
+  const made = (await open({ grid, request_id: "with-files" }, cookie(ada.id))) as { board: string };
+  const boardOf = (id: string) => (one_("select board_id from files where id = ?", id) as { board_id: string | null }).board_id;
+  assert.equal(boardOf(mine.id), made.board);
+  assert.equal(boardOf(theirs.id), null);
+  assert.equal(boardOf(elsewhere.id), other);
+  assert.equal(canSeeFile(ada.id, mine.id), true);
 });

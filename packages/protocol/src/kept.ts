@@ -18,14 +18,15 @@
 
 import * as Y from "yjs";
 import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
+import { chartDocFrom } from "./charts.ts";
 import { gridPlaceFrom, modePlacesFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
 export const KEPT_GRID_FORMAT = "foundation.kept-grid";
 export const KEPT_GRID_VERSION = 1;
 
-/** the panel kinds a kept grid carries: a page, an app at its address, an archived file, a logic node */
-export const KEPT_PANELS = ["link", "app", "file", "node"] as const satisfies readonly PanelKind[];
+/** the panel kinds a kept grid carries: a page, an app at its address, an archived file, a logic node, a chart of a table */
+export const KEPT_PANELS = ["link", "app", "file", "node", "chart"] as const satisfies readonly PanelKind[];
 
 export type KeptNote = NoteDoc & { text: string };
 export type KeptTable = TableDoc & { cells: Record<string, string> };
@@ -274,6 +275,8 @@ function panelFrom(v: Rec): KeptPanel | null {
   const panel = oneOf(v.panel, KEPT_PANELS);
   const ports = portsOf(v.ports);
   if (!base || !wh || !panel || !ports) return null;
+  const chart = panel === "chart" ? chartDocFrom(v.chart) : undefined;
+  if (chart === null) return null;
   const drawn = panel === "file" && Array.isArray(v.drawn) ? v.drawn.slice(0, CAD_NOTES_SHOWN).map(cadNoteFrom).filter((n): n is CadNote => !!n) : [];
   return clean<KeptPanel>({
     ...base,
@@ -290,6 +293,7 @@ function panelFrom(v: Rec): KeptPanel | null {
     mime: panel === "file" ? str(v.mime, 120) : undefined,
     text: typeof v.text === "string" && v.text.length <= MAX_TEXT ? v.text : undefined,
     logic: panel === "node" ? json(v.logic, 20_000) : undefined,
+    chart,
   });
 }
 
@@ -498,7 +502,9 @@ export function layKeptGrid(doc: Y.Doc, grid: KeptGrid, fresh: (prefix: string) 
       m.objects.set(nid, { ...c, id: nid, sectionId, sourceTableId: c.sourceTableId ? (card.get(c.sourceTableId) ?? null) : null });
     } else if (c.kind === "panel") {
       const { drawn, ...rest } = c;
-      m.objects.set(nid, { ...rest, id: nid, sectionId });
+      // a chart reads the table that came with it; one whose table was not kept reads none, and says so
+      const chart = rest.chart && { ...rest.chart, table: rest.chart.table ? (card.get(rest.chart.table) ?? null) : null };
+      m.objects.set(nid, { ...rest, ...(chart ? { chart } : {}), id: nid, sectionId });
       for (const n of drawn ?? []) setCadNote(doc, nid, n);
     } else {
       m.objects.set(nid, { ...c, id: nid, sectionId });

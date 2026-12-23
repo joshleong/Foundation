@@ -16,6 +16,7 @@ import type { LocalProject, LocalWatch } from "./localdev.ts";
 import type { FlowState, TableFeed } from "./flows.ts";
 import type { CouncilRole } from "./council.ts";
 import type { NodeDoc } from "./nodes.ts";
+import { describeChart, type ChartDoc } from "./charts.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
@@ -47,6 +48,9 @@ export * from "./cadnotes.ts";
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
 export * from "./sheet/gridNames.ts";
+export * from "./sheet/boardValues.ts";
+// a table drawn as a graph: the spec on the card, its data and its words, shared by the browser, the server and tests
+export * from "./charts.ts";
 export * from "./schema7.ts";
 export * from "./placed.ts";
 export * from "./tablecells.ts";
@@ -507,6 +511,7 @@ export type PanelKind =
   | "tool" // one of Vision's design tools (formtools.ts): `tool` says which and its values; a person presses Run, the server runs it on its computer
   | "review" // a review film from Creation (2026-12-06, reviews.ts): `review` says which film; its timed notes are the board's `reviews` map, the server's alone
   | "checklist" // rules and checks as a stack of cards (2026-12-10, checklists.ts): each open, passing, failing or not applicable, with who checked it; its items are the board's `checklists` map, the server's alone
+  | "chart" // a table on this grid drawn as a graph (charts.ts): `chart` says which table and columns; it holds no numbers
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -543,6 +548,8 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   node?: string;
   /** a "node" card's op and params (nodes.ts): the server runs it and puts its result on its out ports */
   logic?: NodeDoc;
+  /** a "chart" card's table, columns and look (charts.ts); read through `chartDocFrom` (any device writes it) */
+  chart?: ChartDoc;
   /** a "tool" card's tool and the values set on it (formtools.ts); its runs are in the board's `toolRuns` map */
   tool?: ToolDoc;
   /** a "checklist" card's source (checklists.ts); its items are in the board's `checklists` map */
@@ -1548,6 +1555,7 @@ export function describeBoard(doc: Y.Doc): string {
         const ports = o.ports.map((p) => `${p.dir}:${p.name}`).join(",");
         lines.push(`- ${o.panel} "${o.name}" (${o.id}) ${extra}${ports ? ` ports[${ports}]` : ""}`);
         if (o.text) lines.push(`  ${o.text.slice(0, 240).replace(/\n/g, " ")}`);
+        if (o.panel === "chart") lines.push(`  ${describeChart(doc, o).slice(0, 700).replace(/\n/g, " ")}`);
       } else if (o.kind === "note" && o.ref) {
         lines.push(`- note "${o.name}" (${o.id}): shows the note page "${o.ref}" (its words are that page's; read_card reads them)`);
       } else if (o.kind === "note") {
