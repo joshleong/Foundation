@@ -36,7 +36,7 @@ import {
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
-import { camera as viewport, FAR_ZOOM, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
+import { camera as viewport, FAR_ZOOM, largeBoardStep, PAINTS_WHOLE, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
@@ -247,15 +247,17 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       if (el) {
         // drawn small, the board is painted small: CSS zoom at a step, the transform for the rest (camera.ts rasterStep).
         // A length in a zoomed element's own transform is zoomed too, so the offset is divided back
-        const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : 1;
+        const board = STEPS_RASTER ? null : gridSize(getState().grid);
+        const large = !!board && board.w * board.h > PAINTS_WHOLE;
+        const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : large ? largeBoardStep(zoom.value, raster.current, moving) : 1;
         if (q !== raster.current) {
           raster.current = q;
           el.style.zoom = q === 1 ? "" : String(q);
         }
         el.style.transform = q === 1 ? `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})` : `translate3d(${camera.x.value / q}px, ${camera.y.value / q}px, 0) scale(${zoom.value / q})`;
-        // zoomed in past what it's painted at: it sharpens once the camera rests
+        // zoomed in past what it's painted at, it sharpens once the camera rests; a large board takes its step then too
         clearTimeout(rasterRest.current);
-        if (moving && q < 1 && zoom.value > q) rasterRest.current = window.setTimeout(() => paintCamera(false), MOVING_REST_MS);
+        if (moving && ((q < 1 && zoom.value > q) || (large && rasterStep(zoom.value, q) !== q))) rasterRest.current = window.setTimeout(() => paintCamera(false), MOVING_REST_MS);
       }
       if (!moving) return;
       const bg = bgRef.current;

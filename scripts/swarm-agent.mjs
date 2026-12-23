@@ -23,7 +23,7 @@ const win = process.platform === "win32";
 const [stageName, who, tool, ...rest] = process.argv.slice(2);
 const flag = (f, d) => (rest.includes(f) ? rest[rest.indexOf(f) + 1] : d);
 if (!stageName || !who || !tool) {
-  console.error("usage: node scripts/swarm-agent.mjs <stage> <Agent> <tool|batch|upload> [@file.json | json | path] [--pace ms] [--from N]");
+  console.error("usage: node scripts/swarm-agent.mjs <stage> <Agent> <tool|batch|upload> [@file.json | json | path] [--pace ms] [--from N] [--take word]");
   process.exit(2);
 }
 const file = join(resolve(process.env.FOUNDATION_SWARM_DATA || (win ? "C:\\Dev\\foundation-swarm-data" : join(homedir(), "foundation-swarm-data"))), stageName, "stage.json");
@@ -39,8 +39,10 @@ if (!me) {
 }
 const auth = { authorization: `Bearer ${me.token}` };
 const json = (v) => JSON.parse(v?.startsWith("@") ? readFileSync(v.slice(1), "utf8").replace(/^\uFEFF/, "") : (v ?? "{}"));
+// the same step twice is one step (a retry is safe); a section cleared and laid again needs another --take
+const take = flag("--take", "");
 async function call(name, args) {
-  const request_id = args.request_id ?? createHash("sha256").update(`${me.name}\n${name}\n${JSON.stringify(args)}`).digest("hex").slice(0, 24);
+  const request_id = args.request_id ?? createHash("sha256").update(`${me.name}\n${name}\n${JSON.stringify(args)}${take ? `\n${take}` : ""}`).digest("hex").slice(0, 24);
   const reads = /^(read_|describe_|search|concurrent_work|keep_grid|crew_work)/.test(name);
   const res = await fetch(`${stage.server}/api/boards/${encodeURIComponent(stage.board)}/tools/${name}?as=${encodeURIComponent(me.name)}`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(reads ? args : { ...args, request_id }) });
   const body = await res.json().catch(() => ({}));

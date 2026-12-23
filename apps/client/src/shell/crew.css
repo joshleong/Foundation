@@ -63,7 +63,10 @@
   padding: 3px 8px;
   border-radius: var(--radius-paper);
   background: var(--color-raise);
-  border: 1px solid color-mix(in srgb, var(--crew) 34%, var(--color-line));
+  /* a shadow, not a border: a border is never drawn under a pixel, so on a board painted small (camera.ts rasterStep)
+     one here came out eight times as thick */
+  --edge: color-mix(in srgb, var(--crew) 34%, var(--color-line));
+  box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--color-mist);
   font: 500 var(--text-11) / 1.25 var(--font-sans);
   white-space: nowrap;
@@ -86,7 +89,7 @@
 /* done: it says so where it is, then fades as it leaves */
 .crew-cursor.is-done .crew-doing {
   color: var(--color-ok);
-  border-color: color-mix(in srgb, var(--color-ok) 40%, var(--color-line));
+  --edge: color-mix(in srgb, var(--color-ok) 40%, var(--color-line));
 }
 .crew-cursor.is-error .crew-doing,
 .crew-cursor.is-stopped .crew-doing {

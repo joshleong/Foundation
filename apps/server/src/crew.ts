@@ -20,7 +20,7 @@
 
 import * as Y from "yjs";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { CREW_PLAN_STEPS, CREW_THOUGHT_CHARS, boardMaps, findSection, type CrewAct, type CrewPlan } from "@foundation/protocol";
+import { CREW_PLAN_STEPS, CREW_THOUGHT_CHARS, boardMaps, findSection, noteTextOf, type CrewAct, type CrewPlan } from "@foundation/protocol";
 import { getBoard } from "./boards.ts";
 
 /** short, unlike anyone's real name: winds, birds, stones, stars */
@@ -500,8 +500,13 @@ export function describeStep(name: string, input: Record<string, unknown>, board
   const named = (k: string) => {
     const ref = q(k);
     if (!boardId || !ref) return ref;
-    const o = boardMaps(getBoard(boardId).doc).objects.get(ref) as { name?: string } | undefined;
-    return o?.name?.slice(0, 40) || ref;
+    const { doc } = getBoard(boardId);
+    const o = boardMaps(doc).objects.get(ref);
+    if (!o) return ref;
+    // a Text has no name of its own: it goes by its words, and a card with neither by what it is
+    const words = o.kind === "note" ? noteTextOf(doc, o).replace(/\s+/g, " ").trim() : "";
+    const own = "name" in o && typeof o.name === "string" ? o.name.trim() : "";
+    return (own && own !== ref ? own : words || own || ref).slice(0, 40);
   };
   switch (name) {
     case "read_board":
