@@ -61,7 +61,7 @@ import {
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
 import { modeSwitch, SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
-import { CHECKLIST_H, CHECKLIST_W, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
+import { CHART_H, CHART_W, CHECKLIST_H, CHECKLIST_W, describeChart, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -108,6 +108,7 @@ import { addCharacterPipeline, collectionOf, copyOut, layOut as layOutCollection
 import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
+import { chartTools } from "./charttools.ts";
 import { formToolTools } from "./formtooltools.ts";
 import { reviewTools } from "./reviews.ts";
 import { checklistTools } from "./checklists.ts";
@@ -287,6 +288,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   local: [480, 420],
   chat: [400, 560],
   node: [NODE_W, NODE_H],
+  chart: [CHART_W, CHART_H],
   tool: [TOOL_W, TOOL_H],
   review: [REVIEW_W, REVIEW_H],
   checklist: [CHECKLIST_W, CHECKLIST_H],
@@ -381,7 +383,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"] },
+  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; chart?: PanelDoc["chart"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -405,6 +407,7 @@ export function addPanel(
       text: p.text,
       ports: (p.ports ?? []).map((pt) => ({ ...pt, id: pt.id ?? uid("port") })),
       logic: p.logic,
+      chart: p.chart,
       tool: p.tool,
       review: p.review,
       checks: p.checks,
@@ -469,7 +472,7 @@ export const TOOLS: BoardTool[] = [
       if (o.kind === "media") return readMediaCard(o as unknown as MediaDoc, noteLeftBy(ctx.boardId, id));
       // what people drew on a CAD card's model: the words, and how many strokes there are (their points say nothing to a reader)
       const drawn = cadNotesOf(doc, id);
-      return { ...o, ...(drawn.length ? { drawnOnIt: { words: drawn.filter((n) => n.kind === "text").map((n) => ({ text: n.text, by: n.by, at: n.points })), strokes: drawn.filter((n) => n.kind === "ink").length } } : {}) };
+      return { ...o, ...(o.panel === "chart" ? { shows: describeChart(doc, o as Pick<PanelDoc, "chart">) } : {}), ...(drawn.length ? { drawnOnIt: { words: drawn.filter((n) => n.kind === "text").map((n) => ({ text: n.text, by: n.by, at: n.points })), strokes: drawn.filter((n) => n.kind === "ink").length } } : {}) };
     },
   }),
   def({
@@ -818,7 +821,7 @@ export const TOOLS: BoardTool[] = [
         const m = boardMaps(doc);
         const o = m.objects.get(id);
         if (!o) throw new Error(`no card ${id} on this board. read_board lists them.`);
-        if (o.kind === "panel" && !["file", "link", "app"].includes(o.panel)) throw new Error(`“${o.name}” is a live ${o.panel} card: it can't be copied. Add another one instead.`);
+        if (o.kind === "panel" && !["file", "link", "app", "chart"].includes(o.panel)) throw new Error(`“${o.name}” is a live ${o.panel} card: it can't be copied. Add another one instead.`);
         if (o.kind !== "media" && o.kind !== "note" && o.kind !== "table" && o.kind !== "panel") throw new Error(`a ${o.kind} card can't be copied`);
         const sec = section ? cardSection(doc, section) : m.sections.get(o.sectionId);
         if (!sec) throw new Error("its section is gone");
@@ -2329,6 +2332,8 @@ export const TOOLS: BoardTool[] = [
   // Foundation's plan (plantools.ts): read it and the feedback on its cards, and answer that feedback; no board
   ...PLAN_TOOLS,
   ...nodeTools({ addPanel, touch }),
+  // charts (charttools.ts): a table on the grid drawn as a graph
+  ...chartTools({ addPanel, touch }),
   ...formToolTools({ addPanel, touch }),
   // review films from Creation (reviews.ts): the card, its timed notes and their statuses
   ...reviewTools({ addPanel, touch }),
