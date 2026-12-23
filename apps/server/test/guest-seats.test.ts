@@ -119,6 +119,7 @@ test("what it says is kept where it stood, until it has read beyond the grid", a
   const n = (await runTool(as(b, "Ada"), "add_note", { section: "Brief", title: "Totals", markdown: "3" })) as { id: string };
   assert.equal(await runTool(as(b, "Ada"), "say", { text: "Totals count signed orders only.", about: n.id }), "said");
   assert.equal(crewOn(b)[0].state.crew.thought, "Totals count signed orders only.");
+  assert.equal(crewOn(b)[0].state.crew.doing, "Totals count signed orders only.", "the words are under its cursor");
   const said = slice(b, kai).find((e) => e.kind === "agent.say")!;
   assert.deepEqual([said.text, said.object, said.data?.as], ["Totals count signed orders only.", n.id, "Ada"]);
   assert.equal(said.section, boardMaps(getBoard(b).doc).objects.get(n.id)!.sectionId);

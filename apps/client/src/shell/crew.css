@@ -70,6 +70,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* said aloud (2026-12-22): the agent's own words, whole, until its next step */
+.crew-doing.is-said {
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 10px;
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1.4 var(--font-sans);
+  white-space: normal;
+  text-wrap: pretty;
+}
 .crew-cursor.is-mine .crew-doing {
   color: var(--color-frost);
 }

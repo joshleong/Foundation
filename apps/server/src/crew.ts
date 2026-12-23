@@ -352,6 +352,17 @@ export function markPrivate(m: CrewMember) {
   if (m.state.crew.guide) m.state.crew.guide = { ...m.state.crew.guide, note: undefined };
 }
 
+/**
+ * What an agent said aloud (guestseats.ts `say`): its thought, and the words under its cursor until its next step. A run
+ * that has read beyond the grid says nothing here (markPrivate).
+ */
+export function setSaid(m: CrewMember, text: string) {
+  if (m.private) return;
+  setThought(m, text);
+  m.state.crew.doing = m.state.crew.thought ?? text;
+  publish(m);
+}
+
 /** what the agent is doing now, in a few words; `act` only for a tool step (runTool) */
 export function setDoing(m: CrewMember, doing: string, act: CrewAct | null = null) {
   m.state.crew.doing = takeStep(m, doing).slice(0, 80);
@@ -541,6 +552,22 @@ export function describeStep(name: string, input: Record<string, unknown>, board
       return `finding images of ${q("query")}`;
     case "lay_out":
       return "laying out a page";
+    case "lay_columns":
+      return "laying the grid out in columns";
+    case "add_chart":
+      return `drawing “${q("name")}”`;
+    case "size_card":
+      return named("id") ? `placing “${named("id")}”` : "placing a card";
+    case "set_cells":
+      return named("table") ? `writing in “${named("table")}”` : "writing in a table";
+    case "place_file":
+      return `placing a file${input.section ? ` in ${q("section")}` : ""}`;
+    case "open_huddle":
+      return `opening a huddle${input.name ? ` “${q("name")}”` : ""}`;
+    case "say":
+      return "speaking";
+    case "take_seat":
+      return "taking a seat";
     case "write_digest":
       return "writing the daily digest";
     case "crew_work":

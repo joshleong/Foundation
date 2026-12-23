@@ -17,7 +17,7 @@ import { z } from "zod";
 import { boardMaps } from "@foundation/protocol";
 import { actorScope } from "./audit.ts";
 import { getBoard } from "./boards.ts";
-import { aim, crewOn, joinCrew, leaveCrew, resolveTarget, seatName, setPlan, setThought, type CrewMember } from "./crew.ts";
+import { aim, crewOn, joinCrew, leaveCrew, resolveTarget, seatName, setPlan, setSaid, type CrewMember } from "./crew.ts";
 import { one } from "./db.ts";
 import { HttpError } from "./http.ts";
 import { recordEvent, runEnded, runStarted } from "./timeline.ts";
@@ -30,7 +30,7 @@ interface Seat {
   timer: ReturnType<typeof setTimeout>;
 }
 const seats = new Map<string, Seat>();
-export const SAY_CHARS = 280;
+export const SAY_CHARS = 200;
 
 /** how long a seat stays with no call from its agent (a model may think for minutes between steps) */
 const idleMs = () => {
@@ -122,7 +122,7 @@ export function guestTools(crewMember: (id: string | undefined) => CrewMember | 
         const t = i.about ? resolveTarget(ctx.boardId, i.about) : m.state.crew.target;
         if (i.about && !t) throw new HttpError(404, `nothing called “${i.about}” on this grid`);
         if (i.about) aim(m, t);
-        setThought(m, i.text);
+        setSaid(m, i.text);
         const doc = boardMaps(getBoard(ctx.boardId).doc);
         const object = t?.kind === "object" && doc.objects.has(t.id) ? t.id : null;
         recordEvent({ board: ctx.boardId, section: object ? doc.objects.get(object)!.sectionId : t?.kind === "section" ? t.id : null, object, kind: "agent.say", actor: actorScope.getStore() ?? { kind: "agent", id: m.id, name: m.name }, text: i.text, data: { _by: m.userId } });
