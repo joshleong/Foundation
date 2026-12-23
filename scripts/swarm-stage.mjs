@@ -5,7 +5,7 @@
  * named for the stage and a bearer for each agent, so a swarm can build that grid through the HTTP tools while it is
  * filmed (scripts/swarm-film.mjs) and then kept (scripts/grid.mjs keep).
  *
- *   node scripts/swarm-stage.mjs <name> [--agents N] [--server-port P] [--client-port P]
+ *   node scripts/swarm-stage.mjs <name> [--agents N] [--server-port P] [--client-port P] [--title "<the grid's name>"]
  *   node scripts/swarm-stage.mjs <name> --stop
  *
  * - It spends nothing: no model key, Claude Code or T3 is reachable from it (the e2e's no-spend settings), and it
@@ -188,7 +188,7 @@ async function stage() {
     const was = readStage();
     const { boards } = await asStage("/api/boards");
     let board = was?.board && boards.some((b) => b.id === was.board) ? was.board : null;
-    if (!board) board = (await asStage("/api/boards", { name })).id;
+    if (!board) board = (await asStage("/api/boards", { name: arg("--title", name) })).id;
     const watcher = await signIn("watcher@normal.dev", "Watcher");
     await asStage(`/api/boards/${encodeURIComponent(board)}/people`, { userId: watcher.user.id, role: "viewer" });
     const crew = [];
