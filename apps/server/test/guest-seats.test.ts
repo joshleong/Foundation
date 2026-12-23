@@ -26,7 +26,7 @@ const { userById } = await import("../src/replay.ts");
 const { runTool, httpToolCtx, goingBy } = await import("../src/tools.ts");
 const { _emptySeats } = await import("../src/guestseats.ts");
 const { crewOn, markPrivate, _resetCrew } = await import("../src/crew.ts");
-const { flushTimeline, startTimeline, timelineFor } = await import("../src/timeline.ts");
+const { flushTimeline, marksFor, startTimeline, timelineFor } = await import("../src/timeline.ts");
 const { storeFile } = await import("../src/files.ts");
 const { closeBoards, createBoardRow, getBoard } = await import("../src/boards.ts");
 const { boardMaps, placedOf, readTracks, tableCellsOf } = await import("@foundation/protocol");
@@ -182,6 +182,8 @@ test("a file placed in a section by its name goes there, or nowhere", async () =
   const out = (await runTool(me, "place_file", { file: f.id, section: "pictures" })) as { id: string; section: string };
   assert.equal(out.section, want.id);
   assert.equal(boardMaps(getBoard(b).doc).objects.get(out.id)?.createdBy, "Ada");
+  flushTimeline();
+  assert.deepEqual([...new Set(marksFor(userById(mira.id)!, b).marks.map((m) => m.agent))], ["Ada (Mira Sol's agent)"], "its mark says its name and whose agent it is");
   const before = boardMaps(getBoard(b).doc).objects.size;
   await assert.rejects(() => runTool(me, "place_file", { file: f.id, section: "Drawings" }), (e: Error & { status?: number }) => e.status === 404);
   assert.equal(boardMaps(getBoard(b).doc).objects.size, before);

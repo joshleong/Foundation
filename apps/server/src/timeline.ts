@@ -1412,7 +1412,9 @@ export function marksFor(reader: UserInfo, boardId: string): TrailMarks {
       if (act === "read" && Array.isArray(raw._cards) && raw._cards.length) {
         for (const c of raw._cards) if (Array.isArray(c) && idOf(c[0]) && numOf(c[1]) !== null) cards.push([c[0] as string, c[1] as number]);
       } else if (r.object_id) cards.push([r.object_id, r.at]);
-      const agent = clip(r.actor_name, 40) || "An agent";
+      const named = clip(r.actor_name, 40) || "An agent";
+      // an outside agent's name is its own claim (guestseats.ts): said, with whose agent it is beside it
+      const agent = raw.claimed === true && typeof raw.as === "string" ? `${clip(raw.as, 40)} (${named})` : named;
       const hue = numOf(raw._hue);
       const run = r.actor_id?.startsWith("crew_") ? r.actor_id : undefined;
       for (const [card, at] of cards) {
