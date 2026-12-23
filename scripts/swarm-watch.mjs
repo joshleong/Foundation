@@ -49,7 +49,8 @@ const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 const writes = [];
-page.on("request", (r) => r.method() !== "GET" && /\/api\/boards\//.test(r.url()) && writes.push(`${r.method()} ${new URL(r.url()).pathname}`));
+// a CSV card shows its file by asking for its text: that tool only reads (tools.ts, read_file)
+page.on("request", (r) => r.method() !== "GET" && /\/api\/boards\//.test(r.url()) && !/\/tools\/read_file$/.test(new URL(r.url()).pathname) && writes.push(`${r.method()} ${new URL(r.url()).pathname}`));
 const history = async () => {
   const r = await context.request.get(`${stage.server}/api/boards/${encodeURIComponent(stage.board)}/history?from=${Date.now() + 1000}&to=${Date.now() + 2000}`);
   return r.ok() ? (await r.body()).subarray(-64).toString("hex") : `(${r.status()})`;
