@@ -21,12 +21,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import * as Y from "yjs";
-import { boardMaps, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
+import { boardMaps, chartOf, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { meetingAudio } from "../lib/meetingAudio";
 import { HuddleWork } from "./HuddleWork";
+import { ChartFace } from "./ChartView";
 import { spokenRows } from "../lib/spokenRows";
 import { playSharedVoice, useSharedVoice, type SharedVoice } from "../lib/sharedVoice";
 import { savedLineOffset, type savedVoice } from "../timeline/savedVoice";
@@ -631,6 +632,13 @@ function OldCard({ o, doc, moment }: { o: ObjectDoc; doc: Y.Doc; moment?: Meetin
     );
   }
   if (o.kind === "media") return <OldMedia o={o} />;
+  // a chart draws the table as it was then: this document's cells, never the live sheet's
+  if (o.kind === "panel" && o.panel === "chart")
+    return (
+      <div className="rp-card is-chart" data-rp-card={o.name}>
+        <ChartFace title={o.name} data={chartOf(doc, o).data} w={o.w} h={o.h} />
+      </div>
+    );
   if (o.kind === "panel" && o.panel === "file" && o.fileId && MODEL_EXT.test(o.name))
     return (
       <div className="rp-card is-cad" data-rp-card={o.name}>

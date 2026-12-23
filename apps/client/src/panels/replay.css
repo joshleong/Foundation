@@ -531,6 +531,12 @@
   background: transparent;
   box-shadow: none;
 }
+/* a chart as it was: the live card's own face, on that moment's table */
+.rp-card.is-chart {
+  display: block;
+  padding: 0;
+  text-align: left;
+}
 .rp-card.is-table {
   flex-direction: column;
   align-items: stretch;

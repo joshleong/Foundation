@@ -834,7 +834,7 @@ function Sheet({ board, table, st, close, scroller }: { board: string; table: Ta
   );
 }
 
-const HOW = { formula: "by formula", map: "as pins on a map", wire: "by wire" } as const;
+const HOW = { formula: "by formula", map: "as pins on a map", chart: "as a chart", wire: "by wire" } as const;
 
 function ChannelList({ st, board, list, close }: { st: AppState; board: string; list: ReturnType<typeof channelsOf>["in"]; close(): void }) {
   if (!list.length) return <p className="sheet-none">Nothing</p>;
