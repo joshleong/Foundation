@@ -30,7 +30,7 @@ export interface SessionTab {
 
 export interface UiState {
   /** Current grid only. A voice draft is never saved in local storage. */
-  voice?: { board: string; words: string; provider?: "jev" };
+  voice?: { board: string; words: string; provider?: import("@foundation/protocol").VoiceProvider };
   command: boolean;
   presenting: boolean;
   /** the chrome is away for a watched build (timeline/watch.ts), not for the slides: always with `presenting` */

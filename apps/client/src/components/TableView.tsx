@@ -86,7 +86,7 @@ import { setResizing } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
 import { formatValue, yearColumns } from "../lib/cellText";
-import { setTableRowPick } from "../state/tablePick";
+import { setTablePick } from "../state/tablePick";
 import { cellFormatAt, formatCellNumber } from "@foundation/protocol";
 import { FormatToggle } from "./FormatToggle";
 import { TableFormatBar, toggleCellFormat } from "./TableFormatBar";
@@ -140,9 +140,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   // the row picked here, for a card fed by this table to follow (a checklist lights that part in its model)
   const pickedRow = picked && picked.kind !== "cols" && picked.a.r === picked.b.r ? picked.a.r : null;
   useEffect(() => {
-    setTableRowPick(table.id, pickedRow);
-    return () => setTableRowPick(table.id, null);
-  }, [table.id, pickedRow]);
+    setTablePick(table.id, range, pickedRow);
+  }, [table.id, pickedRow, range?.c0, range?.r0, range?.c1, range?.r1]);
+  useEffect(() => () => setTablePick(table.id, null), [table.id]);
   const pick = (col: number, row: number) => {
     const a = anchorOf(col, row);
     setPicked({ a, b: a, kind: "cells" });

@@ -6,11 +6,21 @@
  * and out of it with what each carries now. The request names the node; what is said about it is the board's.
  */
 
-import { boardMaps, pilePictures, sectionsInOrder, type LinkDoc, type ObjectDoc, type PanelDoc, type SectionDoc } from "@foundation/protocol";
+import { AGENT_VIEW_LIMIT, boardMaps, colToName, pilePictures, sectionsInOrder, type AgentGridView, type LinkDoc, type ObjectDoc, type PanelDoc, type SectionDoc } from "@foundation/protocol";
+import { z } from "zod";
 import { getBoard } from "./boards.ts";
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
+
+const percent = z.number().int().min(0).max(100);
+const index = z.number().int().nonnegative().safe();
+export const gridViewSchema: z.ZodType<AgentGridView> = z.object({
+  zoom: z.number().int().min(1).max(1000),
+  visible: z.array(z.object({ id: z.string().min(1).max(160), x: percent, y: percent }).strict()).max(AGENT_VIEW_LIMIT),
+  cells: z.object({ table: z.string().min(1).max(160), c0: index, c1: index, r0: index, r1: index }).strict()
+    .refine(g => g.c0 <= g.c1 && g.r0 <= g.r1).optional(),
+}).strict();
 
 /** what a value on a port is, in a few words: its summary, or how many rows and which columns */
 function peekValue(v: unknown): string {
@@ -100,13 +110,14 @@ export function focusBlock(boardId: string, focus: string): string {
  * and everything said about them here is read off the board: names, kinds, a pile's pictures, and the sections on
  * either side in grid order (protocol sectionsInOrder), so "this", "these" and "the next section" have one meaning.
  */
-export function whereBlock(boardId: string, section: string | null | undefined, picked: readonly string[] = []): string {
+export function whereBlock(boardId: string, section: string | null | undefined, picked: readonly string[] = [], view?: AgentGridView): string {
   const doc = getBoard(boardId).doc;
   const m = boardMaps(doc);
   const order = sectionsInOrder(doc);
-  const sec = section ? order.find((s) => s.id === section) : undefined;
+  const active = new Map(order.map(s => [s.id, s]));
+  const sec = section ? active.get(section) : undefined;
   const lines: string[] = [];
-  const named = (s: SectionDoc) => `“${esc(s.name)}” (${s.id})`;
+  const named = (s: SectionDoc) => `“${esc(s.name)}” (${esc(s.id)})`;
   if (sec) {
     const i = order.indexOf(sec);
     // the next one is the next of its own grid (a section inside another counts among its siblings), else the next on the page
@@ -123,12 +134,36 @@ export function whereBlock(boardId: string, section: string | null | undefined, 
     lines.push(next ? `The next section is ${named(next)}.` : "It is the last section: there is no next one (add_section makes one after it).");
     if (before) lines.push(`The section before it is ${named(before)}.`);
   }
-  const cards = picked.map((id) => m.objects.get(id) as ObjectDoc | undefined).filter((o): o is ObjectDoc => !!o);
-  const secs = picked.map((id) => order.find((s) => s.id === id)).filter((s): s is SectionDoc => !!s && s.id !== sec?.id);
-  if (cards.length) lines.push(`They have picked: ${cards.slice(0, 12).map((o) => `${cardWords(o)} (${o.id})${m.sections.get(o.sectionId) ? ` in “${esc(m.sections.get(o.sectionId)!.name)}”` : ""}`).join("; ")}.`);
+  const cards = picked.map((id) => m.objects.get(id) as ObjectDoc | undefined).filter((o): o is ObjectDoc => !!o && active.has(o.sectionId));
+  const secs = picked.map((id) => active.get(id)).filter((s): s is SectionDoc => !!s && s.id !== sec?.id);
+  if (cards.length) lines.push(`They have picked: ${cards.slice(0, 12).map((o) => `${cardWords(o)} (${esc(o.id)}) in “${esc(active.get(o.sectionId)!.name)}”`).join("; ")}.`);
   if (secs.length) lines.push(`Sections picked with it: ${secs.map(named).join(", ")}.`);
+  const cells = view?.cells;
+  if (cells) {
+    const table = cards.find(o => o.id === cells.table);
+    if (table?.kind === "table" && cells.c1 < table.cols && cells.r1 < table.rows) {
+      const first = colToName(cells.c0) + (cells.r0 + 1);
+      const last = colToName(cells.c1) + (cells.r1 + 1);
+      lines.push(`Selected in “${esc(table.name)}”: ${first === last ? first : first + ":" + last}.`);
+    }
+  }
+  if (lines.length) lines.push(`"This", "these", "here" mean ${cards.length || secs.length ? "what they picked" : "this section"} unless they say otherwise.`);
+  if (view) {
+    const seen = new Set<string>();
+    const visible: string[] = [];
+    for (const { id, x, y } of view.visible) {
+      if (seen.has(id)) continue;
+      const area = active.get(id);
+      const card = m.objects.get(id) as ObjectDoc | undefined;
+      const item = area ?? (card && active.has(card.sectionId) ? card : null);
+      if (!item) continue;
+      seen.add(id);
+      const kind = "kind" in item ? (item.kind === "panel" ? item.panel : item.kind) : "section";
+      visible.push(`${x}%,${y}% ${kind} “${esc(clip(item.name, 80))}” (${esc(id)})`);
+    }
+    lines.push(`Grid at ${view.zoom}% zoom when asked. Visible items (sample, centres across and down): ${visible.join("; ") || "none identified"}.`);
+  }
   if (!lines.length) return "";
-  lines.push(`"This", "these", "here" mean ${cards.length ? "what they picked" : "this section"} unless they say otherwise.`);
   return [`<where>`, ...lines, `</where>`].join("\n");
 }
 

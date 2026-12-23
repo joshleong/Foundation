@@ -29,6 +29,7 @@ import { anchorsOf, anchorsVersion, subscribeAnchors } from "./portAnchors";
 import { countRender } from "../state/renders";
 import { parsePairs, pickedCardOf, portWiresSlice, useStoreSlice } from "../state/slices";
 import type { BoardSync } from "../sync/board";
+import { foldedChips, type ChipBox } from "../lib/chipPile";
 import { arrivedAt, arrivedWords, isSending, noteOutputs } from "./deliveries";
 import { WAY_WORDS, wayOf } from "./wireWay";
 
@@ -493,20 +494,45 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
       }
       // the chips ride their wires at a constant size on screen
       const k = 1 / (camera.scale || 1);
+      let restack = false;
       for (const [id, chip] of chips.current) {
         const g = groups.current.get(id);
         const hidden = !g || g.style.display === "none" || chip.dataset.x === undefined;
-        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden},${chip.dataset.run},${chip.textContent}`;
+        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden},${chip.dataset.run},${chip.textContent},${chip.className}`;
         if (chip.dataset.key === key) continue;
         chip.dataset.key = key;
+        restack = true;
+        chip.style.display = hidden ? "none" : "";
+        // the words' size on screen is the same at any zoom: measured when they change, unfolded (data attributes,
+        // not classes: React owns the chip's class and would take them off at its next render)
+        const words = chip.textContent ?? "";
+        if (!hidden && (chip.dataset.words !== words || !Number(chip.dataset.w))) {
+          delete chip.dataset.mark;
+          const span = chip.firstElementChild as HTMLElement | null;
+          chip.dataset.words = words;
+          chip.dataset.w = String(span?.offsetWidth ?? 0);
+          chip.dataset.h = String(span?.offsetHeight ?? 0);
+        }
         // a wire shorter than its chip and 16 px shows its chip only when it or a port it lands on is pointed at
         // (DESIGN §5.1): at rest a chip never sits on a card. Its width on the paper is its screen width over the zoom
-        // (a data attribute, not a class: React owns the chip's class and would take it off at its next render)
-        const w = (chip.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
-        if (!hidden && Number(chip.dataset.run ?? 0) < (w + 16) * k) chip.dataset.short = "";
+        if (!hidden && Number(chip.dataset.run ?? 0) < (Number(chip.dataset.w ?? 0) + 16) * k) chip.dataset.short = "";
         else delete chip.dataset.short;
-        chip.style.display = hidden ? "none" : "";
         chip.style.transform = `translate3d(${chip.dataset.x}px, ${chip.dataset.y}px, 0) scale(${k})`;
+      }
+      // chips whose words would lie on each other: the most important keeps its words, the others fold to their dot
+      if (restack) {
+        const boxes: ChipBox[] = [];
+        for (const [id, chip] of chips.current) {
+          if (!chipShown(chip)) continue;
+          const w = Number(chip.dataset.w) * k;
+          const h = Number(chip.dataset.h) * k;
+          boxes.push({ id, x: Number(chip.dataset.x) - w / 2, y: Number(chip.dataset.y) - CHIP_LIFT * k - h, w, h, rank: chipRank(chip) });
+        }
+        const folded = foldedChips(boxes, CHIP_GAP * k);
+        for (const [id, chip] of chips.current) {
+          if (folded.has(id)) chip.dataset.mark = "";
+          else delete chip.dataset.mark;
+        }
       }
       // over / under across every wire layer: tunnels recomputed only when some route moved
       publishRoutes("ports", frames);
@@ -790,6 +816,26 @@ export function usePortLayout(panel: PanelMeta) {
 }
 
 // ---------- what a wire carries, on the wire ----------
+
+/** a chip's words sit this far above its wire (flow.css `.flow-chip > span` bottom), and kept words stay this far apart, in screen px */
+const CHIP_LIFT = 8;
+const CHIP_GAP = 4;
+
+/** is a chip's pill on screen now (flow.css: a quiet chip at rest, and a short wire's chip, wait for the pointer) */
+function chipShown(chip: HTMLElement): boolean {
+  if (chip.style.display === "none" || chip.style.visibility === "hidden") return false;
+  const c = chip.classList;
+  if (c.contains("is-hot")) return true;
+  return chip.dataset.short === undefined && !(c.contains("is-idle") && !c.contains("is-fresh"));
+}
+
+/** which chip keeps its words where two would meet: the wire pointed at, then news (working, waiting, failed), then what's on a wire */
+function chipRank(chip: HTMLElement): number {
+  const c = chip.classList;
+  if (c.contains("is-hot")) return 3;
+  if (c.contains("is-working") || c.contains("is-empty") || c.contains("is-error")) return 2;
+  return c.contains("is-ok") || c.contains("is-fresh") ? 1 : 0;
+}
 
 /** a wire shows its chip (and not its plain label) when something is on it or it feeds a table the server fills */
 function chipShows(state: ReturnType<typeof getState>, l: LinkDoc): boolean {

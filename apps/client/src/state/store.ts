@@ -22,7 +22,7 @@ import { CHECKLIST_H, CHECKLIST_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@f
 import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
 import { compareForSort, looksLikeHeader, passesTest, readMarks, readMerges, shiftMerges, withMerge, withoutMerges } from "@foundation/protocol";
 import { shiftRaw } from "../sheets/sheetOps";
-import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type TableFeed, type TextFx } from "@foundation/protocol";
+import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type MarkTone, type TableFeed, type TextFont, type TextFx, type TextList } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
 import { addToStack, applyPatch, canStack, pictures, setView, showPicture, stepStack, takeOut, type PictureView } from "../lib/mediaStack";
@@ -121,6 +121,10 @@ export interface NoteMeta extends ObjectBase {
   paper?: boolean;
   /** a Text's animation or particles (protocol NoteDoc.fx) */
   fx?: TextFx;
+  /** a Text's face, colour and list (protocol NoteDoc.font, ink, list) */
+  font?: TextFont;
+  ink?: MarkTone;
+  list?: TextList;
   /** a margin note: drawn on this card's edge, not in the flow, while that card is here (protocol NoteDoc.about) */
   about?: string;
 }
@@ -3037,7 +3041,7 @@ export function addText(sectionId: string, opts: { text?: string; focus?: boolea
 }
 
 /** a Text's size, its box (measured from its words) and its look; each writes only what changed */
-export function setTextLook(id: string, look: { px?: number; w?: number; h?: number; paper?: boolean; fx?: TextFx | null }) {
+export function setTextLook(id: string, look: { px?: number; w?: number; h?: number; paper?: boolean; fx?: TextFx | null; font?: TextFont | null; ink?: MarkTone | null; list?: TextList | null }) {
   const n = state.notes[id];
   if (!n?.line) return;
   const next: NoteMeta = { ...n };
@@ -3056,7 +3060,13 @@ export function setTextLook(id: string, look: { px?: number; w?: number; h?: num
     if (look.fx) next.fx = look.fx;
     else delete next.fx;
   }
-  if (next.px === n.px && next.w === n.w && next.h === n.h && next.paper === n.paper && next.fx === n.fx) return;
+  for (const k of ["font", "ink", "list"] as const) {
+    const v = look[k];
+    if (v === undefined) continue;
+    if (v) Object.assign(next, { [k]: v });
+    else delete next[k];
+  }
+  if (next.px === n.px && next.w === n.w && next.h === n.h && next.paper === n.paper && next.fx === n.fx && next.font === n.font && next.ink === n.ink && next.list === n.list) return;
   set({ notes: { ...state.notes, [id]: next } });
 }
 

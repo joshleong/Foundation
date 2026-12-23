@@ -34,6 +34,7 @@ import { chatCan } from "../chat/serverLogic";
 import { getChat } from "../chat/model";
 import { placedBy, placedWords } from "../lib/placedBy";
 import { noteMenuItems } from "../shell/CardNotes";
+import { textFormatItems } from "./textFormat";
 
 /**
  * Copy, cut and paste of cards, for the menus (lib/cardClipboard.ts fills these in when it binds the keys; it reads
@@ -197,6 +198,10 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
     }
   }
   if (edit.length) items.push(...edit, { divider: true });
+
+  // a Text's formatting, as its corner's Format menu has it (textFormat.tsx)
+  const text = word === "text" ? getState().notes[id] : undefined;
+  if (!viewer && text) items.push(...textFormatItems(text), { divider: true });
 
   // the notes on this card, and a line to add one (shell/CardNotes.tsx)
   const notes = noteMenuItems(id, viewer);

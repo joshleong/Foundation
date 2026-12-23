@@ -1,8 +1,8 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
 import { cardWheel, wheelPixels } from "../lib/cardScroll";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
-import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
-import { NOTCH_WAIT_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
+import { installScrollHint, noteCardScroll } from "../lib/scrollHint";
+import { NOTCH_WAIT_MS, gestureAction, guessGesture, newGesture, notePan, pinchStep, startPinch, touchGesture, wheelMode } from "../lib/wheel";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ShaderBackground } from "../gl/background";
@@ -33,6 +33,7 @@ import {
   scrollFlow,
   revealInFlow,
   sectionFit,
+  MIN_FIT,
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
@@ -78,7 +79,9 @@ const leastScale = (vp: { w: number; h: number } | null): number => {
   const size = gridSize(getState().grid);
   return Math.max(WHOLE_MIN_SCALE, Math.min(MIN_SCALE, (vp.w * 0.8) / size.w, (vp.h * 0.7) / size.h));
 };
-const MAX_SCALE = 1.6;
+/** any card can be brought up to 160 %, one that its full section draws at the least fit too: 400 % of the grid
+    (2026-12-22, Josh: "Zooming also needs a deeper level"; the grid stopped at 160 %, which was 64 % of such a card) */
+const MAX_SCALE = 1.6 / MIN_FIT;
 const FIT_MARGIN = 0.92;
 /** a phone: the least zoom a grid opens at (13 px words are 11 on screen), and the gap it keeps from the screen's edge */
 const PHONE_READS = 0.85;
@@ -198,6 +201,10 @@ function markCamera(el: HTMLElement | null, scale: number) {
   clearTimeout(movingTimer);
   if (!far) movingTimer = window.setTimeout(() => markLayers(el, { far, moving: false }), MOVING_REST_MS);
 }
+
+/** a trackpad's pinch in Chromium: small Ctrl-wheel steps, which follow the fingers */
+const PINCH_RATE = 0.011;
+const smallStep = (e: WheelEvent) => (e.ctrlKey || e.metaKey) && e.deltaMode === 0 && Math.abs(e.deltaY) < 40;
 
 interface Candidate {
   rect: Rect;
@@ -834,8 +841,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         p.y -= (side ? 0 : e.deltaY) * k;
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.deltaMode === 0 && Math.abs(e.deltaY) < 40) {
-        pinchAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.011));
+      if (smallStep(e)) {
+        pinchAt(e.clientX, e.clientY, Math.exp(-e.deltaY * PINCH_RATE));
         return;
       }
       flushWheel();
@@ -919,8 +926,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     // No card takes the wheel (lib/cardUse.ts): over an app, a map, a terminal or a list it is the grid's
     // (lib/wheel.ts), and ⌘/Ctrl-wheel always zooms it. Only the card in use (⌘/Ctrl-click, or full screen) has its own wheel.
     // Caught on the way down, so a card's own scroller (xterm, maplibre, a list) never sees it.
-    // Alt-wheel over a card with more in it than fits scrolls through that card (lib/cardScroll.ts);
-    // ⌘/Ctrl-wheel always zooms (2026-11-17: the zoom key does one thing).
+    // Ctrl held (or Alt) over a card with more in it than fits scrolls through that card (lib/cardScroll.ts);
+    // anywhere else ⌘/Ctrl-wheel zooms.
     // 2026-11-17, Josh ("the VM takes over Ctrl+scroll"): that holds over the card in use too, a terminal or a
     // desktop with the keys included (the desktop's frame hands its ⌘/Ctrl-wheel up: panels/desktopFrame.ts).
     // Only a card full screen keeps it, since the grid isn't there to zoom.
@@ -944,14 +951,15 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     const finishFirst = (action: "pan" | "zoom") => {
       if (!first) return;
       clearTimeout(first.timer);
-      gesture.plain = action;
+      guessGesture(gesture, action);
+      if (action === "pan") notePan(gesture, first.event.timeStamp);
       onWheel(first.event, action);
       first = null;
     };
     const keyed = (e: WheelEvent) => e.ctrlKey || e.metaKey;
     const h = (e: WheelEvent) => {
       if (!e.deltaX && !e.deltaY) return;
-      if (touchGesture(gesture, performance.now())) {
+      if (touchGesture(gesture, e.timeStamp)) {
         mode = wheelMode();
         if (!keyed(e) && !e.altKey && e.target instanceof Element) {
           const seats = e.target.closest(".council-row");
@@ -961,40 +969,45 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       }
       if (gesture.owner === "card" && (!keyed(e) || fullscreenCard())) return;
       e.preventDefault();
-      // Ctrl held on the keyboard, over a Flow section with more than it shows: the wheel moves through that section
-      // (2026-12-14, Josh: "show the affordance for ctrl+scroll if there are items off section"). At its end the wheel
-      // is held, as Alt's is at a card's. A pinch, which also says ctrl but presses no key, still zooms, and so does
-      // Ctrl anywhere else (the 2026-11-17 rule, narrowed by this one case)
-      if (e.ctrlKey && !e.metaKey && ctrlHeld() && flowWheel(e)) {
-        e.stopPropagation();
-        return;
-      }
-      // Alt means the card: straight after a pan its cards are still inert, so ask what's under the pointer
+      // The scroll key over a card with more in it than fits scrolls through that card (lib/cardScroll.ts), and over a
+      // Flow section with more than it shows, through that section. The scroll key is Ctrl held on the keyboard
+      // (2026-12-20, Josh: "ctrl + scroll on an object like a table or note that has overflowing values should
+      // scroll that object"; 2026-12-14: "show the affordance for ctrl+scroll if there are items off section"), and
+      // Alt as before. At the end of it the wheel is held. A pinch, which also says ctrl but presses no key, still
+      // zooms, and so does Ctrl over the paper or a card with nothing to scroll.
+      const ctrl = e.ctrlKey && !e.metaKey && ctrlHeld();
+      const scrolls = ctrl || (e.altKey && !keyed(e));
+      // straight after a pan the cards are still inert, so ask what is under the pointer
       let at: EventTarget | null = e.target;
-      if (e.altKey && el.classList.contains("wheeling")) {
+      if (scrolls && el.classList.contains("wheeling")) {
         el.classList.remove("wheeling");
         at = document.elementFromPoint(e.clientX, e.clientY);
       }
-      if (e.altKey && !keyed(e) && cardWheel(e, noteAltScroll, at)) {
-        e.stopPropagation();
-        return;
-      }
-      // Alt over a Flow section, where the card under the pointer has nothing of its own to scroll: the section's flow
-      if (e.altKey && !keyed(e) && flowWheel(e, at)) {
+      if (scrolls && (cardWheel(e, noteCardScroll, at) || flowWheel(e, at))) {
         e.stopPropagation();
         return;
       }
       if ((e.target as Element | null)?.closest?.(".frame-body, .panel-body, .map-body-wrap, .hosted-app")) e.stopPropagation();
-      if (!e.altKey) mask();
+      if (!e.altKey && !ctrl) mask();
+      // ctrl with no key down: the trackpad's own pinch
+      const pinching = smallStep(e) && !e.metaKey && !ctrlHeld();
       if (first) {
         // Two different pixel steps a frame apart are a swipe. Replay both, including the fast first step.
         const sameNotch = e.deltaX === 0 && Math.abs(e.deltaY) === Math.abs(first.event.deltaY);
-        finishFirst(sameNotch || keyed(e) ? "zoom" : "pan");
+        finishFirst(!pinching && (sameNotch || keyed(e)) ? "zoom" : "pan");
+      }
+      if (pinching) {
+        const ratio = pinchStep(gesture, Math.exp(-e.deltaY * PINCH_RATE), e.timeStamp);
+        if (ratio !== 1) pinchAt(e.clientX, e.clientY, ratio);
+        return;
       }
       const action = gestureAction(gesture, e, mode);
       if (action === "wait") {
         first = { event: e, timer: window.setTimeout(() => finishFirst("zoom"), NOTCH_WAIT_MS) };
-      } else onWheel(e, action);
+      } else {
+        if (action === "pan") notePan(gesture, e.timeStamp);
+        onWheel(e, action);
+      }
     };
 
     // Mac WebKit sends cumulative gesture scales. Touchscreens already use installTouchGrid.
@@ -1005,6 +1018,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       e.preventDefault();
       if (e.type === "gesturestart") {
         lastScale = 1;
+        startPinch(gesture);
         return;
       }
       if (e.type === "gestureend") {
@@ -1013,9 +1027,10 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       }
       if (!lastScale || !(e.scale > 0) || !Number.isFinite(e.scale)) return;
       if (lastScale === 1 && Math.abs(e.scale - 1) < 0.01) return;
-      mask();
-      pinchAt(e.clientX, e.clientY, e.scale / lastScale);
+      const ratio = pinchStep(gesture, e.scale / lastScale, e.timeStamp);
       lastScale = e.scale;
+      mask();
+      if (ratio !== 1) pinchAt(e.clientX, e.clientY, ratio);
     };
     const pinches = ["gesturestart", "gesturechange", "gestureend"];
     for (const name of pinches) el.addEventListener(name, pinch, { passive: false, capture: true });
@@ -1029,7 +1044,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     };
   }, [onWheel, pinchAt]);
 
-  // the mark on a card with more than fits: "Alt + scroll" (lib/scrollHint.ts)
+  // the mark on a card with more than fits: "Ctrl + scroll" (lib/scrollHint.ts)
   useEffect(() => (containerRef.current ? installScrollHint(containerRef.current) : undefined), []);
 
   const getScale = useCallback(() => zoom.value, [zoom]);
