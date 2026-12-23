@@ -13,9 +13,10 @@ import { atWork, getWatch, useBuildKey } from "./watch";
 export function BuildMarks() {
   const layer = useRef<HTMLDivElement>(null);
   useEffect(() => onCamera((c) => layer.current?.style.setProperty("--inv-scale", String(1 / c.scale))), []);
-  const key = useBuildKey((w, p) => atWork(w, p).working.map((a) => `${a.who.key}@${a.object ?? a.section}@${a.x ?? ""}`).join("|"), "");
+  const key = useBuildKey((w, p) => p >= w.plan!.pace.length ? "" : atWork(w, p).working.map((a) => `${a.who.key}@${a.object ?? a.section}@${a.x ?? ""}`).join("|"), "");
   const w = getWatch();
-  const working = key && w?.head ? atWork(w, w.head.playingAt).working : [];
+  // at the end the grid is shown as it stands, with nobody on it
+  const working = key && w?.head && w.plan && w.head.playingAt < w.plan.pace.length ? atWork(w, w.head.playingAt).working : [];
   const st = getState();
   return (
     <div ref={layer} className="bw-marks" aria-hidden>

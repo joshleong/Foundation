@@ -3,10 +3,10 @@
  * the playing itself) and the camera that goes with the work. `watch.ts` says what is watched; build.ts what to show.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { camera, driveCamera, onHand } from "../state/camera";
 import { getState, gridSize, objectWorldRect, requestSnap, sectionFlow, subscribe } from "../state/store";
-import { useUi } from "../state/ui";
+import { getUi, useUi } from "../state/ui";
 import { sectionFocusRect } from "../components/GridViewport";
 import { MicGlyph, TimeGlyph } from "../shell/glyphs";
 import { BUILD_MINUTES, whenWords } from "./logic";
@@ -15,9 +15,17 @@ import { atWork, getWatch, planWatch, replayWatch, setWatchFollowing, setWatchMi
 import { clearBuild, paintBuild } from "./BuildSection";
 import "./watch.css";
 
-/** room kept round a framed section, and under it for the strip */
+/** room kept round a framed section, and under it for the strip at its tallest (two lines and a line said) and the names over it */
 const EDGE = 28;
-const FOOT = 172;
+const FOOT = 244;
+/** and the lanes, while they are out under it */
+const foot = () => FOOT + getUi().timelineH;
+
+/** the grid's columns and rows, as one word: when they change the shots are worked out again */
+function shapeOf() {
+  const { grid, sections } = getState();
+  return `${grid.cols.join()}|${grid.rows.join()}|${Object.keys(sections).length}`;
+}
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -52,16 +60,16 @@ function geometry(): Geometry {
       return o && s.sections[o.sectionId] ? objectWorldRect(o) : null;
     },
     whole: { x: 0, y: 0, ...size },
-    view: { w: Math.max(200, camera.width - 2 * EDGE), h: Math.max(160, camera.height - EDGE - FOOT) },
+    view: { w: Math.max(200, camera.width - 2 * EDGE), h: Math.max(160, camera.height - EDGE - foot()) },
   };
 }
 
 /** a frame, as the view that holds it above the strip */
 function viewOf({ rect: r, cap }: Pick<Shot, "rect" | "cap">): View {
   const w = Math.max(200, camera.width - 2 * EDGE);
-  const h = Math.max(160, camera.height - EDGE - FOOT);
+  const h = Math.max(160, camera.height - EDGE - foot());
   const scale = Math.min(cap, w / Math.max(1, r.w), h / Math.max(1, r.h));
-  return { x: r.x + r.w / 2, y: r.y + r.h / 2 + (FOOT - EDGE) / 2 / scale, w: camera.width / scale };
+  return { x: r.x + r.w / 2, y: r.y + r.h / 2 + (foot() - EDGE) / 2 / scale, w: camera.width / scale };
 }
 const viewNow = (): View => ({ x: (camera.width / 2 - camera.x) / camera.scale, y: (camera.height / 2 - camera.y) / camera.scale, w: camera.width / camera.scale });
 function look(v: View) {
@@ -91,8 +99,8 @@ function useFollow(w: Watch | null) {
       let at = 0;
       let last = performance.now();
       const step = (now: number) => {
-        // a slow frame lengthens the move rather than lurch
-        at += Math.min(50, now - last);
+        // with the clock, as the playing is; only a long stop is not caught up
+        at += Math.min(250, now - last);
         last = now;
         look(path.at(at / path.ms));
         if (at < path.ms) raf = requestAnimationFrame(step);
@@ -112,6 +120,9 @@ function useFollow(w: Watch | null) {
 export function BuildWatch() {
   const w = useWatch();
   const { read, head, minutes, state } = w ?? {};
+  const { timelineH } = useUi();
+  // rows grow as cards are measured, and a framing worked out before that is of a smaller grid
+  const shape = useSyncExternalStore(subscribe, () => (state === "ready" ? shapeOf() : ""));
   // the grid has to have come in before a build can be framed (an address opens both at once)
   useEffect(() => {
     if (state !== "ready" || !read) return;
@@ -128,6 +139,11 @@ export function BuildWatch() {
       window.removeEventListener("resize", again);
     };
   }, [state, read, minutes]);
+  useEffect(() => {
+    if (!getWatch()?.plan) return;
+    const t = setTimeout(() => planWatch(geometry()), 250);
+    return () => clearTimeout(t);
+  }, [shape, timelineH]);
   useFollow(w);
 
   // what is there yet, on the live grid: at each change, and when the grid itself draws something new
@@ -186,18 +202,19 @@ function Strip({ w }: { w: Watch }) {
   // each new line, each new worker in view, each change: nothing between draws
   useBuildKey((x, p, k) => {
     const c = captionAt(x.plan!.captions, p);
-    const s = sayAt(x.plan!.says, p, c?.who.key);
+    const s = sayAt(x.plan!.lines, p);
     return `${c?.p ?? ""}|${s?.p ?? ""}|${k}|${x.head!.playing}|${p >= x.plan!.pace.length}|${elsewhere(x, p).map((o) => o.key + o.where).join()}`;
   }, "");
   const p = head?.playingAt ?? 0;
   const done = !!plan && p >= plan.pace.length;
-  const state = w.state === "error" ? "error" : !plan || !head || !read ? "reading" : done ? "done" : head.playing ? "playing" : "paused";
+  const state = w.state === "error" ? "error" : !plan || !head || !read || w.waiting ? "reading" : done ? "done" : head.playing ? "playing" : "paused";
   const k = read && head?.t != null ? read.player.indexAt(head.t) : 0;
   const counts = read?.script.counts[Math.min(k, read.script.n)];
   const caption = plan ? captionAt(plan.captions, p) : null;
-  const say = plan ? sayAt(plan.says, p, caption?.who.key) : null;
+  const say = plan ? sayAt(plan.lines, p) : null;
   const others = plan ? elsewhere(w, p) : [];
-  const awake = !idle || state === "error" || state === "paused" || state === "done";
+  const [over, setOver] = useState(false);
+  const awake = !idle || over || state === "error" || state === "paused" || state === "done";
   return (
     <div className="bw" data-tl-watch={state} data-build-at={k} data-build-of={read?.script.n ?? 0} style={{ bottom: timelineH ? timelineH + 12 : undefined }}>
       {!!others.length && (
@@ -209,13 +226,13 @@ function Strip({ w }: { w: Watch }) {
           ))}
         </div>
       )}
-      <section className="bw-strip f-glass" aria-label="Watching the build">
+      <section className="bw-strip f-glass" aria-label="Watching the build" onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}>
         <div className="bw-top">
           <div className="bw-words" aria-live="off">
             {state === "error" ? (
               <p className="bw-line" role="alert">{w.why}</p>
             ) : state === "reading" ? (
-              <p className="bw-line">Opening the history of this grid…</p>
+              <p className="bw-line">{plan ? "Loading its pictures…" : "Opening the history of this grid…"}</p>
             ) : done ? (
               <Closing w={w} />
             ) : caption ? (
@@ -245,7 +262,7 @@ function Strip({ w }: { w: Watch }) {
             <dl className="bw-counts" data-bw-counts={`${counts.sections},${counts.cards},${counts.wires}`}>
               <Count n={counts.sections} one="section" />
               <Count n={counts.cards} one="card" />
-              <Count n={counts.wires} one="wire" />
+              {!!read!.script.wires.size && <Count n={counts.wires} one="wire" />}
             </dl>
           )}
         </div>
@@ -317,8 +334,8 @@ function Count({ n, one }: { n: number; one: string }) {
 function elsewhere(w: Watch, p: number) {
   const { working, shot } = atWork(w, p);
   if (!shot?.sections.length) return [];
-  // a section that happens to be in the picture needs no saying either
-  const v = viewOf(shot);
+  // a section that happens to be in the picture needs no saying either: the frame's, or wherever a person has the view
+  const v = w.following && !reduced() ? viewOf(shot) : viewNow();
   const h = (v.w * camera.height) / Math.max(1, camera.width);
   const seen = (id: string) => {
     const s = shownSection(id);

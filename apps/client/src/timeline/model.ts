@@ -25,7 +25,7 @@ import { fetchCapabilities } from "../lib/capabilities";
 import { savedHistory, withSavedHuddles, type SavedHuddles } from "./savedHuddles";
 import { deviceSessions } from "./deviceHistory";
 import { savedLineOffset } from "./savedVoice";
-import { clampT, openingRange, playRate, rangeBounds, sectionMoment, type Pace, type Range } from "./logic";
+import { clampT, openingRange, playOn, playRate, rangeBounds, sectionMoment, type Pace, type Range } from "./logic";
 
 // ---------- the playhead ----------
 
@@ -162,8 +162,7 @@ export class Playhead {
     const dt = now - this.last;
     this.last = now;
     if (this.pace) {
-      // a slow frame slows the playing down rather than jump over a change
-      this.p = Math.min(this.pace.length, this.p + Math.min(dt, 100) * this.speed);
+      this.p = playOn(this.pace, this.p, dt, this.speed);
       this.t = this.pace.boardAt(this.p);
       if (this.p >= this.pace.length) this.playing = false;
       this.changed();

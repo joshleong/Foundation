@@ -5,17 +5,22 @@ body.is-watching .section-card,
 body.is-watching .section-card .obj-slot,
 body.is-watching .hosted-app,
 body.is-watching .pipe {
-  transition: opacity var(--dur-lift) var(--ease-out-soft);
+  transition: opacity var(--dur-lift) var(--ease-out-soft), visibility var(--dur-lift);
 }
 body.is-watching .section-card:not([data-build="in"]),
 body.is-watching .section-card .obj-slot:not([data-build="in"]),
 body.is-watching .hosted-app:not([data-build="in"]),
 body.is-watching .pipe:not([data-build="in"]) {
   opacity: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 body.is-watching .obj-slot[data-build="in"] {
   animation: bw-arrive 420ms var(--ease-land) backwards;
+}
+body.is-watching .section-card .obj-slot[data-build-swap] {
+  transition: none;
+  animation: none;
 }
 .bw-section .rp-slot.is-entering {
   animation: bw-in var(--dur-land) var(--ease-out-soft) backwards;
@@ -31,8 +36,18 @@ body.is-watching .obj-slot[data-build="in"] {
   }
 }
 /* the grid's own tools, today's marks and today's pointers have no part in it */
-body.is-watching :is(.peer-cursors, .crew-layer, .trail-marks, .trail-path, .sec-face-tools, .sec-layout, .section-rest, .section-count, .section-empty, .port, .port-rail, .port-over, .flow-chips, .card-pill, .sec-mode-chip, .flow-lattice, .toast) {
+body.is-watching :is(.peer-cursors, .crew-layer, .trail-marks, .trail-path, .port-over, .flow-chips, .flow-lattice, .sec-crew) {
+  display: none !important;
+}
+/* what is folded away doesn't go on moving behind the picture: each of its animations was a restyle at every frame */
+body.is-watching :is(.hud, .side-pane) *,
+body.is-watching :is(.hud, .side-pane) *::before,
+body.is-watching :is(.hud, .side-pane) *::after {
+  animation: none !important;
+}
+body.is-watching :is(.sec-face-tools, .sec-layout, .section-rest, .section-count, .section-empty, .port, .port-rail, .card-pill, .sec-mode-chip, .toast) {
   opacity: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 
@@ -248,7 +263,12 @@ body.is-watching .world :is(.section-card, .section-content, .frame-anchor, .tab
   justify-content: center;
   gap: var(--space-3);
 }
+/* the lanes stand on the floor of the room; under a framed section they need a floor of their own */
+body.is-watching .tl-band {
+  background: var(--color-void);
+}
 .bw-other {
+  background: var(--glass-fill-strong);
   display: inline-flex;
   align-items: center;
   gap: 6px;

@@ -9,15 +9,18 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { decodeTake, TakePlayer, type TimelineEvent, type TimelineSlice } from "@foundation/protocol";
+import type * as Y from "yjs";
+import { boardMaps, decodeTake, TakePlayer, type TimelineEvent, type TimelineSlice } from "@foundation/protocol";
 import { api, ApiError, fetchFile } from "../lib/api";
+import { isServerImagePath } from "../lib/imageCache";
+import { loadImageTier } from "../lib/imageLod";
 import { fetchCapabilities } from "../lib/capabilities";
 import { FLOWFORM } from "../backend/line";
 import { activeBoard, onBoardChange } from "../sync/board";
 import { getState, levelUp } from "../state/store";
 import { setUi } from "../state/ui";
 import { GRID, closeTimeline, getTimeline, holdWhole, openGridTimeline, type Playhead } from "./model";
-import { buildBeats, buildCaptions, buildScript, buildSteps, planShots, shotAt, standsOf, workingAt, type BuildSay, type BuildScript, type BuildStep, type Caption, type Rect, type Shot, type Stand, type Who } from "./build";
+import { buildBeats, buildCaptions, buildScript, buildSteps, planSays, planShots, shotAt, standsOf, workingAt, type BuildSay, type BuildScript, type BuildStep, type Caption, type Rect, type SaidLine, type Shot, type Stand, type Who } from "./build";
 import { buildPace, type Pace } from "./logic";
 
 /** the finest history the server gives (apps/server/src/timeline.ts HISTORY_STEPS_MAX) */
@@ -50,10 +53,14 @@ export interface BuildPlan {
   stands: Stand[];
   shots: Shot[];
   captions: Caption[];
+  /** the lines said that are shown, one at a time */
+  lines: SaidLine[];
 }
 export interface Watch {
   board: string;
   state: "reading" | "ready" | "error";
+  /** its pictures are still coming: it starts when they are in */
+  waiting: boolean;
   why?: string;
   minutes: number;
   /** opened from an address: leaving it closes the timeline too */
@@ -214,7 +221,7 @@ export function startWatch(opts: { minutes?: number; link?: boolean } = {}) {
   ctrl = new AbortController();
   const { signal } = ctrl;
   const had = !!getTimeline(GRID);
-  watch = { board, state: "reading", minutes: opts.minutes ?? 3, link: !!opts.link && !had, lanes: false, following: true, head: null, read: null, plan: null };
+  watch = { board, state: "reading", waiting: true, minutes: opts.minutes ?? 3, link: !!opts.link && !had, lanes: false, following: true, head: null, read: null, plan: null };
   setUi({ presenting: true, watching: true, command: false, engaged: null });
   document.body.classList.add("is-presenting", "is-watching");
   if (getTimeline(GRID)?.huddlesOnly) closeTimeline(GRID);
@@ -236,6 +243,21 @@ export function startWatch(opts: { minutes?: number; link?: boolean } = {}) {
     });
 }
 
+/** the pictures on this grid at any moment of the build, small, so none is an empty frame when its card comes in */
+const PICTURE_W = 512;
+const PICTURES_WAIT = 10_000;
+async function loadPictures(r: BuildRead, signal: AbortSignal) {
+  const srcs = new Set<string>();
+  const from = (doc: Y.Doc) => {
+    for (const o of boardMaps(doc).objects.values()) if (o?.kind === "media" && o.media === "image" && typeof o.src === "string" && isServerImagePath(o.src)) srcs.add(o.src);
+  };
+  // as it ended, and as it is: a picture that came and went in between loads when its card is drawn
+  from(r.player.docAt(r.at[r.at.length - 1]));
+  const now = activeBoard()?.doc;
+  if (now) from(now);
+  await Promise.race([Promise.allSettled([...srcs].map((src) => loadImageTier(src, PICTURE_W, { priority: 1, signal }))), new Promise((done) => setTimeout(done, PICTURES_WAIT))]);
+}
+
 /** the grid as the window has it: the pace, the shots and the words are worked out (again), and the moment is kept */
 export function planWatch(geo: Geometry) {
   const w = watch;
@@ -245,11 +267,18 @@ export function planWatch(geo: Geometry) {
   const { steps, says } = buildSteps(r.events, r.at, pace.playAt);
   const shots = planShots(steps, { ...geo, length: pace.length });
   const first = !w.plan;
-  patch({ plan: { pace, steps, says, stands: standsOf(r.player.frames.cursors, pace.playAt), shots, captions: buildCaptions(steps, shots) } });
+  const captions = buildCaptions(steps, shots);
+  const p = head.playingAt;
+  const longer = w.plan && w.plan.pace.length !== pace.length;
+  patch({ plan: { pace, steps, says, lines: planSays(says, captions, shots), stands: standsOf(r.player.frames.cursors, pace.playAt), shots, captions } });
   head.setPace(pace);
-  if (!first) return;
+  // the same length again (the grid settled, the window changed): the playing goes on from where it was
+  if (!first) return longer ? undefined : head.seekPlaying(p);
   head.seekPlaying(0);
-  head.play();
+  const { signal } = ctrl!;
+  void loadPictures(r, signal).then(() => {
+    if (!signal.aborted && watch?.read === r) head.play(), patch({ waiting: false });
+  });
 }
 
 export function setWatchMinutes(minutes: number) {

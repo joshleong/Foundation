@@ -541,9 +541,21 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
+  padding: 0;
+  text-align: left;
+  transform-origin: 0 0;
 }
+/* the live table's own bar, letters and tracks (App.css .table-header, .colhead, .cell): a card swapped for the live one doesn't shift */
 .rp-card-head {
-  padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+  flex: none;
+  height: 52px;
+  padding: 0 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-14);
+  line-height: 51px;
   font-weight: 600;
   color: var(--color-frost);
   border-bottom: 1px solid var(--color-line);
@@ -552,21 +564,26 @@
   display: grid;
 }
 .rp-cells span {
-  padding: 4px 8px;
+  align-content: center;
+  padding: 0 12px;
   border-right: 1px solid var(--color-line);
   border-bottom: 1px solid var(--color-line);
-  font: 500 var(--text-12) / 1.6 var(--font-sans);
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
   color: var(--color-frost);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  min-height: 28px;
+}
+.rp-cells .is-num {
+  font-variant-numeric: tabular-nums;
+}
+.rp-cells [data-bold] {
+  font-weight: 600;
 }
 .rp-cells .rp-cells-head,
 .rp-cells .rp-cells-num,
 .rp-cells .rp-cells-corner {
-  min-height: 20px;
-  padding: 2px 4px;
+  padding: 0 4px;
   color: var(--color-dim);
   font-size: var(--text-11);
   text-align: center;
