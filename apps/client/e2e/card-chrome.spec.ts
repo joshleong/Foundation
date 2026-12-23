@@ -680,7 +680,7 @@ test("2b · a chat card reserves the same top row, and its paper comes off and b
   await leave(ada);
 });
 
-test("3 · Alt-wheel scrolls through a card with more in it than fits and holds at its end; Ctrl-wheel always zooms; the wheel alone still pans", async () => {
+test("3 · Alt-wheel or Ctrl-wheel scrolls through a card with more in it than fits and holds at its end; Ctrl-wheel zooms anywhere else; the wheel alone still pans", async () => {
   await frame(ada, ids.Long);
   const pane = slot(ada, ids.Long).locator(".note-rendered");
   const top = () => pane.evaluate((el) => el.scrollTop);
@@ -725,13 +725,13 @@ test("3 · Alt-wheel scrolls through a card with more in it than fits and holds 
   await settle(ada, 500);
   expect(await world(ada)).toBe(before);
   await ada.keyboard.up("Alt");
-  // Ctrl-wheel over the same card zooms the grid, and the card stays where it was in its text
+  // Ctrl held over the same card scrolls it too, and the grid stays (2026-12-20, Josh: "ctrl + scroll on an object
+  // like a table or note that has overflowing values should scroll that object"; it zoomed here from 2026-11-17)
   const held = await top();
   await ada.keyboard.down("Control");
-  await ada.mouse.wheel(0, 120);
-  await settle(ada, 500);
-  expect(zoomOf(await world(ada))).toBeLessThan(zoomOf(before));
-  expect(await top()).toBe(held);
+  await ada.mouse.wheel(0, -300);
+  await expect.poll(top).toBeLessThan(held - 200);
+  expect(await world(ada)).toBe(before);
   await ada.keyboard.up("Control");
 
   // a card with nothing to scroll: Ctrl-wheel zooms

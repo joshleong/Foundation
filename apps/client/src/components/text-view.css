@@ -36,14 +36,46 @@
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.02em;
-  color: var(--ink);
+  color: var(--text-ink, var(--ink));
   white-space: pre;
   cursor: grab;
+}
+/* its face and its colour (the Format menu): the colour is one of the marks' tones (format-bar.css) */
+.text-inner[data-font="sans"],
+.text-format-face[data-font="sans"] .text-format-sample {
+  font-family: var(--font-sans);
+}
+.text-inner[data-font="serif"],
+.text-format-face[data-font="serif"] .text-format-sample {
+  font-family: var(--font-serif);
+  letter-spacing: -0.01em;
+}
+.text-inner[data-font="mono"],
+.text-format-face[data-font="mono"] .text-format-sample {
+  font-family: var(--font-code);
+  letter-spacing: 0;
+}
+.text-inner[data-ink] {
+  --text-ink: var(--fmt-ink);
 }
 /* the line, set inside the box so its ink sits the same small air from every edge (TextView measures where) */
 .text-line {
   position: absolute;
   white-space: pre;
+}
+:is(.text-line, .text-sizer, .text-specimen-line) {
+  display: flex;
+  align-items: flex-start;
+}
+/* a list: a dot or a number before each line, in a column of their own so the items stand in line */
+.text-marks {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  padding-right: 0.4em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, currentColor 62%, transparent);
 }
 /* a mark with no size on the twin's baseline: how deep the baseline lies in the line */
 .text-baseline {
@@ -120,7 +152,7 @@
   to { opacity: 1; }
 }
 .fx-shimmer {
-  background: linear-gradient(100deg, var(--ink) 40%, var(--color-pulse) 50%, var(--ink) 60%) 0 0 / 300% 100%;
+  background: linear-gradient(100deg, var(--text-ink, var(--ink)) 40%, var(--color-pulse) 50%, var(--text-ink, var(--ink)) 60%) 0 0 / 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -205,4 +237,68 @@
 }
 .card-pill .icon-btn.is-on {
   color: var(--color-pulse);
+}
+
+/* the Format menu (TextView FormatRows): the face as four samples, the colour as the marks' swatches, the list as
+   three words */
+.text-format-glyph {
+  font: 600 var(--text-12) / 1 var(--font-display);
+  letter-spacing: -0.02em;
+}
+.text-format-faces {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+}
+.text-format-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.text-format-sample {
+  font: 600 var(--text-20) / 1 var(--font-display);
+}
+.text-format-name {
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  color: var(--ink-soft);
+}
+.text-format-inks {
+  padding: var(--space-1) var(--space-2);
+}
+.text-format-lists {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-1);
+  padding: 0 var(--space-1) var(--space-1);
+}
+.text-format-list {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--ink);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+:is(.text-format-face, .text-format-list):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+:is(.text-format-face, .text-format-list).is-on {
+  background: color-mix(in srgb, var(--color-pulse) 12%, transparent);
+  color: var(--color-pulse);
+}
+.text-format-face.is-on .text-format-name {
+  color: inherit;
 }

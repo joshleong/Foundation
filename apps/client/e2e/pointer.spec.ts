@@ -383,7 +383,7 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
   expect(await world(ada), "a drag on the paper pans the grid").not.toBe(w0);
 });
 
-test("2 · Ctrl-wheel always zooms; Alt-wheel scrolls the card under the pointer, and is the grid's wheel where there's nothing to scroll", async () => {
+test("2 · Ctrl-wheel (and Alt-wheel) scrolls the card under the pointer, and is the grid's wheel where there's nothing to scroll", async () => {
   await show(ada, ids.Long, 1);
   const pane = slot(ada, ids.Long).locator(".note-rendered");
   const top = () => pane.evaluate((el) => el.scrollTop);
@@ -392,18 +392,22 @@ test("2 · Ctrl-wheel always zooms; Alt-wheel scrolls the card under the pointer
   await settle(ada, 400);
   expect(await pane.evaluate((el) => el.scrollHeight > el.clientHeight + 100), "the note has more than fits").toBe(true);
 
-  // Ctrl: the grid zooms, the card stays where it was in its text (yesterday it scrolled the card)
+  // Ctrl held: the card scrolls, the grid stays (2026-12-20, Josh: "ctrl + scroll on an object like a table or note
+  // that has overflowing values should scroll that object"; from 2026-11-17 until then Ctrl zoomed here)
   let w = await world(ada);
   await ada.keyboard.down("Control");
   await ada.mouse.wheel(0, 120);
   await settle(ada, 700);
-  await ada.keyboard.up("Control");
-  expect(await top(), "Ctrl-wheel over a long card doesn't scroll it").toBe(0);
-  expect(zoomOf(await world(ada)), "it zooms the grid").toBeLessThan(zoomOf(w) - 0.05);
-  await ada.keyboard.down("Control");
+  expect(await top(), "Ctrl-wheel over a long card scrolls it").toBeGreaterThan(80);
+  expect(await world(ada), "and the grid doesn't move").toBe(w);
+  await ada.mouse.wheel(0, -400);
+  await settle(ada, 700);
+  expect(await top(), "and back to its top").toBe(0);
+  // at its top, turning on is held: no zoom, no pan
   await ada.mouse.wheel(0, -120);
+  await settle(ada, 500);
+  expect(await world(ada), "at the card's end the Ctrl-wheel is held").toBe(w);
   await ada.keyboard.up("Control");
-  await settle(ada, 2000); // the zoom's spring comes fully to rest before the grid is held to "didn't move"
 
   // Alt: the card scrolls, the grid stays
   w = await world(ada);
@@ -423,16 +427,8 @@ test("2 · Ctrl-wheel always zooms; Alt-wheel scrolls the card under the pointer
   await ada.mouse.wheel(0, -200);
   await settle(ada, 500);
   expect(await top()).toBeLessThan(max - 100);
-  // Ctrl+Alt is still a zoom
-  await ada.keyboard.down("Control");
-  const t0 = await top();
-  await ada.mouse.wheel(0, 100);
-  await settle(ada, 600);
-  await ada.keyboard.up("Control");
-  expect(await top()).toBe(t0);
-  expect(zoomOf(await world(ada))).toBeLessThan(zoomOf(w) - 0.05);
   await ada.keyboard.up("Alt");
-  await settle(ada, 2000);
+  await settle(ada, 500);
 
   // no key: the grid pans, the card doesn't scroll
   w = await world(ada);
@@ -455,6 +451,14 @@ test("2 · Ctrl-wheel always zooms; Alt-wheel scrolls the card under the pointer
   expect(await world(ada), "Alt-wheel over a short card pans as the wheel does").not.toBe(w);
   expect(zoomOf(await world(ada))).toBeCloseTo(zoomOf(w), 5);
   await ada.keyboard.up("Alt");
+  // Ctrl over a card with nothing to scroll: the grid zooms
+  await settle(ada, 600);
+  w = await world(ada);
+  await ada.keyboard.down("Control");
+  await ada.mouse.wheel(0, 120);
+  await settle(ada, 700);
+  await ada.keyboard.up("Control");
+  expect(zoomOf(await world(ada)), "Ctrl-wheel over a short card zooms the grid").toBeLessThan(zoomOf(w) - 0.05);
 
   // ⇧ turns it sideways: a wide table
   await show(ada, ids.Sheet, 1);

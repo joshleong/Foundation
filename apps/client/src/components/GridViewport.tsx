@@ -1,7 +1,7 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
 import { cardWheel, wheelPixels } from "../lib/cardScroll";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
-import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
+import { installScrollHint, noteCardScroll } from "../lib/scrollHint";
 import { NOTCH_WAIT_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
@@ -897,8 +897,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     // No card takes the wheel (lib/cardUse.ts): over an app, a map, a terminal or a list it is the grid's
     // (lib/wheel.ts), and ⌘/Ctrl-wheel always zooms it. Only the card in use (⌘/Ctrl-click, or full screen) has its own wheel.
     // Caught on the way down, so a card's own scroller (xterm, maplibre, a list) never sees it.
-    // Alt-wheel over a card with more in it than fits scrolls through that card (lib/cardScroll.ts);
-    // ⌘/Ctrl-wheel always zooms (2026-11-17: the zoom key does one thing).
+    // Ctrl held (or Alt) over a card with more in it than fits scrolls through that card (lib/cardScroll.ts);
+    // anywhere else ⌘/Ctrl-wheel zooms.
     // 2026-11-17, Josh ("the VM takes over Ctrl+scroll"): that holds over the card in use too, a terminal or a
     // desktop with the keys included (the desktop's frame hands its ⌘/Ctrl-wheel up: panels/desktopFrame.ts).
     // Only a card full screen keeps it, since the grid isn't there to zoom.
@@ -939,31 +939,26 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       }
       if (gesture.owner === "card" && (!keyed(e) || fullscreenCard())) return;
       e.preventDefault();
-      // Ctrl held on the keyboard, over a Flow section with more than it shows: the wheel moves through that section
-      // (2026-12-14, Josh: "show the affordance for ctrl+scroll if there are items off section"). At its end the wheel
-      // is held, as Alt's is at a card's. A pinch, which also says ctrl but presses no key, still zooms, and so does
-      // Ctrl anywhere else (the 2026-11-17 rule, narrowed by this one case)
-      if (e.ctrlKey && !e.metaKey && ctrlHeld() && flowWheel(e)) {
-        e.stopPropagation();
-        return;
-      }
-      // Alt means the card: straight after a pan its cards are still inert, so ask what's under the pointer
+      // The scroll key over a card with more in it than fits scrolls through that card (lib/cardScroll.ts), and over a
+      // Flow section with more than it shows, through that section. The scroll key is Ctrl held on the keyboard
+      // (2026-12-20, Josh: "ctrl + scroll on an object like a table or note that has overflowing values should
+      // scroll that object"; 2026-12-14: "show the affordance for ctrl+scroll if there are items off section"), and
+      // Alt as before. At the end of it the wheel is held. A pinch, which also says ctrl but presses no key, still
+      // zooms, and so does Ctrl over the paper or a card with nothing to scroll.
+      const ctrl = e.ctrlKey && !e.metaKey && ctrlHeld();
+      const scrolls = ctrl || (e.altKey && !keyed(e));
+      // straight after a pan the cards are still inert, so ask what is under the pointer
       let at: EventTarget | null = e.target;
-      if (e.altKey && el.classList.contains("wheeling")) {
+      if (scrolls && el.classList.contains("wheeling")) {
         el.classList.remove("wheeling");
         at = document.elementFromPoint(e.clientX, e.clientY);
       }
-      if (e.altKey && !keyed(e) && cardWheel(e, noteAltScroll, at)) {
-        e.stopPropagation();
-        return;
-      }
-      // Alt over a Flow section, where the card under the pointer has nothing of its own to scroll: the section's flow
-      if (e.altKey && !keyed(e) && flowWheel(e, at)) {
+      if (scrolls && (cardWheel(e, noteCardScroll, at) || flowWheel(e, at))) {
         e.stopPropagation();
         return;
       }
       if ((e.target as Element | null)?.closest?.(".frame-body, .panel-body, .map-body-wrap, .hosted-app")) e.stopPropagation();
-      if (!e.altKey) mask();
+      if (!e.altKey && !ctrl) mask();
       if (first) {
         // Two different pixel steps a frame apart are a swipe. Replay both, including the fast first step.
         const sameNotch = e.deltaX === 0 && Math.abs(e.deltaY) === Math.abs(first.event.deltaY);
@@ -1007,7 +1002,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     };
   }, [onWheel, pinchAt]);
 
-  // the mark on a card with more than fits: "Alt + scroll" (lib/scrollHint.ts)
+  // the mark on a card with more than fits: "Ctrl + scroll" (lib/scrollHint.ts)
   useEffect(() => (containerRef.current ? installScrollHint(containerRef.current) : undefined), []);
 
   const getScale = useCallback(() => zoom.value, [zoom]);

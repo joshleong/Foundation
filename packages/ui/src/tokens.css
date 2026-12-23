@@ -144,6 +144,8 @@
   /* type */
   --font-display: "Foundation Flags", "Lufga", "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif;
   --font-sans: "Foundation Flags", "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* a Text set in a serif (TextView's Format menu): the system's own book faces */
+  --font-serif: "Foundation Flags", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --font-code: "Foundation Flags", "Cascadia Code", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
   /* the ASCII wind's own stack, so page characters and wind glyphs share one face */
   --font-grid: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
