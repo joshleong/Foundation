@@ -5,7 +5,7 @@
  * named for the stage and a bearer for each agent, so a swarm can build that grid through the HTTP tools while it is
  * filmed (scripts/swarm-film.mjs) and then kept (scripts/grid.mjs keep).
  *
- *   node scripts/swarm-stage.mjs <name> [--agents N] [--server-port P] [--client-port P] [--title "<the grid's name>"]
+ *   node scripts/swarm-stage.mjs <name> [--agents N] [--server-port P] [--client-port P] [--title "<the grid's name>"] [--for "<who the agents work for>"]
  *   node scripts/swarm-stage.mjs <name> --stop
  *
  * - It spends nothing: no model key, Claude Code or T3 is reachable from it (the e2e's no-spend settings), and it
@@ -179,7 +179,7 @@ async function stage() {
       const cookie = (res.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("foundation_session="));
       return { user: (await res.json()).user, cookie };
     };
-    const stager = await signIn("stage@normal.dev", "Stage");
+    const stager = await signIn("stage@normal.dev", arg("--for", "Stage"));
     const asStage = async (path, body) => {
       const res = await fetch(`${server}${path}`, { method: body === undefined ? "GET" : "POST", headers: { "content-type": "application/json", origin: client, cookie: stager.cookie }, body: body === undefined ? undefined : JSON.stringify(body) });
       if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
