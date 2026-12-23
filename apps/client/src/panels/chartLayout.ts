@@ -274,7 +274,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
     for (let k = 1; k <= n; k++) {
       if (hours && k > 1 && 1440 % (k * hours) !== 0 && k * hours < 720) continue;
       const at = names.map((_, i) => i).filter((i) => i % k === 0 && names[i]);
-      const clear = at.every((i, j) => j === 0 || xs[i]! - xs[at[j - 1]!]! >= (textWidth(names[i]!, font) + textWidth(names[at[j - 1]!]!, font)) / 2 + font * (ordered ? 1.6 : 0.8));
+      const clear = at.every((i, j) => j === 0 || xs[i]! - xs[at[j - 1]!]! >= (textWidth(names[i]!, font) + textWidth(names[at[j - 1]!]!, font)) / 2 + font * (hours ? 1.6 : 0.8));
       if (!clear && k < n) continue;
       for (const i of at) place(i, wrapped(names[i]!, font, at.length === 1 ? w : Infinity).slice(0, 1));
       break;

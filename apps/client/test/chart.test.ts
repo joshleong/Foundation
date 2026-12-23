@@ -84,6 +84,12 @@ test("no label touches its neighbour or leaves the chart, from 220 px to 1200", 
     }
 });
 
+test("a small bar chart still names every year it can", () => {
+  const four = [["Year", "Total"], ["2026", "$8M"], ["2027", "$26M"], ["2028", "$61M"], ["2029", "$96M"]];
+  const l = chartLayout(points(four, { type: "bar", x: "Year", series: [{ column: "Total" }] }), { w: 208, h: 130 });
+  assert.deepEqual(l.xLabels.map((t) => t.lines[0]), ["2026", "2027", "2028", "2029"]);
+});
+
 test("hours are named at parts of the day, and the nearest row is found from anywhere", () => {
   const l = chartLayout(points([["Hour", "Load"], ...Array.from({ length: 24 }, (_, h) => [`${h}:00`, 100 + h])], { type: "line", x: "Hour", series: [{ column: "Load" }] }), box);
   const named = l.xLabels.map((t) => Number(t.lines[0].split(":")[0]));
