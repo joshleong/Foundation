@@ -1722,6 +1722,7 @@ Josh: "It should not push down the cad, when rolling over, and the functionality
 - **Remove background** (`packages/protocol/src/picturecut.ts`). On a picture's menu, for a picture on a plain ground, worked out on this computer. Keep makes a new upload and the original stays, so *Put the background back* returns it. A picture it isn't sure of is left alone, with why. Agents have `cut_out_picture`.
 - **An agent's cursor carries its picture** (`shell/CrewFace.tsx`), the character the council shows for it, live and in the past.
 - **A Text has a voice** (`TextView.tsx`): a light headline, a sentence, a quiet label.
+- **A zoom's change of detail fades** (`lib/farDetail.ts`). Across half size a section's words fade out, the look changes while nothing shows, and the bars fade in: 80 ms out, 160 ms in. With reduced motion it changes at once.
 
 **Checked.** Each part with its own tests and in a real browser, day and night, on made-up data: `docs/evidence/2026-12-23_chart-kinds/`, `_room-and-folds/`, `_margin-notes/`, `_cut-out/`; `room-folds`, `cut-out-picture`, `margin-notes`, `picture-cut`, `crew-faces`.
 
@@ -2354,7 +2355,7 @@ Every integration is off until its key exists; the server always starts. Copy `.
 
 ## 7. Known issues
 
-**Presenting a grid (2026-12-23, §0.81).** Docked, pinned and folded cards keep their notes in the pill. A cut-out works from a plain ground; a photograph's background is left alone. `table-size.spec.ts` fails: the bumps show at rest. A chart still has no editor for a person.
+**Presenting a grid (2026-12-23, §0.81).** Docked, pinned and folded cards keep their notes in the pill. A cut-out works from a plain ground; a photograph's background is left alone. `table-size.spec.ts` fails: the bumps show at rest. A chart still has no editor for a person. A zoom across a large grid is not smooth: 30 sections run at 15 to 20 frames a second, as before; the slowest one in twenty fell from 250 to 100 ms, but the middle frame rose from 33 to 50 ms, and why has not been found (`docs/evidence/2026-12-23_zoom-crossfade/`).
 
 **The bars on a card and Huddles in All Grids (2026-12-22).** The menu asks for live calls every 15 seconds, so a call on another grid can take that long to appear or go. The shared server gives counts, not names, so its rows say "2 devices". These browser checks failed the same way on the commit this was built on, and still do: `card-chrome` 2c, `grid-flow` 1 (a Text's outline stands 13 px off its words where it allows 9.6; since its Format menu), `cad-object` "paper stays on this device" (0.001s where it expects 0s), `section-layout` "Tidy packs", `section-modes` "carried in Flow", `pointer` 2b, four of the six in `section-agents`, ten of the eleven in `section-chrome` and four of the seven in `sections` (most wait on a section head control that is not visible at rest; run one by one, each gives the same result on both), `navigator-geometry`, and `far-detail` in WebKit now and then (light and dark). `design-sweep` at 720 px runs out of its eight minutes reading 413 steps in one window; read in four windows it finds no fault. `PERF_GPU=1 … frames` misses its budget on both (arriving at sign-in, the framing glides), and nothing held to the budget was slower with this change. Opening a grid logs React's "getSnapshot should be cached" once; its source was not looked for.
 
