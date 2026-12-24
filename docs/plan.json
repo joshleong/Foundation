@@ -4442,7 +4442,16 @@
       "milestone": "crew",
       "area": "shell",
       "status": "review",
-      "body": "Josh, 2026-12-24, “I do so much coding still in Claude Code, I'd like to move some of those sessions over to this panel as well, to keep track of these sessions of coding and sync them”.\n\nBuilt: every tool's sessions on this computer by project, with state and last activity, opening in their own app. See DESIGN §5, Side menu · Sessions.\n\nLeft: press it in an installed desktop app after a release; links to one session for Antigravity and Devin if they make them; cloud sessions; T3 0.1.17 (Foundation pins 0.1.14)."
+      "body": "Josh, 2026-12-24, “I do so much coding still in Claude Code, I'd like to move some of those sessions over to this panel as well, to keep track of these sessions of coding and sync them”.\n\nBuilt: every tool's sessions on this computer by project, with state and last activity, opening in their own app. See DESIGN §5, Side menu · Sessions.\n\nLeft: press it in an installed release and on a Mac; links to one session for Antigravity and Devin if they make them; cloud sessions; T3 0.1.17 (Foundation pins 0.1.14)."
+    },
+    {
+      "id": "grid-reads",
+      "title": "Grids that show instead of tabulate: a line that runs, figures, whole chains",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "review",
+      "body": "Josh, 2026-12-24, “We use too many tables instead of images, and simulations, we don't render the flow of information in a beautiful way between the primitives”.\n\nBuilt: a table of times that runs as a line, a wired answer as a figure, low logic nodes whole, a picked card's whole chain, and one example grid reformatted. See DESIGN §5 and §5.1 rule 7c.\n\nLeft: Josh looks at the example's before and after, then says which of the real grids to reformat; each is done on a copy first."
     }
   ]
 }

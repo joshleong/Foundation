@@ -49,6 +49,8 @@ export const CHART_KINDS = {
   heat: { words: "heat map", rows: 200, most: 48 },
   radial: { words: "clock chart", rows: 96, most: 2 },
   sankey: { words: "flow chart", rows: 120, most: 1, needs: ["to"] },
+  // how something runs, worked out from its times
+  process: { words: "running line", rows: 16, most: 1 },
   // parts of a whole
   ring: { words: "ring chart", rows: 12, most: 1 },
   waffle: { words: "dot count", rows: 5, most: 1 },
@@ -102,7 +104,7 @@ export interface ChartDoc {
   rows?: number;
   /** where a flow goes (sankey), by header: x is where it comes from */
   to?: string;
-  /** what each row aims at (bullet), by header, in the chart's unit */
+  /** what each row aims at (bullet), or how often one is asked for (process), by header, in the chart's unit */
   target?: string;
   /** how large each point is drawn (scatter), by header */
   size?: string;
@@ -574,6 +576,22 @@ export function sayAxis(d: Pick<ChartPoints, "unit" | "axis">): string {
   return [d.axis, measure].filter(Boolean).join(", ");
 }
 
+/**
+ * How often a line of steps lets one out: as slow as its slowest step, or as it is asked to (`target`, the first row that
+ * says). `row` is that slowest step.
+ */
+export function linePace(d: ChartPoints): { every: number; row: number; asked: number } {
+  const times = d.series[0]!.values.map((v) => v ?? 0);
+  const row = times.reduce((m, v, i) => (v > times[m]! ? i : m), 0);
+  const asked = Math.max(0, d.target?.values.find((v) => v !== null) ?? 0);
+  return { every: Math.max(times[row]!, asked), row, asked };
+}
+function sayPace(d: ChartPoints): string {
+  const p = linePace(d);
+  const slow = d.series[0]!.values[p.row] ?? 0;
+  return `One comes out every ${sayAmount(p.every, d.unit)}, worked out from these times; the slowest step is ${d.x.labels[p.row]}${p.asked ? `, ${slow > p.asked ? "too slow for" : "within"} the ${sayAmount(p.asked, d.unit)} asked for` : ""}`;
+}
+
 /** the chart in words: what it draws, each series' range and where its ends fall, and what was left out */
 export function sayChart(d: ChartData): string {
   if (!d.ok) return `Not drawn: ${d.why}`;
@@ -581,6 +599,7 @@ export function sayChart(d: ChartData): string {
   const a = `A${/^[aeiou]/.test(kindOf(d.type).words) ? "n" : ""} ${kindOf(d.type).words}`;
   const about = [
     d.headline && `It leads with ${d.headline.change ? sayChange(d.headline.value) : sayAmount(d.headline.value, d.unit)}, ${d.headline.label}`,
+    d.type === "process" && sayPace(d),
     d.focus && `The one picked out is ${d.focus.series !== undefined ? d.series[d.focus.series]!.name : (d.label?.[d.focus.row!] ?? d.x.labels[d.focus.row!])}`,
     ...(d.pins ?? []).map((p) => `At ${d.x.labels[p.row]}: ${p.text}`),
   ].filter(Boolean);
@@ -650,6 +669,8 @@ export function chartRoom(d: ChartPoints): { w: number; h: number; holds: boolea
       return held(between(20, (n - 1) * 3, 40), 11);
     case "meters":
       return held(Math.min(16, name) + 26, lanes * Math.max(2.8, k * 1.35 + 1.2) + 1);
+    case "process":
+      return held(5 + n * between(5, Math.min(name, 8) + 1, 9), 19);
     case "bullet":
     case "range":
     case "funnel":

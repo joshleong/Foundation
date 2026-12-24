@@ -23,7 +23,7 @@ import { polyline, routeSides, type P, type Rect, type Side } from "./wireGeomet
 export interface PlannedRoute extends WireRoute {
   /** what is drawn at rest: the road, less any trunk another line already draws */
   own: { pts: P[]; d: string; starts: boolean; ends: boolean };
-  /** the cards it goes between, for a line that took the gaps: its chip keeps off them */
+  /** the cards its chip keeps off: those it goes between, and for a line between sections every card it may pass under */
   among?: Rect[];
 }
 
@@ -139,6 +139,8 @@ function planAll(st: AppState, list: DataChannel[], objects: AnyObject[], rects:
     free.push({ c, from: a, to: b, home, key: home ?? `${oa?.sectionId ?? c.from} ${ob?.sectionId ?? c.to}` });
   }
   const out = new Map<string, PlannedRoute>();
+  // a line between sections passes under what stands between them (DESIGN 5.1.10), so its chip minds every card
+  const every = FLOWFORM ? undefined : objects.map((o) => rects.get(o.id)).filter((r) => r !== undefined);
   // a line that came out where it was is the same object, so the layers write nothing for it
   const lay = (id: string, r: PlannedRoute) => {
     const was = last.routes.get(id);
@@ -176,7 +178,7 @@ function planAll(st: AppState, list: DataChannel[], objects: AnyObject[], rects:
       obstacles: obstaclesFor(rects, c.from, c.to),
     });
     const d = polyline(pts);
-    lay(c.id, { pts, d, clip: clipOf(c), own: { pts, d, starts: true, ends: true } });
+    lay(c.id, { pts, d, clip: clipOf(c), own: { pts, d, starts: true, ends: true }, among: objectOf(st, c.from)?.sectionId === objectOf(st, c.to)?.sectionId ? undefined : every });
   }
 
   // the rest, a yard at a time: only a yard something moved in is planned again
@@ -194,7 +196,7 @@ function planAll(st: AppState, list: DataChannel[], objects: AnyObject[], rects:
     const home = g[0].home;
     const bounds = home ? sectionBodyRect(st.grid, st.sections[home]) : null;
     const cards = yardCards(g, home, objects, rects, sections);
-    const among = home ? objects.filter((o) => o.sectionId === home).map((o) => rects.get(o.id)!) : cards;
+    const among = home ? objects.filter((o) => o.sectionId === home).map((o) => rects.get(o.id)!) : (every ?? cards);
     const lines = g.map((f) => ({ id: f.c.id, from: f.from, to: f.to }));
     const say = JSON.stringify([bounds, cards, lines], (_, v: unknown) => (typeof v === "number" ? Math.round(v * 10) / 10 : v));
     let yard = yards.get(key);
