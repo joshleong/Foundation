@@ -65,8 +65,9 @@ interface Entry {
   k: number;
   hk: number;
   timer: ReturnType<typeof setTimeout> | undefined;
+  frame: number;
 }
-const entry = (el: HTMLElement, fit: number, seen: boolean): Entry => ({ el, fit, seen, want: false, far: false, farHead: false, k: 0, hk: 0, timer: undefined });
+const entry = (el: HTMLElement, fit: number, seen: boolean): Entry => ({ el, fit, seen, want: false, far: false, farHead: false, k: 0, hk: 0, timer: undefined, frame: 0 });
 const sections = new Map<string, Entry>();
 let stop: (() => void) | null = null;
 
@@ -87,11 +88,34 @@ function drawFar(e: Entry) {
   if (!e.far) setStep(e, "k", 0);
 }
 
+/** something in the section that fades (the first of them: they go together) */
+const FADES = ".sheet, .note-rendered";
+const showing = (e: Entry) => {
+  const el = e.el.querySelector(FADES);
+  return !!el && Number(getComputedStyle(el).opacity) > 0.05;
+};
+/** once a fade has run. A browser starts a fade when it first draws it, which on a loaded machine is frames late: the
+ *  look waits until the words have gone (`gone`), four times as long at most */
+function after(e: Entry, ms: number, then: () => void, gone = false) {
+  if (typeof requestAnimationFrame === "undefined") return void (e.timer = setTimeout(then, ms));
+  let from = -1;
+  const frame = (now: number) => {
+    if (from < 0) from = now;
+    if (now - from >= ms && (!gone || now - from >= ms * 4 || !showing(e))) then();
+    else e.frame = requestAnimationFrame(frame);
+  };
+  e.frame = requestAnimationFrame(frame);
+}
+function drop(e: Entry) {
+  clearTimeout(e.timer);
+  if (e.frame) cancelAnimationFrame(e.frame);
+}
+
 /** the words change to bars or back: at once, or going, changed while nothing shows, and coming */
 function turn(e: Entry, far: boolean, fade: boolean) {
   if (far === e.want && fade) return;
   e.want = far;
-  clearTimeout(e.timer);
+  drop(e);
   if (!fade) {
     drawFar(e);
     setAttr(e.el, "data-far-turn", null);
@@ -100,12 +124,12 @@ function turn(e: Entry, far: boolean, fade: boolean) {
   const come = () => {
     drawFar(e);
     setAttr(e.el, "data-far-turn", "in");
-    e.timer = setTimeout(() => setAttr(e.el, "data-far-turn", null), TURN_IN_MS);
+    after(e, TURN_IN_MS, () => setAttr(e.el, "data-far-turn", null));
   };
   // asked back before the look had changed: it only fades back
   if (far === e.far) return come();
   setAttr(e.el, "data-far-turn", "out");
-  e.timer = setTimeout(come, TURN_OUT_MS);
+  after(e, TURN_OUT_MS, come, true);
 }
 
 function mark(e: Entry, scale: number, fade: boolean) {
@@ -140,10 +164,14 @@ function watchScale() {
     clearTimeout(rest);
     rest = setTimeout(() => catchUp([...sections.values()]), REST_MS);
   };
+  // the scale the wait was last started at: a zoom's last hundredth, drawn over a third of a second, does not hold it back
+  let waited = 0;
   const unsubscribe = onCamera((c) => {
     if (scale === c.scale) return;
     scale = c.scale;
     if (!defer) return paint();
+    if (Math.abs(scale / waited - 1) < 0.01) return;
+    waited = scale;
     // Changing the look at every step repaints the entire section in WebKit.
     // Let the camera move immediately, then style the labels once at the final scale.
     clearTimeout(timer);
@@ -181,7 +209,7 @@ export function watchFar(id: string, el: HTMLElement, fit: number): () => void {
   look(e);
   stop ??= watchScale();
   return () => {
-    clearTimeout(e.timer);
+    drop(e);
     if (byEl.get(el) === e) {
       byEl.delete(el);
       looks?.unobserve(el);

@@ -59,8 +59,8 @@ test("across the threshold the words fade out and the bars in, and nothing chang
   expect(end).toMatchObject({ far: true, turn: "", ink: 1 });
   const flip = f.findIndex((x) => x.far);
   expect(f.slice(0, flip).some((x) => x.turn === "out"), "its words go first").toBe(true);
-  // (0 at 60 frames a second; a software renderer draws two or three in that time, and is caught part of the way)
-  expect(f[flip].ink, "the look changes once they have gone").toBeLessThan(0.7);
+  // (0 at 60 frames a second; a software renderer draws a frame or two in that time)
+  expect(f[flip].ink, "the look changes once they have gone").toBeLessThan(0.35);
   expect(f.filter((x, i) => i && x.far !== f[i - 1].far).length, "it turns once").toBe(1);
   expect(new Set(f.map((x) => `${x.w}×${x.h}`)).size, "no cell changes size").toBe(1);
   // the section's name grows there, and never shrinks on the way
@@ -94,14 +94,17 @@ test("turned back on the way, the words fade back from where they are", async ({
       low = Math.min(ink(), 0.999);
       go(0.75);
       const t0 = performance.now();
-      const look = () => { back.push(ink()); if (performance.now() - t0 < 1500) requestAnimationFrame(look); else done({ far, low, back }); };
+      const look = () => { back.push(ink()); const t = performance.now() - t0; if (t < 500 || ((sec.dataset.farTurn || ink() < 1) && t < 10_000)) requestAnimationFrame(look); else done({ far, low, back }); };
       requestAnimationFrame(look);
     };
     go(0.45);
   }));
   // (on a slow machine it may have turned already: then it turned back the same way, and still ends as it began)
   expect(seen.back.at(-1)).toBe(1);
-  if (!seen.far) for (const v of seen.back) expect(v, "it never drops to nothing and starts again").toBeGreaterThan(0);
+  if (!seen.far) {
+    const up = seen.back.slice(seen.back.indexOf(Math.min(...seen.back)));
+    for (let i = 1; i < up.length; i++) expect(up[i], "once it comes back it only comes back").toBeGreaterThanOrEqual(up[i - 1] - 0.001);
+  }
   await expect(page.locator(".section-card[data-section-id]").first()).not.toHaveAttribute("data-far");
   await context.close();
 });
