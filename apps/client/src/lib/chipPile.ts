@@ -30,3 +30,26 @@ export function foldedChips(boxes: ChipBox[], gap = 0): Set<string> {
   }
   return folded;
 }
+
+/** a card's face or a section's name row, on the paper */
+export interface PaperRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * The chips whose words would lie on a card or on a section's name row (2026-12-23, Josh: "fix labels"): a wire
+ * runs under the cards between its ends, and the pill riding it covered a note's lines, a table's cells and a
+ * section's tools. They fold to their dot too. A chip with news (working, waiting, failed) or under the pointer
+ * keeps its words wherever it is: that is what it is for.
+ */
+export function coveredChips(boxes: ChipBox[], rects: PaperRect[], newsRank = 2): Set<string> {
+  const covered = new Set<string>();
+  for (const c of boxes) {
+    if (c.rank >= newsRank) continue;
+    if (rects.some((r) => c.x < r.x + r.w && r.x < c.x + c.w && c.y < r.y + r.h && r.y < c.y + c.h)) covered.add(c.id);
+  }
+  return covered;
+}

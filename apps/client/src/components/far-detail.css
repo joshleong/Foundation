@@ -138,3 +138,13 @@
   text-decoration: line-through var(--far-bar-strong);
   text-decoration-thickness: 0.5em;
 }
+
+/* a note's name stands on its own paper, not on the grey: many notes side by side stay a field of paper */
+[data-far] .frame-card.note-card > .far-name {
+  background: inherit;
+  min-height: var(--card-bar-h);
+}
+/* the small name row under a label rests: the label says it */
+[data-far] .frame-card:has(> .far-name) > .frame-header {
+  visibility: hidden;
+}

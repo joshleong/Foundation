@@ -89,6 +89,18 @@ for (const browserName of ["webkit", "chromium"] as const) {
         await frame(page, "section", last);
         await settle(page, 1200);
         await page.screenshot({ path: `${SHOTS}/${tag}_4-panels.png` });
+        // wire chips (lib/chipPile.ts): no chip's words lie on a card or a section's name row, and no folded dot lies on another chip's words
+        const chips = await page.evaluate(() => {
+          const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+          const shown = [...document.querySelectorAll<HTMLElement>(".flow-chip")].filter((c) => { const cs = getComputedStyle(c); return cs.display !== "none" && cs.visibility !== "hidden" && cs.opacity !== "0"; });
+          const words = shown.filter((c) => c.dataset.mark === undefined).map((c) => c.firstElementChild!.getBoundingClientRect());
+          const dots = shown.filter((c) => c.dataset.mark !== undefined).map((c) => c.firstElementChild!.getBoundingClientRect());
+          const cards = [...document.querySelectorAll<HTMLElement>(".obj-slot > *, .section-header")].map((e) => e.getBoundingClientRect());
+          return { shown: shown.length, onCard: words.filter((w) => cards.some((c) => hit(w, c))).length, dotOnWords: dots.filter((d) => words.some((w) => hit(d, w))).length };
+        });
+        expect(chips.shown, "this section's wires carry chips").toBeGreaterThan(0);
+        expect(chips.onCard, "no chip's words on a card or a name row").toBe(0);
+        expect(chips.dotOnWords, "no folded dot on another chip's words").toBe(0);
         // half way out, with the wheel
         await frame(page, "all");
         await page.mouse.move(720, 450);
