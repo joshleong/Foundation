@@ -73,8 +73,14 @@ test("a highway joins two cities by their own roads, and a wire beside it rests 
   expect(await line.locator(".pipe-rest").getAttribute("d")).toBeTruthy();
   await expect(line.locator(".pipe-lane")).toBeHidden();
   await page.screenshot({ path: `${SHOTS}/city-road-night.png` });
-  await page.emulateMedia({ colorScheme: "light" });
-  await settle(page);
+  // day comes by the orb, as a person turns it
+  await page.locator(".pane-fold").click();
+  await page.locator(".side-pane .night-orb").first().click();
+  await page.locator(".pane-fold").click();
+  await expect(page.locator("html")).not.toHaveClass(/is-night/);
+  await frame(page, "all");
+  await settle(page, 1500);
+  expect((await read()).level, "level by day").toBeLessThan(1.5);
   await page.screenshot({ path: `${SHOTS}/city-road-day.png` });
 
   // the city changes size, and its road follows
