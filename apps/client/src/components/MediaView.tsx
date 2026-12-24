@@ -38,6 +38,7 @@ import "./media-card.css";
 import { attributionItems, clipActs, placeItems, removeCard } from "./cardMenu";
 import { noteMenuItems } from "../shell/CardNotes";
 import type { MenuItem } from "./menuLayout";
+import { usePictureCut } from "./PictureCut";
 
 import { openNeuron } from "../neuron/open";
 import { openContextMenu } from "./ContextMenu";
@@ -155,6 +156,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   const read = useHasAlpha(needAlphaProbe ? pic.src : null, pic.name);
   const clear = prog.alpha !== null ? prog.alpha : read;
   const night = useNight();
+  // taking its background out, looked at on the card before it is kept (PictureCut.tsx)
+  const cut = usePictureCut({ id: item.id, pic, clear, drawn: loaded && Boolean(shown) && shown === desiredUrl && !isShowingPreview, host: hostRef });
 
   // How it arrives (2026-11-25). A picture that was in memory when its card mounted is simply there. A cold one
   // fades in from its well as the 64 px stand-in, blurred, and the sharp level then comes into focus over it; the
@@ -388,6 +391,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
               { icon: "◱", label: fit === "cover" ? "Fit whole" : "Fill the frame", action: () => setMediaView(item.id, at, { fit: fit === "cover" ? "contain" : "cover" }) },
               { icon: "⌗", label: "Crop…", action: startCrop },
               ...(pic.crop ? [{ icon: "↺", label: "Uncrop", action: () => setMediaView(item.id, at, { crop: null }) }] : []),
+              ...cut.menu,
               ...(canInvert ? [{ icon: "◐", label: pic.invert ? "Show as it is" : "Invert on dark", action: () => setMediaView(item.id, at, { invert: !pic.invert }) }] : []),
               { divider: true as const },
             ]),
@@ -402,6 +406,9 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     );
   };
 
+  // it stands on the section with nothing round it (a pile's pictures keep their sheets)
+  const cutout = image && !many && !!(cut.preview || pic.cutFrom);
+
   // dropped onto another picture's face in its section, a picture joins that picture's stack (ObjectFrame dropOnto)
   const dropOnto = useMemo(() => stackDropFor(item.id), [item.id]);
   const stackable = isStackable(item) && !viewer;
@@ -415,6 +422,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         Cancel
       </button>
     </span>
+  ) : cut.on ? (
+    cut.acts
   ) : many ? (
     <button
       type="button"
@@ -448,7 +457,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       pos={pos}
       width={item.w}
       float={item.float}
-      isActive={isActive || cropping}
+      isActive={isActive || cropping || cut.on}
       getScale={getScale}
       onMove={(x, y) => moveMedia(item.id, x, y)}
       onResize={(dw, dh) => resizeMedia(item.id, item.w + dw, item.h + dh)}
@@ -456,7 +465,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       chrome="icons"
       fullLabel={image ? (many ? "See them all" : "See the picture") : undefined}
       primary={primary}
-      customMore={!image ? undefined : cropping ? null : (
+      customMore={!image ? undefined : cropping || cut.on ? null : (
         <button
           type="button"
           className="icon-btn media-more"
@@ -471,7 +480,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       )}
       onTap={item.media === "video" ? () => setMediaFlag(item.id, { autoplay: !item.autoplay }) : undefined}
       bodyClass="media-body"
-      cardClass={"media-card" + (clear ? " is-clear" : "") + (image ? " has-pill" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "")}
+      cardClass={"media-card" + (clear || cutout ? " is-clear" : "") + (cutout ? " is-cutout" : "") + (image ? " has-pill" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "")}
       data={image ? { "media-id": item.id } : undefined}
       dropOnto={stackable ? dropOnto : undefined}
       overlay={
@@ -494,7 +503,9 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         className={"media-host" + (image && fit === "contain" ? " is-contain" : "") + (peel ? " is-peeled" : "")}
         style={{ width: item.w, height: item.h }}
       >
-        {item.media === "image" ? (
+        {cut.preview ? (
+          <img src={cut.preview.url} alt={`${pic.name}, without its background`} className="media-cut-preview is-loaded is-fit-whole" style={{ width: item.w, height: item.h }} draggable={false} onPointerDown={(e) => e.button === 0 && e.stopPropagation()} onClick={cut.preview.onClick} data-cut-preview data-tip={cut.on ? "Press anything left behind to clear it" : undefined} />
+        ) : item.media === "image" ? (
           shown && (
             <Picture
               frame={frame}

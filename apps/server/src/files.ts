@@ -456,6 +456,12 @@ export function fileBytesSync(id: string): { row: FileRow; body: Buffer } | null
   }
 }
 
+/** where a live file's bytes are, or null */
+export function filePathOf(id: string): string | null {
+  const row = one<FileRow>("select * from files where id = ? and archived_at is null", id);
+  return row ? filePath(row.sha256) : null;
+}
+
 const RASTER_INLINE = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
 function etagMatches(header: string | string[] | undefined, etag: string): boolean {

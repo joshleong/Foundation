@@ -111,6 +111,7 @@ import { nodeTools } from "./nodetools.ts";
 import { fromSeat, guestTools } from "./guestseats.ts";
 import { columnTools } from "./columntools.ts";
 import { shapeTools } from "./shapetools.ts";
+import { cutTools, moveCutFrom } from "./cuttools.ts";
 import { chartTools } from "./charttools.ts";
 import { formToolTools } from "./formtooltools.ts";
 import { reviewTools } from "./reviews.ts";
@@ -840,7 +841,7 @@ export const TOOLS: BoardTool[] = [
           for (let k = 0; k < times; k++)
             pics.forEach((p, i) => {
               const nid = uid("media");
-              const card: MediaDoc = { id: nid, kind: "media", sectionId: sec.id, name: p.name, x: 0, y: 0, float: false, bornAt: Date.now() + k * pics.length + i, w: p.w, h: p.h, src: p.src, media: "image", autoplay: false, muted: true, ...(p.fit ? { fit: p.fit } : {}), ...(p.crop ? { crop: p.crop } : {}), ...(p.invert ? { invert: true } : {}), ...(by ? { createdBy: by } : {}) };
+              const card: MediaDoc = { id: nid, kind: "media", sectionId: sec.id, name: p.name, x: 0, y: 0, float: false, bornAt: Date.now() + k * pics.length + i, w: p.w, h: p.h, src: p.src, media: "image", autoplay: false, muted: true, ...(p.fit ? { fit: p.fit } : {}), ...(p.crop ? { crop: p.crop } : {}), ...(p.invert ? { invert: true } : {}), ...(p.cutFrom ? { cutFrom: p.cutFrom } : {}), ...(by ? { createdBy: by } : {}) };
               m.objects.set(nid, card);
               ids.push(nid);
             });
@@ -958,6 +959,7 @@ export const TOOLS: BoardTool[] = [
           moved.src = card.src.replace(m[1], there);
           // a voice or video note names its file too
           if (card.note) (moved as MediaDoc).note = moveNoteFile(card, m[1], there).note;
+          if (card.cutFrom) (moved as MediaDoc).cutFrom = moveCutFrom(card, to_board, ctx.userId);
         }
       }
       if (card.kind === "panel" && card.fileId) moved.fileId = shareFileWith(card.fileId, to_board, ctx.userId);
@@ -2344,6 +2346,7 @@ export const TOOLS: BoardTool[] = [
   ...guestTools(crewMember),
   ...columnTools({ touch }),
   ...shapeTools({ touch }),
+  ...cutTools({ touch }),
   // charts (charttools.ts): a table on the grid drawn as a graph
   ...chartTools({ addPanel, touch }),
   ...formToolTools({ addPanel, touch }),

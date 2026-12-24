@@ -17,6 +17,7 @@
  */
 
 import * as Y from "yjs";
+import { readCutFrom } from "./picturecut.ts";
 import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
 import { chartDocFrom } from "./charts.ts";
 import { gridPlaceFrom, modePlacesFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
@@ -228,7 +229,7 @@ function mediaFrom(v: Rec): MediaDoc | null {
           if (!isRec(s)) return null;
           const ssrc = srcOf(s.src);
           const swh = size(s);
-          return ssrc && swh ? clean({ src: ssrc, name: str(s.name) ?? "", ...swh, fit: oneOf(s.fit, ["contain", "cover"] as const), crop: json<{ x: number; y: number; w: number; h: number }>(s.crop, 200), invert: bool(s.invert), createdBy: str(s.createdBy, 80) }) : null;
+          return ssrc && swh ? clean({ src: ssrc, name: str(s.name) ?? "", ...swh, fit: oneOf(s.fit, ["contain", "cover"] as const), crop: json<{ x: number; y: number; w: number; h: number }>(s.crop, 200), invert: bool(s.invert), cutFrom: readCutFrom(s.cutFrom), createdBy: str(s.createdBy, 80) }) : null;
         })
         .filter((s): s is NonNullable<typeof s> => !!s)
     : undefined;
@@ -241,6 +242,7 @@ function mediaFrom(v: Rec): MediaDoc | null {
     autoplay: v.autoplay === true,
     muted: v.muted === true,
     invert: bool(v.invert),
+    cutFrom: readCutFrom(v.cutFrom),
     embed,
     stack: stack?.length ? stack : undefined,
     stackAt: int(v.stackAt, 0, 100) ? v.stackAt : undefined,
@@ -382,7 +384,7 @@ export function keepGrid(doc: Y.Doc, o: { name: string; builtBy: string[]; keptA
   const files = new Set<string>();
   for (const c of cards) {
     if (c.kind === "media") {
-      for (const src of [c.src, ...(c.stack ?? []).map((s) => s.src)]) {
+      for (const src of [c, ...(c.stack ?? [])].flatMap((p) => [p.src, p.cutFrom?.src])) {
         const f = fileIdOf(src);
         if (f) files.add(f);
       }

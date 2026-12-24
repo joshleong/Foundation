@@ -17,6 +17,7 @@ import { flowScrollGoal, flowScrollOf, setFlowScroll } from "../lib/flowScroll";
 import { FLOWFORM } from "../backend/line";
 import { arrange, carryTo, cellAtPx, cellsUnder, firstFree, gridSpec, rectOf, spanOf, spanPx, tidy, type Cell, type GridSpec, type Item } from "../lib/cellGrid";
 import type { TableCopiedFrom } from "@foundation/protocol";
+import { cutOutOf, putBackOf } from "@foundation/protocol";
 import { patchCellFormats, remapCellFormats, type CellFormatPatch, type CellFormats } from "@foundation/protocol";
 import { CHECKLIST_H, CHECKLIST_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
 import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
@@ -150,6 +151,8 @@ export interface MediaMeta extends ObjectBase {
   /** image only: the pictures stacked on this one, and which shows (protocol MediaDoc.stack, .stackAt) */
   stack?: MediaDoc["stack"];
   stackAt?: number;
+  /** image only: it stands without its background, cut from this one (protocol MediaDoc.cutFrom) */
+  cutFrom?: MediaDoc["cutFrom"];
 }
 
 /** apps, links, files, machines, agents, connectors and asks — see @foundation/protocol */
@@ -3336,6 +3339,15 @@ export function setMediaView(id: string, index: number, view: PictureView) {
   set({ media: { ...state.media, [id]: applyPatch(m, setView(m, index, view)) } });
 }
 
+/** a picture cut out as `cut` (its new file), or its background put back: false when that picture isn't there any more */
+export function setMediaCut(id: string, of: string, cut: string | null): boolean {
+  const m = state.media[id];
+  const at = m ? pictures(m).findIndex((p) => p.src === of) : -1;
+  const next = at < 0 ? null : cut ? cutOutOf(m, at, cut) : putBackOf(m, at);
+  if (next) set({ media: { ...state.media, [id]: next } });
+  return !!next;
+}
+
 /** show another picture of a stack: `step` the next (+1) or the one before (-1), or `to` one by its place */
 export function showMediaPicture(id: string, how: { step: number } | { to: number }) {
   const m = state.media[id];
@@ -3367,6 +3379,7 @@ export function takeFromStack(id: string, index: number, at?: { x: number; y: nu
     ...(out.fit ? { fit: out.fit } : {}),
     ...(out.crop ? { crop: out.crop } : {}),
     ...(out.invert ? { invert: true } : {}),
+    ...(out.cutFrom ? { cutFrom: out.cutFrom } : {}),
     ...(out.createdBy ? { createdBy: out.createdBy } : {}),
   };
   set({ media: { ...state.media, [id]: applyPatch(m, took.patch), [card.id]: card } });

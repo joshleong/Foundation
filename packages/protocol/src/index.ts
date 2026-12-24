@@ -20,6 +20,7 @@ import { describeChart, type ChartDoc } from "./charts.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
+import { readCutFrom, type CutFrom } from "./picturecut.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
 import type { GridPlace, ModePlaces, SectionLayout } from "./layout.ts";
@@ -56,6 +57,7 @@ export * from "./placed.ts";
 export * from "./tablecells.ts";
 export * from "./cellformat.ts";
 export * from "./kept.ts";
+export * from "./picturecut.ts";
 import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace, MarkTone } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
@@ -461,6 +463,8 @@ export interface MediaDoc extends ObjectBaseDoc, MediaV7Fields {
    * frame (`w`, `h`) is the stack's; each picture keeps its own fit and crop inside it.
    */
   stack?: MediaStackItem[];
+  /** images only: the picture stands without its background, and this is the one it was cut from (picturecut.ts) */
+  cutFrom?: CutFrom;
   /** which picture of the stack shows: 0 is the card's own, 1 the first in `stack` (unset: 0) */
   stackAt?: number;
 }
@@ -477,6 +481,8 @@ export interface MediaStackItem {
   /** 0..1 of the picture */
   crop?: { x: number; y: number; w: number; h: number };
   invert?: boolean;
+  /** a cut-out: what it was cut from (as MediaDoc.cutFrom) */
+  cutFrom?: CutFrom;
   /** the crew agent that made its card, kept for when it is a card again */
   createdBy?: string;
 }
@@ -1508,10 +1514,14 @@ export function sectionsInOrder(doc: Y.Doc): SectionDoc[] {
 }
 
 /** a picture card's pictures, its own first, read off the board as untrusted (only a `/files/` picture counts) */
-export function pilePictures(o: MediaDoc): Array<{ src: string; name: string; w: number; h: number; fit?: "contain" | "cover"; crop?: MediaStackItem["crop"]; invert?: boolean; createdBy?: string }> {
+export function pilePictures(o: MediaDoc): Array<{ src: string; name: string; w: number; h: number; fit?: "contain" | "cover"; crop?: MediaStackItem["crop"]; invert?: boolean; cutFrom?: CutFrom; createdBy?: string }> {
   if (o.media !== "image") return [];
   const size = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : d);
-  const own = { src: o.src, name: o.name, w: o.w, h: o.h, ...(o.fit ? { fit: o.fit } : {}), ...(o.crop ? { crop: o.crop } : {}), ...(o.invert ? { invert: true } : {}), ...(o.createdBy ? { createdBy: o.createdBy } : {}) };
+  const cut = (v: unknown) => {
+    const cutFrom = readCutFrom(v);
+    return cutFrom ? { cutFrom } : {};
+  };
+  const own = { src: o.src, name: o.name, w: o.w, h: o.h, ...(o.fit ? { fit: o.fit } : {}), ...(o.crop ? { crop: o.crop } : {}), ...(o.invert ? { invert: true } : {}), ...cut(o.cutFrom), ...(o.createdBy ? { createdBy: o.createdBy } : {}) };
   const rest = (Array.isArray(o.stack) ? o.stack : [])
     .filter((p): p is MediaStackItem => !!p && typeof p === "object" && typeof p.src === "string" && p.src.startsWith("/files/"))
     .map((p) => ({
@@ -1522,6 +1532,7 @@ export function pilePictures(o: MediaDoc): Array<{ src: string; name: string; w:
       ...(p.fit === "contain" || p.fit === "cover" ? { fit: p.fit } : {}),
       ...(p.crop && typeof p.crop === "object" ? { crop: p.crop } : {}),
       ...(p.invert ? { invert: true } : {}),
+      ...cut(p.cutFrom),
       ...(typeof p.createdBy === "string" ? { createdBy: p.createdBy } : {}),
     }));
   return [own, ...rest];
