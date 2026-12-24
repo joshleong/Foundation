@@ -104,9 +104,15 @@ export function writeRoute(g: SVGGElement, r: PlannedRoute) {
   set(mask?.querySelector("rect"), box);
 }
 
+/** each group's tunnel as last written: one line moving asks about every line, and most didn't change */
+const cut = new WeakMap<SVGGElement, string>();
+
 /** cut a road where it passes under others */
 export function writeTunnel(g: SVGGElement, pts: P[], crossings: Crossing[]) {
   const t = tunnelGeometry(pts, crossings, 13);
+  const key = `${t.cut}|${t.terminals}`;
+  if (cut.get(g) === key) return;
+  cut.set(g, key);
   const under = t.cut.length > 0;
   g.querySelector(".tunnel-cut")?.setAttribute("d", t.cut);
   g.querySelector(".pipe-terminal")?.setAttribute("d", t.terminals);
