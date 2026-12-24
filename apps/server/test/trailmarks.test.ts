@@ -299,6 +299,22 @@ test("leave_note: a margin note on the card, its author the run's seat whatever 
   const c = (await runTool(run2.ctx, "leave_note", { card: g2.plan, text: "Another grid.", request_id: "n1" })) as { id: string };
   assert.notEqual(c.id, a.id);
   assert.ok(boardMaps(getBoard(g2.id).doc).objects.has(c.id));
+  // standing open beside the card (marginnotes.ts): the side and the place it points at are kept, and said to a reader
+  const gb = grid("Margin beside");
+  const runB = runOn(gb.id, ada, "run_note_beside");
+  const leave = async (id: string, more: object) => (await runTool(runB.ctx, "leave_note", { card: gb.plan, text: "Beside.", request_id: id, ...more } as never)) as { id: string; beside?: string };
+  const doc = (id: string) => boardMaps(getBoard(gb.id).doc).objects.get(id) as NoteDoc;
+  const left = await leave("b1", { side: "left", at: { x: 0.25, y: 0.5 } });
+  assert.deepEqual([left.beside, doc(left.id).beside, doc(left.id).at], ["left", "left", { x: 0.25, y: 0.5 }]);
+  assert.equal(doc((await leave("b2", { beside: true })).id).beside, "auto");
+  assert.equal(doc((await leave("b3", {})).id).beside, undefined, "in the pill unless it is asked");
+  assert.equal(doc((await leave("b4", { beside: false, side: "left" })).id).beside, undefined);
+  assert.equal(doc(left.id).createdBy, runB.m.name);
+  await assert.rejects(leave("b5", { side: "middle" }), /invalid input/);
+  await assert.rejects(leave("b6", { at: { x: 3, y: 0 } }), /invalid input/);
+  const read = JSON.stringify(await runTool(runB.ctx, "read_board", {} as never));
+  assert.match(read, /standing open beside it \(left\), pointing at 0\.25, 0\.5/);
+  await assert.rejects(runTool({ boardId: gb.id, actor: "Vic's agent", userId: vic.id }, "leave_note", { card: gb.plan, text: "hi", side: "left", request_id: "b7" }), /View only/);
   // too long, or about no card
   await assert.rejects(runTool(ctx, "leave_note", { card: g.plan, text: "x".repeat(281), request_id: "n2" }), /invalid input/);
   await assert.rejects(runTool(ctx, "leave_note", { card: "note_nope", text: "x", request_id: "n3" }), /No card/);

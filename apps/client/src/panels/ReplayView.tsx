@@ -35,7 +35,10 @@ import { MeetingAvatar } from "./MeetingAgents";
 import { MeetingCad } from "./MeetingPortals";
 import { agentsAt, frameTake, sceneTiles, type ReplayScene } from "./replayScene";
 import { ExpandGlyph } from "../shell/glyphs";
-import { COLHEAD_H, CONTENT_PAD, ROWNUM_W, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, recordedSectionFlow, sectionFlow, liveFit, type PanelMeta, type SectionFlow, type AnyObject } from "../state/store";
+import { NoteFace, shownNotes, useMarksOn } from "../shell/CardNotes";
+import { MarginNotes } from "../shell/MarginNotes";
+import type { Stand } from "../lib/marginNotes";
+import { COLHEAD_H, CONTENT_PAD, ROWNUM_W, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, recordedSectionFlow, sectionFlow, liveFit, type PanelMeta, type NoteMeta, type SectionFlow, type AnyObject } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { toast, useUi } from "../state/ui";
 import { meetingSeats, useRoster } from "../characters/roster";
@@ -580,8 +583,45 @@ export function drawing(doc: Y.Doc, sectionId: string, rect: { w: number; h: num
   const sec = maps.sections.get(sectionId);
   const objects = [...maps.objects.values()].filter(o => o.sectionId === sectionId
     && !(o.kind === "panel" && o.panel === "replay") && !skip?.(o));
-  const flow = sec && recordedSectionFlow(sec, rect, objects as AnyObject[]);
-  return { objects, flow };
+  const about = notesThen(doc, objects);
+  // the notes on a card go with it: laid out by their words of that moment, never drawn as cards of their own
+  const laid = objects.map(o => (o.kind === "note" && about.byNote.has(o.id) ? { ...o, text: noteTextOf(doc, o) } : o));
+  const flow = sec && recordedSectionFlow(sec, rect, laid as AnyObject[]);
+  return { objects: objects.filter(o => !about.byNote.has(o.id)), flow };
+}
+
+/** the margin notes of a rebuilt document (protocol NoteDoc.about), by the card each is about, for the cards given */
+export function notesThen(doc: Y.Doc, cards: ObjectDoc[]) {
+  const byCard = new Map<string, NoteMeta[]>();
+  const byNote = new Map<string, string>();
+  if (FLOWFORM) return { byCard, byNote };
+  const here = new Set(cards.map(o => o.id));
+  for (const o of boardMaps(doc).objects.values()) {
+    if (o?.kind !== "note" || !o.about || !here.has(o.about)) continue;
+    byNote.set(o.id, o.about);
+    byCard.set(o.about, [...(byCard.get(o.about) ?? []), { ...o, text: noteTextOf(doc, o) } as NoteMeta]);
+  }
+  return { byCard, byNote };
+}
+
+/** a card's notes as they were: beside it, or how many waited in its pill. Nothing here opens */
+function OldNotes({ card, notes, stands }: { card: string; notes: NoteMeta[]; stands: Stand[] }) {
+  const shown = shownNotes(notes, useMarksOn());
+  const open = stands.filter(s => shown.some(n => n.id === s.id));
+  const pill = shown.filter(n => !open.some(s => s.id === n.id));
+  return (
+    <div className="trail-marks">
+      {open.length > 0 && <MarginNotes card={card} notes={shown} stands={open} still />}
+      {pill.length > 0 && (
+        <div className="cn mn-past-pill" data-rp-notes={pill.length}>
+          <span className="cn-pill">
+            <NoteFace note={pill[pill.length - 1]} size={20} />
+            <span className="cn-count">{pill.length}</span>
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function cardSize(o: ObjectDoc, flow?: SectionFlow) {
@@ -596,6 +636,8 @@ function cardSize(o: ObjectDoc, flow?: SectionFlow) {
 }
 
 const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", image: "▨", video: "▶", file: "▯", huddle: "◐", app: "◳", link: "↗", machine: "▣", agent: "✦", replay: "◷", chat: "#", grid: "▦" };
+
+const NO_STANDS: Stand[] = [];
 
 /** one card as it was: a note's words, a table's cells, a picture, a CAD file's still; anything else its mark and name */
 function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; size: { w: number; h: number }; scale: number; moment?: MeetingMoment }) {
@@ -753,6 +795,7 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
   entering?: boolean;
 }) {
   const { objects, flow } = layout ?? drawing(doc, sectionId, { w: availW, h: 800 }, skip);
+  const notes = notesThen(doc, objects).byCard;
   const pos = flow?.pos;
   return (
     <>
@@ -762,6 +805,7 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
         return (
           <motion.div key={o.id} className={`rp-slot${entering ? " is-entering" : ""}`} initial={false} animate={{ x: CONTENT_PAD + p.x, y: CONTENT_PAD + p.y }} transition={{ type: "spring", stiffness: 420, damping: 38 }} style={{ width: w, height: h }} data-rp-obj={o.id}>
             <OldCard o={o} doc={doc} size={{ w, h }} scale={flow?.scale.get(o.id) ?? 1} moment={moment} />
+            {notes.has(o.id) && <OldNotes card={o.id} notes={notes.get(o.id)!} stands={flow?.notes.get(o.id) ?? NO_STANDS} />}
           </motion.div>
         );
       })}

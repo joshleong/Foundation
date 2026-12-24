@@ -18,7 +18,7 @@
  */
 
 import { openNeuron } from "../neuron/open";
-import { isHostable, pageInBrowser } from "@foundation/protocol";
+import { isHostable, pageInBrowser, type NotePoint } from "@foundation/protocol";
 import { toggleFullscreen } from "../lib/cardUse";
 import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
@@ -172,6 +172,13 @@ export function openCardMore(id: string, button: HTMLElement, extras: MenuItem[]
   });
 }
 
+/** a place on the screen as a place on the card under it (a margin note can point there); null off the card */
+function spotOn(id: string, at: { x: number; y: number }): NotePoint | null {
+  const r = document.querySelector(`.obj-slot[data-obj-id="${CSS.escape(id)}"] :is(.frame-card, .table-card, .map-card)`)?.getBoundingClientRect();
+  if (!r?.width || !r.height || at.x < r.left || at.x > r.right || at.y < r.top || at.y > r.bottom) return null;
+  return { x: (at.x - r.left) / r.width, y: (at.y - r.top) / r.height };
+}
+
 /** the items for one card; `null` when it's gone */
 export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuItem[] | null {
   const o = getObject(id);
@@ -204,7 +211,7 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   if (!viewer && text) items.push(...textFormatItems(text), { divider: true });
 
   // the notes on this card, and a line to add one (shell/CardNotes.tsx)
-  const notes = noteMenuItems(id, viewer);
+  const notes = noteMenuItems(id, viewer, at && spotOn(id, at));
   if (notes.length) items.push(...notes, { divider: true });
 
   // someone, in ChatForm, about this card (chat/ping.ts): whom I pinged lately, who made it, who's here, who worked here

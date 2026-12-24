@@ -23,8 +23,10 @@ import type { CadNote } from "./cadnotes.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
 import type { GridPlace, ModePlaces, SectionLayout } from "./layout.ts";
+import { marginNoteWords, type NotePoint, type NoteSide } from "./marginnotes.ts";
 export * from "./characters.ts";
 export * from "./layout.ts";
+export * from "./marginnotes.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
 export * from "./replay.ts";
@@ -400,6 +402,10 @@ export interface NoteDoc extends ObjectBaseDoc, NoteV7Fields {
    * flow, while that card is on the grid; cleared, it is an ordinary note again. An agent leaves one with leave_note.
    */
   about?: string;
+  /** a margin note that stands open beside its card, and on which side (marginnotes.ts); unset, it waits in the card's pill */
+  beside?: NoteSide;
+  /** the place on that card it points at, as shares of the card's width and height; unset, the card itself */
+  at?: NotePoint;
 }
 /** the most a margin note says */
 export const MARGIN_NOTE_CHARS = 280;
@@ -1559,7 +1565,7 @@ export function describeBoard(doc: Y.Doc): string {
       } else if (o.kind === "note" && o.ref) {
         lines.push(`- note "${o.name}" (${o.id}): shows the note page "${o.ref}" (its words are that page's; read_card reads them)`);
       } else if (o.kind === "note") {
-        lines.push(`- note "${o.name}" (${o.id}): ${noteTextOf(doc, o).slice(0, 240).replace(/\n/g, " ")}`);
+        lines.push(`- note "${o.name}" (${o.id})${marginNoteWords(o)}: ${noteTextOf(doc, o).slice(0, 240).replace(/\n/g, " ")}`);
       } else if (o.kind === "table") {
         const cells = tableCellsOf(doc, o.id);
         const head = [0, 1, 2, 3, 4, 5].map((c) => cells[`${c},0`] ?? "").filter(Boolean);
