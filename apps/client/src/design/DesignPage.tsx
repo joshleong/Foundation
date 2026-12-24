@@ -19,6 +19,8 @@ import { RemoteKvmsView, RemoteSetupView } from "../settings/RemoteSetupTab";
 import { ProgressiveImageDemo, SPECIMEN_ART } from "./ProgressiveImageDemo";
 import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings/PeopleSection";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
+import { CrewMark } from "../shell/Crew";
+import { CrewFacesDemo, useDemoFaces } from "./CrewFacesDemo";
 import { AgentInfoBody } from "../characters/AgentInfo";
 import { RunCard } from "../characters/RunCard";
 import { ThoughtChain } from "../characters/ThoughtChain";
@@ -1875,8 +1877,9 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="The crew" note="Agents you can see. Each ask gets an agent with a generated name and a colour of its own from the violet family (six, --color-crew-0…5), and a cursor that glides on a spring to what it's about to change, a beat before the change lands, saying what it's doing in a paper chip. A helper says who called it in. Done shows in green where it finished, then the cursor fades and leaves. When an agent brings you somewhere, a glass pill under the top bar says so with Back; if you were busy moving, it asks first (Go, in violet, because an agent will act). Hold Space and the voice sheet rises from the bottom: the mic's own level in violet bars, your words as heard, the crew at work below with Open and Stop; a tap of Space types instead.">
+      <Section title="The crew" note="Agents you can see. Each ask gets an agent with a generated name and a colour of its own from the violet family (six, --color-crew-0…5), and a cursor that glides on a spring to what it's about to change, a beat before the change lands, saying what it's doing in a paper chip. Its picture, the one the council shows for it, sits in its name pill, whose colour is the picture's ring; with none, the ✦ in its colour. A helper says who called it in. Done shows in green where it finished, then the cursor fades and leaves. When an agent brings you somewhere, a glass pill under the top bar says so with Back; if you were busy moving, it asks first (Go, in violet, because an agent will act). Hold Space and the voice sheet rises from the bottom: the mic's own level in violet bars, your words as heard, the crew at work below with Open and Stop; a tap of Space types instead.">
         <CrewDemo />
+        <CrewFacesDemo />
       </Section>
 
       <Section title="Voice control" note="Preview one spoken or typed step. Draw around a detail to limit the next action to that area. These examples stay on the page.">
@@ -2793,19 +2796,10 @@ function SectionCrewDemo() {
 }
 
 function CrewDemo() {
+  const faces = useDemoFaces();
   const cursor = (name: string, hue: number, doing: string, x: number, y: number, extra = "", lead?: string) => (
     <div className={`crew-cursor is-placed${extra}`} style={{ transform: `translate3d(${x}px, ${y}px, 0)`, ["--crew" as string]: `var(--color-crew-${hue})` }}>
-      <svg className="crew-arrow" width="20" height="22" viewBox="0 0 20 22">
-        <path d="M2 2 L17.5 10.5 L10.4 12.3 L7 19.5 Z" fill="var(--crew)" stroke="var(--color-raise)" strokeWidth="1.6" strokeLinejoin="round" />
-      </svg>
-      <span className="crew-spark" />
-      <div className="crew-tag">
-        <span className="crew-name">
-          ✦ {name}
-          {lead && <span className="crew-with"> · with {lead}</span>}
-        </span>
-        <span className="crew-doing">{doing}</span>
-      </div>
+      <CrewMark name={name} character={faces[name]} leadName={lead} doing={doing} />
     </div>
   );
   const row = (name: string, hue: number, doing: string, status = "working", mine = true, extra?: string) => (
@@ -2847,7 +2841,7 @@ function CrewDemo() {
           {cursor("Wren", 0, "making table “Parts”", 70, 50)}
           {cursor("Kestrel", 2, "writing “Suppliers to call”", 400, 52, "", "Wren")}
           {cursor("Basalt", 1, "✓ done", 260, 170, " is-done")}
-          {cursor("Vega", 4, "the total, 52.62", 150, 110, " is-pointing")}
+          {cursor("Vega", 4, "the total, 52.62", 232, 118, " is-pointing")}
         </div>
         <div className="effect-label">Cursors at 100 %: Wren aiming at the table it's filling, Kestrel (a helper Wren called in), Basalt done and leaving, Vega pointing at a cell (the laser)</div>
       </div>
