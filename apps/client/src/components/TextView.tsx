@@ -94,6 +94,9 @@ function inkOf(lines: string[], el: HTMLElement) {
  */
 const TEXT_AIR = 0.28;
 const TEXT_AIR_MIN = 8;
+/** Texts given a voice are set together (a headline over its sentence over a list), so they share one left edge */
+const VOICE_AIR = 12;
+const airOf = (px: number, voice?: TextVoice) => (voice ? VOICE_AIR : Math.max(TEXT_AIR_MIN, Math.round(px * TEXT_AIR)));
 /** room past the last letter for the caret, as a share of the type's size */
 const FIELD_SPILL = 0.1;
 
@@ -166,7 +169,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     if (!el || !base || !last) return;
     const measure = () => {
       const ink = inkOf(lines, el);
-      const air = Math.max(TEXT_AIR_MIN, Math.round(px * TEXT_AIR));
+      const air = airOf(px, note.voice);
       const adv = Math.ceil(el.offsetWidth);
       const column = marks.current?.offsetWidth ?? 0;
       // Marks on the first and last baselines keep even a trailing empty line in the box.
@@ -482,7 +485,7 @@ export function TextSpecimen({ text, px = TEXT_PX, fx, font, voice, ink, list, p
     <div className="frame-anchor chrome-icons chrome-demo oncall-static">
       <div className={"frame-card text-card" + (active ? " ctx-active" : "") + (paper ? " has-paper" : "") + (editing ? " is-editing" : "")}>
         <div className="frame-body text-body">
-          <div className="text-inner" data-font={font} data-voice={voice} data-ink={ink} data-far-small={px < FAR_SMALL_TEXT ? "" : undefined} style={{ ["--text-px" as string]: `${px}px`, padding: Math.max(TEXT_AIR_MIN, Math.round(px * TEXT_AIR)) }}>
+          <div className="text-inner" data-font={font} data-voice={voice} data-ink={ink} data-far-small={px < FAR_SMALL_TEXT ? "" : undefined} style={{ ["--text-px" as string]: `${px}px`, padding: airOf(px, voice) }}>
             <div className="text-specimen-line">
             {list && <Marks list={list} n={text.split("\n").length} />}
             {editing ? (
