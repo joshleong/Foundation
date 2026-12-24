@@ -17,13 +17,14 @@ import { moved, orderBetween, slotAt, wrap, type FlowItem } from "../lib/flowWra
 import { flowScrollGoal, flowScrollOf, setFlowScroll } from "../lib/flowScroll";
 import { FLOWFORM } from "../backend/line";
 import { arrange, carryTo, cellAtPx, cellsUnder, firstFree, gridSpec, rectOf, spanOf, spanPx, tidy, type Cell, type GridSpec, type Item } from "../lib/cellGrid";
+import { byAge, flowBlock, Seats, standersOf, type Block, type Rect, type Stand, type Stander, type StandSide } from "../lib/marginNotes";
 import type { TableCopiedFrom } from "@foundation/protocol";
 import { patchCellFormats, remapCellFormats, type CellFormatPatch, type CellFormats } from "@foundation/protocol";
 import { CHECKLIST_H, CHECKLIST_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
 import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
 import { compareForSort, looksLikeHeader, passesTest, readMarks, readMerges, shiftMerges, withMerge, withoutMerges } from "@foundation/protocol";
 import { shiftRaw } from "../sheets/sheetOps";
-import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type MarkTone, type TableFeed, type TextFont, type TextFx, type TextList } from "@foundation/protocol";
+import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NotePoint, type NoteSide, type NoteSize, type PanelDoc, type MarkTone, type TableFeed, type TextFont, type TextFx, type TextList } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
 import { addToStack, applyPatch, canStack, pictures, setView, showPicture, stepStack, takeOut, type PictureView } from "../lib/mediaStack";
@@ -128,6 +129,9 @@ export interface NoteMeta extends ObjectBase {
   list?: TextList;
   /** a margin note: drawn on this card's edge, not in the flow, while that card is here (protocol NoteDoc.about) */
   about?: string;
+  /** a margin note that stands open beside its card, and the place on it it points at (protocol marginnotes.ts) */
+  beside?: NoteSide;
+  at?: NotePoint;
 }
 
 export interface MediaMeta extends ObjectBase {
@@ -486,6 +490,8 @@ export interface SectionFlow {
   flowH: number;
   viewH: number;
   overflow: number;
+  /** the margin notes that stand open beside their cards, by card (lib/marginNotes.ts); one with no room isn't here */
+  notes: Map<string, Stand[]>;
 }
 
 /** A Grid section's cells as drawn (content px), and the places on them that matter now. */
@@ -571,7 +577,7 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
   const sec = st.sections[sectionId] ?? st.allSections[sectionId];
   if (!sec) {
     const grid = gridSpec(0, 360);
-    return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), wide: new Map(), grid, cells: new Map(), size: new Map(), lattice: { mode: "grid", grid, carry: null, next: null }, mode: "grid", room: { x0: 0, w: 360 }, flowH: 0, viewH: 0, overflow: 0 };
+    return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), wide: new Map(), grid, cells: new Map(), size: new Map(), lattice: { mode: "grid", grid, carry: null, next: null }, mode: "grid", room: { x0: 0, w: 360 }, flowH: 0, viewH: 0, overflow: 0, notes: new Map() };
   }
   const card = sectionBaseRect(sec.virtual ? st.grid : (st.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
   return fitSection(sec, card, st.expandedSection === sectionId, fitHolds.get(sectionId));
@@ -648,7 +654,7 @@ function fitSection(sec: Section, card: { w: number; h: number }, expanded: bool
     }
   }
   const clipped = b.fit < MIN_FIT;
-  return { pos: b.pos, scale: b.scale, tall: b.tall, wide: b.wide, lattice: b.lattice, grid: b.grid, cells: b.cells, size: b.size, extent: b.extent, availW: b.availW, fit: expanded ? 1 : Math.max(MIN_FIT, b.fit), clipped: !expanded && clipped, mode: "grid", room: b.room, flowH: 0, viewH: 0, overflow: 0 };
+  return { pos: b.pos, scale: b.scale, tall: b.tall, wide: b.wide, lattice: b.lattice, grid: b.grid, cells: b.cells, size: b.size, extent: b.extent, availW: b.availW, fit: expanded ? 1 : Math.max(MIN_FIT, b.fit), clipped: !expanded && clipped, mode: "grid", room: b.room, flowH: 0, viewH: 0, overflow: 0, notes: b.notes };
 }
 
 /**
@@ -677,6 +683,9 @@ function flowAt(
   // the hosted app isn't in the flow, and neither is the card pinned to the section (it is the ground the flow lies on)
   const pin = recorded ? recorded.find(o => o.pinned)?.id : pinnedOf(sectionId)?.id;
   let all = (recorded ?? objectsInSection(sectionId)).filter((o) => o.id !== sec.host && o.id !== pin);
+  // the notes standing beside cards: a recording's own, and a margin note there is never a card of the flow
+  const standing = standersOf(recorded ?? state.notes);
+  if (recorded && !FLOWFORM) all = all.filter((o) => !("about" in o && o.about && recorded.some((c) => c.id === o.about)));
   if (as) all = all.map((o) => (o.id === as.id ? ({ ...o, float: as.float, side: as.side } as AnyObject) : o));
   // the two sides first: each a column from the top, the section's height shared between its cards
   let x0 = 0;
@@ -723,19 +732,26 @@ function flowAt(
     const flowing = all.filter((o) => !o.side).sort(byFlow);
     const slot = landing?.kind === "slot" ? landing : null;
     const order = slot ? moved(flowing, slot.id, slot.slot, getObject(slot.id) ?? undefined) : flowing;
-    const items = order.map((o) => flowItem(o, roomW));
-    const laid = wrap(items, x0, roomW, gap);
-    for (const [id, p] of laid.pos) out.set(id, p);
+    // a card and the notes standing beside it wrap as one block
+    const blocks = order.map((o) => flowBlockOf(o, roomW, standing));
+    const items = order.map((o) => ({ id: o.id, ...flowBox(o, roomW) }));
+    const laid = wrap(blocks, x0, roomW, gap);
+    const notes: SectionFlow["notes"] = new Map();
+    for (const b of blocks) {
+      const p = laid.pos.get(b.id)!;
+      out.set(b.id, b.stands.length ? { x: p.x + b.dx, y: p.y + b.dy } : p);
+      if (b.stands.length) notes.set(b.id, b.stands);
+    }
     // the ones drawn narrower than they are (store.gridSized reads this)
     const size = new Map<string, { w: number; h: number }>();
     order.forEach((o, i) => {
       if (items[i].w !== objectPixelSize(o).w) size.set(o.id, { w: items[i].w, h: items[i].h });
     });
     const me = slot ? order.find((o) => o.id === slot.id) : undefined;
-    const at = me ? laid.pos.get(me.id) : undefined;
+    const at = me ? out.get(me.id) : undefined;
     const grid = gridSpec(x0, roomW, sec.layout);
     const carry = me && at ? { ...at, ...flowBox(me, roomW) } : null;
-    return { pos: out, scale, tall, wide, lattice: { mode, grid, carry, next: null }, grid, cells: new Map(), size, extent: { w: Math.max(extW, x0 + laid.w) + CONTENT_PAD * 2, h: Math.max(extH, laid.h) + CONTENT_PAD * 2 }, mode, room: { x0, w: roomW }, flowH: laid.h };
+    return { pos: out, scale, tall, wide, lattice: { mode, grid, carry, next: null }, grid, cells: new Map(), size, extent: { w: Math.max(extW, x0 + laid.w) + CONTENT_PAD * 2, h: Math.max(extH, laid.h) + CONTENT_PAD * 2 }, mode, room: { x0, w: roomW }, flowH: laid.h, notes };
   }
   if (mode === "free") {
     // each card where it was put; one never put anywhere (new, or moved in without a place) takes the first open
@@ -759,11 +775,12 @@ function flowAt(
       extW = Math.max(extW, p.x + s.w);
       extH = Math.max(extH, p.y + s.h);
     }
+    const notes = seatNotes(all, standing, out, null, { x: 0, y: 0, w: Math.max(roomW, extW), h: shownH(extH, availH) }).stands();
     // a card carried in from another section: where it will stand, at the size it has here
     const spot = landing?.kind === "spot" ? landing : null;
     const me = spot ? getObject(spot.id) : null;
     const carry = spot && me ? { x: spot.x, y: spot.y, ...objectPixelSize(me) } : null;
-    return { pos: out, scale, tall, wide, lattice: { mode, grid, carry, next: null }, grid, cells: new Map(), size: new Map(), extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 }, mode, room: { x0: 0, w: roomW }, flowH: 0 };
+    return { pos: out, scale, tall, wide, lattice: { mode, grid, carry, next: null }, grid, cells: new Map(), size: new Map(), extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 }, mode, room: { x0: 0, w: roomW }, flowH: 0, notes };
   }
   const docked = all.filter((o) => inGrid(o, sec)).sort(byFlow);
   // a card carried here lands in the cell it is over, and the cards in its way move down (lib/cellGrid.ts carryTo);
@@ -782,7 +799,7 @@ function flowAt(
   });
   // cards that stand at their own places in a Grid section (the Beta line's floating ones, locked): the cells keep clear
   const fixed = all.filter((o) => o.float && !o.free && !inGrid(o, sec)).map((o) => cellsUnder({ x: o.x, y: o.y, ...objectPixelSize(o) }, grid));
-  let cells = arrange(items, grid.cols, fixed);
+  let cells = arrangeRoundNotes(items, docked, standing, size, grid, fixed);
   let carry: FlowLattice["carry"] = null;
   // a card being resized: the cells it will snap to when let go
   const sizing = !recorded && !as && state.resizing && cells.has(state.resizing) ? state.resizing : null;
@@ -806,10 +823,65 @@ function flowAt(
   }
   // where a new note goes: the first free place that fits it
   const note = gridBox({ w: NOTE_W, h: NOTE_H } as AnyObject, grid);
-  const at = firstFree([...cells.values()], grid.cols, note.w, note.h);
+  const seats = seatNotes(docked, standing, out, { cells, size, grid, fixed }, { x: x0, y: 0, w: roomW, h: shownH(extH, availH) });
+  const at = firstFree([...cells.values(), ...seats.rects().map((r) => cellsUnder(r, grid))], grid.cols, note.w, note.h);
   const next = rectOf({ ...at, w: Math.min(note.w, grid.cols), h: note.h }, grid);
   const lattice: FlowLattice = { mode, grid, carry, next, sizing: !!sizing };
-  return { pos: out, scale, tall, wide, lattice, grid, cells, size, extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 }, mode, room: { x0, w: roomW }, flowH: 0 };
+  return { pos: out, scale, tall, wide, lattice, grid, cells, size, extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 }, mode, room: { x0, w: roomW }, flowH: 0, notes: sec.host ? new Map() : seats.stands() };
+}
+
+/** how far down a note may stand: as far as the cards do, or the section's body shows */
+const shownH = (extH: number, availH: number) => Math.max(extH, Number.isFinite(availH) ? availH : extH + 2000);
+
+/** a card as large as it is drawn there: a table is always its cells, whatever the cells of the section set aside */
+const drawnThere = (o: AnyObject, px?: { w: number; h: number }) => ("cols" in o || !px ? objectPixelSize(o) : px);
+
+/** the notes standing beside these cards, oldest first; a minimized card's wait in its pill */
+const standingBeside = (cards: readonly AnyObject[], standing: ReturnType<typeof standersOf>): Stander[] =>
+  standing.size ? cards.flatMap((o) => (o.folded ? [] : (standing.get(o.id) ?? []))).sort(byAge) : [];
+
+type InCells = { cells: Map<string, Cell>; size: Map<string, { w: number; h: number }>; grid: GridSpec; fixed: Cell[] };
+/** seat them round the cards where those stand (`pos`; in a Grid section, their cells too) */
+function seatNotes(cards: AnyObject[], standing: ReturnType<typeof standersOf>, pos: Map<string, { x: number; y: number }>, inCells: InCells | null, room: Rect): Seats {
+  const seats = new Seats(room);
+  const notes = standingBeside(cards, standing);
+  if (!notes.length) return seats;
+  for (const o of cards) {
+    const p = pos.get(o.id);
+    if (!p) continue;
+    const c = inCells?.cells.get(o.id);
+    seats.card(o.id, { ...p, ...drawnThere(o, inCells?.size.get(o.id)) }, c && inCells ? rectOf(c, inCells.grid) : undefined);
+  }
+  inCells?.fixed.forEach((c, i) => seats.block(`fixed:${i}`, rectOf(c, inCells.grid)));
+  for (const n of notes) seats.seat(n);
+  return seats;
+}
+
+/**
+ * The cards in their cells (lib/cellGrid.ts arrange). A card nobody has put anywhere takes the first free place, and
+ * keeps clear of the notes left before it was made: so a note never goes back into its pill because a card came after.
+ */
+function arrangeRoundNotes(items: Item[], cards: AnyObject[], standing: ReturnType<typeof standersOf>, size: Map<string, { w: number; h: number }>, grid: GridSpec, fixed: Cell[]): Map<string, Cell> {
+  const notes = standingBeside(cards, standing);
+  const loose = notes.length ? items.filter((i) => !i.at || i.at.c + Math.min(i.w, grid.cols) > grid.cols) : [];
+  const born = new Map(cards.map((o) => [o.id, o.bornAt]));
+  if (!loose.some((i) => born.get(i.id)! > notes[0].bornAt)) return arrange(items, grid.cols, fixed);
+  const byId = new Map(cards.map((o) => [o.id, o]));
+  const cells = arrange(items.filter((i) => !loose.includes(i)), grid.cols, fixed);
+  const seats = new Seats({ x: grid.x0, y: 0, w: spanPx(grid.cols, grid), h: Infinity });
+  const stand = (id: string, c: Cell) => {
+    const r = rectOf(c, grid);
+    seats.card(id, { x: r.x, y: r.y, ...drawnThere(byId.get(id)!, size.get(id)) }, r);
+  };
+  for (const [id, c] of cells) stand(id, c);
+  let next = 0;
+  for (const i of loose) {
+    for (; next < notes.length && notes[next].bornAt < born.get(i.id)!; next++) seats.seat(notes[next]);
+    const c = arrange([i], grid.cols, [...fixed, ...cells.values(), ...seats.rects().map((r) => cellsUnder(r, grid))]).get(i.id)!;
+    cells.set(i.id, c);
+    stand(i.id, c);
+  }
+  return cells;
 }
 
 /** a card's place in its section's order (who goes first when places are found for them): where a person put it, else when it was made */
@@ -826,7 +898,8 @@ function flowBox(o: AnyObject, roomW: number): { w: number; h: number } {
   if (own.w <= roomW || "cols" in o || o.folded || (o as { line?: boolean }).line) return own;
   return { w: roomW, h: "media" in o ? (own.h * roomW) / own.w : own.h };
 }
-const flowItem = (o: AnyObject, roomW: number): FlowItem => ({ id: o.id, ...flowBox(o, roomW) });
+/** the card and the notes standing beside it, as the one block that wraps */
+const flowBlockOf = (o: AnyObject, roomW: number, standing = standersOf(state.notes)): FlowItem & Block => ({ id: o.id, ...flowBlock(flowBox(o, roomW), o.folded ? undefined : standing.get(o.id), roomW) });
 
 /**
  * A card stands in its section's cells (2026-12-13, Josh: "we weren't being strict about the grid mode of the
@@ -912,7 +985,7 @@ export function landingAt(id: string, sectionId: string, x: number, y: number, p
   if (mode === "free") return o.sectionId === sectionId ? null : { kind: "spot", x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) };
   const f = sectionFlow(sectionId);
   const gap = sec.layout?.gap ?? LAYOUT_GAP_DEFAULT;
-  const rest = objectsInSection(sectionId).filter((c) => c.id !== id && inFlow(c, sec)).sort(byFlow).map((c) => flowItem(c, f.room.w));
+  const rest = objectsInSection(sectionId).filter((c) => c.id !== id && inFlow(c, sec)).sort(byFlow).map((c) => flowBlockOf(c, f.room.w));
   const size = flowBox(o, f.room.w);
   const p = pointer ?? { x: x + size.w / 2, y: y + size.h / 2 };
   return { kind: "slot", slot: slotAt(rest, wrap(rest, f.room.x0, f.room.w, gap), gap, p.x, p.y + flowScrollOf(sectionId)) };
@@ -1562,6 +1635,8 @@ function flowFields(sectionId: string) {
     const p = f.pos.get(id);
     sides += `${id}:${k.toFixed(4)}:${Math.round(p?.x ?? 0)}:${Math.round(p?.y ?? 0)}:${Math.round(f.tall.get(id) ?? 0)}:${Math.round(f.wide.get(id) ?? 0)};`;
   }
+  // a note standing beside a card can move the cards after it (a Flow section, a card with no place of its own)
+  for (const [id, list] of f.notes) for (const n of list) sides += `${id}:${n.id}:${n.side}:${Math.round(n.w)}:${Math.round(n.h)};`;
   return { fit: f.fit, clipped: f.clipped, availW: f.availW, extentW: f.extent.w, extentH: f.extent.h, sides, overflow: f.overflow, viewH: f.viewH };
 }
 
@@ -3102,16 +3177,84 @@ export function setNoteBare(id: string, bare: boolean) {
 export function setNoteAbout(id: string, about: string | null) {
   const n = state.notes[id];
   if (!n || (n.about ?? null) === about) return;
-  const { about: _was, ...rest } = n;
+  // where it stood was about that card
+  const { about: _was, beside: _side, at: _at, ...rest } = n;
   set({ notes: { ...state.notes, [id]: about ? { ...rest, about } : rest } });
 }
 
-/** a person's margin note on a card (protocol NoteDoc.about), in that card's section; who left it is the server's to say (protocol placed.ts) */
-export function addNoteAbout(cardId: string, text: string): NoteMeta | null {
+/** a margin note stood open beside its card on this side, or put back in the card's pill (null) */
+export function setNoteBeside(id: string, side: NoteSide | null) {
+  const n = state.notes[id];
+  if (!n?.about || (n.beside ?? null) === side) return;
+  // the cards stay where they stand: one placed clear of this note would be placed again without it
+  const card = getObject(n.about);
+  const sec = card && sectionById(card.sectionId);
+  if (sec && !sec.host && modeOf(sec) === "grid") writeCells(sec.id, sectionFlow(sec.id).cells);
+  const { beside: _was, ...rest } = n;
+  set({ notes: { ...state.notes, [id]: side ? { ...rest, beside: side } : rest } });
+}
+
+const NO_STANDS: Stand[] = [];
+const standsNow = new Map<string, { sig: string; stands: Stand[] }>();
+/** where this card's notes stand open beside it, now: the same list until one of them moves (`cw`, `ch`: the card as it is drawn) */
+export function standsBeside(cardId: string): Stand[] {
+  if (!standersOf(state.notes).has(cardId)) return NO_STANDS;
+  const o = getObject(cardId);
+  const found = o && sectionFlow(o.sectionId).notes.get(cardId);
+  if (!found) return NO_STANDS;
+  const { w: cw, h: ch } = objectPixelSize(gridSized(o));
+  const stands = found.map((s) => ({ ...s, cw, ch }));
+  const sig = JSON.stringify(stands);
+  const was = standsNow.get(cardId);
+  if (was?.sig === sig) return was.stands;
+  standsNow.set(cardId, { sig, stands });
+  return stands;
+}
+
+/** the sides of its card this note could stand on now, and where on each (what a hand moving it is offered) */
+export function sidesWithRoom(id: string): Map<StandSide, Stand> {
+  const out = new Map<StandSide, Stand>();
+  const me = [...standersOf(state.notes).values()].flat().find((n) => n.id === id);
+  const o = me && getObject(me.card);
+  const sec = o && sectionById(o.sectionId);
+  if (!me || !o || !sec || sec.host || o.folded) return out;
+  const f = sectionFlow(sec.id);
+  const sides: StandSide[] = ["right", "left", "above", "below"];
+  if (modeOf(sec) === "flow") {
+    for (const side of sides) {
+      const [s] = flowBlock(flowBox(o, f.room.w), [{ ...me, side }], f.room.w).stands;
+      if (s?.side === side) out.set(side, s);
+    }
+    return out;
+  }
+  const seats = new Seats({ x: f.room.x0, y: 0, w: Math.max(f.room.w, f.extent.w - CONTENT_PAD * 2), h: Math.max(f.extent.h - CONTENT_PAD * 2, sectionShownH(sec, f.fit)) });
+  for (const c of objectsInSection(sec.id)) {
+    const p = f.pos.get(c.id);
+    if (p) seats.card(c.id, { ...p, ...drawnThere(c, f.size.get(c.id)) });
+  }
+  let i = 0;
+  for (const [card, list] of f.notes) for (const s of list) if (s.id !== id) seats.block(`note:${i++}`, { x: f.pos.get(card)!.x + s.x, y: f.pos.get(card)!.y + s.y, w: s.w, h: s.h });
+  for (const side of sides) {
+    const s = seats.could(me, side);
+    if (s) out.set(side, s);
+  }
+  return out;
+}
+const sectionShownH = (sec: Section, fit: number) => {
+  const card = sectionBaseRect(sec.virtual ? state.grid : (state.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
+  const h = (card.h - 2 - SECTION_HEADER) / Math.max(0.05, fit) - CONTENT_PAD * 2;
+  return Number.isFinite(h) ? h : 0;
+};
+
+/**
+ * A person's margin note on a card (protocol NoteDoc.about), in that card's section; who left it is the server's to say
+ * (protocol placed.ts). `at`: the place on the card it points at, where it stands open beside the card.
+ */
+export function addNoteAbout(cardId: string, text: string, at?: NotePoint): NoteMeta | null {
   const card = getObject(cardId);
   if (!card || !text) return null;
   noteCount++;
-  const meta: NoteMeta = { id: uid("note"), sectionId: card.sectionId, name: `Note ${noteCount}`, x: 0, y: 0, w: NOTE_W, h: NOTE_H, text, float: false, bornAt: Date.now(), about: cardId };
+  const meta: NoteMeta = { id: uid("note"), sectionId: card.sectionId, name: `Note ${noteCount}`, x: 0, y: 0, w: NOTE_W, h: NOTE_H, text, float: false, bornAt: Date.now(), about: cardId, ...(at ? { beside: "auto" as const, at } : {}) };
   set({ notes: { ...state.notes, [meta.id]: meta } });
   return meta;
 }

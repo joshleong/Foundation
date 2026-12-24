@@ -21,6 +21,7 @@ import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote,
 import { chartDocFrom } from "./charts.ts";
 import { roomOf } from "./tracks.ts";
 import { gridPlaceFrom, modePlacesFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
+import { notePointFrom, noteSideFrom } from "./marginnotes.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
 export const KEPT_GRID_FORMAT = "foundation.kept-grid";
@@ -173,6 +174,8 @@ function noteFrom(v: Rec): KeptNote | null {
     ink: oneOf(v.ink, ["good", "warn", "bad", "info", "violet"] as const),
     list: oneOf(v.list, ["bullet", "number"] as const),
     about: id(v.about),
+    beside: noteSideFrom(v.beside),
+    at: notePointFrom(v.at),
     style: json(v.style, 2000),
     fitContent: bool(v.fitContent),
   });
@@ -493,7 +496,9 @@ export function layKeptGrid(doc: Y.Doc, grid: KeptGrid, fresh: (prefix: string) 
     const sectionId = sec.get(c.sectionId)!;
     if (c.kind === "note") {
       const { text, ...rest } = c;
-      m.objects.set(nid, clean({ ...rest, id: nid, sectionId, about: rest.about ? card.get(rest.about) : undefined }));
+      const about = rest.about ? card.get(rest.about) : undefined;
+      // a margin note whose card was not kept is an ordinary note: it stands beside nothing
+      m.objects.set(nid, clean({ ...rest, id: nid, sectionId, about, ...(about ? {} : { beside: undefined, at: undefined }) }));
       setNoteText(doc, nid, text);
     } else if (c.kind === "table") {
       const { cells, ...rest } = c;

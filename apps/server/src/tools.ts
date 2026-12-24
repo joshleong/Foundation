@@ -46,6 +46,7 @@ import {
   type NoteDoc,
   NOTE_SIZES,
   MARGIN_NOTE_CHARS,
+  NOTE_SIDES,
   TEXT_FX,
   TEXT_PX,
   TEXT_PX_MAX,
@@ -654,10 +655,11 @@ export const TOOLS: BoardTool[] = [
   }),
   def({
     name: "leave_note",
-    description: `Leave a short note in a card's margin: a few words a person will read beside it, such as why you changed it or what is still open (at most ${MARGIN_NOTE_CHARS} characters). It shows as a tab on the card's edge with your name, and is a real note people can open, edit, take off the card or remove. Leave one when you changed something a person will want explained; not for every step.`,
-    schema: z.object({ card: z.string(), text: z.string().trim().min(1).max(MARGIN_NOTE_CHARS), request_id: z.string() }),
+    description: `Leave a short note in a card's margin: a few words a person will read beside it, such as why you changed it or what is still open (at most ${MARGIN_NOTE_CHARS} characters). It waits in the pill on the card's edge with your face, and is a real note people can open, take off the card or remove. beside: true stands it open beside the card instead, its words read on the page with a thin line to the card, as a designer annotates a drawing: use it for what a reader should see without pressing, in 40 words at most (the rest is read by pressing it). side picks where (auto, the default, takes the side with room; it never covers another card, and waits in the pill where no side has room). at points it at a place on the card, such as a part of a picture or a drawing: x and y from 0 to 1, from the card's top left. Either of them stands it beside the card. Leave one when you changed something a person will want explained; not for every step.`,
+    schema: z.object({ card: z.string(), text: z.string().trim().min(1).max(MARGIN_NOTE_CHARS), beside: z.boolean().optional(), side: z.enum(NOTE_SIDES).optional(), at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(), request_id: z.string() }),
     write: true,
-    run: (ctx, { card, text }) => {
+    run: (ctx, { card, text, beside, side, at }) => {
+      const stands = beside ?? !!(side || at);
       // who left it is the run's seat, or the agent's session and the name that session goes by (`?as=`, as add_note's
       // cards carry it), never a name in the request
       const by = crewMember(ctx.crew)?.name ?? (ctx.person ? undefined : (ctx.as ?? scopeActorOf(ctx).name));
@@ -665,12 +667,12 @@ export const TOOLS: BoardTool[] = [
         const o = boardMaps(doc).objects.get(card);
         if (!o) throw new HttpError(404, `No card “${card}” on this grid: read_board gives the cards' ids`);
         const words = oneLine(text);
-        const n: NoteDoc & { text: string } = { id: uid("note"), kind: "note", sectionId: o.sectionId, name: words.length > 40 ? `${words.slice(0, 39)}…` : words, x: 0, y: 0, float: false, bornAt: Date.now(), w: 280, h: 160, text, about: o.id, ...(by ? { createdBy: by } : {}) };
+        const n: NoteDoc & { text: string } = { id: uid("note"), kind: "note", sectionId: o.sectionId, name: words.length > 40 ? `${words.slice(0, 39)}…` : words, x: 0, y: 0, float: false, bornAt: Date.now(), w: 280, h: 160, text, about: o.id, ...(stands ? { beside: side ?? "auto" } : {}), ...(stands && at ? { at } : {}), ...(by ? { createdBy: by } : {}) };
         putNote(doc, n);
         return n;
       });
       touch(ctx, card, `left a note on a card`);
-      return { id: note.id, about: card };
+      return { id: note.id, about: card, ...(note.beside ? { beside: note.beside } : {}) };
     },
   }),
   def({
