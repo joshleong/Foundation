@@ -1,0 +1,48 @@
+# Charts
+
+A chart card draws a table that is on the same grid. It holds which table and which columns, never a number, so an
+edited cell moves the chart. This page is the standard every kind keeps. The shape is `packages/protocol/src/charts.ts`,
+the drawing is `apps/client/src/charts/`, and the specimens are `#/design` → Cards → Every kind of chart.
+
+## The look
+
+- **Ink and one accent.** `--chart-5` is worn by what the chart is about: the series or row in `focus`, else the
+  highest. Everything else is ink (`--chart-1`), one cool tone (`--chart-2`) and two greys. If two things need the
+  accent, it is two charts.
+- **Texture is what the numbers are.** Solid is measured or booked. Fine upright lines are projected. Dots are
+  simulated. The key says the word as well, so it never rests on the texture alone.
+- **Guides recede.** Dotted lines at round numbers, a ruler along the foot, small quiet type. Nothing has a box round it.
+- **The title is the finding**, as a sentence. A headline is worked out from the cells, so it can't go stale. A pin is a
+  few words standing on a point: the why, not the value.
+- **Counting in dots says what one dot is.** Dots placed at random say so.
+- **Drawn in once**, the first time it is seen, under a second and a half, and not at all with reduced motion.
+
+## Which kind
+
+| The question | Kinds |
+|---|---|
+| How much, side by side | `bar` `stacked` `dots` `lollipop` `waterfall` `meters` `bullet` `range` `funnel` |
+| Over time, or along something | `line` `area` `step` `needles` `field` `band` `contours` `streams` `surface` `timeline` |
+| How things relate | `scatter` `slope` `heat` `radial` `sankey` |
+| Parts of a whole | `ring` `waffle` `treemap` |
+| One number | `figure` |
+
+`needles`, `field` and `surface` show a shape; when a reader has to compare values, use `line` or `bar`. A `surface`
+hides what stands behind it, so it takes at most five series and is for the impression, beside a table.
+
+## The spec
+
+`type`, `table`, `x` and `series` are always there. Some kinds need more: `to` (sankey), `target` (bullet), three series
+low, middle, high (band), two date columns (timeline), numbers along the bottom (scatter). `size`, `group` and `label`
+name columns for scatter and timeline. `focus`, `headline` and `pins` say what the chart is about. What can't be drawn
+says why in a sentence, in the card and to the agent that asked.
+
+## How it is built
+
+`chartData(spec, table)` reads the cells once into `ChartPoints`. `chartScene(points, box)` is a pure function from
+those points and a size in px to a `Scene`: shapes, words, and the stops a pointer or the arrow keys can rest on.
+`ChartFace` puts any Scene on the page. The live card, the grid as it was, the design page and the tests all draw through
+it. Many small marks are one path, so a field of two thousand dots is four elements.
+
+To add a kind: a row in `CHART_KINDS`, a function that returns a Scene, a line in `charts/index.ts`, and a specimen.
+`apps/client/test/chart-kinds.test.ts` runs every kind at every width against the same rules.

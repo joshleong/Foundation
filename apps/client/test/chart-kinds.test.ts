@@ -1,0 +1,126 @@
+/**
+ * Every kind of chart (src/charts, docs/charts.md) against the same rules: it draws at any size, nothing it draws is not
+ * a number, its words stay in the card, every row can be read, and it says no in words. Made-up numbers.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CHART_KINDS, CHART_TYPES, chartData, chartDocFrom, readDay, sayChart, sayDay, seriesMax, type ChartDoc, type ChartPoints, type ChartType } from "@foundation/protocol";
+import { chartScene } from "../src/charts/index.ts";
+import { curve, curveY, type Pt } from "../src/charts/scene.ts";
+import { tiles } from "../src/charts/parts.ts";
+import { textWidth } from "../src/panels/chartLayout.ts";
+
+type Rows = (string | number)[][];
+const read = (rows: Rows, spec: Omit<ChartDoc, "table">) => chartData({ table: "t", ...spec }, { name: "Sample", cells: Object.fromEntries(rows.flatMap((r, y) => r.map((v, x) => [`${x},${y}`, v] as const))) });
+const points = (rows: Rows, spec: Omit<ChartDoc, "table">): ChartPoints => {
+  const d = read(rows, spec);
+  assert.ok(d.ok, d.ok ? "" : d.why);
+  return d;
+};
+const col = (...names: string[]) => names.map((column) => ({ column }));
+const PLACES: Rows = [["Site", "Low", "Now", "Goal"], ["Assembly hall", 20, 46, 60], ["Harbour line two", 12, 31, 30], ["Winding shop", 9, 18, 25], ["Test cell", 3, 5, 10]];
+const FLOW: Rows = [["From", "To", "Units"], ["Mill", "Shop", 40], ["Works", "Shop", 25], ["Shop", "Homes", 50], ["Shop", "Offices", 15]];
+const WORK: Rows = [["Work", "Start", "End", "Kind"], ["Prototype", "2026-01", "2026-05", "Done"], ["Listing", "2026-09", "2027-03", "Planned"], ["Launch", "2027-10", "", "Planned"]];
+const PAIRS: Rows = [["Area", "Load", "People"], ["60 m²", "1.6 kW", 2], ["120 m²", "3.1 kW", 4], ["200 m²", "", 3], ["240 m²", "6 kW", 5]];
+/** a table each kind can draw */
+const sample = (type: ChartType, focus?: string): ChartPoints => {
+  const kind = CHART_KINDS[type] as { least?: number };
+  if (type === "sankey") return points(FLOW, { type, x: "From", to: "To", series: col("Units"), focus });
+  if (type === "timeline") return points(WORK, { type, x: "Work", series: col("Start", "End"), group: "Kind", focus });
+  if (type === "scatter") return points(PAIRS, { type, x: "Area", series: col("Load"), size: "People", focus });
+  if (type === "bullet") return points(PLACES, { type, x: "Site", series: col("Now"), target: "Goal", focus });
+  return points(PLACES, { type, x: "Site", series: col(...["Low", "Now", "Goal"].slice(0, kind.least ?? 1)), focus });
+};
+
+test("every kind draws at every size: real numbers, words inside the card, and a stop for what can be read", () => {
+  for (const type of CHART_TYPES)
+    for (const w of [160, 300, 560, 1200, 1700]) {
+      const s = chartScene(sample(type), { w, h: Math.max(110, w * 0.55) });
+      const where = `${type} at ${w}`;
+      const drawn = JSON.stringify([s.shapes.map((q) => q.d), s.words.map((t) => [t.x, t.y]), s.stops.map((q) => [q.x, q.y ?? 0, q.on])]);
+      assert.ok(!/NaN|Infinity|undefined|null/.test(drawn), `${where}: ${/.{40}(NaN|Infinity|undefined|null).{20}/.exec(drawn)?.[0]}`);
+      assert.ok(s.shapes.length > 0 && s.stops.length > 0 && s.font >= 11, where);
+      assert.ok(s.shapes.length < 400, `${where}: ${s.shapes.length} elements`);
+      for (const t of s.words) {
+        const wide = Math.max(...t.lines.map((l) => textWidth(l, s.font)));
+        const x = t.anchor === "end" ? t.x - wide : t.anchor === "middle" ? t.x - wide / 2 : t.x;
+        // the card has 16 px round the plot
+        if (w >= 300) assert.ok(x >= -8 && x + wide <= w + 16 && t.y > 0 && t.y <= s.h + 8, `${where}: “${t.lines.join(" ")}” at ${Math.round(x)}–${Math.round(x + wide)}, ${Math.round(t.y)} of ${w}×${Math.round(s.h)}`);
+      }
+      assert.ok(s.stops.every((q) => q.title && q.rows.length), `${where}: every stop says something`);
+    }
+});
+
+test("the same numbers draw the same picture, dots and all", () => {
+  for (const type of CHART_TYPES) assert.deepEqual(chartScene(sample(type), { w: 500, h: 300 }), chartScene(sample(type), { w: 500, h: 300 }), type);
+});
+
+test("the accent is worn by what the chart is about", () => {
+  const at = (focus?: string) => chartScene(sample("bar", focus), { w: 500, h: 300 }).shapes.filter((s) => s.cls === "chart-bar" && s.tone === 5).map((s) => s.i);
+  assert.deepEqual(at(), [0], "the highest, when nothing is said");
+  assert.deepEqual(at("winding shop"), [2]);
+  const lost = read(PLACES, { type: "bar", x: "Site", series: col("Now"), focus: "Nowhere" });
+  assert.ok(lost.ok && lost.notes.some((n) => n.includes("Nowhere")), "one that isn't there is named");
+});
+
+test("a kind that can't answer says why in a sentence", () => {
+  const why = (rows: Rows, spec: Omit<ChartDoc, "table">) => { const d = read(rows, spec); assert.ok(!d.ok); return d.why; };
+  assert.match(why(FLOW, { type: "sankey", x: "From", series: col("Units") }), /“to”/);
+  assert.match(why(PLACES, { type: "bullet", x: "Site", series: col("Now") }), /“target”/);
+  assert.match(why(PLACES, { type: "band", x: "Site", series: col("Now") }), /low, the middle and the high/);
+  assert.match(why(WORK, { type: "timeline", x: "Work", series: col("Start") }), /when each row starts/);
+  assert.match(why(PLACES, { type: "scatter", x: "Site", series: col("Now") }), /numbers along the bottom/);
+  assert.match(why(PLACES, { type: "bullet", x: "Site", series: col("Now"), target: "Hope" }), /Hope/);
+});
+
+test("the headline is worked out from the cells, and a pin stands on a row that is there", () => {
+  const h = (headline: ChartDoc["headline"]) => points(PLACES, { type: "bar", x: "Site", series: col("Now"), headline }).headline;
+  assert.deepEqual([h("total")?.value, h("average")?.value, h("low")?.value, h("peak")?.label], [100, 25, 5, "Assembly hall"]);
+  assert.ok(Math.abs(h("change")!.value - ((5 - 46) / 46) * 100) < 1e-9);
+  const d = points(PLACES, { type: "bar", x: "Site", series: col("Now"), pins: [{ at: "Test cell", text: "Opened in May" }, { at: "Moon", text: "Not yet" }] });
+  assert.deepEqual(d.pins, [{ row: 3, series: 0, text: "Opened in May" }]);
+  assert.ok(d.notes.some((n) => n.includes("Moon") && n.includes("Not yet")), "a pin with nowhere to stand is still read");
+  assert.match(sayChart(d), /At Test cell: Opened in May/);
+});
+
+test("days are read as people write them, and a whole month ends when the next begins", () => {
+  const day = (s: string, end = false) => { const r = readDay(s, end); return r ? sayDay(r.value) : r; };
+  assert.deepEqual(["2027-03-14", "14 Mar 2027", "March 2027", "Q3 2027", "2027"].map((s) => day(s)), ["14 Mar 2027", "14 Mar 2027", "1 Mar 2027", "1 Jul 2027", "1 Jan 2027"]);
+  assert.deepEqual(["2027-02", "Q4 2027", "2027"].map((s) => day(s, true)), ["1 Mar 2027", "1 Jan 2028", "1 Jan 2028"]);
+  assert.equal(day(""), null);
+  assert.equal(day("soon"), undefined);
+});
+
+test("a curve goes through its points and never above or below the two it runs between", () => {
+  const at: Pt[] = [[0, 10], [10, 80], [20, 80], [30, 5], [40, 6], [60, 90]];
+  const y = curveY(at);
+  for (const [x, v] of at) assert.ok(Math.abs(y(x) - v) < 1e-6);
+  for (let i = 1; i < at.length; i++)
+    for (let t = 0; t <= 1; t += 0.05) {
+      const v = y(at[i - 1]![0] + t * (at[i]![0] - at[i - 1]![0]));
+      assert.ok(v >= Math.min(at[i - 1]![1], at[i]![1]) - 1e-6 && v <= Math.max(at[i - 1]![1], at[i]![1]) + 1e-6);
+    }
+  assert.match(curve(at), /^M0 10C/);
+});
+
+test("a treemap's tiles are the amounts, and fill the card", () => {
+  const v = [40, 25, 12, 8, 8, 5, 2];
+  const t = tiles(v, 0, 0, 500, 300);
+  t.forEach((q, i) => assert.ok(Math.abs((q.w * q.h) / (500 * 300) - v[i]! / 100) < 1e-6));
+  assert.ok(t.every((q) => q.x >= -1e-6 && q.y >= -1e-6 && q.x + q.w <= 500.001 && q.y + q.h <= 300.001));
+});
+
+test("a flow that runs back on itself is left out and counted, not drawn for ever", () => {
+  const s = chartScene(points([...FLOW, ["Homes", "Mill", 5]], { type: "sankey", x: "From", to: "To", series: col("Units") }), { w: 600, h: 300 });
+  assert.equal(s.shapes.filter((q) => q.cls === "chart-flow").length, 4);
+  assert.match(s.says ?? "", /1 flow runs back/);
+});
+
+test("a spec from outside is bounded: series by the kind, pins, and words", () => {
+  const many = Array.from({ length: 90 }, (_, i) => ({ column: `C${i}` }));
+  const raw = (o: object) => chartDocFrom({ table: "t", x: "X", series: many, ...o })!;
+  assert.equal(raw({ type: "bar" }).series.length, 5);
+  assert.equal(raw({ type: "contours" }).series.length, seriesMax("contours"));
+  const d = raw({ type: "line", pins: Array.from({ length: 40 }, () => ({ at: "a", text: "x".repeat(900) })), headline: "best", focus: { a: 1 } });
+  assert.ok(d.pins!.length === 6 && d.pins!.every((p) => p.text.length <= 90) && d.headline === undefined && d.focus === undefined);
+});

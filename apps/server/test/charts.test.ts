@@ -316,3 +316,15 @@ test("a kept grid carries a chart, reading the new grid's own table; one without
   assert.equal(laid.find((c) => c.id === ids.get("pnl_orphan"))!.chart!.table, null);
   doc.destroy();
 });
+
+test("a kind takes the series it can tell apart, and a change of kind is held to it too", async () => {
+  const ctx = newBoard();
+  const names = Array.from({ length: 8 }, (_, i) => `Day ${i + 1}`);
+  await call(ctx, "add_table", { name: "Days", columns: ["Hour", ...names], rows: [["0:00", ...names.map((_, i) => String(i + 1))], ["1:00", ...names.map((_, i) => String(i + 3))]] });
+  const made = (await call(ctx, "add_chart", { name: "Eight days", table: "Days", type: "contours", x: "Hour", series: names, focus: "Day 8", headline: "peak", pins: [{ at: "1:00", text: "The highest" }] })) as { id: string; shows: string };
+  assert.match(made.shows, /family of lines.*Day 8: min 8.*picked out is Day 8.*At 1:00: The highest/s);
+  await assert.rejects(call(ctx, "set_chart", { card: made.id, type: "ring", series: names }), /at most 1 column, and 8 were named/);
+  await assert.rejects(call(ctx, "set_chart", { card: made.id, type: "bar" }), /at most 5 columns, and 8 were named/);
+  const set = (await call(ctx, "set_chart", { card: made.id, type: "bar", series: ["Day 8"], focus: "", headline: "none", pins: [] })) as { chart: Record<string, unknown> };
+  assert.ok(!("focus" in set.chart) && !("headline" in set.chart) && !("pins" in set.chart), JSON.stringify(set.chart));
+});

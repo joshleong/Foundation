@@ -286,6 +286,7 @@ import { ToolSpecimens } from "./ToolSpecimens";
 import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
 import { ChartDemo } from "./ChartDemo";
+import { ChartKindsDemo } from "./ChartKindsDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
@@ -373,7 +374,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together", "Chart"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -1850,8 +1851,12 @@ function DesignSections() {
         <ChecklistFlowDemo />
       </Section>
 
-      <Section title="Chart" note="2026-12-22. A table on the grid drawn as a graph: a bar, stacked bar, line or area card that reads the table live and holds no numbers of its own. The title is the finding, as a sentence. Up to five series in --chart-1 to --chart-5, never a state's colour and never violet; words stay ink. Lines are named at their ends when the ends stand apart, else a key names them. Projected is dashed, simulated is dotted, both lighter as bars, and both say the word. The y axis is a few round numbers in one style on hairlines, and starts at zero for a bar and an area. The pointer, or the arrow keys once it has focus, shows every series at that place. A cell that isn't a number is a gap and is named under the chart; what can't be drawn says why in a sentence. Type steps up with the card's width: 11 px under 360, 14 past 1000. Made-up numbers.">
+      <Section title="Chart" note="2026-12-23, docs/charts.md. A table on the grid drawn as a graph: the card reads the table live and holds no numbers of its own. The title is the finding, as a sentence. Ink on the card and one accent, for what the chart is about: the row or series in focus, else the highest. Solid is measured or booked, fine lines are projected, dots are simulated, and the key says the word. Guides are dotted, the foot is a ruler, nothing has a box round it. The pointer, or the arrow keys once it has focus, says what stands at a place. A cell that isn't a number is a gap and is named under the chart; what can't be drawn says why in a sentence. Type steps up with the card's width: 11 px under 360, 16 past 1400. Drawn in once, the first time it is seen. Made-up numbers.">
         <ChartDemo />
+      </Section>
+
+      <Section title="Every kind of chart" note="2026-12-23, docs/charts.md. Each kind on the question it answers: how much, over time, how things relate, parts of a whole, one number. A headline is worked out from the cells, and a pin is a few words standing on a point. A kind that counts in dots says what one dot is.">
+        <ChartKindsDemo />
       </Section>
 
       <Section title="A page going live, and a sign-in remembered" note="2026-12-10. A page card (PartForm, DeployForm) goes live on a click on its picture, not by being near. While it opens, a glass mark in its bottom right, sized by the card: a ring of three steps (the browser starting, the page loading, its first picture) filled in pulse, a short arc turning over the rest, and the step in words; it shows only once opening takes longer than a moment, counts seconds from four, and past fifteen says why it may be slow (a HyperForm app waking up). Just after a person signs in on a page, a glass sheet in its top right asks Remember this sign-in? with the site and the name (never the password): Not now, and Remember in the accent pill. The key pill in the page's bar lists what is remembered, each with Forget.">

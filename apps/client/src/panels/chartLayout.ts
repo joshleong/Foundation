@@ -52,6 +52,8 @@ export interface ChartLayout {
   /** each row's centre, and its width under the pointer */
   xs: number[];
   band: number;
+  /** how high a value stands */
+  y: (v: number) => number;
 }
 
 const NARROW = /[\s.,:;'!|ijlIftr()\-−/]/;
@@ -62,7 +64,7 @@ export function textWidth(s: string, px: number): number {
   return n * px;
 }
 
-const fontFor = (w: number) => (w < 360 ? 11 : w < 720 ? 12 : w < 1000 ? 13 : 14);
+export const fontFor = (w: number) => (w < 360 ? 11 : w < 720 ? 12 : w < 1000 ? 13 : w < 1400 ? 14 : 16);
 
 /** round numbers spanning lo to hi, about `count` steps */
 export function niceTicks(lo: number, hi: number, count: number): number[] {
@@ -78,7 +80,7 @@ export function niceTicks(lo: number, hi: number, count: number): number[] {
 const f1 = (n: number) => Math.round(n * 100) / 100;
 
 /** a bar from y0 (its foot, square) to y1 (its data end, rounded); the same commands whatever its size, so it can move */
-function barPath(x: number, w: number, y0: number, y1: number, round: boolean): string {
+export function barPath(x: number, w: number, y0: number, y1: number, round: boolean): string {
   const up = y1 <= y0 ? 1 : -1;
   const r = round ? Math.min(3, w / 2, Math.abs(y1 - y0)) : 0;
   const y = y1 + r * up;
@@ -86,7 +88,7 @@ function barPath(x: number, w: number, y0: number, y1: number, round: boolean): 
 }
 
 /** a name in at most two lines of `max` px, the last one cut with … when it must be */
-function wrapped(s: string, px: number, max: number): string[] {
+export function wrapped(s: string, px: number, max: number): string[] {
   const cut = (t: string) => {
     if (textWidth(t, px) <= max) return t;
     let k = t.length;
@@ -103,7 +105,8 @@ function wrapped(s: string, px: number, max: number): string[] {
 
 const HOUR = /^\d{1,2}:\d{2}$/;
 
-export function chartLayout(d: ChartPoints, box: { w: number; h: number }): ChartLayout {
+/** `head`: room kept over the plot, for words that stand on it. `bare`: no axis up the side, the drawing takes its room */
+export function chartLayout(d: ChartPoints, box: { w: number; h: number }, more: { head?: number; bare?: boolean } = {}): ChartLayout {
   const w = Math.max(120, box.w);
   const h = Math.max(80, box.h);
   const font = fontFor(w);
@@ -132,7 +135,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
 
   // ---------- the frame round the plot ----------
   const single = d.series.length === 1;
-  const top = axis ? font * 2 + 6 : font * 0.6 + 2;
+  const top = (axis ? font * 2 + 6 : font * 0.6 + 2) + (more.head ?? 0);
   // room for a value over the tallest mark
   const head = single ? font * 1.3 : 0;
   const slotGuess = (w - 48) / Math.max(1, n);
@@ -146,7 +149,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
   const from = values[0]!;
   const to = values.at(-1)!;
   const labels = sayTicks(values, d.unit);
-  const left = Math.ceil(Math.max(...labels.map((l) => textWidth(l, font)))) + 8;
+  const left = more.bare ? 0 : Math.ceil(Math.max(...labels.map((l) => textWidth(l, font)))) + 8;
 
   // the ends of lines, named there when they stand apart
   const lastAt = (s: number) => {
@@ -191,7 +194,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
   if (isBars) {
     const beside = d.type === "bar" ? d.series.length : 1;
     const gap = band / beside >= 6 ? 2 : 0;
-    const bw = Math.max(1, Math.min(font * 3, (band * 0.74 - gap * (beside - 1)) / beside));
+    const bw = Math.max(1, Math.min(font * 2.4, (band * 0.74 - gap * (beside - 1)) / beside));
     const group = bw * beside + gap * (beside - 1);
     for (let i = 0; i < n; i++) {
       const x0 = xs[i]! - group / 2;
@@ -295,6 +298,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
     ends,
     xs,
     band,
+    y,
   };
 }
 
