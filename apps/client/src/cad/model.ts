@@ -147,6 +147,8 @@ export function measure(object: THREE.Object3D, units: Model["units"]): Model {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const g = m.geometry;
+    // an exporter may leave the normals out, and a part without them is lit black in every look but the file's own
+    if (!g.getAttribute("normal")) g.computeVertexNormals();
     triangles += g.index ? g.index.count / 3 : (g.getAttribute("position")?.count ?? 0) / 3;
   });
   const b = new THREE.Box3().setFromObject(object);
