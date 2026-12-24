@@ -12,6 +12,7 @@
 
 import { useSyncExternalStore } from "react";
 import { CHART_H, CHART_W, gridPlaceFrom, cellRef, LAYOUT_GAP_DEFAULT, modePlacesFrom, modeSwitch, NODE_H, NODE_W, sameLayout, sectionLayoutFrom, type GridPlace, type ModePlaces, type SectionLayout, type SectionMode } from "@foundation/protocol";
+import { BAND_PX, openTrack, ROOM_INSET, roomOf, runOf, sectionInset, stretchBy, trackPx, withRoom, type GridRoom, type LineStretch } from "@foundation/protocol";
 import { moved, orderBetween, slotAt, wrap, type FlowItem } from "../lib/flowWrap";
 import { flowScrollGoal, flowScrollOf, setFlowScroll } from "../lib/flowScroll";
 import { FLOWFORM } from "../backend/line";
@@ -255,6 +256,8 @@ export interface AppState {
   expandedSection: string | null;
   /** bumped when a section's held fit is let go, so flows recompute */
   layoutEpoch: number;
+  /** folded tables a person who can't write the grid has open for themself (this window's own; never synced) */
+  peeked: string[];
 }
 
 // ---------- geometry constants ----------
@@ -274,7 +277,8 @@ export const MIN_COL_W = 420;
 export const MIN_ROW_H = 340;
 export const SECTION_HEADER = 42;
 /** half the gap between sections: wide enough (40 px) for a road of wires between apps */
-export const SECTION_INSET = 20;
+/** how far a section stands in from its tracks in a close grid; a grid's own is `sectionInset(grid)` */
+export const SECTION_INSET = ROOM_INSET.close;
 export const CONTENT_PAD = 28;
 
 /** a column's width and a row's height, as pulled or standard */
@@ -355,7 +359,7 @@ export const MINI_HEADER = 34;
 
 export function objectPixelSize(obj: AnyObject): { w: number; h: number } {
   // minimized: its title bar alone (a table's and a map's own header; any other card's bar)
-  if (obj.folded) return { w: "cols" in obj ? tablePixelSize(obj).w : obj.w, h: "cols" in obj || "sourceTableId" in obj ? HEADER_H : FOLDED_H };
+  if (obj.folded) return { w: "cols" in obj ? Math.min(FOLDED_TABLE_W, tablePixelSize(obj).w) : obj.w, h: "cols" in obj || "sourceTableId" in obj ? HEADER_H : FOLDED_H };
   if ("cols" in obj) return tablePixelSize(obj);
   if ("sourceTableId" in obj) return { w: obj.w, h: obj.h + HEADER_H };
   return { w: obj.w, h: obj.h }; // cards rest without a header bar; it overlays on hover
@@ -363,6 +367,8 @@ export function objectPixelSize(obj: AnyObject): { w: number; h: number } {
 
 /** a minimized card: its bar and the 5 px it sits in from the card's edge, top and bottom */
 export const FOLDED_H = 40;
+/** the widest a folded table's bar is: five cells of a Grid section (lib/cellGrid.ts), however wide its sheet */
+export const FOLDED_TABLE_W = 464;
 
 /** a section's mode (protocol layout.ts): unset is grid */
 export const modeOf = (sec?: Pick<Section, "mode"> | null): SectionMode => sec?.mode ?? "grid";
@@ -405,7 +411,21 @@ export function objectsInSection(sectionId: string): AnyObject[] {
     ...Object.values(st.panels),
   ];
   // a margin note is drawn on its card's edge (shell/TrailMarks.tsx), not in the flow, while that card is here
-  return all.filter((o) => o.sectionId === sectionId && !(("about" in o && o.about && getObject(o.about))));
+  return all.filter((o) => o.sectionId === sectionId && !(("about" in o && o.about && getObject(o.about)))).map(shown);
+}
+
+/** a card as this window shows it: a folded table someone here is looking into is an open one, to its section too */
+const opened = new WeakMap<AnyObject, AnyObject>();
+function shown<T extends AnyObject>(o: T): T {
+  if (!o.folded || !state.peeked.includes(o.id)) return o;
+  let as = opened.get(o);
+  if (!as) opened.set(o, (as = { ...o, folded: false }));
+  return as as T;
+}
+
+/** look into a folded table, or fold it again, in this window only: the grid is not written */
+export function peekTable(id: string, open: boolean) {
+  if (state.peeked.includes(id) !== open) set({ peeked: open ? [...state.peeked, id] : state.peeked.filter((x) => x !== id) });
 }
 
 export function allObjects(): AnyObject[] {
@@ -1165,14 +1185,15 @@ export function sectionCellRect(grid: GridTracks, s: Section) {
   };
 }
 
-/** the card rect a section has in its cells (inset from the cell span) */
+/** the card rect a section has in its cells (in from the cell span by the grid's room: protocol tracks.ts) */
 export function sectionBaseRect(grid: GridTracks, s: Section) {
   const r = sectionCellRect(grid, s);
+  const inset = sectionInset(grid);
   return {
-    x: r.x + SECTION_INSET,
-    y: r.y + SECTION_INSET,
-    w: r.w - SECTION_INSET * 2,
-    h: r.h - SECTION_INSET * 2,
+    x: r.x + inset,
+    y: r.y + inset,
+    w: r.w - inset * 2,
+    h: r.h - inset * 2,
   };
 }
 
@@ -1341,6 +1362,7 @@ export function sectionBodyRect(grid: GridTracks, s: Section) {
 
 /** world-space rect of an object (accounts for section position + fit); `s` is the scale it's drawn at */
 export function objectWorldRect(obj: AnyObject) {
+  obj = shown(obj);
   const st = getState();
   const sec = st.sections[obj.sectionId];
   if (!sec) return null;
@@ -1436,6 +1458,7 @@ let state: AppState = {
   chromeSection: null,
   expandedSection: null,
   layoutEpoch: 0,
+  peeked: [],
 };
 
 const listeners = new Set<() => void>();
@@ -1805,7 +1828,7 @@ function sameSection(a: Section | undefined, b: Section): boolean {
 }
 
 function sameGrid(a: GridTracks, b: GridTracks): boolean {
-  return a.cols.length === b.cols.length && a.rows.length === b.rows.length && a.cols.every((v, i) => v === b.cols[i]) && a.rows.every((v, i) => v === b.rows[i]);
+  return a.room === b.room && a.cols.length === b.cols.length && a.rows.length === b.rows.length && a.cols.every((v, i) => v === b.cols[i]) && a.rows.every((v, i) => v === b.rows[i]);
 }
 
 /**
@@ -1923,7 +1946,7 @@ let sectionCount = 1;
 export function splitSection(sectionId: string, dir: "h" | "v") {
   const s = state.sections[sectionId];
   if (!s) return;
-  const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
+  const grid: GridTracks = { ...state.grid, cols: [...state.grid.cols], rows: [...state.grid.rows] };
   const sections: Record<string, Section> = { ...state.sections };
   sectionCount++;
   const fresh: Section = {
@@ -1998,52 +2021,30 @@ export function addSectionAdjacent(
 ) {
   const s = state.sections[sectionId];
   if (!s) return;
-  const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
-  const sections: Record<string, Section> = { ...state.sections };
+  const id = openSection(stretchBy(s, dir), dir === "right" || dir === "left" ? state.grid.cols[dir === "right" ? s.c1 : s.c0] : state.grid.rows[dir === "below" ? s.r1 : s.r0]);
+  startSection(id, start);
+  return id;
+}
+
+/** a fresh section on a new track opened on a line (protocol tracks.ts); the one in use now */
+function openSection(at: LineStretch, size: number): string {
+  const open = openTrack(state.grid, Object.values(state.sections), at, size);
   sectionCount++;
-  const fresh: Section = {
-    id: uid("sec"),
-    name: `Section ${sectionCount}`,
-    c0: 0,
-    r0: 0,
-    c1: 0,
-    r1: 0,
-  };
-
-  if (dir === "right" || dir === "left") {
-    // new track index: after the span for "right", before it for "left"
-    const k = dir === "right" ? s.c1 + 1 : s.c0;
-    grid.cols.splice(k, 0, grid.cols[dir === "right" ? s.c1 : s.c0]);
-    for (const o of Object.values(sections)) {
-      const n = { ...o };
-      if (n.c0 >= k) n.c0++;
-      if (n.c1 >= k) n.c1++;
-      sections[o.id] = n;
-    }
-    const home = sections[sectionId]; // may have shifted
-    Object.assign(fresh, { c0: k, c1: k, r0: home.r0, r1: home.r1 });
-  } else {
-    const k = dir === "below" ? s.r1 + 1 : s.r0;
-    grid.rows.splice(k, 0, grid.rows[dir === "below" ? s.r1 : s.r0]);
-    for (const o of Object.values(sections)) {
-      const n = { ...o };
-      if (n.r0 >= k) n.r0++;
-      if (n.r1 >= k) n.r1++;
-      sections[o.id] = n;
-    }
-    const home = sections[sectionId];
-    Object.assign(fresh, { r0: k, r1: k, c0: home.c0, c1: home.c1 });
-  }
-
-  sections[fresh.id] = fresh;
-  set({
-    grid,
-    sections,
-    activeSectionId: fresh.id,
-    snapRequest: { kind: "section", id: fresh.id, nonce: Math.random() },
-  });
-  startSection(fresh.id, start);
+  const fresh: Section = { id: uid("sec"), name: `Section ${sectionCount}`, ...open.span };
+  set({ grid: open.grid, sections: Object.fromEntries([...open.sections, fresh].map((s) => [s.id, s])), activeSectionId: fresh.id, focusLevel: "section", activeObjectId: null });
   return fresh.id;
+}
+
+/**
+ * A section put on the line between two others (2026-12-23, the owner: "a section should be put between sections";
+ * GridGutters' bead): in that stretch, as large as the one before it; or `across` as much of the line as no section
+ * lies over, a low band. The camera stays: the person is looking at the line, and what is past it slides along.
+ */
+export function addSectionOnLine(at: LineStretch, { across = false, start = "empty" }: { across?: boolean; start?: SectionStart } = {}): string {
+  const tracks = at.axis === "col" ? state.grid.cols : state.grid.rows;
+  const id = across ? openSection({ ...at, ...runOf(state.grid, Object.values(state.sections), at) }, trackPx(state.grid, BAND_PX[at.axis])) : openSection(at, tracks[Math.max(0, at.line)]);
+  if (!across) fillSection(id, start);
+  return id;
 }
 
 /**
@@ -2077,7 +2078,7 @@ export function removeSection(id: string) {
 
   const sections: Record<string, Section> = { ...state.sections };
   delete sections[id];
-  const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
+  const grid: GridTracks = { ...state.grid, cols: [...state.grid.cols], rows: [...state.grid.rows] };
   closeSectionHole(grid, sections, doomed);
 
   const nextActive =
@@ -2146,7 +2147,7 @@ export function archiveSection(id: string): boolean {
   const doomed = state.sections[id];
   const sections: Record<string, Section> = { ...state.sections };
   delete sections[id];
-  const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
+  const grid: GridTracks = { ...state.grid, cols: [...state.grid.cols], rows: [...state.grid.rows] };
   closeSectionHole(grid, sections, doomed);
   const inIt = (oid: string | null) => !!oid && findObject(oid)?.obj.sectionId === id;
   set({
@@ -2171,7 +2172,7 @@ export function restoreSection(id: string): string | null {
   const a = state.archivedSections[id];
   if (!a || state.allSections[id] || state.sections[id]) return null;
   const { archived: _a, archivedAt: _at, parent: _p, virtual: _v, ...rest } = a;
-  const grid: GridTracks = { cols: [...state.grid.cols, DEFAULT_COL_W], rows: [...state.grid.rows] };
+  const grid: GridTracks = { ...state.grid, cols: [...state.grid.cols, trackPx(state.grid, DEFAULT_COL_W)], rows: [...state.grid.rows] };
   const c = grid.cols.length - 1;
   const archivedSections = { ...state.archivedSections };
   delete archivedSections[id];
@@ -2332,7 +2333,7 @@ export function moveSectionTo(id: string, c: number, r: number) {
     fillHole(rest, s);
     Object.assign(sections, rest);
   }
-  const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
+  const grid: GridTracks = { ...state.grid, cols: [...state.grid.cols], rows: [...state.grid.rows] };
   pruneEmptyTracks(grid, sections);
   set({ grid, sections, activeSectionId: id });
 }
@@ -2361,15 +2362,15 @@ export function edgeAtWorld(x: number, y: number): BoardEdge | null {
 export function moveSectionToEdge(id: string, edge: BoardEdge) {
   const s = state.sections[id];
   if (!s) return;
-  const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
+  const grid: GridTracks = { ...state.grid, cols: [...state.grid.cols], rows: [...state.grid.rows] };
   const sections: Record<string, Section> = { ...state.sections };
   delete sections[id];
   fillHole(sections, s);
   const xo = trackOffsets(grid.cols);
   const yo = trackOffsets(grid.rows);
   // the new track takes the section's own size, within a normal track's
-  const width = Math.min(DEFAULT_COL_W, Math.max(MIN_COL_W, xo[s.c1 + 1] - xo[s.c0]));
-  const height = Math.min(DEFAULT_ROW_H, Math.max(MIN_ROW_H, yo[s.r1 + 1] - yo[s.r0]));
+  const width = Math.min(trackPx(grid, DEFAULT_COL_W), Math.max(trackPx(grid, MIN_COL_W), xo[s.c1 + 1] - xo[s.c0]));
+  const height = Math.min(trackPx(grid, DEFAULT_ROW_H), Math.max(trackPx(grid, MIN_ROW_H), yo[s.r1 + 1] - yo[s.r0]));
   if (edge === "left" || edge === "right") {
     if (edge === "left") {
       grid.cols.unshift(width);
@@ -2427,10 +2428,14 @@ function startWithSheet(sectionId: string) {
  * the command bar (SectionView). The camera goes to the section either way.
  */
 export function startSection(sectionId: string, start: SectionStart) {
+  fillSection(sectionId, start);
+  set({ activeSectionId: sectionId, focusLevel: "section", activeObjectId: null, snapRequest: { kind: "section", id: sectionId, nonce: Math.random() } });
+}
+
+function fillSection(sectionId: string, start: SectionStart) {
   if (start === "table") startWithSheet(sectionId);
   else if (start === "note") addNote(sectionId, undefined, { focus: false });
   else if (start === "map") createMap(sectionId);
-  set({ activeSectionId: sectionId, focusLevel: "section", activeObjectId: null, snapRequest: { kind: "section", id: sectionId, nonce: Math.random() } });
 }
 
 /** a table nobody has written in */
@@ -2645,24 +2650,21 @@ export function expandSection(id: string | null) {
 
 // ---------- track resizing (spreadsheet column/row semantics) ----------
 
-export function resizeCol(i: number, w: number) {
-  const cols = [...state.grid.cols];
-  if (i < 0 || i >= cols.length) return;
-  cols[i] = Math.max(MIN_COL_W, Math.min(2600, Math.round(w)));
-  set({ grid: { ...state.grid, cols } });
+/** the least and the most a drag gives a track of the grid in view: a section's own bounds, with the room round it */
+export function trackBounds(axis: "col" | "row"): [min: number, max: number] {
+  const [min, max] = axis === "col" ? [MIN_COL_W, 2600] : [MIN_ROW_H, 2400];
+  return [trackPx(state.grid, min), trackPx(state.grid, max)];
 }
 
-export function resizeRow(i: number, h: number) {
-  const rows = [...state.grid.rows];
-  if (i < 0 || i >= rows.length) return;
-  rows[i] = Math.max(MIN_ROW_H, Math.min(2400, Math.round(h)));
-  set({ grid: { ...state.grid, rows } });
+/** the room between the sections of the grid in view (protocol tracks.ts): each section keeps its size and its cards */
+export function setGridRoom(room: GridRoom) {
+  if (roomOf(state.grid) !== room) set({ grid: withRoom(state.grid, room) });
 }
 
 /** several tracks of one axis at once, as one change (picked section lines moved together: lib/gridLines.ts) */
 export function resizeTracks(axis: "col" | "row", sizes: Map<number, number>) {
   const list = [...(axis === "col" ? state.grid.cols : state.grid.rows)];
-  const [min, max] = axis === "col" ? [MIN_COL_W, 2600] : [MIN_ROW_H, 2400];
+  const [min, max] = trackBounds(axis);
   let changed = false;
   for (const [i, v] of sizes) {
     if (i < 0 || i >= list.length) continue;
@@ -2756,6 +2758,12 @@ export function setObjectFolded(id: string, folded: boolean) {
   const obj = getObject(id);
   if (!obj || !!obj.folded === folded) return;
   patchObject(id, { folded });
+}
+
+/** fold every table of a section to its bar, or open them all, as one change (one pinned to the section stays its ground) */
+export function setTablesFolded(sectionId: string, folded: boolean) {
+  const turn = Object.values(state.tables).filter((t) => t.sectionId === sectionId && !t.pinned && !!t.folded !== folded);
+  if (turn.length) set({ tables: { ...state.tables, ...Object.fromEntries(turn.map((t) => [t.id, { ...t, folded }])) } });
 }
 
 /** take a card off the grid, whatever kind it is (a card that asks first does so on its own frame: ObjectFrame) */
@@ -2930,23 +2938,23 @@ export function newSectionAt(c: number, r: number): string | null {
  * section dropped past the edge does, moveSectionToEdge).
  */
 export function newSectionAtEdge(edge: BoardEdge): string {
-  const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
+  const grid: GridTracks = { ...state.grid, cols: [...state.grid.cols], rows: [...state.grid.rows] };
   const sections: Record<string, Section> = { ...state.sections };
   sectionCount++;
   const id = uid("sec");
   const name = `Section ${sectionCount}`;
   if (edge === "left" || edge === "right") {
     if (edge === "left") {
-      grid.cols.unshift(DEFAULT_COL_W);
+      grid.cols.unshift(trackPx(grid, DEFAULT_COL_W));
       for (const o of Object.values(sections)) sections[o.id] = { ...o, c0: o.c0 + 1, c1: o.c1 + 1 };
-    } else grid.cols.push(DEFAULT_COL_W);
+    } else grid.cols.push(trackPx(grid, DEFAULT_COL_W));
     const c = edge === "left" ? 0 : grid.cols.length - 1;
     sections[id] = { id, name, c0: c, c1: c, r0: 0, r1: grid.rows.length - 1 };
   } else {
     if (edge === "top") {
-      grid.rows.unshift(DEFAULT_ROW_H);
+      grid.rows.unshift(trackPx(grid, DEFAULT_ROW_H));
       for (const o of Object.values(sections)) sections[o.id] = { ...o, r0: o.r0 + 1, r1: o.r1 + 1 };
-    } else grid.rows.push(DEFAULT_ROW_H);
+    } else grid.rows.push(trackPx(grid, DEFAULT_ROW_H));
     const r = edge === "top" ? 0 : grid.rows.length - 1;
     sections[id] = { id, name, r0: r, r1: r, c0: 0, c1: grid.cols.length - 1 };
   }

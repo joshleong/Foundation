@@ -109,7 +109,7 @@ import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
 import { fromSeat, guestTools } from "./guestseats.ts";
-import { columnTools } from "./columntools.ts";
+import { columnTools, placeSection } from "./columntools.ts";
 import { shapeTools } from "./shapetools.ts";
 import { chartTools } from "./charttools.ts";
 import { formToolTools } from "./formtooltools.ts";
@@ -618,19 +618,16 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "add_section",
     description:
-      "Add a new section with a name (one by that name already on the grid is returned instead). Use sections to organize: one per project, team or flow. With no beside it is a new column at the grid's right edge; beside: a section (id or name) puts it right after that one, side right (default: the next in grid order) or below.",
-    schema: z.object({ name: z.string(), beside: z.string().optional(), side: z.enum(["right", "below"]).optional(), request_id: z.string().optional() }),
+      "Add a new section with a name (one by that name already on the grid is returned instead). Use sections to organize: one per project, team or flow. With no beside it is a new column at the grid's right edge; beside: a section (id or name) puts it right after that one, side right (default: the next in grid order), below, left or above. between: two sections that stand next to each other puts it on the line between them. across: true makes it a low band along the whole of that line (a divider or a heading over what follows), not one section wide.",
+    schema: z.object({ name: z.string(), beside: z.string().optional(), side: z.enum(["right", "below", "left", "above"]).optional(), between: z.array(z.string()).length(2).optional(), across: z.boolean().optional(), request_id: z.string().optional() }),
     write: true,
-    run: (ctx, { name, beside, side }) => {
+    run: (ctx, { name, ...where }) => {
       const had = findSection(getBoard(ctx.boardId).doc, name);
       const sec = editBoard(ctx.boardId, "agent", (doc) => {
         const found = findSection(doc, name);
         if (found) return found;
-        if (!beside) return appendSection(doc, name);
-        // beside a section: a new track opens after it, as a person's "add a section beside" does (protocol sectionBy)
-        const near = findSection(doc, beside);
-        if (!near) throw new HttpError(404, `no section “${beside}” on the grid to put it beside`);
-        return sectionBy(doc, near, name, side ?? "right");
+        // beside a section or between two: a new track opens there, as a person's press on the line does (columntools.ts)
+        return where.beside || where.between || where.across ? placeSection(doc, name, where) : appendSection(doc, name);
       });
       // a crew member's own section: its teammates see it in crew_work
       const member = crewMember(ctx.crew);
@@ -2073,6 +2070,7 @@ export const TOOLS: BoardTool[] = [
       name: z.string(),
       columns: z.array(z.string()).min(1).max(26),
       rows: z.array(z.array(z.union([z.string(), z.number(), z.null()]))).max(500).optional(),
+      folded: z.boolean().optional().describe("true: it stands as its bar (its name and its size) until someone opens it; a chart of it draws all the same"),
       source: z
         .object({ label: z.string().trim().min(1).max(200), url: z.string().url().max(2000).refine((u) => /^https?:\/\//i.test(u), "an http(s) address").optional(), card: z.string().max(120).optional() })
         .optional()
@@ -2080,14 +2078,14 @@ export const TOOLS: BoardTool[] = [
       request_id: z.string().optional(),
     }),
     write: true,
-    run: (ctx, { section, name, columns, rows = [], source }) => {
+    run: (ctx, { section, name, columns, rows = [], source, folded }) => {
       const table = editBoard(ctx.boardId, "agent", (doc) => {
         const sec = cardSection(doc, section);
         // as large as what it holds; an empty one opens with room to type in
         const cols = Math.max(columns.length, ...rows.map((r) => r.length), rows.length ? 1 : 3);
         const by = madeBy(ctx) ?? (ctx.person ? ctx.actor : undefined);
         const copiedFrom = source ? { label: source.label, ...(source.url ? { url: source.url } : {}), ...(source.card ? { card: source.card } : {}), ...(by ? { by } : {}), at: Date.now() } : undefined;
-        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: rows.length ? rows.length + 1 : 6, ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}) };
+        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: rows.length ? rows.length + 1 : 6, ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}), ...(folded ? { folded } : {}) };
         const raw: Record<string, string> = {};
         columns.forEach((c, i) => c && (raw[`${i},0`] = c));
         rows.forEach((r, ri) => r.forEach((v, ci) => v !== null && v !== "" && (raw[`${ci},${ri + 1}`] = String(v))));

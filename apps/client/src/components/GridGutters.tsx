@@ -17,6 +17,8 @@
  *   - The grid's outer edges are lines too (2026-12-09, Josh: "we should be able to expand the sections at the
  *     outer edges of the grid"): the far edge resizes the last track like any line and can be picked; the near
  *     edge (left, top) grows the first track outward, and the camera moves with it so the rest stays put.
+ *   - The lit line carries a + (LineBead.tsx, 2026-12-23): a section between these two, or across the whole line.
+ *     With a line picked it stays where the line was pressed; Enter adds the one, Shift+Enter the other.
  *
  * Its own component so hovering a line re-renders the lines, not the grid.
  */
@@ -24,8 +26,11 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Spring } from "../physics/spring";
 import { clickPick, dragLines, dragNearEdge, edgeSegments, extendPick, grabbableLines, gutterRuns, gutterSegments, type LinePick } from "../lib/gridLines";
-import type { GridTracks } from "@foundation/protocol";
-import { getState, MIN_COL_W, MIN_ROW_H, resizeTracks, type Section } from "../state/store";
+import { runOf, type GridTracks } from "@foundation/protocol";
+import { sectionStartDefault } from "../lib/sectionStart";
+import { addSectionOnLine, getState, resizeTracks, trackBounds, type Section } from "../state/store";
+import { setUi, useUi } from "../state/ui";
+import { LineBead } from "./LineBead";
 
 type Axis = "col" | "row";
 const NUDGE = 10;
@@ -33,6 +38,15 @@ const NUDGE_BIG = 50;
 /** the lit line's width and its dash across a section, in screen px (DESIGN.md "Section seams") */
 const TRACE_PX = 1.5;
 const TRACE_DASH_PX = 4;
+/** the + stands this far along the line from where the pointer came onto it (screen px), clear of the knob's half */
+const BEAD_AWAY = 34;
+/** the pointer gone this much further along the line, the + comes after it */
+const BEAD_FOLLOW = 150;
+/** how long a line stays lit once the pointer is off it: the grab area is a sliver when zoomed out, and the + is past its edge */
+const LINGER_MS = 320;
+
+type Spot = { axis: Axis; index: number; from: number; to: number; at: number };
+const spotKey = (s: { axis: Axis; index: number; from: number }) => `${s.axis}${s.index}:${s.from}`;
 
 export function GridGutters({
   grid,
@@ -56,6 +70,37 @@ export function GridGutters({
   const [pick, setPick] = useState<LinePick | null>(null);
   const pickRef = useRef(pick);
   pickRef.current = pick;
+
+  // where the + stands: on the line under the pointer, and on a picked one where it was pressed
+  const writes = useUi().role !== "viewer";
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const [kept, setKept] = useState<Spot | null>(null);
+  const leaving = useRef(0);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  /** beside the pointer, on the side the line has more of; it stays put until the pointer is well away */
+  const spotBy = useCallback(
+    (e: React.PointerEvent, g: Omit<Spot, "at">, was: Spot | null): Spot => {
+      const col = g.axis === "col";
+      const r = e.currentTarget.getBoundingClientRect();
+      const s = zoom.value;
+      const p = (col ? e.clientY - r.top : e.clientX - r.left) / s;
+      const long = (col ? r.height : r.width) / s;
+      if (was && spotKey(was) === spotKey(g) && Math.abs(was.at - p) * s < BEAD_FOLLOW) return was;
+      const away = 22 + BEAD_AWAY / s;
+      return { ...g, at: Math.max(20 / s, Math.min(long - 20 / s, p < long / 2 ? p + away : p - away)) };
+    },
+    [zoom],
+  );
+  const add = useCallback((s: Spot, across: boolean) => {
+    const start = across ? "empty" : sectionStartDefault();
+    const id = addSectionOnLine({ axis: s.axis, line: s.index, from: s.from, to: s.to }, { across, start: start === "app" ? "empty" : start });
+    setPick(null);
+    setKept(null);
+    setSpot(null);
+    setHot(null);
+    // an app is picked in the command bar, for the section just made (it is the one in use)
+    if (id && start === "app") setUi({ command: true });
+  }, []);
 
   const drag = useRef({ active: false, moved: false, axis: "col" as Axis, index: 0, start: 0, orig: [] as number[], first: 0, key: "", mods: { all: false, add: false } });
 
@@ -94,12 +139,13 @@ export function GridGutters({
       if (!d.moved) {
         if (Math.abs(px) < 3) return;
         d.moved = true;
+        setSpot(null);
         document.body.classList.add(d.axis === "col" ? "resizing-h" : "resizing-v");
         // a line that isn't picked is moved alone, and the pick goes
         const p = pickRef.current;
         if (p && (p.axis !== d.axis || !p.lines.includes(d.index))) setPick(null);
       }
-      const [min, max] = d.axis === "col" ? [MIN_COL_W, 2600] : [MIN_ROW_H, 2400];
+      const [min, max] = trackBounds(d.axis);
       if (d.index < 0) {
         // the near edge: the first track grows outward, and everything after it would slide the other way,
         // so the camera takes back what the track grew this frame
@@ -154,6 +200,12 @@ export function GridGutters({
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
       const p = pickRef.current;
       if (!p) return;
+      if (e.key === "Enter" && kept && writes && !e.ctrlKey && !e.metaKey && !e.altKey && !el?.closest("button, a, [role=button]")) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        add(kept, e.shiftKey);
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -186,7 +238,7 @@ export function GridGutters({
       window.removeEventListener("keydown", key, true);
       document.removeEventListener("pointerdown", press, true);
     };
-  }, [pick, linesOf]);
+  }, [pick, linesOf, kept, writes, add]);
 
   // a pick of lines that no longer divide anything (a section merged, a track removed) keeps the ones that do
   const live = pick ? pick.lines.filter((l) => grabbableLines(grid, sections, pick.axis).includes(l)) : [];
@@ -221,6 +273,11 @@ export function GridGutters({
         .map((g) => {
           const key = `${g.axis}${g.index}:${g.from}`;
           const col = g.axis === "col";
+          const off = col ? yo : xo;
+          const long = off[g.to + 1] - off[g.from] - inset * 2;
+          const stay = kept && spotKey(kept) === key && picked(g.axis, g.index) ? kept : null;
+          const bead = !writes ? null : spot && spotKey(spot) === key ? spot : stay;
+          const run = bead ? runOf(grid, sections, { axis: g.axis, line: g.index, from: g.from, to: g.to }) : g;
           return (
             <div
               key={key}
@@ -230,9 +287,24 @@ export function GridGutters({
                   ? { left: xo[g.index + 1] - 7, top: yo[g.from] + inset, height: yo[g.to + 1] - yo[g.from] - inset * 2 }
                   : { top: yo[g.index + 1] - 7, left: xo[g.from] + inset, width: xo[g.to + 1] - xo[g.from] - inset * 2 }
               }
-              onPointerEnter={() => !drag.current.active && setHot({ axis: g.axis, index: g.index })}
-              onPointerLeave={() => !drag.current.active && setHot(null)}
-              onPointerMove={(e) => onHover(e, key, g.axis)}
+              onPointerEnter={(e) => {
+                clearTimeout(leaving.current);
+                if (drag.current.active) return;
+                setHot({ axis: g.axis, index: g.index });
+                if (e.pointerType !== "touch") setSpot(stay ?? spotBy(e, { axis: g.axis, index: g.index, from: g.from, to: g.to }, spot));
+              }}
+              onPointerLeave={() => {
+                if (drag.current.active) return;
+                clearTimeout(leaving.current);
+                leaving.current = window.setTimeout(() => {
+                  setHot(null);
+                  setSpot(null);
+                }, LINGER_MS);
+              }}
+              onPointerMove={(e) => {
+                onHover(e, key, g.axis);
+                if (!drag.current.active && !stay && spot && spotKey(spot) === key) setSpot(spotBy(e, spot, spot));
+              }}
               onContextMenu={(e) => {
                 // ⌃-click on a Mac is the right button's menu: on a line it picks the axis instead
                 if (e.ctrlKey) {
@@ -258,9 +330,24 @@ export function GridGutters({
                 }
                 onPointerDown={(e) => onDown(e, g.axis, g.index, key)}
                 onPointerMove={onMove}
-                onPointerUp={onUp}
+                onPointerUp={(e) => {
+                  if (!drag.current.moved) setKept(spot && spotKey(spot) === key ? spot : spotBy(e, { axis: g.axis, index: g.index, from: g.from, to: g.to }, null));
+                  onUp(e);
+                }}
                 onPointerCancel={onUp}
               />
+              {bead && (
+                <LineBead
+                  axis={g.axis}
+                  at={Math.min(bead.at, long)}
+                  zoom={zoom.value}
+                  road={inset * 2}
+                  here={{ from: 0, size: long }}
+                  across={run.from < g.from || run.to > g.to ? { from: off[run.from] - off[g.from], size: off[run.to + 1] - off[run.from] - inset * 2 } : null}
+                  kept={!!stay}
+                  onAdd={(what) => add({ ...g, at: 0 }, what === "across")}
+                />
+              )}
             </div>
           );
         })}

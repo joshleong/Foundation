@@ -614,6 +614,12 @@ function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; si
     );
   }
   if (o.kind === "table" && FLOWFORM) return <BetaTable o={o} doc={doc} />;
+  if (o.kind === "table" && o.folded)
+    return (
+      <div className="rp-card is-table is-sheet" data-rp-card={o.name} data-rp-folded style={scale === 1 ? undefined : { width: size.w / scale, height: size.h / scale, transform: `scale(${scale})` }}>
+        <div className="rp-card-head">{o.name}</div>
+      </div>
+    );
   if (o.kind === "table") {
     const t = pastTable(doc, o, { w: size.w / scale, h: size.h / scale });
     return (

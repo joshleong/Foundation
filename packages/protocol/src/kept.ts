@@ -19,6 +19,7 @@
 import * as Y from "yjs";
 import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
 import { chartDocFrom } from "./charts.ts";
+import { roomOf } from "./tracks.ts";
 import { gridPlaceFrom, modePlacesFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
@@ -100,7 +101,8 @@ function gridOf(v: unknown): GridTracks | undefined {
   if (!isRec(v)) return undefined;
   const cols = tracksOf(v.cols);
   const rows = tracksOf(v.rows);
-  return cols && rows ? { cols, rows } : undefined;
+  const room = roomOf(v);
+  return cols && rows ? { cols, rows, ...(room === "close" ? {} : { room }) } : undefined;
 }
 /** a file's address as a card shows it: one of our own archived files, or an http(s) address */
 function srcOf(v: unknown): string | undefined {
@@ -480,11 +482,11 @@ export function layKeptGrid(doc: Y.Doc, grid: KeptGrid, fresh: (prefix: string) 
   const m = boardMaps(doc);
   const sec = new Map(grid.sections.map((s) => [s.id, fresh("sec")]));
   const card = new Map(grid.cards.map((c) => [c.id, fresh(c.kind === "panel" ? "pnl" : c.kind)]));
-  m.grid.set("tracks", { cols: [...grid.tracks.cols], rows: [...grid.tracks.rows] });
+  m.grid.set("tracks", { ...grid.tracks, cols: [...grid.tracks.cols], rows: [...grid.tracks.rows] });
   for (const s of grid.sections) {
     const host = s.host ? card.get(s.host) : undefined;
     const parent = s.parent ? sec.get(s.parent) : undefined;
-    m.sections.set(sec.get(s.id)!, clean({ ...s, id: sec.get(s.id)!, host, parent, grid: s.grid ? { cols: [...s.grid.cols], rows: [...s.grid.rows] } : undefined }));
+    m.sections.set(sec.get(s.id)!, clean({ ...s, id: sec.get(s.id)!, host, parent, grid: s.grid ? { ...s.grid, cols: [...s.grid.cols], rows: [...s.grid.rows] } : undefined }));
   }
   for (const c of grid.cards) {
     const nid = card.get(c.id)!;

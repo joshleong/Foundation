@@ -761,7 +761,7 @@ export function layOut(doc: Parameters<typeof boardMaps>[0], projects: LocalProj
       moved = true;
     }
   }
-  if (moved) m.grid.set("tracks", { cols, rows });
+  if (moved) m.grid.set("tracks", { ...tracks, cols, rows });
   return moved;
 }
 

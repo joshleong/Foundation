@@ -361,7 +361,7 @@ export async function importProject(pkg: ProjectPackage, who: Who, opts: { folde
       const cols = top.length === 0 ? [DEFAULT_COL_W] : [...tracks.cols, DEFAULT_COL_W];
       const rowsT = tracks.rows.length ? [...tracks.rows] : [DEFAULT_ROW_H];
       rowsT[0] = Math.max(rowsT[0], need);
-      m.grid.set("tracks", { cols, rows: rowsT });
+      m.grid.set("tracks", { ...tracks, cols, rows: rowsT });
       const sec: SectionDoc = { id: `pjs_${digest([mf.id, key])}`, name, c0: c, r0: 0, c1: c, r1: rowsT.length - 1 };
       m.sections.set(sec.id, sec);
       led.sections[key] = sec.id;
@@ -372,7 +372,7 @@ export async function importProject(pkg: ProjectPackage, who: Who, opts: { folde
     const grow = (sec: SectionDoc, bottom: number) => {
       const tracks = readTracks(doc);
       const need = Math.ceil(bottom + PAD);
-      if ((tracks.rows[sec.r0] ?? 0) < need) m.grid.set("tracks", { cols: tracks.cols, rows: tracks.rows.map((h, i) => (i === sec.r0 ? need : h)) });
+      if ((tracks.rows[sec.r0] ?? 0) < need) m.grid.set("tracks", { ...tracks, rows: tracks.rows.map((h, i) => (i === sec.r0 ? need : h)) });
     };
     const slot = (i: number) => ({ x: PAD + (i % PER_ROW) * (CAD.w + GAP), y: TOP + Math.floor(i / PER_ROW) * (CAD.h + GAP) });
 

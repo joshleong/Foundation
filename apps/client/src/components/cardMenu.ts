@@ -132,8 +132,10 @@ function viewItems(o: AnyObject, viewer: boolean, pill: boolean): MenuItem[] {
   if (pill) items.push({ icon: "⛶", label: "Frame it", action: () => requestSnap({ kind: "object", id }) });
   items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
   if (!pill) items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
-  if (!viewer && !hosted && !o.pinned && !("media" in o) && !("line" in o && o.line) && !(pill && o.folded))
-    items.push(o.folded ? { icon: "▢", label: "Restore", action: () => setObjectFolded(id, false) } : { icon: "▁", label: "Minimize", action: () => setObjectFolded(id, true) });
+  if (!viewer && !hosted && !o.pinned && !("media" in o) && !("line" in o && o.line) && !(pill && o.folded)) {
+    if ("cols" in o) items.push(o.folded ? { icon: "▾", label: "Open the table", action: () => setObjectFolded(id, false) } : { icon: "▸", label: "Fold to its bar", action: () => setObjectFolded(id, true) });
+    else items.push(o.folded ? { icon: "▢", label: "Restore", action: () => setObjectFolded(id, false) } : { icon: "▁", label: "Minimize", action: () => setObjectFolded(id, true) });
+  }
 
   // where it sits, as one line of icons that name themselves on roll-over (2026-12-09, Josh: "the docking functionality
   // in the context menu can just be a horizontal list of icons instead of pushing down the whole context menu")

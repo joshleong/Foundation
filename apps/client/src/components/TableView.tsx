@@ -9,7 +9,8 @@ import {
 } from "react";
 import { usePaperColor } from "../lib/cardPaper";
 import { TableFeed } from "./TableFeed";
-import { CardBar, CardButton, CardMore, CardPill, CardRestore, isCardControl } from "./CardChrome";
+import { CardBar, CardButton, CardMore, CardPill, isCardControl } from "./CardChrome";
+import { TableFoldToggle, tableSizeWords, useTableFold } from "./TableFold";
 import { openCardMore } from "./cardMenu";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardTrail } from "../shell/TrailMarks";
@@ -56,7 +57,7 @@ import {
   unmergeTableCells,
   setActiveObject,
   setObjectFloat,
-  setObjectFolded,
+  objectPixelSize,
   setColumnType,
   cellShown,
   hasHeaderRow,
@@ -245,7 +246,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     rootRef.current?.classList.remove("is-resizing");
     setResizing(null);
   }, []);
-  const box = tablePixelSize(table);
+  const box = objectPixelSize(table);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const sheetDrawn = useTableFold(!!table.folded, box.w, wrapRef, rootRef);
 
   const onHeaderPointerDown = useCallback(
     (e: React.PointerEvent) => {
@@ -1338,6 +1341,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           grip={!table.pinned}
           title={
             <>
+              <TableFoldToggle table={table} canWrite={canWrite} />
               {renaming ? (
                 <input
                   className="table-name-input"
@@ -1365,6 +1369,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
                 <AgentPill name={table.createdBy} tip={`Made by ${table.createdBy}, an agent`} className="is-inline" />
               )}
               {table.pinned && <span className="table-pinned-tag">{table.cols} × {table.rows} · pinned to the section</span>}
+              {table.folded && <span className="table-size">{tableSizeWords(table)}</span>}
               {hidden > 0 && (
                 <button
                   type="button"
@@ -1388,7 +1393,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             requestSnap({ kind: "object", id: table.id });
           }}
         />
-        {(isActive || table.folded) && (
+        {isActive && (
           <CardPill
             label="Table tools"
             getScale={getScale}
@@ -1398,7 +1403,6 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
               </CardButton>
             )}
           >
-            {canWrite && table.folded && <CardRestore onClick={() => setObjectFolded(table.id, false)} />}
             {canFormat && (
               <FormatToggle
                 hasTarget={hasTarget}
@@ -1416,10 +1420,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         {!table.folded && <TableFeed table={table} />}
 
         {/* spreadsheet grid (kept, not drawn, while minimized), and the bumps that add a column or a row */}
-        <div className="sheet-wrap" hidden={!!table.folded}>
+        <div className="sheet-wrap" ref={wrapRef} hidden={!sheetDrawn}>
         <div
           className="sheet"
-          hidden={!!table.folded}
+          hidden={!sheetDrawn}
           tabIndex={0}
           ref={sheetRef}
           onKeyDown={onKeyDown}
