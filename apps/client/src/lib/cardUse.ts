@@ -59,13 +59,13 @@ function fullscreenTarget(id: string): HTMLElement | null {
   return slot.matches(".fs-able") ? slot : slot.querySelector<HTMLElement>(".fs-able");
 }
 
-// In embedded browsers a file can still use the window. The top layer escapes the
+// In embedded browsers a file or a city can still use the window. The top layer escapes the
 // grid's transforms and clipping without remounting the viewer or its canvas.
 const FILE_EXPANSION = "foundation:file-expansion";
 let expandedFile: HTMLElement | null = null;
 
 function expandFile(el: HTMLElement): boolean {
-  if (!el.matches(".frame-card.kind-file") || !el.isConnected || !el.showPopover || document.fullscreenElement || expandedFile) return false;
+  if (!el.matches(".frame-card:is(.kind-file, .kind-city)") || !el.isConnected || !el.showPopover || document.fullscreenElement || expandedFile) return false;
   el.popover = "manual";
   try {
     el.showPopover();

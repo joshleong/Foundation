@@ -12,11 +12,14 @@
  * crossings are recomputed only when the set of routes changes.
  */
 
+import { moveTraffic, wayRoute, useWayKinds, WayArt, WayChip, wayWords } from "../city/ways";
+import { isCityLink, wayOn } from "../city/cities";
+import { cityNow, onCityClock, stillMotion } from "../city/life";
 import { portHover, setPortHover, usePortHover, useCardHover, useLift } from "./portHover";
 import { peek, ValueSample } from "./flowPeek";
 import { flowWork, type FlowWork } from "./flowWork";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { boardMaps, CHARACTER_TYPE, NOTE_PORT, SECTION_COLLECT_MAX, SECTION_COLLECT_PORT, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
+import { boardMaps, CHARACTER_TYPE, CITY_WAY_WORDS, NOTE_PORT, SECTION_COLLECT_MAX, SECTION_COLLECT_PORT, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
 import { addLink, applyWireClip, sourceValueOf, wireSources, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, subscribe, uid, updatePanel, usePanel, wireBackstage, wireClipRect, type PanelMeta } from "../state/store";
 import { boardTool } from "../lib/collectionDrag";
 import { getUi, toast } from "../state/ui";
@@ -399,6 +402,23 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
   const hover = direct ?? found;
 
   const links: LinkDoc[] = useMemo(() => Object.values(slice.links), [slice.links]);
+  // links between two cities are roads, railways and flights (city/ways.tsx): over the sections, with their traffic
+  const kinds = useWayKinds(links);
+  const wayKinds = useRef(kinds);
+  wayKinds.current = kinds;
+  const hasWays = kinds.size > 0;
+  useEffect(() => {
+    if (!hasWays) return;
+    const go = (t: number) => {
+      if (document.hidden || camera.scale < 0.05) return;
+      for (const id of wayKinds.current.keys()) {
+        const g = groups.current.get(id);
+        if (g) moveTraffic(g, t);
+      }
+    };
+    go(cityNow());
+    return stillMotion() ? undefined : onCityClock(go);
+  }, [hasWays]);
   const agentFocus = useMemo(() => {
     const out = new Map<string, { name: string }>();
     for (const [id, name] of parsePairs(peerFocus)) out.set(id, { name });
@@ -443,7 +463,15 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
         return;
       }
       lastAt = sendNow;
-      const frames = routesFor(links);
+      const routed = routesFor(links);
+      // a way between two cities runs from the one's own road to the other's (city/ways.tsx)
+      const frames = wayKinds.current.size ? new Map(routed) : routed;
+      if (wayKinds.current.size)
+        for (const l of links) {
+          const way = routed.has(l.id) ? wayKinds.current.get(l.id) : undefined;
+          const own = way && wayRoute(l, way);
+          if (own) frames.set(l.id, { ...own, clip: routed.get(l.id)!.clip });
+        }
       for (const l of links) {
         const g = groups.current.get(l.id);
         const f = frames.get(l.id);
@@ -607,6 +635,96 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
   const state = getState();
   const hovered = hover ? state.links[hover.id] : undefined;
 
+  const drawn = (l: LinkDoc) => {
+    const type = portType(l.from.panel, l.from.port);
+    // it holds a value (a character wire always carries its characters): lit, at rest. Its packets are
+    // is-sending, set per frame while a value has just arrived
+    const live = sourceValueOf(l.from) !== undefined || type === CHARACTER_TYPE;
+    const backstage = wireBackstage(state, state.panels[l.from.panel]?.sectionId, state.panels[l.to.panel]?.sectionId);
+    return (
+      <g
+        key={l.id}
+        data-wire={l.id}
+        className={`pipe${live ? " is-live" : ""}${selected === l.id ? " is-selected" : ""}${isHot(l) ? " is-hover" : ""}${isPicked(l) ? " is-picked" : ""}${backstage ? " is-backstage" : ""}${kinds.has(l.id) ? " city-way-line" : ""}`}
+        data-city-way={kinds.get(l.id)}
+        // how the data gets onto it (shell/wireWay.ts): said in its tooltip; every line is solid
+        data-way={wayOf(state.panels[l.from.panel])}
+        style={{ ["--wire-tone" as string]: toneOf(type) }}
+        ref={(el) => {
+          if (el) groups.current.set(l.id, el);
+          else groups.current.delete(l.id);
+        }}
+      >
+        <defs>
+          <clipPath id={`clip-${l.id}`} clipPathUnits="userSpaceOnUse">
+            <rect />
+          </clipPath>
+          <mask id={`tun-${l.id}`} maskUnits="userSpaceOnUse">
+            <rect fill="white" />
+            <path className="tunnel-cut" fill="black" />
+          </mask>
+        </defs>
+        {kinds.has(l.id) && <WayArt way={kinds.get(l.id)!} />}
+        <path className="pipe-trace" data-route />
+        {/* the tunnel mask goes on only where this wire passes under another: a mask is a repaint each frame
+            the camera moves on WebKit, and most wires never cross */}
+        <g className="pipe-body" data-mask={`url(#tun-${l.id})`}>
+          <path className="pipe-lane" data-route />
+          <path className="pipe-wire" data-route />
+          <path className="pipe-pulse" pathLength={100} data-route />
+        </g>
+        <path className="pipe-terminal" />
+        <circle r={3.5} className="pipe-end" />
+        <circle r={3.5} className="pipe-end" />
+        {l.label && !chipShows(state, l) && <text className="pipe-label">{l.label}</text>}
+        <path
+          className="pipe-hit"
+          data-route
+          onPointerDown={(e) => {
+            // a press on a port the wire lands on is the port's: an output starts another wire (a stage's
+            // output wired on into a collection too), a wired input lifts this one off to re-route
+            const port = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.classList.contains("port")) as HTMLElement | undefined;
+            if (port?.dataset.panel && port.dataset.portId) {
+              if (port.classList.contains("port-out")) return beginConnect(e, port.dataset.panel, port.dataset.portId);
+              return beginDetach(e, port.dataset.panel, port.dataset.portId);
+            }
+            e.stopPropagation();
+            const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
+            setPicked({ id: l.id, x: w.x, y: w.y });
+            setHover(null);
+          }}
+          onContextMenu={(e) => {
+            // a right-click on a wire opens its bar too (Disconnect is the one thing a wire's menu would hold)
+            e.preventDefault();
+            e.stopPropagation();
+            const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
+            setPicked({ id: l.id, x: w.x, y: w.y });
+            setHover(null);
+          }}
+          // a wire's hit area lies over the ports it lands on: where a port is under the pointer, the port
+          // answers (its own label: what's on it, where it goes), not the wire
+          onPointerMove={(e) => {
+            const port = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.classList.contains("port")) as HTMLElement | undefined;
+            if (port?.dataset.panel && port.dataset.portId) {
+              setPortHover({ panel: port.dataset.panel, port: port.dataset.portId });
+              if (hover) setHover(null);
+              return;
+            }
+            if (portHover()) setPortHover(null);
+            if (direct?.id !== l.id) {
+              const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
+              setHover({ id: l.id, x: w.x, y: w.y });
+            }
+          }}
+          onPointerLeave={() => {
+            setHover(null);
+            setPortHover(null);
+          }}
+        />
+      </g>
+    );
+  };
+
   return (
     <>
       <svg
@@ -619,95 +737,14 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
           if (el && camera.scale < FAR_ZOOM) el.dataset.far = "1";
         }}
       >
-        {links.map((l) => {
-          const type = portType(l.from.panel, l.from.port);
-          // it holds a value (a character wire always carries its characters): lit, at rest. Its packets are
-          // is-sending, set per frame while a value has just arrived
-          const live = sourceValueOf(l.from) !== undefined || type === CHARACTER_TYPE;
-          const backstage = wireBackstage(state, state.panels[l.from.panel]?.sectionId, state.panels[l.to.panel]?.sectionId);
-          return (
-            <g
-              key={l.id}
-              data-wire={l.id}
-              className={`pipe${live ? " is-live" : ""}${selected === l.id ? " is-selected" : ""}${isHot(l) ? " is-hover" : ""}${isPicked(l) ? " is-picked" : ""}${backstage ? " is-backstage" : ""}`}
-              // how the data gets onto it (shell/wireWay.ts): said in its tooltip; every line is solid
-              data-way={wayOf(state.panels[l.from.panel])}
-              style={{ ["--wire-tone" as string]: toneOf(type) }}
-              ref={(el) => {
-                if (el) groups.current.set(l.id, el);
-                else groups.current.delete(l.id);
-              }}
-            >
-              <defs>
-                <clipPath id={`clip-${l.id}`} clipPathUnits="userSpaceOnUse">
-                  <rect />
-                </clipPath>
-                <mask id={`tun-${l.id}`} maskUnits="userSpaceOnUse">
-                  <rect fill="white" />
-                  <path className="tunnel-cut" fill="black" />
-                </mask>
-              </defs>
-              <path className="pipe-trace" data-route />
-              {/* the tunnel mask goes on only where this wire passes under another: a mask is a repaint each frame
-                  the camera moves on WebKit, and most wires never cross */}
-              <g className="pipe-body" data-mask={`url(#tun-${l.id})`}>
-                <path className="pipe-lane" data-route />
-                <path className="pipe-wire" data-route />
-                <path className="pipe-pulse" pathLength={100} data-route />
-              </g>
-              <path className="pipe-terminal" />
-              <circle r={3.5} className="pipe-end" />
-              <circle r={3.5} className="pipe-end" />
-              {l.label && !chipShows(state, l) && <text className="pipe-label">{l.label}</text>}
-              <path
-                className="pipe-hit"
-                data-route
-                onPointerDown={(e) => {
-                  // a press on a port the wire lands on is the port's: an output starts another wire (a stage's
-                  // output wired on into a collection too), a wired input lifts this one off to re-route
-                  const port = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.classList.contains("port")) as HTMLElement | undefined;
-                  if (port?.dataset.panel && port.dataset.portId) {
-                    if (port.classList.contains("port-out")) return beginConnect(e, port.dataset.panel, port.dataset.portId);
-                    return beginDetach(e, port.dataset.panel, port.dataset.portId);
-                  }
-                  e.stopPropagation();
-                  const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
-                  setPicked({ id: l.id, x: w.x, y: w.y });
-                  setHover(null);
-                }}
-                onContextMenu={(e) => {
-                  // a right-click on a wire opens its bar too (Disconnect is the one thing a wire's menu would hold)
-                  e.preventDefault();
-                  e.stopPropagation();
-                  const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
-                  setPicked({ id: l.id, x: w.x, y: w.y });
-                  setHover(null);
-                }}
-                // a wire's hit area lies over the ports it lands on: where a port is under the pointer, the port
-                // answers (its own label: what's on it, where it goes), not the wire
-                onPointerMove={(e) => {
-                  const port = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.classList.contains("port")) as HTMLElement | undefined;
-                  if (port?.dataset.panel && port.dataset.portId) {
-                    setPortHover({ panel: port.dataset.panel, port: port.dataset.portId });
-                    if (hover) setHover(null);
-                    return;
-                  }
-                  if (portHover()) setPortHover(null);
-                  if (direct?.id !== l.id) {
-                    const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
-                    setHover({ id: l.id, x: w.x, y: w.y });
-                  }
-                }}
-                onPointerLeave={() => {
-                  setHover(null);
-                  setPortHover(null);
-                }}
-              />
-            </g>
-          );
-        })}
+        {links.filter((l) => !kinds.has(l.id)).map(drawn)}
         {d && <path ref={ghost} className={`pipe-ghost${d.snap ? " is-snapped" : ""}`} style={{ ["--wire-tone" as string]: toneOf(d.type) }} />}
       </svg>
+      {hasWays && (
+        <svg className="port-layer is-lifted" width={size.w} height={size.h} style={{ overflow: "visible" }}>
+          {links.filter((l) => kinds.has(l.id)).map(drawn)}
+        </svg>
+      )}
       {/* an agent's ring stands round its card, over the sections: it isn't a channel */}
       {agentFocus.size > 0 && (
         <svg className="port-layer port-over" width={size.w} height={size.h} style={{ overflow: "visible" }}>
@@ -739,7 +776,17 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
         </svg>
       )}
       <div className="flow-chips">
-        {links.map((l) => (
+        {links.filter((l) => kinds.has(l.id)).map((l) => (
+          <WayChip
+            key={l.id}
+            link={l}
+            ref={(el) => {
+              if (el) chips.current.set(l.id, el);
+              else chips.current.delete(l.id);
+            }}
+          />
+        ))}
+        {links.filter((l) => !kinds.has(l.id)).map((l) => (
           <FlowChip
             key={l.id}
             link={l}
@@ -781,6 +828,17 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
   // a table or a note has no ports: its end is its rows or its words
   const st = getState();
   const fromName = from?.name ?? st.tables[link.from.panel]?.name ?? st.notes[link.from.panel]?.name;
+  if (isCityLink(link))
+    return (
+      <div className="pipe-tip" style={{ transform: `translate3d(${x}px, ${y}px, 0) scale(${1 / camera.scale})` }}>
+        <b>{CITY_WAY_WORDS[wayOn(link).way]}</b>
+        <span>
+          <b>{fromName}</b> to <b>{to?.name}</b>
+        </span>
+        <span>{wayWords(link)}</span>
+        <span className="pipe-tip-hint">press it for its bar: Take up, or ⌫</span>
+      </div>
+    );
   const type = fromPort?.type ?? (st.tables[link.from.panel] ? "rows" : st.notes[link.from.panel] ? "text" : undefined);
   return (
     <div className="pipe-tip" style={{ transform: `translate3d(${x}px, ${y}px, 0) scale(${1 / camera.scale})` }}>
@@ -914,6 +972,7 @@ function WireBar({ link, x, y, onDone }: { link: LinkDoc; x: number; y: number; 
   const fromName = from?.name ?? st.tables[link.from.panel]?.name ?? st.notes[link.from.panel]?.name ?? "?";
   const fromPort = from?.ports.find((p) => p.id === link.from.port);
   const value = sourceValueOf(link.from);
+  const way = isCityLink(link) ? CITY_WAY_WORDS[wayOn(link).way] : null;
   return (
     <div
       className="wire-bar"
@@ -923,11 +982,11 @@ function WireBar({ link, x, y, onDone }: { link: LinkDoc; x: number; y: number; 
     >
       <span className="wire-bar-head">
         <b>{fromName}</b>→<b>{toName}</b>
-        <i>{fromPort?.type ?? "json"}</i>
+        <i>{way ?? fromPort?.type ?? "json"}</i>
       </span>
-      <span className="wire-bar-head">{value === undefined && st.tables[link.from.panel] ? "its rows" : peek(value)}</span>
+      <span className="wire-bar-head">{way ? wayWords(link) : value === undefined && st.tables[link.from.panel] ? "its rows" : peek(value)}</span>
       {value !== undefined && <ValueSample value={value} />}
-      <Arrived panel={link.from.panel} port={link.from.port} />
+      {!way && <Arrived panel={link.from.panel} port={link.from.port} />}
       <span className="wire-bar-actions">
         <button
           type="button"
@@ -938,7 +997,7 @@ function WireBar({ link, x, y, onDone }: { link: LinkDoc; x: number; y: number; 
             onDone();
           }}
         >
-          Disconnect
+          {way ? "Take up" : "Disconnect"}
         </button>
         <button type="button" onClick={onDone}>
           Close

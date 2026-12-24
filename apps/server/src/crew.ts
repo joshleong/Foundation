@@ -591,6 +591,21 @@ export function describeStep(name: string, input: Record<string, unknown>, board
     case "desktop_type":
     case "desktop_key":
       return `using ${q("machine")}'s desktop`;
+    case "found_city":
+      return `founding “${q("name")}”`;
+    case "read_city":
+      return `walking round “${named("card")}”`;
+    case "build_in_city": {
+      const items = Array.isArray(input.items) ? (input.items as Array<{ name?: unknown }>) : [];
+      const first = typeof items[0]?.name === "string" ? items[0].name.slice(0, 40) : "";
+      return items.length > 1 ? `building “${first}” and ${items.length - 1} more` : `building “${first}”`;
+    }
+    case "remember_in_city":
+      return "keeping a memory";
+    case "keep_custom":
+      return input.name ? `proposing “${q("name")}”` : "keeping a custom";
+    case "link_cities":
+      return `opening a way from ${named("from")} to ${named("to")}`;
     default:
       return name.replace(/_/g, " ");
   }
@@ -601,6 +616,8 @@ export function stepTarget(boardId: string, name: string, input: Record<string, 
   const s = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : undefined);
   if (name === "connect") return resolveTarget(boardId, s("to_panel"));
   if (name === "bring_view") return null; // the tool aims itself
+  if (name.endsWith("_city") || name === "keep_custom") return resolveTarget(boardId, s("card") ?? s("section") ?? null);
+  if (name === "link_cities") return resolveTarget(boardId, s("to"));
   if (name === "machine_run" || name.startsWith("desktop_")) {
     // by card id, or by the machine's name
     const ref = s("machine");

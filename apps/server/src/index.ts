@@ -46,6 +46,7 @@ import { boardPeople, boardRole, canWrite, requireWriter, setBoardRole } from ".
 import { handleUpgrade, issueTicket } from "./sockets.ts";
 import { SERVER_VERSION, minClient, requireCurrentClient } from "./clientversion.ts";
 import { addCouncilLine, councilLines, type CouncilLineInput } from "./council.ts";
+import { cityDay, startDay, stopDay } from "./cityday.ts";
 import { councilSession, councilSessions, sessionPlan, settleCouncilSessions, startSession, stopSession, type StartInput } from "./councilsession.ts";
 import { asName, goingBy, httpToolCtx, runTool, TOOLS } from "./tools.ts";
 import { keptGridRoute, openGridRoute } from "./keptgrids.ts";
@@ -73,7 +74,8 @@ import { beginGrant, downloadsStatus, dropSession, fileThumb } from "./flowformf
 import { isPerson, requirePerson } from "./auth.ts";
 import { isSystemGridKey, openSystemGrid } from "./systemgrids.ts";
 import { connectLocal, localSessions, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
-import { availableAgents, findSeat, postAgent, seatKind, seatModel, setSeatRole, unpostAgent } from "./posted.ts";
+import { availableAgents, postAgent, seatKind, seatModel, setSeatRole, unpostAgent } from "./posted.ts";
+import { findSeat } from "./seats.ts";
 import { startGridLog } from "./gridlog.ts";
 import { startPlaced } from "./placed.ts";
 import { flushTimeline, startTimeline, timelineRoutes } from "./timeline.ts";
@@ -508,6 +510,27 @@ r.post("/api/boards/:id/council", async (req) => {
   if (!listBoards().some((b) => b.id === req.params.id)) throw new HttpError(404, "No such grid");
   const body = await readJson<CouncilLineInput>(req);
   return { line: addCouncilLine(req.params.id, u, body) };
+});
+/**
+ * A day in a city (cityday.ts): a person's one press starts one run for each of its citizens on this grid's councils.
+ * Anyone who can see the grid reads who would go and how the last day went; only a person at their browser who may
+ * change the grid starts one (no agent, bearer, service token or timer).
+ */
+r.get("/api/boards/:id/cities/:card/day", (req) => {
+  const u = requireUser(req);
+  requireBoard(u, req.params.id);
+  return cityDay(req.params.id, req.params.card);
+});
+r.post("/api/boards/:id/cities/:card/day", async (req) => {
+  const u = requirePerson(req, "Starting a day in a city");
+  requireBoard(u, req.params.id);
+  requireWriter(u, req.params.id);
+  return { day: startDay(req.params.id, req.params.card, u, await readJson<{ ask?: unknown; request_id?: unknown }>(req)) };
+});
+r.post("/api/boards/:id/cities/:card/day/stop", (req) => {
+  const u = requirePerson(req, "Stopping a day in a city");
+  requireBoard(u, req.params.id);
+  return { day: stopDay(req.params.id, req.params.card, u) };
 });
 /**
  * A council in dialog (councilsession.ts): a person's one press starts a bounded session of the council's agents.

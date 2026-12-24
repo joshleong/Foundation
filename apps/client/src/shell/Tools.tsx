@@ -75,7 +75,7 @@ import { FLOWFORM } from "../backend/line";
 
 export const TOOLS: Array<{ id: ToolId; name: string; tip: string; glyph: ReactNode }> = [
   { id: "chat", name: "ChatForm", tip: "ChatForm: a conversation pinned beside your work", glyph: <ChatMark size={16} /> },
-  { id: "capture", name: "Clipboard", tip: "Clipboard: capture the screen, mark it up, drag it out", glyph: <CaptureGlyph /> },
+  { id: "capture", name: "Clipboard", tip: "Clipboard: capture, record, and keep your meetings", glyph: <CaptureGlyph /> },
   { id: "terminal", name: "Terminal", tip: "Terminal: a shell on the server's computer (admins)", glyph: <TerminalGlyph /> },
   { id: "browser", name: "Browser", tip: "Browser: a page, here, and onto the grid", glyph: <BrowserGlyph /> },
   { id: "files", name: "Files", tip: "Files: this grid's, and this computer's folders", glyph: <FilesGlyph /> },
@@ -138,8 +138,7 @@ export function ToolPane() {
 function CaptureTool() {
   return (
     <div className="capture-tool">
-      <ToolHead glyph={<CaptureGlyph />} name="Clipboard" />
-      <ClipBoard />
+      <ClipBoard head={<ToolHead glyph={<CaptureGlyph />} name="Clipboard" />} />
     </div>
   );
 }

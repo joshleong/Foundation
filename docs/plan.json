@@ -181,7 +181,7 @@
       "milestone": "polish",
       "area": "desktop",
       "status": "review",
-      "body": "Josh, 2026-12-17: \"a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it to something like chatgpt or claude\". Built (docs/capture.md, SPEC §3): the top bar's Clipboard tool, the stage (region, window, screen; picture or video), the board and a clip's editor (pen, arrow, box, words, note, voice), drag onto a grid or out to another app with the voice note and a notes file, the Screenshots folder, the tray with its small window, close to the tray, Win+Shift+S behind a person's switch, and updates taken while the window is closed. Checked: test/capture.test.ts, the shell's unit tests, e2e/capture.spec.ts by day and night, and a check copy of the shell on the Office PC (one real grab and pick, files written, refusals). For a person, in the installed app: press Win+Shift+S after switching it on, drag a clip into a chat in a browser and onto a grid, record a video from the stage, talk over a clip, and leave Foundation in the tray across a release. Open: one screen at a time; a voice note lands on a grid as a file card; the search pane's clipboard shares the name."
+      "body": "Josh, 2026-12-17: \"a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it to something like chatgpt or claude\". Built (docs/capture.md, SPEC §3): the top bar's Clipboard tool, the stage (region, window, screen; picture or video), the board and a clip's editor (pen, arrow, box, words, note, voice), drag onto a grid or out to another app with the voice note and a notes file, the Screenshots folder, the tray with its small window, close to the tray, Win+Shift+S behind a person's switch, and updates taken while the window is closed. Checked: test/capture.test.ts, the shell's unit tests, e2e/capture.spec.ts by day and night, and a check copy of the shell on the Office PC (one real grab and pick, files written, refusals). For a person, in the installed app: press Win+Shift+S after switching it on, drag a clip into a chat in a browser and onto a grid, record a video from the stage, talk over a clip, and leave Foundation in the tray across a release. 2026-12-23, Josh: \"more like the foundation today page … the record features should be pinned to the top … record the screen as well as myself talking and taking notes … granola like features … allow the notes to sync to a grid\". The board stands in Today's room on glass, full height, with Capture, Record and Meeting pinned at its top. Recording from the desktop app no longer folds its window before the system's picker is answered (that left the picker below the foot of the screen), and every state has a way out. Recordings take the screen or an area, voice, the computer's sound and the camera, with notes and marked moments; meetings keep notes and what was said (Whisper here or on the server, the browser's only on a yes); either's notes go onto a grid as a note that follows. For a person: record a real screen with your voice, sit through a real call in Meeting, and install Whisper (npm run voice:install, a download) to have it written down. Open: one screen at a time; a voice note lands on a grid as a file card; the search pane's clipboard shares the name."
     },
     {
       "id": "shared-grid-source",
@@ -4389,6 +4389,15 @@
       "area": "perf",
       "status": "review",
       "body": "2026-12-22. Zoom goes out as far as shows the grid; past 40 million pixels the board is painted at a step once the camera rests (`state/camera.ts` `largeBoardStep`). Before, under half the cards showed zoomed out, for good.\n\nOpen: check in the installed app; pictures take about ten seconds to arrive on opening zoomed out."
+    },
+    {
+      "id": "agent-cities",
+      "title": "Agent cities: citizens, a view from above and within, and ways between them",
+      "kind": "plan",
+      "milestone": "company",
+      "area": "agents",
+      "status": "review",
+      "body": "Josh, 2026-12-23, “make them citizens of these top down cities”.\n\nBuilt: the city card, its tools, a day on a person's press, memories, friends, customs, trade, highways, railways and air routes, the view from above by day and night and the 3D view. See docs/cities.md.\n\nLeft: a first day with real models, on a person's press; frame rate measured on a GPU; whether a citizen should be one agent across grids; whether a kept grid carries its cities."
     }
   ]
 }

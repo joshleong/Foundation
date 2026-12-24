@@ -290,6 +290,7 @@ import { PageOpeningDemo } from "./PageOpeningDemo";
 import { ChartDemo } from "./ChartDemo";
 import { ChartKindsDemo } from "./ChartKindsDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
+import { CityDemo } from "./CityDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { NeuronDemo } from "./NeuronDemo";
@@ -1850,6 +1851,10 @@ function DesignSections() {
         </div>
       </Section>
 
+      <Section title="City" note="2026-12-23. A city its agents live in, seen from a plane. The picture is worked out from what its citizens built, never drawn by hand: their streets, districts and landmarks, with the houses filled in between. By day, low sun from the north west and long shadows; by night, the streets as points of light, lit windows and floodlit landmarks, the two cross-fading with the orb. What moves means something: a crane stands on a building under a day old, a train runs only on a city with a railway out, a plane only with an air route. The card names the city, its age, how many live there and what it makes. Full screen: drag and wheel to look closer, From above or In the city (three dimensions), a line of time to play it from its founding, and at the side who lives there, what they hold to, what they remember and whom they trade with. Here the three model cities, open ground, and one full screen as a viewer has it.">
+        <CityDemo />
+      </Section>
+
       <Section title="Checklist" note="2026-12-10. Rules and checks as a stack of cards, for what is more a checklist than a table (certification, compliance, a release's checks). Each item is a small raised card: RULE (must stay true) or CHECK (to verify) in small caps, what it applies to in mist, its state's word at the right; the sentence whole, never cut, and its detail under it; then who set the state and when (or its source page) and three presses, ✓ Passes, ✕ Fails, – Doesn't apply, a pressed one opening it again. The state is the card's left edge, its word and its pressed control (open the line, passes ok, fails bad, doesn't apply dim), never a fill behind words. Items sit under their group (a standard, a programme). The head: how many are done, rules and checks counted, failures in bad, a 3 px meter, where the list came from, and All · Open · Fails · Rules · Checks. At the foot, Rule/Check and a line to add one. Who set a state is the server's to say. A viewer sees it without presses. Here at 440, 320 and a viewer's.">
         <ChecklistDemo />
       </Section>
@@ -1989,7 +1994,7 @@ function DesignSections() {
         <MediaNotesDemo />
       </Section>
 
-      <Section title="The capture clipboard" note={`2026-12-17, Josh: "a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it". A press of the top bar's Clipboard tool, the tray's New capture, or Win+Shift+S once a person has made that Foundation's, holds the screen still under one dim sheet. A bar of glass at its top chooses Region (a reticle of two hairlines, then the pull), Window (the one under the pointer is lit and named) or Screen, and Picture or Video; the pick is at full light with a hairline and its size in tabular figures. Esc leaves with nothing taken. The capture lands on the board, newest first, and in the Screenshots folder: a picture at its own shape on panel paper, with what it shows and its size under it, and small tags for a video's length, a voice note and its marks. Pressed, it opens: a pen, an arrow, a box and words in six fixed inks that read on any screenshot, Undo, a note, and Talk over it (the microphone opens only on that press). Pulled off the board it goes faint where it was and travels as files: the picture with its marks drawn in, the voice note, and a notes file with the words and what the capture is.`}>
+      <Section title="The capture clipboard" note={`2026-12-17, Josh: "a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it". A press of the top bar's Clipboard tool, the tray's New capture, or Win+Shift+S once a person has made that Foundation's, holds the screen still under one dim sheet. A bar of glass at its top chooses Region (a reticle of two hairlines, then the pull), Window (the one under the pointer is lit and named) or Screen; the pick is at full light with a hairline and its size in tabular figures. Esc leaves with nothing taken. The capture lands on the board, newest first, and in the Screenshots folder: a picture at its own shape on panel paper, with what it shows and its size under it, and small tags for a video's length, a voice note and its marks. Pressed, it opens: a pen, an arrow, a box and words in six fixed inks that read on any screenshot, Undo, a note, and Talk over it (the microphone opens only on that press). Pulled off the board it goes faint where it was and travels as files: the picture with its marks drawn in, the voice note, and a notes file with the words and what the capture is. 2026-12-23: the board stands in Today's room on glass, with Capture, Record and Meeting pinned at its top and a tab for each. While it records the same place holds the time, the levels and Stop; closed, a pill does.`}>
         <CaptureDemo />
       </Section>
 

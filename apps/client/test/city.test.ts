@@ -1,0 +1,73 @@
+/** A city's picture is worked out from what its citizens built (city/plan.ts), and the ways between two follow their roads. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CITY_H, CITY_W, siteProblem, type City, type Pt } from "@foundation/protocol";
+import { MODEL_CITIES, modelCity } from "../src/design/cityModel";
+import { footOf } from "../src/city/draw";
+import { eased, planCity } from "../src/city/plan";
+import { gate, lay } from "../src/city/routes";
+
+const cities = MODEL_CITIES.map((m, i) => modelCity(m, `c${i}`));
+const inside = ([x, y]: Pt, poly: readonly Pt[]) => {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, ay] = poly[i];
+    const [bx, by] = poly[j];
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) hit = !hit;
+  }
+  return hit;
+};
+const toLine = (p: Pt, l: readonly Pt[]) =>
+  Math.min(...l.slice(1).map((b, i) => {
+    const a = l[i];
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+  }));
+
+test("every landmark of the model cities stands where the server would let it", () => {
+  for (const c of cities) assert.deepEqual(c.buildings.map((b) => siteProblem(c, b)).filter(Boolean), []);
+});
+
+test("one city is one picture: planned twice, it is the same to the house", () => {
+  for (const c of cities) assert.deepEqual(planCity(c), planCity(structuredClone(c)));
+});
+
+test("no house stands in water or on a street", () => {
+  for (const c of cities) {
+    const plan = planCity(c);
+    const houses = plan.masses.filter((m) => !m.mark && m.z === 0);
+    assert.ok(houses.length > 200, `${houses.length} houses`);
+    // drawn as eased shapes, so held to them; a river is a line as wide as it is
+    const water = c.lands.filter((l) => l.kind === "water").map((l) => ({ line: eased(l.shape, !l.width), width: l.width }));
+    for (const m of houses) {
+      const at: Pt = [m.x, m.y];
+      for (const w of water) assert.ok(w.width ? toLine(at, w.line) > w.width / 2 : !inside(at, w.line), `a house in the water at ${at}`);
+      for (const r of plan.roads) assert.ok(toLine(at, r.line) > r.width / 2, `a house on a ${r.kind} at ${at}`);
+      for (const p of footOf(m)) assert.ok(Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    }
+  }
+});
+
+test("a way leaves a city where its own road runs off the ground, and gives way to a card between", () => {
+  const [meridian, , highfield] = cities;
+  const [x, y] = gate(meridian, "highway", "e");
+  assert.equal(x, CITY_W);
+  assert.ok(meridian.streets.some((s) => s.kind === "highway" && toLine([x, y], s.line) < 1));
+  const a = { x: 0, y: 0, w: CITY_W, h: CITY_H };
+  const b = { x: CITY_W + 900, y: 300, w: CITY_W, h: CITY_H };
+  const road = lay("highway", a, b, meridian, highfield, () => []);
+  assert.ok(road);
+  assert.deepEqual([road.pts[0].x, road.pts[32].x], [CITY_W, CITY_W + 900]);
+  assert.ok(Math.abs(road.pts[0].y - y) < 1);
+  assert.equal(lay("highway", a, b, meridian, highfield, () => [{ x: CITY_W + 300, y: -500, w: 200, h: 3000 }]), null);
+  // a plane flies over it
+  assert.ok(lay("air", a, b, meridian, highfield, () => [{ x: CITY_W + 300, y: -500, w: 200, h: 3000 }]));
+});
+
+test("open ground plans to nothing, and a shape too small to hold a house breaks nothing", () => {
+  const bare: City = { ...cities[0], lands: [], streets: [], districts: [], buildings: [] };
+  assert.equal(planCity(bare).masses.length, 0);
+  const d = cities[0].districts[0];
+  assert.doesNotThrow(() => planCity({ ...bare, districts: [{ ...d, shape: [[10, 10], [12, 10], [11, 12]] }] }));
+});

@@ -29,7 +29,7 @@ pub fn take_start_hidden(app: &AppHandle) -> bool {
 
 fn tucked(app: &AppHandle) -> bool {
     let showing = |label: &str| app.get_webview_window(label).and_then(|w| w.is_visible().ok()).unwrap_or(false);
-    !showing("main") && !showing(crate::capture::STAGE)
+    !showing("main") && !showing(crate::capture::STAGE) && !crate::capture::recording(app)
 }
 
 async fn take_update(app: &AppHandle) -> Result<(), String> {
@@ -46,7 +46,16 @@ async fn take_update(app: &AppHandle) -> Result<(), String> {
     }
     fs::write(&m, update.version.as_bytes()).map_err(|e| e.to_string())?;
     // on Windows the installer ends this process and starts the new one; elsewhere restart says so
-    if let Err(e) = update.download_and_install(|_, _| {}, || {}).await {
+    let taken = match update.download(|_, _| {}, || {}).await {
+        // a recording begun, or the window opened, while it came down: the next look takes it
+        Ok(_) if !tucked(app) => {
+            let _ = fs::remove_file(&m);
+            return Ok(());
+        }
+        Ok(bytes) => update.install(bytes),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = taken {
         let _ = fs::remove_file(&m);
         return Err(e.to_string());
     }

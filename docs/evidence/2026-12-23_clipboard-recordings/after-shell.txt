@@ -1,0 +1,39 @@
+After (this change, the debug shell, one 6016x3384 screen at scale 2). Record from the tray's window, sharing only that window; no microphone.
+
+--- the tray's window
+Tauri Window | Foundation clipboard | 5123,-2 906x3303 | top=True | owner= | hidden-from-capture=False
+Tauri Window | Foundation | 301,164 5440x2974 | top=False | owner= | hidden-from-capture=False
+screen {X=0,Y=0,Width=6016,Height=3384} work {X=0,Y=0,Width=6016,Height=3288}
+--- Record pressed: the picker
+window    5123,-2 906x3303
+picker    5170,7 814x1076  'Choose what to share with http://localhost:15871'
+button    5647,967 132x77  'Share' enabled=False
+button    5798,967 147x77  'Cancel' enabled=True
+pressed Cancel
+after its Cancel: live = 0 | notice = 0
+--- again, sharing this window itself
+window    5123,-2 906x3303
+picker    5170,7 814x1076  'Choose what to share with http://localhost:15871'
+chose Foundation clipboard
+button    5647,967 132x77  'Share' enabled=True
+pressed Share
+--- recording: the strip
+Tauri Window | Foundation capture | 2368,24 1280x112 | top=True | owner= | hidden-from-capture=True
+Tauri Window | Foundation clipboard | 5123,-2 906x3303 | top=True | owner= | hidden-from-capture=False
+Chrome_WidgetWin_1 | http://localhost:15871 is sharing a window. | 2441,3110 1133x178 | top=True | owner= | hidden-from-capture=False
+Tauri Window | Foundation | 301,164 5440x2974 | top=False | owner= | hidden-from-capture=False
+screen {X=0,Y=0,Width=6016,Height=3384} work {X=0,Y=0,Width=6016,Height=3288}
+strip says: "0:03\nStop"
+--- a capture begun and left during the recording: the strip is back
+Tauri Window | Foundation capture | 2368,24 1280x112 | top=True | owner= | hidden-from-capture=True
+Chrome_WidgetWin_1 | http://localhost:15871 is sharing a window. | 2441,3110 1133x178 | top=True | owner= | hidden-from-capture=False
+Tauri Window | Foundation | 301,164 5440x2974 | top=False | owner= | hidden-from-capture=False
+screen {X=0,Y=0,Width=6016,Height=3384} work {X=0,Y=0,Width=6016,Height=3288}
+clipboard put away for 4 s: strip went 0:08 -> 0:12
+paused from the strip: paused
+--- stopped from the strip
+Tauri Window | Foundation | 301,164 5440x2974 | top=False | owner= | hidden-from-capture=False
+screen {X=0,Y=0,Width=6016,Height=3384} work {X=0,Y=0,Width=6016,Height=3288}
+played back: {"width":686,"height":2560,"seconds":13.1,"playedTo":1.2}
+its file: Foundation 2026-12-23 182310.webm 477180 bytes; a .part left: false
+removed this check's own file

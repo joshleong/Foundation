@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { deviceName, listDevices, openOne } from "../lib/media";
-import { MicGlyph } from "../shell/glyphs";
-import { VideoGlyph } from "./glyphs";
-import type { VideoInputs } from "./take";
+import type { TakeInputs } from "./take";
 import { insetSizes, positions, type InsetSize, type Position } from "./videoLayout";
 
 type Preview =
@@ -10,13 +8,23 @@ type Preview =
   | { state: "failed"; message: string }
   | { state: "live"; track: MediaStreamTrack };
 
-/** The preview owns one track until the person starts a take. Never open a second camera for recording. */
-export function useVideoInputs(enabled: boolean) {
-  const [mic, setMic] = useState(false);
+const SEAT = "foundation.record.camera";
+function savedSeat(): { position: Position; size: InsetSize } {
+  try {
+    const v = JSON.parse(localStorage.getItem(SEAT) ?? "{}") as { position?: string; size?: string };
+    return { position: Object.keys(positions).includes(v.position ?? "") ? (v.position as Position) : "bottom-right", size: Object.keys(insetSizes).includes(v.size ?? "") ? (v.size as InsetSize) : "Medium" };
+  } catch {
+    return { position: "bottom-right", size: "Medium" };
+  }
+}
+
+/** The preview owns one track until the person starts a take. Never open a second camera for recording.
+ * Where it sits is remembered; that it was on is not: a camera opens on a press, each time. */
+export function useCamera(enabled: boolean) {
   const [preview, setPreview] = useState<Preview>({ state: "off" });
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [position, setPosition] = useState<Position>("bottom-right");
-  const [size, setSize] = useState<InsetSize>("Medium");
+  const [position, setPosition] = useState<Position>(() => savedSeat().position);
+  const [size, setSize] = useState<InsetSize>(() => savedSeat().size);
   const owned = useRef<MediaStreamTrack | null>(null);
   const request = useRef(0);
   const view = useRef<HTMLVideoElement>(null);
@@ -35,7 +43,6 @@ export function useVideoInputs(enabled: boolean) {
   useEffect(() => {
     if (!enabled) {
       off();
-      setMic(false);
       return;
     }
     const hide = () => {
@@ -71,6 +78,14 @@ export function useVideoInputs(enabled: boolean) {
     return () => { video.srcObject = null; };
   }, [preview]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(SEAT, JSON.stringify({ position, size }));
+    } catch {
+      /* a private window forgets it */
+    }
+  }, [position, size]);
+
   async function open(id?: string) {
     release();
     const ticket = request.current;
@@ -99,26 +114,14 @@ export function useVideoInputs(enabled: boolean) {
   const failed = preview.state === "failed";
   const opening = preview.state === "opening";
   const selected = live ? preview.track.getSettings().deviceId : undefined;
-  const controls = (
-    <div className="cap-inputs" role="group" aria-label="Video sources">
-      <div className="cap-switches">
-        <button type="button" className={`cap-chip${live ? " is-on" : ""}`} aria-pressed={live}
-          onClick={() => live || opening ? off() : void open()}>
-          <VideoGlyph />
-          <span>{opening ? "Cancel camera" : live ? "Camera on" : "Camera off"}</span>
-        </button>
-        <button type="button" className={`cap-chip${mic ? " is-on" : ""}`} aria-pressed={mic} onClick={() => setMic(!mic)}>
-          <MicGlyph />
-          <span>{mic ? "Voice on" : "Voice off"}</span>
-        </button>
-      </div>
-      {preview.state !== "off" && <div className="cap-settings">
+  const controls = preview.state === "off" ? null : (
+    <div className="cap-settings" role="group" aria-label="Camera">
         {opening && <span role="status" className="cap-opening">Opening camera…</span>}
         {failed && (
           <div className="cap-failed">
             <p role="alert" className="cb-said">{preview.message}</p>
             <button type="button" className="cb-act" onClick={() => void open()}>Retry</button>
-            <button type="button" className="cb-act" onClick={off}>Screen only</button>
+            <button type="button" className="cb-act" onClick={off}>Without it</button>
           </div>
         )}
         {(live || (failed && devices.length > 0)) && (
@@ -138,17 +141,15 @@ export function useVideoInputs(enabled: boolean) {
             </div>
           </div>
         )}
-      </div>}
     </div>
   );
 
-  function take(): VideoInputs | null {
-    if (opening || failed || (live && !owned.current)) return null;
+  /** hand the open camera to a recording; undefined when it is off */
+  function take(): TakeInputs["camera"] {
     const track = owned.current;
     owned.current = null;
     off();
-    setMic(false);
-    return { mic, camera: track ? { track, position, size } : undefined };
+    return track ? { track, position, size } : undefined;
   }
-  return { controls, take, off, ready: !opening && !failed };
+  return { controls, take, off, on: live || opening, toggle: () => (live || opening || failed ? off() : void open()), ready: !opening && !failed };
 }
