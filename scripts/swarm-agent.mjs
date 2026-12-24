@@ -56,7 +56,8 @@ async function keep(file, given) {
   if (statSync(path).size > 64 * 1024 * 1024) throw new Error("over 64 MB: too large for a stage");
   const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".webm": "video/webm", ".mp4": "video/mp4", ".pdf": "application/pdf", ".csv": "text/csv", ".json": "application/json", ".md": "text/markdown", ".stl": "model/stl", ".glb": "model/gltf-binary", ".step": "model/step", ".stp": "model/step" };
   const name = given ?? basename(path);
-  const kept = extname(name) ? name : name + extname(path);
+  // a caption stays a caption: the type goes with the bytes, and only CAD is known by its ending
+  const kept = extname(name) || (given && /^(image|video)\//.test(MIME[extname(path).toLowerCase()] ?? "")) ? name : name + extname(path);
   const res = await fetch(`${stage.server}/api/files?board=${encodeURIComponent(stage.board)}&name=${encodeURIComponent(kept)}`, { method: "POST", headers: { ...auth, "content-type": MIME[extname(path).toLowerCase()] ?? "application/octet-stream" }, body: readFileSync(path) });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`upload: ${res.status} ${body.error ?? ""}`);
