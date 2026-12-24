@@ -1,0 +1,16 @@
+/* The look a card or a chart had before it was laid out again, fading over the new one (Settle.tsx). It is a picture:
+   nothing in it moves or answers. */
+.settle-ghost {
+  position: absolute !important;
+  z-index: var(--z-content);
+  box-sizing: border-box;
+  margin: 0 !important;
+  pointer-events: none;
+}
+.settle-ghost,
+.settle-ghost *,
+.settle-ghost ::before,
+.settle-ghost ::after {
+  animation: none !important;
+  transition: none !important;
+}

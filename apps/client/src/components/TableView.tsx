@@ -84,6 +84,8 @@ import { Spring2D, presets } from "../physics/spring";
 import { startCarry, type Carry } from "../lib/carry";
 import { carriesInFlow, flowCarryEnd, flowHover, flowLand, leaveSide, liftToFront, pointerIn } from "../lib/flowCarry";
 import { setResizing } from "../state/store";
+import { useCardLook } from "../lib/cardLook";
+import { Settle } from "./Settle";
 import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
 import { formatValue, yearColumns } from "../lib/cellText";
@@ -187,9 +189,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     });
   }, [table.id]);
 
+  // minimized or laid out anew, its look before fades over the new one (Settle.tsx)
+  const cardRef = useRef<HTMLDivElement>(null);
+  const look = useCardLook(table.id);
+
   // ----- drag by header: spring-follow position for physical weight -----
   const pos = useMemo(
-    () => new Spring2D(framePos.x, framePos.y, presets.drag),
+    () => new Spring2D(look.from?.x ?? framePos.x, look.from?.y ?? framePos.y, presets.drag),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [table.id],
   );
@@ -1325,9 +1331,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       style={{ width: table.pinned ? ROWNUM_W + colLeft(table, table.cols) : box.w }}
     >
       <motion.div
+        ref={cardRef}
         className={"table-card" + (isActive ? " ctx-active" : "")}
         // pinned, it is part of the section's paper: it doesn't arrive like a card
-        initial={table.pinned ? false : { scale: 0.55, opacity: 0, y: 60, rotate: -1.5 }}
+        initial={table.pinned || look.again ? false : { scale: 0.55, opacity: 0, y: 60, rotate: -1.5 }}
         animate={{ scale: 1, opacity: 1, y: 0, rotate: 0 }}
         transition={{ type: "spring", stiffness: 230, damping: 19, mass: 1.05 }}
         onPointerDownCapture={() => setActiveObject(table.id)}
@@ -1504,6 +1511,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           />
         )}
       </motion.div>
+      <Settle of={cardRef} at={look.at} live={look.live} id={table.id} />
 
       {/* a cell's picture, full: springs out of the cell; Back to the grid, Esc or a press on the scrim closes it */}
       {createPortal(

@@ -240,7 +240,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
 
   // ----- camera springs -----
   const camera = useMemo(() => new Spring2D(0, 0, presets.camera), []);
-  const zoom = useMemo(() => new Spring(0.5, presets.camera), []);
+  const zoom = useMemo(() => new Spring(0.5, presets.zoom), []);
   const holdCamera = useRef(false);
   /** the step the board is painted at (1 until it is drawn under 45 %) */
   const raster = useRef(1);
