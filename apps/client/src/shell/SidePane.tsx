@@ -53,7 +53,12 @@ import { PaneRename } from "./PaneRename";
 import { settleSpring } from "./MenuGrip";
 import { ArchivedGrids } from "./ArchivedGrids";
 import { SideHuddles } from "./SideHuddles";
-import { flipKind, orderedIds, placeBeside, setOrder, setOrders, setSorting, sortedRows, useFoldedKinds, useGridOrder, useMenuSorting, zoneOf, type Beside, type MenuSort } from "../lib/gridOrder";
+import { flipKind, keepShut, orderedIds, placeBeside, readShut, setMark, setOrder, setOrders, setPins, setSorting, sortedRows, togglePin, useFoldedKinds, useGridMark, useGridOrder, useMenuSorting, usePins as useGridPins, zoneOf, type Beside, type MenuSort } from "../lib/gridOrder";
+import { treeKey } from "../lib/gridMarksLogic";
+import { LineIcon } from "../lib/gridIcons";
+import { PaneViews, type PaneView } from "./PaneViews";
+import { IconPicker } from "./IconPicker";
+import { PinGlyph } from "./glyphs";
 
 interface Props {
   user: UserInfo;
@@ -156,14 +161,30 @@ function MoreChevron() {
     </svg>
   );
 }
-const viewGlyph = (v: UiState["spacesView"]) => (v === "all" ? <GridsGlyph /> : v === "recent" ? <TimeGlyph /> : v === "notes" ? <NotesGlyph /> : v === "tables" ? <TablesGlyph /> : v === "sessions" ? <T3Glyph size={16} /> : <ChatsGlyph />);
+export const viewGlyph = (v: UiState["spacesView"]) => (v === "all" ? <GridsGlyph /> : v === "recent" ? <TimeGlyph /> : v === "notes" ? <NotesGlyph /> : v === "tables" ? <TablesGlyph /> : v === "sessions" ? (FLOWFORM ? <T3Glyph size={16} /> : <LineIcon name="code" />) : <ChatsGlyph />);
+const VIEW_HINT: Record<UiState["spacesView"], string> = { all: "Every grid, as a tree", recent: "The grid you opened last first", ...MORE_HINT };
+/** the group of pinned grids, folded and remembered beside the kinds */
+const PINNED = "pinned";
+
+/** the picker for one grid: its mark is read live, so a press shows in the row at once */
+function MarkPicker({ grid, anchor, onClose }: { grid: BoardRow; anchor: HTMLElement; onClose(): void }) {
+  const mark = useGridMark(grid.id);
+  return <IconPicker name={grid.name} mark={mark} anchor={anchor} onSet={(m) => setMark(grid.id, m)} onClose={onClose} />;
+}
 
 export function SidePane({ user, boards, current, place, onSwitch, onNew, onRename }: Props) {
   const ui = useUi();
   /** a ChatForm conversation in the hand (chat/carryChat.ts): this menu can keep it, under Chats */
   const held = usePins().held;
   const viewer = user.role === "viewer";
-  const [shut, setShut] = useState<Set<string>>(() => new Set());
+  // what is folded is remembered on this device (the Beta line starts unfolded, as it did)
+  const [shut, setShut] = useState<Set<string>>(() => (FLOWFORM ? new Set() : readShut()));
+  useEffect(() => {
+    if (!FLOWFORM) keepShut(shut);
+  }, [shut]);
+  const pinned = useGridPins();
+  /** the grid whose icon is being chosen, and its row */
+  const [marking, setMarking] = useState<{ grid: BoardRow; el: HTMLElement } | null>(null);
   // Contents are opt-in, independently of the tree's grid branches.
   const [contents, setContents] = useState<Set<string>>(() => new Set());
   const reading = ui.noteOpen?.board ?? ui.tableOpen?.board;
@@ -316,8 +337,30 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
     setOrder(orderKey(parent, pool), placed);
   };
   /** a tree row takes what's held three ways: its top edge above it, its middle inside it, its bottom edge below it */
-  const rowDropProps = (b: BoardRow, tree: boolean) =>
-    !tree
+  /** a pinned row takes another grid above or below it: that is the pins' order (and pins it, from the tree) */
+  const pinDropProps = (b: BoardRow) => ({
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (!drag || drag === b.id || !listed.some((g) => g.id === drag)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      const r = e.currentTarget.getBoundingClientRect();
+      const at = zoneOf(e.clientY, r.top, r.height, false) as Beside;
+      if (beside?.id !== `pin:${b.id}` || beside.at !== at) setBeside({ id: `pin:${b.id}`, at });
+    },
+    onDragLeave: () => beside?.id === `pin:${b.id}` && setBeside(null),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (drag && beside) setPins(placeBeside(pinned, drag, b.id, beside.at));
+      setDrag(null);
+      setOver(null);
+      setBeside(null);
+    },
+  });
+  const rowDropProps = (b: BoardRow, tree: boolean, pin = false) =>
+    pin
+      ? pinDropProps(b)
+      : !tree
       ? dropProps(b.id)
       : {
           onDragOver: (e: React.DragEvent<HTMLElement>) => {
@@ -387,13 +430,19 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
    * archive it. A grid is never deleted: archived, it leaves every list with every card kept, and Archived grids at
    * the foot of the list brings it back. Writing ones are left out for someone who can only look.
    */
-  const gridMenu = (b: BoardRow, parent: BoardRow | null, mine: boolean, note: boolean): MenuItem[] => {
+  const gridMenu = (b: BoardRow, parent: BoardRow | null, mine: boolean, note: boolean, el: HTMLElement): MenuItem[] => {
     const what = note ? "page" : "grid";
     const link = `${window.location.origin}${window.location.pathname}?board=${encodeURIComponent(b.id)}`;
     const own = b.id === "company" || b.id.startsWith("foundation-");
     return [
       { icon: "↗", label: "Open", action: () => onSwitch(b.id) },
       ...(mine ? [{ icon: "✎", label: "Rename", hint: "Or double-click its name", action: () => setRenaming(b.id) }] : []),
+      ...(!FLOWFORM && !note
+        ? [
+            { icon: "◐", label: "Icon and colour…", hint: "In your menu only", action: () => setMarking({ grid: b, el }) },
+            { icon: pinned.includes(b.id) ? "✕" : "⚲", label: pinned.includes(b.id) ? "Unpin" : "Pin to the top", hint: pinned.includes(b.id) ? "It keeps its place in the tree" : "Also listed under Pinned, in your menu only", action: () => togglePin(b.id) },
+          ]
+        : []),
       ...(mine && CREATE_LIVE && !FLOWFORM && (note || !isPageKind(b.kind ?? "grid")) ? [{ icon: "＋", label: `New ${what} inside`, action: () => onNew(note ? "note" : "grid", b.id) }] : []),
       { divider: true as const },
       ...(!viewer && !FLOWFORM && !note
@@ -444,7 +493,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
       if (next) onSwitch(next.id);
     }
   };
-  const row = (b: BoardRow, depth: number, tree: boolean): React.ReactNode => {
+  const row = (b: BoardRow, depth: number, tree: boolean, pin = false): React.ReactNode => {
     const pool = poolOf(b.id);
     const kids = tree ? kidsOf(b.id, pool) : [];
     const parent = parentOf(b, pool);
@@ -469,22 +518,26 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
       return next;
     });
     const mine = !viewer && b.role !== "viewer";
+    /** this row's name for the drop marks: a pinned grid is listed twice */
+    const here = pin ? `pin:${b.id}` : b.id;
     return (
       <motion.div key={b.id} className="grid-node" layout="position" layoutDependency={arranged} transition={settleSpring}>
         <div
-          className={`space-row${b.id === current && place.kind === "grid" && ui.noteOpen?.board !== b.id && ui.tableOpen?.board !== b.id ? " is-current" : ""}${drag === b.id ? " is-dragging" : ""}${over === b.id ? " is-over" : ""}${beside?.id === b.id ? ` is-${beside.at}` : ""}`}
+          className={`space-row${b.id === current && place.kind === "grid" && ui.noteOpen?.board !== b.id && ui.tableOpen?.board !== b.id ? " is-current" : ""}${drag === b.id ? " is-dragging" : ""}${over === here ? " is-over" : ""}${beside?.id === here ? ` is-${beside.at}` : ""}`}
           style={{ ["--depth" as string]: depth } as React.CSSProperties}
           data-space-drop={b.id}
           data-space-name={b.name}
           data-space-kind={kind}
-          data-grid-row={b.id}
+          data-grid-row={pin ? undefined : b.id}
+          data-pin-row={pin ? b.id : undefined}
+          data-depth={depth}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            openContextMenu(e.clientX, e.clientY, gridMenu(b, parent, mine, note), { kind: KIND_NAME[kind], name: b.name, el: e.currentTarget });
+            openContextMenu(e.clientX, e.clientY, gridMenu(b, parent, mine, note, e.currentTarget), { kind: KIND_NAME[kind], name: b.name, el: e.currentTarget });
           }}
           {...dragProps(b)}
-          {...rowDropProps(b, tree)}
+          {...rowDropProps(b, tree, pin)}
         >
           {tree && kids.length > 0 ? (
             <button type="button" className={`grid-caret${open ? " is-open" : ""}`} aria-expanded={open} aria-label={open ? `Fold ${b.name}` : `Unfold ${b.name}`} onClick={flip}>
@@ -493,7 +546,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           ) : (
             tree && <span className="grid-caret is-none" aria-hidden />
           )}
-          {renaming === b.id ? (
+          {renaming === b.id && !pin ? (
             <PaneRename
               name={b.name}
               glyph={<SpaceGlyph space={b} />}
@@ -541,7 +594,11 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             </button>
           )}
         </div>
-        {tree && open && kids.map((k) => row(k, depth + 1, true))}
+        {tree && open && kids.length > 0 && (
+          <div className="grid-kids" role="group" aria-label={`Inside ${b.name}`} style={{ ["--depth" as string]: depth } as React.CSSProperties}>
+            {kids.map((k) => row(k, depth + 1, true))}
+          </div>
+        )}
         {revealed && count > 0 && <GridContents grid={b} depth={depth} current={b.id === onGridNow} notes={itsNotes} tables={itsTables} pages={notes} canWrite={!viewer} onRename={onRename} />}
       </motion.div>
     );
@@ -550,6 +607,74 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   /** the kind groups in the person's order, and the ones with something in them */
   const kindOrder = orderedIds(KIND_GROUPS, gridOrder[KINDS_KEY]) as SpaceKind[];
   const kindsShown = kindOrder.filter((k) => listed.some((b) => !parentOf(b, listed) && (b.kind ?? "grid") === k));
+  /** the grids with others inside them */
+  const folders = listed.filter((b) => childrenOf(b.id, listed).length > 0).map((b) => b.id);
+  const pins = FLOWFORM ? [] : pinned.map((id) => listed.find((b) => b.id === id)).filter((b): b is BoardRow => !!b);
+
+  /** move a row one place among its own with the keyboard (Alt and an arrow): the pins, or a parent's rows */
+  const nudge = (el: HTMLElement, by: 1 | -1) => {
+    const pin = el.dataset.pinRow;
+    const id = pin ?? el.dataset.gridRow;
+    if (!id || viewer) return;
+    if (pin) {
+      const i = pinned.indexOf(id);
+      const shown = pins.map((b) => b.id);
+      const next = shown[shown.indexOf(id) + by];
+      if (i >= 0 && next) setPins(placeBeside(pinned, id, next, by > 0 ? "after" : "before"));
+      return;
+    }
+    const pool = poolOf(id);
+    const b = pool.find((x) => x.id === id);
+    if (!b) return;
+    if (pool === listed && sorting.sort !== "manual") return toast(`Sorted by ${SORT_NAME[sorting.sort].toLowerCase()}: choose Your order to move grids`, "warn");
+    const parent = parentOf(b, pool)?.id ?? null;
+    // at the top, by kind, a row's neighbours are the ones of its kind
+    const kin = kidsOf(parent, pool).filter((x) => parent !== null || pool === notes || !sorting.byKind || (x.kind ?? "grid") === (b.kind ?? "grid"));
+    const next = kin[kin.findIndex((x) => x.id === id) + by];
+    if (next) setOrder(orderKey(parent, pool), placeBeside(kidsOf(parent, pool).map((x) => x.id), id, next.id, by > 0 ? "after" : "before"));
+  };
+  /** the arrow keys walk the rows that show, whatever the list; F2 renames, Alt and an arrow moves a grid */
+  const treeKeys = (e: React.KeyboardEvent<HTMLElement>) => {
+    const from = e.target as HTMLElement;
+    if (FLOWFORM || e.ctrlKey || e.metaKey || e.shiftKey || from.matches("input, textarea, select, [contenteditable]")) return;
+    const stops = [...e.currentTarget.querySelectorAll<HTMLElement>(".pane-row, .grid-kind-head, .grid-note-where-btn, .ss-row, .ss-project-name")].filter((el) => el.offsetParent !== null && !el.closest("[role=listbox], .is-renaming"));
+    const line = from.closest<HTMLElement>(".space-row");
+    const at = stops.findIndex((el) => el === from || el === line?.querySelector(".space-open"));
+    if (at < 0) return;
+    if (e.key === "F2" && line?.dataset.gridRow) {
+      const b = boards.find((x) => x.id === line.dataset.gridRow);
+      if (!b || viewer || b.role === "viewer") return;
+      e.preventDefault();
+      return setRenaming(b.id);
+    }
+    if (e.altKey) {
+      if (!line || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      return nudge(line, e.key === "ArrowDown" ? 1 : -1);
+    }
+    const foldOf = (el: HTMLElement) => (el.matches("[aria-expanded]") ? el : el.closest(".space-row")?.querySelector<HTMLElement>(":scope > .grid-caret[aria-expanded]"));
+    const rows = stops.map((el) => {
+      const fold = foldOf(el);
+      const depth = Number(el.closest<HTMLElement>(".space-row")?.dataset.depth ?? (el.matches(".grid-kind-head, .ss-project-name") ? -1 : 0));
+      return { depth, open: fold ? fold.getAttribute("aria-expanded") === "true" : undefined };
+    });
+    const move = treeKey(rows, at, e.key);
+    if (!move) return;
+    e.preventDefault();
+    if ("to" in move) stops[move.to].focus();
+    else foldOf(stops[at])?.click();
+  };
+
+  /** the lists, as the strip draws them */
+  const views: PaneView<UiState["spacesView"]>[] = VIEWS.map((v) => ({
+    id: v,
+    name: VIEW_NAME[v],
+    hint: VIEW_HINT[v],
+    glyph: viewGlyph(v),
+    over: (v === "all" && over === "top" && poolOf(drag) !== notes) || (v === "notes" && over === "top" && poolOf(drag) === notes) || (v === "chats" && !!held),
+    drop: v === "all" || (v === "notes" && ui.spacesView === "notes") ? dropProps(null) : undefined,
+  }));
+
   /** how All Grids is sorted, said at its top, and pressed to change (2026-12-15) */
   const sortMenu = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -563,6 +688,13 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
         { heading: "Group" },
         { icon: sorting.byKind ? "✓" : " ", label: "By kind", hint: "Grids, Presentations, Apps, Web pages: each folds, and moves by its name", on: sorting.byKind, action: () => setSorting({ byKind: true }) },
         { icon: sorting.byKind ? " " : "✓", label: "One list", hint: "Every kind together", on: !sorting.byKind, action: () => setSorting({ byKind: false }) },
+        ...(FLOWFORM || !folders.length
+          ? []
+          : [
+              { divider: true as const },
+              { icon: "▸", label: "Fold everything", hint: "Only the top of the tree shows", action: () => setShut(new Set(folders)) },
+              { icon: "▾", label: "Unfold everything", hint: "Every grid shows", action: () => setShut(new Set()) },
+            ]),
       ],
       { kind: "Sort", name: "All Grids", el: e.currentTarget },
     );
@@ -584,7 +716,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           pane on the left that can be un-collapsed"): un-collapse at its top, then each list (pressing one opens the
           menu on it), Settings and you at its foot */}
       {rail && (
-        <motion.aside key="rail" className="side-pane side-rail floor-pane" style={{ width: RAIL_W }} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={paneSpring} aria-label="Foundation menu, as icons" data-side-rail>
+        <motion.aside key="rail" className={`side-pane side-rail floor-pane${FLOWFORM ? "" : " is-marked"}`} style={{ width: RAIL_W }} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={paneSpring} aria-label="Foundation menu, as icons" data-side-rail>
           <button type="button" className="rail-btn" onClick={() => setUi({ chatRail: false, pane: true, paneView: "spaces" })} aria-label="Open the side menu" aria-expanded={false} data-tip="Open the side menu" data-rail-open>
             <RailGlyph out />
           </button>
@@ -604,9 +736,20 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
         </motion.aside>
       )}
       {ui.pane && !rail && (
-        <motion.aside key="pane" className="side-pane floor-pane" style={{ width: ui.paneW }} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={paneSpring} aria-label="Foundation menu">
+        <motion.aside key="pane" className={`side-pane floor-pane${FLOWFORM ? "" : " is-marked"}`} style={{ width: ui.paneW }} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={paneSpring} aria-label="Foundation menu">
           {/* how the grids are listed, at the top of them; the rows start at the selector's own left edge */}
-          <div className="pane-pick">
+          <div className={`pane-pick${FLOWFORM ? "" : " has-views"}`}>
+            {!FLOWFORM ? (
+              <PaneViews
+                views={views}
+                now={ui.spacesView}
+                onPick={(v, by) => {
+                  // from a grid, a press on Chats lists the person's rooms here and opens ChatForm's tab on the right (2026-12-09)
+                  if (v === "chats" && by === "press" && !ui.inChat) return void (openChatsBeside() || goChat("chat"));
+                  setUi({ spacesView: v });
+                }}
+              />
+            ) : (
             <div className="pane-seg" role="tablist" aria-label="How grids are listed">
               {SEG_VIEWS.map((v) => (
                 <button key={v} type="button" role="tab" aria-selected={ui.spacesView === v} className={`pane-seg-btn${ui.spacesView === v ? " is-on" : ""}${v === "all" && over === "top" && poolOf(drag) !== notes ? " is-over" : ""}`} onClick={() => setUi({ spacesView: v })} data-pane-seg={v} {...(v === "all" ? dropProps(null) : {})}>
@@ -661,6 +804,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                 )}
               </div>
             </div>
+            )}
             {!viewer && (
               <button type="button" className="pane-new" onClick={CREATE_LIVE ? () => onNew(ui.spacesView === "notes" ? "note" : "grid") : undefined} aria-label={ui.spacesView === "notes" ? "Create new note" : "Create new grid"} {...tbiAction(CREATE_LIVE, ui.spacesView === "notes" ? "New note" : "New grid")} data-pane-new={ui.spacesView === "notes" ? "note" : "grid"}>
                 <PlusGlyph />
@@ -668,7 +812,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             )}
           </div>
 
-          <div className={`pane-scroll${held ? " is-chat-target" : ""}${held?.over ? " is-chat-over" : ""}`}>
+          <div className={`pane-scroll${held ? " is-chat-target" : ""}${held?.over ? " is-chat-over" : ""}`} onKeyDown={treeKeys}>
             {ui.spacesView === "chats" ? (
               <section className="pane-group">
                 <SideChats place={place} />
@@ -710,6 +854,19 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                   <>
                     <FindInGrids grids={listed} notes={notesOn} tables={tablesOn} onSwitch={onSwitch} sort={sortLine}>
                     <SideHuddles board={place.kind === "grid" ? current : null} canWrite={!viewer} />
+                    {pins.length > 0 && (
+                      <div className="grid-kind is-pinned" role="group" aria-label="Pinned" data-grid-kind={PINNED}>
+                        <button type="button" className="grid-kind-head" aria-expanded={!foldedKinds.includes(PINNED)} aria-label={foldedKinds.includes(PINNED) ? "Unfold Pinned" : "Fold Pinned"} onClick={() => flipKind(PINNED)} data-tip="Pinned · drag to put them in order">
+                          <span className={`grid-caret${foldedKinds.includes(PINNED) ? "" : " is-open"}`} aria-hidden>
+                            <ChevronGlyph />
+                          </span>
+                          <PinGlyph size={14} />
+                          <span className="grid-kind-name">Pinned</span>
+                          <span className="pane-when">{pins.length}</span>
+                        </button>
+                        {!foldedKinds.includes(PINNED) && pins.map((b) => row(b, 0, false, true))}
+                      </div>
+                    )}
                     {!sorting.byKind
                       ? kidsOf(null, listed).map((b) => row(b, 0, true))
                       : kindsShown.map((k) => {
@@ -808,6 +965,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           </footer>
 
           <FloorEdge side="right" value={ui.paneW} {...WIDTHS.pane} onChange={(w) => setUi({ paneW: w })} label="Foundation menu" />
+          {marking && <MarkPicker grid={marking.grid} anchor={marking.el} onClose={() => setMarking(null)} />}
         </motion.aside>
       )}
     </AnimatePresence>

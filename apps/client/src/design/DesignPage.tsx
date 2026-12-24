@@ -5,7 +5,7 @@
  */
 
 import { SendDemo } from "./SendDemo";
-import { MenuArrangeDemo } from "./MenuArrangeDemo";
+import { MenuArrangeDemo, MenuMarksDemo } from "./MenuArrangeDemo";
 import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
@@ -1136,6 +1136,10 @@ function DesignSections() {
         {/* the bottom bar (2026-12-10): search bottom left, the tool pill in the middle, talk, ⋯ and the council bottom right */}
         <ToolbarSpecimens />
         <div className="floor-demo-caption">Search stays on the left. The tools in the middle follow the grid, section or card you’re using. Right-click a tool to change the bar or pick favourites. As the room narrows, More tools (+) holds what no longer fits. Voice, More and the council stay on the right.</div>
+      </Section>
+
+      <Section title="Side menu, marked and pinned" note="2026-12-24, Josh: “offer more icons for the left panel to help organize better … better ways to visualize and organize”. The lists stand as marks, one press each, and the one that shows says its name. A grid wears the icon its name suggests until you choose another, in one of six quiet colours (right-click, Icon and colour). Pinned grids stand first, in your order. What is inside a grid hangs from a line. The arrow keys walk the rows: right opens, left folds, F2 renames, Alt and an arrow moves.">
+        <MenuMarksDemo />
       </Section>
 
       <Section title="All Grids, arranged by hand and sorted" note="Search by grid, section or item name. Use a type filter to narrow the results. In the tree, the arrow reveals child grids and the list button shows notes and tables. Sort by name or recent changes, or drag a row to set a personal order.">

@@ -4425,6 +4425,15 @@
       "area": "agents",
       "status": "review",
       "body": "Josh, 2026-12-23, “make them citizens of these top down cities”.\n\nBuilt: the city card, its tools, a day on a person's press, memories, friends, customs, trade, highways, railways and air routes, the view from above by day and night and the 3D view. See docs/cities.md.\n\nLeft: a first day with real models, on a person's press; frame rate measured on a GPU; whether a citizen should be one agent across grids; whether a kept grid carries its cities."
+    },
+    {
+      "id": "side-panel-marks",
+      "title": "The left panel: icons, colours, pinned grids and arrow keys",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "shell",
+      "status": "review",
+      "body": "Josh, 2026-12-24, “offer more icons for the left panel to help organize better … better ways to visualize and organize”.\n\nBuilt: the lists as marks, an icon and a colour for each grid, pinned grids, branches on a line, remembered folds and arrow keys. See DESIGN §5, Side menu · marks, pins and keys.\n\nLeft: icons and pins on the team's Vercel server stay on the device, because it keeps no preferences."
     }
   ]
 }

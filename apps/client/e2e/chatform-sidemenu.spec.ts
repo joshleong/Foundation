@@ -109,9 +109,8 @@ test("from a grid, the side menu's Chats opens ChatForm itself: the menu on its 
     await expect(menu).toBeVisible();
 
     // More → Chats says where it goes, and goes there
-    await page.locator("[data-pane-more]").click();
-    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Channels and direct messages");
-    await page.locator('[data-pane-pick="chats"]').click();
+    await expect(page.locator('[data-pane-seg="chats"]')).toHaveAttribute("data-tip", /Channels and direct messages/);
+    await page.locator('[data-pane-seg="chats"]').click();
     // (2026-12-09) her rooms are listed in the menu and ChatForm's tab opens on the right, on a conversation, at once:
     // she is still on the grid
     await expect(page.locator('[data-pane-seg="chats"]')).toHaveClass(/is-on/);
@@ -141,9 +140,8 @@ test("from a grid, the side menu's Chats opens ChatForm itself: the menu on its 
     await expect(page.locator('[data-pane-seg="chats"]')).toHaveClass(/is-on/);
     await expect(page.locator(".side-pane [data-side-chats]")).toBeVisible();
     await page.locator('[data-pane-seg="all"]').click();
-    await page.locator("[data-pane-more]").click();
-    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Channels and direct messages");
-    await page.locator('[data-pane-pick="chats"]').click();
+    await expect(page.locator('[data-pane-seg="chats"]')).toHaveAttribute("data-tip", /Channels and direct messages/);
+    await page.locator('[data-pane-seg="chats"]').click();
     await expect(page.locator(".side-pane [data-side-chats]")).toBeVisible();
     await expect(page.locator(".chatform")).toBeVisible();
     // opened by hand, the menu stays across a reload (a reload is not an entry)
