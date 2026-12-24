@@ -3558,7 +3558,7 @@
       "milestone": "crew",
       "area": "huddles",
       "status": "review",
-      "body": "Josh, 2026-12-23 (SPEC §3). People and agents stand on the bottom edge of the lobby, a seat, the invite menu and the poster, cut by it. People are shaded, breathe, blink and wake when pointed at. Over their heads: Invite, Sending, Invited, Accepted or Can't now, from the answer they press on the invitation in ChatForm. An agent on its way is its own silhouette. Checked: e2e/huddle-lobby.spec.ts, e2e/huddle-camera.spec.ts, e2e/section-meeting.spec.ts, test/invites.test.ts. A person checks: a huddle with a colleague in the installed app, both answers."
+      "body": "Josh, 2026-12-23 (SPEC §3). People and agents stand on the bottom edge of the lobby, a seat, the invite menu and the poster, cut by it. People are shaded, breathe, blink and wake when pointed at. Over their heads: Invite, Sending, Invited, Accepted or Can't now, from the answer they press on the invitation in ChatForm. An agent on its way is its own silhouette. Checked: e2e/huddle-lobby.spec.ts, e2e/huddle-camera.spec.ts, e2e/section-meeting.spec.ts, test/invites.test.ts, and the ChatForm specs (scenario, share, sidemenu, slack, chatform). A person checks: a huddle with a colleague in the installed app, both answers."
     },
     {
       "id": "huddle-camera",

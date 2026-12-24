@@ -44,7 +44,7 @@ import { meetingSeats, useRoster } from "../characters/roster";
 import { CadPreview } from "../cad/CadPreview";
 import { MODEL_EXT } from "../cad/model";
 import { renderMarkdown } from "../utils/markdown";
-import { Portrait, goToCard } from "./HuddleCall";
+import { goToCard } from "./HuddleCall";
 import { VoicePlayer } from "../notes/NoteCards";
 import { clock, whoWhen } from "../notes/recorder";
 import { colName } from "../lib/gridLines";
@@ -737,12 +737,13 @@ function PastSeats({ timeline, at, line }: MeetingMoment & { line?: HuddleLine }
   const chars = useMemo(() => meetingSeats(roster, timeline.agents), [roster, timeline.agents]);
   const agents = agentsAt(timeline, at);
   const speaking = line && at < line.at + sayMs(line) ? line.speaker : null;
+  const looks = togetherLooks(timeline.people);
   return <div className="meeting-past-people">
     {[...timeline.people, ...agents].map((name, i) => <div key={i} className={speaking === name ? "is-saying" : ""}>
       {i >= timeline.people.length
         ? <MeetingAvatar name={name} character={chars[name]} mood={speaking === name ? "talking" : "idle"} />
-        : <Portrait name={name} size={48} />}
-      <span>{name}</span>
+        : <Standing name={name} look={looks[i]} />}
+      <span className="rp-name">{name}</span>
     </div>)}
   </div>;
 }

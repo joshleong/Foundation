@@ -8,5 +8,7 @@ Taken in Chromium on this machine with stand-in people, agents and a simulated c
 - `04`, `05`: a scheduled huddle on a grid, then *Show all* with 12 in one row.
 - `06`: Zoe pressed **I'm coming** in ChatForm; the word over their head says *Accepted*.
 - `07`: the invitation as Zoe sees it in ChatForm.
+- `08`: a replay clock on a grid, two cells tall, with its play bar whole.
+- `09`: a huddle card inside a replay: its people and agent stand on the frame there too.
 
 Not shown: a live 3D character arriving in a call seat, and the installed desktop app.

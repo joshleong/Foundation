@@ -146,18 +146,22 @@
   flex: 1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
   gap: var(--space-2);
 }
 .meeting-past-people > div {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: var(--space-2);
+  position: relative;
+  overflow: hidden;
   background: var(--color-panel);
   border-radius: var(--radius-card);
 }
-.meeting-past-people > .is-saying { box-shadow: inset 0 0 0 2px var(--color-agent); }
-.meeting-past-people .meeting-avatar { position: relative; inset: auto; width: 56px; height: 56px; }
+.meeting-past-people > .is-saying::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--color-agent);
+}
 .tl-moment-list > [data-meeting-replay] { align-self: flex-start; margin-left: var(--space-3); }
 .meeting-connecting {
   position: absolute;

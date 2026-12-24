@@ -458,14 +458,18 @@ export function PlacePicker({ huddleId, onClose }: { huddleId: string; onClose()
   useEffect(() => void loadGrids(), []);
   useEffect(() => {
     if (!board) return;
+    // an answer for a grid no longer picked is dropped: its sections would be offered under the new grid's name
+    let picked = true;
     setSections(null);
     setSection("");
     api<{ sections: OutlineSection[] }>(`/api/boards/${encodeURIComponent(board)}/outline`)
       .then((o) => {
+        if (!picked) return;
         setSections(o.sections);
         setSection(o.sections[0]?.id ?? "");
       })
-      .catch(() => setSections([]));
+      .catch(() => picked && setSections([]));
+    return () => void (picked = false);
   }, [board]);
   const take = async () => {
     setBusy(true);
