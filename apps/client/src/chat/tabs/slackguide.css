@@ -61,7 +61,7 @@
   font: 400 var(--text-12) / 1 var(--font-sans);
 }
 .inbox-inline-input:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
   border-color: var(--color-pulse);
 }
@@ -81,8 +81,8 @@
 .fx-close:focus-visible,
 .fx-path:focus-visible,
 .fx-link-name:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-radius: var(--radius-paper);
 }
 .inbox-settings-body {
@@ -289,7 +289,7 @@
 }
 .fx-field input:focus-visible,
 .fx-body select:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: -1px;
   border-color: var(--color-pulse);
 }

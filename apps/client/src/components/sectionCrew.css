@@ -58,8 +58,9 @@
   background: var(--color-warn);
 }
 .crew-face:focus-visible {
-  outline: 2px solid var(--crew, var(--color-agent));
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--crew, var(--color-agent));
+  outline-offset: var(--focus-w);
 }
 @media (hover: hover) {
   .crew-face:not(:disabled):hover {
@@ -500,8 +501,9 @@ body.is-connecting .sec-crew,
   box-shadow: 0 0 0 1px var(--color-agent);
 }
 .sa-starter:focus-visible {
-  outline: 2px solid var(--color-agent);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-agent);
+  outline-offset: var(--focus-w);
 }
 .sa-ask .f-pill:disabled {
   opacity: 0.45;
@@ -671,7 +673,8 @@ body.is-connecting .sec-crew,
   box-shadow: 0 0 0 1px var(--color-line);
 }
 .t3-ask:focus-within {
-  box-shadow: 0 0 0 2px var(--color-agent);
+  outline: var(--focus-ring);
+  outline-color: var(--color-agent);
 }
 .t3-ask-text {
   display: block;
@@ -706,7 +709,7 @@ body.is-connecting .sec-crew,
 .t3-field select:focus-visible,
 .t3-field input:focus-visible,
 .t3-ask-model:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .t3-ask-note {
@@ -1082,8 +1085,8 @@ body.is-connecting .sec-crew,
 .add-way-head:focus-visible,
 .add-other:focus-visible,
 .add-index-item button:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .add-kind.is-on {
   box-shadow: inset 0 0 0 var(--ring-w) var(--color-pulse);

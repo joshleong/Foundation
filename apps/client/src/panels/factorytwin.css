@@ -183,7 +183,7 @@
   background: color-mix(in srgb, var(--color-frost) 6%, transparent);
 }
 .ftwin-cad a:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .ftwin-format {

@@ -117,8 +117,8 @@
   }
 }
 .chat-bell-row:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .chat-bell-main {
   flex: 1;
@@ -289,8 +289,8 @@
   text-decoration: none;
 }
 .chat-preview .chat-preview-text:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-radius: var(--radius-paper);
 }
 span.chat-preview-img {
@@ -319,8 +319,8 @@ span.chat-preview-img {
   border-radius: var(--radius-card);
 }
 .chat-preview-open:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 /* a notice about a place on a grid (a ping from a card, a card shared): where it opens (2026-11-27) */
 .chat-bell-place {

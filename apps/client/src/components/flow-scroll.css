@@ -91,8 +91,8 @@
   transform: scale(0.96);
 }
 .flow-more:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .flow-more-key {
   padding: 3px 5px;

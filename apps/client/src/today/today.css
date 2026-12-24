@@ -246,6 +246,7 @@
   --color-line: color-mix(in srgb, var(--color-over-room) 22%, transparent);
   --color-line-strong: color-mix(in srgb, var(--color-over-room) 40%, transparent);
   --color-pulse: var(--color-over-room);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   --color-pulse-dim: color-mix(in srgb, var(--color-over-room) 16%, transparent);
   color: var(--color-frost);
 }
@@ -399,8 +400,9 @@
   }
 }
 .today-row:focus-visible {
-  outline: 2px solid var(--color-over-room);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-over-room);
+  outline-offset: var(--focus-w);
   background: var(--color-raise);
 }
 .today-glyph {
@@ -482,8 +484,9 @@
   cursor: pointer;
 }
 .today-check:focus-visible {
-  outline: 2px solid var(--color-over-room);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-over-room);
+  outline-offset: var(--focus-w);
 }
 .today-check:hover:not(:disabled) {
   border-color: var(--color-ok);
@@ -547,8 +550,9 @@
   font: 400 var(--text-13) / 1 var(--font-sans);
 }
 .today-add input:focus-visible {
-  outline: 2px solid var(--color-over-room);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-over-room);
+  outline-offset: var(--focus-w);
   border-style: solid;
   border-color: var(--color-pulse);
   background: var(--color-raise);
@@ -592,8 +596,9 @@
   }
 }
 a.today-chip:focus-visible {
-  outline: 2px solid var(--color-over-room);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-over-room);
+  outline-offset: var(--focus-w);
 }
 a.today-chip:not(:disabled):active {
   transform: scale(0.97);
@@ -750,6 +755,7 @@ a.today-chip:not(:disabled):active {
   --color-line: color-mix(in srgb, var(--color-over-room) 24%, transparent);
   --color-line-strong: color-mix(in srgb, var(--color-over-room) 44%, transparent);
   --color-pulse: var(--color-over-room);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   --color-pulse-dim: color-mix(in srgb, var(--color-over-room) 16%, transparent);
   color: var(--color-frost);
 }
@@ -814,6 +820,7 @@ a.today-chip:not(:disabled):active {
   bottom: 0;
   width: 0;
   --color-pulse: var(--color-over-room);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
 }
 @media (hover: hover) {
   .today:has(.today-state:hover) .today-edge .floor-edge-knob {
@@ -878,8 +885,8 @@ a.today-chip:not(:disabled):active {
   color: var(--color-frost);
 }
 .today-history :is(.today-row, .today-replay):focus-visible {
-  outline: var(--ring-w) solid var(--color-pulse);
-  outline-offset: calc(-1 * var(--ring-w));
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .today-active .today-row {
   align-items: center;
@@ -945,7 +952,7 @@ a.today-chip:not(:disabled):active {
   background: var(--color-raise);
 }
 .today-active-grid :is(.today-replay, .today-row):focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .today-state .today-row-board {
@@ -993,8 +1000,9 @@ a.today-chip:not(:disabled):active {
   color: color-mix(in srgb, var(--color-over-room) 78%, transparent);
 }
 .today .today-add input:focus-visible {
-  outline: 2px solid var(--color-over-room);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-over-room);
+  outline-offset: var(--focus-w);
   border-style: solid;
   border-color: var(--color-over-room);
   background: color-mix(in srgb, var(--color-over-room) 14%, transparent);
@@ -1076,8 +1084,9 @@ a.today-chip:not(:disabled):active {
 }
 .shiba-fold:focus-visible,
 .shiba-plan:focus-visible {
-  outline: 2px solid var(--color-over-room);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-over-room);
+  outline-offset: var(--focus-w);
 }
 .shiba-fold-mark {
   font-family: var(--font-code);
@@ -1234,8 +1243,9 @@ a.today-chip:not(:disabled):active {
   }
 }
 .today-notices-act:focus-visible {
-  outline: 2px solid var(--color-over-room);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-over-room);
+  outline-offset: var(--focus-w);
   border-radius: var(--radius-paper);
 }
 .today-notices-act.is-foot {
@@ -1322,7 +1332,8 @@ a.today-chip:not(:disabled):active {
   }
 }
 .today-tab:focus-visible {
-  outline: 2px solid var(--color-frost);
+  outline: var(--focus-ring);
+  outline-color: var(--color-frost);
   outline-offset: 1px;
 }
 .today-tab[aria-selected="true"] {
@@ -1422,7 +1433,8 @@ a.today-chip:not(:disabled):active {
   }
 }
 .today-card-head:focus-visible {
-  outline: 2px solid var(--color-frost);
+  outline: var(--focus-ring);
+  outline-color: var(--color-frost);
   outline-offset: 1px;
 }
 .today-state .today-empty.is-short {
@@ -1464,7 +1476,8 @@ a.today-chip:not(:disabled):active {
   }
 }
 .today-app-tile:focus-visible {
-  outline: 2px solid var(--color-frost);
+  outline: var(--focus-ring);
+  outline-color: var(--color-frost);
   outline-offset: 1px;
 }
 .today-app-tile[data-unlinked] {
@@ -1543,7 +1556,8 @@ a.today-chip:not(:disabled):active {
   }
 }
 .today-app-pair > .today-app-open:focus-visible {
-  outline: 2px solid var(--color-frost);
+  outline: var(--focus-ring);
+  outline-color: var(--color-frost);
   outline-offset: 1px;
 }
 .today-app-pair .today-app .today-row-why {
@@ -1641,8 +1655,9 @@ a.today-chip:not(:disabled):active {
   transform: scale(0.97);
 }
 .today-btn:focus-visible {
-  outline: 2px solid var(--color-frost);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-frost);
+  outline-offset: var(--focus-w);
 }
 .today-btn:disabled {
   opacity: 0.45;
@@ -1774,7 +1789,8 @@ a.today-chip:not(:disabled):active {
   }
 }
 .today-note-link:focus-visible {
-  outline: 2px solid var(--color-frost);
+  outline: var(--focus-ring);
+  outline-color: var(--color-frost);
   outline-offset: 1px;
 }
 .today-note-where {
@@ -1807,7 +1823,8 @@ a.today-chip:not(:disabled):active {
   }
 }
 .today-picker-row:focus-visible {
-  outline: 2px solid var(--color-frost);
+  outline: var(--focus-ring);
+  outline-color: var(--color-frost);
   outline-offset: 1px;
 }
 .today-picker-title {

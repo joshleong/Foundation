@@ -48,7 +48,8 @@
   color: var(--color-frost);
 }
 .error-card-btn:focus-visible {
-  outline: 1px solid var(--color-bad);
+  outline: var(--focus-ring);
+  outline-color: var(--color-bad);
   outline-offset: 1px;
 }
 .error-card-close {

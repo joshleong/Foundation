@@ -50,8 +50,8 @@
   color: var(--color-pulse);
 }
 .privacy-body a:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-radius: var(--radius-paper);
 }
 .privacy-updated {

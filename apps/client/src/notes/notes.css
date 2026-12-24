@@ -42,8 +42,8 @@
 .voice-play:focus-visible,
 .voice-wave:focus-visible,
 .voice-speed:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .voice-wave {
   position: relative;

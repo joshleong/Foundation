@@ -52,8 +52,8 @@
 .server-switch-more:focus-visible,
 .server-note:focus-visible,
 .server-switch-kind:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .server-switch-pill[aria-expanded="true"] {
   color: var(--color-frost);

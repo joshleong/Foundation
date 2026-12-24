@@ -40,6 +40,7 @@
   --ink-soft: var(--cad-print);
   --ink: var(--cad-print);
   --color-pulse: var(--cad-print);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   color: var(--cad-print);
 }
 [data-cad-paper]:not([data-cad-paper="grey"]) .cad-gizmo-tools svg {
@@ -124,8 +125,9 @@
   background: var(--color-raise);
 }
 .cad-papers input:focus-visible {
-  outline: 2px solid var(--cad-print);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-color: var(--cad-print);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 @media (forced-colors: active) {
   .cad-papers input {
@@ -171,8 +173,9 @@
   cursor: pointer;
 }
 .cad-paper-compact:focus-within {
-  outline: 2px solid var(--cad-print);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-color: var(--cad-print);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 @container tray (max-width: 338px) {
   .cad-papers {
@@ -375,8 +378,8 @@ body.is-connecting .cad-gizmo {
   transform: scale(0.9);
 }
 .cad-gizmo-tools button:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .cad-gizmo-tools svg {
   width: 15px;
@@ -515,12 +518,12 @@ body.is-connecting .cad-gizmo {
 .cad-pin.is-picked > span,
 .cad-pin.is-picked .cad-pin-dot {
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--color-pulse) 45%, transparent),
+    var(--pick-ring-out),
     var(--shadow-sheet);
 }
 .cad-pin-dot:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 /* a small card: the dots alone, the words when one is pointed at (and in its tip) */
 @container cad (max-width: 300px) {
@@ -610,8 +613,8 @@ body.is-connecting .cad-gizmo {
   background: color-mix(in srgb, var(--color-frost) 8%, transparent);
 }
 .cad-note-tools button:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .cad-note-tools svg {
   width: 16px;
@@ -879,9 +882,8 @@ body.is-connecting .cad-gizmo {
   scale: 1.12;
 }
 .cad-slider:focus-visible .cad-slider-thumb {
-  box-shadow:
-    0 0 0 2px var(--color-raise),
-    0 0 0 4px var(--color-pulse);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .tray-slide.is-x {
   --axis: var(--axis-x);

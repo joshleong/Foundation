@@ -169,8 +169,8 @@
   }
 }
 .crew-guide-x:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 
 /* ---------- the voice sheet: rises from the bottom (hold Space) ---------- */
@@ -351,8 +351,8 @@
   cursor: pointer;
 }
 .crew-row-btn:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 @media (hover: hover) {
   .crew-row-btn:hover {
@@ -597,8 +597,8 @@
 .level-back:focus-visible,
 .level-step:focus-visible,
 .level-make:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 @media (hover: hover) {
   .level-back:hover,

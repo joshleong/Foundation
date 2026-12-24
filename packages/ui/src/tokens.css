@@ -354,8 +354,15 @@
   --ring-w: 1px;
   --ring-ink: color-mix(in srgb, var(--color-frost) 42%, transparent);
   --pick-ring: inset 0 0 0 var(--ring-w) var(--ring-ink);
+  /* the same ring outside the thing, where its own face is a colour the ring would be lost on (a pin) */
+  --pick-ring-out: 0 0 0 var(--ring-w) var(--ring-ink);
+  /* Keyboard focus is the one 2 px ring. A rule picks only its ink (outline-color) and where it sits (outline-offset).
+     The ring takes its ink where it is declared, so a scope that sets --color-pulse again declares --focus-ring again
+     (test/rings.test.ts). A field you type in keeps its hairline in the accent and wears --field-halo. */
   --focus-w: var(--space-1);
   --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
+  --field-halo: 0 0 0 var(--focus-w) var(--color-pulse-dim);
+  --field-line: inset 0 0 0 var(--ring-w) var(--color-pulse);
   /* one card lying on another (a pile of pictures): the shade the upper one drops on the one under it, close and
      soft, the same by day and at night (a shadow is dark in any room) */
   /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */
@@ -434,6 +441,8 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   --color-volt: var(--color-over-room);
   --color-pulse-dim: color-mix(in srgb, var(--color-over-room) 16%, transparent);
+  --field-halo: 0 0 0 var(--focus-w) var(--color-pulse-dim);
+  --field-line: inset 0 0 0 var(--ring-w) var(--color-pulse);
   --color-agent: var(--color-over-room);
   --color-agent-dim: color-mix(in srgb, var(--color-over-room) 18%, transparent);
   --color-on-fill: var(--color-room-shade);

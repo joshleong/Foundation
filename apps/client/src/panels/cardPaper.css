@@ -47,6 +47,7 @@
   --paper-raised: var(--card-face);
   --color-panel: var(--card-well);
   --color-pulse: var(--card-print);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   --select: var(--card-print);
   --select-soft: color-mix(in srgb, var(--card-print) 14%, var(--card-face));
   color: var(--card-print);
@@ -69,6 +70,7 @@
   --ink: var(--plain-ink);
   --ink-soft: var(--plain-mist);
   --color-pulse: var(--plain-pulse);
+  --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   --select: var(--plain-pulse);
   --select-soft: color-mix(in srgb, var(--plain-pulse) 14%, var(--plain-face));
 }

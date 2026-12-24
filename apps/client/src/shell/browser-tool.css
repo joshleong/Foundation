@@ -69,7 +69,7 @@
   cursor: pointer;
 }
 .btool-tab-main:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: -1px;
 }
 .btool-tab.is-on {
@@ -105,7 +105,7 @@
   cursor: pointer;
 }
 .btool-tab-x:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 @media (hover: hover) {
@@ -172,8 +172,8 @@
   user-select: none;
 }
 .btool-page:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .btool-canvas {
   display: block;

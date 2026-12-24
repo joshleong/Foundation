@@ -215,7 +215,7 @@
   opacity: 0;
   cursor: pointer;
 }
-.meeting-transcription:focus-within { outline: var(--space-1) solid var(--color-pulse); }
+.meeting-transcription:focus-within { outline: var(--focus-ring); }
 @container meeting (max-width: 490px) {
   .meeting-devices .meeting-access span { display: none; }
   .meeting-devices .meeting-access { padding: 0; }
@@ -321,8 +321,8 @@
 }
 .meeting-room .meeting-actions-sheet > button:enabled:hover { background: var(--color-panel); }
 .meeting-stack .meeting-pill button:focus-visible {
-  outline: var(--space-1) solid var(--color-pulse);
-  outline-offset: calc(-1 * var(--space-1));
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 @media (prefers-reduced-motion: no-preference) {
   .meeting-actions-sheet { animation: meeting-lift var(--dur-quick) var(--ease-out-soft); }

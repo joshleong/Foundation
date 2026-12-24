@@ -64,8 +64,8 @@
   font: 400 var(--text-13) / 1 var(--font-sans);
 }
 .htab-search:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-color: var(--color-pulse);
 }
 
@@ -99,8 +99,8 @@
 }
 .htab-where:focus-visible,
 .htab-back:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-radius: var(--radius-paper);
 }
 
@@ -137,8 +137,8 @@
   }
 }
 .htab-row-main:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
   border-radius: var(--radius-paper);
 }
 .htab-row-when {

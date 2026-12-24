@@ -215,8 +215,8 @@ body.is-watching .world :is(.section-card, .section-content, .frame-anchor, .tab
   border-radius: var(--radius-paper);
 }
 .bw-bar:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .bw-track {
   display: block;

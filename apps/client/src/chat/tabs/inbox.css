@@ -161,8 +161,8 @@
   transform: scale(0.995);
 }
 .inbox-portal:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .inbox-portal-text {
   flex: 1;
@@ -312,7 +312,7 @@
 .inbox-start textarea:focus-visible,
 .inbox-settings select:focus-visible,
 .chat-draft-edit textarea:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: -1px;
   border-color: var(--color-pulse);
 }
@@ -339,8 +339,8 @@
 .inbox-settings summary:focus-visible,
 .inbox-chip button:focus-visible,
 .inbox-seg button:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-radius: var(--radius-paper);
 }
 .inbox-setting {

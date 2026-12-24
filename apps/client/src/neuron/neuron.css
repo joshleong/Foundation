@@ -99,8 +99,8 @@
   text-overflow: ellipsis;
 }
 .neuron :focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 @media (forced-colors: active) {
   .neuron :focus-visible {
@@ -1959,7 +1959,10 @@ a.neuron-commit-sha:hover {
 .neuron-council-line:focus-visible {
   color: var(--color-frost);
   background: color-mix(in srgb, var(--color-frost) 4%, transparent);
-  outline: none;
+}
+.neuron-council-line:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .neuron-fold {
   display: inline-grid;
@@ -1977,7 +1980,6 @@ a.neuron-commit-sha:hover {
 .neuron-fold:focus-visible {
   color: var(--color-frost);
   background: color-mix(in srgb, var(--color-frost) 7%, transparent);
-  outline: none;
 }
 .neuron-fold.is-council {
   position: absolute;
@@ -2441,8 +2443,9 @@ a.neuron-commit-sha:hover {
   box-shadow: var(--shadow-sheet);
 }
 .neuron-could:focus-visible {
-  outline: 2px solid var(--color-frost);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-frost);
+  outline-offset: var(--focus-w);
 }
 /* nothing to give now, or only someone who can change the grid gives it: fainter, and no press */
 .neuron-could[aria-disabled] {

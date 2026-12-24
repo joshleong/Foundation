@@ -105,7 +105,7 @@ button.together-seat:enabled:focus-visible {
 button.together-seat:focus-visible { outline: none; }
 button.together-seat:focus-visible .together-name {
   border-radius: var(--radius-paper);
-  outline: var(--ring-w) solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .together-seat.is-invited .together-name { color: var(--color-ok); }

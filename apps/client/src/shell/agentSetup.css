@@ -117,7 +117,7 @@
   border-color: currentColor;
   background: var(--color-pulse-dim);
 }
-.member-choices label:has(:focus-visible) { outline: var(--ring-w) solid var(--color-pulse); outline-offset: var(--space-1); }
+.member-choices label:has(:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-w); }
 .member-providers { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); }
 .member-providers label { flex-direction: column; justify-content: center; padding-inline: 0; gap: var(--space-2); font-weight: 500; }
 .member-providers .provider-mark { display: flex; pointer-events: none; }
@@ -290,8 +290,8 @@
 }
 .setup-options button:focus-visible,
 .setup-connection summary:focus-visible {
-  outline: var(--space-1) solid var(--color-pulse);
-  outline-offset: calc(-1 * var(--space-1));
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .setup-options button:enabled:is(:focus-visible, :hover) :is(.setup-arrow, .setup-source) {
   color: var(--color-pulse);
@@ -457,7 +457,7 @@
   background: var(--color-raise);
 }
 .setup-model:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .setup-model:disabled {
@@ -586,7 +586,7 @@
   background: var(--color-raise);
 }
 .setup-t3-agent:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .setup-t3-agent.is-on {
@@ -776,7 +776,7 @@
   font-family: var(--font-code);
 }
 .setup-fed-field input:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .setup-fed-hint {

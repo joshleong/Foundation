@@ -14,8 +14,8 @@
   outline: 2px solid transparent;
 }
 .rune-canvas:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 
 /* Rune mirrors what it draws into the page for screen readers (a see-through layer over the window,
@@ -55,8 +55,8 @@
   color: var(--color-frost);
 }
 .rune-mark:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .rune-mark-dot {
   width: 6px;
@@ -115,8 +115,8 @@
   transform: scale(0.97);
 }
 .rune-option:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .rune-option.is-current {
   border-color: var(--color-pulse);

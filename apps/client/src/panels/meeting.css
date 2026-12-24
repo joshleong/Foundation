@@ -375,8 +375,8 @@
 }
 .meeting-sheet :is(input, textarea)::placeholder { color: var(--color-mist); }
 .meeting-sheet :is(input, textarea, select):focus-visible, .meeting-option:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: var(--space-1);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .meeting-time {
   display: grid;
@@ -550,8 +550,8 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
   text-underline-offset: var(--space-1);
 }
 .meeting-download:focus-visible {
-  outline: var(--space-1) solid var(--color-pulse);
-  outline-offset: var(--space-1);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 @container meeting (max-height: 440px) {
   .meeting-lobby { gap: var(--space-2); }

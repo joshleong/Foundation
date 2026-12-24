@@ -85,7 +85,7 @@ test("the ring round a picked cell lies on the grid lines, the same on every sid
   // its neighbours draw the left and top lines (their last pixel), the cell its own right and bottom
   const px = (await page.evaluate(() => window.devicePixelRatio)) || 1;
   const k = box.width / (await cell(1, 2).evaluate((el) => (el as HTMLElement).offsetWidth));
-  const near = (a: number, b: number) => Math.abs(a - b) <= 0.6 * k + 0.01 / px;
+  const near = (a: number, b: number) => Math.abs(a - b) <= 0.5 * k + 0.01 / px;
   expect(near(ring.x, left.x + left.width - k), "left edge on the line between the cells").toBe(true);
   expect(near(ring.y, above.y + above.height - k), "top edge on the line above").toBe(true);
   expect(near(ring.x + ring.width, box.x + box.width), "right edge on the cell's own line").toBe(true);

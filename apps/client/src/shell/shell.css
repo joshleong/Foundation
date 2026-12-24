@@ -26,8 +26,8 @@ body {
   outline: none;
 }
 .shell-main:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .shell .grid-viewport {
   flex: 1;
@@ -67,8 +67,8 @@ body {
   transform: translateY(0);
   opacity: 1;
   pointer-events: auto;
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 
 /* ---------- the floor: chrome drawn on the paper (DESIGN.md → The floor) ----------
@@ -184,8 +184,8 @@ body.is-presenting .world-mask {
   opacity: 1;
 }
 .floor-edge:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 
 /* ---------- top bar: fold · tabs · tools ---------- */
@@ -600,7 +600,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   background: var(--color-pulse-dim);
 }
 .pane-me-button:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .pane-me-email {
@@ -1708,7 +1708,7 @@ body.is-dragging-hit * {
   cursor: pointer;
 }
 .flowform-again-btn:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 @media (hover: hover) {
@@ -1978,8 +1978,8 @@ body.is-carrying * {
   background: color-mix(in srgb, var(--color-frost) 14%, transparent);
 }
 .tool-btn:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 /* the tools for where you are read a step brighter: they are about what's in hand */
 .tool-run.is-place .tool-btn {
@@ -2147,8 +2147,9 @@ body.is-carrying * {
   cursor: pointer;
 }
 .presence-avatar.is-interactive:focus-visible {
-  outline: 2px solid var(--color-agent);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-agent);
+  outline-offset: var(--focus-w);
 }
 .presence-more {
   margin-left: 4px;
@@ -3804,8 +3805,8 @@ body.is-connecting .port-in.is-snap {
 }
 .f-input:focus-visible {
   border-color: var(--color-pulse);
-  box-shadow: 0 0 0 3px var(--color-pulse-dim);
-  outline: 2px solid var(--color-pulse);
+  box-shadow: var(--field-halo);
+  outline: var(--focus-ring);
   outline-offset: -1px;
 }
 
@@ -4053,7 +4054,7 @@ body.is-connecting .port-in.is-snap {
 }
 .design-search:focus-within {
   border-color: var(--color-pulse);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-pulse) 18%, transparent);
+  box-shadow: var(--field-halo);
 }
 .design-search input {
   flex: 1;
@@ -4680,9 +4681,9 @@ body.is-connecting .port-in.is-snap {
   user-select: text;
 }
 .stage-edit:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
-  box-shadow: 0 0 0 3px var(--color-pulse-dim);
+  box-shadow: var(--field-halo);
 }
 .stage-head {
   display: flex;
@@ -4791,7 +4792,7 @@ body.is-connecting .port-in.is-snap {
 .stage-settings input:focus-visible,
 .stage-settings select:focus-visible {
   border-color: var(--color-pulse);
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .stage-artifacts {
@@ -5386,8 +5387,8 @@ body.is-viewer .port {
   background: var(--color-on-fill);
 }
 .egress-switch:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .egress-switch:disabled {
   cursor: default;
@@ -5500,8 +5501,8 @@ body.is-viewer .port {
   background: color-mix(in srgb, var(--color-frost) 14%, transparent);
 }
 .hud-voice > button:focus-visible {
-  outline: var(--space-1) solid var(--color-pulse);
-  outline-offset: calc(-1 * var(--space-1));
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .hud-voice .hud-talk.is-on {
   color: var(--color-agent);
@@ -6005,12 +6006,12 @@ body.is-viewer .port {
   font-size: var(--text-12);
 }
 .places-approve-field:focus {
-  box-shadow: inset 0 0 0 1.5px var(--color-pulse);
+  box-shadow: var(--field-line);
 }
 .places-approve-field:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: -1px;
-  box-shadow: 0 0 0 3px var(--color-pulse-dim);
+  box-shadow: var(--field-halo);
 }
 .places-approve-field::placeholder {
   color: var(--color-dim);
@@ -6399,11 +6400,11 @@ body.is-viewer .port {
 }
 .tool-addr-field:focus,
 .tool-filter:focus {
-  box-shadow: inset 0 0 0 1.5px var(--color-pulse);
+  box-shadow: var(--field-line);
 }
 .tool-addr-field:focus-visible,
 .tool-filter:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .tool-frame {
@@ -6643,8 +6644,9 @@ html[data-theme="room"] .tool-frame.is-themed {
 }
 
 :is(.hud-ask-send, .hud-agents .hud-icon, .hud-talk, .top-btn.is-agent):focus-visible {
-  outline: 2px solid var(--color-agent);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-agent);
+  outline-offset: var(--focus-w);
 }
 
 .turn-error {

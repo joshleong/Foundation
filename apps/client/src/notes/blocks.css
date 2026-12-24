@@ -162,7 +162,7 @@
 }
 .note-block-handle:hover { opacity: 1; background-color: color-mix(in srgb, var(--color-frost) 7%, transparent); }
 .note-block-handle:active { cursor: grabbing; }
-.note-block-handle:focus-visible { outline: 2px solid var(--color-pulse); outline-offset: 1px; }
+.note-block-handle:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .note-block-drop {
   position: absolute;
   z-index: var(--z-tools);
@@ -310,7 +310,7 @@
 @media (hover: hover) {
   .side-pane .grid-note-where-btn:hover { color: var(--color-frost); }
 }
-.side-pane .grid-note-where-btn:focus-visible { outline: 2px solid var(--color-pulse); outline-offset: -2px; border-radius: var(--radius-paper); }
+.side-pane .grid-note-where-btn:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-w)); border-radius: var(--radius-paper); }
 .side-pane .grid-note-row .pane-glyph { display: inline-flex; justify-content: center; }
 .side-pane .grid-note-row .pane-row { font-weight: 400; color: var(--color-mist); }
 .side-pane .grid-note-row .pane-row.is-current { color: var(--color-frost); }

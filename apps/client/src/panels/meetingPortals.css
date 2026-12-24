@@ -27,8 +27,8 @@
   visibility: hidden;
 }
 .meeting-drag-handle:focus-visible {
-  outline: var(--space-1) solid var(--color-pulse);
-  outline-offset: calc(-1 * var(--space-1));
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .meeting-drag-hint {
   position: absolute;
@@ -77,8 +77,8 @@
   cursor: grabbing;
 }
 .meeting-floating:focus-visible {
-  outline: var(--space-1) solid var(--color-pulse);
-  outline-offset: var(--space-1);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .meeting-floating[data-found] {
   z-index: var(--z-content);
@@ -134,8 +134,8 @@
 }
 .meeting-resize:focus-visible { outline: none; }
 .meeting-flight:has(> .meeting-resize:focus-visible) .meeting-portal {
-  outline: var(--ring-w) solid var(--color-pulse);
-  outline-offset: var(--space-1);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .meeting-flight[data-held] .meeting-resize { visibility: hidden; }
 .meeting-flight[data-held] .meeting-floating { outline: none; }
@@ -273,7 +273,7 @@
   box-shadow: var(--shadow-sheet);
 }
 .meeting-find:focus-visible { outline: none; }
-.meeting-find:focus-visible > span { outline: var(--space-1) solid var(--color-pulse); }
+.meeting-find:focus-visible > span { outline: var(--focus-ring); }
 .meeting-find:active > span { background: var(--color-pulse-dim); }
 @media (pointer: coarse) {
   .meeting-find > span { min-width: var(--touch-min); min-height: var(--touch-min); }
