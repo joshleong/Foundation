@@ -41,7 +41,7 @@ const WIDE_GAP = 260; // a gap up to this wide has a road down its middle
 const JOIN = 0.45; // a px along a trunk that ends at the same card
 const ALONG = 0.6; // extra per px lying on a line that goes somewhere else
 const CROSS = 36; // crossing one
-const PULL = 0.0001; // of two equal ways, the one that turns nearer the middle
+const PULL = 0.002; // of two equal ways, the one that turns nearer the middle: per px each turn is from it
 
 const DX = [1, 0, -1, 0];
 const DY = [0, 1, 0, -1];
@@ -271,8 +271,7 @@ export class Floor {
         if (price === Infinity) continue;
         const len = flat ? Math.abs(xs[ni] - xs[i]) : Math.abs(ys[nj] - ys[j]);
         let c = d0 + len * price * ((flat ? shareH : shareV).get(piece) ?? 1);
-        if (k !== dir) c += BEND;
-        if (opts.pull) c += PULL * len * Math.abs(flat ? ys[j] - opts.pull.y : xs[i] - opts.pull.x);
+        if (k !== dir) c += BEND + (opts.pull ? PULL * (Math.abs(xs[i] - opts.pull.x) + Math.abs(ys[j] - opts.pull.y)) : 0);
         if ((flat ? crossH : crossV).has(to2)) c += CROSS;
         relax(to2 * 4 + k, c, state);
       }

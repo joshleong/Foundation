@@ -155,3 +155,17 @@ test("two trunks in one gap stand apart in it, and stay on each other where it i
   assert.ok(Math.abs(p - q) >= 5, `${p} ${q}`);
   lanesIn(10);
 });
+
+test("a card put back where it was, to a hair, gives its line the same road", () => {
+  const roadAt = (off: number) => {
+    const cards = { from: box(0, 0), above: box(500, -300), past: box(900, -180, 300, 230), to: box(1500, 40) };
+    const moved = Object.fromEntries(Object.entries(cards).map(([k, r], i) => [k, { ...r, x: r.x + off * Math.sin(i + 1), y: r.y + off * Math.cos(i + 1) }]));
+    return yard(moved, [["from", "to"], ["from", "above"]]).get("from>to")!.pts;
+  };
+  const was = roadAt(0);
+  for (const off of [1e-9, -1e-9, 1e-6, -1e-6, 0.01, -0.01]) {
+    const now = roadAt(off);
+    assert.equal(now.length, was.length);
+    now.forEach((p, i) => assert.ok(Math.hypot(p.x - was[i].x, p.y - was[i].y) < 0.1, `${off}: ${JSON.stringify(now)} was ${JSON.stringify(was)}`));
+  }
+});
