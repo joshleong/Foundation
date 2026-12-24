@@ -4379,7 +4379,7 @@
       "milestone": "primitives",
       "area": "tables",
       "status": "review",
-      "body": "2026-12-22. `add_chart`, `set_chart`; bar, stacked, line, area; projected dashed, simulated dotted; right in the past and carried by a kept grid. Evidence: `docs/evidence/2026-12-22_chart-card/`.\n\n2026-12-23 (SPEC §0.81): twenty-eight kinds; folded tables; room between sections; notes beside cards; Remove background; cursors with their pictures; Text voices; a zoom whose detail fades.\n\nOpen: an editor for a person; `connect` to a chart; frame rate with many charts and across a zoom."
+      "body": "2026-12-22. `add_chart`, `set_chart`; bar, stacked, line, area; projected dashed, simulated dotted; right in the past and carried by a kept grid. Evidence: `docs/evidence/2026-12-22_chart-card/`.\n\n2026-12-23 (SPEC §0.81): twenty-eight kinds; folded tables; room between sections; notes beside cards; Remove background; cursors with their pictures; Text voices; a zoom whose detail fades; pages that rest as a recording of themselves.\n\nOpen: an editor for a person; `connect` to a chart; frame rate with many charts and across a zoom."
     },
     {
       "id": "very-large-grids",

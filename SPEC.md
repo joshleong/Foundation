@@ -1723,8 +1723,9 @@ Josh: "It should not push down the cad, when rolling over, and the functionality
 - **An agent's cursor carries its picture** (`shell/CrewFace.tsx`), the character the council shows for it, live and in the past.
 - **A Text has a voice** (`TextView.tsx`): a light headline, a sentence, a quiet label.
 - **A zoom's change of detail fades** (`lib/farDetail.ts`). Across half size a section's words fade out, the look changes while nothing shows, and the bars fade in: 80 ms out, 160 ms in. With reduced motion it changes at once.
+- **Recorded loops** (`packages/protocol/src/loops.ts`, `looptools.ts`, `panels/RecordedPage.tsx`, `components/LoopFace.tsx`, `lib/loopPolicy.ts`). A page card can keep a short silent recording of itself with its first frame. At rest it plays that, marked with its date; the page loads only when a person uses the card, and one that doesn't come leaves the recording playing with the reason. A video card can be a loop too. Six play at once: on the screen, 200 px or wider, nearest the middle. Agents have `set_page_loop`, and `place_file` with `loop`, `still` and `bare`; `scripts/record-loop.mjs` makes the files.
 
-**Checked.** Each part with its own tests and in a real browser, day and night, on made-up data: `docs/evidence/2026-12-23_chart-kinds/`, `_room-and-folds/`, `_margin-notes/`, `_cut-out/`; `room-folds`, `cut-out-picture`, `margin-notes`, `picture-cut`, `crew-faces`.
+**Checked.** Each part with its own tests and in a real browser, day and night, on made-up data: `docs/evidence/2026-12-23_chart-kinds/`, `_room-and-folds/`, `_margin-notes/`, `_cut-out/`, `_page-loops/`; `page-loops`, `room-folds`, `cut-out-picture`, `margin-notes`, `picture-cut`, `crew-faces`.
 
 ## 1. What Foundation is
 
@@ -2218,6 +2219,7 @@ Native full OS VMs (2026-11-20, Josh): **implemented / Review; real QEMU runs on
 | Sections insert on a line; tables fold; grids have room (`tracks.room`) | `packages/protocol/src/tracks.ts`, `columntools.ts` | done 2026-12-23 (§0.81) |
 | Notes stand beside cards (`leave_note` beside, side, at) | `shell/MarginNotes.tsx`, `marginnotes.ts` | done 2026-12-23 (§0.81) |
 | A picture without its background | `picturecut.ts`, `cuttools.ts` | done 2026-12-23 (§0.81). Plain grounds only |
+| A live page rests as a recording of itself; silent video loops | `loops.ts`, `looptools.ts`, `RecordedPage.tsx`, `LoopFace.tsx` | done 2026-12-23 (§0.81). Not in Foundation Beta |
 
 ---
 
@@ -2359,7 +2361,7 @@ Every integration is off until its key exists; the server always starts. Copy `.
 
 ## 7. Known issues
 
-**Presenting a grid (2026-12-23, §0.81).** Docked, pinned and folded cards keep their notes in the pill. A cut-out works from a plain ground; a photograph's background is left alone. `table-size.spec.ts` fails: the bumps show at rest. A chart still has no editor for a person. A zoom across a large grid is not smooth: 30 sections run at 15 to 20 frames a second, as before; the slowest one in twenty fell from 250 to 100 ms, but the middle frame rose from 33 to 50 ms, and why has not been found (`docs/evidence/2026-12-23_zoom-crossfade/`).
+**Presenting a grid (2026-12-23, §0.81).** Six loops at once was measured with the graphics card decoding; a computer that decodes on its processor was not. Docked, pinned and folded cards keep their notes in the pill. A cut-out works from a plain ground; a photograph's background is left alone. `table-size.spec.ts` fails: the bumps show at rest. A chart still has no editor for a person. A zoom across a large grid is not smooth: 30 sections run at 15 to 20 frames a second, as before; the slowest one in twenty fell from 250 to 100 ms, but the middle frame rose from 33 to 50 ms, and why has not been found (`docs/evidence/2026-12-23_zoom-crossfade/`).
 
 **Agent cities (2026-12-23).** Days have been run only with the scripted stand-in: no real model has lived a day in a city yet. Browser checks ran headless on software drawing, so frame rate on a real GPU is not measured. Citizenship and memories belong to one grid, and a kept grid does not carry its cities' entries. Two wire checks fail on this Windows machine, on main without this work as well: the tooltip in `number-route.spec.ts` (test 3), and in `flows.spec.ts` test 2 a fed table still shows a column its lens leaves out, which holds back the tests after it.
 
