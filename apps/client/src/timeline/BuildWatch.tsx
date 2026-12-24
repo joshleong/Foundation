@@ -10,7 +10,7 @@ import { getUi, useUi } from "../state/ui";
 import { sectionFocusRect } from "../components/GridViewport";
 import { MicGlyph, TimeGlyph } from "../shell/glyphs";
 import { BUILD_MINUTES, whenWords } from "./logic";
-import { cameraPath, captionAt, sayAt, shotAt, whoWords, type Shot, type View, type Who } from "./build";
+import { cameraPath, captionAt, sayAt, shotAt, whoWords, workedFor, type Shot, type View, type Who } from "./build";
 import { atWork, getWatch, planWatch, replayWatch, setWatchFollowing, setWatchMinutes, stopWatch, toggleWatchLanes, useBuildKey, useWatch, type Geometry, type Watch } from "./watch";
 import { clearBuild, paintBuild } from "./BuildSection";
 import "./watch.css";
@@ -359,7 +359,7 @@ function Closing({ w }: { w: Watch }) {
   return (
     <p className="bw-line" data-bw-closing>
       <b>{said ? `Built by ${said}` : "As it stands now"}</b>
-      <span className="bw-where">in {span(at[at.length - 1] - at[0])}</span>
+      <span className="bw-where">in {span(workedFor(at))}</span>
     </p>
   );
 }

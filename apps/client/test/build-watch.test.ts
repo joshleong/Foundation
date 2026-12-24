@@ -8,7 +8,7 @@ import * as Y from "yjs";
 import { boardMaps, type CursorSample, type ObjectDoc, type TableDoc, type TimelineEvent } from "@foundation/protocol";
 import { pastTable } from "../src/panels/pastTable";
 import { buildPace, MAX_BEAT, PACE_LEAD, PACE_TAIL, playOn } from "../src/timeline/logic";
-import { CAMERA_SPEED, CAPTION_HOLD, LEGIBLE, SHOT_HOLD, buildBeats, buildCaptions, buildScript, buildSteps, cameraPath, captionAt, planSays, planShots, sayAt, shotAt, standsOf, stateAt, whoWords, wordsFor, workingAt, type BuildStep, type Rect } from "../src/timeline/build";
+import { CAMERA_SPEED, CAPTION_HOLD, LEGIBLE, SHOT_HOLD, buildBeats, buildCaptions, buildScript, buildSteps, cameraPath, captionAt, planSays, planShots, sayAt, shotAt, standsOf, stateAt, whoWords, wordsFor, workedFor, workingAt, type BuildStep, type Rect } from "../src/timeline/build";
 
 const T0 = 1_760_000_000_000;
 const MIN = 60_000;
@@ -341,4 +341,13 @@ test("a table in the past shows what its formulas came to then, on the live tabl
   // only what the card has room for: its bar, its letters and three rows
   assert.equal(pastTable(doc, table, { w: 10_000, h: 52 + 32 + 120 }).rows.length, 3);
   assert.equal(pastTable(doc, { ...table, rows: Infinity, cols: "x" } as never, { w: 500, h: 500 }).rows.length, 0, "a malformed size costs the table only");
+});
+
+test("a build is as long as it was worked on: a change the next day does not stretch it", () => {
+  const night = [0, 3 * MIN, 5 * MIN, 14 * MIN].map((d) => T0 + d);
+  assert.equal(workedFor(night), 14 * MIN);
+  assert.equal(workedFor([...night, T0 + 18 * 60 * MIN]), 14 * MIN);
+  assert.equal(workedFor([...night, T0 + 18 * 60 * MIN, T0 + 18 * 60 * MIN + 2 * MIN]), 16 * MIN, "a second sitting is added");
+  assert.equal(workedFor([T0]), 0);
+  assert.equal(workedFor([]), 0);
 });

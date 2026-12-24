@@ -622,3 +622,10 @@ export function whoWords(w: Who): string {
   if (w.kind !== "agent" || (w.for && w.name === `${w.for}'s agent`)) return w.name;
   return w.for ? `${w.name}, an agent working for ${w.for}` : `${w.name}, an agent`;
 }
+
+/** a pause longer than this is not part of the work */
+export const BREAK = 30 * 60_000;
+/** how long a build was worked on, from when each change was kept: the pauses past BREAK are left out, so one small change
+    the next day (a server opening the grid again writes one) does not make a build of minutes one of hours */
+export const workedFor = (at: readonly number[]): number =>
+  at.reduce((sum, t, i) => (i && t - at[i - 1] <= BREAK ? sum + t - at[i - 1] : sum), 0);

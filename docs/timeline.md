@@ -151,6 +151,8 @@ draw it.
 - **The pace** (`buildPace`) maps playing time to board time, forwards only. Every change has its moment, a quiet hour is a
   beat, and the length is the one chosen; a short build ends early rather than drag. Seeking, the lanes and the clock stay
   in board time. It keeps to the clock: a slow machine draws fewer frames and shows several changes at once.
+- **The closing line** says how long it was worked on (`workedFor`): pauses over half an hour are left out, so a change
+  the next day, or the server opening the grid again, does not stretch it.
 - **What is drawn.** A card that is already as it is now is the live card, shown by an attribute (`data-build`). One that
   isn't yet, or is gone, is drawn from the history (`OldCard`). Cards stand where they stand now, so nothing jumps about as
   a section fills: how a card was moved around is not shown. A table drawn from the history has the live table's columns
