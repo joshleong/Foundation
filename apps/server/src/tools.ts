@@ -47,7 +47,11 @@ import {
   NOTE_SIZES,
   MARGIN_NOTE_CHARS,
   NOTE_SIDES,
+  TEXT_FONTS,
   TEXT_FX,
+  TEXT_SET,
+  TEXT_VOICES,
+  type TextVoice,
   TEXT_PX,
   TEXT_PX_MAX,
   TEXT_PX_MIN,
@@ -134,10 +138,11 @@ function textPx(px?: number): number {
   return Math.round(Math.min(TEXT_PX_MAX, Math.max(TEXT_PX_MIN, px ?? TEXT_PX)));
 }
 /** Estimate the box for the section until the editor measures it in the display face. */
-function textBox(words: string, px: number): { w: number; h: number } {
+function textBox(words: string, px: number, voice?: TextVoice): { w: number; h: number } {
   const lines = (words || "Text").split("\n");
   const longest = lines.reduce((n, line) => Math.max(n, [...line].length), 0);
-  return { w: Math.round(longest * px * 0.56 + px * 0.5), h: Math.round(px * 1.2 * lines.length) };
+  const set = TEXT_SET[voice ?? "bold"];
+  return { w: Math.round(longest * px * set.letter + px * 0.5), h: Math.round(px * set.line * lines.length) };
 }
 
 /** the person a tool acts for (Today's tools are theirs, not the board's) */
@@ -679,10 +684,10 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "add_text",
     description:
-      "Add a Text to a section (created if missing) for a title, label or headline. It keeps line breaks and emoji, never wraps automatically, has no markdown, and isn't listed in Notes. size_px is its type size (12 to 480, 48 when left out). effect animates it: wave, rise, shimmer or type (the letters), or sparkle, embers or confetti (particles around it). background: true gives it paper; it's transparent otherwise. Change its words later with update_card's markdown, its size or effect with update_card's size_px and effect.",
-    schema: z.object({ section: z.string().optional(), text: z.string(), size_px: z.number().optional(), effect: z.enum(TEXT_FX).optional(), background: z.boolean().optional(), name: z.string().optional(), request_id: z.string().optional() }),
+      "Add a Text to a section (created if missing) for a title, label or headline. It keeps line breaks and emoji, never wraps automatically, has no markdown, and isn't listed in Notes. size_px is its type size (12 to 480, 48 when left out). effect animates it: wave, rise, shimmer or type (the letters), or sparkle, embers or confetti (particles around it). voice says how it is spoken: display for a headline (large and light), body for a sentence, quiet for a label beside a value; bold when left out. font: sans, serif or mono, else the display face. background: true gives it paper; it's transparent otherwise. Change its words later with update_card's markdown, its size, effect or voice with update_card's size_px, effect and voice.",
+    schema: z.object({ section: z.string().optional(), text: z.string(), size_px: z.number().optional(), effect: z.enum(TEXT_FX).optional(), voice: z.enum(TEXT_VOICES).optional(), font: z.enum(TEXT_FONTS).optional(), background: z.boolean().optional(), name: z.string().optional(), request_id: z.string().optional() }),
     write: true,
-    run: (ctx, { section, text, size_px, effect, background, name }) => {
+    run: (ctx, { section, text, size_px, effect, voice, font, background, name }) => {
       const words = textWords(text);
       const px = textPx(size_px);
       const t = editBoard(ctx.boardId, "agent", (doc) => {
@@ -696,11 +701,13 @@ export const TOOLS: BoardTool[] = [
           y: 0,
           float: false,
           bornAt: Date.now(),
-          ...textBox(words, px),
+          ...textBox(words, px, voice),
           text: words,
           line: true,
           ...(px !== TEXT_PX ? { px } : {}),
           ...(effect ? { fx: effect } : {}),
+          ...(voice ? { voice } : {}),
+          ...(font ? { font } : {}),
           ...(background ? { paper: true } : {}),
           ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}),
         };
@@ -750,9 +757,10 @@ export const TOOLS: BoardTool[] = [
       add_ports: z.array(portSchema).optional(),
       size_px: z.number().optional(),
       effect: z.enum([...TEXT_FX, "none"]).optional(),
+      voice: z.enum([...TEXT_VOICES, "bold"]).optional(),
     }),
     write: true,
-    run: (ctx, { id, section, markdown, add_ports, size_px, effect, ...patch }) => {
+    run: (ctx, { id, section, markdown, add_ports, size_px, effect, voice, ...patch }) => {
       editBoard(ctx.boardId, "agent", (doc) => {
         const m = boardMaps(doc);
         const o = m.objects.get(id);
@@ -766,12 +774,16 @@ export const TOOLS: BoardTool[] = [
         }
         if (markdown !== undefined && o.kind === "note" && o.ref) throw new HttpError(400, `This card shows the note page “${o.ref}”: write its words with update_card on that board (board "${o.ref}", id "${NOTE_BODY}")`);
         const isText = o.kind === "note" && !!(o as NoteDoc).line;
-        if ((size_px !== undefined || effect !== undefined) && !isText) throw new HttpError(400, "size_px and effect are a Text's (made with add_text); a note's size is its text_size");
+        if ((size_px !== undefined || effect !== undefined || voice !== undefined) && !isText) throw new HttpError(400, "size_px, effect and voice are a Text's (made with add_text); a note's size is its text_size");
         if (isText && markdown !== undefined) markdown = textWords(markdown);
-        if (isText && (size_px !== undefined || markdown !== undefined)) {
+        if (isText && voice !== undefined) {
+          if (voice === "bold") delete next.voice;
+          else next.voice = voice;
+        }
+        if (isText && (size_px !== undefined || markdown !== undefined || voice !== undefined)) {
           const px = size_px !== undefined ? textPx(size_px) : ((o as NoteDoc).px ?? TEXT_PX);
           if (size_px !== undefined) next.px = px;
-          Object.assign(next, textBox(markdown ?? m.noteText.get(id)?.toString() ?? "", px));
+          Object.assign(next, textBox(markdown ?? m.noteText.get(id)?.toString() ?? "", px, next.voice as TextVoice | undefined));
         }
         if (isText && effect !== undefined) {
           if (effect === "none") delete next.fx;

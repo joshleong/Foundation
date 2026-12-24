@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import { usePaperColor } from "../lib/cardPaper";
 import { createPortal } from "react-dom";
 import { onLook } from "@foundation/ui";
-import { MARK_TONES, TEXT_PX, type MarkTone, type TextFont, type TextFx, type TextList } from "@foundation/protocol";
+import { MARK_TONES, TEXT_PX, type MarkTone, type TextFont, type TextFx, type TextList, type TextVoice } from "@foundation/protocol";
 import { moveNote, removeNote, setTextLook, takeFreshNote, updateNoteText, type NoteMeta } from "../state/store";
 import { getUi } from "../state/ui";
 import { countRender } from "../state/renders";
@@ -11,7 +11,7 @@ import { CardButton, CardMore, CardPill } from "./CardChrome";
 import { ExpandGlyph } from "./Fullscreen";
 import { ChannelNubs } from "./ChannelNubs";
 import { EmojiPicker } from "../chat/EmojiPicker";
-import { FONT_LABEL, INK_LABEL, LIST_LABEL } from "./textFormat";
+import { FONT_LABEL, INK_LABEL, LIST_LABEL, VOICE_LABEL } from "./textFormat";
 import "./text-view.css";
 
 /** text set under this is a bar once its section is drawn small; larger, it is the label that still reads (far-detail.css) */
@@ -185,7 +185,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
     fonts?.addEventListener?.("loadingdone", measure);
     return () => fonts?.removeEventListener?.("loadingdone", measure);
-  }, [lines, px, note.font, list]);
+  }, [lines, px, note.font, note.voice, list]);
   // the section's flow reads `w` and `h`: whoever is writing in it (or just sized it) keeps them up to date, so the
   // cards around it make room as it grows
   const mine = useRef(false);
@@ -224,7 +224,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   };
 
   // a face or a list changes its box: whoever chose it keeps its size up to date
-  const format = (look: { font?: TextFont | null; ink?: MarkTone | null; list?: TextList | null }) => {
+  const format = (look: { font?: TextFont | null; voice?: TextVoice | null; ink?: MarkTone | null; list?: TextList | null }) => {
     mine.current = true;
     setTextLook(note.id, look);
   };
@@ -268,6 +268,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
       <div
         className="text-inner"
         data-font={note.font}
+        data-voice={note.voice}
         data-ink={note.ink}
         data-far-small={px < FAR_SMALL_TEXT ? "" : undefined}
         style={{ ["--text-px" as string]: `${px}px`, height: box.h - 2 }}
@@ -339,7 +340,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
       {fmtMenu &&
         createPortal(
           <TextPop anchor={fmtMenu} label="Format" onClose={() => setFmtMenu(null)}>
-            <FormatRows font={note.font} ink={note.ink} list={list} onFont={(font) => format({ font })} onInk={(ink) => format({ ink })} onList={(to) => format({ list: to })} />
+            <FormatRows font={note.font} voice={note.voice} onVoice={(voice) => format({ voice })} ink={note.ink} list={list} onFont={(font) => format({ font })} onInk={(ink) => format({ ink })} onList={(to) => format({ list: to })} />
           </TextPop>,
           document.body,
         )}
@@ -403,7 +404,7 @@ function TextPop({ anchor, label, onClose, children }: { anchor: HTMLElement; la
 }
 
 /** the Format menu: the face, the colour, and whether it is a list (the menu, and #/design's still copy of it) */
-export function FormatRows({ font, ink, list, onFont, onInk, onList }: { font?: TextFont; ink?: MarkTone; list?: TextList; onFont?(f: TextFont | null): void; onInk?(t: MarkTone | null): void; onList?(l: TextList | null): void }) {
+export function FormatRows({ font, voice, onVoice, ink, list, onFont, onInk, onList }: { font?: TextFont; voice?: TextVoice; onVoice?(v: TextVoice | null): void; ink?: MarkTone; list?: TextList; onFont?(f: TextFont | null): void; onInk?(t: MarkTone | null): void; onList?(l: TextList | null): void }) {
   return (
     <>
       <div className="text-fx-eyebrow">Font</div>
@@ -414,6 +415,14 @@ export function FormatRows({ font, ink, list, onFont, onInk, onList }: { font?: 
               Ag
             </span>
             <span className="text-format-name">{name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="text-fx-eyebrow">Voice</div>
+      <div className="text-format-lists" role="group" aria-label="Voice">
+        {VOICE_LABEL.map(([v, name]) => (
+          <button key={name} type="button" role="menuitemradio" aria-checked={(voice ?? null) === v} className={"text-format-list" + ((voice ?? null) === v ? " is-on" : "")} onClick={() => onVoice?.(v)}>
+            {name}
           </button>
         ))}
       </div>
@@ -465,7 +474,7 @@ export function FxRows({ current, onPick }: { current?: TextFx; onPick?(fx: Text
  * A Text held still, for #/design: the grid's own markup (ObjectFrame's, chrome "icons") and the same letters and
  * particles, with nothing that writes.
  */
-export function TextSpecimen({ text, px = TEXT_PX, fx, font, ink, list, paper, active, editing }: { text: string; px?: number; fx?: TextFx; font?: TextFont; ink?: MarkTone; list?: TextList; paper?: boolean; active?: boolean; editing?: boolean }) {
+export function TextSpecimen({ text, px = TEXT_PX, fx, font, voice, ink, list, paper, active, editing }: { text: string; px?: number; fx?: TextFx; font?: TextFont; voice?: TextVoice; ink?: MarkTone; list?: TextList; paper?: boolean; active?: boolean; editing?: boolean }) {
   const letters = useMemo(() => graphemes(text), [text]);
   const letterFx = fx && !PARTICLE_FX.has(fx) ? fx : null;
   const particles = fx && PARTICLE_FX.has(fx) ? (fx as keyof typeof KINDS) : null;
@@ -473,7 +482,7 @@ export function TextSpecimen({ text, px = TEXT_PX, fx, font, ink, list, paper, a
     <div className="frame-anchor chrome-icons chrome-demo oncall-static">
       <div className={"frame-card text-card" + (active ? " ctx-active" : "") + (paper ? " has-paper" : "") + (editing ? " is-editing" : "")}>
         <div className="frame-body text-body">
-          <div className="text-inner" data-font={font} data-ink={ink} data-far-small={px < FAR_SMALL_TEXT ? "" : undefined} style={{ ["--text-px" as string]: `${px}px`, padding: Math.max(TEXT_AIR_MIN, Math.round(px * TEXT_AIR)) }}>
+          <div className="text-inner" data-font={font} data-voice={voice} data-ink={ink} data-far-small={px < FAR_SMALL_TEXT ? "" : undefined} style={{ ["--text-px" as string]: `${px}px`, padding: Math.max(TEXT_AIR_MIN, Math.round(px * TEXT_AIR)) }}>
             <div className="text-specimen-line">
             {list && <Marks list={list} n={text.split("\n").length} />}
             {editing ? (

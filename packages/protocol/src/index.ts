@@ -406,6 +406,8 @@ export interface NoteDoc extends ObjectBaseDoc, NoteV7Fields {
   font?: TextFont;
   ink?: MarkTone;
   list?: TextList;
+  /** how a Text is spoken (unset: bold, as a Text starts) */
+  voice?: TextVoice;
   /**
    * A margin note (2026-12-05): the card it is about. It is drawn as a tab on that card's edge rather than in the
    * flow, while that card is on the grid; cleared, it is an ordinary note again. An agent leaves one with leave_note.
@@ -431,6 +433,19 @@ export type TextFx = (typeof TEXT_FX)[number];
 /** the faces a Text can be set in besides the display face it starts in */
 export const TEXT_FONTS = ["sans", "serif", "mono"] as const;
 export type TextFont = (typeof TEXT_FONTS)[number];
+/**
+ * How a Text is spoken (2026-12-23, the owner: "Lets apply some more typography to the top"): bold when unset; display
+ * is a headline, large and light with its lines close; body is a sentence to read; quiet is a label beside a value.
+ */
+export const TEXT_VOICES = ["display", "body", "quiet"] as const;
+export type TextVoice = (typeof TEXT_VOICES)[number];
+/** a line of each, as shares of its type size: how high it stands and how wide a letter runs, for a box not measured yet */
+export const TEXT_SET: Record<TextVoice | "bold", { line: number; letter: number }> = {
+  bold: { line: 1.2, letter: 0.56 },
+  display: { line: 1.04, letter: 0.5 },
+  body: { line: 1.42, letter: 0.5 },
+  quiet: { line: 1.42, letter: 0.5 },
+};
 /** a Text as a list: a dot before each line, or its number */
 export const TEXT_LISTS = ["bullet", "number"] as const;
 export type TextList = (typeof TEXT_LISTS)[number];

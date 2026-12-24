@@ -166,3 +166,20 @@ test("every place on the server that rewrites a grid's tracks keeps the rest of 
     }
   assert.deepEqual(found, []);
 });
+
+test("a Text can be spoken as a headline, a sentence or a label", async () => {
+  const { b, doc } = await grid("Voices");
+  const say = (args: object) => runTool(as(b), "add_text", { section: "Costs", text: "Six boats a morning", ...args }) as Promise<{ id: string }>;
+  const card = (id: string) => boardMaps(doc).objects.get(id) as { voice?: string; font?: string; w: number; h: number };
+  const bold = await say({});
+  const light = await say({ voice: "display", font: "mono" });
+  assert.deepEqual([card(bold.id).voice, card(light.id).voice, card(light.id).font], [undefined, "display", "mono"]);
+  assert.ok(card(light.id).h < card(bold.id).h, "a headline's lines are close");
+  await runTool(as(b), "update_card", { id: light.id, voice: "quiet" });
+  assert.equal(card(light.id).voice, "quiet");
+  await runTool(as(b), "update_card", { id: light.id, voice: "bold" });
+  assert.equal("voice" in card(light.id), false);
+  const t = (await runTool(as(b), "add_table", { section: "Costs", name: "Bill", columns: ["Part"], rows: [["Rotor"]] })) as { id: string };
+  await assert.rejects(() => runTool(as(b), "update_card", { id: t.id, voice: "quiet" }), /are a Text's/);
+  await assert.rejects(() => say({ voice: "loud" }));
+});
