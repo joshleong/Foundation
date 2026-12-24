@@ -17,7 +17,9 @@ function sheet(): string {
   c.width = W;
   c.height = H;
   const g = c.getContext("2d")!;
-  const grey = (v: number, a = 1) => `rgb(${v} ${v} ${v} / ${a})`;
+  // greys of the one white that is the same by day and by night: a photo does not follow the room
+  const white = getComputedStyle(document.documentElement).getPropertyValue("--color-over-room").trim();
+  const grey = (v: number, a = 1) => `color-mix(in srgb, color-mix(in srgb, ${white} ${(v / 2.55).toFixed(2)}%, black) ${a * 100}%, transparent)`;
   const wash = (x0: number, y0: number, x1: number, y1: number, ...stops: string[]) => {
     const s = g.createLinearGradient(x0, y0, x1, y1);
     stops.forEach((v, i) => s.addColorStop(i / (stops.length - 1), v));
