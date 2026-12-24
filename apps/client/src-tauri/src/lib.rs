@@ -12,6 +12,7 @@
 //! any other localhost port). The bundled client still opens when
 //! the server is down, so the device's board copies keep working offline.
 
+mod camera_follow;
 mod capture;
 mod local_server;
 #[cfg(windows)]
@@ -120,6 +121,8 @@ pub fn run() {
         .manage(window_size::WindowSize::default())
         .invoke_handler(tauri::generate_handler![
             take_team_link,
+            camera_follow::camera_follow,
+            camera_follow::set_camera_follow,
             local_server::local_server_status,
             local_server::start_meeting_models,
             local_server::start_local_server,

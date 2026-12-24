@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GRID_PLACE, meetingHelpers, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
 import { Avatar } from "../characters/Avatar";
+import { CouncilSilhouette } from "../characters/Council";
 import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { playVoice } from "../lib/meetingAudio";
 import { api } from "../lib/api";
@@ -16,6 +17,7 @@ import { toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { meetingCouncil, meetingMember, workSection } from "./meetingCouncil";
 import { useMeetingCouncil } from "./useMeetingCouncil";
+import { useSpareFaces } from "./useSpareFaces";
 import "./meeting.css";
 
 type Options = { kokoro: boolean; elevenlabs: boolean };
@@ -88,31 +90,17 @@ export function HelperFace({ name, talking }: { name: string; talking: boolean }
   return <MeetingAvatar name={name} character={chars[name]} mood={talking ? "talking" : "idle"} still={!talking} />;
 }
 
-/** The roster owns the face. Keep the local animation until the canvas or its portrait can take over. */
+/** The roster owns the face. Until it can take over, the agent is its own silhouette, in the same place on the bottom edge. */
 export function MeetingAvatar({ name, character, mood, still, voiceLevel }: {
   name: string; character?: RosterCharacter; mood: Mood; still?: boolean; voiceLevel?: () => number;
 }) {
   const face = character?.meetingRig && !still
     ? { ...character, files: { ...character.files, mavatar: character.meetingRig } } : character;
+  const spare = useSpareFaces([name], !character)[name];
   return <span className="meeting-avatar" data-meeting-avatar={name} data-mood={mood} aria-hidden="true">
     {face && <Avatar key={face.id} character={face} mood={mood} framing="bust" still={still} voiceLevel={voiceLevel} />}
-    <FallbackFace name={name} talking={mood === "talking"} />
+    <CouncilSilhouette character={character ?? spare} />
   </span>;
-}
-
-function FallbackFace({ name, talking }: { name: string; talking: boolean }) {
-  const sage = name === "Sage";
-  const color = sage ? "var(--color-crew-2)" : name === "Piper" ? "var(--color-crew-1)" : "var(--color-agent)";
-  return <svg className="meeting-face" viewBox="0 0 100 88" aria-hidden="true" fill={color}>
-    {sage ? <path d="M47 18Q35 3 23 9Q21 23 47 22M52 22Q57 2 77 5Q75 23 52 22" /> : name !== "Piper" ?
-      <path d="M10 44V10Q10 4 16 8L40 23H60L84 8Q90 4 90 10V44Z" /> :
-      <><rect x="47" y="8" width="6" height="20" /><circle cx="50" cy="8" r="6" /><rect x="3" y="37" width="94" height="24" rx="10" /></>}
-    <rect x="10" y="18" width="80" height="62" rx={sage ? 30 : 20} />
-    <rect x="18" y="27" width="64" height="42" rx="18" fill="var(--color-panel)" />
-    {sage && <path fill="none" stroke="var(--color-crew-2)" strokeWidth="2.5" d="M25 44a11 11 0 1 0 22 0a11 11 0 1 0 -22 0M47 44h6M53 44a11 11 0 1 0 22 0a11 11 0 1 0 -22 0"/>}
-    {[36,64].map((x) => <rect key={x} x={x-3} y="39" width="6" height="10" rx="3" />)}
-    {talking ? <ellipse cx="50" cy="59" rx="5" ry="4" /> : <path d="M44 57q6 5 12 0q-6 10-12 0" />}
-  </svg>;
 }
 
 export type MeetingInvite = Pick<MeetingSeat, "helper" | "council" | "gridWork">;

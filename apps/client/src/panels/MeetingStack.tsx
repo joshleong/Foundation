@@ -1,12 +1,13 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { IconEdit, IconLink, IconLock, IconMore } from "../chat/Icons";
 import { getState, requestSnap } from "../state/store";
-import { CamGlyph, MicGlyph, Portrait } from "./HuddleCall";
+import { CamGlyph, MicGlyph } from "./HuddleCall";
 import type { HuddleRoom, RoomView } from "../lib/huddle";
 import { api } from "../lib/api";
 import { toast } from "../state/ui";
 import { HelperFace } from "./MeetingAgents";
 import { DeviceChip } from "./DeviceChip";
+import { Standing } from "./Standing";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { TranscriptionControl } from "./MeetingTranscription";
 import { MeetingShare } from "./MeetingShare";
@@ -41,7 +42,7 @@ export function MeetingStackSpecimen() {
     <div className="huddle-body meeting-room meeting-stack">
       {page === "room" ? <div className="huddle-stage n-2">
         <div className="huddle-tile is-cam-off">
-          <Portrait name="Ada Lovelace" size={48} color="var(--color-pulse)" />
+          <Standing name="Ada Lovelace" />
           <span className="huddle-name">Ada Lovelace</span>
         </div>
         <div className="huddle-tile is-agent is-talking">
@@ -68,6 +69,18 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  // the lobby's people stand behind the bar, on the card's edge: they are raised by as much as it covers
+  useLayoutEffect(() => {
+    const el = bar.current;
+    const stack = el?.parentElement;
+    if (!el || !stack) return;
+    const tell = () => stack.style.setProperty("--meeting-bar-h", `${el.offsetHeight}px`);
+    tell();
+    const ro = new ResizeObserver(tell);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => {
     if (!expanded) return;
     const away = (e: Event) => {
@@ -94,7 +107,7 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
 
   // Resolve when the menu opens. There is no board-wide subscription for each quiet room.
   const transcript = expanded && portal && Object.values(getState().panels).find((p) => p.transcriptOf === portal);
-  return <div className="meeting-footbar" onKeyDown={(e) => {
+  return <div ref={bar} className="meeting-footbar" onKeyDown={(e) => {
     if (expanded && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); }
   }}>
     <div className="meeting-state">

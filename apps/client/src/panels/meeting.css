@@ -1,6 +1,3 @@
-.meeting-face { width: min(68%, 94px); height: min(85%, 94px); align-self: center; }
-.rp-agent-figure .meeting-face { margin-bottom: var(--space-4); }
-.meeting-example .meeting-face { width: 56px; height: 56px; }
 .meeting-agents select { max-width: 70%; }
 .meeting-agents.meeting-picker {
   min-width: 0;
@@ -160,18 +157,19 @@
   border-radius: var(--radius-card);
 }
 .meeting-past-people > .is-saying { box-shadow: inset 0 0 0 2px var(--color-agent); }
-.meeting-past-people .meeting-face { width: 56px; height: 56px; }
+.meeting-past-people .meeting-avatar { position: relative; inset: auto; width: 56px; height: 56px; }
 .tl-moment-list > [data-meeting-replay] { align-self: flex-start; margin-left: var(--space-3); }
 .meeting-connecting {
   position: absolute;
   inset: 0;
   background: var(--color-panel);
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--space-3);
   color: var(--color-mist);
   font: 500 var(--text-12) / 1.4 var(--font-sans);
+}
+.meeting-connecting > span:last-child {
+  position: absolute;
+  inset: var(--space-3) var(--space-3) auto;
+  text-align: center;
 }
 .meeting-example {
   width: 100%;
@@ -431,17 +429,27 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
   padding: 0;
   background: var(--color-raise);
 }
-.meeting-lobby ~ .meeting-footbar { padding: var(--space-3); }
+/* the bar floats in front of the people, who stand on the card's own bottom edge */
+.meeting-lobby ~ .meeting-footbar {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: var(--z-content);
+  padding: var(--space-3);
+  /* whoever stands behind it can be pressed between its parts */
+  pointer-events: none;
+}
+.meeting-lobby ~ .meeting-footbar :is(.meeting-pill, .meeting-state :is(a, button)) { pointer-events: auto; }
 .meeting-lobby ~ .meeting-footbar .meeting-pill { background: var(--color-raise); }
 .meeting-lobby {
   --lobby-paper: var(--card-face, var(--color-raise));
   --lobby-ink: var(--card-print, var(--color-frost));
   --lobby-secondary: var(--card-secondary, color-mix(in srgb, var(--lobby-ink) 78%, var(--lobby-paper)));
   --lobby-edge: color-mix(in srgb, var(--lobby-ink) 18%, transparent);
-  justify-content: safe center;
+  --dock-h: var(--meeting-bar-h, 0px);
+  justify-content: flex-start;
   align-items: center;
-  gap: clamp(var(--space-3), 3.5cqh, var(--space-6));
-  padding: clamp(var(--space-3), 3cqh, var(--space-6)) clamp(var(--space-3), 4cqw, var(--space-7));
+  gap: var(--space-2);
+  padding: clamp(var(--space-3), 5cqh, var(--space-7)) clamp(var(--space-3), 4cqw, var(--space-7)) 0;
   background: var(--lobby-paper);
   color: var(--lobby-ink);
   text-align: center;
@@ -462,14 +470,51 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
   font: 600 clamp(var(--text-20), 5cqw, var(--text-40)) / 1.1 var(--font-display);
   text-wrap: balance;
 }
+/* the row, at the foot of the card; what finds more of them is over their heads */
 .meeting-suggestions {
+  /* over their heads: the word, the name and room for a hop */
+  --over-head: 66px;
+  container-type: size;
+  flex: 1 1 0;
+  min-height: calc(60px + var(--over-head) + var(--dock-h));
   width: 100%;
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
 }
-.meeting-lobby .together { --fig-w: clamp(40px, min(calc(86cqw / (var(--fig-n, 7) * 0.74 + 0.52)), 34cqh), 148px); width: 100%; }
-.meeting-lobby .together.is-wrap { --fig-w: clamp(40px, min(13cqw, 26cqh), 104px); }
+.meeting-suggestions > .together { margin-top: auto; }
+/* as wide as their share of the row, and never taller than the room they are given: a lobby that scrolls would keep the
+   grid's own zoom from whoever points at it */
+.meeting-lobby .together { --stand-w: clamp(22px, min(calc(96cqw / (var(--fig-n, 7) * 0.74 + 0.52)), calc((100cqh - var(--dock-h) - var(--over-head)) / 1.5)), 190px); }
+.meeting-suggestions:has(> .meeting-suggestions-foot) { --over-head: 106px; }
+.meeting-suggestions:has(> .together.is-wrap) { container-type: normal; flex: 1 0 auto; }
+.meeting-lobby .together.is-wrap { --stand-w: clamp(40px, min(13cqw, 26cqh), 104px); }
+/* the state is read over whoever stands behind it */
+.meeting-lobby ~ .meeting-footbar .meeting-state {
+  flex: 0 1 auto;
+  margin-inline-end: auto;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill-strong);
+}
+/* no room beside the pill for when it is: over it, without making the bar (and so the people) any taller */
+@container meeting (max-width: 700px) {
+  /* the agents, at the row's right, have the pill over their feet: they rise with everyone else */
+  .meeting-lobby { --dock-through: 100vh; }
+  .meeting-lobby ~ .meeting-footbar .meeting-state:has(.meeting-date) {
+    position: absolute;
+    left: var(--space-3);
+    bottom: calc(100% - var(--space-2));
+  }
+}
+/* a bar as wide as the card hides their feet: they end behind it */
+@container meeting (max-width: 398px) {
+  .meeting-lobby .together { clip-path: inset(-50% -50% calc(var(--dock-h) / 2)); }
+}
+/* everyone out, on more lines: each line is cut at its own foot, and the last stands on the bar */
+.meeting-lobby:has(.together.is-wrap) { --dock-h: 0px; margin-bottom: var(--meeting-bar-h, 0px); border-bottom: var(--ring-w) solid var(--lobby-edge); }
+.together.is-wrap .together-stand { clip-path: inset(-30% -30% 0); }
 .meeting-lobby .together-seat { color: var(--lobby-secondary); }
 .meeting-lobby .together-seat.is-on { color: var(--lobby-ink); }
 .meeting-suggestions-foot {
@@ -556,7 +601,7 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
 @container meeting (max-height: 440px) {
   .meeting-lobby { gap: var(--space-2); }
   .meeting-quick { gap: 0 var(--space-4); }
-  .meeting-lobby .together-seat { gap: var(--space-1); font-size: var(--text-11); }
+  .meeting-lobby .together-seat { font-size: var(--text-11); }
 }
 .meeting-saved {
   display: grid;

@@ -32,6 +32,8 @@ import { spokenRows } from "../lib/spokenRows";
 import { playSharedVoice, useSharedVoice, type SharedVoice } from "../lib/sharedVoice";
 import { savedLineOffset, type savedVoice } from "../timeline/savedVoice";
 import { MeetingAvatar } from "./MeetingAgents";
+import { Standing } from "./Standing";
+import { togetherLooks } from "./togetherLooks";
 import { MeetingCad } from "./MeetingPortals";
 import { agentsAt, frameTake, sceneTiles, type ReplayScene } from "./replayScene";
 import { ExpandGlyph } from "../shell/glyphs";
@@ -413,6 +415,7 @@ export function Stage({ clock, timeline, sound, small = false, srcFor, scene }: 
       transition: clock.playing ? { type: "spring" as const, stiffness: 420, damping: 38 } : { duration: 0 },
     };
   }
+  const looks = togetherLooks(people);
   const tiles = people.map((p, i) => {
     const mine = cams.filter((m) => m.person === p);
     return (
@@ -424,7 +427,7 @@ export function Stage({ clock, timeline, sound, small = false, srcFor, scene }: 
         ))}
         {!mine.some(covering) && (
           <span className="rp-portrait" data-rp-portrait={p}>
-            <Portrait name={p} size={small ? 40 : 64} />
+            <Standing name={p} look={looks[i]} />
           </span>
         )}
         <span className="rp-name">{p}</span>

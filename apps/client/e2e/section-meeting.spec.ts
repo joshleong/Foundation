@@ -278,7 +278,7 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await expect(peer).toHaveAttribute("data-mode", "pin");
     await place("Return to room");
     await expect(peer).toHaveCount(0);
-    const face = process.env.E2E_STARTER ? ".avatar.is-live > canvas" : ".avatar.is-live > canvas, .avatar-still:visible, .meeting-face:visible";
+    const face = process.env.E2E_STARTER ? ".avatar.is-live > canvas" : ".avatar.is-live > canvas, :scope > .avatar-still:visible, .meeting-agent-shadow:visible";
     for (const name of ["Piper", "Sage"]) {
       await card.getByRole("button", { name: "Invite an agent" }).click();
       await expect(card.getByLabel("AI voice")).toBeEnabled();

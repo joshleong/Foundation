@@ -3552,6 +3552,24 @@
       "issue": 264
     },
     {
+      "id": "huddle-people",
+      "title": "The people of a huddle stand on its frame, shaded and alive, and say whether they're coming",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "huddles",
+      "status": "review",
+      "body": "Josh, 2026-12-23 (SPEC §3). People and agents stand on the bottom edge of the lobby, a seat, the invite menu and the poster, cut by it. People are shaded, breathe, blink and wake when pointed at. Over their heads: Invite, Sending, Invited, Accepted or Can't now, from the answer they press on the invitation in ChatForm. An agent on its way is its own silhouette. Checked: e2e/huddle-lobby.spec.ts, e2e/huddle-camera.spec.ts, e2e/section-meeting.spec.ts, test/invites.test.ts. A person checks: a huddle with a colleague in the installed app, both answers."
+    },
+    {
+      "id": "huddle-camera",
+      "title": "Aim a camera that can move from the huddle",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "huddles",
+      "status": "review",
+      "body": "Josh, 2026-12-22 (SPEC §7). A camera that can pan, tilt or zoom gets Aim beside Camera in the call tray and in the device chip: drag my picture, arrows, zoom, Centre. An Insta360 Link in the Windows desktop app also gets Follow me, its own tracking. Checked: test/camera-move.test.ts, test/media-devices.test.ts, e2e/huddle-camera.spec.ts on Chromium's simulated movable camera. A person checks with a real Insta360 Link: a huddle in the browser (Allow \"use and move\", asked in the desktop app too; drag, arrows, zoom, Centre), then in the desktop app, where Follow me should switch its tracking."
+    },
+    {
       "id": "release-history",
       "title": "The updates panel keeps the whole release history, with this app's version set large and its latest changes",
       "kind": "plan",
