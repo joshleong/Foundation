@@ -642,15 +642,31 @@
 .rp-cursor.is-agent {
   color: var(--color-agent);
 }
-.rp-cursor span {
+.rp-cursor > span {
   margin-top: 12px;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
   background: currentColor;
   font: 600 var(--text-11) / 1.4 var(--font-sans);
 }
-.rp-cursor span::first-line {
+.rp-cursor > span::first-line {
   color: var(--color-on-fill);
+}
+/* with whose it is before the name: the pill is the face's ring, as on a live cursor (shell/crew.css) */
+.rp-cursor > span.has-face {
+  --crew: currentColor;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 1px var(--space-3) 1px 1px;
+  white-space: nowrap;
+}
+.rp-cursor > span.has-face > b {
+  color: var(--color-on-fill);
+  font-weight: inherit;
+}
+.rp-cursor > span.has-face > b:first-child {
+  padding-left: var(--space-2);
 }
 
 /* ---------- the clock card (360 × 120 at rest) ---------- */

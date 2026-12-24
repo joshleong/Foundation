@@ -25,7 +25,7 @@ const DATA = mkdtempSync(join(tmpdir(), "foundation-formtools-"));
 process.env.FOUNDATION_DATA_DIR = DATA;
 process.env.FOUNDATION_STARTER_DIR = "";
 process.env.FOUNDATION_FORM_TOOL_RUNNER = resolve(import.meta.dirname, "formtool-standin.mjs");
-process.env.FOUNDATION_FORM_TOOL_DEADLINE_MS = "2500";
+process.env.FOUNDATION_FORM_TOOL_DEADLINE_MS = "60000"; // the test of a hang sets its own
 // secrets the server holds: none of these names may reach the runner
 process.env.ANTHROPIC_API_KEY = "sk-ant-test";
 process.env.FOUNDATION_SERVICE_TOKEN = "s".repeat(40);
@@ -203,6 +203,8 @@ test("a hang is killed at the deadline; one run per card, and two across the ser
   const a = await addTool(b, sec.id, { mode: "hang" });
   const c = await addTool(b, sec.id, { mode: "hang" });
   const d = await addTool(b, sec.id);
+  const usual = process.env.FOUNDATION_FORM_TOOL_DEADLINE_MS;
+  process.env.FOUNDATION_FORM_TOOL_DEADLINE_MS = "2500";
   const t0 = Date.now();
   const first = runFormTool(b, a.id, by);
   await new Promise((r) => setTimeout(r, 50));
@@ -212,6 +214,7 @@ test("a hang is killed at the deadline; one run per card, and two across the ser
   await assert.rejects(() => runFormTool(b, d.id, by), /2 of Vision's tools are running/);
   assert.equal(stateOf(b, a.id)?.status, "running");
   const [s1, s2] = await Promise.all([first, second]);
+  process.env.FOUNDATION_FORM_TOOL_DEADLINE_MS = usual;
   const took = Date.now() - t0;
   for (const s of [s1, s2]) {
     assert.equal(s.status, "error");

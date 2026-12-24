@@ -504,8 +504,8 @@ export function growForFlow(doc: import("yjs").Doc, sec: SectionDoc, extraW = 0)
   if (sec.r0 === sec.r1 && rows[sec.r0] !== undefined) rows[sec.r0] = Math.max(rows[sec.r0], PIPELINE_ROW_H);
   if (sec.parent) {
     const parent = m.sections.get(sec.parent)!;
-    m.sections.set(parent.id, { ...parent, grid: { cols, rows } });
-  } else m.grid.set("tracks", { cols, rows });
+    m.sections.set(parent.id, { ...parent, grid: { ...tracks, cols, rows } });
+  } else m.grid.set("tracks", { ...tracks, cols, rows });
 }
 
 /** where the flow's Output node stands, so a card can be put after it */
@@ -584,7 +584,7 @@ export function upgradeStudio(boardId: string) {
       const insp = top.filter((s) => /^inspiration\s*·/i.test(s.name) && s.r0 === 0 && s.r1 === 0);
       if (!insp.length) return;
       const tracks = m.grid.get("tracks") ?? { cols: [DEFAULT_COL_W], rows: [DEFAULT_ROW_H] };
-      m.grid.set("tracks", { cols: tracks.cols, rows: [tracks.rows[0], PIPELINE_ROW_H, ...tracks.rows.slice(1)] });
+      m.grid.set("tracks", { ...tracks, rows: [tracks.rows[0], PIPELINE_ROW_H, ...tracks.rows.slice(1)] });
       for (const s of top) if (s.r0 >= 1) m.sections.set(s.id, { ...s, r0: s.r0 + 1, r1: s.r1 + 1 });
       for (const s of top) if (s.r0 === 0 && s.r1 >= 1) m.sections.set(s.id, { ...s, r1: s.r1 + 1 });
       for (const s of insp) {
@@ -610,7 +610,7 @@ export function upgradeStudio(boardId: string) {
         if (sec.c0 === sec.c1 && cols[sec.c0] !== undefined) cols[sec.c0] = Math.max(cols[sec.c0], STUDIO_COL_W);
         if (sec.r0 === sec.r1 && rows[sec.r0] !== undefined) rows[sec.r0] = Math.max(rows[sec.r0], PIPELINE_ROW_H);
       }
-      m.grid.set("tracks", { cols, rows });
+      m.grid.set("tracks", { ...tracks, cols, rows });
       if (!said.length) said.push("drew the pipeline as nodes: a card for each stage, wired in order, each with the characters that are at it");
     }
     if (giveOutputsAPort(doc)) said.push("gave each Output node an output of its own: wire it to a collection to gather the finished characters");
@@ -630,7 +630,7 @@ function freeCell(doc: import("yjs").Doc): { c: number; r: number } {
   const top = [...m.sections.values()].filter((s) => !s.parent);
   for (let r = 0; r < tracks.rows.length; r++)
     for (let c = 0; c < tracks.cols.length; c++) if (!top.some((s) => c >= s.c0 && c <= s.c1 && r >= s.r0 && r <= s.r1)) return { c, r };
-  m.grid.set("tracks", { cols: tracks.cols, rows: [...tracks.rows, DEFAULT_ROW_H] });
+  m.grid.set("tracks", { ...tracks, rows: [...tracks.rows, DEFAULT_ROW_H] });
   return { c: 0, r: tracks.rows.length };
 }
 

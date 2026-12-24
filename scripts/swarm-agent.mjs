@@ -12,7 +12,8 @@
  *   `--from N` goes on from call N.
  * - Every write carries a request_id made from the call itself, so running the same batch again repeats nothing while the
  *   stage runs. The token is read from the stage's own file and never printed.
- * - upload archives a file with the grid and puts it there as a card (a picture as a picture, CAD in 3D).
+ * - upload archives a file with the grid and puts it there as a card (a picture as a picture, CAD in 3D, a video with
+ *   `loop` and its `still` as a silent loop). In a batch, set_page_loop's `file` and `still` are paths too.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -49,18 +50,26 @@ async function call(name, args) {
   if (!res.ok) throw new Error(`${res.status} ${body.error ?? res.statusText}`);
   return body.result;
 }
-/** a file kept with the grid and put there as a card; a batch does it too: { tool: "upload", args: { file, section, name } } */
-async function upload(file, { section, name: given }) {
+/** a file kept with the grid, by its path; a batch puts it there as a card: { tool: "upload", args: { file, section, name } } */
+async function keep(file, given) {
   const path = resolve(file);
   if (statSync(path).size > 64 * 1024 * 1024) throw new Error("over 64 MB: too large for a stage");
-  const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".pdf": "application/pdf", ".csv": "text/csv", ".json": "application/json", ".md": "text/markdown", ".stl": "model/stl", ".glb": "model/gltf-binary", ".step": "model/step", ".stp": "model/step" };
+  const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".webm": "video/webm", ".mp4": "video/mp4", ".pdf": "application/pdf", ".csv": "text/csv", ".json": "application/json", ".md": "text/markdown", ".stl": "model/stl", ".glb": "model/gltf-binary", ".step": "model/step", ".stp": "model/step" };
   const name = given ?? basename(path);
-  const kept = extname(name) ? name : name + extname(path);
+  // a caption stays a caption: the type goes with the bytes, and only CAD is known by its ending
+  const kept = extname(name) || (given && /^(image|video)\//.test(MIME[extname(path).toLowerCase()] ?? "")) ? name : name + extname(path);
   const res = await fetch(`${stage.server}/api/files?board=${encodeURIComponent(stage.board)}&name=${encodeURIComponent(kept)}`, { method: "POST", headers: { ...auth, "content-type": MIME[extname(path).toLowerCase()] ?? "application/octet-stream" }, body: readFileSync(path) });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`upload: ${res.status} ${body.error ?? ""}`);
-  return call("place_file", { file: body.file.id, section });
+  return body.file.id;
 }
+/** … and put there: a video with `loop` as a silent loop, showing `still` (its first frame, a picture's path) until it plays */
+async function upload(file, { section, name, loop, still }) {
+  const id = await keep(file, name);
+  return call("place_file", { file: id, section, ...(loop ? { loop, ...(still ? { still: await keep(still) } : {}) } : {}) });
+}
+/** a page's recording, by its path on this computer */
+const pageLoop = async (args) => call("set_page_loop", { ...args, file: args.file && (await keep(args.file)), ...(args.still ? { still: await keep(args.still) } : {}) });
 const show = (v) => console.log(typeof v === "string" ? v : JSON.stringify(v, null, 1));
 
 try {
@@ -70,12 +79,12 @@ try {
     const from = Number(flag("--from", "0"));
     const ids = json(flag("--ids", "{}"));
     // "$n1" anywhere in the arguments is that call's id
-    const fill = (v) => (typeof v === "string" ? v.replace(/^\$([\w-]+)$/, (all, k) => ids[k] ?? all) : Array.isArray(v) ? v.map(fill) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v);
+    const fill = (v) => (typeof v === "string" ? v.replace(/^\$([\w.-]+)$/, (all, k) => ids[k] ?? all) : Array.isArray(v) ? v.map(fill) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v);
     for (let i = from; i < calls.length; i++) {
       const c = calls[i];
       try {
         const args = fill(c.args ?? {});
-        const out = c.tool === "upload" ? await upload(args.file, args) : await call(c.tool, args);
+        const out = c.tool === "upload" ? await upload(args.file, args) : c.tool === "set_page_loop" ? await pageLoop(args) : await call(c.tool, args);
         if (c.as && out?.id) ids[c.as] = out.id;
         console.log(`${i} ${c.tool} ${c.as ? `${c.as}=` : ""}${out?.id ?? (typeof out === "string" ? out.slice(0, 160) : "ok")}`);
       } catch (e) {

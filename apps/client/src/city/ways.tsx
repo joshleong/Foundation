@@ -15,18 +15,21 @@ import { lay, type Box } from "./routes";
 /** what runs on each way: how many at most, how far apart, how fast (pixels of the grid) */
 const TRAFFIC: Record<CityWay, { n: number; gap: number; speed: number }> = { highway: { n: 14, gap: 70, speed: 34 }, rail: { n: 5, gap: 27, speed: 62 }, air: { n: 1, gap: 0, speed: 78 } };
 
-/** where a card's plate stands on the grid: the card's own rect less its header, read once a size */
+/** where a card's plate stands on the grid: the card's own rect less its header (in the card's own pixels), read once a
+    size, from the card itself: the slot around it has no size of its own */
 const insets = new Map<string, { key: string; top: number }>();
-function plateBox(id: string, card: Box): Box {
+function plateBox(id: string, card: Box & { s: number }): Box {
   const key = `${Math.round(card.w)}x${Math.round(card.h)}`;
   let had = insets.get(id);
   if (had?.key !== key) {
     const el = document.querySelector<HTMLElement>(`[data-city-plate="${CSS.escape(id)}"]`);
-    const slot = el?.closest<HTMLElement>("[data-obj-id]")?.getBoundingClientRect();
-    if (!el || !slot?.height) return card;
-    insets.set(id, (had = { key, top: (el.getBoundingClientRect().top - slot.top) / slot.height }));
+    const frame = el?.closest<HTMLElement>(".frame-card");
+    const r = frame?.getBoundingClientRect();
+    if (!el || !frame || !r?.height) return card;
+    insets.set(id, (had = { key, top: ((el.getBoundingClientRect().top - r.top) / r.height) * frame.offsetHeight }));
   }
-  return { x: card.x, y: card.y + card.h * had.top, w: card.w, h: card.h * (1 - had.top) };
+  const top = had.top * card.s;
+  return { x: card.x, y: card.y + top, w: card.w, h: card.h - top };
 }
 const kept = new Map<string, { key: string; at: number; a: City; b: City; route: WireRoute | null }>();
 /** the way itself, or null while something stands between the two (it then takes the wire's route) */

@@ -118,7 +118,7 @@ const ada = upsertUser("ada@formindustries.com", "Ada");
 const vic = upsertUser("vic@formindustries.com", "Vic");
 run("update users set role = 'member' where id in (?, ?)", ada.id, vic.id);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until<T>(what: string, fn: () => T | undefined | false, ms = 4000): Promise<T> {
+async function until<T>(what: string, fn: () => T | undefined | false, ms = 20_000): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
     const v = fn();

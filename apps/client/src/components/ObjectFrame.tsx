@@ -13,6 +13,8 @@ import { LIFT, startCarry, type Carry } from "../lib/carry";
 import { dragLean } from "../lib/pickupMath";
 import { FullscreenBar, FullscreenButton, useFullscreenCard } from "./Fullscreen";
 import { closeExpandedFile } from "../lib/cardUse";
+import { useCardLook } from "../lib/cardLook";
+import { Settle } from "./Settle";
 import { CardTrail } from "../shell/TrailMarks";
 
 /** which edge or corner is pulled: east, south, west, and the two bottom corners */
@@ -190,8 +192,10 @@ export function ObjectFrame({
   // minimized (the card menu): its bar alone, always showing; the body is kept, not drawn
   const folded = chrome === "bar" && !!getObject(id)?.folded;
 
+  // snapped to its cells, folded or laid out anew, its look before fades over the new one (Settle.tsx)
+  const look = useCardLook(id);
   const spring = useMemo(
-    () => new Spring2D(pos.x, pos.y, presets.drag),
+    () => new Spring2D(look.from?.x ?? pos.x, look.from?.y ?? pos.y, presets.drag),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [id],
   );
@@ -430,7 +434,7 @@ export function ObjectFrame({
       <motion.div
         ref={cardRef}
         className={"frame-card fs-able" + (expandedFile ? " is-expanded-file" : "") + (isActive ? " ctx-active" : "") + (cardClass ? ` ${cardClass}` : "")}
-        initial={{ scale: 0.94, opacity: 0, y: 8 }}
+        initial={look.again ? false : { scale: 0.94, opacity: 0, y: 8 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 380, damping: 30 }}
         onPointerDown={(e) => {
@@ -576,6 +580,7 @@ export function ObjectFrame({
           </>
         )}
       </motion.div>
+      <Settle of={cardRef} at={look.at} live={look.live} id={id} />
     </div>
   );
 }

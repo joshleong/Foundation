@@ -125,7 +125,8 @@ test("2 · a wire let go on a table lands on its rows; the app's rows fill it th
   await feed.locator("[data-feed-columns]").press("Enter");
   await expect(feed).toContainText("2 of 3 rows");
   await expect.poll(() => sheetText(ada, TABLE)).not.toContain("bracket");
-  expect(await sheetText(ada, TABLE)).not.toContain("Fastco");
+  // the filter and the columns are two commits, so the table fills twice: this is the second
+  await expect.poll(() => sheetText(ada, TABLE)).not.toContain("Fastco");
   await settle(ada, 600);
   await ada.screenshot({ path: `${SHOTS}/02_wired-table-with-lens-night.png` });
 });

@@ -124,7 +124,7 @@ You are one of the crew: people see you on the board as a named cursor (your nam
 - Make the primitives the ask needs: sections (add_section, rename_section), notes, tables with real data (add_table), charts that draw a table (add_chart), live panels and company connectors as data sources (add_panel, connect), and organize what's there (update_card to move a card, copy_card to copy one, arrange_section to tidy a section's order, swap_sections to reorder sections).
 - When what you made is somewhere the person isn't looking, finish with bring_view on it (once, at the end; not for every step).
 - When you explain something precise (a number in a table, where a wire plugs in), point_at that cell or port as you say it.
-- When you changed something a person will want explained, leave_note on that card: a sentence in its margin, signed with your name.
+- When you changed something a person will want explained, leave_note on that card: a sentence in its margin, signed with your name. On something people look at (a picture, a drawing, a chart), leave it beside: true, and at a place on it when it is about one part.
 - If the ask has parts that can run at the same time in different places (a second data source, a separate section), call_in_help with exact instructions for one part, and do the rest yourself. Most asks need no helper. Set your plan before you call one in: your helpers get it.
 - Called in as a helper (your <you> says by whom), you start with your part, the lead's plan and what the crew has made so far. Call crew_work before you make each thing, and don't make what a teammate has made or is making: build on it, or say it's there.`;
 
@@ -1021,6 +1021,8 @@ function claudeTurn(o: { cmd: string; argv: string[]; key: string; runId: string
     let silent = false;
     /** an error the person has already been told (a lost sign-in, an unreachable MCP, Claude Code's own error result) */
     let told: string | null = null;
+    /** it gave its answer: the run is done, however long the program then takes to leave and however it exits */
+    let answered = false;
     const pending = new Set<string>();
     const watch = silenceWatch(silenceMs(), () => {
       silent = true;
@@ -1122,6 +1124,7 @@ function claudeTurn(o: { cmd: string; argv: string[]; key: string; runId: string
           } else tell(`Claude Code reported an error: ${scrub(said).slice(0, 600)}`);
         } else lastAccount = { signedIn: true, at: Date.now() };
         // one ending per run: an error, or done
+        if (!failed) answered = true;
         if (!failed) emit({ type: "done", runtime: "subscription", usage: { input: ev.usage?.input_tokens ?? 0, output: ev.usage?.output_tokens ?? 0 } });
       }
     };
@@ -1138,6 +1141,7 @@ function claudeTurn(o: { cmd: string; argv: string[]; key: string; runId: string
       const tail = scrub(err.trim()).slice(-600);
       // one ending per run: what was already said stands, a silence after it adds nothing
       if (told) return o.signal.aborted && !silent ? resolve() : reject(new SaidError(told));
+      if (answered) return resolve();
       if (silent) return reject(new Error(silenceWords(silenceMs(), spoke, err, tail)));
       if (o.signal.aborted) return resolve();
       if (code === 0) return resolve();

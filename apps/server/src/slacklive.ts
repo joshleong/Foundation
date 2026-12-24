@@ -177,7 +177,7 @@ function freeCell(doc: Y.Doc): { c: number; r: number } {
   const top = [...m.sections.values()].filter((s) => !s.parent);
   for (let r = 0; r < tracks.rows.length; r++)
     for (let c = 0; c < tracks.cols.length; c++) if (!top.some((s) => c >= s.c0 && c <= s.c1 && r >= s.r0 && r <= s.r1)) return { c, r };
-  m.grid.set("tracks", { cols: tracks.cols, rows: [...tracks.rows, DEFAULT_ROW_H] });
+  m.grid.set("tracks", { ...tracks, rows: [...tracks.rows, DEFAULT_ROW_H] });
   return { c: 0, r: tracks.rows.length };
 }
 

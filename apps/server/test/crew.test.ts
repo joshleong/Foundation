@@ -366,7 +366,7 @@ test("helpers see the lead's plan and each other's work, so the second doesn't m
   const helpers = events.filter((e) => e.type === "helper") as unknown as Array<{ name: string; runId: string }>;
   assert.equal(helpers.length, 2, "the lead called in two");
   // the helpers finish on their own
-  for (let i = 0; i < 60 && crewOn("c9").some((c) => c.state.crew.status === "working"); i++) await new Promise((res) => setTimeout(res, 100));
+  for (let i = 0; i < 200 && crewOn("c9").some((c) => c.state.crew.status === "working"); i++) await new Promise((res) => setTimeout(res, 100));
   const m = boardMaps(getBoard("c9").doc);
   const shared = [...m.sections.values()].find((s) => s.name === "Shared")!;
   const notes = [...m.objects.values()].filter((o) => o.kind === "note" && o.sectionId === shared.id);

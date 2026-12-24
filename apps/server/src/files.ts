@@ -27,7 +27,7 @@ import { HttpError, readBody, type Req } from "./http.ts";
 import { backfillFileText, documentBody, isDocument, queueFileText, storedText } from "./filetext.ts";
 import { getImageVariant, probeImage, probeImageFile, snapWidth, warmImageLevels } from "./imagelod.ts";
 import { canSeeBoard } from "./members.ts";
-import type { UserInfo } from "@foundation/protocol";
+import { mapLoopFiles, type UserInfo } from "@foundation/protocol";
 
 export interface FileRow {
   id: string;
@@ -351,6 +351,9 @@ export function shareFileWith(fileId: string, boardId: string, userId: string): 
   return id;
 }
 
+/** a card's recorded loop and its still, kept for another board as its other files are; a file this person can't see stays where it is */
+export const shareLoopWith = <T extends object>(card: T, boardId: string, userId: string): T => mapLoopFiles(card, (id) => (canSeeFile(userId, id) ? shareFileWith(id, boardId, userId) : id));
+
 type ImportedFile = {
   id: string;
   boardId: string | null;
@@ -454,6 +457,12 @@ export function fileBytesSync(id: string): { row: FileRow; body: Buffer } | null
   } catch {
     return null;
   }
+}
+
+/** where a live file's bytes are, or null */
+export function filePathOf(id: string): string | null {
+  const row = one<FileRow>("select * from files where id = ? and archived_at is null", id);
+  return row ? filePath(row.sha256) : null;
 }
 
 const RASTER_INLINE = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);

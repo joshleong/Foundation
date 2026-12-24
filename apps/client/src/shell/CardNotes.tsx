@@ -15,17 +15,22 @@
  *  - The menus: the card's right-click and a picture's or a pile's More list the notes (face, first words, who) and
  *    Add a note…; picking one opens the thread.
  *
+ *  - A note can stand open beside its card instead (MarginNotes.tsx): the pill then holds only the others, and pressing
+ *    the note opens this thread in its place. "Beside" on a row stands one there, "In the pill" puts it back.
+ *
  * One thread is open at a time. A person's notes show whether Agents' marks is on or off; an agent's go with its marks.
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { PlacedDoc, UserInfo } from "@foundation/protocol";
+import type { NotePoint, PlacedDoc, UserInfo } from "@foundation/protocol";
 import { MARGIN_NOTE_CHARS } from "@foundation/protocol";
 import { colorOf } from "../backend/mapping";
 import { AgentFigure } from "../chat/AgentFigure";
 import { Face } from "../components/Face";
 import { dayWords, isMe, placedBy, usePlacedBy } from "../lib/placedBy";
-import { addNoteAbout, getState, removeObject, setNoteAbout, subscribe, type NoteMeta } from "../state/store";
+import { FLOWFORM } from "../backend/line";
+import { LEAD, type Stand } from "../lib/marginNotes";
+import { addNoteAbout, getState, removeObject, setNoteAbout, setNoteBeside, subscribe, type NoteMeta } from "../state/store";
 import { getUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import type { MenuItem } from "../components/menuLayout";
@@ -55,11 +60,12 @@ export const shownNotes = (notes: NoteMeta[], marksOn: boolean) => (marksOn ? no
 
 // ---------- the open thread (one at a time) ----------
 
-type Thread = { card: string; compose: boolean } | null;
+/** `from`: the note beside the card it was opened from (it stands in its place); `at`: the place on the card the next note points at */
+type Thread = { card: string; compose: boolean; from?: string; at?: NotePoint } | null;
 let thread: Thread = null;
 const threadListeners = new Set<() => void>();
 function setThread(next: Thread) {
-  if (thread?.card === next?.card && thread?.compose === next?.compose) return;
+  if (thread?.card === next?.card && thread?.compose === next?.compose && thread?.from === next?.from && thread?.at === next?.at) return;
   thread = next;
   for (const fn of threadListeners) fn();
 }
@@ -67,8 +73,8 @@ const subscribeThread = (fn: () => void) => (threadListeners.add(fn), () => void
 export const useThread = () => useSyncExternalStore(subscribeThread, () => thread);
 
 /** open a card's notes (`compose`: with the line to write one taking the keys), or close them (null) */
-export function openNotes(card: string | null, compose = false) {
-  setThread(card ? { card, compose } : null);
+export function openNotes(card: string | null, compose = false, more: { from?: string; at?: NotePoint } = {}) {
+  setThread(card ? { card, compose, ...more } : null);
 }
 /** the card menu's Add a note…: the card's notes open, the line to write one taking the keys */
 export const writeMarginNote = (card: string | null) => openNotes(card, true);
@@ -106,8 +112,11 @@ export function lendWho(user: UserInfo | null, placed: Record<string, PlacedDoc>
   lentMe = user;
   lentPlaced = placed;
 }
+/** the same for another specimen's notes, kept beside what lendWho lent */
+const lentToo: Record<string, PlacedDoc> = {};
+export const lendPlaced = (placed: Record<string, PlacedDoc>) => void Object.assign(lentToo, placed);
 const me = (): UserInfo | null => activeBoard()?.user ?? lentMe;
-const placedOr = (id: string, put: PlacedDoc | null) => put ?? lentPlaced[id] ?? null;
+const placedOr = (id: string, put: PlacedDoc | null) => put ?? lentPlaced[id] ?? lentToo[id] ?? null;
 const usePut = (id: string) => placedOr(id, usePlacedBy(id));
 
 /** who left a note: an agent names itself (its run's seat, server-made); a person is the server's word */
@@ -116,6 +125,12 @@ function whoOf(note: NoteMeta, found = placedBy(note.id)) {
   const put = placedOr(note.id, found);
   const mine = !!put && (isMe(put.by) || put.by === lentMe?.id);
   return { key: put ? `person:${put.by}` : `note:${note.id}`, name: mine ? "You" : (put?.name ?? "Someone"), mine };
+}
+
+/** who wrote a note, by name (yours too: what stands on the page is read by everyone), and when */
+export function useNoteWriter(note: NoteMeta): { name: string; at?: number } {
+  const put = usePut(note.id);
+  return { name: note.createdBy ?? put?.name ?? "Someone", at: put?.at ?? (note.bornAt || undefined) };
 }
 
 /** a note's face: yours is your photo (or your initials on your colour), another person's theirs too (2026-12-12), an agent's its figure */
@@ -155,19 +170,40 @@ function faces(notes: NoteMeta[]): NoteMeta[] {
   return out;
 }
 
-/** a card's notes: the pill, and its thread when open (`open`: the design page draws it open) */
-export function CardNotes({ card, notes, open: lent, far }: { card: string; notes: NoteMeta[]; open?: boolean; far?: boolean }) {
+/** where the thread stands when it was opened from a note beside the card: over that note, its corner on the note's */
+function besideStyle(s: Stand): React.CSSProperties {
+  const out = (n: number) => `calc(100% + ${n - 12}px)`;
+  const none = { left: "auto", right: "auto", top: "auto", bottom: "auto" };
+  if (s.side === "right") return { ...none, left: out(LEAD.right), top: s.y - 8 };
+  if (s.side === "left") return { ...none, right: out(LEAD.left), top: s.y - 8 };
+  return { ...none, left: s.x - 12, [s.side === "below" ? "top" : "bottom"]: out(LEAD[s.side]) };
+}
+
+/**
+ * A card's notes: the pill, and its thread when open (`open`: the design page draws it open). `stands`: the ones
+ * standing open beside the card, which the pill doesn't count again.
+ */
+export function CardNotes({ card, notes: all, open: lent, far, stands = NO_STANDS }: { card: string; notes: NoteMeta[]; open?: boolean; far?: boolean; stands?: Stand[] }) {
   const t = useThread();
   const open = lent || t?.card === card;
+  const notes = stands.length ? all.filter((n) => !stands.some((s) => s.id === n.id)) : all;
+  const from = !lent && open && t?.from ? stands.find((s) => s.id === t.from) : undefined;
   const seenNow = useSeen();
   const unseen = notes.some((n) => !seenNow.has(n.id) && !whoOf(n).mine);
   useEffect(() => {
-    if (open && !lent) markSeen(notes.map((n) => n.id));
-  }, [open, lent, notes]);
+    if (open && !lent) markSeen(all.map((n) => n.id));
+  }, [open, lent, all]);
   if (!notes.length && !open) return null;
   if (far && !open) return null;
   const shown = faces(notes);
   const words = notes.length === 1 ? `A note from ${whoOf(notes[0]).name}` : `${notes.length} notes`;
+  const sheet = open && <NotesThread card={card} notes={all} compose={lent ? false : !!t?.compose} at={lent ? undefined : t?.at} lent={!!lent} />;
+  if (from)
+    return (
+      <div className="cn is-open is-beside" style={besideStyle(from)} data-card-notes={card} onPointerDown={(e) => e.stopPropagation()}>
+        {sheet}
+      </div>
+    );
   return (
     <div className={`cn${open ? " is-open" : ""}`} data-card-notes={card} onPointerDown={(e) => e.stopPropagation()}>
       {notes.length > 0 && (
@@ -189,18 +225,21 @@ export function CardNotes({ card, notes, open: lent, far }: { card: string; note
           {unseen && <span className="cn-new" data-notes-new aria-hidden />}
         </button>
       )}
-      {open && <NotesThread card={card} notes={notes} compose={lent ? false : !!t?.compose} lent={!!lent} />}
+      {sheet}
     </div>
   );
 }
 
-function NotesThread({ card, notes, compose, lent }: { card: string; notes: NoteMeta[]; compose: boolean; lent: boolean }) {
+const NO_STANDS: Stand[] = [];
+
+function NotesThread({ card, notes, compose, at, lent }: { card: string; notes: NoteMeta[]; compose: boolean; at?: NotePoint; lent: boolean }) {
   const viewer = getUi().role === "viewer";
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     if (lent) return;
-    const key = (e: KeyboardEvent) => e.key === "Escape" && openNotes(null);
-    const away = (e: PointerEvent) => !(e.target as Element | null)?.closest?.(`[data-card-notes="${CSS.escape(card)}"]`) && openNotes(null);
+    // Esc closes the thread and goes no further: the grid's own Esc would move the view out
+    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), openNotes(null));
+    const away = (e: PointerEvent) => !(e.target as Element | null)?.closest?.(`[data-card-notes="${CSS.escape(card)}"], [data-margin-notes="${CSS.escape(card)}"] .mn-note`) && openNotes(null);
     window.addEventListener("keydown", key, true);
     window.addEventListener("pointerdown", away, true);
     return () => {
@@ -228,7 +267,7 @@ function NotesThread({ card, notes, compose, lent }: { card: string; notes: Note
           </ol>
         </>
       )}
-      {!viewer && <Composer card={card} focus={compose} first={!notes.length} />}
+      {!viewer && <Composer card={card} focus={compose} at={at} first={!notes.length} />}
     </div>
   );
 }
@@ -246,6 +285,11 @@ function NoteRow({ note, viewer }: { note: NoteMeta; viewer: boolean }) {
           {when && <span className="cn-when">{dayWords(when)}</span>}
           {!viewer && (
             <span className="cn-acts">
+              {!FLOWFORM && (
+                <button type="button" className="cn-act" onClick={() => setNoteBeside(note.id, note.beside ? null : "auto")} data-margin-beside={note.beside ? "off" : "on"} data-tip={note.beside ? "Fold it into the card's pill" : "Stand it open beside the card, where there is room"}>
+                  {note.beside ? "In the pill" : "Beside"}
+                </button>
+              )}
               <button type="button" className="cn-act" onClick={() => setNoteAbout(note.id, null)} data-margin-keep data-tip="Put it in the section as a note of its own">
                 Keep as a card
               </button>
@@ -262,7 +306,7 @@ function NoteRow({ note, viewer }: { note: NoteMeta; viewer: boolean }) {
 }
 
 /** this person's next note: Enter keeps it (and the thread stays open for another), Esc closes; a press elsewhere keeps what was written */
-function Composer({ card, focus, first }: { card: string; focus: boolean; first: boolean }) {
+function Composer({ card, focus, at, first }: { card: string; focus: boolean; at?: NotePoint; first: boolean }) {
   const [text, setText] = useState("");
   const latest = useRef(text);
   latest.current = text;
@@ -280,11 +324,11 @@ function Composer({ card, focus, first }: { card: string; focus: boolean; first:
     const away = (e: PointerEvent) => {
       if ((e.target as Element | null)?.closest?.(`[data-card-notes="${CSS.escape(card)}"]`)) return;
       const words = latest.current.trim();
-      if (words) addNoteAbout(card, words.slice(0, MARGIN_NOTE_CHARS));
+      if (words) addNoteAbout(card, words.slice(0, MARGIN_NOTE_CHARS), at);
     };
     window.addEventListener("pointerdown", away, true);
     return () => window.removeEventListener("pointerdown", away, true);
-  }, [card]);
+  }, [card, at]);
   // the line grows with its words, to five lines
   useEffect(() => {
     const el = box.current;
@@ -294,8 +338,10 @@ function Composer({ card, focus, first }: { card: string; focus: boolean; first:
   }, [text]);
   const keep = () => {
     const words = text.trim().slice(0, MARGIN_NOTE_CHARS);
-    if (words) addNoteAbout(card, words);
+    if (words) addNoteAbout(card, words, at);
     setText("");
+    // a note left at a place stands there now: the thread it was written in is done
+    if (words && at) openNotes(null);
   };
   const near = text.length > MARGIN_NOTE_CHARS * 0.8;
   return (
@@ -307,7 +353,7 @@ function Composer({ card, focus, first }: { card: string; focus: boolean; first:
         rows={1}
         maxLength={MARGIN_NOTE_CHARS}
         value={text}
-        placeholder={first ? "Leave a note on this…" : "Add a note…"}
+        placeholder={at ? "A note on this spot…" : first ? "Leave a note on this…" : "Add a note…"}
         aria-label="Your note"
         data-margin-input
         onChange={(e) => setText(e.target.value.slice(0, MARGIN_NOTE_CHARS))}
@@ -341,8 +387,11 @@ function Composer({ card, focus, first }: { card: string; focus: boolean; first:
 
 // ---------- the menus ----------
 
-/** the notes on a card, for its menus: each one (face, first words, who · when), then Add a note… */
-export function noteMenuItems(card: string, viewer: boolean): MenuItem[] {
+/**
+ * The notes on a card, for its menus: each one (face, first words, who · when), then Add a note…, and, when the menu was
+ * opened at a place on the card (`at`), a note that points there and stands open beside it (MarginNotes.tsx).
+ */
+export function noteMenuItems(card: string, viewer: boolean, at?: NotePoint | null): MenuItem[] {
   const notes = shownNotes(notesAbout(card), trailState().on);
   const items: MenuItem[] = [];
   if (notes.length) {
@@ -357,6 +406,7 @@ export function noteMenuItems(card: string, viewer: boolean): MenuItem[] {
     if (notes.length > 3) items.push({ icon: "…", label: `All ${notes.length} notes`, action: () => openNotes(card) });
   }
   if (!viewer) items.push({ icon: "✎", label: notes.length ? "Add a note…" : "Leave a note…", action: () => writeMarginNote(card) });
+  if (!viewer && at && !FLOWFORM) items.push({ icon: "⌖", label: "Note this spot…", hint: "Stands open beside the card, with a line to this place", action: () => openNotes(card, true, { at }) });
   return items;
 }
 

@@ -209,15 +209,22 @@
   --viz-6: color-mix(in srgb, #d8628f calc(var(--night-hard) * 100%), #b3476e);
   --viz-7: color-mix(in srgb, #8ea0b8 calc(var(--night-hard) * 100%), #64748b);
   --viz-8: color-mix(in srgb, #b39cff calc(var(--night-hard) * 100%), #8b7ae6);
-  /* a chart's series, in order (2026-12-22, panels/ChartView.tsx): which series, never a state and never an agent, so
-     none is a state's green, amber or red, and none is violet (--viz-4 and --viz-8 are). Any two stand together, so
-     every pair is told apart by a reader with either common colour blindness, and each is 3:1 on a card
-     (apps/client/test/chart.test.ts holds both, day and night) */
-  --chart-1: color-mix(in srgb, #3f72ce calc(var(--night-hard) * 100%), #135bae);
-  --chart-2: color-mix(in srgb, #ac9f16 calc(var(--night-hard) * 100%), #989110);
-  --chart-3: color-mix(in srgb, #bb5a7c calc(var(--night-hard) * 100%), #ce5b79);
-  --chart-4: color-mix(in srgb, #0bb2b8 calc(var(--night-hard) * 100%), #009dbb);
-  --chart-5: color-mix(in srgb, #557430 calc(var(--night-hard) * 100%), #435f0c);
+  /* a chart's series, in order (2026-12-23, docs/charts.md): ink, one cool tone, two greys, and the accent, which is
+     the thing the chart is about. A series is never a state's green, amber or red and never an agent's violet. Any two
+     stand together, so every pair is told apart by a reader with either common colour blindness, and each is 3:1 on a
+     card (apps/client/test/chart.test.ts holds both, day and night) */
+  --chart-1: color-mix(in srgb, #f1f1ef calc(var(--night-hard) * 100%), #1b1c20);
+  --chart-2: color-mix(in srgb, #6593e4 calc(var(--night-hard) * 100%), #3b76c3);
+  --chart-3: color-mix(in srgb, #aeb3b6 calc(var(--night-hard) * 100%), #57595f);
+  --chart-4: color-mix(in srgb, #6c717d calc(var(--night-hard) * 100%), #8f929a);
+  --chart-5: color-mix(in srgb, #ff5a1f calc(var(--night-hard) * 100%), #f04e12);
+  /* from low to high on a surface: always beside its height, never the only sign of it, and it ends in the accent */
+  --chart-r0: color-mix(in srgb, #36406e calc(var(--night-hard) * 100%), #c3cde6);
+  --chart-r1: color-mix(in srgb, #4a66c0 calc(var(--night-hard) * 100%), #93abe0);
+  --chart-r2: color-mix(in srgb, #7ea6ea calc(var(--night-hard) * 100%), #5c84d6);
+  --chart-r3: color-mix(in srgb, #c2d4ee calc(var(--night-hard) * 100%), #3a56b4);
+  --chart-r4: color-mix(in srgb, #f6c9b4 calc(var(--night-hard) * 100%), #f0a58c);
+  --chart-r5: color-mix(in srgb, #ff7a45 calc(var(--night-hard) * 100%), #f04e12);
   /* a model's axes (cad/CadGizmo.tsx): red, green and blue as every CAD tool draws them, the same in any room; white
      letters stand on them */
   --axis-x: #c8443a;
