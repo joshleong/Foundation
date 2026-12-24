@@ -200,7 +200,7 @@ export function timeline(d: ChartPoints, b: Box): Scene {
   const groups = [...new Set(d.group ?? [])];
   const few = groups.length > 1 && groups.length <= 5;
   const about = d.focus?.row !== undefined ? lane[d.focus.row]! : -1;
-  const thick = Math.max(3, Math.min(l.font * 0.8, l.pitch * (d.x.labels.length > lanes.length ? 0.56 : 0.34)));
+  const thick = Math.max(3, Math.min(l.font * 1.9, l.pitch * (d.x.labels.length > lanes.length ? 0.5 : 0.36)));
   const shapes: Shape[] = [
     { d: ticks.map((t) => seg(x(t.at), 0, x(t.at), base)).join(""), as: "stroke", cls: "chart-guide" },
     { d: `${seg(l.x0, base, l.x1, base)}${ticks.map((t) => seg(x(t.at), base, x(t.at), base + 4)).join("")}`, as: "stroke", cls: "chart-ruler" },
@@ -229,7 +229,7 @@ export function timeline(d: ChartPoints, b: Box): Scene {
     } else if (s !== null || e !== null) {
       const at = x((s ?? e)!);
       spots[i] = { x0: at - 4, x1: at + 4, y };
-      shapes.push({ d: circle(at, y, thick * 0.62), as: statusOf(i) ? "stroke" : "fill", width: 1.75, tone: tone(i), cls: "chart-bead", i });
+      shapes.push({ d: circle(at, y, Math.min(l.font * 0.5, thick * 0.62)), as: statusOf(i) ? "stroke" : "fill", width: 1.75, tone: tone(i), cls: "chart-bead", i });
     }
   });
   for (const [key, p] of [...paths].sort((p, q) => Number(p[0] === String(POINT)) - Number(q[0] === String(POINT)))) shapes.push({ d: p.d, as: "fill", tone: Number(key) as Tone, opacity: key === String(POINT) ? 1 : 0.42, cls: "chart-spans" });

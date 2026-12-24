@@ -43,7 +43,7 @@ const spec = {
   label: z.string().max(200).describe("scatter: the column that names each point, by header"),
   focus: z.string().max(200).describe("the one thing the chart is about, a series by its header or a row by its name: it alone wears the accent. Left out, it is the highest"),
   headline: z.enum(CHART_HEADLINES).describe("the number the chart leads with, large, worked out from the cells: never typed, so it can't go stale"),
-  pins: z.array(z.object({ at: z.string().min(1).max(200), text: z.string().trim().min(1).max(90), series: z.string().max(200).optional() })).max(CHART_PINS_MAX).describe("a few words standing on a point: { at: the row's name, text, series? }. For the why, not the value"),
+  pins: z.array(z.object({ at: z.string().min(1).max(200), text: z.string().trim().min(1).max(90), series: z.string().max(200).optional() })).max(CHART_PINS_MAX).describe("a few words standing on a point: { at: the row's name, text, series? }. For the why, not the value. Drawn where a chart has something along its bottom (columns, lines, areas); on the others they are read by pointing"),
   w: z.number().min(240).max(2400),
   h: z.number().min(180).max(1600),
 };

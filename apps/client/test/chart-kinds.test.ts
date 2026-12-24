@@ -103,6 +103,19 @@ test("a timeline in minutes keeps one lane to a name, and a focus can follow one
   assert.match(sayChart(d), /Ada: 0 min to 25 min/);
 });
 
+test("a point is picked out by the name written on it", () => {
+  const rows: Rows = [["Cost", "Earned", "State"], [10, 4, "Ohio"], [20, 9, "Utah"]];
+  const d = points(rows, { type: "scatter", x: "Cost", series: col("Earned"), label: "State", focus: "Utah" });
+  assert.equal(d.focus?.row, 1);
+  assert.match(sayChart(d), /picked out is Utah/);
+});
+
+test("a thin end of a flow says its amount on its own line", () => {
+  const rows: Rows = [["From", "To", "kW"], ["Sun", "Home", 900], ["Grid", "Home", 6], ["Battery", "Home", 4]];
+  const s = chartScene(points(rows, { type: "sankey", x: "From", to: "To", series: col("kW") }), { w: 700, h: 120 });
+  assert.ok(s.words.some((w) => w.lines[0] === "Battery  4 kW" || w.lines[0] === "Battery  4"), s.words.map((w) => w.lines[0]).join("|"));
+});
+
 test("a curve goes through its points and never above or below the two it runs between", () => {
   const at: Pt[] = [[0, 10], [10, 80], [20, 80], [30, 5], [40, 6], [60, 90]];
   const y = curveY(at);

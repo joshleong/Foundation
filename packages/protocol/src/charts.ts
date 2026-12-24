@@ -426,7 +426,8 @@ const LANES_MAX = 60;
 
 /** what the chart is about, the number it leads with and the words standing on it, found in what was read */
 function pointOut(d: ChartPoints, spec: ChartDoc) {
-  const rowAt = (name: string) => d.x.labels.findIndex((l) => same(l, name));
+  // a point is called by the name written on it, when it has one
+  const rowAt = (name: string) => ((d.label ?? []).findIndex((l) => same(l, name)) + 1 || d.x.labels.findIndex((l) => same(l, name)) + 1) - 1;
   if (spec.focus) {
     if (d.to || d.group) d.focusName = spec.focus;
     const s = d.series.findIndex((x) => same(x.name, spec.focus!));
@@ -580,7 +581,7 @@ export function sayChart(d: ChartData): string {
   const a = `A${/^[aeiou]/.test(kindOf(d.type).words) ? "n" : ""} ${kindOf(d.type).words}`;
   const about = [
     d.headline && `It leads with ${d.headline.change ? sayChange(d.headline.value) : sayAmount(d.headline.value, d.unit)}, ${d.headline.label}`,
-    d.focus && `The one picked out is ${d.focus.series !== undefined ? d.series[d.focus.series]!.name : d.x.labels[d.focus.row!]}`,
+    d.focus && `The one picked out is ${d.focus.series !== undefined ? d.series[d.focus.series]!.name : (d.label?.[d.focus.row!] ?? d.x.labels[d.focus.row!])}`,
     ...(d.pins ?? []).map((p) => `At ${d.x.labels[p.row]}: ${p.text}`),
   ].filter(Boolean);
   const tail = `${about.length ? ` ${about.map((t) => String(t).replace(/[.]$/, "")).join(". ")}.` : ""}${d.notes.length ? ` ${d.notes.join(" ")}` : ""}`;

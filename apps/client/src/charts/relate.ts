@@ -241,7 +241,10 @@ export function sankey(d: ChartPoints, b: Box): Scene {
       place(l);
     }
   const say = (n: Node) => sayBrief(n.v, d.unit);
-  const wide = (l: Node[]) => Math.min(w * 0.26, Math.max(0, ...l.map((n) => Math.max(textWidth(n.name, font), textWidth(say(n), font)))) + font);
+  // a thin end says its name and its amount on one line
+  const two = (n: Node) => n.h + pad > font * 2.5;
+  const line = (n: Node) => (two(n) ? n.name : `${n.name}  ${say(n)}`);
+  const wide = (l: Node[]) => Math.min(w * 0.26, Math.max(0, ...l.map((n) => Math.max(textWidth(line(n), font), textWidth(say(n), font)))) + font);
   const [left, right] = [wide(layers[0]!), wide(layers.at(-1)!)];
   const bar = 5;
   const X = (k: number) => left + (k / depth) * (w - left - right - bar);
@@ -265,8 +268,9 @@ export function sankey(d: ChartPoints, b: Box): Scene {
     const x = first ? X(0) - font * 0.6 : X(n.layer) + bar + font * 0.6;
     const max = first ? left - font * 0.8 : n.layer === depth ? right - font * 0.8 : (X(1) - X(0)) * 0.6;
     const y = n.y + n.h / 2;
-    const two = n.h + pad > font * 2.5;
-    return [{ x, y: y + (two ? -font * 0.15 : font * 0.35), lines: wrapped(n.name, font, max).slice(0, 1), anchor: first ? "end" : "start", as: n === lit ? "mark" : "name" }, ...(two ? [{ x, y: y + font * 1.1, lines: [say(n)], anchor: (first ? "end" : "start") as "end" | "start", as: "tick" as const }] : [])];
+    const halo = !first && n.layer !== depth;
+    const words = two(n) || textWidth(line(n), font) > max ? n.name : line(n);
+    return [{ x, y: y + (two(n) ? -font * 0.15 : font * 0.35), lines: wrapped(words, font, max).slice(0, 1), anchor: first ? "end" : "start", as: n === lit ? "mark" : "name", halo }, ...(two(n) ? [{ x, y: y + font * 1.1, lines: [say(n)], anchor: (first ? "end" : "start") as "end" | "start", as: "tick" as const, halo }] : [])];
   });
   const stops: Stop[] = all.sort((a, c) => a.layer - c.layer || a.y - c.y).map((n) => ({
     x: X(n.layer) + bar / 2,

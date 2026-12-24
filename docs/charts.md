@@ -33,7 +33,7 @@ hides what stands behind it, so it takes at most five series and is for the impr
 ## The spec
 
 `type`, `table`, `x` and `series` are always there. Some kinds need more: `to` (sankey), `target` (bullet), three series
-low, middle, high (band), two date columns (timeline), numbers along the bottom (scatter). `size`, `group` and `label`
+low, middle, high (band), two columns (timeline: dates, or numbers when `unit` says minutes or days; rows with one name share a lane), numbers along the bottom (scatter). `size`, `group` and `label`
 name columns for scatter and timeline. `focus`, `headline` and `pins` say what the chart is about. What can't be drawn
 says why in a sentence, in the card and to the agent that asked.
 

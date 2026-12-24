@@ -87,6 +87,8 @@
 .chart-mark { font-weight: 600; }
 .chart-big { font-size: 1.7em; font-weight: 600; letter-spacing: -0.02em; }
 .chart text.is-over { color: var(--color-raise); }
+/* words that stand on a flow: the card shows round them */
+.chart text.is-halo { paint-order: stroke; stroke: var(--color-raise); stroke-width: 0.35em; stroke-linejoin: round; }
 
 .chart .is-fill { fill: var(--tone); }
 .chart .is-stroke {

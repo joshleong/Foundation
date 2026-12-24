@@ -258,7 +258,7 @@ const SceneArt = memo(function SceneArt({ scene, wash, entry, eases }: { scene: 
         ))}
       </g>
       {scene.words.map((t, i) => (
-        <text key={i} className={`chart-${t.as}${t.over ? " is-over" : ""}`} x={t.x} y={t.y} textAnchor={t.anchor} data-s={t.s}>
+        <text key={i} className={`chart-${t.as}${t.over ? " is-over" : ""}${t.halo ? " is-halo" : ""}`} x={t.x} y={t.y} textAnchor={t.anchor} data-s={t.s}>
           {t.lines.map((l, k) => (
             <tspan key={k} x={t.x} dy={k ? "1.2em" : 0}>
               {l}

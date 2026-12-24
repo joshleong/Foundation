@@ -45,6 +45,8 @@ export interface Words {
   as: "tick" | "mark" | "name" | "pin" | "big";
   /** on a filled mark */
   over?: boolean;
+  /** on a flow: the card shows round the letters */
+  halo?: boolean;
   s?: number;
 }
 /** a wash along a line from (x1,y1) to (x2,y2), or out from a middle (r) */
