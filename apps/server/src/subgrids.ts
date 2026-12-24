@@ -55,7 +55,7 @@ import {
 import { adoptChildGrid, createBoardRow, editBoard, getBoard, listBoards, moveLeftover, leftoverLinks } from "./boards.ts";
 import { moveCharacter } from "./characters.ts";
 import { all, run } from "./db.ts";
-import { shareFileWith } from "./files.ts";
+import { shareFileWith, shareLoopWith } from "./files.ts";
 import { HttpError } from "./http.ts";
 import { canSeeBoard } from "./members.ts";
 import { plural } from "./words.ts";
@@ -151,6 +151,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
       }
     }
     if (next.kind === "panel" && next.fileId) next.fileId = shareFileWith(next.fileId, child, by.userId);
+    Object.assign(next, shareLoopWith(next, child, by.userId));
     if (next.kind === "map" && next.sourceTableId && !movingIds.has(next.sourceTableId)) next.sourceTableId = null;
     delete next.text; // a note's text is its Y.Text (legacy field, boards before schema 3)
     return {
@@ -342,6 +343,7 @@ export function dissolveGrid(boardId: string, ref: string, by: ExtractBy & { can
       }
     }
     if (next.kind === "panel" && next.fileId) next.fileId = shareFileWith(next.fileId, boardId, by.userId);
+    Object.assign(next, shareLoopWith(next, boardId, by.userId));
     if (next.kind === "map" && next.sourceTableId && !ids.has(next.sourceTableId)) next.sourceTableId = null;
     delete next.text;
     return {

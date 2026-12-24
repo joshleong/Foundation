@@ -22,6 +22,7 @@ export const TOOL_WORDS: Record<string, string> = {
   update_card: "Updated a card",
   delete_card: "Removed a card",
   copy_card: "Copied a card",
+  set_page_loop: "Gave a page its recording",
   swap_sections: "Reordered sections",
   space_sections: "Set the room between sections",
   table_from_csv: "Connected a CSV to a table",

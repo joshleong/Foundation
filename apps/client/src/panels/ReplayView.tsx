@@ -21,7 +21,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import * as Y from "yjs";
-import { boardMaps, chartOf, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
+import { boardMaps, chartOf, loopFileFrom, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
@@ -741,7 +741,9 @@ function BetaTable({ o, doc }: { o: Extract<ObjectDoc, { kind: "table" }>; doc: 
 }
 
 function OldMedia({ o, w }: { o: Extract<ObjectDoc, { kind: "media" }>; w: number }) {
-  const src = useFileSrc(o.src, o.media === "image", FLOWFORM ? undefined : { width: w });
+  // a video in the past is its still, when it has one (a loop's first frame)
+  const picture = o.media === "image" ? o.src : o.media === "video" && !FLOWFORM ? loopFileFrom(o.still) : undefined;
+  const src = useFileSrc(picture ?? o.src, !!picture, FLOWFORM ? undefined : { width: w });
   // a voice or video note in the past draws as one: its player, which plays the archived clip (notes/NoteCards.tsx)
   if (o.media === "audio" || o.note)
     return (
@@ -749,7 +751,7 @@ function OldMedia({ o, w }: { o: Extract<ObjectDoc, { kind: "media" }>; w: numbe
         <OldNote o={o} />
       </div>
     );
-  return <div className="rp-card is-media" data-rp-card={o.name}>{o.media === "image" && src ? <img src={src} alt={o.name} draggable={false} /> : <span className="rp-card-glyph">▶</span>}</div>;
+  return <div className="rp-card is-media" data-rp-card={o.name}>{picture && src ? <img src={src} alt={o.name} draggable={false} /> : <span className="rp-card-glyph">▶</span>}</div>;
 }
 
 function OldNote({ o }: { o: Extract<ObjectDoc, { kind: "media" }> }) {

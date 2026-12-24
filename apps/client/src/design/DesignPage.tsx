@@ -339,6 +339,7 @@ import type { CardPaper } from "../lib/cardPaper";
 import { CadLooksDemo } from "./CadLooksDemo";
 import { MediaStackDemo } from "./MediaStackDemo";
 import { PictureCutDemo } from "./PictureCutDemo";
+import { LoopDemo } from "./LoopDemo";
 import { SubGridDemo } from "./SubGridDemo";
 import { PointerDemo } from "./PointerDemo";
 import { CharacterStudioDemo } from "./CharacterStudioDemo";
@@ -1499,6 +1500,7 @@ function DesignSections() {
         <CadLooksDemo />
         <MediaStackDemo />
         <PictureCutDemo />
+        <LoopDemo />
         <PointerDemo />
       </Section>
 

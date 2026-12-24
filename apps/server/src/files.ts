@@ -27,7 +27,7 @@ import { HttpError, readBody, type Req } from "./http.ts";
 import { backfillFileText, documentBody, isDocument, queueFileText, storedText } from "./filetext.ts";
 import { getImageVariant, probeImage, probeImageFile, snapWidth, warmImageLevels } from "./imagelod.ts";
 import { canSeeBoard } from "./members.ts";
-import type { UserInfo } from "@foundation/protocol";
+import { mapLoopFiles, type UserInfo } from "@foundation/protocol";
 
 export interface FileRow {
   id: string;
@@ -350,6 +350,9 @@ export function shareFileWith(fileId: string, boardId: string, userId: string): 
   if (existsSync(dest)) indexFile(row, readHead(dest));
   return id;
 }
+
+/** a card's recorded loop and its still, kept for another board as its other files are; a file this person can't see stays where it is */
+export const shareLoopWith = <T extends object>(card: T, boardId: string, userId: string): T => mapLoopFiles(card, (id) => (canSeeFile(userId, id) ? shareFileWith(id, boardId, userId) : id));
 
 type ImportedFile = {
   id: string;

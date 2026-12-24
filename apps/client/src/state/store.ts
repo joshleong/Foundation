@@ -159,6 +159,10 @@ export interface MediaMeta extends ObjectBase {
   stackAt?: number;
   /** image only: it stands without its background, cut from this one (protocol MediaDoc.cutFrom) */
   cutFrom?: MediaDoc["cutFrom"];
+  /** video only: a silent loop, its still, and whether it stands with no edge (protocol loops.ts isLoopCard) */
+  loop?: boolean;
+  still?: string;
+  bare?: boolean;
 }
 
 /** apps, links, files, machines, agents, connectors and asks — see @foundation/protocol */

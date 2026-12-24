@@ -45,7 +45,7 @@ import { drawnScaleOf } from "./scaledMouse";
 import { ObjectFrame } from "../components/ObjectFrame";
 import { beginConnect, beginDetach, beginGather, usePortLayout } from "../shell/AgentLayer";
 import { landingsOf, toneOf } from "../shell/ports";
-import { CHARACTER_TYPE, pageInBrowser, VISION_NATIVE } from "@foundation/protocol";
+import { CHARACTER_TYPE, pageInBrowser, pageLoopFrom, VISION_NATIVE } from "@foundation/protocol";
 import { api, fetchFile, uploadFile } from "../lib/api";
 import { fileLink, useFileSrc } from "../lib/fileSrc";
 import { ProgressiveImage } from "../components/ProgressiveImage";
@@ -70,6 +70,8 @@ import { useCalmAdmit } from "../lib/calm";
 import { keys } from "../lib/keys";
 import { FullscreenBar, useFullscreenCard } from "../components/Fullscreen";
 import { HostPage } from "./HostPage";
+import { RecordedPage, type OnPage } from "./RecordedPage";
+import { FLOWFORM } from "../backend/line";
 import { FactoryTwinBody, RELOAD_FRAMES, TWIN_CONNECTOR } from "./FactoryTwinView";
 
 /**
@@ -156,9 +158,17 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   const app = hasAppBridge(panel);
   const primary = app ? <AppAccess key={panel.url} panel={panel} /> : chat ? <ChatBareButton panel={panel} /> : null;
 
+  // a page with a recording of itself plays that at rest, and loads only when someone uses the card (RecordedPage.tsx)
+  const loop = !FLOWFORM && (panel.panel === "app" || panel.panel === "link") ? pageLoopFrom(panel.loop) : null;
+
   const body =
     panel.panel === "machine" && (panel.machine || panel.vm || panel.remote) ? (
       <MachineBody panel={panel} />
+    ) : loop ? (
+      <>
+        <RecordedPage key={loop.file} panel={panel} loop={loop} page={(onPage) => (pageInBrowser(panel) ? <BrowserPage panel={panel} onPage={onPage} /> : <LiveFrame panel={panel} onPage={onPage} />)} />
+        {panel.mcp && <AppToolAsks panelId={panel.id} viewer={getUi().role === "viewer"} />}
+      </>
     ) : pageInBrowser(panel) ? (
       <BrowserPage panel={panel} />
     ) : panel.panel === "app" || panel.panel === "link" || panel.panel === "machine" ? (
@@ -319,9 +329,10 @@ function hasAppBridge(panel: PanelMeta) {
   return panel.panel === "app" && !!panel.url && !panel.fromMachine && !pageInBrowser(panel);
 }
 
-function panelShortcuts({ repo, mcp, url, name }: PanelMeta) {
+function panelShortcuts({ id, repo, mcp, url, name, loop }: PanelMeta) {
   const items: (MenuItem & { label: string; action: () => void })[] = [];
   if (url) items.push({ icon: "↗", label: "Open in a browser tab", action: () => window.open(url, "_blank", "noopener") });
+  if (loop && !FLOWFORM && getUi().role !== "viewer") items.push({ icon: "◌", label: "Remove the recording", action: () => updatePanel(id, { loop: undefined }) });
   if (repo) items.push({ face: <GithubGlyph />, label: "Repository", sub: repo, action: () => openRepo(repo) });
   if (mcp) items.push({ icon: "MCP", label: "MCP tools", sub: mcp, agent: true, action: () => askAgent(`List the MCP tools of “${name}” and tell me what it can do.`) });
   return items;
@@ -474,9 +485,10 @@ function onScreenPass() {
 }
 
 /** a page shown by the built-in browser (HostPage.tsx): live when it's on screen, big enough to read and the camera is calm */
-function BrowserPage({ panel }: { panel: PanelMeta }) {
+function BrowserPage({ panel, onPage }: { panel: PanelMeta; onPage?: OnPage }) {
   const host = useRef<HTMLDivElement>(null);
-  const on = useOnScreen(host);
+  const seen = useOnScreen(host);
+  const on = seen || !!onPage;
   const admitted = useCalmAdmit(on);
   const [near, setNear] = useState(false);
   // once near it stays near while it's on screen (a pan doesn't drop the page); it goes far when it leaves or shrinks
@@ -486,16 +498,17 @@ function BrowserPage({ panel }: { panel: PanelMeta }) {
   }, [on, admitted]);
   return (
     <div ref={host} className={`live-frame${useUi().engaged === panel.id ? " is-engaged" : ""}`}>
-      <HostPage panel={panel} near={near} />
+      <HostPage panel={panel} near={near} onPage={onPage} />
     </div>
   );
 }
 
-function LiveFrame({ panel }: { panel: PanelMeta }) {
+/** `onPage`: someone pressed to use a card that rests on its recording, and the recording over this page is told how it gets on */
+function LiveFrame({ panel, onPage }: { panel: PanelMeta; onPage?: OnPage }) {
   const ui = useUi();
   const host = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const live = useOnScreen(host);
+  const live = useOnScreen(host) || !!onPage;
   const [loaded, setLoaded] = useState(false);
   const [everLive, setEverLive] = useState(false);
   const engaged = ui.engaged === panel.id;
@@ -602,13 +615,25 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
   const admitted = useCalmAdmit(live);
   // a frame waits for the saved apps (so it never loads with less than it gets), and Foundation itself is never framed
   const refused = decision && !decision.ok ? decision.reason : null;
-  const mount = Boolean(url) && frameCtx.ready && Boolean(decision?.ok) && !held && !waiting && ((live && admitted) || (everLive && loaded));
+  // a browser's own "can't reach this page" loads like any page, so a page that has a recording to fall back on is asked first
+  const reach = useReachable(onPage && decision?.ok ? decision.url : null);
+  const mount = Boolean(url) && frameCtx.ready && Boolean(decision?.ok) && !held && !waiting && (!onPage || reach === "yes") && ((live && admitted) || (everLive && loaded));
   const hold: Exclude<MachinePage, { kind: "live" }> | null =
     page && page.kind !== "live"
       ? page
       : waiting && card?.machine && from
         ? { kind: "starting", word: "Running", tone: "ok", breathing: true, title: `${card.machine.name} is running`, reason: `Waiting for :${from.port} to answer…`, canStart: false, canShow: false }
         : null;
+  const failed = !onPage ? null : refused ?? (hold && hold.kind !== "starting" ? hold.title : !shown ? "This card has no address" : reach === "no" ? `${domain} didn't answer` : null);
+  const cameUp = mount && loaded;
+  useEffect(() => {
+    if (failed) onPage?.({ state: "failed", why: failed });
+    else if (cameUp) onPage?.({ state: "live" });
+    else if (onPage) {
+      const t = setTimeout(() => onPage({ state: "failed", why: `${domain} didn't finish opening` }), OPEN_WITHIN_MS);
+      return () => clearTimeout(t);
+    }
+  }, [onPage, failed, cameUp, domain]);
   return (
     <div ref={host} className={`live-frame${engaged ? " is-engaged" : ""}`}>
       {mount && decision?.ok && (
@@ -654,9 +679,27 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
           </span>
         </button>
       )}
-      {panel.mcp && <AppToolAsks panelId={panel.id} viewer={viewer} />}
+      {panel.mcp && !onPage && <AppToolAsks panelId={panel.id} viewer={viewer} />}
     </div>
   );
+}
+
+/** a page someone asked for has this long to answer, and this long in all to open */
+const ANSWER_WITHIN_MS = 8_000;
+const OPEN_WITHIN_MS = 20_000;
+
+/** does anything answer at an address? Only whether: the answer itself is never read, and no cookie goes with the question */
+function useReachable(url: string | null): "yes" | "no" | null {
+  const [got, setGot] = useState<{ url: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let alive = true;
+    void fetch(url, { mode: "no-cors", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(ANSWER_WITHIN_MS) })
+      .then(() => true, () => false)
+      .then((ok) => alive && setGot({ url, ok }));
+    return () => void (alive = false);
+  }, [url]);
+  return got && got.url === url ? (got.ok ? "yes" : "no") : null;
 }
 
 /**

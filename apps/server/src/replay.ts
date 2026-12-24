@@ -33,7 +33,7 @@ import { canSeeBoard } from "./members.ts";
 import { canWrite } from "./roles.ts";
 import { canSeeChatFile, getChannel, getMessage } from "./chat.ts";
 import { shareFileWith, storeFile } from "./files.ts";
-import { cardForFile, isPictureMime } from "./filecards.ts";
+import { cardForFile, isPictureMime, type LoopCard } from "./filecards.ts";
 import { bringFromPlace } from "./places.ts";
 import { visionArchiveAsset, visionArchiveListing } from "./vision.ts";
 
@@ -564,7 +564,7 @@ export function addReplayCard(boardId: string, by: { userId: string; actor: stri
  * they can edit, as a file card: the grid gets its own record of the same bytes (files.ts shareFileWith),
  * so a huddle can be held over it.
  */
-export function placeFile(boardId: string, by: { userId: string; actor: string; person?: boolean }, p: { file: string; section?: string; /** the caller writes the log line itself (tools.ts touch) */ quiet?: boolean }): { id: string; file: string; section: string; name: string } {
+export function placeFile(boardId: string, by: { userId: string; actor: string; person?: boolean }, p: { file: string; section?: string; loop?: LoopCard; /** the caller writes the log line itself (tools.ts touch) */ quiet?: boolean }): { id: string; file: string; section: string; name: string } {
   const user = userById(by.userId);
   if (!user) throw new HttpError(403, "only a person's own files can be put on a grid this way");
   const f = one<{ id: string; board_id: string | null; name: string; mime: string; width: number | null; height: number | null }>("select id, board_id, name, mime, width, height from files where id = ? and archived_at is null", p.file);
@@ -579,10 +579,10 @@ export function placeFile(boardId: string, by: { userId: string; actor: string; 
     if (p.section && !named) throw new HttpError(404, `no section “${p.section}” on this grid`);
     const sec = named ?? [...m.sections.values()].find((x) => ![...m.sections.values()].some((k) => k.parent === x.id));
     if (!sec) throw new HttpError(400, "This grid has no section to put it in");
-    // a picture lands as an image card, the same card a drop makes; anything else as a file card
-    const picture = isPictureMime(f.mime);
+    // a picture lands as an image card, the same card a drop makes, and a loop as a video card; anything else as a file card
+    const picture = isPictureMime(f.mime) || !!p.loop;
     const id = uid(picture ? "media" : "pnl");
-    m.objects.set(id, cardForFile({ id, sectionId: sec.id, x: 0, y: 0, float: false, bornAt: Date.now(), createdBy: by.actor }, { ...f, id: fileId }));
+    m.objects.set(id, cardForFile({ id, sectionId: sec.id, x: 0, y: 0, float: false, bornAt: Date.now(), createdBy: by.actor }, { ...f, id: fileId }, { loop: p.loop }));
     if (!p.quiet) logActivity(doc, { who: by.actor, role: by.person ? "human" : "agent", text: f.board_id === "chat" ? `brought ${f.name} from ChatForm` : `placed ${f.name}`, objectId: id });
     return { id, file: fileId, section: sec.id, name: f.name };
   });

@@ -28,9 +28,12 @@ export function gridFiles(doc) {
     if (map === "objects" && v?.kind === "media") {
       src(v.src);
       file(v.note?.fileId);
+      src(v.still);
       for (const item of list(v.stack)) src(item?.src);
     } else if (map === "objects" && v?.kind === "panel") {
       file(v.fileId);
+      src(v.loop?.file);
+      src(v.loop?.still);
       for (const item of list(v.artifacts)) {
         file(item?.fileId);
         src(item?.url);
