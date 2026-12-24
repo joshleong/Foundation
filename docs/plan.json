@@ -3990,8 +3990,8 @@
       "kind": "bug",
       "milestone": "polish",
       "area": "grid",
-      "status": "next",
-      "body": "Found 2026-12-14 on the Mac suite. `ReplayView.tsx` `flowOf` lays a past section out by the flow the grid had before the three modes (2026-12-14, SPEC §0.78), so a card carried to another cell of a Grid section is drawn in the same place before and after on the timeline's band. `timeline-live.spec.ts:26` fails on it at its last step (the past card's x does not change). The event itself is right since c25809c5 (\"moved\", not \"edited\"). Done when the replay places cards with the same function the live grid uses, per mode, and that check passes.",
+      "status": "review",
+      "body": "Found 2026-12-14 on the Mac suite. `ReplayView.tsx` `flowOf` lays a past section out by the flow the grid had before the three modes (2026-12-14, SPEC §0.78), so a card carried to another cell of a Grid section is drawn in the same place before and after on the timeline's band. `timeline-live.spec.ts:26` fails on it at its last step (the past card's x does not change). The event itself is right since c25809c5 (\"moved\", not \"edited\"). Done when the replay places cards with the same function the live grid uses, per mode, and that check passes. 2026-12-22: the cause is gone from the code. Since 0a3d687a (2026-12-14) the replay lays the saved cards out with `recordedSectionFlow`, the live grid's own `flowAt` over the cards as they were, so each mode is drawn as itself. `apps/client/test/replay-section-modes.test.ts` holds it for Grid, Free and Flow (6 pass). 2026-12-23: `timeline-live.spec.ts` passes 2 of 2 in a real browser on this Mac (the check now carries the note in a Free section; Grid is held by the unit test).",
       "issue": 395
     },
     {
