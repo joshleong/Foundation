@@ -35,7 +35,7 @@
 .new-avatar-field:focus-visible,
 .new-avatar-set:focus-visible,
 .new-avatar-opt:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .new-avatar-opt {

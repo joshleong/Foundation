@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { layoutMenu, menuLines, nextLine, nextSpot, type Counts, type MenuGroup, type MenuItem, type Spot } from "../src/components/menuLayout";
+import { MENU_CLEAR, MENU_OFF, layoutMenu, menuLines, nextLine, nextSpot, placeMenu, type Counts, type MenuGroup, type MenuItem, type Spot } from "../src/components/menuLayout";
 
 const tag = (group: MenuGroup, items: MenuItem[]): MenuItem[] => items.map((it) => ({ ...it, group }));
 const SECTION: MenuItem[] = [
@@ -137,4 +137,32 @@ test("in a plain menu, up and down move a line, left and right walk along it", (
   assert.deepEqual(nextLine(lens, { r: 2, c: 0 }, "End"), { r: 4, c: 1 });
   assert.deepEqual(nextLine([0, 2, 0, 1], { r: 1, c: 1 }, "ArrowDown"), { r: 3, c: 0 }, "an empty line (all disabled) is skipped");
   assert.equal(nextLine([0, 0], null, "ArrowDown"), null);
+});
+
+// ---------- where a menu opens (2026-12-20, Josh: "too close to the primitives, they should be further to the right and down") ----------
+
+const VIEW = { w: 1440, h: 900 };
+const SIZE = { w: 240, h: 400 };
+
+test("a menu with no card opens at its point, kept inside the window", () => {
+  assert.deepEqual(placeMenu({ x: 300, y: 200 }, SIZE, VIEW), { x: 300, y: 200 });
+  assert.deepEqual(placeMenu({ x: 1400, y: 880 }, SIZE, VIEW), { x: 1440 - 240 - 8, y: 900 - 400 - 8 });
+});
+
+test("over a tall card (a picture, a note) the menu steps right of the pointer and below it", () => {
+  const picture = { left: 100, top: 100, right: 700, bottom: 600 };
+  assert.deepEqual(placeMenu({ x: 300, y: 200 }, SIZE, VIEW, picture), { x: 300 + MENU_OFF, y: 200 + MENU_OFF });
+});
+
+test("over a small card (a Text) the menu goes clear of it: under it, else over it, else beside it", () => {
+  const text = { left: 400, top: 300, right: 760, bottom: 370 };
+  assert.deepEqual(placeMenu({ x: 500, y: 330 }, SIZE, VIEW, text), { x: 500 + MENU_OFF, y: 370 + MENU_CLEAR }, "under it");
+  const low = { left: 400, top: 600, right: 760, bottom: 670 };
+  assert.deepEqual(placeMenu({ x: 500, y: 630 }, SIZE, VIEW, low), { x: 500 + MENU_OFF, y: 600 - MENU_CLEAR - 400 }, "no room under: over it");
+  const tallMenu = { w: 240, h: 700 };
+  const mid = { left: 400, top: 400, right: 760, bottom: 470 };
+  assert.deepEqual(placeMenu({ x: 500, y: 430 }, tallMenu, VIEW, mid), { x: 760 + MENU_CLEAR, y: 900 - 700 - 8 }, "no room under or over: beside it");
+  const wide = { left: 300, top: 400, right: 1400, bottom: 470 };
+  const p = placeMenu({ x: 500, y: 430 }, { w: 400, h: 700 }, VIEW, wide);
+  assert.deepEqual(p, { x: 500 + MENU_OFF, y: 900 - 700 - 8 }, "no room anywhere: by the pointer, inside the window");
 });

@@ -26,8 +26,8 @@ body {
   outline: none;
 }
 .shell-main:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .shell .grid-viewport {
   flex: 1;
@@ -67,8 +67,8 @@ body {
   transform: translateY(0);
   opacity: 1;
   pointer-events: auto;
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 
 /* ---------- the floor: chrome drawn on the paper (DESIGN.md → The floor) ----------
@@ -184,8 +184,8 @@ body.is-presenting .world-mask {
   opacity: 1;
 }
 .floor-edge:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 
 /* ---------- top bar: fold · tabs · tools ---------- */
@@ -600,7 +600,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   background: var(--color-pulse-dim);
 }
 .pane-me-button:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .pane-me-email {
@@ -1713,7 +1713,7 @@ body.is-dragging-hit * {
   cursor: pointer;
 }
 .flowform-again-btn:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 @media (hover: hover) {
@@ -1923,7 +1923,7 @@ body.is-carrying * {
   border-radius: var(--radius-pill);
   background: var(--color-agent);
   color: var(--color-void);
-  font: 600 var(--text-10, 10px) / 1 var(--font-sans);
+  font: 600 10px / 1 var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 /* the tool pill */
@@ -1989,8 +1989,8 @@ body.is-carrying * {
   background: color-mix(in srgb, var(--color-frost) 14%, transparent);
 }
 .tool-btn:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 /* the tools for where you are read a step brighter: they are about what's in hand */
 .tool-run.is-place .tool-btn {
@@ -2029,8 +2029,18 @@ body.is-carrying * {
   }
 }
 @container hud (width < 320px) {
-  .hud {
+  .hud-room .hud {
     gap: var(--space-2);
+  }
+}
+/* Four touch targets on the right. An open council takes its own button away. */
+@container hud (260px <= width < 320px) {
+  .hud-room:not([data-with-council]) .hud:has(.hud-voice) {
+    grid-template-columns: 1fr auto;
+    --hud-extra-row: calc(2 * var(--space-6));
+  }
+  .hud-room:not([data-with-council]) .hud-right:has(.hud-voice) {
+    grid-column: 1 / -1;
   }
 }
 /* A wide pane can leave less than a phone's width of paper. Give the right buttons a second row. */
@@ -2148,8 +2158,9 @@ body.is-carrying * {
   cursor: pointer;
 }
 .presence-avatar.is-interactive:focus-visible {
-  outline: 2px solid var(--color-agent);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-agent);
+  outline-offset: var(--focus-w);
 }
 .presence-more {
   margin-left: 4px;
@@ -3805,8 +3816,8 @@ body.is-connecting .port-in.is-snap {
 }
 .f-input:focus-visible {
   border-color: var(--color-pulse);
-  box-shadow: 0 0 0 3px var(--color-pulse-dim);
-  outline: 2px solid var(--color-pulse);
+  box-shadow: var(--field-halo);
+  outline: var(--focus-ring);
   outline-offset: -1px;
 }
 
@@ -4054,7 +4065,7 @@ body.is-connecting .port-in.is-snap {
 }
 .design-search:focus-within {
   border-color: var(--color-pulse);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-pulse) 18%, transparent);
+  box-shadow: var(--field-halo);
 }
 .design-search input {
   flex: 1;
@@ -4114,7 +4125,7 @@ body.is-connecting .port-in.is-snap {
 }
 .design-nav-count {
   color: var(--color-dim);
-  font: 500 var(--text-11) / 1 var(--font-mono);
+  font: 500 var(--text-11) / 1 var(--font-code);
   font-variant-numeric: tabular-nums;
 }
 .design-nav-section {
@@ -4681,9 +4692,9 @@ body.is-connecting .port-in.is-snap {
   user-select: text;
 }
 .stage-edit:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
-  box-shadow: 0 0 0 3px var(--color-pulse-dim);
+  box-shadow: var(--field-halo);
 }
 .stage-head {
   display: flex;
@@ -4792,7 +4803,7 @@ body.is-connecting .port-in.is-snap {
 .stage-settings input:focus-visible,
 .stage-settings select:focus-visible {
   border-color: var(--color-pulse);
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .stage-artifacts {
@@ -5387,8 +5398,8 @@ body.is-viewer .port {
   background: var(--color-on-fill);
 }
 .egress-switch:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .egress-switch:disabled {
   cursor: default;
@@ -5441,6 +5452,94 @@ body.is-viewer .port {
 }
 .hud-talk.is-on svg {
   animation: f-breathe 1.2s var(--ease-out-soft) infinite;
+}
+/* A single piece of glass. Talk sends speech directly. The second target reviews a draft. */
+.voice-launcher-demo > div {
+  display: flex;
+  justify-content: end;
+  background: var(--color-panel);
+  border-radius: var(--radius-pane);
+  padding: var(--space-5);
+}
+.hud-voice {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--radius-pill);
+  color: var(--color-mist);
+}
+.hud-voice > button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.hud-voice .hud-talk {
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+.hud-voice .hud-talk-count {
+  right: auto;
+  left: calc(-1 * var(--space-2));
+}
+.hud-voice-open {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--h-control);
+  padding: 0;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+.hud-voice-open::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: var(--space-3);
+  bottom: var(--space-3);
+  width: 1px;
+  background: var(--color-line-strong);
+}
+@media (pointer: coarse) {
+  .hud-voice-open {
+    width: var(--touch-min);
+  }
+}
+@media (hover: hover) {
+  .hud-voice > button:enabled:hover {
+    color: var(--color-frost);
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  }
+}
+.hud-voice > button:enabled:active {
+  background: color-mix(in srgb, var(--color-frost) 14%, transparent);
+}
+.hud-voice > button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+.hud-voice .hud-talk.is-on {
+  color: var(--color-agent);
+  background: var(--color-agent-dim);
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hud-voice > button {
+    transition: transform var(--dur-press) var(--ease-out-soft);
+  }
+  .hud-voice > button:enabled:active:not(:focus-visible) {
+    transform: scale(.97);
+  }
+  .hud-voice-open svg {
+    transition: transform var(--dur-quick) var(--ease-land);
+  }
+  @media (hover: hover) {
+    .hud-voice-open:enabled:hover svg {
+      transform: translateY(var(--lift-picked));
+    }
+  }
+}
+/* At the very edge of a wide pane the same action is in More and on right-click. */
+@container hud (width < 210px) {
+  .hud-voice-open { display: none; }
+  .hud-voice .hud-talk { border-radius: var(--radius-pill); }
 }
 .hud-heard {
   position: absolute;
@@ -5918,12 +6017,12 @@ body.is-viewer .port {
   font-size: var(--text-12);
 }
 .places-approve-field:focus {
-  box-shadow: inset 0 0 0 1.5px var(--color-pulse);
+  box-shadow: var(--field-line);
 }
 .places-approve-field:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: -1px;
-  box-shadow: 0 0 0 3px var(--color-pulse-dim);
+  box-shadow: var(--field-halo);
 }
 .places-approve-field::placeholder {
   color: var(--color-dim);
@@ -6312,11 +6411,11 @@ body.is-viewer .port {
 }
 .tool-addr-field:focus,
 .tool-filter:focus {
-  box-shadow: inset 0 0 0 1.5px var(--color-pulse);
+  box-shadow: var(--field-line);
 }
 .tool-addr-field:focus-visible,
 .tool-filter:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .tool-frame {
@@ -6556,8 +6655,9 @@ html[data-theme="room"] .tool-frame.is-themed {
 }
 
 :is(.hud-ask-send, .hud-agents .hud-icon, .hud-talk, .top-btn.is-agent):focus-visible {
-  outline: 2px solid var(--color-agent);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-agent);
+  outline-offset: var(--focus-w);
 }
 
 .turn-error {

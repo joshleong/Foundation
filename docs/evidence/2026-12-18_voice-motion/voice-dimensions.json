@@ -1,0 +1,122 @@
+[
+  {
+    "t": "day",
+    "width": 260,
+    "zoom": 1,
+    "overflow": 0,
+    "minHit": 32,
+    "buttons": 3,
+    "cardWidth": 70.65625,
+    "height": 391
+  },
+  {
+    "t": "day",
+    "width": 400,
+    "zoom": 1,
+    "overflow": 0,
+    "minHit": 32,
+    "buttons": 3,
+    "cardWidth": 117.328125,
+    "height": 360
+  },
+  {
+    "t": "day",
+    "width": 560,
+    "zoom": 1,
+    "overflow": 0,
+    "minHit": 32,
+    "buttons": 3,
+    "cardWidth": 170.65625,
+    "height": 360
+  },
+  {
+    "t": "day",
+    "width": 260,
+    "zoom": 1.25,
+    "overflow": 0,
+    "minHit": 40,
+    "buttons": 3,
+    "cardWidth": 88.328125,
+    "height": 390
+  },
+  {
+    "t": "day",
+    "width": 400,
+    "zoom": 1.25,
+    "overflow": 0,
+    "minHit": 40,
+    "buttons": 3,
+    "cardWidth": 146.65625,
+    "height": 359
+  },
+  {
+    "t": "day",
+    "width": 560,
+    "zoom": 1.25,
+    "overflow": 0,
+    "minHit": 40,
+    "buttons": 3,
+    "cardWidth": 213.328125,
+    "height": 359
+  },
+  {
+    "t": "night",
+    "width": 260,
+    "zoom": 1,
+    "overflow": 0,
+    "minHit": 32,
+    "buttons": 3,
+    "cardWidth": 70.65625,
+    "height": 391
+  },
+  {
+    "t": "night",
+    "width": 400,
+    "zoom": 1,
+    "overflow": 0,
+    "minHit": 32,
+    "buttons": 3,
+    "cardWidth": 117.328125,
+    "height": 360
+  },
+  {
+    "t": "night",
+    "width": 560,
+    "zoom": 1,
+    "overflow": 0,
+    "minHit": 32,
+    "buttons": 3,
+    "cardWidth": 170.65625,
+    "height": 360
+  },
+  {
+    "t": "night",
+    "width": 260,
+    "zoom": 1.25,
+    "overflow": 0,
+    "minHit": 40,
+    "buttons": 3,
+    "cardWidth": 88.328125,
+    "height": 390
+  },
+  {
+    "t": "night",
+    "width": 400,
+    "zoom": 1.25,
+    "overflow": 0,
+    "minHit": 40,
+    "buttons": 3,
+    "cardWidth": 146.65625,
+    "height": 359
+  },
+  {
+    "t": "night",
+    "width": 560,
+    "zoom": 1.25,
+    "overflow": 0,
+    "minHit": 40,
+    "buttons": 3,
+    "cardWidth": 213.328125,
+    "height": 359
+  }
+]

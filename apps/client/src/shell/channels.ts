@@ -14,6 +14,7 @@
  */
 
 import type { LinkDoc } from "@foundation/protocol";
+import { chartDocFrom } from "@foundation/protocol";
 import { channelsFrom, sheetChannelLinks as linksOf, type DataChannel } from "./channelModel";
 import { workbook } from "../engine/workbook";
 import { getState } from "../state/store";
@@ -24,6 +25,7 @@ export function dataChannels(): DataChannel[] {
   return channelsFrom({
     links: Object.values(st.links),
     maps: Object.values(st.maps),
+    charts: Object.values(st.panels).flatMap((p) => (p.panel === "chart" ? [{ id: p.id, table: chartDocFrom(p.chart)?.table ?? null }] : [])),
     tableDeps: workbook.tableDependencies(),
     objectDeps: workbook.objectDependencies(),
     kindOf: (id) => (st.tables[id] ? "table" : st.notes[id] ? "note" : st.panels[id] ? "panel" : st.maps[id] ? "map" : st.media[id] ? "media" : (st.sections[id] ?? st.allSections[id]) ? "section" : undefined),

@@ -280,6 +280,8 @@ test("whether a step reads or writes is the tool's to say: a read looks at its c
   assert.equal(describeStep("update_card", { id: a.id, section: "Parts" }, "c10"), "moving “Vanes” to Parts");
   assert.equal(describeStep("delete_card", { id: a.id, confirm: true }, "c10"), "removing “Vanes”");
   assert.equal(describeStep("delete_card", {}, "c10"), "removing a card");
+  const words = (await runTool(ctx, "add_text", { section: "Parts", text: "Twelve vanes, one hub", size_px: 48 })) as { id: string };
+  assert.equal(describeStep("size_card", { id: words.id }, "c10"), "placing “Twelve vanes, one hub”", "a Text goes by its words, never its id");
   leaveCrew(m, "done", 0);
 });
 

@@ -28,7 +28,7 @@ function stepMs() {
 
 const quoted = (s: string) => /[“"]([^”"]{1,60})[”"]/.exec(s)?.[1]?.trim();
 
-export async function runScript(opts: { prompt: string; signal: AbortSignal; persona?: "shiba"; chat?: { agent: string; spoken?: boolean } }, emit: (e: AgentEvent) => void, ctx: ToolCtx) {
+export async function runScript(opts: { prompt: string; signal: AbortSignal; persona?: "shiba"; chat?: { agent: string; spoken?: boolean }; picked?: readonly string[] }, emit: (e: AgentEvent) => void, ctx: ToolCtx) {
   const wait = () => new Promise((r) => setTimeout(r, stepMs()));
   const step = async (name: string, input: Record<string, unknown>) => {
     if (opts.signal.aborted) throw new Error("stopped");
@@ -148,6 +148,18 @@ export async function runScript(opts: { prompt: string; signal: AbortSignal; per
     } catch (e) {
       emit({ type: "text", text: `I couldn't use ${desk}'s desktop: ${(e as Error).message}` });
     }
+    emit({ type: "done", runtime: "script" });
+    return;
+  }
+
+  // A council ask with no card name in its text. The browser check must supply the pick on the turn itself.
+  if (opts.prompt === "Read this card and show me where it is.") {
+    const id = opts.picked?.[0];
+    if (!id) throw new Error("Pick a card first.");
+    const card = await step("read_card", { id }) as { name: string };
+    await step("bring_view", { target: id });
+    await step("point_at", { target: id });
+    emit({ type: "text", text: `I found “${card.name}”.` });
     emit({ type: "done", runtime: "script" });
     return;
   }

@@ -263,8 +263,8 @@
   transform: scale(0.94);
 }
 .huddle-ctl:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .huddle-ctl.is-off {
   background: color-mix(in srgb, var(--color-bad) 12%, var(--color-raise));
@@ -367,7 +367,7 @@
 .slack-compose textarea:focus-visible {
   outline: none;
   border-color: var(--color-pulse);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-pulse) 24%, transparent);
+  box-shadow: var(--field-halo);
 }
 
 /* archive: sessions, newest first */
@@ -809,7 +809,7 @@
 .machine-field:focus-visible {
   outline: none;
   border-color: var(--color-pulse);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-pulse) 24%, transparent);
+  box-shadow: var(--field-halo);
 }
 .machine-start {
   display: flex;
@@ -1121,8 +1121,8 @@
   cursor: pointer;
 }
 .machine-desk-shield:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .fs-able:fullscreen .machine-desk-shield {
   display: none;
@@ -1314,8 +1314,8 @@
   border-color: var(--color-line-strong);
 }
 .machine-io-pick:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-color: var(--color-pulse);
 }
 .machine-io-value {
@@ -2033,7 +2033,7 @@
   transform: scale(0.92);
 }
 .machine-tool:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .machine-tool:disabled {
@@ -2586,8 +2586,8 @@ html.machine-page body {
   transform: scale(0.94);
 }
 .machine-addr-btn:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .machine-addr-btn.is-share {
   border-color: var(--color-line);
@@ -2904,7 +2904,7 @@ html.machine-page body {
 }
 .machine-hub-field:focus-within {
   border-color: var(--color-pulse);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-pulse) 24%, transparent);
+  box-shadow: var(--field-halo);
 }
 .machine-hub-field svg {
   width: calc(16px * var(--hero-k));
@@ -3090,7 +3090,7 @@ html.machine-page body {
 }
 .machine-ports-field:focus-within {
   border-color: var(--color-pulse);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-pulse) 24%, transparent);
+  box-shadow: var(--field-halo);
 }
 
 /* ---------- Ins & outs: the pipes' heading, and the machine's functions (MachineFunctions.tsx) ---------- */
@@ -3507,6 +3507,6 @@ html.machine-page body {
   font: 400 calc(13px * var(--cl-k)) / 1 var(--font-code);
 }
 .machine-cluster-run input:not([type]):focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }

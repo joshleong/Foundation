@@ -79,8 +79,9 @@
   }
 }
 .cfa-row:focus-visible {
-  outline: 2px solid var(--color-agent);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-agent);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .cfa-row.is-current {
   background: var(--color-agent-dim);
@@ -328,8 +329,8 @@
 .cfa-stop:focus-visible,
 .cfa-ghost:focus-visible,
 .cfa-link:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .cfa-conversation {
   flex: 1;

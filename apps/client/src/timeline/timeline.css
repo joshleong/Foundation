@@ -114,8 +114,8 @@
   color: var(--color-pulse);
 }
 .tl-title:focus-within, .tl-name:focus-visible, .tl-source:focus-visible, .tl-said:focus-visible {
-  outline: var(--space-1) solid var(--color-pulse);
-  outline-offset: calc(-1 * var(--space-1));
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 /* the deck: replay from the start, the change before, play, the change after; 28 px targets round a 30 px play */
 .tl-deck {
@@ -171,8 +171,8 @@
 .tl-close:focus-visible,
 .tl-speed:focus-visible,
 .tl-range:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 @media (hover: hover) {
   .tl-icon:not(:disabled):hover,
@@ -329,7 +329,7 @@ b.is-agent,
   outline: 2px solid transparent;
 }
 .tl-track:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 3px;
 }
 .tl-canvas {
@@ -980,8 +980,8 @@ b.is-agent,
 }
 .tl-meeting-card:focus-visible,
 .tl-meeting-player :focus-visible {
-  outline: var(--ring-w) solid var(--color-pulse);
-  outline-offset: calc(-1 * var(--ring-w));
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .tl-meeting-takes .rp-take-head {
   margin-bottom: var(--space-2);

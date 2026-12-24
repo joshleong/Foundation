@@ -1,0 +1,193 @@
+/* A chart card (ChartView.tsx): a table drawn as a graph. Tokens only. The marks are the only colour (--chart-1 … -5,
+   one to a series, set as --tone); words are ink. The axis is hairlines and small type. Dashed or lighter means the
+   numbers aren't measured, and the key says which. The one motion is a bar going to its new height. */
+
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4) var(--space-5) var(--space-3);
+  container-type: inline-size;
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 400 var(--text-12) / 1.35 var(--font-sans);
+  text-align: left;
+}
+
+/* the finding, as a sentence */
+.chart-title {
+  flex: none;
+  font-size: var(--text-14);
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+@container (min-width: 480px) {
+  .chart-title { font-size: var(--text-16); }
+}
+@container (min-width: 720px) {
+  .chart-title { font-size: var(--text-20); }
+}
+@container (min-width: 1000px) {
+  .chart-title { font-size: var(--text-24); letter-spacing: -0.02em; }
+}
+
+.chart-key {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-mist);
+}
+.chart-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+@container (min-width: 720px) {
+  .chart-key { font-size: var(--text-13); }
+}
+@container (min-width: 1000px) {
+  .chart-key { font-size: var(--text-14); }
+}
+
+.chart-plot {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  border-radius: var(--radius-paper);
+  font-variant-numeric: tabular-nums;
+}
+.chart-plot > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+}
+
+.chart text { fill: currentColor; }
+.chart-tick,
+.chart-axis { color: var(--color-mist); }
+.chart-mark,
+.chart-end { font-weight: 600; }
+.chart-end .chart-tick { font-weight: 400; }
+
+.chart-line {
+  stroke: var(--color-line);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.chart-line.is-zero {
+  stroke: var(--color-line-strong);
+  opacity: 1;
+}
+.chart-cross {
+  stroke: var(--color-mist);
+  stroke-width: 1;
+}
+.chart-band { fill: color-mix(in srgb, var(--color-frost) 6%, transparent); }
+
+.chart-bar { fill: var(--tone); }
+.chart-bar[data-status] {
+  fill: color-mix(in srgb, var(--tone) 24%, var(--color-raise));
+  stroke: var(--tone);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
+.chart-bar[data-status="simulated"] { stroke-dasharray: 1.5 2.5; }
+.chart-fill { fill: color-mix(in srgb, var(--tone) 14%, transparent); }
+.chart-stroke {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart-stroke[data-status="projected"] {
+  stroke-dasharray: 7 5;
+  stroke-linecap: butt;
+}
+.chart-stroke[data-status="simulated"] { stroke-dasharray: 0.5 5; stroke-width: 2.5; }
+.chart-dot {
+  fill: var(--tone);
+  stroke: var(--color-raise);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+
+.chart-readout {
+  position: absolute;
+  top: 0;
+  z-index: var(--z-overlay);
+  display: grid;
+  gap: var(--space-1);
+  max-width: 60%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-pill);
+  color: var(--color-mist);
+  pointer-events: none;
+}
+.chart-readout-at { font-weight: 600; }
+.chart-readout-row {
+  display: grid;
+  grid-template-columns: 18px auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+}
+.chart-readout b { color: var(--color-frost); font-weight: 600; }
+
+.chart-none {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0 var(--space-6) var(--space-5);
+  color: var(--color-mist);
+  font-size: var(--text-13);
+  text-align: center;
+  text-wrap: balance;
+}
+.chart-note {
+  flex: none;
+  margin: 0;
+  color: var(--color-mist);
+  font-size: var(--text-11);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chart-plot > svg[data-eases] .chart-bar { transition: d var(--dur-land) var(--ease-out-soft); }
+}
+/* without colour, the marks still stand against the page and the dashes still tell them apart */
+@media (forced-colors: active) {
+  .chart-bar { fill: CanvasText; }
+  .chart-stroke { stroke: CanvasText; }
+}
+
+/* On the grid the finding is the card's name, so the bar doesn't say it a second time: the strip along the top still
+   drags the card, and its grip comes to the corner when the card is under the pointer or selected. Folded, the bar is
+   the card again. */
+.frame-anchor:not(.is-folded) > .frame-card.kind-chart:has(> .frame-header) { --card-head: 0px; }
+.frame-anchor:not(.is-folded) > .frame-card.kind-chart > .frame-header {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+}
+.frame-anchor:not(.is-folded) > .frame-card.kind-chart > .frame-header > .frame-title { visibility: hidden; }
+.frame-anchor:not(.is-folded) > .frame-card.kind-chart:not(.ctx-active, :hover) > .frame-header > .grip { opacity: 0; }
+.kind-chart .chart-title { padding-right: var(--space-6); }

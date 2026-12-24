@@ -20,7 +20,7 @@
 
 import * as Y from "yjs";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { CREW_PLAN_STEPS, CREW_THOUGHT_CHARS, boardMaps, findSection, type CrewAct, type CrewPlan } from "@foundation/protocol";
+import { CREW_PLAN_STEPS, CREW_THOUGHT_CHARS, boardMaps, findSection, noteTextOf, type CrewAct, type CrewPlan } from "@foundation/protocol";
 import { getBoard } from "./boards.ts";
 
 /** short, unlike anyone's real name: winds, birds, stones, stars */
@@ -120,6 +120,8 @@ export interface CrewMember {
   private?: boolean;
   /** a turn of a council session (councilsession.ts): "reads" refuses every write, and either refuses call_in_help (a helper would be a run outside the session's count) */
   councilTurn?: "reads" | "builds";
+  /** an outside agent's seat (guestseats.ts): seen like the crew, trusted like the token it came on */
+  guest?: boolean;
   /** sections this agent made, and cards it wrote (with createdBy, the board's word for it) */
   sections: string[];
   made: Set<string>;
@@ -178,9 +180,11 @@ function pickHue(boardId: string, seed: string) {
 /** an agent arrives on the board: a name, a colour and a presence everyone sees */
 export function joinCrew(opts: { boardId: string; userId: string; userName: string; runId: string; task: string; lead?: CrewMember;
   seatId?: string; /** its own name (a T3 agent: "Kimi"); a second one on the board is "Kimi 2" */ name?: string;
-  /** the agent's key ("t3:<id>"); the server's own when absent */ via?: string }): CrewMember {
+  /** the agent's key ("t3:<id>"); the server's own when absent */ via?: string;
+  /** an outside agent's seat (guestseats.ts) */ guest?: boolean }): CrewMember {
   if (opts.lead && opts.lead.left) throw new Error("the agent that called for help has finished");
-  if (crewOn(opts.boardId).length >= MAX_CREW_PER_BOARD) throw new Error(`this board already has ${MAX_CREW_PER_BOARD} agents working; wait for one to finish`);
+  // outside agents and runs a person started here are counted apart: neither can take the other's places
+  if (crewOn(opts.boardId).filter((m) => !!m.guest === !!opts.guest).length >= MAX_CREW_PER_BOARD) throw new Error(`this board already has ${MAX_CREW_PER_BOARD} agents working; wait for one to finish`);
   const board = getBoard(opts.boardId);
   const doc = new Y.Doc();
   const awareness = new awarenessProtocol.Awareness(doc);
@@ -205,6 +209,7 @@ export function joinCrew(opts: { boardId: string; userId: string; userName: stri
     sections: [],
     made: new Set(),
     team: [],
+    ...(opts.guest ? { guest: true } : {}),
     state: {
       user: { name, color: "#6b5bd6", agent: true },
       crew: {
@@ -347,6 +352,17 @@ export function markPrivate(m: CrewMember) {
   if (m.state.crew.guide) m.state.crew.guide = { ...m.state.crew.guide, note: undefined };
 }
 
+/**
+ * What an agent said aloud (guestseats.ts `say`): its thought, and the words under its cursor until its next step. A run
+ * that has read beyond the grid says nothing here (markPrivate).
+ */
+export function setSaid(m: CrewMember, text: string) {
+  if (m.private) return;
+  setThought(m, text);
+  m.state.crew.doing = m.state.crew.thought ?? text;
+  publish(m);
+}
+
 /** what the agent is doing now, in a few words; `act` only for a tool step (runTool) */
 export function setDoing(m: CrewMember, doing: string, act: CrewAct | null = null) {
   m.state.crew.doing = takeStep(m, doing).slice(0, 80);
@@ -469,6 +485,7 @@ export function leaveCrew(m: CrewMember, status: "done" | "stopped" | "error" = 
 
 /** may this agent call in another? (only within the person's ask, and a few at most) */
 export function canCallHelp(m: CrewMember): string | null {
+  if (m.guest) return "only an agent a person started here can: a helper is a paid run";
   if (m.lead) return "a helper can't call in helpers of its own";
   if (m.helpers >= MAX_HELPERS) return `at most ${MAX_HELPERS} helpers per ask`;
   if (crewOn(m.boardId).length >= MAX_CREW_PER_BOARD) return `this board already has ${MAX_CREW_PER_BOARD} agents working`;
@@ -483,8 +500,13 @@ export function describeStep(name: string, input: Record<string, unknown>, board
   const named = (k: string) => {
     const ref = q(k);
     if (!boardId || !ref) return ref;
-    const o = boardMaps(getBoard(boardId).doc).objects.get(ref) as { name?: string } | undefined;
-    return o?.name?.slice(0, 40) || ref;
+    const { doc } = getBoard(boardId);
+    const o = boardMaps(doc).objects.get(ref);
+    if (!o) return ref;
+    // a Text has no name of its own: it goes by its words, and a card with neither by what it is
+    const words = o.kind === "note" ? noteTextOf(doc, o).replace(/\s+/g, " ").trim() : "";
+    const own = "name" in o && typeof o.name === "string" ? o.name.trim() : "";
+    return (own && own !== ref ? own : words || own || ref).slice(0, 40);
   };
   switch (name) {
     case "read_board":
@@ -535,6 +557,22 @@ export function describeStep(name: string, input: Record<string, unknown>, board
       return `finding images of ${q("query")}`;
     case "lay_out":
       return "laying out a page";
+    case "lay_columns":
+      return "laying the grid out in columns";
+    case "add_chart":
+      return `drawing “${q("name")}”`;
+    case "size_card":
+      return named("id") ? `placing “${named("id")}”` : "placing a card";
+    case "set_cells":
+      return named("table") ? `writing in “${named("table")}”` : "writing in a table";
+    case "place_file":
+      return `placing a file${input.section ? ` in ${q("section")}` : ""}`;
+    case "open_huddle":
+      return `opening a huddle${input.name ? ` “${q("name")}”` : ""}`;
+    case "say":
+      return "speaking";
+    case "take_seat":
+      return "taking a seat";
     case "write_digest":
       return "writing the daily digest";
     case "crew_work":

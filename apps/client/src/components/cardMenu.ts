@@ -34,6 +34,7 @@ import { chatCan } from "../chat/serverLogic";
 import { getChat } from "../chat/model";
 import { placedBy, placedWords } from "../lib/placedBy";
 import { noteMenuItems } from "../shell/CardNotes";
+import { textFormatItems } from "./textFormat";
 
 /**
  * Copy, cut and paste of cards, for the menus (lib/cardClipboard.ts fills these in when it binds the keys; it reads
@@ -99,10 +100,10 @@ export const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /** does this card have anything coming in or going out: ports of its own, or a wire to it */
 export function hasWiring(o: AnyObject): boolean {
-  if (isPanel(o) && o.ports.length > 0) return true;
+  if (isPanel(o) && (o.ports.length > 0 || o.panel === "chart")) return true; // a chart reads a table
   if ("sourceTableId" in o) return true; // a map reads a table
   const st = getState();
-  if ("cols" in o) return Object.values(st.maps).some((m) => m.sourceTableId === o.id);
+  if ("cols" in o) return Object.values(st.maps).some((m) => m.sourceTableId === o.id) || Object.values(st.panels).some((p) => p.chart?.table === o.id);
   return Object.values(st.links).some((l) => l.from.panel === o.id || l.to.panel === o.id);
 }
 
@@ -197,6 +198,10 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
     }
   }
   if (edit.length) items.push(...edit, { divider: true });
+
+  // a Text's formatting, as its corner's Format menu has it (textFormat.tsx)
+  const text = word === "text" ? getState().notes[id] : undefined;
+  if (!viewer && text) items.push(...textFormatItems(text), { divider: true });
 
   // the notes on this card, and a line to add one (shell/CardNotes.tsx)
   const notes = noteMenuItems(id, viewer);

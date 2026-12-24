@@ -56,8 +56,8 @@ export function gridViewSlice(st: AppState) {
 const openSection = (st: AppState) => st.level ?? (st.expandedSection && st.sections[st.expandedSection] ? st.expandedSection : "");
 
 /**
- * What the sheet's wire layer draws (table → map and table → table): which
- * tables and maps exist, which table each map reads, and the sections they
+ * What the sheet's wire layer draws (table → map, table → chart and table → table): which
+ * tables, maps and charts exist, which table each map and chart reads, and the sections they
  * sit in. A signature, so moving or typing in a card leaves it equal; the
  * per-frame geometry reads the store itself.
  */
@@ -71,11 +71,13 @@ export function sheetWiresSlice(st: AppState) {
   for (const t of Object.values(st.tables)) tables += `${t.id}@${t.sectionId},`;
   let maps = "";
   for (const m of Object.values(st.maps)) maps += `${m.id}<${m.sourceTableId ?? ""}@${m.sectionId},`;
+  let charts = "";
+  for (const p of Object.values(st.panels)) if (p.panel === "chart") charts += `${p.id}<${p.chart?.table ?? ""}@${p.sectionId},`;
   // what else a formula can read by name: only its being there and its section, never its place or its words
   let others = "";
   for (const g of [st.notes, st.panels, st.media]) for (const o of Object.values(g)) others += `${o.id}@${o.sectionId},`;
   for (const sec of Object.values(st.sections)) others += `${sec.id},`;
-  return { grid: st.grid, tables, maps, others, open: openSection(st) };
+  return { grid: st.grid, tables, maps, charts, others, open: openSection(st) };
 }
 
 /**

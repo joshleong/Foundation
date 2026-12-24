@@ -1,0 +1,74 @@
+/* The artwork explains the action. Pressing a key never waits for a transition. */
+@media (prefers-reduced-motion: no-preference) {
+  .voice-desk :is(.voice-pick,.voice-example):enabled:focus-visible {
+    --voice-fit: scale(.9);
+    --voice-land: none;
+    --voice-answer: translateY(calc(-1 * var(--space-2))) rotate(-4deg);
+  }
+}
+@media (hover: hover) {
+  .voice-desk :is(.voice-pick,.voice-example):enabled:hover {
+    border-color: var(--color-line-strong);
+    box-shadow: var(--shadow-hover);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .voice-dialog[open] {
+    animation: voice-open var(--dur-land) var(--ease-land);
+    transform-origin: bottom right;
+  }
+  .voice-task::before { transition: transform var(--dur-land) var(--ease-move); }
+  .voice-frame i { animation: voice-aim var(--dur-pane) var(--ease-out-soft); }
+  .voice-check {
+    stroke-dasharray: 1;
+    animation: voice-done var(--dur-lift) var(--ease-out-soft);
+  }
+  .voice-desk[data-listening] .voice-wave path {
+    animation: voice-listen var(--dur-rise) var(--ease-move) infinite alternate;
+  }
+  .voice-desk .voice-wave path:nth-child(even) { animation-delay: calc(-1 * var(--dur-pane)); }
+  .voice-desk .voice-wave path:nth-child(3n) { animation-delay: calc(-1 * var(--dur-quick)); }
+
+  @media (hover: hover) {
+    .voice-desk :is(.voice-pick,.voice-example):enabled:hover {
+      transform: translateY(var(--lift-picked));
+      --voice-fit: scale(.9);
+      --voice-land: none;
+      --voice-answer: translateY(calc(-1 * var(--space-2))) rotate(-4deg);
+    }
+    .voice-desk :is(.voice-pick,.voice-example):not(:focus-visible) .voice-art :is(g,.voice-pointer) {
+      transition: transform var(--dur-pane) var(--ease-move);
+    }
+    .voice-example:enabled:hover .voice-reply circle {
+      animation: voice-dot var(--dur-pane) var(--ease-out-soft);
+    }
+    .voice-example:enabled:hover .voice-reply circle:nth-child(2) { animation-delay: var(--dur-press); }
+    .voice-example:enabled:hover .voice-reply circle:nth-child(3) { animation-delay: var(--dur-quick); }
+  }
+  .voice-desk :is(.voice-pick,.voice-example) {
+    transition: transform var(--dur-quick) var(--ease-out-soft), box-shadow var(--dur-quick) var(--ease-out-soft);
+  }
+  .voice-desk :is(.voice-pick,.voice-example):enabled:is(:active,:hover:active) {
+    transition-duration: var(--dur-press);
+    transform: translateY(var(--ring-w)) scale(.97);
+    box-shadow: none;
+  }
+}
+@keyframes voice-open {
+  from { opacity: 0; transform: translateY(var(--space-3)) scale(.98); }
+}
+@keyframes voice-dot {
+  40% { transform: translateY(calc(-1 * var(--space-2))); }
+}
+@keyframes voice-listen {
+  0%, 100% { transform: scaleY(.5); }
+  40% { transform: scaleY(1.1); }
+  70% { transform: scaleY(.7); }
+}
+@keyframes voice-aim {
+  from { transform: scale(1.4); }
+}
+@keyframes voice-done {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}

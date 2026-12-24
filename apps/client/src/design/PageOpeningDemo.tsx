@@ -28,7 +28,7 @@ export function PageOpeningDemo() {
         {STEPS.map((s, i) => (
           <div key={i} className="host-page" style={{ position: "relative", width: s.w, height: s.h, borderRadius: "var(--radius-card)", overflow: "hidden", boxShadow: "0 0 0 1px var(--color-line)" }}>
             <div className="host-page-view">
-              <div className="host-page-still has-picture" style={{ background: "repeating-linear-gradient(0deg, var(--color-panel) 0 22px, var(--color-paper) 22px 44px)" }}>
+              <div className="host-page-still has-picture" style={{ background: "repeating-linear-gradient(0deg, var(--color-panel) 0 22px, var(--color-raise) 22px 44px)" }}>
                 <div className="host-page-foot">
                   <span className="host-page-seen">
                     <b>PartForm</b> · seen 14:02
@@ -41,7 +41,7 @@ export function PageOpeningDemo() {
         ))}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
-        <div style={{ position: "relative", width: 560, height: 260, borderRadius: "var(--radius-card)", overflow: "hidden", boxShadow: "0 0 0 1px var(--color-line)", background: "var(--color-paper)" }} data-design-signin>
+        <div style={{ position: "relative", width: 560, height: 260, borderRadius: "var(--radius-card)", overflow: "hidden", boxShadow: "0 0 0 1px var(--color-line)", background: "var(--color-raise)" }} data-design-signin>
           <SignInOfferSheet offer={offer} onAnswer={() => setOffer(null)} />
           {!offer && (
             <button type="button" className="f-pill" style={{ margin: 16 }} onClick={() => setOffer({ id: "demo", site: "onshape.com", user: "josh@formindustries.co" })}>

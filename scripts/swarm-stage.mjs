@@ -5,7 +5,7 @@
  * named for the stage and a bearer for each agent, so a swarm can build that grid through the HTTP tools while it is
  * filmed (scripts/swarm-film.mjs) and then kept (scripts/grid.mjs keep).
  *
- *   node scripts/swarm-stage.mjs <name> [--agents N] [--server-port P] [--client-port P]
+ *   node scripts/swarm-stage.mjs <name> [--agents N] [--server-port P] [--client-port P] [--title "<the grid's name>"] [--for "<who the agents work for>"]
  *   node scripts/swarm-stage.mjs <name> --stop
  *
  * - It spends nothing: no model key, Claude Code or T3 is reachable from it (the e2e's no-spend settings), and it
@@ -127,6 +127,8 @@ async function stage() {
     FOUNDATION_DATA_DIR: data,
     FOUNDATION_DEV_LOGIN: "1",
     FOUNDATION_ADMIN_EMAILS: "stage@normal.dev",
+    // a build is watched again long after it was made: its pointers are kept ten years, not the usual fourteen days
+    FOUNDATION_TIMELINE_CURSOR_DAYS: "3650",
     FOUNDATION_CLIENT_URL: client,
     FOUNDATION_SERVER_URL: server,
     FOUNDATION_CLIENT_PORT: String(clientPort),
@@ -179,7 +181,7 @@ async function stage() {
       const cookie = (res.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith("foundation_session="));
       return { user: (await res.json()).user, cookie };
     };
-    const stager = await signIn("stage@normal.dev", "Stage");
+    const stager = await signIn("stage@normal.dev", arg("--for", "Stage"));
     const asStage = async (path, body) => {
       const res = await fetch(`${server}${path}`, { method: body === undefined ? "GET" : "POST", headers: { "content-type": "application/json", origin: client, cookie: stager.cookie }, body: body === undefined ? undefined : JSON.stringify(body) });
       if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
@@ -188,7 +190,7 @@ async function stage() {
     const was = readStage();
     const { boards } = await asStage("/api/boards");
     let board = was?.board && boards.some((b) => b.id === was.board) ? was.board : null;
-    if (!board) board = (await asStage("/api/boards", { name })).id;
+    if (!board) board = (await asStage("/api/boards", { name: arg("--title", name) })).id;
     const watcher = await signIn("watcher@normal.dev", "Watcher");
     await asStage(`/api/boards/${encodeURIComponent(board)}/people`, { userId: watcher.user.id, role: "viewer" });
     const crew = [];

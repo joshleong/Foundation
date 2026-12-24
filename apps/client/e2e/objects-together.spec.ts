@@ -138,7 +138,7 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await page.screenshot({ path: `${SHOTS}/03b_pile-close-up-night.png` });
   await frame(page, "all");
 
-  // The stack counter, full screen and More cross the bottom edge. The corner stays clear for resizing.
+  // The stack counter, full screen and More cross the bottom edge. The corner still sizes: its handle is on top.
   await expect(page.locator(`[data-media-id="${a.id}"] .frame-tray`)).toHaveCount(0);
   const checkPill = async () => {
     await expect(pill).toHaveCSS("opacity", "1");
@@ -147,8 +147,9 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
     const corner = (await page.locator(`[data-media-id="${a.id}"] .map-resize`).boundingBox())!;
     expect(mb.x).toBeGreaterThan(pb.x);
     expect(mb.y).toBeGreaterThan(pb.y);
-    expect(mb.x + mb.width, "clear of the resize handle").toBeLessThan(corner.x);
-    expect(mb.x + mb.width, "near the right edge").toBeGreaterThan(corner.x - corner.width);
+    expect(mb.x + mb.width, "a little past the right edge").toBeGreaterThan(pb.x + pb.width);
+    expect(mb.x + mb.width, "still at the corner").toBeLessThan(pb.x + pb.width + 28);
+    expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".map-resize"), [corner.x + corner.width / 2, corner.y + corner.height / 2]), "the resize handle stands over the pill").toBe(true);
     expect(mb.y).toBeLessThan(pb.y + pb.height);
     expect(mb.y + mb.height, "crosses the bottom edge").toBeGreaterThan(pb.y + pb.height);
     return { mb, pb };

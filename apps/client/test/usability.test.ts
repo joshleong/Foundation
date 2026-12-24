@@ -203,6 +203,16 @@ function withReducedMotionMock<T>(matches: boolean, fn: () => T): T {
   }
 }
 
+test("reduced motion stops every loop and lands every change at once, from one rule in the tokens", () => {
+  const rule = /@media \(prefers-reduced-motion: reduce\) \{\s*\*,\s*\*::before,\s*\*::after \{([^}]*)\}/.exec(TOKENS_CSS);
+  assert.ok(rule, "the global reduced-motion rule is in tokens.css");
+  const body = rule[1];
+  assert.match(body, /animation-iteration-count:\s*1 !important/, "an infinite animation runs once and rests");
+  assert.match(body, /animation-duration:\s*var\(--dur-none\) !important/);
+  assert.match(body, /transition-duration:\s*var\(--dur-none\) !important/);
+  assert.match(TOKENS_CSS, /--dur-none:\s*1ms;/, "not 0: end events still fire");
+});
+
 test("prefersReducedMotion() is safe in Node without window/matchMedia", () => {
   assert.equal(prefersReducedMotion(), false);
 });

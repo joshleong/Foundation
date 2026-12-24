@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { COLS, NAV_KEYS, PAGE_COLS, layoutMenu, menuPages, nextLine, nextSpot, type Counts, type LineSpot, type MenuCol, type MenuItem, type NavKey, type Spot, type Zone } from "./menuLayout";
+import { COLS, NAV_KEYS, PAGE_COLS, layoutMenu, menuPages, nextLine, nextSpot, placeMenu, type Counts, type LineSpot, type MenuCol, type MenuItem, type NavKey, type Spot, type Zone } from "./menuLayout";
 
 /**
  * App-wide right-click menu. Anyone can call openContextMenu(x, y, items);
@@ -43,6 +43,8 @@ interface MenuState {
   scope?: MenuScope;
   /** counts opens, so the bloom plays again when one menu replaces another */
   n: number;
+  /** the card on the grid a right-click asked about: the menu opens clear of it (menuLayout.ts placeMenu) */
+  card?: Element | null;
 }
 
 let current: MenuState | null = null;
@@ -76,8 +78,11 @@ export function openContextMenu(x: number, y: number, items: MenuItem[], scope?:
   if (current && !acted) current.scope?.onDismiss?.();
   acted = false;
   // named (or named as none: a canvas draws what it's for itself), or else what was just right-clicked
-  const el = scope && "el" in scope ? scope.el : lastTarget && performance.now() - lastTarget.t < 100 ? lastTarget.el : null;
-  current = { x, y, items, scope: scope ? { ...scope, el } : undefined, n: ++opened };
+  const clicked = lastTarget && performance.now() - lastTarget.t < 100 ? lastTarget.el : null;
+  const el = scope && "el" in scope ? scope.el : clicked;
+  // a right-click on a card (not a menu a button opened under itself, and not the paper's)
+  const card = clicked && el?.closest("[data-obj-id]") ? (el.closest(".frame-card, .table-card, .map-card") ?? el) : null;
+  current = { x, y, items, scope: scope ? { ...scope, el } : undefined, n: ++opened, card };
   for (const fn of openers) fn();
   for (const fn of listeners) fn();
 }
@@ -463,8 +468,7 @@ export function ContextMenuView() {
   useLayoutEffect(() => {
     const m = el.current;
     if (!menu || !m) return;
-    const x = Math.max(MARGIN, Math.min(menu.x, window.innerWidth - m.offsetWidth - MARGIN));
-    const y = Math.max(MARGIN, Math.min(menu.y, window.innerHeight - m.offsetHeight - MARGIN));
+    const { x, y } = placeMenu(menu, { w: m.offsetWidth, h: m.offsetHeight }, { w: window.innerWidth, h: window.innerHeight }, menu.card?.isConnected ? menu.card.getBoundingClientRect() : null, MARGIN);
     m.style.left = `${x}px`;
     m.style.top = `${y}px`;
   }, [menu]);

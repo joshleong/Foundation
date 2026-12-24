@@ -431,8 +431,8 @@
   text-transform: none;
 }
 .huddle-device-pop select:focus-visible {
-  outline: var(--space-1) solid var(--color-pulse);
-  outline-offset: var(--space-1);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .huddle-device {
   display: flex;

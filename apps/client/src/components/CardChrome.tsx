@@ -39,8 +39,10 @@ export function CardBar({ kind = "frame", title, grip = true, children, ...props
 
 /** One selection, one set of tools. Keep presses (even between buttons) off the
  * drag surface, without stealing the editor's range on pointer-down. */
-export function CardPill({ children, label = "Card tools", getScale }: {
+export function CardPill({ children, full, label = "Card tools", getScale }: {
   children: ReactNode;
+  /** the way to see the card large (full screen, a table's sheet): last, past a hairline */
+  full?: ReactNode;
   label?: string;
   getScale?: () => number;
 }) {
@@ -56,6 +58,8 @@ export function CardPill({ children, label = "Card tools", getScale }: {
     const hud = grid?.querySelector<HTMLElement>(".hud-room");
     const dock = hud?.querySelector<HTMLElement>("[data-hud]");
     const flow = card.closest("[data-flow-scroller]")?.closest<HTMLElement>("[data-section-id]")?.dataset.sectionId;
+    // how far the pill reaches past the card's right edge (tokens.css)
+    const out = parseFloat(getComputedStyle(card).getPropertyValue("--card-tools-out")) || 0;
     let floor = floorInsets();
     let width = 0;
     let height = 0;
@@ -84,10 +88,10 @@ export function CardPill({ children, label = "Card tools", getScale }: {
         below = Math.min(below, (camera.height - floor.bottom - hudHeight - y) / zoom);
       }
       // Never detach the controls when only a sliver is left. The pill leaves
-      // with the face and always reserves the 24 px diagonal resize grip.
-      const span = (width - 24) / scale;
+      // with the face. The resize grip stands above it (App.css .map-resize).
+      const span = (width + out) / scale;
       const start = Math.max(0, Math.min(Math.ceil(-left / scale), span - buttons));
-      const end = Math.max(0, Math.min(Math.ceil(-right / scale), span - buttons));
+      const end = Math.max(0, Math.min(Math.ceil((out - right) / scale), span - buttons));
       const lift = Math.max(0, Math.min(Math.ceil(-below / scale), height / scale - row - 8));
       const inside = below < scale * (row - 8);
       const up = below < scale * row * 2;
@@ -102,7 +106,7 @@ export function CardPill({ children, label = "Card tools", getScale }: {
       card.style.setProperty("--tools-end", `${end}px`);
       card.style.setProperty("--tools-lift", `${lift}px`);
       card.style.setProperty("--tools-scale", String(scale));
-      card.style.setProperty("--tools-inset", `calc(${buttons}px + var(--space-3) + var(--space-6) / ${scale})`);
+      card.style.setProperty("--tools-inset", `calc(${buttons}px + var(--space-3) - var(--card-tools-out) / ${scale})`);
       // Keep at least 240 logical pixels for a file tray. At smaller widths
       // give it its own line, even when the section has scaled the card down.
       const available = span - start - end;
@@ -177,6 +181,12 @@ export function CardPill({ children, label = "Card tools", getScale }: {
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {children}
+      {full && (
+        <>
+          <span className="card-pill-line" aria-hidden />
+          {full}
+        </>
+      )}
     </div>
   );
 }

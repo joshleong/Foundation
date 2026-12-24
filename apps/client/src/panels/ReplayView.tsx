@@ -21,12 +21,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import * as Y from "yjs";
-import { boardMaps, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
+import { boardMaps, chartOf, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { meetingAudio } from "../lib/meetingAudio";
 import { HuddleWork } from "./HuddleWork";
+import { ChartFace } from "./ChartView";
 import { spokenRows } from "../lib/spokenRows";
 import { playSharedVoice, useSharedVoice, type SharedVoice } from "../lib/sharedVoice";
 import { savedLineOffset, type savedVoice } from "../timeline/savedVoice";
@@ -34,7 +35,7 @@ import { MeetingAvatar } from "./MeetingAgents";
 import { MeetingCad } from "./MeetingPortals";
 import { agentsAt, frameTake, sceneTiles, type ReplayScene } from "./replayScene";
 import { ExpandGlyph } from "../shell/glyphs";
-import { CONTENT_PAD, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, recordedSectionFlow, sectionFlow, liveFit, type PanelMeta, type SectionFlow, type AnyObject } from "../state/store";
+import { COLHEAD_H, CONTENT_PAD, ROWNUM_W, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, recordedSectionFlow, sectionFlow, liveFit, type PanelMeta, type SectionFlow, type AnyObject } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { toast, useUi } from "../state/ui";
 import { meetingSeats, useRoster } from "../characters/roster";
@@ -44,6 +45,8 @@ import { renderMarkdown } from "../utils/markdown";
 import { Portrait, goToCard } from "./HuddleCall";
 import { VoicePlayer } from "../notes/NoteCards";
 import { clock, whoWhen } from "../notes/recorder";
+import { colName } from "../lib/gridLines";
+import { pastTable } from "./pastTable";
 import "./replay.css";
 
 // ---------- data: the timeline and the takes ----------
@@ -572,7 +575,7 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
 // ---------- the grid as it was: a section drawn read-only from a rebuilt document ----------
 
 /** One layout for the saved cards and the faces on top of them. */
-function drawing(doc: Y.Doc, sectionId: string, rect: { w: number; h: number }, skip?: (o: ObjectDoc) => boolean) {
+export function drawing(doc: Y.Doc, sectionId: string, rect: { w: number; h: number }, skip?: (o: ObjectDoc) => boolean) {
   const maps = boardMaps(doc);
   const sec = maps.sections.get(sectionId);
   const objects = [...maps.objects.values()].filter(o => o.sectionId === sectionId
@@ -582,15 +585,20 @@ function drawing(doc: Y.Doc, sectionId: string, rect: { w: number; h: number }, 
 }
 
 function cardSize(o: ObjectDoc, flow?: SectionFlow) {
-  const size = flow?.size.get(o.id) ?? objectPixelSize(o as AnyObject);
   const scale = flow?.scale.get(o.id) ?? 1;
+  // a table is always as large as its cells, whatever the layout set aside for it (TableView.tsx draws it so)
+  if (o.kind === "table" && !FLOWFORM) {
+    const cells = objectPixelSize(o as AnyObject);
+    return { w: cells.w * scale, h: cells.h * scale };
+  }
+  const size = flow?.size.get(o.id) ?? objectPixelSize(o as AnyObject);
   return { w: (flow?.wide.get(o.id) ?? size.w) * scale, h: (flow?.tall.get(o.id) ?? size.h) * scale };
 }
 
 const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", image: "▨", video: "▶", file: "▯", huddle: "◐", app: "◳", link: "↗", machine: "▣", agent: "✦", replay: "◷", chat: "#", grid: "▦" };
 
 /** one card as it was: a note's words, a table's cells, a picture, a CAD file's still; anything else its mark and name */
-function OldCard({ o, doc, moment }: { o: ObjectDoc; doc: Y.Doc; moment?: MeetingMoment }) {
+function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; size: { w: number; h: number }; scale: number; moment?: MeetingMoment }) {
   if (moment && o.kind === "panel" && o.panel === "huddle" && [o.id, o.transcriptOf].includes(moment.timeline.session.huddleId))
     return <PastMeeting moment={moment} transcript={!!o.transcriptOf} />;
   if (o.kind === "note") {
@@ -605,32 +613,42 @@ function OldCard({ o, doc, moment }: { o: ObjectDoc; doc: Y.Doc; moment?: Meetin
       </div>
     );
   }
+  if (o.kind === "table" && FLOWFORM) return <BetaTable o={o} doc={doc} />;
   if (o.kind === "table") {
-    const cells = tableCellsOf(doc, o.id);
-    const rows = Math.min(o.rows, 10);
-    const cols = Math.min(o.cols, 6);
+    const t = pastTable(doc, o, { w: size.w / scale, h: size.h / scale });
     return (
-      <div className="rp-card is-table" data-rp-card={o.name}>
+      <div className="rp-card is-table is-sheet" data-rp-card={o.name} style={scale === 1 ? undefined : { width: size.w / scale, height: size.h / scale, transform: `scale(${scale})` }}>
         <div className="rp-card-head">{o.name}</div>
-        {/* as the sheet draws it: the column letters across the top, the row numbers down the side */}
-        <div className="rp-cells" style={{ gridTemplateColumns: `28px repeat(${cols}, minmax(0, 1fr))` }}>
+        {/* on the sheet's own tracks: the column letters across the top, the row numbers down the side, every row the card has room for */}
+        <div className="rp-cells" style={{ gridTemplateColumns: `${ROWNUM_W}px ${t.cols.map((w) => `${w}px`).join(" ")}`, gridTemplateRows: `${COLHEAD_H}px ${t.rows.map((h) => `${h}px`).join(" ")}` }}>
           <span className="rp-cells-corner" />
-          {Array.from({ length: cols }, (_, c) => (
+          {t.cols.map((_, c) => (
             <span key={`h${c}`} className="rp-cells-head">
-              {String.fromCharCode(65 + c)}
+              {colName(c)}
             </span>
           ))}
-          {Array.from({ length: rows }, (_, r) => [
+          {t.cells.map((row, r) => [
             <span key={`n${r}`} className="rp-cells-num">
               {r + 1}
             </span>,
-            ...Array.from({ length: cols }, (_, c) => <span key={`${c},${r}`}>{cells[`${c},${r}`] ?? ""}</span>),
+            ...row.map((x, c) => (
+              <span key={`${c},${r}`} className={x?.num ? "is-num" : undefined} data-bold={x?.bold || undefined} style={x?.align ? { textAlign: x.align } : undefined}>
+                {x?.text}
+              </span>
+            )),
           ])}
         </div>
       </div>
     );
   }
-  if (o.kind === "media") return <OldMedia o={o} />;
+  if (o.kind === "media") return <OldMedia o={o} w={size.w} />;
+  // a chart draws the table as it was then: this document's cells, never the live sheet's
+  if (o.kind === "panel" && o.panel === "chart")
+    return (
+      <div className="rp-card is-chart" data-rp-card={o.name}>
+        <ChartFace title={o.name} data={chartOf(doc, o).data} w={o.w} h={o.h} />
+      </div>
+    );
   if (o.kind === "panel" && o.panel === "file" && o.fileId && MODEL_EXT.test(o.name))
     return (
       <div className="rp-card is-cad" data-rp-card={o.name}>
@@ -646,8 +664,34 @@ function OldCard({ o, doc, moment }: { o: ObjectDoc; doc: Y.Doc; moment?: Meetin
   );
 }
 
-function OldMedia({ o }: { o: Extract<ObjectDoc, { kind: "media" }> }) {
-  const src = useFileSrc(o.src, o.media === "image");
+/** Foundation Beta's replays draw a table as they did: its first ten rows and six columns, as typed */
+function BetaTable({ o, doc }: { o: Extract<ObjectDoc, { kind: "table" }>; doc: Y.Doc }) {
+  const cells = tableCellsOf(doc, o.id);
+  const rows = Math.min(o.rows, 10);
+  const cols = Math.min(o.cols, 6);
+  return (
+    <div className="rp-card is-table" data-rp-card={o.name}>
+      <div className="rp-card-head">{o.name}</div>
+      <div className="rp-cells" style={{ gridTemplateColumns: `28px repeat(${cols}, minmax(0, 1fr))` }}>
+        <span className="rp-cells-corner" />
+        {Array.from({ length: cols }, (_, c) => (
+          <span key={`h${c}`} className="rp-cells-head">
+            {String.fromCharCode(65 + c)}
+          </span>
+        ))}
+        {Array.from({ length: rows }, (_, r) => [
+          <span key={`n${r}`} className="rp-cells-num">
+            {r + 1}
+          </span>,
+          ...Array.from({ length: cols }, (_, c) => <span key={`${c},${r}`}>{cells[`${c},${r}`] ?? ""}</span>),
+        ])}
+      </div>
+    </div>
+  );
+}
+
+function OldMedia({ o, w }: { o: Extract<ObjectDoc, { kind: "media" }>; w: number }) {
+  const src = useFileSrc(o.src, o.media === "image", FLOWFORM ? undefined : { width: w });
   // a voice or video note in the past draws as one: its player, which plays the archived clip (notes/NoteCards.tsx)
   if (o.media === "audio" || o.note)
     return (
@@ -701,10 +745,12 @@ function PastSeats({ timeline, at, line }: MeetingMoment & { line?: HuddleLine }
 }
 
 /** the cards of a section in a rebuilt document, at their places; they move on short springs between moments */
-export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment, layout }: {
+export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment, layout, entering = false }: {
   doc: Y.Doc; sectionId: string; availW: number; skip?: (o: ObjectDoc) => boolean;
   cursors?: ReturnType<TakePlayer["cursorsAt"]>; origin?: { x: number; y: number; fit: number };
   moment?: MeetingMoment; layout?: ReturnType<typeof drawing>;
+  /** a card that wasn't there a moment ago comes in (a watched build); otherwise it is simply there */
+  entering?: boolean;
 }) {
   const { objects, flow } = layout ?? drawing(doc, sectionId, { w: availW, h: 800 }, skip);
   const pos = flow?.pos;
@@ -714,8 +760,8 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
         const p = pos?.get(o.id) ?? o;
         const { w, h } = cardSize(o, flow);
         return (
-          <motion.div key={o.id} className="rp-slot" initial={false} animate={{ x: CONTENT_PAD + p.x, y: CONTENT_PAD + p.y }} transition={{ type: "spring", stiffness: 420, damping: 38 }} style={{ width: w, height: h }} data-rp-obj={o.id}>
-            <OldCard o={o} doc={doc} moment={moment} />
+          <motion.div key={o.id} className={`rp-slot${entering ? " is-entering" : ""}`} initial={false} animate={{ x: CONTENT_PAD + p.x, y: CONTENT_PAD + p.y }} transition={{ type: "spring", stiffness: 420, damping: 38 }} style={{ width: w, height: h }} data-rp-obj={o.id}>
+            <OldCard o={o} doc={doc} size={{ w, h }} scale={flow?.scale.get(o.id) ?? 1} moment={moment} />
           </motion.div>
         );
       })}

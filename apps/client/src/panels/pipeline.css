@@ -259,7 +259,7 @@
   color: var(--color-dim);
 }
 .pipe-field:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
   border-color: var(--color-pulse);
 }
@@ -311,8 +311,9 @@
 }
 .pipe-pick:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--color-agent);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-agent);
+  outline-offset: var(--focus-w);
 }
 .pipe-pick:hover:not(:disabled),
 .pipe-pick.is-on {

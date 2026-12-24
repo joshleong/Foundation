@@ -258,7 +258,7 @@ async function drive(id: string, user: UserInfo) {
       } else {
         if (runsUsed(view) + seats.length > s.max_turns) return setState(id, "done", `It ended at its bound of ${s.max_turns} runs, before ${p.label.toLowerCase()}.`);
         // the turn before's cursors stay on the grid a moment after they finish: wait for room for this phase's
-        for (let i = 0; i < 40 && !d.stopped && crewOn(s.board_id).length + seats.length > MAX_CREW_PER_BOARD; i++) await new Promise((r) => setTimeout(r, 100));
+        for (let i = 0; i < 40 && !d.stopped && crewOn(s.board_id).filter((m) => !m.guest).length + seats.length > MAX_CREW_PER_BOARD; i++) await new Promise((r) => setTimeout(r, 100));
         await Promise.all(seats.map((seat) => takeTurn(s, d, phase, seat)));
         if (d.stopped) return;
         const mine = loadTurns(id).filter((t) => t.phase === phase && seats.some((x) => x.id === t.seat_id));

@@ -62,8 +62,8 @@ button.settings-strip-link {
   color: var(--color-pulse);
 }
 .settings-strip-link:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-radius: var(--radius-paper);
 }
 .settings-body {
@@ -178,8 +178,8 @@ button.settings-strip-link {
 }
 .set-seg-btn:focus-visible,
 .set-pick:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .set-seg-btn.is-on {
   background: var(--color-raise);

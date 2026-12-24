@@ -118,6 +118,6 @@
   filter: invert(1) hue-rotate(180deg);
 }
 .image-view :focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }

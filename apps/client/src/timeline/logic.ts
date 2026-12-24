@@ -100,6 +100,93 @@ export function playRate(span: number, speed: number): number {
 }
 export const SPEEDS = [1, 2, 4] as const;
 
+// ---------- the pace of a build ----------
+
+/** how long "Watch the build" plays, in minutes */
+export const BUILD_MINUTES = [1, 3, 5] as const;
+/** the whole grid, before the first change and after the last, in ms of playing */
+export const PACE_LEAD = 2_400;
+export const PACE_TAIL = 4_200;
+/** a change is never held longer than this: a short build ends sooner than the length chosen */
+export const MAX_BEAT = 2_600;
+/** the quiet that asks for a whole beat; more asks for no more */
+const QUIET_FULL = 60_000;
+
+/** a moment something changed, and how much room it asks for against an ordinary change (1) */
+export interface Beat {
+  at: number;
+  weight?: number;
+}
+
+/** playing time ↔ board time, both ways, strictly forwards */
+export interface Pace {
+  /** how long it plays, ms */
+  length: number;
+  /** each moment something changed (board time) and when it is shown (playing time), in order */
+  beats: Array<{ at: number; p: number }>;
+  boardAt: (p: number) => number;
+  playAt: (t: number) => number;
+}
+
+/**
+ * How far through a build the playing is, `dt` ms later. It keeps to the clock: a slow frame shows several changes at
+ * once and the build takes no longer. Only a long stop (a window put away) is not caught up.
+ */
+export const playOn = (pace: Pace, p: number, dt: number, speed = 1) => Math.min(pace.length, p + clamp(dt, 0, 2_000) * speed);
+
+/**
+ * How a build is watched (docs/timeline.md "Watching a build"). Playing at the clock's pace, an hour with long pauses
+ * is nothing and then a flash. Here every moment something changed gets room of its own, by its weight, and the quiet
+ * after it adds at most as much again: a pause reads as a pause, an hour of it as a beat. The whole is scaled to
+ * `length`. Nothing is skipped or reordered: the map is made of straight pieces, each going forwards, and each change
+ * is shown exactly at its own beat.
+ */
+export function buildPace(input: Beat[], opts: { length: number; from?: number; to?: number }): Pace {
+  const weights = new Map<number, number>();
+  for (const b of input) if (Number.isFinite(b.at)) weights.set(b.at, Math.max(weights.get(b.at) ?? 0, clamp(b.weight ?? 1, 0.05, 4)));
+  const at = [...weights.keys()].sort((a, b) => a - b);
+  const first = at[0] ?? opts.from ?? 0;
+  const last = at[at.length - 1] ?? opts.to ?? first;
+  const from = Math.min(opts.from ?? first - 1, first - 1);
+  const to = Math.max(opts.to ?? last + 1, last + 1);
+  // the ends take at most a fifth of a short length each
+  const lead = Math.min(PACE_LEAD, opts.length / 5);
+  const tail = Math.min(PACE_TAIL, opts.length / 5);
+  const asks = at.slice(0, -1).map((t, i) => weights.get(t)! * (1 + Math.min(1, Math.log1p((at[i + 1] - t) / 1000) / Math.log1p(QUIET_FULL / 1000))));
+  const sum = asks.reduce((a, b) => a + b, 0);
+  const scale = sum ? Math.min(MAX_BEAT / 2, Math.max(0, opts.length - lead - tail) / sum) : 0;
+  const knots: Array<{ p: number; t: number }> = [{ p: 0, t: from }];
+  let p = lead;
+  at.forEach((t, i) => {
+    knots.push({ p, t });
+    p += (asks[i] ?? 0) * scale;
+  });
+  const end = (at.length ? knots[knots.length - 1].p : lead) + tail;
+  knots.push({ p: end, t: to });
+  const between = (v: number, key: "p" | "t", other: "p" | "t") => {
+    if (v <= knots[0][key]) return knots[0][other];
+    if (v >= knots[knots.length - 1][key]) return knots[knots.length - 1][other];
+    let lo = 0;
+    let hi = knots.length - 1;
+    // the last knot at or before v
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (knots[mid][key] <= v) lo = mid;
+      else hi = mid;
+    }
+    const a = knots[lo];
+    const b = knots[hi];
+    const span = b[key] - a[key];
+    return span > 0 ? a[other] + ((v - a[key]) / span) * (b[other] - a[other]) : a[other];
+  };
+  return {
+    length: end,
+    beats: knots.slice(1, -1).map((k) => ({ at: k.t, p: k.p })),
+    boardAt: (x) => between(x, "p", "t"),
+    playAt: (t) => between(t, "t", "p"),
+  };
+}
+
 /** ticks along the axis: a nice interval that leaves about 90 px between labels */
 const STEPS = [1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 15 * 60_000, 30 * 60_000, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 7 * DAY, 14 * DAY, 30 * DAY, 90 * DAY, 365 * DAY];
 export function ticks(from: number, to: number, w: number, minGap = 90): Array<{ t: number; x: number; day: boolean }> {

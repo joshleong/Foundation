@@ -106,8 +106,8 @@
   text-decoration: underline;
 }
 .chat-card-copy-open:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-radius: var(--radius-paper);
 }
 /* the composer's chip and the Share dialog: one tighter line of everything */
@@ -224,8 +224,8 @@ button.chat-forwarded-head:hover .chat-forwarded-from {
   color: var(--color-pulse);
 }
 button.chat-forwarded-head:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
   border-radius: var(--radius-paper);
 }
 .chat-forwarded-from {
@@ -394,8 +394,8 @@ button.chat-forwarded-head:focus-visible {
   cursor: default;
 }
 .chat-share-row:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 .chat-share-check {
   flex: none;
@@ -441,7 +441,7 @@ button.chat-forwarded-head:focus-visible {
 }
 .chat-share-words:focus-visible {
   border-color: var(--color-pulse);
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: -1px;
 }
 .chat-field-select {
@@ -468,8 +468,9 @@ button.chat-forwarded-head:focus-visible {
 }
 .chat-msg-face-btn:focus-visible,
 .chat-msg-name.is-button:focus-visible {
-  outline: 2px solid var(--color-agent);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-color: var(--color-agent);
+  outline-offset: var(--focus-w);
 }
 .chat-msg-name.is-button {
   padding: 0;
@@ -615,7 +616,7 @@ button.chat-forwarded-head:focus-visible {
   height: 100%;
 }
 .chat-files-thumb:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 .chat-files-row {

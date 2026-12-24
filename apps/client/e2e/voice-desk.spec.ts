@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { person } from "./helpers";
 
-const shots = "../../docs/evidence/2026-12-14_voice-desk";
+const shots = "../../docs/evidence/2026-12-18_voice-motion";
 for (const colorScheme of ["light", "dark"] as const) {
   test("voice control by " + (colorScheme === "dark" ? "night" : "day") + " previews a spoken grid action and a single scoped click", async ({ browser }) => {
     const { page, context } = await person(browser, "Ada", "admin@normal.dev", "company", { colorScheme, deviceScaleFactor: 2 });
@@ -119,6 +119,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(page.locator("html")).toHaveClass(theme === "night" ? /is-night/ : /^(?!.*is-night)/);
       await box.screenshot({path:shots+"/window-"+theme+".png"});
       await press("Discard");
+      await expect(words).toBeFocused();
       await expect(box.getByText("Apply once")).toHaveCount(0);
       await press("Preview");
       await press("Apply once");

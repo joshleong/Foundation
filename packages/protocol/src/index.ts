@@ -16,6 +16,7 @@ import type { LocalProject, LocalWatch } from "./localdev.ts";
 import type { FlowState, TableFeed } from "./flows.ts";
 import type { CouncilRole } from "./council.ts";
 import type { NodeDoc } from "./nodes.ts";
+import { describeChart, type ChartDoc } from "./charts.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
@@ -47,12 +48,15 @@ export * from "./cadnotes.ts";
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
 export * from "./sheet/gridNames.ts";
+export * from "./sheet/boardValues.ts";
+// a table drawn as a graph: the spec on the card, its data and its words, shared by the browser, the server and tests
+export * from "./charts.ts";
 export * from "./schema7.ts";
 export * from "./placed.ts";
 export * from "./tablecells.ts";
 export * from "./cellformat.ts";
 export * from "./kept.ts";
-import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace } from "./tablecells.ts";
+import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace, MarkTone } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
 // ---------- board document layout ----------
@@ -384,6 +388,14 @@ export interface NoteDoc extends ObjectBaseDoc, NoteV7Fields {
   /** a Text's animation or particles (unset: none) */
   fx?: TextFx;
   /**
+   * A Text's formatting (2026-12-20, Josh: "there should be more formatting options as well, i.e. making lists,
+   * changing the font and color"): its face (unset: the display face), its colour (one of the marks' tones; unset:
+   * ink) and whether it is a list. A list marks each line of its words.
+   */
+  font?: TextFont;
+  ink?: MarkTone;
+  list?: TextList;
+  /**
    * A margin note (2026-12-05): the card it is about. It is drawn as a tab on that card's edge rather than in the
    * flow, while that card is on the grid; cleared, it is an ordinary note again. An agent leaves one with leave_note.
    */
@@ -401,6 +413,12 @@ export const TEXT_PX_MAX = 480;
  */
 export const TEXT_FX = ["wave", "rise", "shimmer", "type", "sparkle", "embers", "confetti"] as const;
 export type TextFx = (typeof TEXT_FX)[number];
+/** the faces a Text can be set in besides the display face it starts in */
+export const TEXT_FONTS = ["sans", "serif", "mono"] as const;
+export type TextFont = (typeof TEXT_FONTS)[number];
+/** a Text as a list: a dot before each line, or its number */
+export const TEXT_LISTS = ["bullet", "number"] as const;
+export type TextList = (typeof TEXT_LISTS)[number];
 /** the one note on a note page's own board: the page's words */
 export const NOTE_BODY = "body";
 /** a page line in a note's markdown: `[Title](note:<id>)` alone on its line */
@@ -493,6 +511,7 @@ export type PanelKind =
   | "tool" // one of Vision's design tools (formtools.ts): `tool` says which and its values; a person presses Run, the server runs it on its computer
   | "review" // a review film from Creation (2026-12-06, reviews.ts): `review` says which film; its timed notes are the board's `reviews` map, the server's alone
   | "checklist" // rules and checks as a stack of cards (2026-12-10, checklists.ts): each open, passing, failing or not applicable, with who checked it; its items are the board's `checklists` map, the server's alone
+  | "chart" // a table on this grid drawn as a graph (charts.ts): `chart` says which table and columns; it holds no numbers
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -529,6 +548,8 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   node?: string;
   /** a "node" card's op and params (nodes.ts): the server runs it and puts its result on its out ports */
   logic?: NodeDoc;
+  /** a "chart" card's table, columns and look (charts.ts); read through `chartDocFrom` (any device writes it) */
+  chart?: ChartDoc;
   /** a "tool" card's tool and the values set on it (formtools.ts); its runs are in the board's `toolRuns` map */
   tool?: ToolDoc;
   /** a "checklist" card's source (checklists.ts); its items are in the board's `checklists` map */
@@ -1534,6 +1555,7 @@ export function describeBoard(doc: Y.Doc): string {
         const ports = o.ports.map((p) => `${p.dir}:${p.name}`).join(",");
         lines.push(`- ${o.panel} "${o.name}" (${o.id}) ${extra}${ports ? ` ports[${ports}]` : ""}`);
         if (o.text) lines.push(`  ${o.text.slice(0, 240).replace(/\n/g, " ")}`);
+        if (o.panel === "chart") lines.push(`  ${describeChart(doc, o).slice(0, 700).replace(/\n/g, " ")}`);
       } else if (o.kind === "note" && o.ref) {
         lines.push(`- note "${o.name}" (${o.id}): shows the note page "${o.ref}" (its words are that page's; read_card reads them)`);
       } else if (o.kind === "note") {
@@ -1559,6 +1581,15 @@ export function describeBoard(doc: Y.Doc): string {
     for (const l of links) lines.push(`- ${l.from.panel}.${l.from.port} → ${l.to.panel}.${l.to.port}${l.label ? ` (${l.label})` : ""}`);
   }
   return lines.join("\n") || "(empty board)";
+}
+
+/** A snapshot of the grid camera at the time of an ask. Only board ids and positions
+ * travel from the client. The server supplies names and contents from the active grid. */
+export const AGENT_VIEW_LIMIT = 24;
+export interface AgentGridView {
+  zoom: number; // percent
+  visible: Array<{ id: string; x: number; y: number }>; // visible centres, percent across and down the viewport
+  cells?: { table: string; c0: number; r0: number; c1: number; r1: number }; // inclusive, zero-based
 }
 
 // ---------- wire messages (agent stream, server → client) ----------

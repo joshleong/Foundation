@@ -256,7 +256,7 @@
 .checklist-press:focus-visible,
 .checklist-filter:focus-visible,
 .checklist-add-kind:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 

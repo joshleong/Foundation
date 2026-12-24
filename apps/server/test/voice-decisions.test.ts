@@ -73,6 +73,68 @@ test("OpenAI Decisions keeps the frame inline, batches bounded choices and match
   assert.equal(send.mock.callCount(), 1);
 });
 
+const claudeReply = (result: unknown) => ({
+  stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(result) }],
+});
+const claudeClick = { action: "click", confidence: 0.91, risk: 0.01, x: 0.5, y: 0.25, targetConfidence: 0.9 };
+
+test("Claude sends one Messages request with a fixed action list and only the approved evidence", async t => {
+  let desktop = false;
+  const send = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "https://api.anthropic.com/v1/messages");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.signal, signal);
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get("x-api-key"), key);
+    assert.equal(headers.get("anthropic-version"), "2026-10-21");
+    assert.equal(headers.has("authorization"), false);
+    const { model, system, messages, output_config, tools } = JSON.parse(String(init.body));
+    assert.equal(model, "claude-haiku-5-5");
+    assert.equal(tools, undefined);
+    assert.equal(system.includes(grid.targets[0]), false);
+    assert.equal(output_config.format.type, "json_schema");
+    const schema = output_config.format.schema;
+    assert.equal(schema.additionalProperties, false);
+    assert.deepEqual(schema.properties.action.enum, desktop
+      ? ["click", "double", "scrollUp", "scrollDown", "done", "unclear"]
+      : ["fit", "ask", "unclear", "focus0", "focus1"]);
+    const { text, targets } = desktop ? windowInput : grid;
+    assert.deepEqual(messages, [{ role: "user", content: [
+      ...(desktop ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: "/9j/2Q==" } }] : []),
+      { type: "text", text: JSON.stringify({ text, targets }) },
+    ] }]);
+    return Response.json(claudeReply(desktop ? claudeClick : { action: "focus1", confidence: 0.95 }));
+  });
+  assert.deepEqual(await decideVoice("claude", key, grid, signal), { kind: "focus", index: 1 });
+  desktop = true;
+  assert.deepEqual(await decideVoice("claude", key, windowInput, signal), { kind: "click", x: 0.5, y: 0.25 });
+  assert.equal(send.mock.callCount(), 2);
+});
+
+test("Claude cannot invent input, skip risk or turn a refusal or malformed answer into an action", async t => {
+  let answer: unknown;
+  t.mock.method(globalThis, "fetch", async () => Response.json(answer));
+  const run = () => decideVoice("claude", key, windowInput, signal);
+  answer = claudeReply({ ...claudeClick, risk: 0.11 });
+  assert.deepEqual(await run(), { kind: "risky" });
+  for (const patch of [
+    { risk: undefined }, { risk: -1 }, { x: 1 }, { y: "0.4" }, { targetConfidence: 0.4 }, { confidence: 0.69 },
+    { action: "type" }, { text: "unexpected" }, { action: "ask" },
+  ]) {
+    answer = claudeReply({ ...claudeClick, ...patch });
+    assert.deepEqual(await run(), { kind: "unclear" });
+  }
+  const good = claudeReply(claudeClick);
+  for (answer of [
+    { ...good, stop_reason: "refusal" }, { ...good, stop_reason: "max_tokens" },
+    { ...good, content: [...good.content, ...good.content] }, { ...good, content: [{ type: "text", text: "{" }] },
+  ]) assert.deepEqual(await run(), { kind: "unclear" });
+  for (const action of ["click", "focus2"]) {
+    answer = claudeReply({ action, confidence: 1 });
+    assert.deepEqual(await decideVoice("claude", key, grid, signal), { kind: "unclear" });
+  }
+});
+
 test("A grid decision cannot invent a target, accept uncertain speech or request a desktop step", async t => {
   let action = choice("ask");
   t.mock.method(globalThis, "fetch", async () => Response.json({ answers: [{ name: "action", ...action }] }));

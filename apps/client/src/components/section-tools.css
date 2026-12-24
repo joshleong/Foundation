@@ -102,7 +102,7 @@ body.is-connecting .section-foot,
   cursor: default;
 }
 .sec-word:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 /* the marks on the head read at the head's measure: 28 px, 14 px words, at the soft ink (AA on the carrier) */
@@ -126,7 +126,7 @@ body.is-connecting .section-foot,
   transform: scale(0.97);
 }
 .sec-foot-tool:focus-visible {
-  outline: 2px solid var(--color-pulse);
+  outline: var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -292,7 +292,7 @@ body.is-connecting .section-foot,
   }
 }
 .tool-tile:focus-visible {
-  outline: 2px solid var(--select);
+  outline: var(--focus-ring);
   outline-offset: -1px;
 }
 .tool-tile:active {
@@ -409,7 +409,7 @@ body.is-connecting .section-foot,
   max-width: 76px;
 }
 .section-start-pick:focus-visible {
-  outline: 2px solid var(--select);
+  outline: var(--focus-ring);
   outline-offset: -1px;
 }
 .section-start-pick:active {
@@ -526,7 +526,7 @@ body.is-connecting .section-foot,
   }
 }
 .vm-choice:focus-visible {
-  outline: 2px solid var(--select);
+  outline: var(--focus-ring);
   outline-offset: -1px;
 }
 .vm-choice:active {

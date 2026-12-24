@@ -8,8 +8,10 @@ type Review = { id: string; at: number; savedAt: number; replies: number; cards:
 type Replay = (board: string, portal: string, review: Review) => void;
 
 /** One aggregate per readable Grid. Devices are joined seats, including two on one account. */
-type ActiveGrid = {
+export type ActiveGrid = {
   board: string; name: string; portal: string; huddles: number; devices: number; agents: number;
+  /** who is in the Huddle it opens at, where the server says (the full server; the shared one gives counts) */
+  people?: string[];
   review?: Review; previousReview?: Review;
   restore?: { id: string; pending: boolean };
 };

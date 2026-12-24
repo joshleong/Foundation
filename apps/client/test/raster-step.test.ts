@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RASTER_STEPS, paintsScaledLayersInFull, rasterStep } from "../src/state/camera";
+import { RASTER_STEPS, largeBoardStep, paintsScaledLayersInFull, rasterStep } from "../src/state/camera";
 
 test("at 50 % and above the board is painted as before", () => {
   for (const z of [0.5, 0.61, 1, 2.4]) assert.equal(rasterStep(z, 1), 1);
@@ -51,4 +51,12 @@ test("only WebKit takes the step: the Mac app and Safari, not Chrome, Edge or th
   assert.equal(paintsScaledLayersInFull("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"), false);
   assert.equal(paintsScaledLayersInFull("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"), false);
   assert.equal(paintsScaledLayersInFull(""), false);
+});
+
+test("a board too large for Chromium to paint whole takes its step once the camera rests, and rises in a gesture only past twice it", () => {
+  assert.equal(largeBoardStep(0.11, 1, true), 1, "zooming out keeps its frames");
+  assert.equal(largeBoardStep(0.11, 1, false), 0.125);
+  assert.equal(largeBoardStep(0.2, 0.125, true), 0.125, "soft while it moves");
+  assert.equal(largeBoardStep(0.3, 0.125, true), 0.5);
+  assert.equal(largeBoardStep(0.8, 0.125, false), 1);
 });

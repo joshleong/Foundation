@@ -56,7 +56,9 @@ const presentCounts = () =>
 
 export function Present() {
   countRender("Present");
-  const ui = useUi();
+  const all = useUi();
+  // a watched build uses the same clear floor, without the slides (timeline/watch.ts)
+  const ui = { presenting: all.presenting && !all.watching };
   const sections = useSyncExternalStore(subscribe, () => getState().sections);
   // the slides' card counts, only while presenting (each is drawn on its slide)
   useStoreSlice(ui.presenting ? presentCounts : noCounts);

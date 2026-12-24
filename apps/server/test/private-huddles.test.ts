@@ -208,3 +208,24 @@ test("private transcripts, history, replay, speech and recording bytes keep thei
   assert.deepEqual(sessionsFor(colleague, { q }), []);
   assert.equal(sessionsFor(invited, { q })[0].id, session.id);
 });
+
+test("the side menu's Huddles list a live call only to people who can see its grid, a private one only to those invited", async t => {
+  const listed = async (user: UserInfo) => ((await request(user, "/api/grids/active")).result as { grids: Array<{ board: string }> }).grids;
+  const open = grid();
+  assert.equal((await listed(host)).some(g => g.board === open), false, "nobody in it: not listed");
+  const watching = enter(t, open, colleague, false);
+  assert.equal((await listed(host)).some(g => g.board === open), false, "watching is not being in it");
+  watching.close();
+  const caller = enter(t, open, host);
+  assert.deepEqual((await listed(colleague)).find(g => g.board === open), { board: open, name: "Review", portal, huddles: 1, devices: 1, agents: 0, people: ["Host"] });
+  assert.equal((await listed(outsider)).some(g => g.board === open), false, "not a member of the grid");
+  caller.close();
+  assert.equal((await listed(colleague)).some(g => g.board === open), false, "it goes when the last person leaves");
+
+  const hidden = grid();
+  saveMeeting(hidden, portal, draft, host.id);
+  enter(t, hidden, host);
+  assert.equal((await listed(invited)).some(g => g.board === hidden), true);
+  for (const user of [colleague, outsider, { ...colleague, role: "admin" as const }])
+    assert.equal((await listed(user)).some(g => g.board === hidden), false, "a private meeting is not even named");
+});

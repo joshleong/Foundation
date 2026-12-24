@@ -8,6 +8,7 @@
 import { AssistantStart, CLAUDE_WAYS, CloudGlyph, KindHead, KindList, OtherWays, SessionGlyph, StepFoot, StepIndex, WayCard, kindSteps, type KindId } from "../shell/AddAgent";
 import { ApiKeyForm, ClaudeKeyView, ClaudeModelPickerView, FederationView, McpConnectView, OLDER_WORDS, OlderCard, Readiness, wayState } from "../shell/AgentSetup";
 import { GuideCard } from "../shell/GuideCard";
+import { Connection, DecisionChoices, SetupHeading } from "../shell/SetupChoices";
 import { SharedAgentForm } from "../shell/SharedAgentForm";
 import { SharedCouncilView } from "../shell/SharedCouncil";
 import { guideForKeyError } from "../lib/keyGuides";
@@ -149,8 +150,10 @@ export function AgentSetupDemo() {
           <div key={w} className="agents-pane-specimen is-tall" style={{ width: w }} data-design-assistant-setup={w}>
             <div className="agents-scroll">
               <div className="add-agent">
-                <AssistantStart place="this grid" ready={{ name: "Claude", review: noop }} onJev={noop} mcp={<button type="button" className="setup-link">Using Claude Code yourself?</button>}>
-                  <KindList kind={null} words={kindWords} />
+                <AssistantStart place="this grid"
+                  decisions={<DecisionChoices access={{ jev: false, openai: true, openaiOverride: false, claude: true, desktop: true, screen: true }} onPick={noop} />}
+                  mcp={<button type="button" className="setup-link">Using Claude Code yourself?</button>}>
+                  <KindList kind={null} words={kindWords} ready={{ id: "claude", name: "Claude", review: noop }} />
                 </AssistantStart>
               </div>
             </div>
@@ -161,8 +164,12 @@ export function AgentSetupDemo() {
         {[260, 400, 560].map((w) => (
           <div key={w} className="agents-pane-specimen" style={{ width: w }} data-design-openai={w}>
             <div className="agents-scroll add-agent">
-              <p className="add-note">OpenAI for voice · Offline example</p>
-              <ApiKeyForm company="OpenAI" keyPage="https://platform.openai.com/api-keys" uses="voice previews and ChatGPT seats" hint="sk-…" />
+              <SetupHeading>Manage API keys and default models.</SetupHeading>
+              <div className="set-rows">
+                <Connection title="ChatGPT" provider="chatgpt" status="Set up" ready={false}>
+                  <ApiKeyForm company="OpenAI" keyPage="https://platform.openai.com/api-keys" uses="ChatGPT seats and previews with this key" hint="sk-…" />
+                </Connection>
+              </div>
             </div>
           </div>
         ))}

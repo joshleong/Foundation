@@ -4,7 +4,7 @@ import { CLIENT, person, settle } from "./helpers";
 
 const shots = process.env.GRID_DOT_SHOTS;
 
-/** At maximum zoom three world grid steps (28 × 1.6) span 134 CSS px. Count contrasting
+/** At 160 % three world grid steps (28 × 1.6) span 134 CSS px. Count contrasting
  * pixels across nine dots rather than depending on any one dot's subpixel alignment. */
 async function paper(page: Page, x: number) {
   const png = await page.screenshot({ clip: { x, y: 192, width: 134, height: 134 } });
@@ -53,7 +53,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(body).toHaveCSS("background-image", "none");
       await settle(page, 1300);
       // Zoom about the left margin, leaving bare grid beside the empty section.
-      await page.locator(".grid-viewport").dispatchEvent("wheel", { ctrlKey: true, deltaY: -1200, clientX: 96, clientY: 110 });
+      const from = await page.locator(".world").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+      await page.locator(".grid-viewport").dispatchEvent("wheel", { ctrlKey: true, deltaY: -Math.log(1.6 / from) / 0.0022, clientX: 96, clientY: 110 });
       await settle(page, 1400);
       expect(await page.locator(".world").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)).toBeCloseTo(1.6);
       const edge = Math.ceil((await body.boundingBox())!.x);

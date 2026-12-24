@@ -20,7 +20,7 @@ import { ChevronGlyph, SectionGlyph, SpaceGlyph } from "./SpaceGlyph";
 import { PaneRename } from "./PaneRename";
 import { motion } from "motion/react";
 import { orderedPaths, parentPath, placePath, setOrder, useGridOrder, zoneOf, type Beside } from "../lib/gridOrder";
-import { Grip, settleSpring } from "./MenuGrip";
+import { settleSpring } from "./MenuGrip";
 
 const SECTION_DRAG = "application/x-foundation-menu-section";
 
@@ -185,7 +185,6 @@ export function GridContents({ grid: g, depth, current, notes, tables, pages, ca
                     })
                   }
                 >
-                  <Grip />
                   <span className={`grid-caret${open ? " is-open" : ""}`} aria-hidden>
                     <ChevronGlyph />
                   </span>

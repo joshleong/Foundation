@@ -74,7 +74,7 @@ test.beforeAll(async ({ browser }) => {
   await tool("add_section", { name: "Work" });
   await tool("add_note", { section: "Work", title: "Plan", markdown: "The fan shroud goes to the printer on Monday." });
   await tool("add_table", { section: "Work", name: "Costs", columns: ["Part", "Cost", "Due"], rows: [["Rim", 1234.5, "Mon"], ["Hub", 310, "Tue"]] });
-  // Ada starts folded, as everyone does (the suite's helper opens it for the older specs)
+  // Ada has folded hers (it is out until a person folds it, 2026-12-22: card-bars.spec.ts)
   await ada.context.request.post(`${CLIENT}/api/prefs`, { headers: { origin: CLIENT }, data: { key: "format.bar", value: "folded" } });
   for (const p of [ada.page, kai.page]) {
     await p.goto(`/?board=${board}`);

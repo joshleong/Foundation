@@ -18,7 +18,7 @@ import { cardHover, holdWhileInside, setCardHover } from "../shell/portHover";
 export interface Channel {
   /** the card at the other end (or a section, for a formula that reads one) */
   other: string;
-  how: "formula" | "map" | "wire";
+  how: "formula" | "map" | "chart" | "wire";
   label?: string;
 }
 
@@ -39,12 +39,12 @@ const nameOf = (id: string) => {
   return (st.tables[id] ?? st.maps[id] ?? st.notes[id] ?? st.panels[id] ?? st.media[id] ?? st.sections[id] ?? st.allSections[id])?.name ?? "a card that's gone";
 };
 
-const HOW = { formula: "by formula", map: "as pins", wire: "by wire" } as const;
+const HOW = { formula: "by formula", map: "as pins", chart: "as a chart", wire: "by wire" } as const;
 
 /** "Reads Parts, Target by formula · Feed by wire": short enough for a tip, grouped by how it flows */
 export function sayChannels(dir: "in" | "out", list: Channel[]): string {
   const groups: string[] = [];
-  for (const how of ["formula", "map", "wire"] as const) {
+  for (const how of ["formula", "map", "chart", "wire"] as const) {
     const names = [...new Set(list.filter((c) => c.how === how).map((c) => nameOf(c.other)))];
     if (names.length) groups.push(`${names.join(", ")} ${HOW[how]}`);
   }
@@ -61,7 +61,7 @@ const subscribeBoth = (fn: () => void) => {
 };
 
 /** tone by what flows there: a formula's green unless only wires or a map's rows meet that side */
-const toneOf = (list: Channel[]) => (list.some((c) => c.how === "formula") ? "var(--color-wire-formula)" : list.some((c) => c.how === "map") ? "var(--color-wire)" : "var(--viz-3)");
+const toneOf = (list: Channel[]) => (list.some((c) => c.how === "formula") ? "var(--color-wire-formula)" : list.some((c) => c.how === "map" || c.how === "chart") ? "var(--color-wire)" : "var(--viz-3)");
 
 export const ChannelNubs = memo(function ChannelNubs({ id }: { id: string }) {
   // which sides have something, and what, as a string: a drag, a keystroke or a recalculation renders nothing

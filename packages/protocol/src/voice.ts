@@ -8,8 +8,10 @@ export type VoiceChoice =
   | { kind: "fit" | "ask" | "unclear" | "done" | "risky" }
   | DesktopStep;
 
-export type VoiceProvider = "local" | "jev" | "openai";
-export interface VoiceAccess { jev: boolean; openai: boolean; desktop: boolean; screen: boolean }
+export type VoiceProvider = "local" | "jev" | "openai" | "claude";
+export interface VoiceAccess { jev: boolean; openai: boolean; openaiOverride: boolean; claude: boolean; desktop: boolean; screen: boolean }
+/** Integer pixels in the captured preview, with an exclusive right and bottom edge. */
+export interface VoiceRegion { x: number; y: number; width: number; height: number }
 export interface VoiceFrame { frameId: string; title: string; image: string; width: number; height: number }
 export interface VoicePreview { choice: VoiceChoice; approval?: string }
 

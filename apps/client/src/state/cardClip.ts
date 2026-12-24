@@ -122,7 +122,7 @@ export interface Pasted {
 
 /**
  * The cards a paste puts down (pure): fresh ids, the target's section and places, a new birth; a table gets a name
- * of its own (formulas find tables by name), and a map that read a table copied with it reads the copy.
+ * of its own (formulas find tables by name), and a map or a chart that read a table copied with it reads the copy.
  */
 export function pasteCards(
   clips: ClipCard[],
@@ -144,6 +144,7 @@ export function pasteCards(
       return { card: { ...(card as TableMeta), name }, cells: { ...c.cells } };
     }
     if (c.kind === "map" && c.card.sourceTableId && ids.has(c.card.sourceTableId)) return { card: { ...(card as MapMeta), sourceTableId: ids.get(c.card.sourceTableId)! } };
+    if (c.kind === "panel" && c.card.chart?.table && ids.has(c.card.chart.table)) return { card: { ...(card as PanelMeta), chart: { ...c.card.chart, table: ids.get(c.card.chart.table)! } } };
     // the clip may have been another window's, out of storage: read again, note by note
     if (c.kind === "panel" && Array.isArray(c.drawn)) return { card, drawn: c.drawn.map(cadNoteFrom).filter((n): n is CadNote => !!n) };
     return { card };

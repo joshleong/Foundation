@@ -667,3 +667,16 @@ test("a pass over 5,000 node cards in one chain, or in a ring, ends without recu
     assert.notEqual(stateOf(b, ids[0])!.status, "error", "the first ones ran");
   }
 });
+
+test("an agent's table → count → note through the tools alone: the note says the count, with no pass run by hand (the swarms of 2026-12-09)", async () => {
+  const { id: b } = freshBoard("Nodes by tools");
+  const agent = { boardId: b, actor: "Wren", userId: ada.id, person: false };
+  const table = (await runTool(agent, "add_table", { section: "Section 1", name: "Orders", columns: ["Item", "Qty"], rows: [["Bolt", "4"], ["Nut", "9"], ["Washer", "2"]] })) as { id: string };
+  const node = (await runTool(agent, "add_node", { section: "Section 1", op: "count" })) as { id: string };
+  const note = (await runTool(agent, "add_note", { section: "Section 1", title: "How many", markdown: "" })) as { id: string };
+  await runTool(agent, "connect", { from_panel: table.id, from_port: TABLE_PORT, to_panel: node.id, to_port: "in" });
+  await runTool(agent, "connect", { from_panel: node.id, from_port: "out", to_panel: note.id, to_port: NOTE_PORT });
+  for (let i = 0; i < 20 && noteTextOf(getBoard(b).doc, { id: note.id }) !== "3"; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal((mapsOf(b).objects.get(node.id) as PanelDoc).outputs?.out, 3, "the node counted the rows");
+  assert.equal(noteTextOf(getBoard(b).doc, { id: note.id }), "3", "and the note wired from it says so");
+});

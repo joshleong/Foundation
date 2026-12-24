@@ -9,6 +9,8 @@ import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
 import { VoiceDesk } from "../shell/VoiceDesk";
+import { TalkLauncher } from "../shell/Talk";
+import { RegionDemo } from "../shell/VoiceRegion";
 import { CouncilTalkView } from "../shell/CouncilTalk";
 import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
@@ -60,7 +62,7 @@ import { modeInfo } from "../lib/sectionModes";
 const ALL_MODES = (["grid", "flow", "free"] as const).map(modeInfo);
 import { FlowLattice } from "../components/FlowLattice";
 import { SectionLayoutEditor } from "../components/SectionLayoutEditor";
-import { arrange, carryTo, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
+import { arrange, carryTo, cellAtPx, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
 import type { FlowLattice as Lattice } from "../state/store";
 import type { GridPlace, SectionLayout } from "@foundation/protocol";
 import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
@@ -283,6 +285,7 @@ import { NodeSpecimens } from "./NodeSpecimens";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
+import { ChartDemo } from "./ChartDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
@@ -370,7 +373,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together", "Chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -1036,7 +1039,7 @@ function DesignSections() {
                   </span>
                 </div>
                 <div className="pane-sub">Not in a folder</div>
-                <div className="space-row is-current">
+                <div className="space-row">
                   <span className="pane-row space-open">
                     <span className="pane-glyph">◉</span>
                     <span className="pane-label">Form Industries</span>
@@ -1044,22 +1047,15 @@ function DesignSections() {
                 </div>
               </section>
             </div>
-            {/* the foot (2026-11-17): Settings with the server as a small pill to its right; day and night left of you */}
             <section className="pane-band pane-low pane-low-row">
-              <span className="pane-row pane-place">
+              <span className="pane-row pane-place is-current">
                 <span className="pane-glyph">
                   <SunGlyph />
                 </span>
                 <span className="pane-label">Settings</span>
               </span>
               <div className="server-switch-place is-bar is-pane">
-                <div className="server-switch">
-                  <span className="server-switch-pill">
-                    <i className="server-switch-dot" data-tone="ok" />
-                    <span className="server-switch-addr">localhost:4410</span>
-                    <span className="server-switch-caret">▴</span>
-                  </span>
-                </div>
+                <ServerSwitchView {...SWITCH_BASE} current="https://foundation.example.com" open={false} host={null} />
               </div>
             </section>
             <footer className="pane-foot">
@@ -1211,9 +1207,8 @@ function DesignSections() {
             <div className="frame-anchor chrome-icons oncall-static" style={{ width: 200, marginBottom: "var(--space-7)" }}>
               <div className="frame-card ctx-active">
                 <div className="frame-body oncall-media" />
-                <CardPill>
+                <CardPill full={<CardButton label="Full screen"><ExpandGlyph /></CardButton>}>
                   <CardButton label="Mute">&#9834;</CardButton>
-                  <CardButton label="Full screen"><ExpandGlyph /></CardButton>
                   <CardMore />
                 </CardPill>
               </div>
@@ -1306,6 +1301,9 @@ function DesignSections() {
             <div className="effect-label">Flow: cards keep their size and wrap, row by row; the section draws at 100 % and scrolls. One card is pinned to the right (only Flow has pins): it stands the section's height and stays. The section's own scroll bar is at the flow's right edge, a 4 px thumb on no track; at the foot, how many cards are below with the key that reaches them (the key goes once it has been used three times). A press on the pill goes down a page</div>
           </div>
           <div className="oncall-cell" data-design-section-landing>
+            <LandingDemo />
+          </div>
+          <div className="oncall-cell">
             <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 300 }} data-chrome="rest">
               <div className="section-body" style={{ position: "relative", height: 300, inset: 0 }}>
                 <div className="section-content is-carrying" style={{ width: 800, height: 300 }}>
@@ -1320,7 +1318,7 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">What is about to happen, drawn where it will happen, the same mark in every mode: Lands here, a dashed outline in the select colour at the size the card will have. In Flow it is the card's slot, the others already wrapped around it; in Grid its cells; in Free, for a card carried in from another section, its spot. The chip says the mode's rule</div>
+            <div className="effect-label">What is about to happen, drawn where it will happen, the same mark in every mode: Lands here, an outline in the select colour at the size the card will have, held by threads between the paper’s own dots. In Flow it is the card's slot, the others already wrapped around it; in Grid its cells; in Free, for a card carried in from another section, its spot. The chip says the mode's rule</div>
           </div>
           <div className="oncall-cell">
             <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
@@ -1457,9 +1455,8 @@ function DesignSections() {
                 <div className="frame-anchor bar-rise oncall-static" style={{ width: 400 }}>
                   <div className="frame-card panel-card kind-app">
                     <CardBar title="Stock count" />
-                    <CardPill>
+                    <CardPill full={<CardButton label="Full screen"><ExpandGlyph /></CardButton>}>
                       <AppConnection {...connection} />
-                      <CardButton label="Full screen"><ExpandGlyph /></CardButton>
                       <CardMore />
                     </CardPill>
                   </div>
@@ -1853,6 +1850,10 @@ function DesignSections() {
         <ChecklistFlowDemo />
       </Section>
 
+      <Section title="Chart" note="2026-12-22. A table on the grid drawn as a graph: a bar, stacked bar, line or area card that reads the table live and holds no numbers of its own. The title is the finding, as a sentence. Up to five series in --chart-1 to --chart-5, never a state's colour and never violet; words stay ink. Lines are named at their ends when the ends stand apart, else a key names them. Projected is dashed, simulated is dotted, both lighter as bars, and both say the word. The y axis is a few round numbers in one style on hairlines, and starts at zero for a bar and an area. The pointer, or the arrow keys once it has focus, shows every series at that place. A cell that isn't a number is a gap and is named under the chart; what can't be drawn says why in a sentence. Type steps up with the card's width: 11 px under 360, 14 past 1000. Made-up numbers.">
+        <ChartDemo />
+      </Section>
+
       <Section title="A page going live, and a sign-in remembered" note="2026-12-10. A page card (PartForm, DeployForm) goes live on a click on its picture, not by being near. While it opens, a glass mark in its bottom right, sized by the card: a ring of three steps (the browser starting, the page loading, its first picture) filled in pulse, a short arc turning over the rest, and the step in words; it shows only once opening takes longer than a moment, counts seconds from four, and past fifteen says why it may be slow (a HyperForm app waking up). Just after a person signs in on a page, a glass sheet in its top right asks Remember this sign-in? with the site and the name (never the password): Not now, and Remember in the accent pill. The key pill in the page's bar lists what is remembered, each with Forget.">
         <PageOpeningDemo />
       </Section>
@@ -1878,10 +1879,18 @@ function DesignSections() {
         <CrewDemo />
       </Section>
 
-      <Section title="Voice control" note="Preview one spoken or typed step before applying it. Local rules work immediately. The Jev guide explains where to get a key, how it is stored and what a sample sends.">
+      <Section title="Voice control" note="Preview one spoken or typed step. Draw around a detail to limit the next action to that area. These examples stay on the page.">
+        <div className="voice-specimens voice-launcher-demo">
+          <div className="f-day"><TalkLauncher /></div>
+          <div className="f-night"><TalkLauncher /></div>
+        </div>
         <div className="voice-specimens">
           <div className="f-day"><VoiceDesk /></div>
           <div className="f-night"><VoiceDesk /></div>
+        </div>
+        <div className="voice-specimens">
+          <div className="f-day"><RegionDemo /></div>
+          <div className="f-night"><RegionDemo /></div>
         </div>
         <div className="voice-specimens" data-jev-demo>
           <div className="f-day"><div className="voice-desk"><JevSetup /></div></div>
@@ -1948,7 +1957,7 @@ function DesignSections() {
         <NoteDemo />
       </Section>
 
-      <Section title="Formatting, folded" note="Aa opens one row of tools beside the corner pill, or below it on a narrow card. More formatting holds the commands that do not fit. Notes and tables remember the setting across devices. Keyboard shortcuts work with the row folded.">
+      <Section title="Formatting, folded" note="Selecting a note or a table opens one row of tools beside the corner pill, or below it on a narrow card. Aa folds it. More formatting holds the commands that do not fit. Notes and tables remember the setting across devices. Keyboard shortcuts work with the row folded.">
         <FormatBarDemo />
       </Section>
 
@@ -2540,9 +2549,8 @@ function NoteDemo() {
     <div className="frame-anchor chrome-bar bar-rise oncall-static" style={{ width: 400, marginBlock: "var(--space-7)" }}>
       <div className={`frame-card note-card ctx-active${on === "bare" ? " is-bare" : ""}`}>
         <CardBar title="Launch plan" />
-        <CardPill>
+        <CardPill full={<CardButton label="Full screen"><ExpandGlyph /></CardButton>}>
           {on !== "markdown" && <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>}
-          <CardButton label="Full screen"><ExpandGlyph /></CardButton>
           <CardMore />
         </CardPill>
         <div className="frame-body note-body">
@@ -2557,7 +2565,7 @@ function NoteDemo() {
     <div className="adapt-row note-demo">
       <div className="oncall-cell">
         {box(false)}
-        <div className="effect-label">Select the note and press Aa to see formatting tools.</div>
+        <div className="effect-label">Select the note: its formatting tools are out. Press Aa to fold them.</div>
       </div>
       <div className="oncall-cell">
         <div className="rich-kinds is-specimen" role="menu" aria-label="Text style">
@@ -2659,9 +2667,8 @@ function NotePagesDemo() {
       <div className="oncall-cell">
         <div className="frame-card note-card is-page oncall-static" style={{ position: "relative", width: 360 }}>
           <CardBar title="Rotor plan" grip={false} />
-          <CardPill>
+          <CardPill full={<CardButton label="Full screen"><ExpandGlyph /></CardButton>}>
             <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>
-            <CardButton label="Full screen"><ExpandGlyph /></CardButton>
             <CardMore />
           </CardPill>
           <div className="note-inner" style={{ height: 160 }}>
@@ -4378,6 +4385,37 @@ const SPEC_LAYOUTS: { label: string; layout?: SectionLayout; open?: boolean; car
   },
   { label: "Airy: the same cards, cells 28 apart", layout: { gap: 28 } },
 ];
+
+/** where a held card lands, on the paper's own dots: it follows the pointer, a cell at a time */
+function LandingDemo() {
+  const grid = gridSpec(0, 744);
+  const card = { w: 3, h: 2 };
+  const [at, setAt] = useState<GridPlace>({ c: 2, r: 0 });
+  const land = rectOf({ ...at, ...card }, grid);
+  return (
+    <>
+      <div
+        className="section-card oncall-static oncall-section active"
+        style={{ width: 800, height: 420 }}
+        data-chrome="rest"
+        data-design-landing
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          const next = cellAtPx(e.clientX - box.left - 28 - land.w / 2, e.clientY - box.top - 28 - land.h / 2, grid, card.w);
+          const r = Math.min(next.r, 2);
+          if (next.c !== at.c || r !== at.r) setAt({ c: next.c, r });
+        }}
+      >
+        <div className="section-body design-dots" style={{ position: "relative", height: 420, inset: 0 }}>
+          <div className="section-content is-carrying" style={{ width: 800, height: 420 }}>
+            <FlowLattice lattice={{ mode: "grid", grid, carry: land, next: null }} height={420} shown />
+          </div>
+        </div>
+      </div>
+      <div className="effect-label">Move the pointer over the paper. The threads both places share stay still, the new ones draw out dot to dot from where the landing was, and the rest fade.</div>
+    </>
+  );
+}
 
 /** a section's cells laid out by its own rules (lib/cellGrid.ts), with the cards drawn where they stand */
 function SpecLattice({ items, height, layout, carry }: { items: Item[]; height: number; layout?: SectionLayout; carry?: { id: string; w: number; h: number; to: GridPlace } }) {

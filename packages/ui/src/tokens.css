@@ -135,6 +135,15 @@
   --viz-6: color-mix(in srgb, #d8628f calc(var(--night-hard) * 100%), #b3476e);
   --viz-7: color-mix(in srgb, #8ea0b8 calc(var(--night-hard) * 100%), #64748b);
   --viz-8: color-mix(in srgb, #b39cff calc(var(--night-hard) * 100%), #8b7ae6);
+  /* a chart's series, in order (2026-12-22, panels/ChartView.tsx): which series, never a state and never an agent, so
+     none is a state's green, amber or red, and none is violet (--viz-4 and --viz-8 are). Any two stand together, so
+     every pair is told apart by a reader with either common colour blindness, and each is 3:1 on a card
+     (apps/client/test/chart.test.ts holds both, day and night) */
+  --chart-1: color-mix(in srgb, #3f72ce calc(var(--night-hard) * 100%), #135bae);
+  --chart-2: color-mix(in srgb, #ac9f16 calc(var(--night-hard) * 100%), #989110);
+  --chart-3: color-mix(in srgb, #bb5a7c calc(var(--night-hard) * 100%), #ce5b79);
+  --chart-4: color-mix(in srgb, #0bb2b8 calc(var(--night-hard) * 100%), #009dbb);
+  --chart-5: color-mix(in srgb, #557430 calc(var(--night-hard) * 100%), #435f0c);
   /* a model's axes (cad/CadGizmo.tsx): red, green and blue as every CAD tool draws them, the same in any room; white
      letters stand on them */
   --axis-x: #c8443a;
@@ -144,6 +153,8 @@
   /* type */
   --font-display: "Foundation Flags", "Lufga", "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif;
   --font-sans: "Foundation Flags", "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* a Text set in a serif (TextView's Format menu): the system's own book faces */
+  --font-serif: "Foundation Flags", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --font-code: "Foundation Flags", "Cascadia Code", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
   /* the ASCII wind's own stack, so page characters and wind glyphs share one face */
   --font-grid: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -343,8 +354,15 @@
   --ring-w: 1px;
   --ring-ink: color-mix(in srgb, var(--color-frost) 42%, transparent);
   --pick-ring: inset 0 0 0 var(--ring-w) var(--ring-ink);
+  /* the same ring outside the thing, where its own face is a colour the ring would be lost on (a pin) */
+  --pick-ring-out: 0 0 0 var(--ring-w) var(--ring-ink);
+  /* Keyboard focus is the one 2 px ring. A rule picks only its ink (outline-color) and where it sits (outline-offset).
+     The ring takes its ink where it is declared, so a scope that sets --color-pulse again declares --focus-ring again
+     (test/rings.test.ts). A field you type in keeps its hairline in the accent and wears --field-halo. */
   --focus-w: var(--space-1);
   --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
+  --field-halo: 0 0 0 var(--focus-w) var(--color-pulse-dim);
+  --field-line: inset 0 0 0 var(--ring-w) var(--color-pulse);
   /* one card lying on another (a pile of pictures): the shade the upper one drops on the one under it, close and
      soft, the same by day and at night (a shadow is dark in any room) */
   /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */
@@ -355,9 +373,13 @@
   --card-bar-h: 36px;
   --card-button: 30px;
   --card-tools-h: 40px;
+  /* a card's tools reach this far past its right edge: the gap between two cards */
+  --card-tools-out: var(--space-5);
   --dur-linger: 140ms;
   --section-header-rest: 0.9;
 
+  /* reduced motion's length for everything: not 0, so animationend and transitionend still fire */
+  --dur-none: 1ms;
   --dur-press: 80ms;
   --dur-quick: 160ms;
   --dur-pane: 280ms;
@@ -419,6 +441,8 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   --color-volt: var(--color-over-room);
   --color-pulse-dim: color-mix(in srgb, var(--color-over-room) 16%, transparent);
+  --field-halo: 0 0 0 var(--focus-w) var(--color-pulse-dim);
+  --field-line: inset 0 0 0 var(--ring-w) var(--color-pulse);
   --color-agent: var(--color-over-room);
   --color-agent-dim: color-mix(in srgb, var(--color-over-room) 18%, transparent);
   --color-on-fill: var(--color-room-shade);
@@ -698,13 +722,15 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   }
 }
 
+/* reduced motion: every change lands at once (still firing its end events), and nothing loops: a breathing dot,
+   a spinner or a shimmer rests on its own still style */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 1ms !important;
+    animation-duration: var(--dur-none) !important;
     /* once, then the element's resting look: a 1 ms loop with no end restarts hundreds of times a second */
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    transition-duration: var(--dur-none) !important;
   }
 }

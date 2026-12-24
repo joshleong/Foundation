@@ -200,6 +200,7 @@ const GLYPH: Record<string, string> = {
   pipeline: "⇢",
   collection: "❖",
   chat: "#",
+  chart: "▟",
   gone: "∅",
 };
 const glyph = (kind: string) => GLYPH[kind] ?? "◳";

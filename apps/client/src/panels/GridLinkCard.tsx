@@ -78,6 +78,7 @@ const GLYPH: Record<string, string> = {
   design: "◆",
   replay: "◷",
   chat: "#",
+  chart: "▟",
 };
 
 const sum = (xs: number[], a: number, b: number) => xs.slice(a, b).reduce((n, x) => n + x, 0);

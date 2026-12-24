@@ -1,9 +1,16 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Grip } from "../shell/MenuGrip";
 import { GridFilters, GridMatchLabel } from "../shell/FindInGrids";
 import { SheetGlyph } from "../sheets/GridTablesTree";
 import { ChevronGlyph, ContentsGlyph, SectionGlyph, SpaceGlyph } from "../shell/SpaceGlyph";
 import type { SpaceKind } from "../lib/grids";
+import { HuddleGroup } from "../shell/SideHuddles";
+import type { HuddlePlace } from "../lib/huddlePlaces";
+
+const HUDDLES: HuddlePlace[] = [
+  { board: "supply", portal: "h1", name: "Fan shroud review", who: "Ada, Kai", live: true },
+  { board: "design", portal: "h2", name: "Design", who: "Mira", live: true },
+  { board: "supply", portal: "h3", name: "Standup", who: "", live: false },
+];
 
 /**
  * All Grids, arranged by hand and sorted (DESIGN §5 Side menu, 2026-12-15, Josh: "I also don't see the left panel all
@@ -13,10 +20,9 @@ import type { SpaceKind } from "../lib/grids";
  */
 const depth = (d: number) => ({ ["--depth" as string]: d }) as CSSProperties;
 
-function Row({ id, name, kind = "grid", d = 0, caret, current, held, at, grip, count }: { id: string; name: string; kind?: SpaceKind; d?: number; caret?: boolean; current?: boolean; held?: boolean; at?: "before" | "after"; grip?: boolean; count?: number }) {
+function Row({ id, name, kind = "grid", d = 0, caret, current, held, at, count }: { id: string; name: string; kind?: SpaceKind; d?: number; caret?: boolean; current?: boolean; held?: boolean; at?: "before" | "after"; count?: number }) {
   return (
     <div className={`space-row${current ? " is-current" : ""}${held ? " is-dragging" : ""}${at ? ` is-${at}` : ""}`} style={depth(d)} draggable>
-      <Grip shown={grip} />
       {caret ? (
         <button type="button" className="grid-caret is-open" tabIndex={-1} aria-label={`Fold ${name}`}><ChevronGlyph /></button>
       ) : (
@@ -36,12 +42,11 @@ function Row({ id, name, kind = "grid", d = 0, caret, current, held, at, grip, c
     </div>
   );
 }
-function Kind({ name, n, at, grip, children }: { name: string; n: number; at?: "before" | "after"; grip?: boolean; children?: ReactNode }) {
+function Kind({ name, n, at, children }: { name: string; n: number; at?: "before" | "after"; children?: ReactNode }) {
   return (
     <div className="grid-kind">
       <button type="button" className={`grid-kind-head${at ? ` is-${at}` : ""}`} tabIndex={-1}>
-        <Grip shown={grip} />
-        <span className="grid-caret is-open" aria-hidden>
+          <span className="grid-caret is-open" aria-hidden>
           <ChevronGlyph />
         </span>
         <SpaceGlyph space={{ kind: name === "Apps" ? "app" : "grid" }} size={14} />
@@ -52,13 +57,12 @@ function Kind({ name, n, at, grip, children }: { name: string; n: number; at?: "
     </div>
   );
 }
-function Where({ name, d, at, grip, held }: { name: string; d: number; at?: "before" | "after"; grip?: boolean; held?: boolean }) {
+function Where({ name, d, at, held }: { name: string; d: number; at?: "before" | "after"; held?: boolean }) {
   return (
     <div className={`grid-note-section${held ? " is-dragging" : ""}`}>
     <div className={`grid-note-where${at ? ` is-${at}` : ""}`} style={depth(d)}>
       <button type="button" className="grid-note-where-btn" tabIndex={-1}>
-        <Grip shown={grip} />
-        <span className="grid-caret" aria-hidden>
+          <span className="grid-caret" aria-hidden>
           <ChevronGlyph />
         </span>
         <SectionGlyph />
@@ -102,25 +106,27 @@ export function MenuArrangeDemo() {
               </div>
               <Sort by="Your order" kind />
             </div>
+            <HuddleGroup places={HUDDLES} here="supply" />
             <Kind name="Grids" n={3}>
-              <Row id="supply" name="Supply" caret current count={4} grip />
+              <Row id="supply" name="Supply" caret current count={4} />
               <Row id="stock" name="Inventory" d={1} />
               <Where name="Apps" d={1} />
               <Where name="Asks & agents" d={1} />
               <Row id="design" name="Design" />
               <Row id="ops" name="Operations" />
             </Kind>
-            <Kind name="Apps" n={1} grip>
+            <Kind name="Apps" n={1}>
               <Row id="crm" name="CRM" kind="app" />
             </Kind>
           </section>
         </div>
-        <div className="floor-demo-caption">The arrow shows child grids. The list opens notes and tables.</div>
+        <div className="floor-demo-caption">Huddles come first: who is in a call now, on any grid you can see, then this grid’s own cards. Press one to go to it.</div>
       </div>
       <div>
         <div className="side-pane f-paper" style={pane}>
           <section className="pane-group">
             <Sort by="Your order" kind />
+            <HuddleGroup places={[]} onAdd={() => {}} />
             <Kind name="Grids" n={3}>
               <Row id="supply" name="Supply" caret count={4} />
               <Where name="Apps" d={1} held />
@@ -133,7 +139,7 @@ export function MenuArrangeDemo() {
             </Kind>
           </section>
         </div>
-        <div className="floor-demo-caption">Drag by the grip. The line marks where the row will land.</div>
+        <div className="floor-demo-caption">Drag a row by its name. The line marks where it will land.</div>
       </div>
       <div>
         <div className="side-pane f-paper" style={pane}>

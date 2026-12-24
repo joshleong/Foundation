@@ -77,6 +77,8 @@ export const DEFAULT_CAPABILITIES: ServerCapabilities = {
 };
 
 let cached: ServerCapabilities | null = null;
+/** Only the full Foundation server accepts agent turns with the current grid view. */
+export const hasGridAgents = () => !FLOWFORM && cached?.grids === "all";
 let inFlight: Promise<ServerCapabilities> | null = null;
 const listeners = new Set<(c: ServerCapabilities) => void>();
 

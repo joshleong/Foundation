@@ -1,19 +1,20 @@
 /**
- * Alt-wheel scrolls through a card (2026-11-17, Josh: "Ctrl Zoom should always
- * zoom and alt+scroll should scroll a card"; before that, for a day, it was
- * ⌘/Ctrl-wheel, which made the zoom key do two things).
+ * Ctrl-wheel scrolls through a card with more in it than fits (2026-12-20, Josh:
+ * "scroll-wheel should be zoom and ctrl + scroll on an object like a table or note
+ * that has overflowing values should scroll that object"). Alt-wheel does the same,
+ * as it has since 2026-11-17 ("alt+scroll should scroll a card").
  *
- * The plain wheel is the grid's, everywhere, and ⌘/Ctrl-wheel always zooms it
- * (lib/cardUse.ts). With Alt (⌥) held:
+ * The plain wheel is the grid's, everywhere (lib/cardUse.ts). With Ctrl held on
+ * the keyboard (a trackpad's pinch says ctrl with no key down, and zooms), or Alt (⌥):
  *
  *   - over a card whose content is longer than the card, the wheel scrolls
  *     that content: the nearest scrolling pane under the pointer that has
  *     room that way, then the ones around it, inside the card; ⇧ turns it
  *     sideways;
- *   - at the end of it the wheel is held (nothing moves): Alt means the card,
+ *   - at the end of it the wheel is held (nothing moves): the key means the card,
  *     so reaching the end of a list never lurches into a pan of the grid;
- *   - over the paper, or a card with nothing to scroll, Alt changes nothing:
- *     the wheel pans the grid as it does without it.
+ *   - over the paper, or a card with nothing to scroll, the wheel is the grid's:
+ *     Ctrl zooms it, and Alt changes nothing.
  *
  * Live pages are a separate case: the wheel can't be handed into a frame from
  * here, so they need "in use". The mark that says all this on a card with
@@ -55,7 +56,7 @@ export function hasRoom(p: Pane, dx: number, dy: number): boolean {
 export type Verdict = { do: "scroll"; pane: number } | { do: "hold" } | { do: "pass" };
 
 /**
- * What an Alt-wheel over a card does. `panes` are the card's scrolling panes
+ * What a keyed wheel over a card does. `panes` are the card's scrolling panes
  * under the pointer, nearest first (only ones whose content overflows).
  * `pass`: there's nothing here to scroll, so the wheel is the grid's.
  */
@@ -153,7 +154,7 @@ export const CARD_ROOT = ".frame-body, .panel-body, .map-body-wrap, .table-card,
 export const cardRootOf = (el: Element | null) => el?.closest<HTMLElement>(CARD_ROOT) ?? null;
 
 /**
- * An Alt-wheel over the grid: true when the card under the pointer took it
+ * A keyed wheel (Ctrl held, or Alt) over the grid: true when the card under the pointer took it
  * (scrolled, or held at its end), false when there is nothing there to scroll
  * and the wheel is the grid's. `onScroll` hears each wheel that scrolled.
  */

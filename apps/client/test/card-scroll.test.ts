@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hasRoom, overflows, wheelPixels, wheelVerdict, type Pane } from "../src/lib/cardScroll";
-import { LEARNED, ONE_SCROLL, afterScroll, altKey, dismissed, hintLabel, hintMarkup, hintWanted, readHint } from "../src/lib/scrollHint";
+import { LEARNED, ONE_SCROLL, afterScroll, dismissed, hintLabel, hintMarkup, hintWanted, readHint, scrollKey } from "../src/lib/scrollHint";
 
 const pane = (top: number, height = 1000, view = 300): Pane => ({ scrollTop: top, scrollHeight: height, clientHeight: view, scrollLeft: 0, scrollWidth: 400, clientWidth: 400 });
 
@@ -97,12 +97,13 @@ test("a turn of the wheel is one scroll, however many wheel events it is; three 
 });
 
 test("the mark says the key as this machine writes it, has a way to put it away, and names itself with data-tip", () => {
-  assert.equal(altKey(false), "Alt");
-  assert.equal(altKey(true), "⌥");
-  assert.equal(hintLabel(false), "Alt + scroll to scroll through this card");
-  assert.equal(hintLabel(true), "Option + scroll to scroll through this card");
+  // 2026-12-20, Josh: "ctrl + scroll on an object ... should scroll that object": the key the mark names is Ctrl
+  assert.equal(scrollKey(false), "Ctrl");
+  assert.equal(scrollKey(true), "⌃");
+  assert.equal(hintLabel(false), "Ctrl + scroll to scroll through this card");
+  assert.equal(hintLabel(true), "Control + scroll to scroll through this card");
   const html = hintMarkup(false);
-  assert.match(html, /class="scroll-hint-key">Alt</);
+  assert.match(html, /class="scroll-hint-key">Ctrl</);
   assert.match(html, /class="scroll-hint-x"[^>]*data-tip="Got it"/);
   assert.doesNotMatch(html, /title=/, "roll-over labels are the app's own tip, never a title");
 });

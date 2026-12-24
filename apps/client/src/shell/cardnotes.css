@@ -55,8 +55,8 @@
   transition-duration: var(--dur-press);
 }
 .cn-pill:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .cn.is-open .cn-pill {
   background: var(--color-raise);
@@ -255,7 +255,6 @@
 .cn-act:hover,
 .cn-act:focus-visible {
   color: var(--color-frost);
-  outline: none;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -310,8 +309,8 @@
   transform: scale(1.08);
 }
 .cn-send:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .cn-left {
   align-self: center;

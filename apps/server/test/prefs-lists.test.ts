@@ -49,8 +49,8 @@ test("chat.pinned: only a list of at most 100 short ids; a refused value leaves 
 });
 
 test("the word preferences are as they were: a list key doesn't show among them, nor take their values", () => {
-  assert.deepEqual(prefsOf(ada.id), { computer_use: "ask", "format.bar": "folded" });
-  assert.deepEqual(setPref(ada.id, "chat.pinned", ["ch_general"]), { computer_use: "ask", "format.bar": "folded" });
+  assert.deepEqual(prefsOf(ada.id), { computer_use: "ask", "format.bar": "open" });
+  assert.deepEqual(setPref(ada.id, "chat.pinned", ["ch_general"]), { computer_use: "ask", "format.bar": "open" });
   assert.throws(() => setPref(ada.id, "chat.unpinned", []), /no preference called/);
   assert.throws(() => setPref(ada.id, "computer_use", ["never"]), /one of: ask, never/);
 });
@@ -70,7 +70,7 @@ test("menu.grid-order: empty until set, then each person's own lists by name, re
   assert.deepEqual(mapPrefsOf(ada.id)["menu.grid-order"], { "": ["charlie", "alpha"], alpha: ["inner"], "notes:": ["n1"] });
   assert.deepEqual(mapPrefsOf(kai.id)["menu.grid-order"], {});
   // it arranges a menu only: the word preferences are untouched
-  assert.deepEqual(prefsOf(ada.id), { computer_use: "ask", "format.bar": "folded" });
+  assert.deepEqual(prefsOf(ada.id), { computer_use: "ask", "format.bar": "open" });
 });
 
 test("menu.grid-order: only names to lists of short ids, within bounds; a refused value leaves what was there", () => {

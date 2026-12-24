@@ -5,8 +5,8 @@
  *
  * A card on the grid is something you look at and move. The wheel always pans
  * the grid, wherever the pointer is: over a live app, a map, a terminal or a
- * list. ⌘/Ctrl-wheel always zooms the grid; Alt-wheel scrolls through a card
- * with more in it than fits (lib/cardScroll.ts, 2026-11-17).
+ * list. ⌘/Ctrl-wheel zooms the grid; over a card with more in it than fits, Ctrl held
+ * on the keyboard (or Alt) scrolls through that card (lib/cardScroll.ts).
  * To use what's inside a card:
  *
  *   - ⌘-click (Ctrl-click elsewhere) puts it **in use** in place: the app,

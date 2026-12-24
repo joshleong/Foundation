@@ -1,8 +1,8 @@
 /**
  * Whether a person's formatting row is out (2026-12-15, Josh: "you can make that menu collapsible to maintain the
- * minimal look of the interface"): folded, a note and a table show one button on their bar (Aa) and nothing under
- * their foot; open, a note's formatting slides out under it while it is written in, and a table's while cells are
- * picked. One setting for both, the person's own: kept on the server (`format.bar`, apps/server/src/prefs.ts) so it
+ * minimal look of the interface"; 2026-12-22: "a expanded menu by default, but still can be collapsed"): open, as it
+ * is until a person folds it, a selected note's formatting is out under it and a table's while cells are picked;
+ * folded, they show one button on their bar (Aa) and nothing under their foot. One setting for both, the person's own: kept on the server (`format.bar`, apps/server/src/prefs.ts) so it
  * follows them to another device, and on this device so it is right before the server answers. Foundation Beta's
  * server keeps no such preference: there it is this device's.
  *
@@ -16,7 +16,7 @@ import { api } from "./api";
 const KEY = "foundation.format-bar";
 const PREF = "format.bar";
 
-let open = typeof localStorage !== "undefined" && localStorage.getItem(KEY) === "open";
+let open = typeof localStorage === "undefined" || localStorage.getItem(KEY) !== "folded";
 const subs = new Set<() => void>();
 const ping = () => subs.forEach((f) => f());
 
@@ -62,6 +62,6 @@ export function useFormatBarOpen(): boolean {
       return () => subs.delete(fn);
     },
     () => open,
-    () => false,
+    () => true,
   );
 }

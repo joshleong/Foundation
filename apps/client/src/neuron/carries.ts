@@ -74,6 +74,9 @@ export const KIND_PORTS: Record<"note" | "table" | "map" | "media" | "section", 
   ],
 };
 
+/** a chart's one end: the table whose columns it draws (protocol charts.ts; client shell/channelModel.ts, "rows as a chart") */
+export const CHART_ROWS: KindPort = { id: TABLE_PORT, name: "rows", dir: "in", type: "data", how: "map", value: "a table's columns, drawn as a graph", meets: "the table it draws" };
+
 /** what a formula reads of a card that gives nothing by a wire: only its name (protocol sheet/gridNames.ts, kind "other") */
 export const NAME_ONLY: KindPort = { id: "name", name: "name", dir: "out", type: "text", how: "formula", value: "its name", meets: "a formula in a table, as 'Name'!name" };
 

@@ -22,7 +22,7 @@
 
 import * as Y from "yjs";
 import { randomBytes } from "node:crypto";
-import { boardMaps, encodeTake, logActivity, noteTextOf, REPLAY_CARD, tableCellsOf, uid, type ObjectDoc, type PanelDoc, type ReplayTimeline, type TakeFrames, type UserInfo, type CursorSample } from "@foundation/protocol";
+import { boardMaps, encodeTake, findSection, logActivity, noteTextOf, REPLAY_CARD, tableCellsOf, uid, type ObjectDoc, type PanelDoc, type ReplayTimeline, type TakeFrames, type UserInfo, type CursorSample } from "@foundation/protocol";
 import { all, db, one, run } from "./db.ts";
 import { editBoard, getBoard, listBoards, onBoardUpdate, socketUserId } from "./boards.ts";
 import { onHuddleSession, onPresentationBoundary, readSession, recordedPortals, sessionFor, type HuddleSession } from "./huddles.ts";
@@ -564,7 +564,7 @@ export function addReplayCard(boardId: string, by: { userId: string; actor: stri
  * they can edit, as a file card: the grid gets its own record of the same bytes (files.ts shareFileWith),
  * so a huddle can be held over it.
  */
-export function placeFile(boardId: string, by: { userId: string; actor: string; person?: boolean }, p: { file: string; section?: string }): { id: string; file: string; section: string } {
+export function placeFile(boardId: string, by: { userId: string; actor: string; person?: boolean }, p: { file: string; section?: string; /** the caller writes the log line itself (tools.ts touch) */ quiet?: boolean }): { id: string; file: string; section: string; name: string } {
   const user = userById(by.userId);
   if (!user) throw new HttpError(403, "only a person's own files can be put on a grid this way");
   const f = one<{ id: string; board_id: string | null; name: string; mime: string; width: number | null; height: number | null }>("select id, board_id, name, mime, width, height from files where id = ? and archived_at is null", p.file);
@@ -574,14 +574,17 @@ export function placeFile(boardId: string, by: { userId: string; actor: string; 
   const fileId = shareFileWith(f.id, boardId, user.id);
   return editBoard(boardId, "agent", (doc) => {
     const m = boardMaps(doc);
-    const sec = (p.section && m.sections.get(p.section)) || [...m.sections.values()].find((x) => ![...m.sections.values()].some((k) => k.parent === x.id));
+    const named = p.section ? findSection(doc, p.section) : undefined;
+    // a section that was named and isn't there is refused: the first one on the grid is only for a card nobody placed
+    if (p.section && !named) throw new HttpError(404, `no section “${p.section}” on this grid`);
+    const sec = named ?? [...m.sections.values()].find((x) => ![...m.sections.values()].some((k) => k.parent === x.id));
     if (!sec) throw new HttpError(400, "This grid has no section to put it in");
     // a picture lands as an image card, the same card a drop makes; anything else as a file card
     const picture = isPictureMime(f.mime);
     const id = uid(picture ? "media" : "pnl");
     m.objects.set(id, cardForFile({ id, sectionId: sec.id, x: 0, y: 0, float: false, bornAt: Date.now(), createdBy: by.actor }, { ...f, id: fileId }));
-    logActivity(doc, { who: by.actor, role: by.person ? "human" : "agent", text: `brought ${f.name} from ChatForm`, objectId: id });
-    return { id, file: fileId, section: sec.id };
+    if (!p.quiet) logActivity(doc, { who: by.actor, role: by.person ? "human" : "agent", text: f.board_id === "chat" ? `brought ${f.name} from ChatForm` : `placed ${f.name}`, objectId: id });
+    return { id, file: fileId, section: sec.id, name: f.name };
   });
 }
 

@@ -62,6 +62,22 @@ export function CardWiring({ id }: { id: string }) {
   const st = useSyncExternalStore(subscribe, stateOf);
   const o = ((st.panels as Record<string, AnyObject | undefined>)[id] ?? st.tables[id] ?? st.maps[id] ?? st.notes[id] ?? st.media[id]) as AnyObject | undefined;
   if (!o) return <p className="wiring-none">This card is gone.</p>;
+  // a chart draws a table's columns (protocol charts.ts); it has no ports of its own
+  if (isPanel(o) && o.panel === "chart") {
+    const src = o.chart?.table ? st.tables[o.chart.table] : null;
+    return (
+      <div className="wiring" data-wiring={id}>
+        <section>
+          <div className="pane-eyebrow">Inputs</div>
+          {src ? <Wired arrow="←" name={src.name} what="its columns, as they stand" to={src.id} /> : <p className="wiring-none">The table it draws is not on this grid.</p>}
+        </section>
+        <section>
+          <div className="pane-eyebrow">Outputs</div>
+          <p className="wiring-none">It sends nothing out.</p>
+        </section>
+      </div>
+    );
+  }
   if (isPanel(o)) {
     const ins = o.ports.filter((p) => p.dir === "in");
     const outs = o.ports.filter((p) => p.dir === "out");
@@ -98,7 +114,10 @@ export function CardWiring({ id }: { id: string }) {
     );
   }
   if ("cols" in o) {
-    const maps = Object.values(st.maps).filter((m) => m.sourceTableId === o.id);
+    const readers = [
+      ...Object.values(st.maps).filter((m) => m.sourceTableId === o.id).map((m) => ({ id: m.id, name: m.name, what: `reads its ${o.rows} rows` })),
+      ...Object.values(st.panels).filter((p) => p.chart?.table === o.id).map((p) => ({ id: p.id, name: p.name, what: "draws its columns" })),
+    ];
     return (
       <div className="wiring" data-wiring={id}>
         <section>
@@ -107,9 +126,9 @@ export function CardWiring({ id }: { id: string }) {
         </section>
         <section>
           <div className="pane-eyebrow">
-            Outputs <span className="tool-count">{maps.length}</span>
+            Outputs <span className="tool-count">{readers.length}</span>
           </div>
-          {maps.length === 0 ? <p className="wiring-none">Nothing reads its rows yet. Add a map beside it and it draws them.</p> : maps.map((m) => <Wired key={m.id} arrow="→" name={m.name} what={`reads its ${o.rows} rows`} to={m.id} />)}
+          {readers.length === 0 ? <p className="wiring-none">Nothing reads its rows yet. Add a map beside it and it draws them.</p> : readers.map((r) => <Wired key={r.id} arrow="→" name={r.name} what={r.what} to={r.id} />)}
         </section>
       </div>
     );

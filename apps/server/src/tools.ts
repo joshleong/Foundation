@@ -61,7 +61,7 @@ import {
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
 import { modeSwitch, SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
-import { CHECKLIST_H, CHECKLIST_W, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
+import { CHART_H, CHART_W, CHECKLIST_H, CHECKLIST_W, describeChart, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -108,6 +108,10 @@ import { addCharacterPipeline, collectionOf, copyOut, layOut as layOutCollection
 import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
+import { fromSeat, guestTools } from "./guestseats.ts";
+import { columnTools } from "./columntools.ts";
+import { shapeTools } from "./shapetools.ts";
+import { chartTools } from "./charttools.ts";
 import { formToolTools } from "./formtooltools.ts";
 import { reviewTools } from "./reviews.ts";
 import { checklistTools } from "./checklists.ts";
@@ -287,6 +291,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   local: [480, 420],
   chat: [400, 560],
   node: [NODE_W, NODE_H],
+  chart: [CHART_W, CHART_H],
   tool: [TOOL_W, TOOL_H],
   review: [REVIEW_W, REVIEW_H],
   checklist: [CHECKLIST_W, CHECKLIST_H],
@@ -381,7 +386,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"] },
+  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; chart?: PanelDoc["chart"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -405,6 +410,7 @@ export function addPanel(
       text: p.text,
       ports: (p.ports ?? []).map((pt) => ({ ...pt, id: pt.id ?? uid("port") })),
       logic: p.logic,
+      chart: p.chart,
       tool: p.tool,
       review: p.review,
       checks: p.checks,
@@ -469,7 +475,7 @@ export const TOOLS: BoardTool[] = [
       if (o.kind === "media") return readMediaCard(o as unknown as MediaDoc, noteLeftBy(ctx.boardId, id));
       // what people drew on a CAD card's model: the words, and how many strokes there are (their points say nothing to a reader)
       const drawn = cadNotesOf(doc, id);
-      return { ...o, ...(drawn.length ? { drawnOnIt: { words: drawn.filter((n) => n.kind === "text").map((n) => ({ text: n.text, by: n.by, at: n.points })), strokes: drawn.filter((n) => n.kind === "ink").length } } : {}) };
+      return { ...o, ...(o.panel === "chart" ? { shows: describeChart(doc, o as Pick<PanelDoc, "chart">) } : {}), ...(drawn.length ? { drawnOnIt: { words: drawn.filter((n) => n.kind === "text").map((n) => ({ text: n.text, by: n.by, at: n.points })), strokes: drawn.filter((n) => n.kind === "ink").length } } : {}) };
     },
   }),
   def({
@@ -818,7 +824,7 @@ export const TOOLS: BoardTool[] = [
         const m = boardMaps(doc);
         const o = m.objects.get(id);
         if (!o) throw new Error(`no card ${id} on this board. read_board lists them.`);
-        if (o.kind === "panel" && !["file", "link", "app"].includes(o.panel)) throw new Error(`“${o.name}” is a live ${o.panel} card: it can't be copied. Add another one instead.`);
+        if (o.kind === "panel" && !["file", "link", "app", "chart"].includes(o.panel)) throw new Error(`“${o.name}” is a live ${o.panel} card: it can't be copied. Add another one instead.`);
         if (o.kind !== "media" && o.kind !== "note" && o.kind !== "table" && o.kind !== "panel") throw new Error(`a ${o.kind} card can't be copied`);
         const sec = section ? cardSection(doc, section) : m.sections.get(o.sectionId);
         if (!sec) throw new Error("its section is gone");
@@ -2025,7 +2031,11 @@ export const TOOLS: BoardTool[] = [
     description: "Put a file you can see (a file shared in a ChatForm message, or another grid's) on a section of this grid as a card: a picture as an image card (the same card a drop makes), anything else as a file card (CAD shows in 3D), so people can talk it over there. To duplicate a card already on a grid, use copy_card. The grid gets its own record of the same bytes.",
     schema: z.object({ file: z.string().describe("the file id"), section: z.string().optional(), request_id: z.string().optional() }),
     write: true,
-    run: (ctx, i) => placeFile(ctx.boardId, { userId: ctx.userId, actor: ctx.actor, person: ctx.person }, { file: i.file, section: i.section }),
+    run: (ctx, i) => {
+      const { name, ...out } = placeFile(ctx.boardId, { userId: ctx.userId, actor: ctx.actor, person: ctx.person }, { file: i.file, section: i.section, quiet: true });
+      touch(ctx, out.id, `placed ${name}`);
+      return out;
+    },
   }),
   def({
     name: "add_slack_channel",
@@ -2073,10 +2083,11 @@ export const TOOLS: BoardTool[] = [
     run: (ctx, { section, name, columns, rows = [], source }) => {
       const table = editBoard(ctx.boardId, "agent", (doc) => {
         const sec = cardSection(doc, section);
-        const cols = Math.max(columns.length, ...rows.map((r) => r.length), 3);
+        // as large as what it holds; an empty one opens with room to type in
+        const cols = Math.max(columns.length, ...rows.map((r) => r.length), rows.length ? 1 : 3);
         const by = madeBy(ctx) ?? (ctx.person ? ctx.actor : undefined);
         const copiedFrom = source ? { label: source.label, ...(source.url ? { url: source.url } : {}), ...(source.card ? { card: source.card } : {}), ...(by ? { by } : {}), at: Date.now() } : undefined;
-        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: Math.max(rows.length + 1, 6), ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}) };
+        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: rows.length ? rows.length + 1 : 6, ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}) };
         const raw: Record<string, string> = {};
         columns.forEach((c, i) => c && (raw[`${i},0`] = c));
         rows.forEach((r, ri) => r.forEach((v, ci) => v !== null && v !== "" && (raw[`${ci},${ri + 1}`] = String(v))));
@@ -2257,7 +2268,7 @@ export const TOOLS: BoardTool[] = [
       const t = resolveTarget(ctx.boardId, target);
       if (!t) throw new Error(`nothing called “${target}” on this board`);
       const member = crewMember(ctx.crew);
-      if (!member) return "only Foundation's own agents can move a person's view; use focus to point instead";
+      if (!member || member.guest) return "only Foundation's own agents can move a person's view; use focus to point instead";
       const m = boardMaps(getBoard(ctx.boardId).doc);
       const name = t.kind === "section" ? (m.sections.get(t.id)?.name ?? target) : (m.objects.get(t.id)?.name ?? target);
       guide(member, t, name, note);
@@ -2281,7 +2292,7 @@ export const TOOLS: BoardTool[] = [
       if (cell && o?.kind !== "table") throw new Error("cells are on tables; point at a table's id with cell");
       if (port && (o?.kind !== "panel" || !(o as PanelDoc).ports.some((p) => p.id === port || p.name === port))) throw new Error(`no port “${port}” on that card`);
       const member = crewMember(ctx.crew);
-      if (!member) return "only Foundation's own agents have a cursor to point with";
+      if (!member) return "you have no cursor to point with: take_seat gives an agent its own";
       const spot = cell ? `cell ${cell.toUpperCase()}` : port ? `port “${port}”` : (o?.name ?? target);
       aim(member, { ...t, ...(cell ? { cell: cell.toUpperCase() } : {}), ...(port ? { port } : {}) }, note ?? `pointing at ${spot}`);
       return `pointing at ${spot}`;
@@ -2294,7 +2305,7 @@ export const TOOLS: BoardTool[] = [
     schema: z.object({}),
     run: (ctx) => {
       const member = crewMember(ctx.crew);
-      if (!member) return "only Foundation's own agents work in a crew";
+      if (!member || member.guest) return "only Foundation's own agents work in a crew";
       return crewWork(member);
     },
   }),
@@ -2329,6 +2340,12 @@ export const TOOLS: BoardTool[] = [
   // Foundation's plan (plantools.ts): read it and the feedback on its cards, and answer that feedback; no board
   ...PLAN_TOOLS,
   ...nodeTools({ addPanel, touch }),
+  // an outside agent's own seat, and the whole grid laid as columns (guestseats.ts, columntools.ts)
+  ...guestTools(crewMember),
+  ...columnTools({ touch }),
+  ...shapeTools({ touch }),
+  // charts (charttools.ts): a table on the grid drawn as a graph
+  ...chartTools({ addPanel, touch }),
   ...formToolTools({ addPanel, touch }),
   // review films from Creation (reviews.ts): the card, its timed notes and their statuses
   ...reviewTools({ addPanel, touch }),
@@ -2349,7 +2366,9 @@ export function toolByName(name: string) {
  */
 export function actorOf(ctx: ToolCtx): Pick<AuditInput, "actor_kind" | "actor_id" | "actor_name" | "for_person"> {
   if (ctx.person) return { actor_kind: "person", actor_id: ctx.userId, actor_name: ctx.actor };
-  const member = crewMember(ctx.crew);
+  // an outside agent in its own seat (guestseats.ts) is still the token it came on
+  const seated = crewMember(ctx.crew);
+  const member = seated?.guest ? undefined : seated;
   if (!member && ctx.userId === "agent") return { actor_kind: "service", actor_id: "agent", actor_name: ctx.actor };
   return { actor_kind: "agent", actor_id: member ? member.id : `agent:${ctx.userId}`, actor_name: ctx.actor, for_person: ctx.userId === "agent" ? null : ctx.userId };
 }
@@ -2360,6 +2379,7 @@ export function scopeActorOf(ctx: ToolCtx): ScopeActor {
   // label a caller gave itself (mcp.ts ?as=, a route's own word) is kept only as a claim beside it
   if (ctx.person) return { kind: "person", id: ctx.userId, name: userName(ctx.userId) ?? ctx.actor };
   const member = crewMember(ctx.crew);
+  if (member?.guest) return { kind: "agent", id: member.id, name: `${member.userName}'s agent`, for: member.userName, forId: member.userId, claim: member.name };
   if (member) return { kind: "agent", id: member.id, name: member.name, for: member.userName, forId: member.userId };
   if (ctx.userId === "agent") return { kind: "agent", id: "agent", name: "Foundation Agent", ...(ctx.actor !== "Foundation Agent" ? { claim: ctx.actor } : {}) };
   const forName = userName(ctx.userId);
@@ -2408,7 +2428,9 @@ function targetOf(boardId: string, name: string, input: unknown): string | null 
 }
 
 /** Run a tool with idempotency on request_id and input validation; every call is recorded (audit.ts). */
-export async function runTool(ctx: ToolCtx, name: string, rawInput: unknown): Promise<unknown> {
+export async function runTool(caller: ToolCtx, name: string, rawInput: unknown): Promise<unknown> {
+  // an outside agent with a seat here acts from it: its own cursor, its own line on the timeline (guestseats.ts)
+  const ctx = fromSeat(caller);
   const door: Door = ctx.door ?? (ctx.person ? "http" : "agent-run");
   // what it acts on, worked out once (the audit rows and the timeline's line share it)
   let tgt: string | null | undefined;
@@ -2418,12 +2440,12 @@ export async function runTool(ctx: ToolCtx, name: string, rawInput: unknown): Pr
   const tool = toolByName(name);
   if (!tool) {
     rec({ decision: "refused", reason: "no such tool", result: "error" });
-    throw new Error(`unknown tool ${name}`);
+    throw new HttpError(404, `unknown tool ${name}`);
   }
   const parsed = tool.schema.safeParse(rawInput ?? {});
   if (!parsed.success) {
     rec({ decision: "refused", reason: "invalid input", result: "error" });
-    throw new Error(`invalid input for ${name}: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+    throw new HttpError(400, `invalid input for ${name}: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
   }
   // viewers read: every other tool is a write (or acts for the board) and is refused
   if (!READ_TOOLS.has(name) && !canWrite(ctx.userId, ctx.boardId)) {

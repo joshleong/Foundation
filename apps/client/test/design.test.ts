@@ -17,6 +17,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
+const TOKENS = fileURLToPath(new URL("../../../packages/ui/src/tokens.css", import.meta.url));
 const SKIP = new Set(["login/asciiWind2.js"]);
 
 /**
@@ -184,4 +185,29 @@ function edgeStripes(): string[] {
 
 test("no card wears a stripe on its left edge: what stands out takes the accent whole", () => {
   assert.deepEqual(edgeStripes(), [], "a left-edge accent: fill the whole card in the accent (words in --color-on-fill), or drop it");
+});
+
+/**
+ * Every var() names a property that exists (2026-12-22, the plan's `token-names-resolve`). A misspelt name is silent:
+ * with no fallback the text wears its parent's face, and with one it wears the fallback in every theme, for good. A
+ * name counts once a stylesheet declares it or a script sets it (a quoted "--name"). A name a script finishes
+ * (`var(--viz-${i})`) needs at least one property that starts that way.
+ */
+function unresolvedNames(): string[] {
+  const read = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+  const sheets = [...css.map((f) => ({ file: f, src: stripCss(read(join(SRC, f))) })), { file: "tokens.css", src: stripCss(read(TOKENS)) }];
+  const code = scripts.map((f) => ({ file: f, src: stripScript(read(join(SRC, f))) }));
+  const known = new Set<string>();
+  for (const { src } of sheets) for (const d of src.matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)) known.add(d[1]!);
+  for (const { src } of code) for (const d of src.matchAll(/["'`](--[\w-]+)["'`]/g)) known.add(d[1]!);
+  const names = [...known];
+  const out: string[] = [];
+  for (const { file, src } of [...sheets, ...code])
+    for (const m of src.matchAll(/var\(\s*(--[\w-]+)(\$\{)?/g))
+      if (m[2] ? !names.some((n) => n.startsWith(m[1]!)) : !known.has(m[1]!)) out.push(`${file}:${lineOf(src, m.index!)} ${m[1]}`);
+  return out;
+}
+
+test("every var() names a token or a property something sets", () => {
+  assert.deepEqual(unresolvedNames(), [], "no such property: use a token from packages/ui/src/tokens.css, or declare it");
 });

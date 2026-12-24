@@ -1,16 +1,18 @@
 /**
  * The mark that says a card scrolls (2026-11-17, Josh: "alt+scroll should
  * scroll a card -> show a small icon on roll-over, allow user to dismiss this
- * hint").
+ * hint"; 2026-12-20: "ctrl + scroll on an object like a table or note that has
+ * overflowing values should scroll that object", so the key it names is Ctrl.
+ * Alt still scrolls a card too).
  *
  * When the pointer rests on a card with more in it than fits, a small mark
  * comes up on the card's right edge, by its scroll line: a 20 px light round
- * with a wheel in it, and "Alt" under it as a key. Its roll-over label says
- * "Alt + scroll to scroll through this card". It goes with the pointer.
+ * with a wheel in it, and "Ctrl" under it as a key. Its roll-over label says
+ * "Ctrl + scroll to scroll through this card". It goes with the pointer.
  *
  * It is a hint, so it ends: its ✕ ("Got it") puts it away for good on this
- * device, and it stops coming up by itself once the person has Alt-scrolled a
- * card three times. Someone who dismissed it never sees it again.
+ * device, and it stops coming up by itself once the person has scrolled a card
+ * this way three times. Someone who dismissed it never sees it again.
  *
  * One element for the whole page, moved onto the card it speaks for; nothing
  * here is React state.
@@ -22,7 +24,7 @@ import { cardRootOf, panesUnder } from "./cardScroll";
 // ---------- what is remembered (pure) ----------
 
 export const HINT_KEY = "foundation-scroll-hint";
-/** Alt-scrolls after which the hint has done its job */
+/** card scrolls after which the hint has done its job */
 export const LEARNED = 3;
 /** wheels closer together than this are one scroll, not several */
 export const ONE_SCROLL = 600;
@@ -30,7 +32,7 @@ export const ONE_SCROLL = 600;
 export interface HintMemory {
   /** dismissed by the person: never again */
   off: boolean;
-  /** how many times they've Alt-scrolled a card */
+  /** how many times they've scrolled through a card with the key */
   used: number;
 }
 
@@ -46,7 +48,7 @@ export function readHint(raw: string | null | undefined): HintMemory {
 /** whether the hint may still come up */
 export const hintWanted = (m: HintMemory) => !m.off && m.used < LEARNED;
 
-/** an Alt-wheel scrolled a card at `now`; the last one that did was at `last` */
+/** a keyed wheel scrolled a card at `now`; the last one that did was at `last` */
 export function afterScroll(m: HintMemory, now: number, last: number): HintMemory {
   return now - last < ONE_SCROLL || m.used >= LEARNED ? m : { ...m, used: m.used + 1 };
 }
@@ -54,8 +56,8 @@ export function afterScroll(m: HintMemory, now: number, last: number): HintMemor
 export const dismissed = (m: HintMemory): HintMemory => ({ ...m, off: true });
 
 /** the key as this machine writes it, and the roll-over label */
-export const altKey = (mac = IS_MAC) => (mac ? "⌥" : "Alt");
-export const hintLabel = (mac = IS_MAC) => `${mac ? "Option" : "Alt"} + scroll to scroll through this card`;
+export const scrollKey = (mac = IS_MAC) => (mac ? "⌃" : "Ctrl");
+export const hintLabel = (mac = IS_MAC) => `${mac ? "Control" : "Ctrl"} + scroll to scroll through this card`;
 
 // ---------- in the page ----------
 
@@ -79,8 +81,8 @@ const save = (m: HintMemory) => {
 };
 
 let lastScroll = -Infinity;
-/** lib/cardScroll.ts tells us each time an Alt-wheel scrolled a card */
-export function noteAltScroll() {
+/** the grid tells us each time a keyed wheel scrolled a card (GridViewport.tsx) */
+export function noteCardScroll() {
   const now = performance.now();
   const next = afterScroll(load(), now, lastScroll);
   lastScroll = now;
@@ -92,7 +94,7 @@ const WHEEL = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" strok
 
 /** the mark's markup, for the page and for #/design */
 export function hintMarkup(mac = IS_MAC): string {
-  return `<span class="scroll-hint-mark">${WHEEL}</span><span class="scroll-hint-key">${altKey(mac)}</span><button type="button" class="scroll-hint-x" aria-label="Got it: don't show this again" data-tip="Got it">✕</button>`;
+  return `<span class="scroll-hint-mark">${WHEEL}</span><span class="scroll-hint-key">${scrollKey(mac)}</span><button type="button" class="scroll-hint-x" aria-label="Got it: don't show this again" data-tip="Got it">✕</button>`;
 }
 
 let mark: HTMLElement | null = null;

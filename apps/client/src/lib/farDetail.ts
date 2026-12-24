@@ -11,8 +11,11 @@
  * and two steps beside them, `data-far-hk` and `data-far-k`: how much larger a name is drawn to stay readable, in a
  * few coarse steps. The step is a mark, and the styles set its number on the names alone: as a variable on the
  * section it was inherited, so each step restyled every element of every card (21 ms on 200 cards, 2026-12-21).
+ * `--far-pad` is the room its cards are drawn with at the section's edge, where its name lines up with them: written
+ * as the section goes far out, not at a step.
  */
 import { camera, onCamera, paintsScaledLayersInFull } from "../state/camera";
+import { CONTENT_PAD } from "../state/store";
 import { whenStill } from "./still";
 import { GESTURE_GAP_MS } from "./wheel";
 
@@ -55,7 +58,10 @@ function mark(e: Entry, scale: number) {
   const k = far ? nameStep(scale * e.fit) : 1;
   if (farHead !== e.farHead) {
     e.farHead = farHead;
-    if (farHead) e.el.dataset.farHead = "1";
+    if (farHead) {
+      e.el.dataset.farHead = "1";
+      e.el.style.setProperty("--far-pad", `${Math.round(CONTENT_PAD * e.fit)}px`);
+    }
     else delete e.el.dataset.farHead;
   }
   if (far !== e.far) {
@@ -116,6 +122,7 @@ export function watchFar(id: string, el: HTMLElement, fit: number): () => void {
     delete el.dataset.farHead;
     delete el.dataset.farK;
     delete el.dataset.farHk;
+    el.style.removeProperty("--far-pad");
     if (!sections.size) {
       stop?.();
       stop = null;
@@ -128,5 +135,6 @@ export function farFit(id: string, fit: number) {
   const e = sections.get(id);
   if (!e || e.fit === fit) return;
   e.fit = fit;
+  if (e.farHead) e.el.style.setProperty("--far-pad", `${Math.round(CONTENT_PAD * fit)}px`);
   mark(e, camera.scale);
 }

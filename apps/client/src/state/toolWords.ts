@@ -17,6 +17,8 @@ export const TOOL_WORDS: Record<string, string> = {
   add_section: "Added a section",
   add_note: "Wrote a note",
   add_panel: "Opened a panel",
+  add_chart: "Drew a chart",
+  set_chart: "Changed a chart",
   update_card: "Updated a card",
   delete_card: "Removed a card",
   copy_card: "Copied a card",

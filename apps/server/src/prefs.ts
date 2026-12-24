@@ -27,8 +27,8 @@ run(`create table if not exists person_prefs (
 
 export const PREFS = {
   computer_use: { values: ["ask", "never"], default: "ask" },
-  /** a note's and a table's formatting row, folded to its one button on the card's bar or open (client lib/formatBar.ts) */
-  "format.bar": { values: ["folded", "open"], default: "folded" },
+  /** a note's and a table's formatting row, open or folded to its one button on the card's bar (client lib/formatBar.ts) */
+  "format.bar": { values: ["folded", "open"], default: "open" },
 } as const satisfies Record<string, { values: readonly string[]; default: string }>;
 
 export type PrefKey = keyof typeof PREFS;

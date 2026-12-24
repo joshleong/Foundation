@@ -157,8 +157,8 @@
   transform: scale(0.94);
 }
 :is(.tray-tool, .tray-seg button, .tray-inks button):focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: -2px;
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
 }
 /* Selected tools sit on a small piece of paper. */
 .tray-tool[aria-pressed="true"],

@@ -538,7 +538,7 @@ class BoardSync {
     this.ready = true;
     const m = boardMaps(this.doc);
     // the This computer grid is laid by the server as it finds projects: never seeded from the store's starter. A note
-    // page has no sections either, and isn't new: seeding it wrote the grid open before it into the page
+    // page has no sections either, and isn't new: its board is only read
     if (m.sections.size === 0 && !m.objects.has(NOTE_BODY) && seed && !this.readOnly && this.boardId !== LOCAL_GRID_ID) {
       // the store still holds the grid that was open before this one: its sections and cards are not this one's
       if (storeOf !== null && storeOf !== this.boardId) blankStore();

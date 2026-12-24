@@ -25,7 +25,7 @@ import { integrationStatus, searchAll } from "./search.ts";
 import { listApps, probeApp, saveApp } from "./apps.ts";
 import { checkRepo, repoCommits, repoInfo, repoReadme } from "./github.ts";
 import { localProjects, LOCAL_GRID_ID, readSource, SourceRefused } from "./gitsource.ts";
-import { isFocus } from "./focus.ts";
+import { gridViewSchema, isFocus } from "./focus.ts";
 import { companySnapshot, connectorEvents, followTwinNow, readConnector, watchFactoryForm, watchFactoryTwin } from "./connectors.ts";
 import { forgetTwin, startFactoryForm, TWIN_CONNECTOR } from "./factorytwin.ts";
 import { createAsk, listAsks, resolveAsk, startHermes } from "./hermes.ts";
@@ -58,7 +58,7 @@ import { isPrivateMeeting } from "./meetingAccess.ts";
 import { meetingInviteRoutes } from "./meetingInvites.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
 import { boardLink, channelHistory, channelInfo, inviteText, listChannels, postMessage, shareText, SlackError, slackStatus } from "./slack.ts";
-import { appendSection, boardMaps, huddleStateOf, isCouncilRole } from "@foundation/protocol";
+import { AGENT_VIEW_LIMIT, appendSection, boardMaps, huddleStateOf, isCouncilRole } from "@foundation/protocol";
 import { migrateAllBoards } from "./migrate.ts";
 import { assignTodo, companyApps, isSuperAdmin, notesToLink, peopleToAssign, saveCompanyGoal, saveGoal, setProfile, setSuperAdmin, superAdmins, todayFor, todosAssignedBy, type CompanyGoalInput, type GoalInput } from "./today.ts";
 import { hyperformState, link as hyperformLink, readHyperForm, unlinkHyperForm } from "./hyperform.ts";
@@ -1704,7 +1704,7 @@ r.get("/api/t3host/presets", (req) => {
 // in-process (agent.ts startRun), not through this route. Still in READ_POSTS: a viewer who is a person may ask
 r.post("/api/agent", async (req, res) => {
   const user = requirePerson(req, "Asking the agent");
-  const body = await readJson<{ board?: string; prompt?: string; session?: string; persona?: string; as?: string; seat?: string; section?: string; focus?: string; picked?: unknown }>(req);
+  const body = await readJson<{ board?: string; prompt?: string; session?: string; persona?: string; as?: string; seat?: string; section?: string; focus?: string; picked?: unknown; view?: unknown }>(req);
   if (!body.prompt?.trim()) throw new HttpError(400, "say something");
   requireBoard(user, body.board || "company");
   // the section it was asked in (the timeline places the run there): one of this grid's, or none
@@ -1722,10 +1722,12 @@ r.post("/api/agent", async (req, res) => {
   // what they had picked (cards or sections on this grid, at most 24): ids only; what each is, the server reads off the board
   let picked: string[] = [];
   if (body.picked !== undefined && body.picked !== null) {
-    if (!Array.isArray(body.picked) || body.picked.length > 24 || !body.picked.every((id) => typeof id === "string")) throw new HttpError(400, "picked: a list of at most 24 card or section ids");
+    if (!Array.isArray(body.picked) || body.picked.length > AGENT_VIEW_LIMIT || !body.picked.every((id) => typeof id === "string")) throw new HttpError(400, `picked: a list of at most ${AGENT_VIEW_LIMIT} card or section ids`);
     // one that isn't on the grid (a card still uploading, one just removed) is left out, not a failed ask
     picked = [...new Set(body.picked as string[])].filter((id) => isFocus(body.board || "company", id));
   }
+  const view = gridViewSchema.optional().safeParse(body.view);
+  if (!view.success) throw new HttpError(400, "Invalid grid view. Send only the zoom and visible grid ids with percentage positions.");
   // which seat it's for (its id, or the name it goes by): how it runs is that seat's kind as this server knows it,
   // never a runtime the request names (a `runtime` in the body is not read). No seat: the server's own default
   const seat = findSeat(body.board || "company", { seat: body.seat, as: body.as });
@@ -1736,7 +1738,7 @@ r.post("/api/agent", async (req, res) => {
   const send = sse(res);
   const session = body.session && /^ses_[a-z0-9]{6,24}$/.test(body.session) ? body.session : undefined;
   // the run lives on the server: closing this stream detaches, it doesn't stop it
-  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, seatId: seat?.id, as: seat?.alias ?? body.as, section, focus, picked });
+  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, seatId: seat?.id, as: seat?.alias ?? body.as, section, focus, picked, view: view.data });
   await new Promise<void>((done) => {
     const detach = followRun(r.id, user.id, send, done);
     res.on("close", () => (detach?.(), done()));

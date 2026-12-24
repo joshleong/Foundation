@@ -35,11 +35,24 @@ export function writeStandin(dir: string): { cli: string; control: string; file:
   return { cli: standinLauncher(dir, { T3_STANDIN_DIR: dir }), control: join(dir, "control.json"), file: (name) => join(dir, name) };
 }
 
+/** rename over a file another process may be reading: Windows refuses while it is open, so try again until it is closed */
+function renameOver(from: string, to: string) {
+  const until = Date.now() + 2000;
+  for (;;) {
+    try {
+      return renameSync(from, to);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EPERM" || Date.now() > until) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
+  }
+}
+
 // The child polls this path every 40 ms. Publish a whole command in one rename.
 export function controlWriter(path: string) {
   return (command: object) => {
     const next = path + ".next";
     writeFileSync(next, JSON.stringify({ ...command, n: Math.random() }));
-    renameSync(next, path);
+    renameOver(next, path);
   };
 }

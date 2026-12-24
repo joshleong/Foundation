@@ -24,7 +24,7 @@
  * "To be implemented". The page then holds no session at all.
  */
 
-import type { AgentEvent, SearchHit, UserInfo } from "@foundation/protocol";
+import type { AgentEvent, AgentGridView, SearchHit, UserInfo } from "@foundation/protocol";
 import { CLIENT_VERSION } from "./version";
 import { FLOWFORM } from "../backend/line";
 import * as beta from "../backend/apiFlowform";
@@ -305,7 +305,7 @@ function guessMime(name: string) {
 /** Start an agent turn and follow it (SSE over a POST). The first event names the run. */
 export function streamAgent(
   /** `section`: the section an ask came from (its timeline records the run there) */
-  body: { board: string; prompt: string; runtime?: string; session?: string; persona?: "shiba"; as?: string; section?: string; focus?: string; picked?: string[] },
+  body: { board: string; prompt: string; runtime?: string; session?: string; persona?: "shiba"; as?: string; section?: string; focus?: string; picked?: string[]; view?: AgentGridView },
   onEvent: (e: AgentEvent) => void,
   signal: AbortSignal,
 ) {

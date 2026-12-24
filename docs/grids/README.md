@@ -19,6 +19,7 @@ A token is a bearer a person minted (`POST /api/agent/token`, Settings); it is r
 
 ```
 FOUNDATION_TOKEN=… npm run grid:keep -- <server-url> <board-id> <name>   # writes docs/grids/<name>.grid.json
+FOUNDATION_TOKEN=… npm run grid:keep -- <server-url> <board-id> <name> --out <folder> --files   # there instead, with its pictures and files
 FOUNDATION_TOKEN=… npm run grid:open -- <server-url> docs/grids/<name>.grid.json [--name "<grid name>"]
 ```
 
@@ -30,6 +31,9 @@ FOUNDATION_TOKEN=… npm run grid:open -- <server-url> docs/grids/<name>.grid.js
   agent's bearer (as `grid:open` uses) stamps no one. The file's `builtBy` stays a label (`meta.kept` on the grid).
   `grid:open` names its request by the file's contents, so running it twice gives back the same grid while that
   server runs.
+- `--files` keeps the bytes of its pictures and files in `<name>.files/` beside it. `grid:open` uploads them first, and
+  the server makes them the new grid's own (only files the opener uploaded within the hour and no grid holds). **A
+  company's own grid goes to a folder outside this repository** (`--out`): this repository is public.
 - Ids are fresh on the opened grid; keeping it again gives the same file apart from ids and when it was kept.
 
 ## A swarm, filmed
@@ -54,6 +58,19 @@ The film is a headless Chromium at 1280×800 signed in as a watcher who may only
 grid every 3 s, ends at the `stop` file or `--minutes` (10), and leaves `<name>.webm` with a still in night and in
 day. A film over 8 MB is encoded again as VP9 at 15 fps, aiming at 6 MB (at most 600 kbit/s), with the ffmpeg
 Playwright installs (or `FFMPEG`).
+
+**A build, filmed afterwards.** `--replay` films "Watch the build" (docs/timeline.md) rather than the live grid, so nothing
+has to be recorded while the agents work:
+
+```
+node scripts/swarm-film.mjs <name> --replay --minutes 3 --out <folder>          # --day for the light theme
+node scripts/swarm-watch.mjs <name> --minutes 1                                 # checks the replay against the live grid
+```
+
+It leaves `<name>-replay.mp4` at 1920×1080 and 30 fps (H.264; a `.webm` where ffmpeg has no x264) and a still of the end.
+Loading isn't in the film. A minute is about 25 MB, so a film goes outside the repository. `swarm-watch.mjs` plays the
+build in a browser and fails if a card came out of order or early, if the end isn't the live grid, or if watching wrote
+anything.
 
 | Grid | Built by | Film |
 |---|---|---|

@@ -64,6 +64,7 @@ import { installLongPress } from "../lib/touch";
 import { installSheetExit } from "./sheetExit";
 import { ToolPane } from "./Tools";
 import { TimelineLayer } from "../timeline/TimelineBar";
+import { askedToWatch, startWatch } from "../timeline/watch";
 import { toggleGridTimeline } from "../timeline/model";
 import { activeBoard, joinBoard, onBoardChange } from "../sync/board";
 import { PingHost } from "../chat/PingPicker";
@@ -209,6 +210,18 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       url.searchParams.delete("focus");
       window.history.replaceState(null, "", url);
     }, 250);
+    return () => clearInterval(tick);
+  }, [board?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ?board=<id>&watch=build: straight into watching this grid being built, once it has come in (timeline/watch.ts)
+  useEffect(() => {
+    const ask = askedToWatch(board?.boardId);
+    if (!board || !ask) return;
+    const tick = setInterval(() => {
+      if (board.status !== "live" || !Object.keys(getState().allSections).length) return;
+      clearInterval(tick);
+      startWatch({ ...ask, link: true });
+    }, 150);
     return () => clearInterval(tick);
   }, [board?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
 

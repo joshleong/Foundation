@@ -183,8 +183,8 @@
 .cb-act:focus-visible,
 .clip-face:focus-visible,
 .ce-inks button:focus-visible {
-  outline: var(--ring-w) solid var(--ring-ink);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .cap-bar kbd,
 .clipboard-board kbd {
@@ -270,8 +270,8 @@
   text-overflow: ellipsis;
 }
 .cap-choices select:focus-visible {
-  outline: var(--ring-w) solid var(--ring-ink);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
 }
 .cap-bar .cap-settings {
   position: absolute;
