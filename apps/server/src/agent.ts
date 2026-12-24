@@ -1013,6 +1013,8 @@ function claudeTurn(o: { cmd: string; argv: string[]; key: string; runId: string
     let silent = false;
     /** an error the person has already been told (a lost sign-in, an unreachable MCP, Claude Code's own error result) */
     let told: string | null = null;
+    /** it gave its answer: the run is done, however long the program then takes to leave and however it exits */
+    let answered = false;
     const pending = new Set<string>();
     const watch = silenceWatch(silenceMs(), () => {
       silent = true;
@@ -1114,6 +1116,7 @@ function claudeTurn(o: { cmd: string; argv: string[]; key: string; runId: string
           } else tell(`Claude Code reported an error: ${scrub(said).slice(0, 600)}`);
         } else lastAccount = { signedIn: true, at: Date.now() };
         // one ending per run: an error, or done
+        if (!failed) answered = true;
         if (!failed) emit({ type: "done", runtime: "subscription", usage: { input: ev.usage?.input_tokens ?? 0, output: ev.usage?.output_tokens ?? 0 } });
       }
     };
@@ -1130,6 +1133,7 @@ function claudeTurn(o: { cmd: string; argv: string[]; key: string; runId: string
       const tail = scrub(err.trim()).slice(-600);
       // one ending per run: what was already said stands, a silence after it adds nothing
       if (told) return o.signal.aborted && !silent ? resolve() : reject(new SaidError(told));
+      if (answered) return resolve();
       if (silent) return reject(new Error(silenceWords(silenceMs(), spoke, err, tail)));
       if (o.signal.aborted) return resolve();
       if (code === 0) return resolve();
