@@ -262,6 +262,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
         { icon: "▭", label: note.paper ? "Hide the background" : "Show the background", action: () => setTextLook(note.id, { paper: !note.paper }) },
       ] : []}
       bodyClass="text-body"
+      overlay={<ChannelNubs id={note.id} />}
       cardClass={"text-card" + (note.paper ? " has-paper" : "") + (editing ? " is-editing" : "") + (!note.text && !editing ? " is-empty" : "")}
       data={{ text: note.id, ...(paper && { "card-paper": paper }) }}
     >
@@ -273,7 +274,6 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
         style={{ ["--text-px" as string]: `${px}px`, height: box.h - 2 }}
         data-tip={canWrite && !note.text && !editing ? "Double-click to write" : undefined}
       >
-        <ChannelNubs id={note.id} />
         <span className="text-sizer" aria-hidden>
           {list && <Marks list={list} n={lines.length} at={marks} />}
           <span ref={twin} className="text-twin">

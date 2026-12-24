@@ -3,6 +3,7 @@
  * sections, drawn from the same classes and the real router, with made-up data. Nothing here reads a board.
  */
 
+import { PipeRest } from "../shell/PipeParts";
 import { polyline, route } from "../shell/wireGeometry";
 import { FUNCTIONS } from "../engine/formula";
 import "../sheets/sheet.css";
@@ -154,10 +155,13 @@ export function ChannelSpecimen() {
     const d = polyline(pts);
     const wires = (
       <svg className={`design-channel-wires${lit ? " is-lifted" : ""}`} width="440" height="180" viewBox="0 0 440 180">
-        <g className={`pipe is-live${lit ? " is-hover" : ""}`} style={{ ["--wire-tone" as string]: "var(--color-wire-formula)", ...(lit ? { ["--pipe-opacity" as string]: 1 } : {}) }}>
-          <path className="pipe-lane" d={d} />
-          <path className="pipe-wire" d={d} />
-          <path className="pipe-pulse" pathLength={100} d={d} />
+        <g className={`pipe is-live${lit ? " is-hover" : ""}`} style={{ ["--wire-tone" as string]: "var(--color-wire-formula)" }}>
+          <g className="pipe-body">
+            <PipeRest id={`channel-${lit}`} own={{ pts, starts: true, ends: true }} d={d} />
+            <path className="pipe-lane" d={d} />
+            <path className="pipe-wire" d={d} />
+            <path className="pipe-pulse" pathLength={100} d={d} />
+          </g>
         </g>
       </svg>
     );
@@ -178,10 +182,10 @@ export function ChannelSpecimen() {
         ].map((c) => (
           <div key={c.name} className="design-channel-card" style={{ left: c.r.x, top: c.r.y, width: c.r.w, height: c.r.h }}>
             <b>{c.name}</b>
-            <span className={`nub nub-${c.nub}${lit && c.nub === "in" ? " is-lit" : ""}`} style={{ top: 14, ["--wire-tone" as string]: "var(--color-wire-formula)" }} />
+            <span className={`nub nub-${c.nub}${lit && c.nub === "in" ? " is-lit" : ""}`} data-side={c.nub === "out" ? "right" : "left"} style={{ ["--at" as string]: "14px", ["--wire-tone" as string]: "var(--color-wire-formula)" }} />
           </div>
         ))}
-        <em>{lit ? "The pointer on Summary's input: over the cards, flowing" : "At rest: under the sections, through their paper"}</em>
+        <em>{lit ? "The pointer on Summary's input: over the cards, flowing" : "At rest: under the sections, a thin line that fades between its ends"}</em>
       </div>
     );
   };
