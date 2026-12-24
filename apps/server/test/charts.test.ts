@@ -192,7 +192,8 @@ test("add_chart draws a table by its name, says what it shows, and read_board an
   const card = charts(ctx)[0]!;
   assert.equal(card.id, made.id);
   assert.equal(card.createdBy, "Tern");
-  assert.deepEqual([card.w, card.h, card.ports], [560, 360, []]);
+  assert.deepEqual(card.ports, []);
+  assert.ok(card.w === 300 && card.h > 200 && card.h < 320, `two years take a small card, not ${card.w} by ${card.h}`);
   const board = await call<string>(ctx, "read_board", {});
   assert.match(board, /- chart "Revenue passes cost in 2027"[^\n]*\n {2}Reads the table “Revenue plan”[^\n]*max \$120,000,000 at 2028/);
   const read = await call<{ shows: string }>(ctx, "read_card", { id: made.id });
@@ -229,9 +230,10 @@ test("set_chart changes what it is told and keeps the rest", async () => {
   const ctx = newBoard();
   await call(ctx, "add_table", REVENUE);
   const { id } = await call<Made>(ctx, "add_chart", { name: "Plan", table: "Revenue plan", type: "bar", x: "Year", series: ["Revenue", "Cost"], status: "projected", rows: 2 });
+  const tall = charts(ctx)[0]!.h;
   const line = await call<Made>(ctx, "set_chart", { card: id, type: "line", name: "The plan", w: 900 });
   assert.deepEqual(line.chart, { type: "line", table: charts(ctx)[0]!.chart!.table, x: "Year", series: [{ column: "Revenue", status: "projected" }, { column: "Cost", status: "projected" }], rows: 2 });
-  assert.deepEqual([charts(ctx)[0]!.name, charts(ctx)[0]!.w, charts(ctx)[0]!.h], ["The plan", 900, 360]);
+  assert.deepEqual([charts(ctx)[0]!.name, charts(ctx)[0]!.w, charts(ctx)[0]!.h], ["The plan", 900, tall]);
   const plain = await call<Made>(ctx, "set_chart", { card: id, status: "none", rows: 0 });
   assert.deepEqual([plain.chart.series, plain.chart.rows], [[{ column: "Revenue" }, { column: "Cost" }], undefined]);
   await assert.rejects(call(ctx, "set_chart", { card: id, series: ["Nope"] }), /no column named “Nope”/);
@@ -250,6 +252,16 @@ test("the same request_id draws one chart, and a viewer draws none", async () =>
   await assert.rejects(call(agent(ctx.boardId, vera.id), "add_chart", { ...input, request_id: "chart-viewer" }), /View only/);
   await assert.rejects(call(agent(ctx.boardId, vera.id), "set_chart", { card: a.id, type: "line" }), /View only/);
   assert.equal(charts(ctx)[0]!.chart!.type, "bar");
+});
+
+test("a chart asked for far larger than its numbers fill is made, and the agent is told", async () => {
+  const ctx = newBoard();
+  await call(ctx, "add_table", REVENUE);
+  const ask = { name: "Wide", table: "Revenue plan", type: "bar", x: "Year", series: ["Revenue"] };
+  const wide = await call<Made & { fits?: string }>(ctx, "add_chart", { ...ask, w: 1400, h: 700 });
+  assert.match(wide.fits ?? "", /fill about 300 by/);
+  assert.equal(charts(ctx)[0]!.w, 1400);
+  assert.equal((await call<Made & { fits?: string }>(ctx, "add_chart", { ...ask, name: "Fitted" })).fits, undefined);
 });
 
 test("a malformed spec costs only its own card", async () => {

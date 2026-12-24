@@ -1,10 +1,10 @@
 /** The kinds that show how things relate: a point for two numbers, a line between two states, a grid, a clock, a flow. */
 
 import { sayAmount, sayAxis, sayBrief, sayShort, sayTicks, type ChartPoints } from "@foundation/protocol";
-import { endName, fontFor, niceTicks, textWidth, wrapped } from "../panels/chartLayout";
-import { arc, box, circle, f, lineOf, POINT, seg, toneOf, type Pt, type Scene, type Shape, type Stop, type Tone, type Words } from "./scene";
+import { endName, fontIn, niceTicks, textWidth, wrapped, type ChartBox } from "../panels/chartLayout";
+import { arc, box, circle, f, lineOf, POINT, seg, toneOf, type Pt, type Scene, type Shape, type Stop, type Tone, type Wash, type Words } from "./scene";
 
-type Box = { w: number; h: number };
+type Box = ChartBox;
 const least = (b: Box) => ({ w: Math.max(120, b.w), h: Math.max(80, b.h) });
 const real = (v: readonly (number | null)[]) => v.filter((n): n is number => n !== null);
 /** an axis from its numbers: it leaves zero when zero would flatten what is there */
@@ -19,7 +19,7 @@ const notes = (d: ChartPoints, i: number) => (d.pins ?? []).filter((p) => p.row 
 
 export function scatter(d: ChartPoints, b: Box): Scene {
   const { w, h } = least(b);
-  const font = fontFor(w);
+  const font = fontIn(b);
   const nx = d.x.num!;
   const vals = d.series.flatMap((s) => real(s.values));
   const [ylo, yhi] = reach(vals);
@@ -55,7 +55,7 @@ export function scatter(d: ChartPoints, b: Box): Scene {
     order.forEach((i) => {
       const [x, y] = [nx[i], s.values[i]];
       if (x === null || x === undefined || y === null || y === undefined) return;
-      const r = d.size ? small + Math.sqrt(Math.max(0, d.size.values[i] ?? 0) / (most || 1)) * font * 1.7 : small;
+      const r = d.size ? small + Math.sqrt(Math.max(0, d.size.values[i] ?? 0) / (most || 1)) * font * 1.15 : small;
       const t = tone(i, k);
       const [cx, cy] = [X(x), Y(y)];
       shapes.push({ d: circle(cx, cy, r), as: "fill", tone: t, opacity: s.status ? 0.12 : d.size ? 0.32 : 0.9, cls: "chart-bead", s: k, i, v: y }, ...(d.size || s.status ? [{ d: circle(cx, cy, r), as: "stroke" as const, width: 1.25, tone: t, ...(s.status === "simulated" ? { dash: "1 2.5" } : {}) }] : []));
@@ -80,7 +80,7 @@ export function scatter(d: ChartPoints, b: Box): Scene {
 /** each row a line from one state to the next: what rose, what fell, and which crossed */
 export function slope(d: ChartPoints, b: Box): Scene {
   const { w, h } = least(b);
-  const font = fontFor(w);
+  const font = fontIn(b);
   const [lo, hi] = [Math.min(...d.series.flatMap((s) => real(s.values))), Math.max(...d.series.flatMap((s) => real(s.values)))];
   const say = (i: number, k: number) => `${sayShort(d.series[k]!.values[i]!, d.unit)}`;
   const last = d.series.length - 1;
@@ -115,7 +115,7 @@ const INKS: { tone: Tone; opacity: number }[] = [0.28, 0.4, 0.55, 0.75, 1].map((
 /** a grid of dots, each as large and as dark as its number, with a print's corner marks round it */
 export function heat(d: ChartPoints, b: Box): Scene {
   const { w, h } = least(b);
-  const font = fontFor(w);
+  const font = fontIn(b);
   const [cols, rows] = [d.x.labels.length, d.series.length];
   const left = Math.min(w * 0.3, Math.max(...d.series.map((s) => textWidth(s.name, font))) + font * 1.4);
   const [top, foot] = [font * 0.9, font * 2.6];
@@ -143,12 +143,12 @@ export function heat(d: ChartPoints, b: Box): Scene {
   // the corner marks of a printed sheet
   const [x0, x1, y0, y1, c] = [left - font * 0.4, w - font * 0.5, top - font * 0.4, top + ch * rows + font * 0.4, font * 0.42];
   shapes.push({ d: [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => seg(x! - c, y!, x! + c, y!) + seg(x!, y! - c, x!, y! + c)).join(""), as: "stroke", cls: "chart-ruler" });
-  let end = -Infinity;
+  // every k-th name, the fewest left out at which none touches the next
+  const widest = Math.max(...d.x.labels.map((l) => textWidth(l, font)));
+  const nth = Math.max(1, Math.ceil((widest + font * 0.8) / cw));
   d.x.labels.forEach((l, i) => {
     const x = left + cw * (i + 0.5);
-    const half = textWidth(l, font) / 2;
-    if (x - half < end + font * 0.8 || x + half > w + 2) return;
-    end = x + half;
+    if (i % nth || x + textWidth(l, font) / 2 > w + 2) return;
     words.push({ x, y: h - font * 0.8, lines: [l], anchor: "middle", as: "tick" });
   });
   const mid = (lo + hi) / 2;
@@ -158,9 +158,9 @@ export function heat(d: ChartPoints, b: Box): Scene {
 /** the rows once round a clock from the top, each a spoke as long as its number */
 export function radial(d: ChartPoints, b: Box): Scene {
   const { w, h } = least(b);
-  const font = fontFor(w);
+  const font = fontIn(b);
   const n = d.x.labels.length;
-  const R = Math.min(w, h) / 2 - font * 1.8;
+  const R = Math.max(font * 3, Math.min(w / 2 - Math.max(...d.x.labels.map((l) => textWidth(l, font))) - font, h / 2 - font * 1.8));
   const r0 = R * 0.36;
   const [cx, cy] = [w / 2, h / 2];
   const hi = Math.max(...d.series.flatMap((s) => real(s.values)), 1e-9);
@@ -198,7 +198,7 @@ interface Flow { a: Node; b: Node; v: number; i: number; ya: number; yb: number;
 /** what goes where: the width of a stream is how much of it there is */
 export function sankey(d: ChartPoints, b: Box): Scene {
   const { w, h } = least(b);
-  const font = fontFor(w);
+  const font = fontIn(b);
   const nodes = new Map<string, Node>();
   const node = (name: string) => nodes.get(name) ?? (nodes.set(name, { name, layer: 0, v: 0, y: 0, h: 0, ins: [], outs: [] }), nodes.get(name)!);
   const flows: Flow[] = [];
@@ -259,7 +259,17 @@ export function sankey(d: ChartPoints, b: Box): Scene {
   const lit = main?.find((n) => n && n.name.trim().toLowerCase() === focusName(d, n.name)) ?? main?.[0];
   const status = d.series[0]!.status;
   const ribbon = (q: Flow) => { const [x0, x1] = [X(q.a.layer) + bar + 1, X(q.b.layer) - 1]; const m = (x0 + x1) / 2; return `M${f(x0)} ${f(q.ya)}C${f(m)} ${f(q.ya)} ${f(m)} ${f(q.yb)} ${f(x1)} ${f(q.yb)}V${f(q.yb + q.h)}C${f(m)} ${f(q.yb + q.h)} ${f(m)} ${f(q.ya + q.h)} ${f(x0)} ${f(q.ya + q.h)}Z`; };
-  const shapes: Shape[] = flows.map((q): Shape => { const on = lit && (q.a === lit || q.b === lit); return { d: ribbon(q), as: "fill", tone: on ? POINT : 1, opacity: on ? 0.36 : status ? 0.09 : 0.14, cls: "chart-flow", i: q.i, v: q.v }; });
+  // a flow is strongest where it leaves and arrives, and thins between
+  const fills: Wash[] = [];
+  const washes = new Map<string, number>();
+  const washed = (q: Flow, on: boolean) => {
+    const key = `${q.a.layer}:${q.b.layer}:${on}`;
+    const tone: Tone = on ? POINT : 1;
+    const most = on ? 0.6 : status ? 0.16 : 0.26;
+    if (!washes.has(key)) washes.set(key, fills.push({ x1: X(q.a.layer), y1: 0, x2: X(q.b.layer), y2: 0, stops: [{ at: 0, tone, opacity: most }, { at: 0.55, tone, opacity: most * 0.35 }, { at: 1, tone, opacity: most * 0.8 }] }) - 1);
+    return washes.get(key)!;
+  };
+  const shapes: Shape[] = flows.map((q): Shape => ({ d: ribbon(q), as: "fill", fill: washed(q, Boolean(lit && (q.a === lit || q.b === lit))), cls: "chart-flow", i: q.i, v: q.v }));
   if (status) shapes.push({ d: flows.map((q) => { const n = Math.max(1, Math.round(q.h / 5)); const [x0, x1] = [X(q.a.layer) + bar + 1, X(q.b.layer) - 1]; const m = (x0 + x1) / 2; return Array.from({ length: n }, (_, k) => { const o = ((k + 0.5) / n) * q.h; return `M${f(x0)} ${f(q.ya + o)}C${f(m)} ${f(q.ya + o)} ${f(m)} ${f(q.yb + o)} ${f(x1)} ${f(q.yb + o)}`; }).join(""); }).join(""), as: "stroke", width: 1, tone: 3, dash: status === "projected" ? "5 4" : "1 4", opacity: 0.7 });
   shapes.push({ d: all.filter((n) => n !== lit).map((n) => box(X(n.layer), n.y, bar, n.h, 1)).join(""), as: "fill", tone: 1, cls: "chart-node" });
   if (lit) shapes.push({ d: box(X(lit.layer), lit.y, bar, lit.h, 1), as: "fill", tone: POINT });
@@ -279,6 +289,6 @@ export function sankey(d: ChartPoints, b: Box): Scene {
     rows: [{ tone: n === lit ? POINT : (1 as Tone), status, value: sayAmount(n.v, d.unit), name: endName(d.series[0]!) }, ...[...n.ins.map((q) => ({ q, o: q.a, dir: "from" })), ...n.outs.map((q) => ({ q, o: q.b, dir: "to" }))].sort((p, r) => r.q.v - p.q.v).slice(0, 5).map((x) => ({ value: sayAmount(x.q.v, d.unit), name: `${x.dir} ${x.o.name}` }))],
     on: [{ d: [...n.ins, ...n.outs].map(ribbon).join(""), as: "fill", tone: n === lit ? POINT : 1, opacity: 0.35 }],
   }));
-  return { w, h, font, shapes, words, stops, says: back ? `${back} ${back === 1 ? "flow runs" : "flows run"} back on ${back === 1 ? "itself" : "themselves"} and ${back === 1 ? "is" : "are"} left out` : undefined, enter: "uncover" };
+  return { w, h, font, shapes, words, fills, stops, says: back ? `${back} ${back === 1 ? "flow runs" : "flows run"} back on ${back === 1 ? "itself" : "themselves"} and ${back === 1 ? "is" : "are"} left out` : undefined, enter: "uncover" };
 }
 const focusName = (d: ChartPoints, name: string) => (d.focusName ?? name).trim().toLowerCase();

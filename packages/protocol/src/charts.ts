@@ -608,3 +608,79 @@ export function describeChart(doc: Y.Doc, card: Pick<PanelDoc, "chart">): string
   const t = spec?.table ? boardMaps(doc).objects.get(spec.table) : undefined;
   return `${t?.kind === "table" ? `Reads the table “${t.name}” (${t.id}). ` : ""}${sayChart(data)}`;
 }
+
+// ---------- how much room a chart needs ----------
+
+const ems = (l: string) => l.length * 0.57;
+const between = (lo: number, n: number, hi: number) => Math.min(hi, Math.max(lo, n));
+/**
+ * How much room these points deserve, in type sizes (docs/charts.md, "Its size"): a few values stretched over a wide card
+ * read as empty, so a drawing that `holds` stops growing here, and a chart asked for without a size starts from it.
+ */
+export function chartRoom(d: ChartPoints): { w: number; h: number; holds: boolean } {
+  const n = d.x.labels.length;
+  const k = d.series.length;
+  const name = Math.max(0, ...d.x.labels.map(ems));
+  const ends = k > 1 && k <= 4 ? Math.min(14, Math.max(...d.series.map((s) => ems(s.name)))) : 0;
+  const lanes = new Set(d.x.labels).size;
+  const held = (w: number, h: number) => ({ w: Math.round(w), h: Math.round(h), holds: true });
+  const fills = (w: number, h: number) => ({ w, h, holds: false });
+  switch (d.type) {
+    case "bar":
+    case "stacked":
+    case "dots":
+    case "lollipop":
+    case "waterfall": {
+      const beside = d.type === "bar" || d.type === "lollipop" ? k : 1;
+      const w = 5 + n * between(3.2, Math.max(Math.min(name, 6) + 0.8, beside * 1.6 + 1.2), 8);
+      return held(Math.max(16, w), between(14, w * 0.5, 19));
+    }
+    case "line":
+    case "area":
+    case "step":
+    case "needles":
+    case "field":
+    case "band":
+    case "contours":
+    case "streams": {
+      const w = 5 + ends + between(26, (n - 1) * 4, 64);
+      return held(w, between(15, w * 0.42, 24));
+    }
+    case "figure":
+      return held(between(20, (n - 1) * 3, 40), 11);
+    case "meters":
+      return held(Math.min(16, name) + 26, lanes * Math.max(2.8, k * 1.35 + 1.2) + 1);
+    case "bullet":
+    case "range":
+    case "funnel":
+      return held(Math.min(16, name) + 32, n * 2.9 + 3.5);
+    case "timeline":
+      return held(Math.min(16, name) + (n > lanes ? 90 : 52), lanes * 3 + 3.5);
+    case "scatter": {
+      const w = between(30, 18 + Math.sqrt(n) * 4, 56);
+      return held(w, w * 0.58);
+    }
+    case "slope":
+      return held(Math.min(20, name) + 12 + 15 * Math.max(1, k - 1), between(15, n * 1.8 + 5, 36));
+    case "heat":
+      return held(Math.min(16, Math.max(...d.series.map((s) => ems(s.name)))) + 2.5 + n * 2.5, k * 2.5 + 3.5);
+    case "radial":
+      return fills(30, 30);
+    case "ring":
+    case "waffle":
+      return fills(34, 20);
+    case "treemap":
+      return fills(56, 32);
+    case "sankey":
+      return fills(64, 34);
+    case "surface":
+      return fills(60, 36);
+  }
+}
+/** that room as a card, title and headline and key counted in */
+export function chartCard(d: ChartPoints): { w: number; h: number } {
+  const room = chartRoom(d);
+  const w = between(300, room.w * 12.5 + 40, 1200);
+  const over = 60 + (d.headline ? 44 : 0) + (d.series.length > 1 || d.series.some((s) => s.status) ? 26 : 0) + (d.pins?.length ? 40 : 0);
+  return { w: Math.round(w), h: Math.round(between(200, room.h * 12.5 + over, 1000)) };
+}

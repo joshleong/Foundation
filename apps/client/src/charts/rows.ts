@@ -4,16 +4,16 @@
  */
 
 import { sayAmount, sayDay, sayShort, sayTicks, type ChartPoints } from "@foundation/protocol";
-import { endName, fontFor, niceTicks, textWidth, wrapped } from "../panels/chartLayout";
+import { endName, fontIn, niceTicks, textWidth, wrapped, type ChartBox } from "../panels/chartLayout";
 import { box, circle, f, POINT, pointRow, seg, texture, toneOf, type Scene, type Shape, type Stop, type Tone, type Words } from "./scene";
 
-type Box = { w: number; h: number };
+type Box = ChartBox;
 
 /** the list: how wide the names are, how tall a row is, and which of them can be named */
 function list(d: ChartPoints, b: Box, o: { head?: number; foot?: number; value?: number; names?: string[] } = {}) {
   const w = Math.max(120, b.w);
   const h = Math.max(80, b.h);
-  const font = fontFor(w);
+  const font = fontIn(b);
   const names = o.names ?? d.x.labels;
   const left = Math.min(w * 0.36, Math.max(...names.map((l) => textWidth(l, font)), 0) + font);
   const right = o.value ?? 0;
@@ -34,7 +34,7 @@ type List = ReturnType<typeof list>;
 
 /** an axis under the list: a ruler, dotted guides up from its round numbers */
 function under(l: List, lo: number, hi: number, say: (t: number[]) => string[]) {
-  const values = niceTicks(lo, hi, Math.max(2, Math.min(6, Math.round((l.x1 - l.x0) / (l.font * 7)))));
+  const values = niceTicks(lo, hi, Math.max(2, Math.min(4, Math.round((l.x1 - l.x0) / (l.font * 9)))));
   const [a, z] = [values[0]!, values.at(-1)!];
   const x = (v: number) => l.x0 + ((v - a) / (z - a || 1)) * (l.x1 - l.x0);
   const base = l.end + 4;
@@ -60,7 +60,7 @@ export function meters(d: ChartPoints, b: Box): Scene {
   const [, most] = spanOf(d);
   const full = d.unit === "%" && most <= 100 ? 100 : most || 1;
   const says = d.series.map((s) => s.values.map((v) => (v === null ? "—" : d.series.length > 1 ? sayShort(v, d.unit) : sayAmount(v, d.unit))));
-  const probe = fontFor(Math.max(120, b.w));
+  const probe = fontIn(b);
   const l = list(d, b, { value: Math.max(...says.flat().map((t) => textWidth(t, probe))) + probe * 1.4 });
   const x = (v: number) => l.x0 + (Math.max(0, v) / full) * (l.x1 - l.x0);
   const about = d.series.length === 1 ? pointRow(d) : -1;
@@ -90,7 +90,7 @@ export function meters(d: ChartPoints, b: Box): Scene {
 /** what is there as a bar, what it should reach as a mark across the row */
 export function bullet(d: ChartPoints, b: Box): Scene {
   const [lo, hi] = spanOf(d);
-  const l = list(d, b, { foot: fontFor(Math.max(120, b.w)) * 2.2 + 6 });
+  const l = list(d, b, { foot: fontIn(b) * 2.2 + 6 });
   const ax = under(l, lo, hi, (t) => sayTicks(t, d.unit));
   const s = d.series[0]!;
   const aim = d.target!;
@@ -117,7 +117,7 @@ export function range(d: ChartPoints, b: Box): Scene {
   let [lo, hi] = [Math.min(...all), Math.max(...all)];
   if (lo > 0 && lo < (hi - lo) * 0.6) lo = 0;
   if (lo === hi) hi = lo + 1;
-  const l = list(d, b, { foot: fontFor(Math.max(120, b.w)) * 2.2 + 6 });
+  const l = list(d, b, { foot: fontIn(b) * 2.2 + 6 });
   const ax = under(l, lo, hi, (t) => sayTicks(t, d.unit));
   const [a, z] = d.series as [ChartPoints["series"][number], ChartPoints["series"][number]];
   const about = d.focus?.row ?? -1;
@@ -140,7 +140,7 @@ export function funnel(d: ChartPoints, b: Box): Scene {
   const v = d.series[0]!.values;
   const first = v.find((n) => n !== null && n > 0) ?? 1;
   const most = Math.max(...v.map((n) => n ?? 0), 1e-9);
-  const font = fontFor(Math.max(120, b.w));
+  const font = fontIn(b);
   const l = list(d, b, { value: font * 9 });
   const thick = Math.min(l.pitch * 0.62, font * 3.4);
   const about = d.focus?.row ?? v.length - 1;
@@ -152,7 +152,7 @@ export function funnel(d: ChartPoints, b: Box): Scene {
     shapes.push(...texture(l.x0, y - thick / 2, Math.max(2, w(n)), thick, d.series[0]!.status, i === about ? POINT : 1, { cls: "chart-bar", s: 0, i, v: n ?? 0, order: i, opacity: i === about ? 1 : 0.9 - (0.5 * i) / v.length }));
     const next = v[i + 1];
     if (next !== undefined) shapes.push({ d: `M${f(l.x0)} ${f(y + thick / 2)}h${f(Math.max(2, w(n)))}L${f(l.x0 + Math.max(2, w(next)))} ${f(l.y(i + 1) - thick / 2)}H${f(l.x0)}Z`, as: "fill", tone: 3, opacity: 0.12 });
-    if (n !== null) words.push({ x: l.x0 + w(n) + font * 0.7, y: y + font * 0.35, lines: [`${sayAmount(n, d.unit)}${i ? `  ${Math.round((n / first) * 100)}%` : ""}`], as: "mark" });
+    if (n !== null) words.push({ x: l.x0 + w(n) + font * 0.7, y: y + font * 0.35, lines: [`${sayAmount(n, d.unit)}${i ? ` · ${Math.round((n / first) * 100)}%` : ""}`], as: "mark" });
   });
   const stops: Stop[] = d.x.labels.map((t, i) => ({ x: l.x0, y: l.y(i), box: rowBox(l, i), title: t, rows: [{ tone: i === about ? POINT : 1, value: v[i] === null ? "—" : sayAmount(v[i]!, d.unit), name: endName(d.series[0]!) }, ...(i && v[i] !== null ? [{ value: `${Math.round((v[i]! / first) * 100)}%`, name: `of ${d.x.labels[0]}` }] : []), ...notes(d, i)], on: lit(l, i) }));
   return { w: l.w, h: l.h, font: l.font, shapes, words, stops, enter: "uncover" };
@@ -185,7 +185,7 @@ export function timeline(d: ChartPoints, b: Box): Scene {
   const [a, z] = d.series as [ChartPoints["series"][number], ChartPoints["series"][number]];
   const all = [...a.values, ...z.values].filter((v): v is number => v !== null);
   const least = d.dates ? DAY : 0;
-  const font0 = fontFor(Math.max(120, b.w));
+  const font0 = fontIn(b);
   const lanes = [...new Set(d.x.labels)];
   const lane = d.x.labels.map((l) => lanes.indexOf(l));
   const l = list(d, b, { foot: font0 * 2 + 8, names: lanes });

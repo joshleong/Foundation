@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 import type * as Y from "yjs";
-import { boardMaps, CHART_HEADLINES, CHART_KINDS, CHART_PINS_MAX, CHART_SERIES_MAX, CHART_STATUSES, CHART_TYPES, chartDocFrom, chartOf, describeChart, seriesMax, type ChartDoc, type PanelDoc, type PanelKind, type TableDoc } from "@foundation/protocol";
+import { boardMaps, CHART_HEADLINES, CHART_KINDS, CHART_PINS_MAX, CHART_SERIES_MAX, CHART_STATUSES, CHART_TYPES, chartCard, chartDocFrom, chartOf, describeChart, seriesMax, type ChartDoc, type PanelDoc, type PanelKind, type TableDoc } from "@foundation/protocol";
 import { editBoard, getBoard } from "./boards.ts";
 import { HttpError } from "./http.ts";
 import type { BoardTool, ToolCtx } from "./tools.ts";
@@ -93,19 +93,29 @@ function specFor(doc: Y.Doc, was: ChartDoc | null, i: SpecIn): ChartDoc {
   return next;
 }
 
+/** the size its numbers deserve (protocol chartCard), when there is something to draw */
+function roomOf(doc: Y.Doc, chart: ChartDoc) {
+  const { data } = chartOf(doc, { chart });
+  return data.ok ? chartCard(data) : null;
+}
+/** said to the agent when it asked for a card much larger than the numbers fill */
+const tooRoomy = (fit: ReturnType<typeof roomOf>, w?: number, h?: number) => (fit && ((w ?? 0) > fit.w * 1.35 || (h ?? 0) > fit.h * 1.35) ? { fits: `These numbers fill about ${fit.w} by ${fit.h}; a larger card stands partly empty` } : {});
+
 export function chartTools({ addPanel, touch }: Helpers): BoardTool[] {
   return [
     {
       name: "add_chart",
       description:
-        "Draw a table on this grid as a graph: a card that reads the table live, so an edited cell moves the chart and nothing is copied. Put the numbers in a table first (add_table: a header row, then rows; $1,250,000, 12.5%, 3.2 MW and formulas all read), then name it here with the column along the bottom and the columns to draw. Pick the kind that shows the finding, say what it is about (focus), and pin the why to a point. One chart has one unit: two measures are two charts. Name it with the finding, as a sentence (“Storage flattens the evening peak”), not the topic. A line from the table to the chart is drawn by itself. Answers with what the chart shows in words: check it says what you meant.",
+        "Draw a table on this grid as a graph: a card that reads the table live, so an edited cell moves the chart and nothing is copied. Put the numbers in a table first (add_table: a header row, then rows; $1,250,000, 12.5%, 3.2 MW and formulas all read), then name it here with the column along the bottom and the columns to draw. Pick the kind that shows the finding: for anything in order (years, months, hours) that is an area, a line with its shade fading under it, and not bars. Leave w and h out and the card takes the size its numbers fill; a few values in a wide card read as empty. Say what it is about (focus), and pin the why to a point. One chart has one unit: two measures are two charts. Name it with the finding, as a sentence (“Storage flattens the evening peak”), not the topic. A line from the table to the chart is drawn by itself. Answers with what the chart shows in words: check it says what you meant.",
       schema: z.object({ section: z.string().optional(), name: z.string().trim().min(1).max(200).describe("the finding the chart shows; it is the chart's title"), table: z.string().min(1).max(200).describe("the table's id, or its name"), type: spec.type, x: spec.x, series: seriesSchema, unit: spec.unit.optional(), axis: spec.axis.optional(), status: statusSchema.optional(), rows: spec.rows.optional(), headline: spec.headline.optional(), ...more, w: spec.w.optional(), h: spec.h.optional(), request_id: z.string().optional() }),
       write: true,
       run: (ctx: ToolCtx, { section, name, w, h, request_id: _r, ...i }: SpecIn & { section?: string; name: string; w?: number; h?: number; request_id?: string }) => {
         const doc = getBoard(ctx.boardId).doc;
-        const card = addPanel(ctx, { section, panel: "chart", name, w, h, chart: specFor(doc, null, i) });
+        const chart = specFor(doc, null, i);
+        const fit = roomOf(doc, chart);
+        const card = addPanel(ctx, { section, panel: "chart", name, w: w ?? fit?.w, h: h ?? fit?.h, chart });
         touch(ctx, card.id, `drew the chart “${name}”`);
-        return { id: card.id, section: card.sectionId, chart: card.chart, shows: describeChart(doc, card) };
+        return { id: card.id, section: card.sectionId, chart: card.chart, shows: describeChart(doc, card), ...tooRoomy(fit, w, h) };
       },
     },
     {

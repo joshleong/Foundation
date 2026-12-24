@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHART_KINDS, CHART_TYPES, chartData, chartDocFrom, readDay, sayChart, sayDay, seriesMax, type ChartDoc, type ChartPoints, type ChartType } from "@foundation/protocol";
+import { CHART_KINDS, CHART_TYPES, chartCard, chartData, chartDocFrom, readDay, sayChart, sayDay, seriesMax, type ChartDoc, type ChartPoints, type ChartType } from "@foundation/protocol";
 import { chartScene } from "../src/charts/index.ts";
 import { curve, curveY, type Pt } from "../src/charts/scene.ts";
 import { tiles } from "../src/charts/parts.ts";
@@ -148,4 +148,41 @@ test("a spec from outside is bounded: series by the kind, pins, and words", () =
   assert.equal(raw({ type: "contours" }).series.length, seriesMax("contours"));
   const d = raw({ type: "line", pins: Array.from({ length: 40 }, () => ({ at: "a", text: "x".repeat(900) })), headline: "best", focus: { a: 1 } });
   assert.ok(d.pins!.length === 6 && d.pins!.every((p) => p.text.length <= 90) && d.headline === undefined && d.focus === undefined);
+});
+
+test("a few values are held together in a wide card, and many take the room they need", () => {
+  const years = (n: number): Rows => [["Year", "Units"], ...Array.from({ length: n }, (_, i): (string | number)[] => [`${2020 + i}`, 10 + i * 7])];
+  const wide = { w: 1400, h: 700 };
+  for (const type of ["bar", "area"] as const) {
+    const five = chartScene(points(years(5), { type, x: "Year", series: col("Units") }), wide);
+    const last = Math.max(...five.stops.map((s) => s.x));
+    assert.ok(last < 760, `${type}: five values run to ${last} of 1400`);
+    assert.equal(five.w, 1400, "the drawing still knows the card it is in, so the pointer finds its points");
+    const many = chartScene(points(years(40), { type, x: "Year", series: col("Units") }), wide);
+    assert.ok(Math.max(...many.stops.map((s) => s.x)) > 1000, `${type}: forty values are squeezed`);
+  }
+  const small = chartCard(points(years(4), { type: "bar", x: "Year", series: col("Units") }));
+  const large = chartCard(points(years(30), { type: "bar", x: "Year", series: col("Units") }));
+  assert.ok(small.w <= 360 && large.w > 900 && large.w <= 1200, `${small.w} and ${large.w}`);
+});
+
+test("a line on its own has a shade that is gone at zero, on either side of it", () => {
+  const rows: Rows = [["Hour", "Net"], ["0:00", 30], ["1:00", 60], ["2:00", -20], ["3:00", -50], ["4:00", 10]];
+  for (const status of [undefined, "projected", "simulated"] as const) {
+    const s = chartScene(points(rows, { type: "area", x: "Hour", series: [{ column: "Net", ...(status ? { status } : {}) }] }), { w: 500, h: 300 });
+    const shade = s.shapes.filter((q) => q.cls === "chart-fill");
+    assert.equal(shade.length, status ? 2 : 1);
+    for (const q of shade) {
+      const g = s.fills![q.fill!]!;
+      assert.ok(g.stops[0]!.opacity > 0.1 && g.stops.at(-1)!.opacity > 0.1 && g.stops.some((t) => t.opacity === 0), "strong at both ends, gone at zero");
+    }
+  }
+});
+
+test("bars that say their values have no axis; bars with no room to say them keep it", () => {
+  const rows: Rows = [["Year", "Units"], ["2026", 8], ["2027", 26], ["2028", 61]];
+  const said = chartScene(points(rows, { type: "bar", x: "Year", series: col("Units") }), { w: 460, h: 300 });
+  assert.deepEqual(said.words.filter((w) => w.as === "tick").map((w) => w.lines[0]), ["2026", "2027", "2028"]);
+  const many: Rows = [["Day", "Units"], ...Array.from({ length: 60 }, (_, i): (string | number)[] => [`d${i}`, 1000 + i])];
+  assert.ok(chartScene(points(many, { type: "bar", x: "Day", series: col("Units") }), { w: 460, h: 300 }).words.some((w) => w.as === "tick" && w.anchor === "end"));
 });

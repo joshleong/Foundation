@@ -1,10 +1,10 @@
 /** The kinds that split one whole: a thin ring, a count in dots, and a field of tiles. */
 
 import { sayAmount, sayBrief, sayEach, type ChartPoints } from "@foundation/protocol";
-import { endName, fontFor, textWidth, wrapped } from "../panels/chartLayout";
+import { endName, fontIn, textWidth, wrapped, type ChartBox } from "../panels/chartLayout";
 import { arc, box, circle, dotsAt, niceUp, POINT, type Pt, type Scene, type Shape, type Stop, type Tone, type Words } from "./scene";
 
-type Box = { w: number; h: number };
+type Box = ChartBox;
 interface Part {
   name: string;
   v: number;
@@ -52,7 +52,7 @@ function legend(d: ChartPoints, parts: Part[], all: number, tones: { tone: Tone;
 
 export function ring(d: ChartPoints, b: Box): Scene {
   const { w, h } = least(b);
-  const font = fontFor(w);
+  const font = fontIn(b);
   const parts = partsOf(d, 7);
   const all = parts.reduce((n, p) => n + p.v, 0) || 1;
   const tones = inks(d, parts);
@@ -92,7 +92,7 @@ const COUNTED = 400;
 /** the whole as dots: one each when it is a count you could make by hand, else one for a hundredth */
 export function waffle(d: ChartPoints, b: Box): Scene {
   const { w, h } = least(b);
-  const font = fontFor(w);
+  const font = fontIn(b);
   const parts = partsOf(d, 5, false);
   const all = parts.reduce((n, p) => n + p.v, 0) || 1;
   const counted = d.unit !== "%" && all <= COUNTED && parts.every((p) => Number.isInteger(p.v));
@@ -156,7 +156,7 @@ export function tiles(v: number[], x: number, y: number, w: number, h: number): 
 
 export function treemap(d: ChartPoints, b: Box): Scene {
   const { w, h } = least(b);
-  const font = fontFor(w);
+  const font = fontIn(b);
   const parts = partsOf(d, 40);
   const all = parts.reduce((n, p) => n + p.v, 0) || 1;
   const main = Math.max(0, d.focus?.row !== undefined ? parts.findIndex((p) => p.rows.includes(d.focus!.row!)) : 0);

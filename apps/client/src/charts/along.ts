@@ -5,10 +5,10 @@
  */
 
 import { sayAmount, sayEach, sayShort, type ChartPoints } from "@foundation/protocol";
-import { chartLayout, endName, textWidth, wrapped, type ChartLayout } from "../panels/chartLayout";
-import { box, circle, curve, curveY, dice, dotsAt, f, lineOf, niceUp, POINT, pointRow, RAMP, seg, texture, toneOf, type Pt, type Scene, type Shape, type Stop, type Tone, type Words } from "./scene";
+import { chartLayout, endName, fontIn, textWidth, wrapped, type ChartBox, type ChartLayout } from "../panels/chartLayout";
+import { box, circle, curve, curveY, dice, dotsAt, f, lineOf, niceUp, POINT, pointRow, RAMP, seg, texture, toneOf, type Pt, type Scene, type Shape, type Stop, type Tone, type Wash, type Words } from "./scene";
 
-type Box = { w: number; h: number };
+type Box = ChartBox;
 const foot = (at: ChartLayout) => at.plot.y + at.plot.h;
 
 /** the frame: dotted guides at the round numbers, a ruler along the foot, and the names */
@@ -18,9 +18,9 @@ export function frame(at: ChartLayout, o: { guides?: "across" | "up" | "none"; r
   const shapes: Shape[] = [];
   const words: Words[] = [];
   if (at.axis) words.push({ x: 0, y: font, lines: [at.axis], as: "tick" });
-  for (const t of at.ticks) words.push({ x: plot.x - 8, y: t.y + font * 0.35, lines: [t.label], anchor: "end", as: "tick" });
+  if (!at.said) for (const t of at.ticks) words.push({ x: plot.x - 8, y: t.y + font * 0.35, lines: [t.label], anchor: "end", as: "tick" });
   const across = at.ticks.filter((t) => !t.zero && Math.abs(t.y - base) > 1);
-  if (o.guides !== "none" && o.guides !== "up") shapes.push({ d: across.map((t) => seg(plot.x, t.y, plot.x + plot.w, t.y)).join(""), as: "stroke", cls: "chart-guide" });
+  if (o.guides !== "none" && o.guides !== "up" && !at.said) shapes.push({ d: across.map((t) => seg(plot.x, t.y, plot.x + plot.w, t.y)).join(""), as: "stroke", cls: "chart-guide" });
   if (o.guides === "up") {
     const every = Math.max(1, Math.ceil(28 / (at.band || 28)));
     const xs = at.xs.filter((_, i) => i % every === 0);
@@ -56,7 +56,7 @@ const banded = (at: ChartLayout) => (i: number): Shape[] => [{ d: box(at.xs[i]! 
 
 const PIN_LINES = 2;
 /** the room notes need over the plot */
-export const pinHead = (d: ChartPoints, w: number) => (d.pins?.length ? (w < 360 ? 11 : 13) * (PIN_LINES * 1.25) + 10 : 0);
+export const pinHead = (d: ChartPoints, b: Box) => (d.pins?.length ? fontIn(b) * (PIN_LINES * 1.25) + 10 : 0);
 /** the notes: words at the top, a dotted stem down to a ring on the point */
 export function pins(d: ChartPoints, at: ChartLayout, y = (row: number, s: number): number | null => (d.series[s]!.values[row] === null ? null : at.y(d.series[s]!.values[row]!))): { shapes: Shape[]; words: Words[] } {
   const shapes: Shape[] = [];
@@ -82,7 +82,7 @@ export function pins(d: ChartPoints, at: ChartLayout, y = (row: number, s: numbe
 }
 
 /** a layout of the same rows with other values: for a kind that draws something else on the one frame */
-const framed = (d: ChartPoints, b: Box, as: "bar" | "line" | "stacked", values = d.series) => chartLayout({ ...d, type: as, series: values }, b, { head: pinHead(d, b.w) });
+const framed = (d: ChartPoints, b: Box, as: "bar" | "line" | "stacked", values = d.series, says = false) => chartLayout({ ...d, type: as, series: values }, b, { head: pinHead(d, b), says: says && !d.pins?.length });
 const endWords = (d: ChartPoints, at: ChartLayout): Words[] => (at.ends ?? []).map((e) => ({ x: at.plot.x + at.plot.w + 8, y: e.y + at.font * 0.35, lines: [endName(d.series[e.s]!)], as: "name", s: e.s }));
 const valueWords = (at: ChartLayout): Words[] => at.marks.map((m) => ({ x: m.x, y: m.y, lines: [m.text], anchor: "middle", as: "mark" }));
 const keyOf = (d: ChartPoints, always = false) => (always || d.series.length > 1 || d.series.some((s) => s.status) ? d.series.map((s, i) => ({ name: endName(s), tone: toneOf(d, i), status: s.status })) : undefined);
@@ -99,7 +99,7 @@ function runs(v: readonly (number | null)[], at: ChartLayout): { i: number; p: P
 }
 /** the corners a stepped line turns at */
 const stepped = (r: { p: Pt }[]): { p: Pt; hard: true }[] => r.flatMap((q, i) => { const x = i ? (r[i - 1]!.p[0] + q.p[0]) / 2 : 0; return [...(i ? [{ p: [x, r[i - 1]!.p[1]] as Pt, hard: true as const }, { p: [x + 0.01, q.p[1]] as Pt, hard: true as const }] : []), { p: q.p, hard: true as const }]; });
-const eased = (r: { p: Pt; hard?: true }[]) => (r.length >= 5 && !r[0]!.hard ? curve(r.map((q) => q.p)) : lineOf(r.map((q) => q.p)));
+const eased = (r: { p: Pt; hard?: true }[]) => (r.length >= 4 && !r[0]!.hard ? curve(r.map((q) => q.p)) : lineOf(r.map((q) => q.p)));
 
 // ---------- columns ----------
 
@@ -118,7 +118,7 @@ function bounds(d: string) {
 }
 
 export function columns(d: ChartPoints, b: Box): Scene {
-  const at = framed(d, b, d.type === "stacked" ? "stacked" : "bar");
+  const at = framed(d, b, d.type === "stacked" ? "stacked" : "bar", d.series, d.type === "bar");
   const fr = frame(at);
   const single = d.series.length === 1;
   const about = single ? pointRow(d) : -1;
@@ -183,7 +183,7 @@ export function dotColumns(d: ChartPoints, b: Box): Scene {
 }
 
 export function lollipop(d: ChartPoints, b: Box): Scene {
-  const at = framed(d, b, "bar");
+  const at = framed(d, b, "bar", d.series, true);
   const beside = d.series.length;
   const gap = Math.min(at.band / (beside + 1), at.font * 1.6);
   const r = Math.max(3, Math.min(at.font * 0.42, at.band / (beside * 2.4)));
@@ -217,7 +217,9 @@ export function waterfall(d: ChartPoints, b: Box): Scene {
     return { from, to: whole ? n! : sum, whole, n };
   });
   const lo = Math.min(0, ...steps.map((s) => Math.min(s.from, s.to)));
-  const at = framed(d, b, "bar", [{ ...d.series[0]!, values: steps.map((s) => Math.max(s.from, s.to)) }, ...(lo < 0 ? [{ name: "", values: steps.map(() => lo) }] : [])]);
+  // every step says itself when there is room; then an axis would say it twice
+  const told = steps.every((s) => s.n === null || textWidth(`+${sayShort(s.n, d.unit)}`, fontIn(b)) < b.w / d.x.labels.length - 2);
+  const at = framed(d, b, "bar", [{ ...d.series[0]!, values: steps.map((s) => Math.max(s.from, s.to)) }, ...(lo < 0 ? [{ name: "", values: steps.map(() => lo) }] : [])], told);
   const wide = Math.min(at.font * 3.2, at.band * 0.62);
   const status = d.series[0]!.status;
   const about = d.focus?.row ?? steps.reduce((m, s, i) => (s.whole ? i : m), -1);
@@ -239,22 +241,37 @@ export function waterfall(d: ChartPoints, b: Box): Scene {
 
 // ---------- lines ----------
 
-/** the shade under a line: a wash when it is measured, needles when projected, dots when simulated */
-function under(r: { p: Pt; hard?: true }[], base: number, status: Shape["status"], tone: Tone, scene: { fills: NonNullable<Scene["fills"]> }, top: number): Shape[] {
+/** a wash that is there at the line and gone at zero, on whichever side of zero the line is */
+function fading(at: ChartLayout, base: number, tone: Tone, most: number): Wash {
+  const [top, low] = [Math.min(at.plot.y, base), Math.max(foot(at), base)];
+  const z = (base - top) / (low - top || 1);
+  // it thins quickly at first, then slowly: a light under the line, not a block
+  const above = [[0, most], [0.45, most * 0.42], [1, 0]].map(([k, o]) => ({ at: k! * z, tone, opacity: o! }));
+  return { x1: 0, y1: top, x2: 0, y2: low, stops: z > 0.995 ? above : [...above, { at: z + (1 - z) * 0.55, tone, opacity: most * 0.42 }, { at: 1, tone, opacity: most }] };
+}
+/** the shade under a line, fading out before zero: a wash when it is measured, and in it fine lines when projected, dots when simulated */
+function under(r: { p: Pt; hard?: true }[], at: ChartLayout, base: number, status: Shape["status"], tone: Tone, scene: { fills: NonNullable<Scene["fills"]> }): Shape[] {
   if (r.length < 2) return [];
   const pts = r.map((q) => q.p);
   const [x0, x1] = [pts[0]![0], pts.at(-1)![0]];
-  if (!status) {
-    scene.fills.push({ x1: 0, y1: top, x2: 0, y2: base, stops: [{ at: 0, tone, opacity: 0.34 }, { at: 1, tone, opacity: 0.02 }] });
-    return [{ d: `${eased(r)}L${f(x1)} ${f(base)}L${f(x0)} ${f(base)}Z`, as: "fill", fill: scene.fills.length - 1, cls: "chart-fill" }];
-  }
-  const y = r.length >= 5 && !r[0]!.hard ? curveY(pts) : straightY(pts);
+  const wash = (most: number) => scene.fills.push(fading(at, base, tone, most)) - 1;
+  const area: Shape = { d: `${eased(r)}L${f(x1)} ${f(base)}L${f(x0)} ${f(base)}Z`, as: "fill", fill: wash(status ? 0.2 : 0.46), cls: "chart-fill" };
+  if (!status) return [area];
+  const y = r.length >= 4 && !r[0]!.hard ? curveY(pts) : straightY(pts);
   const n = Math.max(2, Math.round((x1 - x0) / (status === "projected" ? 6 : 7)));
   const xs = Array.from({ length: n + 1 }, (_, i) => x0 + ((x1 - x0) * i) / n);
-  if (status === "projected") return [{ d: xs.map((x) => seg(x, y(x) + 3, x, base)).join(""), as: "stroke", width: 1, tone, opacity: 0.55, cls: "chart-fill" }];
-  const at: Pt[] = [];
-  for (const x of xs) for (let q = base - 4; q > y(x) + 4; q -= 7) at.push([x, q]);
-  return [{ d: dotsAt(at.slice(0, 4000)), as: "dots", width: 1.6, tone, opacity: 0.6, cls: "chart-fill" }];
+  if (status === "projected") return [area, { d: xs.map((x) => seg(x, y(x), x, base)).join(""), as: "stroke", width: 1, fill: wash(0.8), cls: "chart-fill" }];
+  const dots: Pt[] = [];
+  for (const x of xs) {
+    const [a, z] = [Math.min(y(x), base) + 4, Math.max(y(x), base) - 4];
+    for (let q = base > y(x) ? z : a; q >= a && q <= z; q += base > y(x) ? -7 : 7) dots.push([x, q]);
+  }
+  return [area, { d: dotsAt(dots.slice(0, 6000)), as: "dots", width: 1.7, fill: wash(0.9), cls: "chart-fill" }];
+}
+/** a light round the one point a line is about */
+function lit(x: number, y: number, r: number, scene: { fills: NonNullable<Scene["fills"]> }): Shape[] {
+  scene.fills.push({ x1: x, y1: y, x2: x, y2: y, r: r * 4.5, stops: [{ at: 0, tone: POINT, opacity: 0.5 }, { at: 1, tone: POINT, opacity: 0 }] });
+  return [{ d: circle(x, y, r * 4.5), as: "fill", fill: scene.fills.length - 1, cls: "chart-lit" }, { d: circle(x, y, r), as: "fill", tone: POINT, cls: "chart-dot" }];
 }
 const straightY = (pts: readonly Pt[]) => (x: number) => {
   let i = 0;
@@ -266,7 +283,7 @@ const straightY = (pts: readonly Pt[]) => (x: number) => {
 export function lines(points: ChartPoints, b: Box): Scene {
   // a line on its own is what the chart is about
   const d = points.series.length > 1 ? points : { ...points, focus: { ...points.focus, series: 0 } };
-  const at = chartLayout(d.type === "area" ? d : { ...d, type: d.type === "figure" ? "area" : "line" }, b, { head: pinHead(d, b.w), bare: d.type === "figure" });
+  const at = chartLayout(d.type === "area" ? d : { ...d, type: d.type === "figure" ? "area" : "line" }, b, { head: pinHead(d, b), bare: d.type === "figure" });
   const scene = { fills: [] as NonNullable<Scene["fills"]> };
   const base = at.ticks.find((t) => t.zero)?.y ?? foot(at);
   const shapes: Shape[] = [];
@@ -276,7 +293,8 @@ export function lines(points: ChartPoints, b: Box): Scene {
     const s = d.series[k]!;
     const tone = toneOf(d, k);
     const rs = runs(s.values, at);
-    if (d.type === "area" || d.series.length === 1) for (const r of d.type === "step" ? rs.map(stepped) : rs) shapes.push(...under(r, base, s.status, tone, scene, at.plot.y));
+    // the one it is about has the shade; in an area every series has
+    if (d.type === "area" || d.focus?.series === k) for (const r of d.type === "step" ? rs.map(stepped) : rs) shapes.push(...under(r, at, base, s.status, tone, scene));
     const path = d.type === "step" ? rs.map((r) => r.reduce((o, q, i) => (i ? `${o}H${f((r[i - 1]!.p[0] + q.p[0]) / 2)}V${f(q.p[1])}H${f(q.p[0])}` : `M${f(q.p[0])} ${f(q.p[1])}`), "")).join("") : rs.map(eased).join("");
     shapes.push({ d: path, as: "stroke", width: d.focus?.series === k ? 2.5 : 1.75, tone, cls: "chart-stroke", status: s.status, s: k });
     const dots = at.lines[k]!.dots;
@@ -284,7 +302,10 @@ export function lines(points: ChartPoints, b: Box): Scene {
   }
   const fr = frame(at);
   const p = pins(d, at);
-  return { w: at.w, h: at.h, font: at.font, shapes: [...fr.shapes, ...shapes, ...p.shapes], words: [...fr.words, ...endWords(d, at), ...(d.pins?.length ? [] : valueWords(at)), ...p.words], ...scene, stops: rowStops(d, at, crossed(d, at)), key: at.ends ? undefined : keyOf(d), enter: "uncover" };
+  // a line on its own is lit at its highest point, the one it says
+  const high = points.series.length === 1 && d.type !== "step" && !d.pins?.length ? pointRow({ ...points, focus: undefined }) : -1;
+  if (high >= 0) shapes.push(...lit(at.xs[high]!, at.y(points.series[0]!.values[high]!), at.font / 3, scene));
+  return { w: at.w, h: at.h, font: at.font, shapes: [...fr.shapes, ...shapes, ...p.shapes], words: [...fr.words, ...endWords(d, at), ...(d.pins?.length || points.headline?.value === points.series[0]!.values[high] ? [] : valueWords(at)), ...p.words], ...scene, stops: rowStops(d, at, crossed(d, at)), key: at.ends ? undefined : keyOf(d), enter: "uncover" };
 }
 
 /** fine upright lines under one curve, and one of them picked out: a height you can almost touch */
@@ -294,7 +315,7 @@ export function needles(d: ChartPoints, b: Box): Scene {
   const about = pointRow(d);
   const base = at.ticks.find((t) => t.zero)?.y ?? foot(at);
   const shapes: Shape[] = [];
-  const gap = b.w < 360 ? 5 : 7;
+  const gap = at.font < 12 ? 5 : 6.5;
   for (const r of runs(s.values, at)) {
     const pts = r.map((q) => q.p);
     const [x0, x1] = [pts[0]![0], pts.at(-1)![0]];
@@ -388,7 +409,10 @@ export function contours(d: ChartPoints, b: Box): Scene {
   const main = d.focus?.series ?? d.series.reduce((m, s, i) => (peak(s) > peak(d.series[m]!) ? i : m), 0);
   const rest = d.series.flatMap((s, i) => (i === main ? [] : runs(s.values, at).map((r) => curve(r.map((q) => q.p))))).join("");
   const r = runs(d.series[main]!.values, at);
+  const scene = { fills: [] as NonNullable<Scene["fills"]> };
+  const base = at.ticks.find((t) => t.zero)?.y ?? foot(at);
   const shapes: Shape[] = [
+    ...r.flatMap((q) => under(q, at, base, undefined, POINT, scene)),
     { d: rest, as: "stroke", width: 1, tone: 3, dash: "3 3", opacity: 0.75, cls: "chart-family" },
     { d: r.map((q) => curve(q.map((p) => p.p))).join(""), as: "stroke", width: 2.5, tone: POINT, cls: "chart-stroke", s: main, status: d.series[main]!.status },
   ];
@@ -404,7 +428,7 @@ export function contours(d: ChartPoints, b: Box): Scene {
       on: crossed({ ...d, series: [d.series[main]!], focus: { series: 0 } }, at)(i),
     };
   });
-  return { w: at.w, h: at.h, font: at.font, shapes: [...fr.shapes, ...shapes, ...p.shapes], words: [...fr.words, ...p.words], stops, key: [{ name: endName(d.series[main]!), tone: POINT, status: d.series[main]!.status }, { name: `the other ${d.series.length - 1}`, tone: 3, mark: "line" }], enter: "uncover" };
+  return { w: at.w, h: at.h, font: at.font, shapes: [...fr.shapes, ...shapes, ...p.shapes], words: [...fr.words, ...p.words], ...scene, stops, key: [{ name: endName(d.series[main]!), tone: POINT, status: d.series[main]!.status }, { name: `the other ${d.series.length - 1}`, tone: 3, mark: "line" }], enter: "uncover" };
 }
 
 /** many lines that cross, each number a small ring on its own: who overtook whom, and where they bunch */

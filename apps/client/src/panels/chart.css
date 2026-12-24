@@ -23,7 +23,7 @@
 .chart-title {
   flex: none;
   font-size: var(--text-14);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.25;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -35,11 +35,8 @@
 @container (min-width: 480px) {
   .chart-title { font-size: var(--text-16); }
 }
-@container (min-width: 720px) {
-  .chart-title { font-size: var(--text-20); }
-}
 @container (min-width: 1000px) {
-  .chart-title { font-size: var(--text-24); letter-spacing: -0.02em; }
+  .chart-title { font-size: var(--text-20); letter-spacing: -0.01em; }
 }
 
 .chart-key {
@@ -84,8 +81,8 @@
 .chart text { fill: currentColor; }
 .chart-tick { color: var(--color-mist); }
 .chart-pin { color: var(--color-frost); }
-.chart-mark { font-weight: 600; }
-.chart-big { font-size: 1.7em; font-weight: 600; letter-spacing: -0.02em; }
+.chart-mark { font-weight: 500; }
+.chart-big { font-size: 1.9em; font-weight: 400; letter-spacing: -0.03em; }
 .chart text.is-over { color: var(--color-raise); }
 /* words that stand on a flow: the card shows round them */
 .chart text.is-halo { paint-order: stroke; stroke: var(--color-raise); stroke-width: 0.35em; stroke-linejoin: round; }
@@ -148,13 +145,13 @@
 }
 .chart-headline b {
   color: var(--color-frost);
-  font-size: var(--text-24);
-  font-weight: 500;
+  font-size: var(--text-32);
+  font-weight: 400;
   line-height: 1.1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.035em;
 }
 @container (min-width: 480px) {
-  .chart-headline b { font-size: var(--text-32); }
+  .chart-headline b { font-size: var(--text-40); }
 }
 @container (min-width: 720px) {
   .chart-headline { font-size: var(--text-14); }

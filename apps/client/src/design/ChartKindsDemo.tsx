@@ -1,7 +1,7 @@
 /** #/design: every kind of chart, each on the question it answers best (docs/charts.md). Made-up numbers, through the same reading a card uses. */
 
 import type { CSSProperties } from "react";
-import { chartData, CHART_KINDS, type ChartDoc } from "@foundation/protocol";
+import { chartCard, chartData, CHART_KINDS, type ChartDoc } from "@foundation/protocol";
 import { ChartFace } from "../panels/ChartView";
 
 type Rows = (string | number)[][];
@@ -32,48 +32,55 @@ const CLASSES: Rows = [["Class", "Weight"], ["Frame", 412], ["Coil", 268], ["Com
 const UNITS: Rows = [["Month", "Units"], ...MONTHS.map((m, i) => [m, Math.round(40 + i * 22 + 60 * bell(i, 7, 4))])];
 
 type Ask = Omit<ChartDoc, "table" | "series"> & { series: string[]; status?: "projected" | "simulated" };
-const ASKS: [title: string, rows: Rows, ask: Ask, w?: number, h?: number][] = [
+const ASKS: [title: string, rows: Rows, ask: Ask][] = [
+  ["Hardware grows sixteenfold in four years", PLAN, { type: "area", x: "Year", series: ["Hardware"], headline: "last" }],
+  ["The same plan, not yet booked", PLAN, { type: "area", x: "Year", series: ["Hardware"], status: "projected" }],
   ["Hardware passes $100M in 2030", PLAN, { type: "bar", x: "Year", series: ["Hardware"] }],
   ["Service and software catch up with hardware", PLAN, { type: "stacked", x: "Year", series: ["Hardware", "Service", "Software"], headline: "last", focus: "Software" }],
   ["August is the first month past 250", UNITS, { type: "dots", x: "Month", series: ["Units"], unit: "units", headline: "total", focus: "Aug" }],
   ["Spring starts slowly", UNITS, { type: "lollipop", x: "Month", series: ["Units"], unit: "units", focus: "Mar" }],
-  ["Half the cost is the compressor and the exchanger", COST, { type: "waterfall", x: "Part", series: ["Cost"] }, 720, 340],
+  ["Half the cost is the compressor and the exchanger", COST, { type: "waterfall", x: "Part", series: ["Cost"] }],
   ["Four of five sites are above seventy", SITES, { type: "meters", x: "Site", series: ["Yield"] }],
   ["Only the assembly hall is past its goal", SITES, { type: "bullet", x: "Site", series: ["Yield"], target: "Goal", focus: "Assembly hall" }],
   ["The test cell came the furthest", SITES, { type: "range", x: "Site", series: ["Before", "Yield"], focus: "Test cell" }],
   ["One in eight who ask ends up installed", PIPE, { type: "funnel", x: "Step", series: ["Homes"], unit: "homes" }],
-  ["Solar empties the middle of the day", DAY, { type: "line", x: "Hour", series: ["Load", "With solar"], focus: "With solar", pins: [{ at: "13:00", text: "1.9 GW of sun at one o’clock", series: "With solar" }] }, 720, 340],
+  ["Solar empties the middle of the day", DAY, { type: "line", x: "Hour", series: ["Load", "With solar"], focus: "With solar", pins: [{ at: "13:00", text: "1.9 GW of sun at one o’clock", series: "With solar" }] }],
   ["Load peaks between six and seven", DAY, { type: "area", x: "Hour", series: ["Load"], headline: "peak" }],
   ["Three price steps in a day", [["Hour", "Price"], ...hours.map((h) => [`${h}:00`, h < 7 ? "$0.12" : h < 16 ? "$0.21" : h < 21 ? "$0.38" : "$0.16"] as [string, string])], { type: "step", x: "Hour", series: ["Price"] }],
-  ["Six in the evening sets the bill", DAY, { type: "needles", x: "Hour", series: ["Load"], pins: [{ at: "18:00", text: "The peak the grid is built for" }] }, 720, 340],
-  ["The evening is where the energy goes", DAY, { type: "field", x: "Hour", series: ["Load"], axis: "Demand" }, 720, 400],
+  ["Six in the evening sets the bill", DAY, { type: "needles", x: "Hour", series: ["Load"], pins: [{ at: "18:00", text: "The peak the grid is built for" }] }],
+  ["The evening is where the energy goes", DAY, { type: "field", x: "Hour", series: ["Load"], axis: "Demand" }],
   ["The range widens as the year goes on", YEAR, { type: "band", x: "Month", series: ["Low", "Middle", "High"], unit: "units" }],
-  ["Every day has the same two hills", FAMILY, { type: "contours", x: "Hour", series: FAMILY[0]!.slice(1).map(String), unit: "MWh", headline: "peak", focus: "Day 28", pins: [{ at: "9:00", text: "Morning" }, { at: "18:00", text: "Evening, and higher" }] }, 720, 400],
-  ["Line 8 climbs past the rest", RACE, { type: "streams", x: "Week", series: RACE[0]!.slice(1).map(String), focus: "Line 8" }, 720, 400],
-  ["Each district peaks later than the last", RIDGE, { type: "surface", x: "Month", series: ["Harbour", "Hill", "Valley", "Coast"], unit: "kW" }, 720, 460],
-  ["Listing and the pilot line overlap by three months", WORK, { type: "timeline", x: "Work", series: ["Start", "End"], group: "Kind", focus: "Launch" }, 720, 340],
-  ["Unit 4 waits for the pump twice", SHIFT, { type: "timeline", x: "Person", series: ["Start", "End"], group: "Unit", unit: "min", focus: "Unit 4" }, 720, 300],
-  ["Larger homes draw more, but not evenly", HOMES, { type: "scatter", x: "Floor area", series: ["Peak load"], size: "People", group: "Kind" }, 720, 400],
+  ["Every day has the same two hills", FAMILY, { type: "contours", x: "Hour", series: FAMILY[0]!.slice(1).map(String), unit: "MWh", headline: "peak", focus: "Day 28", pins: [{ at: "9:00", text: "Morning" }, { at: "18:00", text: "Evening, and higher" }] }],
+  ["Line 8 climbs past the rest", RACE, { type: "streams", x: "Week", series: RACE[0]!.slice(1).map(String), focus: "Line 8" }],
+  ["Each district peaks later than the last", RIDGE, { type: "surface", x: "Month", series: ["Harbour", "Hill", "Valley", "Coast"], unit: "kW" }],
+  ["Listing and the pilot line overlap by three months", WORK, { type: "timeline", x: "Work", series: ["Start", "End"], group: "Kind", focus: "Launch" }],
+  ["Unit 4 waits for the pump twice", SHIFT, { type: "timeline", x: "Person", series: ["Start", "End"], group: "Unit", unit: "min", focus: "Unit 4" }],
+  ["Larger homes draw more, but not evenly", HOMES, { type: "scatter", x: "Floor area", series: ["Peak load"], size: "People", group: "Kind" }],
   ["Every site improved, one by twice as much", SITES, { type: "slope", x: "Site", series: ["Before", "Yield"] }],
-  ["Weekends start later", WEEK, { type: "heat", x: "Hour", series: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], unit: "kW" }, 720, 340],
-  ["The day on a clock", DAY, { type: "radial", x: "Hour", series: ["Load", "With solar"] }, 460, 400],
-  ["Two thirds of what is built goes to homes", FLOW, { type: "sankey", x: "From", to: "To", series: ["Units"], unit: "units", focus: "Homes" }, 720, 400],
+  ["Weekends start later", WEEK, { type: "heat", x: "Hour", series: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], unit: "kW" }],
+  ["The day on a clock", DAY, { type: "radial", x: "Hour", series: ["Load", "With solar"] }],
+  ["Two thirds of what is built goes to homes", FLOW, { type: "sankey", x: "From", to: "To", series: ["Units"], unit: "units", focus: "Homes" }],
   ["Nearly half the energy is heat", SHARE, { type: "ring", x: "Where it goes", series: ["Energy"] }],
   ["Three quarters of the fleet is running", FLEET, { type: "waffle", x: "State", series: ["Units"], unit: "units" }],
   ["Frame and coil are half the weight", CLASSES, { type: "treemap", x: "Class", series: ["Weight"], unit: "kg" }],
-  ["Units a month", UNITS, { type: "figure", x: "Month", series: ["Units"], unit: "units" }, 300, 220],
+  ["Units a month", UNITS, { type: "figure", x: "Month", series: ["Units"], unit: "units" }],
   ["Planned revenue, drawn as a plan", PLAN, { type: "stacked", x: "Year", series: ["Hardware", "Service", "Software"], status: "projected" }],
   ["A simulated day, drawn as one", DAY, { type: "area", x: "Hour", series: ["With solar"], status: "simulated" }],
 ];
 
 export function ChartKindsDemo() {
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-6)" }}>
-      {ASKS.map(([title, rows, { status, series, ...ask }, w = 460, h = 320]) => (
-        <div key={title} data-chart-kind={ask.type} title={CHART_KINDS[ask.type].words} style={{ width: w, height: h, borderRadius: "var(--radius-card)", boxShadow: "0 0 0 1px var(--color-line)", overflow: "hidden", flex: "none" } as CSSProperties}>
-          <ChartFace title={title} data={chartData({ ...ask, table: "sample", series: series.map((column) => ({ column, ...(status ? { status } : {}) })) }, { name: "Sample", cells: cells(rows) })} w={w} h={h} />
-        </div>
-      ))}
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "var(--space-6)" }}>
+      {ASKS.map(([title, rows, { status, series, ...ask }]) => {
+        const data = chartData({ ...ask, table: "sample", series: series.map((column) => ({ column, ...(status ? { status } : {}) })) }, { name: "Sample", cells: cells(rows) });
+        // the size its numbers deserve, as a card gets when nobody says one
+        const { w, h } = data.ok ? chartCard(data) : { w: 300, h: 200 };
+        return (
+          <div key={title} data-chart-kind={ask.type} title={CHART_KINDS[ask.type].words} style={{ width: w, height: h, borderRadius: "var(--radius-card)", boxShadow: "0 0 0 1px var(--color-line)", overflow: "hidden", flex: "none" } as CSSProperties}>
+            <ChartFace title={title} data={data} w={w} h={h} />
+          </div>
+        );
+      })}
     </div>
   );
 }

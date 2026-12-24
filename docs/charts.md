@@ -11,13 +11,26 @@ the drawing is `apps/client/src/charts/`, and the specimens are `#/design` → C
   accent, it is two charts.
 - **Texture is what the numbers are.** Solid is measured or booked. Fine upright lines are projected. Dots are
   simulated. The key says the word as well, so it never rests on the texture alone.
-- **Guides recede.** Dotted lines at round numbers, a ruler along the foot, small quiet type. Nothing has a box round it.
+- **A line has its shade.** Anything in order (years, months, hours) is a line with an area under it that fades out before
+  zero. The shade belongs to the one series the chart is about; in an `area` every series has its own. Its highest point,
+  or the end of a `figure`, is lit.
+- **Said once.** When every mark can say its value there is no axis up the side. A headline is not said again on the line.
+- **Guides recede.** Four round numbers at most, dotted lines at them, a ruler along the foot, small quiet type. Nothing has a box round it.
 - **The title is the finding**, as a sentence. A headline is worked out from the cells, so it can't go stale. A pin is a
   few words standing on a point: the why, not the value.
 - **Counting in dots says what one dot is.** Dots placed at random say so.
 - **Drawn in once**, the first time it is seen, under a second and a half, and not at all with reduced motion.
 
+## Its size
+
+A few values stretched over a wide card read as empty. `chartRoom(points)` says how much room the numbers deserve, in type
+sizes, and a drawing is held near it: five bars in a wide card stand together at its left. `chartCard(points)` is the same
+as a card, and it is the size `add_chart` gives when nobody says one, so leave `w` and `h` out unless the place needs
+another. Asked for much more room than that, the tool says so.
+
 ## Which kind
+
+Try `area` first when the bottom is in order; bars are for things side by side.
 
 | The question | Kinds |
 |---|---|
