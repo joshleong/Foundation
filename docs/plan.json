@@ -4434,6 +4434,15 @@
       "area": "shell",
       "status": "review",
       "body": "Josh, 2026-12-24, “offer more icons for the left panel to help organize better … better ways to visualize and organize”.\n\nBuilt: the lists as marks, an icon and a colour for each grid, pinned grids, branches on a line, remembered folds and arrow keys. See DESIGN §5, Side menu · marks, pins and keys.\n\nLeft: icons and pins on the team's Vercel server stay on the device, because it keeps no preferences."
+    },
+    {
+      "id": "code-sessions",
+      "title": "Coding sessions in the left panel: Claude Code, Codex, Antigravity, Devin and T3",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "shell",
+      "status": "review",
+      "body": "Josh, 2026-12-24, “I do so much coding still in Claude Code, I'd like to move some of those sessions over to this panel as well, to keep track of these sessions of coding and sync them”.\n\nBuilt: every tool's sessions on this computer by project, with state and last activity, opening in their own app. See DESIGN §5, Side menu · Sessions.\n\nLeft: press it in an installed desktop app after a release; links to one session for Antigravity and Devin if they make them; cloud sessions; T3 0.1.17 (Foundation pins 0.1.14)."
     }
   ]
 }

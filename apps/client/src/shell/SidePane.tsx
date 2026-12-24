@@ -99,7 +99,7 @@ const VIEW_NAME: Record<UiState["spacesView"], string> = { all: "All Grids", rec
 const SEG_VIEWS = ["all", "recent"] as const;
 const MORE_VIEWS = ["notes", "tables", "sessions", "chats"] as const;
 type MoreView = (typeof MORE_VIEWS)[number];
-const MORE_HINT: Record<MoreView, string> = { notes: "Pages and notes by grid", tables: "Sheets by grid", sessions: "T3 threads and Claude Code, by project", chats: "Channels and direct messages" };
+const MORE_HINT: Record<MoreView, string> = { notes: "Pages and notes by grid", tables: "Sheets by grid", sessions: FLOWFORM ? "T3 threads and Claude Code, by project" : "Claude Code, Codex, Antigravity, Devin and T3, by project", chats: "Channels and direct messages" };
 /** All Grids, by kind (2026-12-15, Josh: "organize and collapse by type"): each kind a group that folds; inside a
     grid, what it holds stays under it whatever its kind */
 const KIND_GROUPS: SpaceKind[] = ["grid", "deck", "app", "page"];

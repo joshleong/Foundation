@@ -5,6 +5,7 @@
  */
 
 import { SendDemo } from "./SendDemo";
+import { CodeSessionsDemo } from "./CodeSessionsDemo";
 import { MenuArrangeDemo, MenuMarksDemo } from "./MenuArrangeDemo";
 import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
@@ -1140,6 +1141,10 @@ function DesignSections() {
 
       <Section title="Side menu, marked and pinned" note="2026-12-24, Josh: “offer more icons for the left panel to help organize better … better ways to visualize and organize”. The lists stand as marks, one press each, and the one that shows says its name. A grid wears the icon its name suggests until you choose another, in one of six quiet colours (right-click, Icon and colour). Pinned grids stand first, in your order. What is inside a grid hangs from a line. The arrow keys walk the rows: right opens, left folds, F2 renames, Alt and an arrow moves.">
         <MenuMarksDemo />
+      </Section>
+
+      <Section title="Sessions in the side menu" note="2026-12-24, Josh: “I do so much coding still in Claude Code, I'd like to move some of those sessions over to this panel … Codex, Claude, Antigravity and Devin in there as well, with the appropriate icons”. The tools stand first as marks; a press narrows the list to one. What is at work comes next, then the projects, newest first, each row with its tool's mark and when it last moved. A press opens the session in its own app. These are made up.">
+        <CodeSessionsDemo />
       </Section>
 
       <Section title="All Grids, arranged by hand and sorted" note="Search by grid, section or item name. Use a type filter to narrow the results. In the tree, the arrow reveals child grids and the list button shows notes and tables. Sort by name or recent changes, or drag a row to set a personal order.">
