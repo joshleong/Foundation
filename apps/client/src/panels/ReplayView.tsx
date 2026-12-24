@@ -39,9 +39,11 @@ import { NoteFace, shownNotes, useMarksOn } from "../shell/CardNotes";
 import { MarginNotes } from "../shell/MarginNotes";
 import type { Stand } from "../lib/marginNotes";
 import { COLHEAD_H, CONTENT_PAD, ROWNUM_W, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, recordedSectionFlow, sectionFlow, liveFit, type PanelMeta, type NoteMeta, type SectionFlow, type AnyObject } from "../state/store";
+import { CREW_FACES, CrewFace, faceThen } from "../shell/CrewFace";
+import { PeerFace } from "../shell/Presence";
 import { activeBoard } from "../sync/board";
 import { toast, useUi } from "../state/ui";
-import { meetingSeats, useRoster } from "../characters/roster";
+import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { CadPreview } from "../cad/CadPreview";
 import { MODEL_EXT } from "../cad/model";
 import { renderMarkdown } from "../utils/markdown";
@@ -792,6 +794,23 @@ function PastSeats({ timeline, at, line }: MeetingMoment & { line?: HuddleLine }
   </div>;
 }
 
+/** an agent's pointer in the past wears the picture known for its name then (CrewFace.tsx faceThen) */
+function PastFace({ name, doc, meeting }: { name: string; doc: Y.Doc; meeting?: readonly string[] }) {
+  const roster = useRoster();
+  return <CrewFace name={name} character={faceThen(name, doc, roster, meeting)} size={18} />;
+}
+
+/** a pointer's name, with whose it is before it; `character`: the design page's, which has no server */
+export function PastName({ name, agent, doc, meeting, character }: { name: string; agent: boolean; doc?: Y.Doc; meeting?: readonly string[]; character?: RosterCharacter }) {
+  if (!CREW_FACES) return <span>{name}</span>;
+  return (
+    <span className="has-face">
+      {!agent ? <PeerFace name={name} agent={false} size={18} /> : doc && !character ? <PastFace name={name} doc={doc} meeting={meeting} /> : <CrewFace name={name} character={character} size={18} />}
+      <b>{name}</b>
+    </span>
+  );
+}
+
 /** the cards of a section in a rebuilt document, at their places; they move on short springs between moments */
 export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment, layout, entering = false }: {
   doc: Y.Doc; sectionId: string; availW: number; skip?: (o: ObjectDoc) => boolean;
@@ -835,7 +854,7 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
               <path d="M2 1.5 13 8l-5 1.2L5.6 14Z" fill="currentColor" />
             </svg>
-            <span>{c.n}</span>
+            <PastName name={c.n} agent={!!c.a} doc={doc} meeting={moment?.timeline.agents} />
           </motion.span>
         );
       })}
