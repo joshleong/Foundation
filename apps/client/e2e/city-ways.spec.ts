@@ -39,7 +39,7 @@ test("a highway joins two cities by their own roads, and a wire beside it rests 
     page.evaluate(([from, to]) => {
       const g = document.querySelector<SVGGElement>(".city-way-line")!;
       const bed = g.querySelector<SVGPathElement>(".way-bed")!;
-      const box = (id: string) => document.querySelector(`.obj-slot[data-obj-id="${id}"]`)!.getBoundingClientRect();
+      const box = (id: string) => document.querySelector(`[data-city-plate="${id}"]`)!.getBoundingClientRect();
       const m = bed.getScreenCTM()!;
       const at = (n: number) => bed.getPointAtLength(n).matrixTransform(m);
       const [p, q] = [at(0), at(bed.getTotalLength())];
@@ -49,6 +49,8 @@ test("a highway joins two cities by their own roads, and a wire beside it rests 
         d: bed.getAttribute("d"),
         starts: Math.abs(p.x - ra.right),
         ends: Math.abs(q.x - rb.left),
+        // each city's own road runs through its middle
+        level: Math.max(Math.abs(p.y - (ra.top + ra.bottom) / 2), Math.abs(q.y - (rb.top + rb.bottom) / 2)),
         lights: [...g.querySelectorAll(".is-head")].every((c) => c.getAttribute("cx") === "5"),
         wire: shown(".pipe-body path, .pipe-end, .pipe-trace"),
         beds: shown(".way-bed"),
@@ -63,6 +65,7 @@ test("a highway joins two cities by their own roads, and a wire beside it rests 
   expect(first.lifted, "over the sections").toBe(true);
   expect(first.starts, "from the one city's edge").toBeLessThan(6);
   expect(first.ends, "to the other's").toBeLessThan(6);
+  expect(first.level, "level with the road each city has").toBeLessThan(1.5);
 
   // the formula's line between the two tables: one thin stroke, its road and arrow not drawn
   const line = page.locator(`.wire-layer .pipe[data-from="${rows.id}"]`);
@@ -77,6 +80,8 @@ test("a highway joins two cities by their own roads, and a wire beside it rests 
   // the city changes size, and its road follows
   await tool("size_card", { id: a.id, w: 700, h: 480 });
   await expect.poll(async () => (await read()).d, { timeout: 8000 }).not.toBe(first.d);
-  expect((await read()).starts).toBeLessThan(6);
+  await expect.poll(async () => { const r = await read(); return Math.max(r.starts, r.ends, r.level); }, { timeout: 8000 }).toBeLessThan(6);
+  await settle(page, 600);
+  expect((await read()).level).toBeLessThan(1.5);
   await context.close();
 });
