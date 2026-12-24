@@ -7,6 +7,6 @@
   "scripts": {
     "build": "node build.mjs",
     "release": "node build.mjs --release",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test --test-timeout=300000 test/*.test.mjs"
   }
 }

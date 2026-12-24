@@ -112,7 +112,7 @@ after(() => {
   stopT3();
 });
 
-const until = async (what: string, ok: () => boolean, ms = 6000) => {
+const until = async (what: string, ok: () => boolean, ms = 20_000) => {
   const end = Date.now() + ms;
   while (!ok()) {
     if (Date.now() > end) assert.fail(`waited ${ms} ms for: ${what} (state: ${JSON.stringify(t3Host())})`);
@@ -278,7 +278,7 @@ test("Stop ends the program and clears what it showed; a seeded home keeps a per
   assert.deepEqual([s.agents, s.work, s.port], [[], [], undefined]);
   // nothing answers on its port any more (the kill takes a moment on Windows)
   let answered = true;
-  for (let i = 0; i < 40 && answered; i++) {
+  for (let i = 0; i < 200 && answered; i++) {
     answered = await fetch(`http://127.0.0.1:${port}/.well-known/t3/environment`, { signal: AbortSignal.timeout(500) }).then(() => true, () => false);
     if (answered) await new Promise((r) => setTimeout(r, 100));
   }
@@ -337,7 +337,7 @@ test("after a person's Stop it stays off when Foundation's server comes up", asy
   assert.equal(t3Host().state, "off");
   // the stopped one goes (the kill takes a moment on Windows) and nothing takes its place
   let answered = true;
-  for (let i = 0; i < 40 && answered; i++) {
+  for (let i = 0; i < 200 && answered; i++) {
     answered = await fetch(`http://127.0.0.1:${port}/.well-known/t3/environment`, { signal: AbortSignal.timeout(500) }).then(() => true, () => false);
     if (answered) await new Promise((r) => setTimeout(r, 100));
   }

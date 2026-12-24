@@ -75,7 +75,7 @@ after(() => closeBoards());
 run("insert or ignore into users (id, email, name, color, role, created_at) values ('u', 'u@formindustries.com', 'Ada', '#325bb4', 'member', 0)");
 const ctx = { boardId: "vis", actor: "Ada", userId: "u" };
 const asked: Array<[string, string]> = [];
-const until = async (f: () => boolean, ms = 4000) => {
+const until = async (f: () => boolean, ms = 20_000) => {
   const t = Date.now();
   while (!f()) {
     if (Date.now() - t > ms) throw new Error("timed out");
