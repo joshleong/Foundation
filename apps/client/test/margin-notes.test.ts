@@ -147,14 +147,21 @@ test("eighty notes among 250 cards are placed in a few milliseconds", () => {
   const cards = Array.from({ length: 250 }, (_, i) => card(`c${i}`, i, { w: 176, h: 176, cell: { c: (i % 16) * 4, r: Math.floor(i / 16) * 3 } }));
   const notes = Array.from({ length: 80 }, (_, i) => about(`n${i}`, `c${i * 3}`, 1000 + i));
   const huge = { ...sec(), layout: { columns: 24 } } as Section;
-  recordedSectionFlow(huge, { w: 9000, h: 6000 }, [...cards, ...notes]);
-  const t = performance.now();
-  for (let i = 0; i < 10; i++) recordedSectionFlow(huge, { w: 9000, h: 6000 }, [...cards, ...notes]);
-  const each = (performance.now() - t) / 10;
-  const t0 = performance.now();
-  for (let i = 0; i < 10; i++) recordedSectionFlow(huge, { w: 9000, h: 6000 }, cards);
-  const bare = (performance.now() - t0) / 10;
-  assert.ok(each - bare < 25, `${each.toFixed(1)} ms with the notes, ${bare.toFixed(1)} without`);
+  // the quickest of many: what the work costs, not what else the computer was doing
+  const quickest = (list: AnyObject[]) => {
+    let best = Infinity;
+    for (let i = 0; i < 30; i++) {
+      const t = performance.now();
+      recordedSectionFlow(huge, { w: 9000, h: 6000 }, list);
+      best = Math.min(best, performance.now() - t);
+    }
+    return best;
+  };
+  const bare = quickest(cards);
+  const withNotes = quickest([...cards, ...notes]);
+  assert.equal(recordedSectionFlow(huge, { w: 9000, h: 6000 }, [...cards, ...notes]).pos.size, 250);
+  assert.ok(withNotes - bare < 25, `${withNotes.toFixed(1)} ms with the notes, ${bare.toFixed(1)} without`);
+  if (process.env.SAY) console.log(`${withNotes.toFixed(2)} ms with the notes, ${bare.toFixed(2)} without`);
 });
 
 test("the room is worked out from the type the styles draw", () => {
