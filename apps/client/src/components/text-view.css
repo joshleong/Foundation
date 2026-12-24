@@ -57,7 +57,7 @@
 }
 /* its voice: a headline large and light with its lines close, a sentence to read, a label beside a value */
 .text-inner[data-voice="display"] {
-  font-weight: 400;
+  font-weight: 300;
   line-height: 1.04;
   letter-spacing: -0.035em;
 }
