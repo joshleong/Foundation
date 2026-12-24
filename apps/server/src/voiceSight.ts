@@ -1,6 +1,7 @@
 import { apiClient, defaultModel } from "./agentkinds.ts";
 import { HttpError } from "./http.ts";
-import { findSeat, seatKind } from "./posted.ts";
+import { seatKind } from "./posted.ts";
+import { findSeat } from "./seats.ts";
 import { vendorFetch, vendorModel } from "./vendors.ts";
 
 /** One private question for one of this grid's API seats. No tools, shared history or model fallback. */

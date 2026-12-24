@@ -364,7 +364,7 @@ async function doPull(userId: string, roomId: string): Promise<PullReport> {
         const height = Math.max(DEFAULT_ROW_H, Math.ceil(spanH + PAD * 2));
         const cols = empty ? [width] : [...tracks.cols, width];
         const rows = [Math.max(tracks.rows[0] ?? DEFAULT_ROW_H, height), ...tracks.rows.slice(1)];
-        m.grid.set("tracks", { cols, rows });
+        m.grid.set("tracks", { ...tracks, cols, rows });
         m.sections.set(sid, { id: sid, name, c0: c, r0: 0, c1: c, r1: rows.length - 1 } satisfies SectionDoc);
         offsets[s.canvas] = { section: sid, dx: PAD - minX, dy: PAD - minY };
       } else if (v === "update") {

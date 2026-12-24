@@ -15,8 +15,10 @@
 
 import { memo, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { TrailAct, TrailMark } from "@foundation/protocol";
-import { getObject, getState, gridSize, objectWorldRect, subscribe, type NoteMeta } from "../state/store";
+import { getObject, getState, gridSize, objectWorldRect, standsBeside, subscribe, type NoteMeta } from "../state/store";
 import { CardNotes, shownNotes, useNotesAbout, useThread } from "./CardNotes";
+import { MarginNotes } from "./MarginNotes";
+import type { Stand } from "../lib/marginNotes";
 import { openTrail } from "../trail/state";
 import { EyeGlyph, PenGlyph } from "./glyphs";
 import { useFullGridServer } from "../lib/capabilities";
@@ -45,6 +47,7 @@ const tone = (crew: number) => ({ ["--trail-tone" as string]: `var(--color-crew-
 
 const NO_MARKS: TrailMark[] = [];
 const NO_NOTES: NoteMeta[] = [];
+const NO_STANDS: Stand[] = [];
 
 /** a card's marks and margin notes; nothing at all when it has none (marks off: a person's notes still show) */
 export const CardTrail = memo(function CardTrail({ id }: { id: string }) {
@@ -53,13 +56,16 @@ export const CardTrail = memo(function CardTrail({ id }: { id: string }) {
   const on = useTrail((s) => s.on);
   const open = useThread()?.card === id;
   const notes = useMemo(() => shownNotes(all, on), [all, on]);
+  // the ones standing open beside the card (lib/marginNotes.ts); hidden with the agents' marks when they are an agent's
+  const beside = useSyncExternalStore(subscribe, () => standsBeside(id));
+  const stands = useMemo(() => beside.filter((s) => notes.some((n) => n.id === s.id)), [beside, notes]);
   const shown = on ? marks : NO_MARKS;
   if (!shown.length && !notes.length && !open) return null;
-  return <CardTrailView card={id} marks={shown} notes={notes} />;
+  return <CardTrailView card={id} marks={shown} notes={notes} stands={stands} />;
 });
 
 /** drawn from what it is given (the design page draws it with marks and notes of its own) */
-export function CardTrailView({ card, marks, notes = NO_NOTES, notesOpen }: { card?: string; marks: TrailMark[]; notes?: NoteMeta[]; /** the design page: the notes drawn open */ notesOpen?: boolean }) {
+export function CardTrailView({ card, marks, notes = NO_NOTES, stands = NO_STANDS, notesOpen }: { card?: string; marks: TrailMark[]; notes?: NoteMeta[]; /** those of them that stand open beside the card, and where */ stands?: Stand[]; /** the design page: the notes drawn open */ notesOpen?: boolean }) {
   const open = useThread()?.card === card && !!card;
   const now = useTrail((s) => s.now);
   const far = useTrail((s) => s.far);
@@ -82,7 +88,8 @@ export function CardTrailView({ card, marks, notes = NO_NOTES, notesOpen }: { ca
           )}
         </div>
       )}
-      {card && <CardNotes card={card} notes={notes} far={far} open={notesOpen} />}
+      {card && (stands.length > 0 || open) && <MarginNotes card={card} notes={notes} stands={stands} />}
+      {card && <CardNotes card={card} notes={notes} stands={stands} far={far} open={notesOpen} />}
     </div>
   );
 }

@@ -21,7 +21,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import * as Y from "yjs";
-import { boardMaps, chartOf, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
+import { boardMaps, chartOf, loopFileFrom, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
@@ -37,10 +37,15 @@ import { togetherLooks } from "./togetherLooks";
 import { MeetingCad } from "./MeetingPortals";
 import { agentsAt, frameTake, sceneTiles, type ReplayScene } from "./replayScene";
 import { ExpandGlyph } from "../shell/glyphs";
-import { COLHEAD_H, CONTENT_PAD, ROWNUM_W, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, recordedSectionFlow, sectionFlow, liveFit, type PanelMeta, type SectionFlow, type AnyObject } from "../state/store";
+import { NoteFace, shownNotes, useMarksOn } from "../shell/CardNotes";
+import { MarginNotes } from "../shell/MarginNotes";
+import type { Stand } from "../lib/marginNotes";
+import { COLHEAD_H, CONTENT_PAD, ROWNUM_W, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, recordedSectionFlow, sectionFlow, liveFit, type PanelMeta, type NoteMeta, type SectionFlow, type AnyObject } from "../state/store";
+import { CREW_FACES, CrewFace, faceThen } from "../shell/CrewFace";
+import { PeerFace } from "../shell/Presence";
 import { activeBoard } from "../sync/board";
 import { toast, useUi } from "../state/ui";
-import { meetingSeats, useRoster } from "../characters/roster";
+import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { CadPreview } from "../cad/CadPreview";
 import { MODEL_EXT } from "../cad/model";
 import { renderMarkdown } from "../utils/markdown";
@@ -583,8 +588,45 @@ export function drawing(doc: Y.Doc, sectionId: string, rect: { w: number; h: num
   const sec = maps.sections.get(sectionId);
   const objects = [...maps.objects.values()].filter(o => o.sectionId === sectionId
     && !(o.kind === "panel" && o.panel === "replay") && !skip?.(o));
-  const flow = sec && recordedSectionFlow(sec, rect, objects as AnyObject[]);
-  return { objects, flow };
+  const about = notesThen(doc, objects);
+  // the notes on a card go with it: laid out by their words of that moment, never drawn as cards of their own
+  const laid = objects.map(o => (o.kind === "note" && about.byNote.has(o.id) ? { ...o, text: noteTextOf(doc, o) } : o));
+  const flow = sec && recordedSectionFlow(sec, rect, laid as AnyObject[]);
+  return { objects: objects.filter(o => !about.byNote.has(o.id)), flow };
+}
+
+/** the margin notes of a rebuilt document (protocol NoteDoc.about), by the card each is about, for the cards given */
+export function notesThen(doc: Y.Doc, cards: ObjectDoc[]) {
+  const byCard = new Map<string, NoteMeta[]>();
+  const byNote = new Map<string, string>();
+  if (FLOWFORM) return { byCard, byNote };
+  const here = new Set(cards.map(o => o.id));
+  for (const o of boardMaps(doc).objects.values()) {
+    if (o?.kind !== "note" || !o.about || !here.has(o.about)) continue;
+    byNote.set(o.id, o.about);
+    byCard.set(o.about, [...(byCard.get(o.about) ?? []), { ...o, text: noteTextOf(doc, o) } as NoteMeta]);
+  }
+  return { byCard, byNote };
+}
+
+/** a card's notes as they were: beside it, or how many waited in its pill. Nothing here opens */
+function OldNotes({ card, notes, stands }: { card: string; notes: NoteMeta[]; stands: Stand[] }) {
+  const shown = shownNotes(notes, useMarksOn());
+  const open = stands.filter(s => shown.some(n => n.id === s.id));
+  const pill = shown.filter(n => !open.some(s => s.id === n.id));
+  return (
+    <div className="trail-marks">
+      {open.length > 0 && <MarginNotes card={card} notes={shown} stands={open} still />}
+      {pill.length > 0 && (
+        <div className="cn mn-past-pill" data-rp-notes={pill.length}>
+          <span className="cn-pill">
+            <NoteFace note={pill[pill.length - 1]} size={20} />
+            <span className="cn-count">{pill.length}</span>
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function cardSize(o: ObjectDoc, flow?: SectionFlow) {
@@ -599,6 +641,8 @@ function cardSize(o: ObjectDoc, flow?: SectionFlow) {
 }
 
 const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", image: "▨", video: "▶", file: "▯", huddle: "◐", app: "◳", link: "↗", machine: "▣", agent: "✦", replay: "◷", chat: "#", grid: "▦" };
+
+const NO_STANDS: Stand[] = [];
 
 /** one card as it was: a note's words, a table's cells, a picture, a CAD file's still; anything else its mark and name */
 function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; size: { w: number; h: number }; scale: number; moment?: MeetingMoment }) {
@@ -617,6 +661,12 @@ function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; si
     );
   }
   if (o.kind === "table" && FLOWFORM) return <BetaTable o={o} doc={doc} />;
+  if (o.kind === "table" && o.folded)
+    return (
+      <div className="rp-card is-table is-sheet" data-rp-card={o.name} data-rp-folded style={scale === 1 ? undefined : { width: size.w / scale, height: size.h / scale, transform: `scale(${scale})` }}>
+        <div className="rp-card-head">{o.name}</div>
+      </div>
+    );
   if (o.kind === "table") {
     const t = pastTable(doc, o, { w: size.w / scale, h: size.h / scale });
     return (
@@ -694,7 +744,9 @@ function BetaTable({ o, doc }: { o: Extract<ObjectDoc, { kind: "table" }>; doc: 
 }
 
 function OldMedia({ o, w }: { o: Extract<ObjectDoc, { kind: "media" }>; w: number }) {
-  const src = useFileSrc(o.src, o.media === "image", FLOWFORM ? undefined : { width: w });
+  // a video in the past is its still, when it has one (a loop's first frame)
+  const picture = o.media === "image" ? o.src : o.media === "video" && !FLOWFORM ? loopFileFrom(o.still) : undefined;
+  const src = useFileSrc(picture ?? o.src, !!picture, FLOWFORM ? undefined : { width: w });
   // a voice or video note in the past draws as one: its player, which plays the archived clip (notes/NoteCards.tsx)
   if (o.media === "audio" || o.note)
     return (
@@ -702,7 +754,7 @@ function OldMedia({ o, w }: { o: Extract<ObjectDoc, { kind: "media" }>; w: numbe
         <OldNote o={o} />
       </div>
     );
-  return <div className="rp-card is-media" data-rp-card={o.name}>{o.media === "image" && src ? <img src={src} alt={o.name} draggable={false} /> : <span className="rp-card-glyph">▶</span>}</div>;
+  return <div className="rp-card is-media" data-rp-card={o.name}>{picture && src ? <img src={src} alt={o.name} draggable={false} /> : <span className="rp-card-glyph">▶</span>}</div>;
 }
 
 function OldNote({ o }: { o: Extract<ObjectDoc, { kind: "media" }> }) {
@@ -748,6 +800,23 @@ function PastSeats({ timeline, at, line }: MeetingMoment & { line?: HuddleLine }
   </div>;
 }
 
+/** an agent's pointer in the past wears the picture known for its name then (CrewFace.tsx faceThen) */
+function PastFace({ name, doc, meeting }: { name: string; doc: Y.Doc; meeting?: readonly string[] }) {
+  const roster = useRoster();
+  return <CrewFace name={name} character={faceThen(name, doc, roster, meeting)} size={18} />;
+}
+
+/** a pointer's name, with whose it is before it; `character`: the design page's, which has no server */
+export function PastName({ name, agent, doc, meeting, character }: { name: string; agent: boolean; doc?: Y.Doc; meeting?: readonly string[]; character?: RosterCharacter }) {
+  if (!CREW_FACES) return <span>{name}</span>;
+  return (
+    <span className="has-face">
+      {!agent ? <PeerFace name={name} agent={false} size={18} /> : doc && !character ? <PastFace name={name} doc={doc} meeting={meeting} /> : <CrewFace name={name} character={character} size={18} />}
+      <b>{name}</b>
+    </span>
+  );
+}
+
 /** the cards of a section in a rebuilt document, at their places; they move on short springs between moments */
 export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment, layout, entering = false }: {
   doc: Y.Doc; sectionId: string; availW: number; skip?: (o: ObjectDoc) => boolean;
@@ -757,6 +826,7 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
   entering?: boolean;
 }) {
   const { objects, flow } = layout ?? drawing(doc, sectionId, { w: availW, h: 800 }, skip);
+  const notes = notesThen(doc, objects).byCard;
   const pos = flow?.pos;
   return (
     <>
@@ -766,6 +836,7 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
         return (
           <motion.div key={o.id} className={`rp-slot${entering ? " is-entering" : ""}`} initial={false} animate={{ x: CONTENT_PAD + p.x, y: CONTENT_PAD + p.y }} transition={{ type: "spring", stiffness: 420, damping: 38 }} style={{ width: w, height: h }} data-rp-obj={o.id}>
             <OldCard o={o} doc={doc} size={{ w, h }} scale={flow?.scale.get(o.id) ?? 1} moment={moment} />
+            {notes.has(o.id) && <OldNotes card={o.id} notes={notes.get(o.id)!} stands={flow?.notes.get(o.id) ?? NO_STANDS} />}
           </motion.div>
         );
       })}
@@ -789,7 +860,7 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
               <path d="M2 1.5 13 8l-5 1.2L5.6 14Z" fill="currentColor" />
             </svg>
-            <span>{c.n}</span>
+            <PastName name={c.n} agent={!!c.a} doc={doc} meeting={moment?.timeline.agents} />
           </motion.span>
         );
       })}

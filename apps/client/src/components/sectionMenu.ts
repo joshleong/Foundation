@@ -43,6 +43,7 @@ import {
   mergeSections,
   pickSection,
   setSectionMode,
+  setTablesFolded,
   tidySection,
   modeOf,
   archivePlan,
@@ -233,6 +234,7 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
           ...SECTION_MODE_INFO.map((m) => ({ icon: m.mark, label: m.label, on: modeOf(section) === m.mode, hint: m.tip, row: "lay", short: m.label, action: () => setSectionMode(id, m.mode) })),
           // re-organizing is a press, never what a switch of mode does (2026-12-14, Josh); each mode keeps its own places
           { icon: "▤", label: "Tidy", hint: TIDY_HINT[modeOf(section)], action: () => tidySection(id) },
+          ...foldItems(id),
         ]),
     { divider: true as const },
     { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "section", id }) },
@@ -259,6 +261,17 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
           ...(isOpen ? [] : [archiveItem(id)]),
           { icon: "🗑", label: "Delete…", danger: true, disabled: !canRemove, action: () => requestRemoveSection(id) },
         ]),
+  ];
+}
+
+/** its tables folded to their bars, or opened, all at once: whichever there is something to do */
+function foldItems(id: string): MenuItem[] {
+  const tables = Object.values(getState().tables).filter((t) => t.sectionId === id && !t.pinned);
+  const folded = tables.filter((t) => t.folded).length;
+  const all = tables.length === 1 ? "its table" : "its tables";
+  return [
+    ...(folded < tables.length ? [{ icon: "▸", label: `Fold ${all}`, hint: "To their bars; what reads them keeps drawing", action: () => setTablesFolded(id, true) }] : []),
+    ...(folded ? [{ icon: "▾", label: `Open ${all}`, action: () => setTablesFolded(id, false) }] : []),
   ];
 }
 

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "capture",
-  "description": "The capture clipboard (src/capture.rs): the main window's tool, the tray's small window and the stage laid over a screen. Foundation's own pages only.",
+  "description": "The capture clipboard (src/capture.rs): the main window's tool, the tray's window and the stage laid over a screen. Foundation's own pages only.",
   "windows": ["main", "capture", "clipboard"],
   "permissions": [
     "core:event:default",
@@ -12,7 +12,7 @@
     "allow-capture-info",
     "allow-capture-frame",
     "allow-capture-ready",
-    "allow-capture-pill",
+    "allow-capture-strip",
     "allow-capture-end",
     "allow-clip-save",
     "allow-clip-drag",

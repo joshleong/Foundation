@@ -130,6 +130,80 @@
   --color-wire: var(--color-pulse);
   --color-wire-formula: var(--color-ok);
 
+  /* a city from above (2026-12-23, apps/client/src/city): two fixed palettes, painted to a canvas, the one cross-faded
+     to the other with the orb. By day an aerial photograph on the grid's own paper; by night graphite, and every
+     colour in it a light */
+  --city-day-ground: #ece7db;
+  --city-day-contour: #cfc7b4;
+  --city-day-pave: #e3dccd;
+  --city-day-street: #cbc4b5;
+  --city-day-avenue: #bfb8a9;
+  --city-day-highway: #a8a296;
+  --city-day-mark: #f6f3ec;
+  --city-day-water: #9fbcc7;
+  --city-day-water-deep: #84a7b6;
+  --city-day-shore: #d9d6c4;
+  --city-day-park: #b9c597;
+  --city-day-park-2: #a8b785;
+  --city-day-square: #ddd3bf;
+  --city-day-tree: #7f9462;
+  --city-day-tree-2: #96a873;
+  --city-day-roof-0: #f8f5ee;
+  --city-day-roof-1: #ece5d7;
+  --city-day-roof-2: #dcd3c1;
+  --city-day-roof-3: #d3ccc2;
+  --city-day-tile-0: #cf9a7c;
+  --city-day-tile-1: #bd8468;
+  --city-day-tile-2: #b9aea0;
+  --city-day-mark-roof: #fffdf8;
+  --city-day-wall: #cfc6b5;
+  --city-day-wall-2: #a89f8f;
+  --city-day-glass: #7d98a4;
+  --city-day-plant: #b4ab9b;
+  --city-day-ink: #4a4438;
+  --city-day-shadow: #2d2a33;
+  --city-day-car: #fbfaf6;
+  --city-day-car-2: #5c6470;
+  --city-night-ground: #0c0c0e;
+  --city-night-contour: #1b1b1e;
+  --city-night-pave: #131316;
+  --city-night-street: #1d1b1b;
+  --city-night-avenue: #272321;
+  --city-night-highway: #2e2925;
+  --city-night-mark: #4a443c;
+  --city-night-water: #07080b;
+  --city-night-water-deep: #050608;
+  --city-night-shore: #15161a;
+  --city-night-park: #0e110f;
+  --city-night-park-2: #0c0f0d;
+  --city-night-square: #1b1916;
+  --city-night-tree: #171b17;
+  --city-night-tree-2: #1c211b;
+  --city-night-roof-0: #212125;
+  --city-night-roof-1: #1c1c20;
+  --city-night-roof-2: #18181b;
+  --city-night-roof-3: #1e1e23;
+  --city-night-tile-0: #1d1a1a;
+  --city-night-tile-1: #191717;
+  --city-night-tile-2: #1b1b1e;
+  --city-night-mark-roof: #2b2b31;
+  --city-night-wall: #141417;
+  --city-night-wall-2: #0f0f12;
+  --city-night-glass: #1a1e24;
+  --city-night-plant: #26262a;
+  --city-night-ink: #000;
+  --city-night-shadow: #000;
+  --city-night-car: #fff1d6;
+  --city-night-car-2: #ff5b36;
+  --city-lamp: #ffab4d;
+  --city-lamp-white: #ffe6bf;
+  --city-window: #ffcf87;
+  --city-window-cool: #dfe9ff;
+  --city-beacon: #ff4a3a;
+  --city-cloud: #ffffff;
+  --city-citizen: #8f76ee;
+  --city-citizen-ring: #ffffff;
+
   /* data-viz slots, in order */
   --viz-1: color-mix(in srgb, #3f97d6 calc(var(--night-hard) * 100%), #325bb4);
   --viz-2: color-mix(in srgb, #c97a1c calc(var(--night-hard) * 100%), #c07a10);
@@ -139,15 +213,22 @@
   --viz-6: color-mix(in srgb, #d8628f calc(var(--night-hard) * 100%), #b3476e);
   --viz-7: color-mix(in srgb, #8ea0b8 calc(var(--night-hard) * 100%), #64748b);
   --viz-8: color-mix(in srgb, #b39cff calc(var(--night-hard) * 100%), #8b7ae6);
-  /* a chart's series, in order (2026-12-22, panels/ChartView.tsx): which series, never a state and never an agent, so
-     none is a state's green, amber or red, and none is violet (--viz-4 and --viz-8 are). Any two stand together, so
-     every pair is told apart by a reader with either common colour blindness, and each is 3:1 on a card
-     (apps/client/test/chart.test.ts holds both, day and night) */
-  --chart-1: color-mix(in srgb, #3f72ce calc(var(--night-hard) * 100%), #135bae);
-  --chart-2: color-mix(in srgb, #ac9f16 calc(var(--night-hard) * 100%), #989110);
-  --chart-3: color-mix(in srgb, #bb5a7c calc(var(--night-hard) * 100%), #ce5b79);
-  --chart-4: color-mix(in srgb, #0bb2b8 calc(var(--night-hard) * 100%), #009dbb);
-  --chart-5: color-mix(in srgb, #557430 calc(var(--night-hard) * 100%), #435f0c);
+  /* a chart's series, in order (2026-12-23, docs/charts.md): ink, one cool tone, two greys, and the accent, which is
+     the thing the chart is about. A series is never a state's green, amber or red and never an agent's violet. Any two
+     stand together, so every pair is told apart by a reader with either common colour blindness, and each is 3:1 on a
+     card (apps/client/test/chart.test.ts holds both, day and night) */
+  --chart-1: color-mix(in srgb, #f1f1ef calc(var(--night-hard) * 100%), #1b1c20);
+  --chart-2: color-mix(in srgb, #6593e4 calc(var(--night-hard) * 100%), #3b76c3);
+  --chart-3: color-mix(in srgb, #aeb3b6 calc(var(--night-hard) * 100%), #57595f);
+  --chart-4: color-mix(in srgb, #6c717d calc(var(--night-hard) * 100%), #8f929a);
+  --chart-5: color-mix(in srgb, #ff5a1f calc(var(--night-hard) * 100%), #f04e12);
+  /* from low to high on a surface: always beside its height, never the only sign of it, and it ends in the accent */
+  --chart-r0: color-mix(in srgb, #36406e calc(var(--night-hard) * 100%), #c3cde6);
+  --chart-r1: color-mix(in srgb, #4a66c0 calc(var(--night-hard) * 100%), #93abe0);
+  --chart-r2: color-mix(in srgb, #7ea6ea calc(var(--night-hard) * 100%), #5c84d6);
+  --chart-r3: color-mix(in srgb, #c2d4ee calc(var(--night-hard) * 100%), #3a56b4);
+  --chart-r4: color-mix(in srgb, #f6c9b4 calc(var(--night-hard) * 100%), #f0a58c);
+  --chart-r5: color-mix(in srgb, #ff7a45 calc(var(--night-hard) * 100%), #f04e12);
   /* a model's axes (cad/CadGizmo.tsx): red, green and blue as every CAD tool draws them, the same in any room; white
      letters stand on them */
   --axis-x: #c8443a;

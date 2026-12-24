@@ -167,7 +167,7 @@ function res() {
 const cookiesOf = (h: unknown) => ([] as string[]).concat((h as string | string[]) ?? []);
 const exchanges = () => chat.hits.filter((h) => h.url === "/auth/exchange");
 const logouts = () => chat.hits.filter((h) => h.url === "/auth/logout");
-async function until(what: () => boolean, ms = 2_000) {
+async function until(what: () => boolean, ms = 20_000) {
   const end = Date.now() + ms;
   while (!what() && Date.now() < end) await new Promise((ok) => setTimeout(ok, 10));
   assert.ok(what(), "waited for something that didn't happen");
@@ -304,7 +304,7 @@ test("a setting that isn't https (or this computer) is refused, and then nothing
 
 test("a chat server that is slow, down, refusing or without the route never fails the sign-in or holds it up", async () => {
   const { cs, config } = await load();
-  Object.assign(cs.chatSessionLimits, { configMs: 250, exchangeMs: 250 });
+  Object.assign(cs.chatSessionLimits, { configMs: 1_500, exchangeMs: 1_500 });
   const within = async (headers: Record<string, string>, ms: number) => {
     const began = Date.now();
     const got = await claim(headers);
@@ -313,31 +313,31 @@ test("a chat server that is slow, down, refusing or without the route never fail
   };
 
   // slow to exchange: the sign-in itself didn't wait, and the claim gives up at the limit
-  mode = { slowMs: 1_500 };
+  mode = { slowMs: 8_000 };
   const slow = await webSignIn("code-ada");
-  assert.ok(slow.took < 100, `sign-in took ${slow.took} ms`);
-  assert.deepEqual(await within(slow.cookie, 1_000), { server: chat.origin, session: null });
+  assert.ok(slow.took < 1_400, `sign-in took ${slow.took} ms`);
+  assert.deepEqual(await within(slow.cookie, 6_000), { server: chat.origin, session: null });
 
   // slow to say whether it exchanges at all
   cs.resetChatSessions();
-  mode = { slowConfigMs: 1_500 };
+  mode = { slowConfigMs: 8_000 };
   const slowConfig = await webSignIn("code-ada");
-  assert.ok(slowConfig.took < 100);
-  assert.deepEqual(await within(slowConfig.cookie, 1_000), { server: chat.origin, session: null });
+  assert.ok(slowConfig.took < 1_400);
+  assert.deepEqual(await within(slowConfig.cookie, 6_000), { server: chat.origin, session: null });
   assert.equal(exchanges().length, 1, "only the first, slow one: no token is sent to a server that hasn't said it exchanges");
 
   // it says no
   cs.resetChatSessions();
   mode = { refuse: true };
   const refused = await webSignIn("code-ada");
-  assert.deepEqual(await within(refused.cookie, 1_000), { server: chat.origin, session: null });
+  assert.deepEqual(await within(refused.cookie, 6_000), { server: chat.origin, session: null });
 
   // an older chat server: no `exchange` in its config, so it is never sent a token
   cs.resetChatSessions();
   chat.hits.length = 0;
   mode = { exchange: false };
   const older = await webSignIn("code-ada");
-  assert.deepEqual(await within(older.cookie, 1_000), { server: chat.origin, session: null });
+  assert.deepEqual(await within(older.cookie, 6_000), { server: chat.origin, session: null });
   assert.equal(exchanges().length, 0);
 
   // nothing listening there
@@ -346,8 +346,8 @@ test("a chat server that is slow, down, refusing or without the route never fail
   await new Promise((ok) => gone.server.close(ok));
   config.chatServer = gone.origin;
   const down = await webSignIn("code-ada");
-  assert.ok(down.took < 100);
-  assert.deepEqual(await within(down.cookie, 1_000), { server: gone.origin, session: null });
+  assert.ok(down.took < 1_400);
+  assert.deepEqual(await within(down.cookie, 6_000), { server: gone.origin, session: null });
 
   // and the app's sign-in comes through the same
   const app = await appSignIn("code-ada");

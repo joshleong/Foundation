@@ -81,6 +81,8 @@ before(async () => {
 });
 
 after(() => {
+  // a server that ended by itself fails every test after it with "fetch failed": say how it ended
+  if (child && (child.exitCode !== null || child.signalCode !== null)) console.error(`the server ended by itself (exit ${child.exitCode}, signal ${child.signalCode}); it last said:\n${said.slice(-3000)}`);
   child?.stdin?.end();
   child?.kill();
 });

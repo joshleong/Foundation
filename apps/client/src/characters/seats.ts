@@ -35,6 +35,19 @@ export function sharedAvatars(starters: RosterCharacter[], lists: Iterable<Portr
   return seatCrew([...names], starters.filter(characterChoosable).map(c => c.id), chosen);
 }
 
+/** Each run at work and the character on its seat, from the first of these councils that seats it. */
+export function facesByRun(councils: Iterable<ReadonlyArray<{ crewId?: string; character?: RosterCharacter }>>): Map<string, RosterCharacter> {
+  const out = new Map<string, RosterCharacter>();
+  for (const seated of councils) for (const s of seated) if (s.crewId && s.character && !out.has(s.crewId)) out.set(s.crewId, s.character);
+  return out;
+}
+
+/** The seat a cursor's name belongs to: that name, or the name without the number a second run of the seat wears ("Kit 2"). */
+export function seatNamed<S extends { name: string }>(seated: readonly S[], name: string): S | undefined {
+  const base = name.replace(/\s+\d+$/, "");
+  return seated.find((s) => s.name === name) ?? seated.find((s) => s.name === base);
+}
+
 /** Reserve both helpers in preview order even if one leaves. A matching mesh has the speaking mouth. */
 export function meetingSeats(r: Roster, names: readonly string[]) {
   if (FLOWFORM) return seats(r, names);

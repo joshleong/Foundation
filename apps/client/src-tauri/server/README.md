@@ -2,7 +2,7 @@
 
 Built here by `node scripts/desktop-server.mjs` (run by `npm run build:desktop`, so by `tauri build`):
 
-- `index.mjs`, `extract-worker.mjs`: `apps/server` bundled by esbuild
+- `index.mjs`, `extract-worker.mjs`, `cut-worker.mjs`: `apps/server` bundled by esbuild
 - `node` / `node.exe`: the pinned Node, checked against nodejs.org's SHA-256
 
 Tauri ships this folder as a resource; the server switch starts it when a person picks Built in and

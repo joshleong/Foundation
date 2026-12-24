@@ -1089,6 +1089,7 @@ const TOOL_WORDS: Record<string, string> = {
   delete_card: "removed a card",
   move_card: "moved a card",
   read_timeline: "read the timeline",
+  space_sections: "set the room between sections",
   machine_run: "asked to run a command",
 };
 /** a tool's name in a few words: no argument values */

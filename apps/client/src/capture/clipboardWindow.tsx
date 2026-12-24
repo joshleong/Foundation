@@ -1,9 +1,10 @@
 /**
- * The tray's small window (clipboard.html): Foundation folded down to its visual clipboard.
+ * The tray's window (clipboard.html): Foundation folded down to its clipboard, down the whole right
+ * side of the screen.
  *
- * It opens from the tray's icon, in the corner above the taskbar, and after a capture. It holds
- * the same board as the top bar's tool, and the way into the whole of Foundation. It puts itself
- * away when another window is pressed, unless a clip is being dragged out of it.
+ * It opens from the tray's icon, and after a capture. It holds the same board as the top bar's
+ * tool, and the way into the whole of Foundation. Put away, it goes on recording: the strip over
+ * the desktop holds Stop.
  */
 import "@foundation/ui/tokens.css";
 import "../shell/shell.css";
@@ -12,6 +13,7 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { initNight } from "@foundation/ui";
 import { ClipBoard } from "./ClipBoard";
+import { RecorderHost } from "./RecorderHost";
 import { openFoundation, showClipboardWindow } from "./shell";
 import { CloseGlyph, ExpandGlyph } from "../shell/glyphs";
 import { Tip } from "../shell/Tip";
@@ -26,17 +28,22 @@ function ClipboardWindow() {
   }, []);
   return (
     <div className="cw">
-      <header className="cw-head" data-tauri-drag-region>
-        <img src="/foundation.svg" alt="" />
-        <b>Clipboard</b>
-        <button type="button" className="top-btn" onClick={() => void openFoundation()} aria-label="Open Foundation" data-tip="Open Foundation">
-          <ExpandGlyph />
-        </button>
-        <button type="button" className="top-btn" onClick={() => void showClipboardWindow(false)} aria-label="Close" data-tip="Close (Esc)">
-          <CloseGlyph />
-        </button>
-      </header>
-      <ClipBoard />
+      <ClipBoard
+        area={false}
+        head={
+          <header className="cw-head" data-tauri-drag-region>
+            <img src="/foundation.svg" alt="" />
+            <b>Clipboard</b>
+            <button type="button" className="cb-round" onClick={() => void openFoundation()} aria-label="Open Foundation" data-tip="Open Foundation">
+              <ExpandGlyph />
+            </button>
+            <button type="button" className="cb-round" onClick={() => void showClipboardWindow(false)} aria-label="Close" data-tip="Close (Esc)">
+              <CloseGlyph />
+            </button>
+          </header>
+        }
+      />
+      <RecorderHost />
       <Tip />
     </div>
   );

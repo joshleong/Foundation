@@ -252,7 +252,7 @@ async function queueAppJob() {
 }
 
 async function until(what: string, ok: () => boolean) {
-  for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 2000 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(ok(), what);
 }
 

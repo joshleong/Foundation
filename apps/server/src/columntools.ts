@@ -3,10 +3,15 @@
  * whole grid's sections laid as columns on one set of rows, in one change. add_section opens tracks one at a time and
  * can't say how wide or tall; this says all of it, and says it again as the content grows. Cards never move between
  * sections and none is removed.
+ *
+ * `placeSection` is add_section's "where": beside a section, or on the line between two (2026-12-23, the owner: "a
+ * section should be put between sections"), as a person's press on that line does. `space_sections` sets the room
+ * between them all (protocol tracks.ts).
  */
 
 import { z } from "zod";
-import { boardMaps, DEFAULT_COL_W, DEFAULT_ROW_H, uid, type SectionDoc } from "@foundation/protocol";
+import type * as Y from "yjs";
+import { BAND_PX, boardMaps, DEFAULT_COL_W, DEFAULT_ROW_H, findSection, GRID_ROOMS, lineBetween, readTracks, roomOf, runOf, sectionOn, stretchBy, topSection, trackPx, uid, withRoom, type GridRoom, type SectionDoc, type SectionSide } from "@foundation/protocol";
 import { editBoard } from "./boards.ts";
 import { HttpError } from "./http.ts";
 import type { BoardTool, ToolCtx } from "./tools.ts";
@@ -14,6 +19,28 @@ import type { BoardTool, ToolCtx } from "./tools.ts";
 /** the least and most a person's own drag gives a track (client store.ts MIN_COL_W, MIN_ROW_H, resizeTracks) */
 const COL = { min: 420, max: 2600 };
 const ROW = { min: 340, max: 2400 };
+
+export interface Where {
+  beside?: string;
+  side?: SectionSide;
+  between?: string[];
+  across?: boolean;
+}
+
+/** a new section on the line beside a section or between two; `across`: a low band along as much of the line as is free */
+export function placeSection(doc: Y.Doc, name: string, { beside, side, between, across }: Where): SectionDoc {
+  const near = (ref: string) => {
+    const s = findSection(doc, ref);
+    if (!s) throw new HttpError(404, `no section “${ref}” on the grid to put it beside`);
+    return topSection(doc, s);
+  };
+  const [a, b] = (between ?? []).map(near);
+  const line = b ? lineBetween(a, b) : beside ? stretchBy(near(beside), side ?? "right") : null;
+  if (!line) throw new HttpError(b ? 409 : 400, b ? `“${a.name}” and “${b.name}” don't share a line: name two that stand side by side or one under the other, or say beside and side` : "Say where: beside a section, or between two");
+  if (!across) return sectionOn(doc, line, name);
+  const top = [...boardMaps(doc).sections.values()].filter((s) => !s.parent && !s.archived);
+  return sectionOn(doc, { ...line, ...runOf(readTracks(doc), top, line) }, name, BAND_PX[line.axis]);
+}
 
 interface Spec {
   columns: Array<{ width?: number; sections: Array<{ name: string; rows?: number }> }>;
@@ -55,8 +82,10 @@ export function layColumns(boardId: string, spec: Spec) {
     const left = top.filter((s) => !placed.has(s.id));
     if (left.length) throw new HttpError(409, `give every section on the grid a place: ${left.map((s) => `“${s.name}”`).join(", ")} ${left.length === 1 ? "has" : "have"} none`);
     for (const s of out) m.sections.set(s.id, s);
-    const heights = Array.from({ length: rows }, (_, i) => Math.round(spec.row_heights?.[i] ?? DEFAULT_ROW_H));
-    m.grid.set("tracks", { cols: spec.columns.map((c) => Math.round(c.width ?? DEFAULT_COL_W)), rows: heights });
+    // the grid keeps its room (space_sections), and the sizes given are a section's own whatever the room
+    const had = readTracks(doc);
+    const heights = Array.from({ length: rows }, (_, i) => Math.round(trackPx(had, spec.row_heights?.[i] ?? DEFAULT_ROW_H)));
+    m.grid.set("tracks", { ...had, cols: spec.columns.map((c) => Math.round(trackPx(had, c.width ?? DEFAULT_COL_W))), rows: heights });
     return { made, sections: out.map((s) => ({ id: s.id, name: s.name, column: s.c0 + 1, row: s.r0 + 1, ...(s.r1 > s.r0 ? { rows: s.r1 - s.r0 + 1 } : {}) })) };
   });
 }
@@ -77,6 +106,23 @@ export function columnTools({ touch }: { touch(ctx: ToolCtx, objectId: string | 
         const out = layColumns(ctx.boardId, i);
         touch(ctx, undefined, `laid the grid out in ${i.columns.length} columns of ${out.sections.length} sections${out.made.length ? `, ${out.made.length} of them new` : ""}`);
         return out;
+      },
+    },
+    {
+      name: "space_sections",
+      description:
+        "Set the room between the grid's sections: close (how a grid starts), open or wide. Every section keeps its size and its cards; only the space round them changes. Use wide for a grid people will be shown.",
+      schema: z.object({ room: z.enum(GRID_ROOMS), request_id: z.string().optional() }),
+      write: true,
+      run: (ctx, { room }: { room: GridRoom }) => {
+        const was = editBoard(ctx.boardId, "agent", (doc) => {
+          const tracks = readTracks(doc);
+          const had = roomOf(tracks);
+          if (had !== room) boardMaps(doc).grid.set("tracks", withRoom(tracks, room));
+          return had;
+        });
+        if (was !== room) touch(ctx, undefined, `set the room between sections to ${room}`);
+        return { room, was };
       },
     },
   ];

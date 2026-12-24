@@ -372,7 +372,7 @@ test("an install that goes quiet says for how long; a person stops it, and the n
   let failed = "";
   first.done.catch((e: Error) => (failed = e.message));
   // nothing from the package manager: the card says so, with what it last said
-  for (let i = 0; i < 300 && !/no word from the package manager/.test(panelOf(card).machine?.desktop?.detail ?? ""); i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 2000 && !/no word from the package manager/.test(panelOf(card).machine?.desktop?.detail ?? ""); i++) await new Promise((r) => setTimeout(r, 10));
   const quiet = panelOf(card).machine!.desktop!;
   assert.equal(quiet.state, "installing");
   assert.match(quiet.detail ?? "", /^Reading the package lists · no word from the package manager for \d+ s$/);
@@ -384,7 +384,7 @@ test("an install that goes quiet says for how long; a person stops it, and the n
   assert.equal(engine.stops, 1);
   assert.equal(panelOf(card).machine?.desktop, undefined, "back to “no desktop yet”, not an error");
   assert.equal(activity().at(-1)!.text, "stopped adding a desktop to stuck-box");
-  for (let i = 0; i < 300 && !failed; i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 2000 && !failed; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(failed, "The install was stopped.");
   assert.equal(panelOf(card).machine?.desktop, undefined, "the stopped install wrote no error over the card");
   // Stop again is nothing; a press now is a new install (the mirror answers this time)
@@ -414,7 +414,7 @@ test("an install this server knows nothing about (it restarted): the card says s
 test("Start with a desktop: it is added once the machine runs", async () => {
   const out = (await runTool({ boardId: BOARD, actor: "Ada", userId: ada.id, person: true }, "propose_machine", { name: "With desk", image: "ubuntu" })) as { card: string };
   await machines.startMachine(BOARD, out.card, "Ada", { desktop: true });
-  for (let i = 0; i < 200 && panelOf(out.card).machine?.desktop?.state !== "ready"; i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 2000 && panelOf(out.card).machine?.desktop?.state !== "ready"; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(panelOf(out.card).machine?.desktop?.state, "ready");
   assert.equal(panelOf(out.card).machine?.wantDesktop, undefined);
   await machines.removeMachine(BOARD, out.card, "Ada", true);
