@@ -335,6 +335,7 @@ import { CardPaperPicker } from "../settings/CardPaperPicker";
 import type { CardPaper } from "../lib/cardPaper";
 import { CadLooksDemo } from "./CadLooksDemo";
 import { MediaStackDemo } from "./MediaStackDemo";
+import { LoopDemo } from "./LoopDemo";
 import { SubGridDemo } from "./SubGridDemo";
 import { PointerDemo } from "./PointerDemo";
 import { CharacterStudioDemo } from "./CharacterStudioDemo";
@@ -1493,6 +1494,7 @@ function DesignSections() {
         <CardChromeDemo />
         <CadLooksDemo />
         <MediaStackDemo />
+        <LoopDemo />
         <PointerDemo />
       </Section>
 

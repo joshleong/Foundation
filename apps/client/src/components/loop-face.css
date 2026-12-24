@@ -1,0 +1,159 @@
+/* A looping video and its still (components/LoopFace.tsx), and a page card at rest on its recording
+   (panels/RecordedPage.tsx). Tokens only; DESIGN.md "Recorded loops". Everything stands in the card's own box: the
+   still, the video and the live page trade places by opacity alone. */
+
+.loop-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--color-panel);
+}
+.loop-face > .f-prog,
+.loop-face > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.loop-face > video {
+  object-fit: cover;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.loop-face > video.is-shown {
+  opacity: 1;
+}
+/* a page starts at its top left */
+.loop-face.is-from-top :is(img, video) {
+  object-position: left top;
+}
+/* the picture's edge is its card's, never a second line inside it */
+.loop-face .f-prog.is-sharp .f-prog-img.is-visible {
+  outline: none;
+}
+
+/* play or pause it: quiet until the pointer or the keyboard comes, there at once for someone who asks for less motion */
+.loop-press {
+  position: absolute;
+  left: var(--space-4);
+  bottom: var(--space-4);
+  opacity: 0;
+  transition:
+    opacity var(--dur-quick) var(--ease-out-soft),
+    transform var(--dur-press) var(--ease-out-soft);
+}
+.loop-press:focus-visible,
+.loop-press.is-offered {
+  opacity: 1;
+}
+@media (hover: hover) {
+  :is(.recorded-page, .media-host):hover .loop-press {
+    opacity: 1;
+  }
+}
+
+/* ---------- a page card on its recording ---------- */
+
+.recorded-page,
+.recorded-page-live,
+.recorded-page-loop {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.recorded-page {
+  container-type: inline-size;
+}
+.recorded-page-loop {
+  overflow: hidden;
+  transition: opacity var(--dur-pane) var(--ease-out-soft);
+}
+.recorded-page.is-live > .recorded-page-loop {
+  opacity: 0;
+  pointer-events: none;
+}
+/* left, the recording is back at once: a page nobody is using never passes for the recording */
+.recorded-page:not(.is-live) > .recorded-page-loop {
+  transition-duration: var(--dur-quick);
+}
+
+/* what it is, in the place a card says how to use it (.frame-engage-pill) */
+.recorded-pill {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  max-width: calc(100% - 2 * var(--space-4));
+  min-height: 26px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+  background: var(--color-panel);
+  color: var(--color-mist);
+  font: 500 var(--text-11) / 1.4 var(--font-sans);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    transform var(--dur-press) var(--ease-out-soft),
+    border-color var(--dur-quick) var(--ease-out-soft);
+}
+.recorded-pill:active {
+  transform: scale(0.97);
+}
+.recorded-pill:focus-visible {
+  color: var(--color-frost);
+}
+@media (hover: hover) {
+  .recorded-page:hover .recorded-pill:not(.is-opening) {
+    color: var(--color-frost);
+  }
+  .recorded-pill:not(.is-opening):hover {
+    border-color: var(--color-line-strong);
+  }
+}
+.recorded-pill.is-opening {
+  cursor: default;
+  overflow: hidden;
+}
+.recorded-pill.is-opening::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--color-pulse), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+.recorded-pill-why {
+  color: var(--color-bad);
+  overflow-wrap: anywhere;
+}
+/* a narrow card keeps the word that matters: that it is a recording */
+@container (max-width: 340px) {
+  .recorded-pill-more {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recorded-pill.is-opening::after {
+    animation: none;
+  }
+}
+
+/* ---------- a video card that is a loop ---------- */
+
+/* bare: nothing but the moving picture. Its hairline and shadow come back only while it is held */
+.frame-card.media-card.is-bare:not(.ctx-active, [data-menu-for])::after {
+  display: none;
+}
+.frame-card.media-card.is-bare:not(.ctx-active, [data-menu-for]) {
+  box-shadow: none;
+}

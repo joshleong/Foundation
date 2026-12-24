@@ -20,6 +20,7 @@ import { describeChart, type ChartDoc } from "./charts.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
+import { isLoopCard, pageLoopFrom, type PageLoop } from "./loops.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
 import type { GridPlace, ModePlaces, SectionLayout } from "./layout.ts";
@@ -56,6 +57,7 @@ export * from "./placed.ts";
 export * from "./tablecells.ts";
 export * from "./cellformat.ts";
 export * from "./kept.ts";
+export * from "./loops.ts";
 import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace, MarkTone } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
@@ -463,6 +465,11 @@ export interface MediaDoc extends ObjectBaseDoc, MediaV7Fields {
   stack?: MediaStackItem[];
   /** which picture of the stack shows: 0 is the card's own, 1 the first in `stack` (unset: 0) */
   stackAt?: number;
+  /**
+   * Videos only: its first frame as a picture (`/files/<id>`), shown before it plays and whenever it doesn't. With
+   * `loop` and `muted` the video is a loop (loops.ts isLoopCard), and with `bare` it stands with no edge or shadow.
+   */
+  still?: string;
 }
 
 /** one picture held in a media card's stack: what draws it, and what makes it a card again when it is taken out */
@@ -622,6 +629,11 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   via?: "browser" | "frame";
   /** when the picture of a `via: "browser"` page was last saved (GET /api/boards/:id/pages/:panel/picture) */
   seenAt?: number;
+  /**
+   * A page card's recording of itself (loops.ts): the card plays it at rest, and the page itself loads only when a
+   * person uses the card. Any device writes it: read through `pageLoopFrom`.
+   */
+  loop?: PageLoop;
   /**
    * A CAD card fed by an app (2026-11-25, docs/cad-feed.md): a "file" card whose model comes from an app card's tool.
    * Written by the server alone. It refreshes only while a wire runs from that app card's `cad` port into this card's
@@ -1549,7 +1561,7 @@ export function describeBoard(doc: Y.Doc): string {
     for (const o of m.objects.values()) {
       if (o.sectionId !== s.id) continue;
       if (o.kind === "panel") {
-        const extra = [o.pipeline && `pipeline=${o.pipeline}`, o.url && `url=${o.url}`, o.repo && `repo=${o.repo}`, o.mcp && `mcp=${o.mcp}`, o.status && `status=${o.status}`, o.assignee && `assignee=${o.assignee}`]
+        const extra = [o.pipeline && `pipeline=${o.pipeline}`, o.url && `url=${o.url}`, o.repo && `repo=${o.repo}`, o.mcp && `mcp=${o.mcp}`, o.status && `status=${o.status}`, o.assignee && `assignee=${o.assignee}`, pageLoopFrom(o.loop) && `at rest it plays a recording of itself from ${new Date(pageLoopFrom(o.loop)!.at).toISOString().slice(0, 10)}`]
           .filter(Boolean)
           .join(" ");
         const ports = o.ports.map((p) => `${p.dir}:${p.name}`).join(",");
@@ -1570,6 +1582,8 @@ export function describeBoard(doc: Y.Doc): string {
           const names = pics.slice(0, 12).map((p) => `"${p.name}"`).join(", ");
           lines.push(`- media "${o.name}" (${o.id}): a pile (stack) of ${pics.length} pictures, ${names}${pics.length > 12 ? ", …" : ""}. copy_card copies the pile whole; with unstack: true each picture lands as its own image card`);
         } else lines.push(`- media "${o.name}" (${o.id}): an image`);
+      } else if (o.kind === "media" && isLoopCard(o)) {
+        lines.push(`- media "${o.name}" (${o.id}): a silent looping video`);
       } else {
         lines.push(`- ${o.kind} "${o.name}" (${o.id})`);
       }

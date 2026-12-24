@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { isLoopCard } from "@foundation/protocol";
 import { isNight, onNight } from "@foundation/ui";
 import {
   drawnScale,
@@ -46,6 +47,9 @@ import { useFileSrc } from "../lib/fileSrc";
 import { useCardUpload, type CardUpload } from "../lib/uploads";
 import { BEARER, fetchFile } from "../lib/api";
 import { followGridVideo } from "../lib/gridVideo";
+import { useLoopTurn } from "../lib/loops";
+import { FLOWFORM } from "../backend/line";
+import { LoopFace, LoopPress } from "./LoopFace";
 import { useImageOpen } from "./ImageView";
 import { onCamera } from "../state/camera";
 import { useCalmAdmit } from "../lib/calm";
@@ -103,6 +107,12 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   const hostRef = useRef<HTMLDivElement>(null);
   const image = item.media === "image";
   const viewer = useUi().role === "viewer";
+  // a loop is its still and its silent video, and nothing here plays it (LoopFace.tsx). A muted video that plays by
+  // itself keeps its own player and waits for its turn with the loops (lib/loops.ts)
+  const loop = !FLOWFORM && isLoopCard(item);
+  const quiet = !FLOWFORM && item.media === "video" && item.autoplay && item.muted && !loop;
+  const clip = !image && !loop;
+  const turnToPlay = useLoopTurn(hostRef, item.id, { active: quiet });
   // a stack (lib/mediaStack.ts): every picture, its own first, and the one that shows. A viewer can't write the
   // board, so a viewer turns through a stack on this screen alone (`peek`)
   const all = useMemo(() => pictures(item), [item]);
@@ -138,10 +148,10 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   // a video only while it's near the screen: off screen it gives back its decoder and its frames
   // a video mounts once the camera is calm near it (lib/calm.ts), and lets go 5 s after it leaves
   // An open gallery covers the grid but still intersects its clips. Never play their audio twice.
-  const covered = useImageOpen(!image) !== null;
-  const videoVisible = useNear(hostRef, !image, 0, 0, "0px") && !covered;
+  const covered = useImageOpen(clip) !== null;
+  const videoVisible = useNear(hostRef, clip, 0, 0, "0px") && !covered && (!quiet || turnToPlay.play);
   // Cookie transport can prefetch metadata by range. Bearer fetches the whole file, only on screen.
-  const nearVideo = useCalmAdmit(useNear(hostRef, !image, 0, 5000, BEARER ? "0px" : "100% 100%"));
+  const nearVideo = useCalmAdmit(useNear(hostRef, clip, 0, 5000, BEARER ? "0px" : "100% 100%"));
   // still going up to the server from this screen (lib/ingest.ts): the card says so
   const uploading = useCardUpload(item.id);
   // shared media lives on the server (/files/…): fallback for ?nolod / SVG / GIF / external non-CORS / videos
@@ -429,7 +439,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       <b key={at}>{at + 1}</b>
       <span className="media-total"><i>/</i>{all.length}</span>
     </button>
-  ) : !image && !viewer ? (
+  ) : clip && !viewer ? (
     <button
       type="button"
       className={"icon-btn" + (item.muted ? "" : " is-on")}
@@ -469,9 +479,9 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
           <MoreDots />
         </button>
       )}
-      onTap={item.media === "video" ? () => setMediaFlag(item.id, { autoplay: !item.autoplay }) : undefined}
+      onTap={clip ? () => setMediaFlag(item.id, { autoplay: !item.autoplay }) : undefined}
       bodyClass="media-body"
-      cardClass={"media-card" + (clear ? " is-clear" : "") + (image ? " has-pill" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "")}
+      cardClass={"media-card" + (clear ? " is-clear" : "") + (image ? " has-pill" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "") + (loop && item.bare ? " is-bare" : "")}
       data={image ? { "media-id": item.id } : undefined}
       dropOnto={stackable ? dropOnto : undefined}
       overlay={
@@ -525,16 +535,21 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
               )}
             </Picture>
           )
+        ) : loop ? (
+          <LoopFace id={item.id} file={item.src} still={item.still} name={item.name} auto={item.autoplay} />
         ) : nearVideo ? (
-          <video
-            ref={videoRef}
-            src={desiredUrl}
-            style={{ width: item.w, height: item.h }}
-            muted={item.muted}
-            preload="metadata"
-            loop
-            playsInline
-          />
+          <>
+            <video
+              ref={videoRef}
+              src={desiredUrl}
+              style={{ width: item.w, height: item.h }}
+              muted={item.muted}
+              preload="metadata"
+              loop
+              playsInline
+            />
+            {quiet && turnToPlay.reduced && <LoopPress {...turnToPlay} name={item.name} />}
+          </>
         ) : null}
         {cropDraft && placement && (
           <CropEditor

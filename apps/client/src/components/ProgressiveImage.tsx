@@ -123,7 +123,8 @@ export function ProgressiveImage({
 }: ProgressiveImageProps) {
   const hostRef = useRef<HTMLSpanElement>(null);
   const [state, setState] = useState<DisplayState | null>(() => initialDisplay(src, targetWidth));
-  const [directReady, setDirectReady] = useState(false);
+  // a picture that isn't this server's, once it has loaded: by its address, because a new size asks for the same one and it won't load twice
+  const [directReady, setDirectReady] = useState<string | null>(null);
   // how many steps this picture's reveal waits: read once, where it is when its load starts
   const [step, setStep] = useState(0);
 
@@ -140,7 +141,6 @@ export function ProgressiveImage({
     }
 
     if (!isManagedServer) {
-      setDirectReady(false);
       setState({ forSrc: src, url: src, tier: "orig", phase: "sharp", instant: false, cacheKey: null });
       onTierChange?.({ tier: "orig", fromCache: false, phase: "sharp" });
       return;
@@ -236,7 +236,7 @@ export function ProgressiveImage({
     };
   }, [src, enabled, targetWidth, preview, priority, isManagedServer]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const isSharp = active?.phase === "sharp" && (isManagedServer || directReady);
+  const isSharp = active?.phase === "sharp" && (isManagedServer || directReady === src);
   const isPreview = active?.phase === "preview";
   const fitClass = fit === "cover" ? " f-prog-fit-cover" : fit === "contain" ? " f-prog-fit-contain" : "";
   const layoutClass = fit ? " is-fill" : " is-natural";
@@ -259,7 +259,7 @@ export function ProgressiveImage({
           referrerPolicy={referrerPolicy}
           onLoad={() => {
             if (!isManagedServer) {
-              setDirectReady(true);
+              setDirectReady(src ?? null);
               onLoad?.();
             }
           }}

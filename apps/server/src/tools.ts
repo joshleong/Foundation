@@ -75,7 +75,7 @@ import { feedRecord, isModel, recordFeed, recordLinked, setCadRefresher, settleF
 import { companySnapshot, readConnector } from "./connectors.ts";
 import { createAsk } from "./hermes.ts";
 import { queueJob } from "./jobs.ts";
-import { isCad, readFileText, requireFileVisible, shareFileWith } from "./files.ts";
+import { isCad, readFileText, requireFileVisible, shareFileWith, shareLoopWith } from "./files.ts";
 import { cardForFile, isPictureMime } from "./filecards.ts";
 import { bringForCard, listPlace, listPlaces, readPlaceText } from "./places.ts";
 import { attachToStage, chooseArtifact, completeStage, describePipeline, setChecklist, startPipeline, updateStageSettings } from "./pipeline.ts";
@@ -110,6 +110,7 @@ import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
 import { fromSeat, guestTools } from "./guestseats.ts";
 import { columnTools } from "./columntools.ts";
+import { loopTools, readLoop } from "./looptools.ts";
 import { shapeTools } from "./shapetools.ts";
 import { chartTools } from "./charttools.ts";
 import { formToolTools } from "./formtooltools.ts";
@@ -950,7 +951,7 @@ export const TOOLS: BoardTool[] = [
       // a voice clip on a drawn note is a file too: the other board gets its own record of it
       const drawn = cadNotesOf(from, id).map((n) => (n.voice ? { ...n, voice: { ...n.voice, fileId: shareFileWith(n.voice.fileId, to_board, ctx.userId) } } : n));
       // its file goes with it: the other board gets its own record of the same bytes
-      const moved = { ...card } as typeof card & { src?: string; fileId?: string; sourceTableId?: string | null };
+      const moved = { ...shareLoopWith(card, to_board, ctx.userId) } as typeof card & { src?: string; fileId?: string; sourceTableId?: string | null };
       if (card.kind === "media") {
         const m = /^\/files\/([^/?#]+)/.exec(card.src);
         if (m) {
@@ -2028,11 +2029,22 @@ export const TOOLS: BoardTool[] = [
   }),
   def({
     name: "place_file",
-    description: "Put a file you can see (a file shared in a ChatForm message, or another grid's) on a section of this grid as a card: a picture as an image card (the same card a drop makes), anything else as a file card (CAD shows in 3D), so people can talk it over there. To duplicate a card already on a grid, use copy_card. The grid gets its own record of the same bytes.",
-    schema: z.object({ file: z.string().describe("the file id"), section: z.string().optional(), request_id: z.string().optional() }),
+    description: "Put a file you can see (a file shared in a ChatForm message, or another grid's) on a section of this grid as a card: a picture as an image card (the same card a drop makes), anything else as a file card (CAD shows in 3D), so people can talk it over there. To duplicate a card already on a grid, use copy_card. The grid gets its own record of the same bytes. A video with loop: true lands as a silent loop: nothing but the moving picture, filling a card w wide, good across the top of a section. To make one from a page, see set_page_loop.",
+    schema: z.object({
+      file: z.string().describe("the file id"),
+      section: z.string().optional(),
+      loop: z.boolean().optional().describe("an uploaded webm or mp4 (at most 60 s and 12 MB) as a silent loop"),
+      still: z.string().optional().describe("a loop's first frame: the id of an uploaded picture. It shows before the loop plays, far away, and when many are on screen"),
+      bare: z.boolean().optional().describe("a loop with no edge or shadow (the default); false gives it a picture card's"),
+      w: z.number().min(120).max(4000).optional().describe("a loop's width on the grid, 960 if omitted"),
+      h: z.number().min(60).max(4000).optional().describe("a loop's height, its own shape if omitted; it fills the card, cut at the edges"),
+      request_id: z.string().optional(),
+    }),
     write: true,
     run: (ctx, i) => {
-      const { name, ...out } = placeFile(ctx.boardId, { userId: ctx.userId, actor: ctx.actor, person: ctx.person }, { file: i.file, section: i.section, quiet: true });
+      if (!i.loop && (i.still || i.bare !== undefined || i.w || i.h)) throw new HttpError(400, "still, bare, w and h are a loop's: pass loop: true with a video");
+      const loop = i.loop ? { ...readLoop(ctx.boardId, ctx.userId, i), bare: i.bare ?? true, width: i.w ?? 960, height: i.h } : undefined;
+      const { name, ...out } = placeFile(ctx.boardId, { userId: ctx.userId, actor: ctx.actor, person: ctx.person }, { file: i.file, section: i.section, loop, quiet: true });
       touch(ctx, out.id, `placed ${name}`);
       return out;
     },
@@ -2344,6 +2356,7 @@ export const TOOLS: BoardTool[] = [
   ...guestTools(crewMember),
   ...columnTools({ touch }),
   ...shapeTools({ touch }),
+  ...loopTools({ touch }),
   // charts (charttools.ts): a table on the grid drawn as a graph
   ...chartTools({ addPanel, touch }),
   ...formToolTools({ addPanel, touch }),

@@ -20,6 +20,7 @@ import * as Y from "yjs";
 import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
 import { chartDocFrom } from "./charts.ts";
 import { gridPlaceFrom, modePlacesFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
+import { loopFileFrom, loopFileIds, pageLoopFrom } from "./loops.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
 export const KEPT_GRID_FORMAT = "foundation.kept-grid";
@@ -250,6 +251,8 @@ function mediaFrom(v: Rec): MediaDoc | null {
     flipH: bool(v.flipH),
     flipV: bool(v.flipV),
     loop: bool(v.loop),
+    still: media === "video" ? loopFileFrom(v.still) : undefined,
+    bare: media === "video" ? bool(v.bare) : undefined,
     naturalW: num(v.naturalW) ? v.naturalW : undefined,
     naturalH: num(v.naturalH) ? v.naturalH : undefined,
   });
@@ -292,6 +295,7 @@ function panelFrom(v: Rec): KeptPanel | null {
     fileId: panel === "file" && typeof v.fileId === "string" && /^[\w.-]{1,120}$/.test(v.fileId) ? v.fileId : undefined,
     mime: panel === "file" ? str(v.mime, 120) : undefined,
     text: typeof v.text === "string" && v.text.length <= MAX_TEXT ? v.text : undefined,
+    loop: panel === "link" || panel === "app" ? (pageLoopFrom(v.loop) ?? undefined) : undefined,
     logic: panel === "node" ? json(v.logic, 20_000) : undefined,
     chart,
   });
@@ -388,6 +392,7 @@ export function keepGrid(doc: Y.Doc, o: { name: string; builtBy: string[]; keptA
       }
     }
     if (c.kind === "panel" && c.fileId) files.add(c.fileId);
+    for (const f of loopFileIds(c)) files.add(f);
     if (c.kind === "panel") for (const f of cadNoteFiles(c.drawn ?? [])) files.add(f);
   }
   const schema = m.meta.get("schema");
