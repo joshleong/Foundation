@@ -94,13 +94,23 @@ test("agents that come into a section join its group; hover shows it, a pin keep
   // the pointer elsewhere: the group waits, unseen
   await kai.mouse.move(8, 880);
   await expect(group).toHaveCSS("opacity", "0", { timeout: 3000 });
-  // on the section: it shows. Depot fills the view (its top edge is at the top bar), so the tab has come
-  // down with the view: it's on the paper, under the bar, inside the section
+  // on the section: it shows. A blank section comes up from its top-left corner, its name on the screen (2026-12-21),
+  // so the tab stands above its top edge, clear of the top bar
   await card.hover({ position: { x: 200, y: 300 } });
   await expect(group).toHaveCSS("opacity", "1", { timeout: 3000 });
+  await expect(group).not.toHaveClass(/is-stuck/);
+  const [above, corner] = [(await group.boundingBox())!, (await card.boundingBox())!];
+  expect(above.y, "under the top bar").toBeGreaterThanOrEqual(44);
+  expect(above.y + above.height, "above the section").toBeLessThanOrEqual(corner.y + 1);
+  // read on down, Depot fills the view (its top edge is off the top): the tab has come down with the view,
+  // on the paper, under the bar, inside the section
+  await kai.mouse.wheel(0, 400);
   await expect(group).toHaveClass(/is-stuck/);
-  const stuck = (await group.boundingBox())!;
+  await settle(kai, 400);
+  const [stuck, top] = [(await group.boundingBox())!, (await card.boundingBox())!.y];
+  expect(top, "the section's top edge is off the screen").toBeLessThan(0);
   expect(stuck.y, "under the top bar").toBeGreaterThanOrEqual(44);
+  expect(stuck.y, "and not down the page").toBeLessThan(80);
   expect(stuck.x > 0 && stuck.x + stuck.width < 1440, "on screen").toBeTruthy();
   await kai.screenshot({ path: `${SHOTS}/00_kai-depot-fills-the-view.png` });
   // the whole board in view: the tab stands above the section's top edge
