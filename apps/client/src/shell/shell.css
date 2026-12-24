@@ -2296,6 +2296,29 @@ body.is-presenting .empty-cell {
 .pipe {
   --pipe-opacity: 0.3;
 }
+/* At rest a line is one thin stroke, there at its two ends and nearly gone between them, in ink with a breath of its
+   tone (2026-12-23, Josh: "data lines should be more faded in the sections"): what feeds what can be seen, and nothing
+   asks to be looked at. The road, its line and the data on it are drawn only when it is lit: under the pointer, at
+   either of its cards, picked, or while a value travels. The fade is a gradient set once per road (shell/PipeParts.tsx),
+   and --wire-px keeps the stroke about 1 px on the screen. DESIGN §5.1 rule 7b */
+.pipe-rest {
+  fill: none;
+  stroke-width: calc(var(--wire-px, 1) * 1.25px);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: calc(0.1 + var(--pipe-opacity) * 3);
+}
+.pipe-fade stop {
+  stop-color: color-mix(in srgb, var(--wire-tone) 25%, var(--color-frost));
+  stop-opacity: 0.2;
+}
+.pipe-fade stop.is-end {
+  stop-opacity: 0.65;
+}
+.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over]) > :is(.pipe-trace, .pipe-terminal),
+.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over]) > .pipe-body > :is(.pipe-lane, .pipe-wire, .pipe-pulse) {
+  display: none;
+}
 /* both ends stepped back for an expanded section: the wire steps back with them.
    An animation, not a transition: the router rewrites the group every frame,
    which kept restarting a transition at 0 */
@@ -2309,9 +2332,7 @@ body.is-presenting .empty-cell {
     opacity: 1;
   }
 }
-.pipe.is-hover,
-.pipe.is-selected,
-.pipe.is-picked {
+.pipe:is(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, [data-over]) {
   --pipe-opacity: 1;
 }
 .pipe-lane,
@@ -2370,7 +2391,7 @@ body.is-presenting .empty-cell {
   animation: pipe-flow 1.2s linear infinite;
 }
 /* a wire that holds a value, brought forward (under the pointer, picked, or its card picked): its data runs */
-.pipe.is-live:is(.is-hover, .is-selected, .is-picked) .pipe-pulse {
+.pipe.is-live:is(.is-hover, .is-selected, .is-picked, [data-over]) .pipe-pulse {
   opacity: 1;
   animation: pipe-flow 1.6s linear infinite;
 }
@@ -2411,11 +2432,18 @@ body.is-presenting .empty-cell {
   stroke-linecap: round;
   opacity: var(--pipe-opacity);
 }
+/* where it leaves and arrives: a small dot */
 .pipe-end {
+  r: 2.5px;
+  fill: color-mix(in srgb, var(--color-frost) 38%, var(--color-raise));
+  stroke: none;
+  opacity: calc(0.1 + var(--pipe-opacity) * 3);
+}
+.pipe:is(.is-hover, .is-selected, .is-picked, [data-over]) .pipe-end {
+  r: 4px;
   fill: var(--color-raise);
   stroke: var(--wire-tone);
   stroke-width: 1.4;
-  opacity: var(--pipe-opacity);
 }
 .pipe-label {
   font: 600 var(--text-11) / 1 var(--font-sans);
@@ -2442,11 +2470,11 @@ body.is-presenting .empty-cell {
 .port-layer.is-dragging .pipe-hit {
   pointer-events: none;
 }
-.pipe:is(.is-hover, .is-picked) .pipe-wire {
+.pipe:is(.is-hover, .is-picked, [data-over]) .pipe-wire {
   stroke-width: 2.6;
   stroke: color-mix(in srgb, var(--wire-tone) 45%, color-mix(in srgb, var(--color-frost) 55%, transparent));
 }
-.pipe:is(.is-hover, .is-picked) .pipe-lane {
+.pipe:is(.is-hover, .is-picked, [data-over]) .pipe-lane {
   stroke: color-mix(in srgb, var(--color-frost) 13%, transparent);
   stroke-width: 13;
 }

@@ -71,7 +71,9 @@ import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, 
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
 import { TOOLS } from "../shell/Tools";
+import { LinesSpecimen } from "./LinesSpecimen";
 import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
+import { PipeRest } from "../shell/PipeParts";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
 import { tunnelGeometry } from "../shell/wireGeometry";
 import { SENDING_MS } from "../shell/deliveries";
@@ -906,7 +908,8 @@ function DesignSections() {
         <ReviewSpecimens />
       </Section>
 
-      <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one road system that rests under the sections, at 45 %, seen through their paper and in the gaps between them; the pointer on an input or output (a port's pill, or the nub where a channel meets a table, a map or a note) lifts the layer over the cards, lights that side's channels with their flow, and steps the rest back to 10 %.">
+      <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one system of lines that rests under the sections: about 1 px on the screen, there at its two ends and nearly gone between, with a small dot where it leaves and arrives. A line meets the side that faces the other card, runs in the gaps and never through a card; several into one card make one trunk that ends once; cards that touch get a short link. The pointer on a card lights its own lines and leaves the rest; on an input or output (a port's pill, or a line's dot) it also lifts the layer over the cards and steps the rest back to 10 %.">
+        <LinesSpecimen />
         <ChannelSpecimen />
         <SheetSpecimen />
       </Section>
@@ -943,7 +946,7 @@ function DesignSections() {
           </div>
           <div className="effect-card effect-wire">
             <WireStatesDemo />
-            <div className="effect-label">A wire says what it carries · empty, holding a value (lit, still), and a value arriving (packets for 2.4 s, then still)</div>
+            <div className="effect-label">At rest a wire is quiet, empty or holding a value (its tooltip says which); a value arriving lights it for 2.4 s</div>
           </div>
           <div className="effect-card effect-wire">
             <AppSectionsDemo />
@@ -3447,7 +3450,7 @@ function WireDemo() {
           <path d={t.cut} fill="black" />
         </mask>
       </defs>
-      <g className="pipe is-live is-under" style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
+      <g className="pipe is-live is-lit is-under" style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
         <path className="pipe-trace" d={polyline(forward)} />
         <g mask="url(#demo-tun)">
           <path className="pipe-lane" d={polyline(forward)} />
@@ -3456,7 +3459,7 @@ function WireDemo() {
         </g>
         <path className="pipe-terminal" d={t.terminals} />
       </g>
-      <g className="pipe is-live" style={{ ["--wire-tone" as string]: "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
+      <g className="pipe is-live is-lit" style={{ ["--wire-tone" as string]: "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
         <path className="pipe-lane" d={polyline(back)} />
         <path className="pipe-wire" d={polyline(back)} />
         <path className="pipe-pulse" pathLength={100} d={polyline(back)} />
@@ -3553,18 +3556,22 @@ function WireStatesDemo() {
     <div className="wire-states" data-wire-states>
       <svg viewBox="0 0 340 200" width="100%" height="200" className="wire-demo">
         {rows.map((r) => {
-          const d = polyline([
+          const pts = [
             { x: 62, y: r.y },
             { x: 278, y: r.y },
-          ]);
+          ];
+          const d = polyline(pts);
           return (
             <g key={r.y}>
               <rect x={14} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
               <rect x={278} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
-              <g className={`pipe${r.cls}`} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
-                <path className="pipe-lane" d={d} />
-                <path className="pipe-wire" d={d} />
-                <path className="pipe-pulse" pathLength={100} d={d} />
+              <g className={`pipe${r.cls}`} style={{ ["--wire-tone" as string]: "var(--viz-2)" }}>
+                <g className="pipe-body">
+                  <PipeRest id={`state-${r.y}`} own={{ pts, starts: true, ends: true }} d={d} />
+                  <path className="pipe-lane" d={d} />
+                  <path className="pipe-wire" d={d} />
+                  <path className="pipe-pulse" pathLength={100} d={d} />
+                </g>
               </g>
               <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
                 {r.label}
@@ -3602,7 +3609,7 @@ function AppSectionsDemo() {
         <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} rx={8} className="wire-demo-card" />
       ))}
       {[ab, ac].map((pts, i) => (
-        <g key={i} className="pipe is-live" style={{ ["--wire-tone" as string]: i ? "var(--viz-3)" : "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
+        <g key={i} className="pipe is-live is-lit" style={{ ["--wire-tone" as string]: i ? "var(--viz-3)" : "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
           <path className="pipe-lane" d={polyline(pts)} />
           <path className="pipe-wire" d={polyline(pts)} />
           <path className="pipe-pulse" pathLength={100} d={polyline(pts)} />
