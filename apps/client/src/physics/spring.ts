@@ -17,6 +17,9 @@ export interface SpringConfig {
 export const presets = {
   /** camera pan/zoom — tight, quick settle */
   camera: { stiffness: 170, damping: 26, mass: 1, restDelta: 0.01, restSpeed: 0.01 },
+  /** the camera's zoom: the same feel at a scale's precision. A hundredth is a pixel's rest, and on a zoom it let the last
+      8 px of a large grid's edge land in one jump while the pan was still gliding (2026-12-23) */
+  zoom: { stiffness: 170, damping: 26, mass: 1, restDelta: 0.0001, restSpeed: 0.0001 },
   /** table entrance — bouncy, physical */
   pop: { stiffness: 260, damping: 20, mass: 1, restDelta: 0.001, restSpeed: 0.001 },
   /** drag follow — heavy object on a stiff tether */
