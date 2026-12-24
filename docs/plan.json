@@ -4389,6 +4389,15 @@
       "area": "perf",
       "status": "review",
       "body": "2026-12-22. Zoom goes out as far as shows the grid; past 40 million pixels the board is painted at a step once the camera rests (`state/camera.ts` `largeBoardStep`). Before, under half the cards showed zoomed out, for good.\n\nOpen: check in the installed app; pictures take about ten seconds to arrive on opening zoomed out."
+    },
+    {
+      "id": "agent-cities",
+      "title": "Agent cities: citizens, a view from above and within, and ways between them",
+      "kind": "plan",
+      "milestone": "company",
+      "area": "agents",
+      "status": "review",
+      "body": "Josh, 2026-12-23, “make them citizens of these top down cities”.\n\nBuilt: the city card, its tools, a day on a person's press, memories, friends, customs, trade, highways, railways and air routes, the view from above by day and night and the 3D view. See docs/cities.md.\n\nLeft: a first day with real models, on a person's press; frame rate measured on a GPU; whether a citizen should be one agent across grids; whether a kept grid carries its cities."
     }
   ]
 }
