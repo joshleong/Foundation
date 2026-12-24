@@ -18,7 +18,7 @@ import { FLOWFORM } from "../backend/line";
 import { arrange, carryTo, cellAtPx, cellsUnder, firstFree, gridSpec, rectOf, spanOf, spanPx, tidy, type Cell, type GridSpec, type Item } from "../lib/cellGrid";
 import type { TableCopiedFrom } from "@foundation/protocol";
 import { patchCellFormats, remapCellFormats, type CellFormatPatch, type CellFormats } from "@foundation/protocol";
-import { CHECKLIST_H, CHECKLIST_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
+import { CHECKLIST_H, CHECKLIST_W, CITY_CARD_H, CITY_CARD_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
 import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
 import { compareForSort, looksLikeHeader, passesTest, readMarks, readMerges, shiftMerges, withMerge, withoutMerges } from "@foundation/protocol";
 import { shiftRaw } from "../sheets/sheetOps";
@@ -3932,6 +3932,7 @@ const PANEL_SIZE: Record<PanelMeta["panel"], [number, number]> = {
   tool: [TOOL_W, TOOL_H],
   review: [REVIEW_W, REVIEW_H],
   checklist: [CHECKLIST_W, CHECKLIST_H],
+  city: [CITY_CARD_W, CITY_CARD_H],
 };
 
 export function addPanel(

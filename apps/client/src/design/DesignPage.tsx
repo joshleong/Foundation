@@ -287,6 +287,7 @@ import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
 import { ChartDemo } from "./ChartDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
+import { CityDemo } from "./CityDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { NeuronDemo } from "./NeuronDemo";
@@ -1840,6 +1841,10 @@ function DesignSections() {
           <HeldPageDemo width={260} word="Not started" tone="idle" kind="removed" title="Machine gone — web-box was removed" reason="Removed by Ada, with its disk. Start makes a fresh one." show />
           <HeldPageDemo width={260} word="Gone" tone="idle" kind="gone" title="Machine gone — web-box isn't on the board any more" reason="This page was port 80 of it. There's nothing left to load." />
         </div>
+      </Section>
+
+      <Section title="City" note="2026-12-23. A city its agents live in, seen from a plane. The picture is worked out from what its citizens built, never drawn by hand: their streets, districts and landmarks, with the houses filled in between. By day, low sun from the north west and long shadows; by night, the streets as points of light, lit windows and floodlit landmarks, the two cross-fading with the orb. What moves means something: a crane stands on a building under a day old, a train runs only on a city with a railway out, a plane only with an air route. The card names the city, its age, how many live there and what it makes. Full screen: drag and wheel to look closer, From above or In the city (three dimensions), a line of time to play it from its founding, and at the side who lives there, what they hold to, what they remember and whom they trade with. Here the three model cities, open ground, and one full screen as a viewer has it.">
+        <CityDemo />
       </Section>
 
       <Section title="Checklist" note="2026-12-10. Rules and checks as a stack of cards, for what is more a checklist than a table (certification, compliance, a release's checks). Each item is a small raised card: RULE (must stay true) or CHECK (to verify) in small caps, what it applies to in mist, its state's word at the right; the sentence whole, never cut, and its detail under it; then who set the state and when (or its source page) and three presses, ✓ Passes, ✕ Fails, – Doesn't apply, a pressed one opening it again. The state is the card's left edge, its word and its pressed control (open the line, passes ok, fails bad, doesn't apply dim), never a fill behind words. Items sit under their group (a standard, a programme). The head: how many are done, rules and checks counted, failures in bad, a 3 px meter, where the list came from, and All · Open · Fails · Rules · Checks. At the foot, Rule/Check and a line to add one. Who set a state is the server's to say. A viewer sees it without presses. Here at 440, 320 and a viewer's.">

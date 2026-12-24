@@ -25,6 +25,7 @@ import { ToolBody } from "./ToolView";
 import { VisionBody } from "./VisionView";
 import { ReviewBody } from "./ReviewView";
 import { ChecklistBody } from "./ChecklistView";
+import { CityBody } from "../city/CityView";
 import { UploaderBody } from "./UploaderView";
 import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
@@ -116,6 +117,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   tool: "⚒",
   review: "▶",
   checklist: "☑",
+  city: "◍",
 };
 
 export const PanelView = memo(function PanelView({ panel, pos, isActive, getScale, hosted }: Props) {
@@ -211,6 +213,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <ReviewBody panel={panel} />
     ) : panel.panel === "checklist" ? (
       <ChecklistBody panel={panel} />
+    ) : panel.panel === "city" ? (
+      <CityBody panel={panel} />
     ) : panel.panel === "crew" ? (
       <CrewCardBody sectionId={panel.sectionId} />
     ) : (
@@ -294,7 +298,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       primary={primary}
       moreItems={() => getUi().role === "viewer" ? [] : panelShortcuts(panel)}
       bodyClass={`panel-body panel-${panel.panel}`}
-      farName={WORD_PANELS.has(panel.panel)}
+      // a city keeps its picture and is still called by its name from far off, as on a map
+      farName={WORD_PANELS.has(panel.panel) || panel.panel === "city"}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
       // a model's tools are what it is selected for: out with it, folded by its button. Its whole bar drags it, so
       // the marks at the head of it, which do nothing of their own, are left off

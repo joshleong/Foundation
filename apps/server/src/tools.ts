@@ -61,7 +61,7 @@ import {
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
 import { modeSwitch, SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
-import { CHART_H, CHART_W, CHECKLIST_H, CHECKLIST_W, describeChart, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
+import { CHART_H, CHART_W, CHECKLIST_H, CHECKLIST_W, CITY_CARD_H, CITY_CARD_W, describeChart, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -115,6 +115,7 @@ import { chartTools } from "./charttools.ts";
 import { formToolTools } from "./formtooltools.ts";
 import { reviewTools } from "./reviews.ts";
 import { checklistTools } from "./checklists.ts";
+import { cityTools } from "./cities.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
@@ -295,6 +296,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   tool: [TOOL_W, TOOL_H],
   review: [REVIEW_W, REVIEW_H],
   checklist: [CHECKLIST_W, CHECKLIST_H],
+  city: [CITY_CARD_W, CITY_CARD_H],
 };
 
 function sectionOrCreate(doc: Y.Doc, section?: string) {
@@ -2351,6 +2353,8 @@ export const TOOLS: BoardTool[] = [
   ...reviewTools({ addPanel, touch }),
   // checklists (checklists.ts): rules and checks as a stack of cards, who checked each and when
   ...checklistTools({ addPanel, touch }),
+  // cities of agents (cities.ts): founded, settled, built and remembered in by the agents who live there
+  ...cityTools({ addPanel, touch }),
   // code mode (codemode.ts): find tools by what they do, and run a script that calls them through runTool
   ...codeTools({ tools: () => TOOLS, run: (ctx, name, input) => runTool(ctx, name, input) }),
 ];

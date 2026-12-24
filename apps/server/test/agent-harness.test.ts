@@ -28,7 +28,8 @@ const { runTool } = await import("../src/tools.ts");
 const { startRun, followRun } = await import("../src/agent.ts");
 const { joinCrew, leaveCrew, setThought, crewPlan, THOUGHT_MS, _resetCrew } = await import("../src/crew.ts");
 const { getBoard, closeBoards } = await import("../src/boards.ts");
-const { availableAgents, postAgent, findSeat, seatKind } = await import("../src/posted.ts");
+const { availableAgents, postAgent, seatKind } = await import("../src/posted.ts");
+const { findSeat } = await import("../src/seats.ts");
 const { T3_PRESETS } = await import("../src/t3host.ts");
 const { CREW_PLAN_STEPS, CREW_THOUGHT_CHARS, GRID_PLACE } = await import("@foundation/protocol");
 

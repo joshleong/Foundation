@@ -21,6 +21,7 @@ import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
+import { cityAge, readCity, type CityEntry } from "./cities.ts";
 import type { MachineHosted } from "./hosted.ts";
 import type { GridPlace, ModePlaces, SectionLayout } from "./layout.ts";
 export * from "./characters.ts";
@@ -43,6 +44,7 @@ export * from "./factorytwin.ts";
 export * from "./vision.ts";
 export * from "./reviews.ts";
 export * from "./checklists.ts";
+export * from "./cities.ts";
 export * from "./cadnotes.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
@@ -87,6 +89,7 @@ export const BOARD = {
   arrows: "arrows", // id → ArrowDoc (schema 7: Flowform connectors and dataflow wires, kept apart from links so flows never run over them)
   legacy: "legacy", // old root name → its entries, whole (schema 7: Flowform roots Foundation has no place for; never dropped)
   reviews: "reviews", // review card id → ReviewEvent[] (its timed notes and their statuses, merged by event id; kept by the server alone, reviews.ts)
+  cities: "cities", // `<city card id>` → the city, `<city card id>/<id>` → a citizen, land, street, district, building, memory or custom in it (kept by the server alone, cities.ts)
   checklists: "checklists", // checklist card id → CheckItem[] (its rules and checks, who checked each and when; kept by the server alone, checklists.ts)
   cadNotes: "cadNotes", // "<CAD card id>/<note id>" → CadNote (a stroke or words drawn on its model, an entry each so two people drawing both keep theirs, cadnotes.ts)
 } as const;
@@ -512,6 +515,7 @@ export type PanelKind =
   | "review" // a review film from Creation (2026-12-06, reviews.ts): `review` says which film; its timed notes are the board's `reviews` map, the server's alone
   | "checklist" // rules and checks as a stack of cards (2026-12-10, checklists.ts): each open, passing, failing or not applicable, with who checked it; its items are the board's `checklists` map, the server's alone
   | "chart" // a table on this grid drawn as a graph (charts.ts): `chart` says which table and columns; it holds no numbers
+  | "city" // a city of agents, seen from above (2026-12-23, cities.ts): all that is in it is the board's `cities` map, the server's alone
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -1195,6 +1199,8 @@ export interface LinkDoc {
   to: { panel: string; port: string };
   label?: string;
   createdBy?: string;
+  /** between two cities (cities.ts): the way it is; read through cityWay, which knows what each end has */
+  way?: "highway" | "rail" | "air";
 }
 
 export interface ActivityEntry {
@@ -1285,6 +1291,7 @@ export function boardMaps(doc: Y.Doc) {
     legacy: doc.getMap<Legacy>(BOARD.legacy),
     reviews: doc.getMap<ReviewEvent[]>(BOARD.reviews),
     checklists: doc.getMap<CheckItem[]>(BOARD.checklists),
+    cities: doc.getMap<CityEntry>(BOARD.cities),
     cadNotes: doc.getMap<CadNote>(BOARD.cadNotes),
   };
 }
@@ -1556,6 +1563,8 @@ export function describeBoard(doc: Y.Doc): string {
         lines.push(`- ${o.panel} "${o.name}" (${o.id}) ${extra}${ports ? ` ports[${ports}]` : ""}`);
         if (o.text) lines.push(`  ${o.text.slice(0, 240).replace(/\n/g, " ")}`);
         if (o.panel === "chart") lines.push(`  ${describeChart(doc, o).slice(0, 700).replace(/\n/g, " ")}`);
+        const city = o.panel === "city" ? readCity(m.cities, o.id) : null;
+        if (city) lines.push(`  ${cityAge(city)}; citizens: ${city.citizens.map((c) => c.name).join(", ") || "none yet"} (read_city reads it)`);
       } else if (o.kind === "note" && o.ref) {
         lines.push(`- note "${o.name}" (${o.id}): shows the note page "${o.ref}" (its words are that page's; read_card reads them)`);
       } else if (o.kind === "note") {
