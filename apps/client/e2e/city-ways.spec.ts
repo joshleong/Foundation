@@ -21,7 +21,8 @@ test("a highway joins two cities by their own roads, and a wire beside it rests 
     if (!r.ok()) throw new Error(`${name}: ${r.status()} ${await r.text()}`);
     return ((await r.json()) as { result: T }).result;
   };
-  await tool("lay_columns", { columns: [{ width: 1400, sections: [{ name: "West" }] }, { width: 1400, sections: [{ name: "East" }] }] });
+  // a new grid opens with a section of its own: it keeps a place, under West
+  await tool("lay_columns", { columns: [{ width: 1400, sections: [{ name: "West" }, { name: "Section 1" }] }, { width: 1400, sections: [{ name: "East" }] }] });
   const [a, b] = [await tool<{ id: string }>("found_city", { name: "Westford", section: "West" }), await tool<{ id: string }>("found_city", { name: "Eastmere", section: "East" })];
   for (const c of [a, b]) await tool("build_in_city", { card: c.id, items: [{ type: "street", kind: "highway", name: "Through road", line: [[0, CITY_H / 2], [CITY_W, CITY_H / 2]] }] });
   await tool("link_cities", { from: a.id, to: b.id });
