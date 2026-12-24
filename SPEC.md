@@ -1724,8 +1724,9 @@ Josh: "It should not push down the cad, when rolling over, and the functionality
 - **A Text has a voice** (`TextView.tsx`): a light headline, a sentence, a quiet label.
 - **A zoom's change of detail fades** (`lib/farDetail.ts`). Across half size a section's words fade out, the look changes while nothing shows, and the bars fade in: 80 ms out, 160 ms in. With reduced motion it changes at once.
 - **Recorded loops** (`packages/protocol/src/loops.ts`, `looptools.ts`, `panels/RecordedPage.tsx`, `components/LoopFace.tsx`, `lib/loopPolicy.ts`). A page card can keep a short silent recording of itself with its first frame. At rest it plays that, marked with its date; the page loads only when a person uses the card, and one that doesn't come leaves the recording playing with the reason. A video card can be a loop too. Six play at once: on the screen, 200 px or wider, nearest the middle. Agents have `set_page_loop`, and `place_file` with `loop`, `still` and `bare`; `scripts/record-loop.mjs` makes the files.
+- **Data lines at rest** (`shell/wirePlan.ts`, `linePlan.ts`, `gutters.ts`, `PipeParts.tsx`; DESIGN §5.1 rules 5a, 7b). A line with a free end (a table, a chart, a map, a note, a section) leaves by the side that faces the other card and runs in the gaps between the cards, never through one; it passes under a picture. Several one way make one trunk. At rest it is one thin stroke, there at its ends and nearly gone between; the pointer on a card brings up that card's lines. One plan serves both wire layers and lays again only the section where something moved. A road between two cities keeps its own way.
 
-**Checked.** Each part with its own tests and in a real browser, day and night, on made-up data: `docs/evidence/2026-12-23_chart-kinds/`, `_room-and-folds/`, `_margin-notes/`, `_cut-out/`, `_page-loops/`; `page-loops`, `room-folds`, `cut-out-picture`, `margin-notes`, `picture-cut`, `crew-faces`.
+**Checked.** Each part with its own tests and in a real browser, day and night, on made-up data: `docs/evidence/2026-12-23_chart-kinds/`, `_room-and-folds/`, `_margin-notes/`, `_cut-out/`, `_page-loops/`, `2026-12-24_data-lines/`; `page-loops`, `city-ways`, `room-folds`, `cut-out-picture`, `margin-notes`, `picture-cut`, `crew-faces`.
 
 ## 1. What Foundation is
 
@@ -2219,6 +2220,7 @@ Native full OS VMs (2026-11-20, Josh): **implemented / Review; real QEMU runs on
 | Sections insert on a line; tables fold; grids have room (`tracks.room`) | `packages/protocol/src/tracks.ts`, `columntools.ts` | done 2026-12-23 (§0.81) |
 | Notes stand beside cards (`leave_note` beside, side, at) | `shell/MarginNotes.tsx`, `marginnotes.ts` | done 2026-12-23 (§0.81) |
 | A picture without its background | `picturecut.ts`, `cuttools.ts` | done 2026-12-23 (§0.81). Plain grounds only |
+| Data lines take the gaps between cards and fade at rest | `wirePlan.ts`, `linePlan.ts`, `gutters.ts` | done 2026-12-24 (§0.81) |
 | A live page rests as a recording of itself; silent video loops | `loops.ts`, `looptools.ts`, `RecordedPage.tsx`, `LoopFace.tsx` | done 2026-12-23 (§0.81). Not in Foundation Beta |
 
 ---
