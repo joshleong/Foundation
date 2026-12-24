@@ -20,11 +20,18 @@ import { describeChart, type ChartDoc } from "./charts.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
+import { readCutFrom, type CutFrom } from "./picturecut.ts";
+import { isLoopCard, pageLoopFrom, type PageLoop } from "./loops.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
+import { cityAge, readCity, type CityEntry } from "./cities.ts";
 import type { MachineHosted } from "./hosted.ts";
 import type { GridPlace, ModePlaces, SectionLayout } from "./layout.ts";
+import { openTrack, roomOf, stretchBy, trackPx, type GridRoom, type LineStretch, type SectionSide } from "./tracks.ts";
+import { marginNoteWords, type NotePoint, type NoteSide } from "./marginnotes.ts";
 export * from "./characters.ts";
 export * from "./layout.ts";
+export * from "./tracks.ts";
+export * from "./marginnotes.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
 export * from "./replay.ts";
@@ -43,6 +50,7 @@ export * from "./factorytwin.ts";
 export * from "./vision.ts";
 export * from "./reviews.ts";
 export * from "./checklists.ts";
+export * from "./cities.ts";
 export * from "./cadnotes.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
@@ -56,6 +64,8 @@ export * from "./placed.ts";
 export * from "./tablecells.ts";
 export * from "./cellformat.ts";
 export * from "./kept.ts";
+export * from "./picturecut.ts";
+export * from "./loops.ts";
 import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace, MarkTone } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
@@ -87,6 +97,7 @@ export const BOARD = {
   arrows: "arrows", // id → ArrowDoc (schema 7: Flowform connectors and dataflow wires, kept apart from links so flows never run over them)
   legacy: "legacy", // old root name → its entries, whole (schema 7: Flowform roots Foundation has no place for; never dropped)
   reviews: "reviews", // review card id → ReviewEvent[] (its timed notes and their statuses, merged by event id; kept by the server alone, reviews.ts)
+  cities: "cities", // `<city card id>` → the city, `<city card id>/<id>` → a citizen, land, street, district, building, memory or custom in it (kept by the server alone, cities.ts)
   checklists: "checklists", // checklist card id → CheckItem[] (its rules and checks, who checked each and when; kept by the server alone, checklists.ts)
   cadNotes: "cadNotes", // "<CAD card id>/<note id>" → CadNote (a stroke or words drawn on its model, an entry each so two people drawing both keep theirs, cadnotes.ts)
 } as const;
@@ -147,6 +158,11 @@ export function postedAgentsOf(doc: Y.Doc, place: string): PostedAgent[] {
 export interface GridTracks {
   cols: number[]; // track widths, world px
   rows: number[]; // track heights
+  /**
+   * The room between its sections (2026-12-23; tracks.ts): unset is "close", how every grid was. The tracks above are
+   * the drawn sizes, that room included. Kept by whoever writes the tracks (`{ ...tracks, cols }`); read through `roomOf`.
+   */
+  room?: GridRoom;
 }
 
 export interface SectionDoc extends SectionV7Fields {
@@ -395,11 +411,17 @@ export interface NoteDoc extends ObjectBaseDoc, NoteV7Fields {
   font?: TextFont;
   ink?: MarkTone;
   list?: TextList;
+  /** how a Text is spoken (unset: bold, as a Text starts) */
+  voice?: TextVoice;
   /**
    * A margin note (2026-12-05): the card it is about. It is drawn as a tab on that card's edge rather than in the
    * flow, while that card is on the grid; cleared, it is an ordinary note again. An agent leaves one with leave_note.
    */
   about?: string;
+  /** a margin note that stands open beside its card, and on which side (marginnotes.ts); unset, it waits in the card's pill */
+  beside?: NoteSide;
+  /** the place on that card it points at, as shares of the card's width and height; unset, the card itself */
+  at?: NotePoint;
 }
 /** the most a margin note says */
 export const MARGIN_NOTE_CHARS = 280;
@@ -416,6 +438,19 @@ export type TextFx = (typeof TEXT_FX)[number];
 /** the faces a Text can be set in besides the display face it starts in */
 export const TEXT_FONTS = ["sans", "serif", "mono"] as const;
 export type TextFont = (typeof TEXT_FONTS)[number];
+/**
+ * How a Text is spoken (2026-12-23, the owner: "Lets apply some more typography to the top"): bold when unset; display
+ * is a headline, large and light with its lines close; body is a sentence to read; quiet is a label beside a value.
+ */
+export const TEXT_VOICES = ["display", "body", "quiet"] as const;
+export type TextVoice = (typeof TEXT_VOICES)[number];
+/** a line of each, as shares of its type size: how high it stands and how wide a letter runs, for a box not measured yet */
+export const TEXT_SET: Record<TextVoice | "bold", { line: number; letter: number }> = {
+  bold: { line: 1.2, letter: 0.56 },
+  display: { line: 1.04, letter: 0.5 },
+  body: { line: 1.42, letter: 0.5 },
+  quiet: { line: 1.42, letter: 0.5 },
+};
 /** a Text as a list: a dot before each line, or its number */
 export const TEXT_LISTS = ["bullet", "number"] as const;
 export type TextList = (typeof TEXT_LISTS)[number];
@@ -461,8 +496,15 @@ export interface MediaDoc extends ObjectBaseDoc, MediaV7Fields {
    * frame (`w`, `h`) is the stack's; each picture keeps its own fit and crop inside it.
    */
   stack?: MediaStackItem[];
+  /** images only: the picture stands without its background, and this is the one it was cut from (picturecut.ts) */
+  cutFrom?: CutFrom;
   /** which picture of the stack shows: 0 is the card's own, 1 the first in `stack` (unset: 0) */
   stackAt?: number;
+  /**
+   * Videos only: its first frame as a picture (`/files/<id>`), shown before it plays and whenever it doesn't. With
+   * `loop` and `muted` the video is a loop (loops.ts isLoopCard), and with `bare` it stands with no edge or shadow.
+   */
+  still?: string;
 }
 
 /** one picture held in a media card's stack: what draws it, and what makes it a card again when it is taken out */
@@ -477,6 +519,8 @@ export interface MediaStackItem {
   /** 0..1 of the picture */
   crop?: { x: number; y: number; w: number; h: number };
   invert?: boolean;
+  /** a cut-out: what it was cut from (as MediaDoc.cutFrom) */
+  cutFrom?: CutFrom;
   /** the crew agent that made its card, kept for when it is a card again */
   createdBy?: string;
 }
@@ -512,6 +556,7 @@ export type PanelKind =
   | "review" // a review film from Creation (2026-12-06, reviews.ts): `review` says which film; its timed notes are the board's `reviews` map, the server's alone
   | "checklist" // rules and checks as a stack of cards (2026-12-10, checklists.ts): each open, passing, failing or not applicable, with who checked it; its items are the board's `checklists` map, the server's alone
   | "chart" // a table on this grid drawn as a graph (charts.ts): `chart` says which table and columns; it holds no numbers
+  | "city" // a city of agents, seen from above (2026-12-23, cities.ts): all that is in it is the board's `cities` map, the server's alone
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -622,6 +667,11 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   via?: "browser" | "frame";
   /** when the picture of a `via: "browser"` page was last saved (GET /api/boards/:id/pages/:panel/picture) */
   seenAt?: number;
+  /**
+   * A page card's recording of itself (loops.ts): the card plays it at rest, and the page itself loads only when a
+   * person uses the card. Any device writes it: read through `pageLoopFrom`.
+   */
+  loop?: PageLoop;
   /**
    * A CAD card fed by an app (2026-11-25, docs/cad-feed.md): a "file" card whose model comes from an app card's tool.
    * Written by the server alone. It refreshes only while a wire runs from that app card's `cad` port into this card's
@@ -1195,6 +1245,8 @@ export interface LinkDoc {
   to: { panel: string; port: string };
   label?: string;
   createdBy?: string;
+  /** between two cities (cities.ts): the way it is; read through cityWay, which knows what each end has */
+  way?: "highway" | "rail" | "air";
 }
 
 export interface ActivityEntry {
@@ -1285,6 +1337,7 @@ export function boardMaps(doc: Y.Doc) {
     legacy: doc.getMap<Legacy>(BOARD.legacy),
     reviews: doc.getMap<ReviewEvent[]>(BOARD.reviews),
     checklists: doc.getMap<CheckItem[]>(BOARD.checklists),
+    cities: doc.getMap<CityEntry>(BOARD.cities),
     cadNotes: doc.getMap<CadNote>(BOARD.cadNotes),
   };
 }
@@ -1405,7 +1458,7 @@ export function appendSection(doc: Y.Doc, name: string): SectionDoc {
     sec = { id: uid("sec"), name, c0: 0, r0: 0, c1: 0, r1: tracks.rows.length - 1 };
   } else {
     const c = tracks.cols.length;
-    tracks.cols = [...tracks.cols, DEFAULT_COL_W];
+    tracks.cols = [...tracks.cols, trackPx(tracks, DEFAULT_COL_W)];
     sec = { id: uid("sec"), name, c0: c, r0: 0, c1: c, r1: tracks.rows.length - 1 };
     m.grid.set("tracks", tracks);
   }
@@ -1414,31 +1467,36 @@ export function appendSection(doc: Y.Doc, name: string): SectionDoc {
 }
 
 /**
- * A new section right beside another (`side: "right"`) or right under it (`"below"`), on the board's own grid
- * (2026-12-03, Josh: "put it in the section next to the space"; "FactoryForm … below PartForm"). A track is put in
- * after the one the section ends on: sections after it move along, a section across it grows over it, and the new
- * one spans the same rows (beside) or columns (below) as the section it's put by. A section inside another is put
- * by the top section it's in.
+ * A new section on a section line of the board's own grid (tracks.ts openTrack): a track opens there, sections past it
+ * move along, and a section across it grows over it. `size` is the new track's, as in a close grid.
  */
-export function sectionBy(doc: Y.Doc, near: SectionDoc, name: string, side: "right" | "below"): SectionDoc {
+export function sectionOn(doc: Y.Doc, at: LineStretch, name: string, size = at.axis === "col" ? DEFAULT_COL_W : DEFAULT_ROW_H): SectionDoc {
   const m = boardMaps(doc);
-  let top = near;
-  for (let guard = 0; top.parent && guard < 16; guard++) top = m.sections.get(top.parent) ?? { ...top, parent: undefined };
   const tracks = readTracks(doc);
-  const across = side === "right";
-  const at = (across ? top.c1 : top.r1) + 1;
-  if (across) tracks.cols = [...tracks.cols.slice(0, at), DEFAULT_COL_W, ...tracks.cols.slice(at)];
-  else tracks.rows = [...tracks.rows.slice(0, at), DEFAULT_ROW_H, ...tracks.rows.slice(at)];
-  for (const s of [...m.sections.values()]) {
-    if (s.parent) continue;
-    const [lo, hi] = across ? [s.c0, s.c1] : [s.r0, s.r1];
-    if (lo >= at) m.sections.set(s.id, across ? { ...s, c0: s.c0 + 1, c1: s.c1 + 1 } : { ...s, r0: s.r0 + 1, r1: s.r1 + 1 });
-    else if (hi >= at) m.sections.set(s.id, across ? { ...s, c1: s.c1 + 1 } : { ...s, r1: s.r1 + 1 });
-  }
-  m.grid.set("tracks", tracks);
-  const sec: SectionDoc = across ? { id: uid("sec"), name, c0: at, c1: at, r0: top.r0, r1: top.r1 } : { id: uid("sec"), name, c0: top.c0, c1: top.c1, r0: at, r1: at };
+  const top = [...m.sections.values()].filter((s) => !s.parent && !s.archived);
+  const open = openTrack(tracks, top, at, trackPx(tracks, size));
+  open.sections.forEach((s, i) => s !== top[i] && m.sections.set(s.id, s));
+  m.grid.set("tracks", open.grid);
+  const sec: SectionDoc = { id: uid("sec"), name, ...open.span };
   m.sections.set(sec.id, sec);
   return sec;
+}
+
+/** the section of the board's own grid this one is, or is inside of */
+export function topSection(doc: Y.Doc, sec: SectionDoc): SectionDoc {
+  let top = sec;
+  for (let guard = 0; top.parent && guard < 16; guard++) top = boardMaps(doc).sections.get(top.parent) ?? { ...top, parent: undefined };
+  return top;
+}
+
+/**
+ * A new section right beside another (`side: "right"`) or right under it (`"below"`), on the board's own grid
+ * (2026-12-03, Josh: "put it in the section next to the space"; "FactoryForm … below PartForm"), or before it (`left`,
+ * `above`). The new one spans the same rows (beside) or columns (below) as the section it's put by. A section inside
+ * another is put by the top section it's in.
+ */
+export function sectionBy(doc: Y.Doc, near: SectionDoc, name: string, side: SectionSide): SectionDoc {
+  return sectionOn(doc, stretchBy(topSection(doc, near), side), name);
 }
 
 /**
@@ -1508,10 +1566,14 @@ export function sectionsInOrder(doc: Y.Doc): SectionDoc[] {
 }
 
 /** a picture card's pictures, its own first, read off the board as untrusted (only a `/files/` picture counts) */
-export function pilePictures(o: MediaDoc): Array<{ src: string; name: string; w: number; h: number; fit?: "contain" | "cover"; crop?: MediaStackItem["crop"]; invert?: boolean; createdBy?: string }> {
+export function pilePictures(o: MediaDoc): Array<{ src: string; name: string; w: number; h: number; fit?: "contain" | "cover"; crop?: MediaStackItem["crop"]; invert?: boolean; cutFrom?: CutFrom; createdBy?: string }> {
   if (o.media !== "image") return [];
   const size = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : d);
-  const own = { src: o.src, name: o.name, w: o.w, h: o.h, ...(o.fit ? { fit: o.fit } : {}), ...(o.crop ? { crop: o.crop } : {}), ...(o.invert ? { invert: true } : {}), ...(o.createdBy ? { createdBy: o.createdBy } : {}) };
+  const cut = (v: unknown) => {
+    const cutFrom = readCutFrom(v);
+    return cutFrom ? { cutFrom } : {};
+  };
+  const own = { src: o.src, name: o.name, w: o.w, h: o.h, ...(o.fit ? { fit: o.fit } : {}), ...(o.crop ? { crop: o.crop } : {}), ...(o.invert ? { invert: true } : {}), ...cut(o.cutFrom), ...(o.createdBy ? { createdBy: o.createdBy } : {}) };
   const rest = (Array.isArray(o.stack) ? o.stack : [])
     .filter((p): p is MediaStackItem => !!p && typeof p === "object" && typeof p.src === "string" && p.src.startsWith("/files/"))
     .map((p) => ({
@@ -1522,6 +1584,7 @@ export function pilePictures(o: MediaDoc): Array<{ src: string; name: string; w:
       ...(p.fit === "contain" || p.fit === "cover" ? { fit: p.fit } : {}),
       ...(p.crop && typeof p.crop === "object" ? { crop: p.crop } : {}),
       ...(p.invert ? { invert: true } : {}),
+      ...cut(p.cutFrom),
       ...(typeof p.createdBy === "string" ? { createdBy: p.createdBy } : {}),
     }));
   return [own, ...rest];
@@ -1540,6 +1603,7 @@ export function describeBoard(doc: Y.Doc): string {
   if (all.length > 1) lines.push(`Sections in grid order (left to right, then the row below; "the next section" is the one after): ${all.map((s, i) => `${i + 1}. "${s.name}"${shared.has(s.name.trim().toLowerCase()) ? ` (${s.id})` : ""}`).join(", ")}${shared.size ? ". Some names repeat: name those sections by id" : ""}`);
   const archived = [...m.sections.values()].filter((s) => s.archived);
   if (archived.length) lines.push(`Archived, off the grid (kept whole; nothing is added to them): ${archived.map((s) => `"${s.name}" (${s.id})`).join(", ")}`);
+  if (roomOf(readTracks(doc)) !== "close") lines.push(`Room between sections: ${roomOf(readTracks(doc))}`);
   for (const s of all) {
     const host = s.host ? m.objects.get(s.host) : undefined;
     const kids = all.filter((k) => k.parent === s.id).length;
@@ -1549,27 +1613,31 @@ export function describeBoard(doc: Y.Doc): string {
     for (const o of m.objects.values()) {
       if (o.sectionId !== s.id) continue;
       if (o.kind === "panel") {
-        const extra = [o.pipeline && `pipeline=${o.pipeline}`, o.url && `url=${o.url}`, o.repo && `repo=${o.repo}`, o.mcp && `mcp=${o.mcp}`, o.status && `status=${o.status}`, o.assignee && `assignee=${o.assignee}`]
+        const extra = [o.pipeline && `pipeline=${o.pipeline}`, o.url && `url=${o.url}`, o.repo && `repo=${o.repo}`, o.mcp && `mcp=${o.mcp}`, o.status && `status=${o.status}`, o.assignee && `assignee=${o.assignee}`, pageLoopFrom(o.loop) && `at rest it plays a recording of itself from ${new Date(pageLoopFrom(o.loop)!.at).toISOString().slice(0, 10)}`]
           .filter(Boolean)
           .join(" ");
         const ports = o.ports.map((p) => `${p.dir}:${p.name}`).join(",");
         lines.push(`- ${o.panel} "${o.name}" (${o.id}) ${extra}${ports ? ` ports[${ports}]` : ""}`);
         if (o.text) lines.push(`  ${o.text.slice(0, 240).replace(/\n/g, " ")}`);
         if (o.panel === "chart") lines.push(`  ${describeChart(doc, o).slice(0, 700).replace(/\n/g, " ")}`);
+        const city = o.panel === "city" ? readCity(m.cities, o.id) : null;
+        if (city) lines.push(`  ${cityAge(city)}; citizens: ${city.citizens.map((c) => c.name).join(", ") || "none yet"} (read_city reads it)`);
       } else if (o.kind === "note" && o.ref) {
         lines.push(`- note "${o.name}" (${o.id}): shows the note page "${o.ref}" (its words are that page's; read_card reads them)`);
       } else if (o.kind === "note") {
-        lines.push(`- note "${o.name}" (${o.id}): ${noteTextOf(doc, o).slice(0, 240).replace(/\n/g, " ")}`);
+        lines.push(`- note "${o.name}" (${o.id})${marginNoteWords(o)}: ${noteTextOf(doc, o).slice(0, 240).replace(/\n/g, " ")}`);
       } else if (o.kind === "table") {
         const cells = tableCellsOf(doc, o.id);
         const head = [0, 1, 2, 3, 4, 5].map((c) => cells[`${c},0`] ?? "").filter(Boolean);
-        lines.push(`- table "${o.name}" (${o.id}) ${o.cols}×${o.rows} headers: ${head.join(" | ")}`);
+        lines.push(`- table "${o.name}" (${o.id}) ${o.cols}×${o.rows}${o.folded ? ", folded to its bar" : ""} headers: ${head.join(" | ")}`);
       } else if (o.kind === "media" && o.media === "image") {
         const pics = pilePictures(o);
         if (pics.length > 1) {
           const names = pics.slice(0, 12).map((p) => `"${p.name}"`).join(", ");
           lines.push(`- media "${o.name}" (${o.id}): a pile (stack) of ${pics.length} pictures, ${names}${pics.length > 12 ? ", …" : ""}. copy_card copies the pile whole; with unstack: true each picture lands as its own image card`);
         } else lines.push(`- media "${o.name}" (${o.id}): an image`);
+      } else if (o.kind === "media" && isLoopCard(o)) {
+        lines.push(`- media "${o.name}" (${o.id}): a silent looping video`);
       } else {
         lines.push(`- ${o.kind} "${o.name}" (${o.id})`);
       }

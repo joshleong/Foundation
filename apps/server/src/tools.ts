@@ -46,7 +46,12 @@ import {
   type NoteDoc,
   NOTE_SIZES,
   MARGIN_NOTE_CHARS,
+  NOTE_SIDES,
+  TEXT_FONTS,
   TEXT_FX,
+  TEXT_SET,
+  TEXT_VOICES,
+  type TextVoice,
   TEXT_PX,
   TEXT_PX_MAX,
   TEXT_PX_MIN,
@@ -61,7 +66,7 @@ import {
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
 import { modeSwitch, SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
-import { CHART_H, CHART_W, CHECKLIST_H, CHECKLIST_W, describeChart, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
+import { CHART_H, CHART_W, CHECKLIST_H, CHECKLIST_W, CITY_CARD_H, CITY_CARD_W, describeChart, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -75,7 +80,7 @@ import { feedRecord, isModel, recordFeed, recordLinked, setCadRefresher, settleF
 import { companySnapshot, readConnector } from "./connectors.ts";
 import { createAsk } from "./hermes.ts";
 import { queueJob } from "./jobs.ts";
-import { isCad, readFileText, requireFileVisible, shareFileWith } from "./files.ts";
+import { isCad, readFileText, requireFileVisible, shareFileWith, shareLoopWith } from "./files.ts";
 import { cardForFile, isPictureMime } from "./filecards.ts";
 import { bringForCard, listPlace, listPlaces, readPlaceText } from "./places.ts";
 import { attachToStage, chooseArtifact, completeStage, describePipeline, setChecklist, startPipeline, updateStageSettings } from "./pipeline.ts";
@@ -109,12 +114,15 @@ import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
 import { fromSeat, guestTools } from "./guestseats.ts";
-import { columnTools } from "./columntools.ts";
+import { columnTools, placeSection } from "./columntools.ts";
+import { loopTools, readLoop } from "./looptools.ts";
 import { shapeTools } from "./shapetools.ts";
+import { cutTools, moveCutFrom } from "./cuttools.ts";
 import { chartTools } from "./charttools.ts";
 import { formToolTools } from "./formtooltools.ts";
 import { reviewTools } from "./reviews.ts";
 import { checklistTools } from "./checklists.ts";
+import { cityTools } from "./cities.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
@@ -132,10 +140,11 @@ function textPx(px?: number): number {
   return Math.round(Math.min(TEXT_PX_MAX, Math.max(TEXT_PX_MIN, px ?? TEXT_PX)));
 }
 /** Estimate the box for the section until the editor measures it in the display face. */
-function textBox(words: string, px: number): { w: number; h: number } {
+function textBox(words: string, px: number, voice?: TextVoice): { w: number; h: number } {
   const lines = (words || "Text").split("\n");
   const longest = lines.reduce((n, line) => Math.max(n, [...line].length), 0);
-  return { w: Math.round(longest * px * 0.56 + px * 0.5), h: Math.round(px * 1.2 * lines.length) };
+  const set = TEXT_SET[voice ?? "bold"];
+  return { w: Math.round(longest * px * set.letter + px * 0.5), h: Math.round(px * set.line * lines.length) };
 }
 
 /** the person a tool acts for (Today's tools are theirs, not the board's) */
@@ -295,6 +304,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   tool: [TOOL_W, TOOL_H],
   review: [REVIEW_W, REVIEW_H],
   checklist: [CHECKLIST_W, CHECKLIST_H],
+  city: [CITY_CARD_W, CITY_CARD_H],
 };
 
 function sectionOrCreate(doc: Y.Doc, section?: string) {
@@ -618,19 +628,16 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "add_section",
     description:
-      "Add a new section with a name (one by that name already on the grid is returned instead). Use sections to organize: one per project, team or flow. With no beside it is a new column at the grid's right edge; beside: a section (id or name) puts it right after that one, side right (default: the next in grid order) or below.",
-    schema: z.object({ name: z.string(), beside: z.string().optional(), side: z.enum(["right", "below"]).optional(), request_id: z.string().optional() }),
+      "Add a new section with a name (one by that name already on the grid is returned instead). Use sections to organize: one per project, team or flow. With no beside it is a new column at the grid's right edge; beside: a section (id or name) puts it right after that one, side right (default: the next in grid order), below, left or above. between: two sections that stand next to each other puts it on the line between them. across: true makes it a low band along the whole of that line (a divider or a heading over what follows), not one section wide.",
+    schema: z.object({ name: z.string(), beside: z.string().optional(), side: z.enum(["right", "below", "left", "above"]).optional(), between: z.array(z.string()).length(2).optional(), across: z.boolean().optional(), request_id: z.string().optional() }),
     write: true,
-    run: (ctx, { name, beside, side }) => {
+    run: (ctx, { name, ...where }) => {
       const had = findSection(getBoard(ctx.boardId).doc, name);
       const sec = editBoard(ctx.boardId, "agent", (doc) => {
         const found = findSection(doc, name);
         if (found) return found;
-        if (!beside) return appendSection(doc, name);
-        // beside a section: a new track opens after it, as a person's "add a section beside" does (protocol sectionBy)
-        const near = findSection(doc, beside);
-        if (!near) throw new HttpError(404, `no section “${beside}” on the grid to put it beside`);
-        return sectionBy(doc, near, name, side ?? "right");
+        // beside a section or between two: a new track opens there, as a person's press on the line does (columntools.ts)
+        return where.beside || where.between || where.across ? placeSection(doc, name, where) : appendSection(doc, name);
       });
       // a crew member's own section: its teammates see it in crew_work
       const member = crewMember(ctx.crew);
@@ -657,10 +664,11 @@ export const TOOLS: BoardTool[] = [
   }),
   def({
     name: "leave_note",
-    description: `Leave a short note in a card's margin: a few words a person will read beside it, such as why you changed it or what is still open (at most ${MARGIN_NOTE_CHARS} characters). It shows as a tab on the card's edge with your name, and is a real note people can open, edit, take off the card or remove. Leave one when you changed something a person will want explained; not for every step.`,
-    schema: z.object({ card: z.string(), text: z.string().trim().min(1).max(MARGIN_NOTE_CHARS), request_id: z.string() }),
+    description: `Leave a short note in a card's margin: a few words a person will read beside it, such as why you changed it or what is still open (at most ${MARGIN_NOTE_CHARS} characters). It waits in the pill on the card's edge with your face, and is a real note people can open, take off the card or remove. beside: true stands it open beside the card instead, its words read on the page with a thin line to the card, as a designer annotates a drawing: use it for what a reader should see without pressing, in 40 words at most (the rest is read by pressing it). side picks where (auto, the default, takes the side with room; it never covers another card, and waits in the pill where no side has room). at points it at a place on the card, such as a part of a picture or a drawing: x and y from 0 to 1, from the card's top left. Either of them stands it beside the card. Leave one when you changed something a person will want explained; not for every step.`,
+    schema: z.object({ card: z.string(), text: z.string().trim().min(1).max(MARGIN_NOTE_CHARS), beside: z.boolean().optional(), side: z.enum(NOTE_SIDES).optional(), at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(), request_id: z.string() }),
     write: true,
-    run: (ctx, { card, text }) => {
+    run: (ctx, { card, text, beside, side, at }) => {
+      const stands = beside ?? !!(side || at);
       // who left it is the run's seat, or the agent's session and the name that session goes by (`?as=`, as add_note's
       // cards carry it), never a name in the request
       const by = crewMember(ctx.crew)?.name ?? (ctx.person ? undefined : (ctx.as ?? scopeActorOf(ctx).name));
@@ -668,21 +676,21 @@ export const TOOLS: BoardTool[] = [
         const o = boardMaps(doc).objects.get(card);
         if (!o) throw new HttpError(404, `No card “${card}” on this grid: read_board gives the cards' ids`);
         const words = oneLine(text);
-        const n: NoteDoc & { text: string } = { id: uid("note"), kind: "note", sectionId: o.sectionId, name: words.length > 40 ? `${words.slice(0, 39)}…` : words, x: 0, y: 0, float: false, bornAt: Date.now(), w: 280, h: 160, text, about: o.id, ...(by ? { createdBy: by } : {}) };
+        const n: NoteDoc & { text: string } = { id: uid("note"), kind: "note", sectionId: o.sectionId, name: words.length > 40 ? `${words.slice(0, 39)}…` : words, x: 0, y: 0, float: false, bornAt: Date.now(), w: 280, h: 160, text, about: o.id, ...(stands ? { beside: side ?? "auto" } : {}), ...(stands && at ? { at } : {}), ...(by ? { createdBy: by } : {}) };
         putNote(doc, n);
         return n;
       });
       touch(ctx, card, `left a note on a card`);
-      return { id: note.id, about: card };
+      return { id: note.id, about: card, ...(note.beside ? { beside: note.beside } : {}) };
     },
   }),
   def({
     name: "add_text",
     description:
-      "Add a Text to a section (created if missing) for a title, label or headline. It keeps line breaks and emoji, never wraps automatically, has no markdown, and isn't listed in Notes. size_px is its type size (12 to 480, 48 when left out). effect animates it: wave, rise, shimmer or type (the letters), or sparkle, embers or confetti (particles around it). background: true gives it paper; it's transparent otherwise. Change its words later with update_card's markdown, its size or effect with update_card's size_px and effect.",
-    schema: z.object({ section: z.string().optional(), text: z.string(), size_px: z.number().optional(), effect: z.enum(TEXT_FX).optional(), background: z.boolean().optional(), name: z.string().optional(), request_id: z.string().optional() }),
+      "Add a Text to a section (created if missing) for a title, label or headline. It keeps line breaks and emoji, never wraps automatically, has no markdown, and isn't listed in Notes. size_px is its type size (12 to 480, 48 when left out). effect animates it: wave, rise, shimmer or type (the letters), or sparkle, embers or confetti (particles around it). voice says how it is spoken: display for a headline (large and light), body for a sentence, quiet for a label beside a value; bold when left out. font: sans, serif or mono, else the display face. background: true gives it paper; it's transparent otherwise. Change its words later with update_card's markdown, its size, effect or voice with update_card's size_px, effect and voice.",
+    schema: z.object({ section: z.string().optional(), text: z.string(), size_px: z.number().optional(), effect: z.enum(TEXT_FX).optional(), voice: z.enum(TEXT_VOICES).optional(), font: z.enum(TEXT_FONTS).optional(), background: z.boolean().optional(), name: z.string().optional(), request_id: z.string().optional() }),
     write: true,
-    run: (ctx, { section, text, size_px, effect, background, name }) => {
+    run: (ctx, { section, text, size_px, effect, voice, font, background, name }) => {
       const words = textWords(text);
       const px = textPx(size_px);
       const t = editBoard(ctx.boardId, "agent", (doc) => {
@@ -696,11 +704,13 @@ export const TOOLS: BoardTool[] = [
           y: 0,
           float: false,
           bornAt: Date.now(),
-          ...textBox(words, px),
+          ...textBox(words, px, voice),
           text: words,
           line: true,
           ...(px !== TEXT_PX ? { px } : {}),
           ...(effect ? { fx: effect } : {}),
+          ...(voice ? { voice } : {}),
+          ...(font ? { font } : {}),
           ...(background ? { paper: true } : {}),
           ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}),
         };
@@ -750,9 +760,10 @@ export const TOOLS: BoardTool[] = [
       add_ports: z.array(portSchema).optional(),
       size_px: z.number().optional(),
       effect: z.enum([...TEXT_FX, "none"]).optional(),
+      voice: z.enum([...TEXT_VOICES, "bold"]).optional(),
     }),
     write: true,
-    run: (ctx, { id, section, markdown, add_ports, size_px, effect, ...patch }) => {
+    run: (ctx, { id, section, markdown, add_ports, size_px, effect, voice, ...patch }) => {
       editBoard(ctx.boardId, "agent", (doc) => {
         const m = boardMaps(doc);
         const o = m.objects.get(id);
@@ -766,12 +777,16 @@ export const TOOLS: BoardTool[] = [
         }
         if (markdown !== undefined && o.kind === "note" && o.ref) throw new HttpError(400, `This card shows the note page “${o.ref}”: write its words with update_card on that board (board "${o.ref}", id "${NOTE_BODY}")`);
         const isText = o.kind === "note" && !!(o as NoteDoc).line;
-        if ((size_px !== undefined || effect !== undefined) && !isText) throw new HttpError(400, "size_px and effect are a Text's (made with add_text); a note's size is its text_size");
+        if ((size_px !== undefined || effect !== undefined || voice !== undefined) && !isText) throw new HttpError(400, "size_px, effect and voice are a Text's (made with add_text); a note's size is its text_size");
         if (isText && markdown !== undefined) markdown = textWords(markdown);
-        if (isText && (size_px !== undefined || markdown !== undefined)) {
+        if (isText && voice !== undefined) {
+          if (voice === "bold") delete next.voice;
+          else next.voice = voice;
+        }
+        if (isText && (size_px !== undefined || markdown !== undefined || voice !== undefined)) {
           const px = size_px !== undefined ? textPx(size_px) : ((o as NoteDoc).px ?? TEXT_PX);
           if (size_px !== undefined) next.px = px;
-          Object.assign(next, textBox(markdown ?? m.noteText.get(id)?.toString() ?? "", px));
+          Object.assign(next, textBox(markdown ?? m.noteText.get(id)?.toString() ?? "", px, next.voice as TextVoice | undefined));
         }
         if (isText && effect !== undefined) {
           if (effect === "none") delete next.fx;
@@ -840,7 +855,7 @@ export const TOOLS: BoardTool[] = [
           for (let k = 0; k < times; k++)
             pics.forEach((p, i) => {
               const nid = uid("media");
-              const card: MediaDoc = { id: nid, kind: "media", sectionId: sec.id, name: p.name, x: 0, y: 0, float: false, bornAt: Date.now() + k * pics.length + i, w: p.w, h: p.h, src: p.src, media: "image", autoplay: false, muted: true, ...(p.fit ? { fit: p.fit } : {}), ...(p.crop ? { crop: p.crop } : {}), ...(p.invert ? { invert: true } : {}), ...(by ? { createdBy: by } : {}) };
+              const card: MediaDoc = { id: nid, kind: "media", sectionId: sec.id, name: p.name, x: 0, y: 0, float: false, bornAt: Date.now() + k * pics.length + i, w: p.w, h: p.h, src: p.src, media: "image", autoplay: false, muted: true, ...(p.fit ? { fit: p.fit } : {}), ...(p.crop ? { crop: p.crop } : {}), ...(p.invert ? { invert: true } : {}), ...(p.cutFrom ? { cutFrom: p.cutFrom } : {}), ...(by ? { createdBy: by } : {}) };
               m.objects.set(nid, card);
               ids.push(nid);
             });
@@ -950,7 +965,7 @@ export const TOOLS: BoardTool[] = [
       // a voice clip on a drawn note is a file too: the other board gets its own record of it
       const drawn = cadNotesOf(from, id).map((n) => (n.voice ? { ...n, voice: { ...n.voice, fileId: shareFileWith(n.voice.fileId, to_board, ctx.userId) } } : n));
       // its file goes with it: the other board gets its own record of the same bytes
-      const moved = { ...card } as typeof card & { src?: string; fileId?: string; sourceTableId?: string | null };
+      const moved = { ...shareLoopWith(card, to_board, ctx.userId) } as typeof card & { src?: string; fileId?: string; sourceTableId?: string | null };
       if (card.kind === "media") {
         const m = /^\/files\/([^/?#]+)/.exec(card.src);
         if (m) {
@@ -958,6 +973,7 @@ export const TOOLS: BoardTool[] = [
           moved.src = card.src.replace(m[1], there);
           // a voice or video note names its file too
           if (card.note) (moved as MediaDoc).note = moveNoteFile(card, m[1], there).note;
+          if (card.cutFrom) (moved as MediaDoc).cutFrom = moveCutFrom(card, to_board, ctx.userId);
         }
       }
       if (card.kind === "panel" && card.fileId) moved.fileId = shareFileWith(card.fileId, to_board, ctx.userId);
@@ -2028,11 +2044,22 @@ export const TOOLS: BoardTool[] = [
   }),
   def({
     name: "place_file",
-    description: "Put a file you can see (a file shared in a ChatForm message, or another grid's) on a section of this grid as a card: a picture as an image card (the same card a drop makes), anything else as a file card (CAD shows in 3D), so people can talk it over there. To duplicate a card already on a grid, use copy_card. The grid gets its own record of the same bytes.",
-    schema: z.object({ file: z.string().describe("the file id"), section: z.string().optional(), request_id: z.string().optional() }),
+    description: "Put a file you can see (a file shared in a ChatForm message, or another grid's) on a section of this grid as a card: a picture as an image card (the same card a drop makes), anything else as a file card (CAD shows in 3D), so people can talk it over there. To duplicate a card already on a grid, use copy_card. The grid gets its own record of the same bytes. A video with loop: true lands as a silent loop: nothing but the moving picture, filling a card w wide, good across the top of a section. To make one from a page, see set_page_loop.",
+    schema: z.object({
+      file: z.string().describe("the file id"),
+      section: z.string().optional(),
+      loop: z.boolean().optional().describe("an uploaded webm or mp4 (at most 60 s and 12 MB) as a silent loop"),
+      still: z.string().optional().describe("a loop's first frame: the id of an uploaded picture. It shows before the loop plays, far away, and when many are on screen"),
+      bare: z.boolean().optional().describe("a loop with no edge or shadow (the default); false gives it a picture card's"),
+      w: z.number().min(120).max(4000).optional().describe("a loop's width on the grid, 960 if omitted"),
+      h: z.number().min(60).max(4000).optional().describe("a loop's height, its own shape if omitted; it fills the card, cut at the edges"),
+      request_id: z.string().optional(),
+    }),
     write: true,
     run: (ctx, i) => {
-      const { name, ...out } = placeFile(ctx.boardId, { userId: ctx.userId, actor: ctx.actor, person: ctx.person }, { file: i.file, section: i.section, quiet: true });
+      if (!i.loop && (i.still || i.bare !== undefined || i.w || i.h)) throw new HttpError(400, "still, bare, w and h are a loop's: pass loop: true with a video");
+      const loop = i.loop ? { ...readLoop(ctx.boardId, ctx.userId, i), bare: i.bare ?? true, width: i.w ?? 960, height: i.h } : undefined;
+      const { name, ...out } = placeFile(ctx.boardId, { userId: ctx.userId, actor: ctx.actor, person: ctx.person }, { file: i.file, section: i.section, loop, quiet: true });
       touch(ctx, out.id, `placed ${name}`);
       return out;
     },
@@ -2073,6 +2100,7 @@ export const TOOLS: BoardTool[] = [
       name: z.string(),
       columns: z.array(z.string()).min(1).max(26),
       rows: z.array(z.array(z.union([z.string(), z.number(), z.null()]))).max(500).optional(),
+      folded: z.boolean().optional().describe("true: it stands as its bar (its name and its size) until someone opens it; a chart of it draws all the same"),
       source: z
         .object({ label: z.string().trim().min(1).max(200), url: z.string().url().max(2000).refine((u) => /^https?:\/\//i.test(u), "an http(s) address").optional(), card: z.string().max(120).optional() })
         .optional()
@@ -2080,14 +2108,14 @@ export const TOOLS: BoardTool[] = [
       request_id: z.string().optional(),
     }),
     write: true,
-    run: (ctx, { section, name, columns, rows = [], source }) => {
+    run: (ctx, { section, name, columns, rows = [], source, folded }) => {
       const table = editBoard(ctx.boardId, "agent", (doc) => {
         const sec = cardSection(doc, section);
         // as large as what it holds; an empty one opens with room to type in
         const cols = Math.max(columns.length, ...rows.map((r) => r.length), rows.length ? 1 : 3);
         const by = madeBy(ctx) ?? (ctx.person ? ctx.actor : undefined);
         const copiedFrom = source ? { label: source.label, ...(source.url ? { url: source.url } : {}), ...(source.card ? { card: source.card } : {}), ...(by ? { by } : {}), at: Date.now() } : undefined;
-        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: rows.length ? rows.length + 1 : 6, ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}) };
+        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: rows.length ? rows.length + 1 : 6, ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}), ...(folded ? { folded } : {}) };
         const raw: Record<string, string> = {};
         columns.forEach((c, i) => c && (raw[`${i},0`] = c));
         rows.forEach((r, ri) => r.forEach((v, ci) => v !== null && v !== "" && (raw[`${ci},${ri + 1}`] = String(v))));
@@ -2344,6 +2372,8 @@ export const TOOLS: BoardTool[] = [
   ...guestTools(crewMember),
   ...columnTools({ touch }),
   ...shapeTools({ touch }),
+  ...cutTools({ touch }),
+  ...loopTools({ touch }),
   // charts (charttools.ts): a table on the grid drawn as a graph
   ...chartTools({ addPanel, touch }),
   ...formToolTools({ addPanel, touch }),
@@ -2351,6 +2381,8 @@ export const TOOLS: BoardTool[] = [
   ...reviewTools({ addPanel, touch }),
   // checklists (checklists.ts): rules and checks as a stack of cards, who checked each and when
   ...checklistTools({ addPanel, touch }),
+  // cities of agents (cities.ts): founded, settled, built and remembered in by the agents who live there
+  ...cityTools({ addPanel, touch }),
   // code mode (codemode.ts): find tools by what they do, and run a script that calls them through runTool
   ...codeTools({ tools: () => TOOLS, run: (ctx, name, input) => runTool(ctx, name, input) }),
 ];

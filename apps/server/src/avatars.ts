@@ -99,7 +99,7 @@ export function layUploader(doc: Y.Doc): string | null {
   if (!tops.length) return null;
   const chars = tops.filter((s) => /^characters\s*·/i.test(s.name)).sort((a, b) => a.c0 - b.c0);
   const tracks = m.grid.get("tracks") ?? { cols: [DEFAULT_COL_W], rows: [DEFAULT_ROW_H] };
-  m.grid.set("tracks", { cols: [UPLOADER_COL_W, ...tracks.cols], rows: tracks.rows });
+  m.grid.set("tracks", { ...tracks, cols: [UPLOADER_COL_W, ...tracks.cols], rows: tracks.rows });
   for (const s of tops) m.sections.set(s.id, { ...s, c0: s.c0 + 1, c1: s.c1 + 1 });
   const row = chars.length ? Math.min(...chars.map((s) => s.r0)) : tracks.rows.length - 1;
   const id = uid("pnl");

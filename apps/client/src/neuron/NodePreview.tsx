@@ -7,6 +7,7 @@
  *     Foundation itself, its own origin only for a saved app), to look at (⌘/Ctrl-click on the grid to use it);
  *   - a section: the app filling it, else its floor twin, else nothing (the card keeps its words).
  *
+ * A page with a recording of itself plays that instead: the page loads only when someone uses its card.
  * A page shown by the built-in browser has its kept picture instead (NeuronView), never a second browser.
  */
 
@@ -15,6 +16,10 @@ import { getState, type PanelMeta } from "../state/store";
 import { useFrameContext } from "../lib/frames";
 import { frameAllow, frameFor } from "../panels/frameSandbox";
 import { FactoryTwinBody, TWIN_CONNECTOR } from "../panels/FactoryTwinView";
+import { pageLoopFrom } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
+import { LoopFace } from "../components/LoopFace";
+import { recordedWords } from "../panels/RecordedPage";
 import type { NeuronSubject } from "./model";
 
 /** the card whose live view stands for the node, if any */
@@ -41,6 +46,13 @@ export function NodePreview({ panel }: { panel: PanelMeta }) {
     return (
       <div className="neuron-preview is-twin" data-neuron-preview="twin">
         <FactoryTwinBody panel={panel} live />
+      </div>
+    );
+  const loop = FLOWFORM ? null : pageLoopFrom(panel.loop);
+  if (loop)
+    return (
+      <div className="neuron-preview" data-neuron-preview="loop">
+        <LoopFace id={`${panel.id}:node`} file={loop.file} still={loop.still} name={`${panel.name}, ${recordedWords(loop.at).toLowerCase()}`} from="top" />
       </div>
     );
   if (!decision || !ctx.ready) return null;

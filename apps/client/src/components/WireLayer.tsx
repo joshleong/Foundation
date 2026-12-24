@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { workbook } from "../engine/workbook";
-import { applyWireClip, bindMap, getState, gridSize, objectWorldRect, wireBackstage, wireClipRect } from "../state/store";
+import { bindMap, getState, gridSize, objectWorldRect, wireBackstage } from "../state/store";
 import { pickedCardOf, sheetWiresSlice, useStoreSlice } from "../state/slices";
-import { polyline, route, routeAvoiding, tunnelGeometry, type P } from "../shell/wireGeometry";
-import { cardRects, obstaclesFor, sectionEndRect } from "../shell/ports";
+import { polyline, route, type P } from "../shell/wireGeometry";
 import { useCardHover, useLift } from "../shell/portHover";
-import { dataChannels } from "../shell/channels";
+import { PipeParts, restWidth, writeRoute, writeTunnel } from "../shell/PipeParts";
+import { drawnChannels, wirePlan } from "../shell/wirePlan";
 import { PortWires } from "../shell/AgentLayer";
 import { FLOWFORM } from "../backend/line";
 import { allCrossings, publishRoutes, routeNear, routesVersion, unpublishRoutes, type RouteHit, type WireRoute } from "../shell/routeRegistry";
@@ -19,18 +19,19 @@ import { toast } from "../state/ui";
  *  - table → map for every map binding (blue)
  *  - table → table for every cross-table formula dependency (green)
  *  - note, card or section → table for every formula that reads one by name (green; engine/gridRefs.ts)
- * A wire leaves its source's right edge and enters its consumer's left edge
- * level with the header. Routes are shared with the app-wire layer so
- * over/under is decided across both. Geometry runs imperatively per frame and
- * writes only when a route changes — zero React re-renders on the hot path.
+ * Each leaves by the side of its card that faces the other and runs through the
+ * gaps between the cards (shell/wirePlan.ts, one plan for both wire layers).
+ * Routes are shared with the app-wire layer so over/under is decided across
+ * both. The plan is looked at per frame and written only when a route changes:
+ * zero React re-renders on the hot path.
  *
  * At rest the layer lies under the sections, seen faintly through their paper and in the gaps between them;
  * it comes over them while the pointer is on one of its ends (a card's nub, ChannelNubs.tsx) or a wire is
  * being moved (DESIGN §5.1.13).
  */
 
-/** wires attach level with a card's header (tables and maps have 52 px headers) */
-const ATTACH_Y = 26;
+/** a wire in hand leaves its table level with its header */
+const HEADER_MID = 26;
 
 interface Edge {
   key: string;
@@ -47,6 +48,12 @@ function formulaDeps() {
 
 type Hover = RouteHit & P & { paper: boolean };
 
+/** the pointer on a card brings its own lines up where they are: a mark on each, so nothing renders as it crosses the grid */
+function lightCard(id: string | null) {
+  document.querySelectorAll(".pipe[data-over]").forEach((g) => g.removeAttribute("data-over"));
+  if (id) document.querySelectorAll(`.pipe:is([data-from="${CSS.escape(id)}"], [data-to="${CSS.escape(id)}"])`).forEach((g) => g.setAttribute("data-over", ""));
+}
+
 /** The two layers share the pointer so a crossing can only lift one wire. */
 export const WireLayers = memo(function WireLayers() {
   const [hover, setHover] = useState<Hover | null>(null);
@@ -54,10 +61,13 @@ export const WireLayers = memo(function WireLayers() {
     let raf = 0;
     let last: PointerEvent;
     let found: Hover | null = null;
+    let over: string | null = null;
     const look = () => {
       raf = 0;
       if (last.buttons) return;
       const t = last.target instanceof Element ? last.target : null;
+      const card = t?.closest<HTMLElement>("[data-obj-id]")?.dataset.objId ?? null;
+      if (card !== over) lightCard((over = card));
       const p = toWorld(last.clientX - camera.left, last.clientY - camera.top);
       const px = 1 / Math.max(0.05, camera.scale);
       const onPaper = t?.matches(".section-body, .section-cards");
@@ -82,6 +92,7 @@ export const WireLayers = memo(function WireLayers() {
     return () => {
       window.removeEventListener("pointermove", move);
       if (raf) cancelAnimationFrame(raf);
+      lightCard(null);
     };
   }, []);
 
@@ -195,17 +206,8 @@ const WireLayer = memo(function WireLayer({ found }: { found: string | null }) {
   }, []);
 
   const edges = useMemo((): Edge[] => {
-    const state = getState();
-    const out: Edge[] = [];
-    // the board's channels that aren't wires, from the one list (shell/channels.ts)
-    for (const c of dataChannels()) {
-      if (c.how === "wire") continue;
-      // a section read by a table inside it has no road to draw: the table is in it
-      if (state.sections[c.from] && state.tables[c.to]?.sectionId === c.from) continue;
-      if (!state.sections[c.from] && !(state.tables[c.from] ?? state.notes[c.from] ?? state.panels[c.from] ?? state.maps[c.from] ?? state.media[c.from])) continue;
-      out.push({ key: c.id, from: c.from, to: c.to, kind: c.how === "map" || c.how === "chart" ? c.how : "ref" });
-    }
-    return out;
+    // the grid's channels that aren't wires, from the one list (shell/channels.ts)
+    return drawnChannels().flatMap((c) => (c.how === "wire" ? [] : [{ key: c.id, from: c.from, to: c.to, kind: c.how === "formula" ? ("ref" as const) : c.how }]));
   }, [slice.maps, slice.charts, slice.tables, slice.others, formulaEdges]);
 
   // ----- imperative per-frame geometry -----
@@ -213,107 +215,56 @@ const WireLayer = memo(function WireLayer({ found }: { found: string | null }) {
     let raf = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
-    const lastD = new Map<string, string>();
+    const written = new Map<string, WireRoute>();
+    const thin = restWidth();
+    let lastPlan = -1;
     let lastVersion = -1;
-
-    const objOf = (id: string) => {
-      const st = getState();
-      return st.tables[id] ?? st.maps[id] ?? st.notes[id] ?? st.media[id] ?? st.panels[id];
-    };
+    let bound = false; // a map's wire was in hand at the last frame
 
     const tick = () => {
       if (disposed) return;
       cancelAnimationFrame(raf);
       if (timer) clearTimeout(timer);
       const now = performance.now();
-
-      // lanes: wires into the same card run side by side, ordered by where they come from; same out of a card
-      const into = new Map<string, Edge[]>();
-      const outOf = new Map<string, Edge[]>();
-      for (const e of edges) {
-        if (!into.has(e.to)) into.set(e.to, []);
-        if (!outOf.has(e.from)) outOf.set(e.from, []);
-        into.get(e.to)!.push(e);
-        outOf.get(e.from)!.push(e);
-      }
-      const yOf = (id: string) => {
-        const o = objOf(id);
-        return (o && objectWorldRect(o)?.y) ?? 0;
-      };
-      const lane = new Map<string, number>();
-      const srcLane = new Map<string, number>();
-      for (const list of into.values())
-        [...list].sort((a, b) => yOf(a.from) - yOf(b.from) || a.key.localeCompare(b.key)).forEach((e, i, arr) => lane.set(e.key, i - (arr.length - 1) / 2));
-      for (const list of outOf.values())
-        [...list].sort((a, b) => yOf(a.to) - yOf(b.to) || a.key.localeCompare(b.key)).forEach((e, i, arr) => srcLane.set(e.key, i - (arr.length - 1) / 2));
-
-      const routes = new Map<string, WireRoute>();
-      const rects = cardRects();
-      for (const edge of edges) {
-        const g = groupRefs.current.get(edge.key);
-        if (!g) continue;
-        const a = objOf(edge.from);
-        const b = objOf(edge.to);
-        // a section stands as a source by its own card
-        const sec = a ? null : sectionEndRect(edge.from);
-        const ra = a ? objectWorldRect(a) : sec && { ...sec, s: 1 };
-        const rb = b && objectWorldRect(b);
-        if (!ra || !rb) {
-          g.style.display = "none";
-          continue;
+      thin(svgRef.current, camera.scale);
+      const plan = wirePlan();
+      const held = rebind.current;
+      if (plan.version !== lastPlan || held || bound) {
+        lastPlan = plan.version;
+        bound = !!held;
+        const routes = new Map<string, WireRoute>();
+        for (const edge of edges) {
+          const g = groupRefs.current.get(edge.key);
+          let r = plan.routes.get(edge.key);
+          if (!g) continue;
+          g.style.display = r ? "" : "none";
+          if (!r) continue;
+          const mine = held?.edgeKey === edge.key ? held : null;
+          g.classList.toggle("rebinding", !!mine);
+          if (mine) {
+            const src = objectWorldRect(getState().tables[edge.from])!;
+            const pts = route({ x: src.x + src.w, y: src.y + HEADER_MID * src.s }, { x: mine.x, y: mine.y }, { src, leadOut: 0 });
+            const d = polyline(pts);
+            r = { pts, d, clip: null, own: { pts, d, starts: true, ends: true } };
+          }
+          routes.set(edge.key, r);
+          if (written.get(edge.key) === r) continue;
+          written.set(edge.key, r);
+          writeRoute(g, r);
         }
-        g.style.display = "";
-        const activeRebind = rebind.current?.edgeKey === edge.key ? rebind.current : null;
-        const start = { x: ra.x + ra.w, y: ra.y + ATTACH_Y * ra.s };
-        const end = activeRebind ? { x: activeRebind.x, y: activeRebind.y } : { x: rb.x, y: rb.y + ATTACH_Y * rb.s };
-        const routeOpts = {
-          src: ra,
-          dst: activeRebind ? null : rb,
-          leadOut: activeRebind ? 0 : undefined,
-          lane: lane.get(edge.key) ?? 0,
-          srcLane: srcLane.get(edge.key) ?? 0,
-        };
-        const pts = activeRebind ? route(start, end, routeOpts) : routeAvoiding(start, end, { ...routeOpts, obstacles: obstaclesFor(rects, edge.from, edge.to) });
-        g.classList.toggle("rebinding", !!activeRebind);
-        // recalc pulse: packets flow for a moment after the source table changes
-        g.classList.toggle("is-sending", (hotUntil.current.get(edge.from) ?? 0) > now);
-        const d = polyline(pts);
-        const clip = activeRebind || !a || !b ? null : wireClipRect(a, b);
-        routes.set(edge.key, { pts, d, clip });
-        const key = clip ? `${d}|${clip.x},${clip.y},${clip.w},${clip.h}` : d;
-        if (lastD.get(edge.key) === key) continue;
-        lastD.set(edge.key, key);
-        applyWireClip(g, clip);
-        g.querySelectorAll<SVGPathElement>("path[data-route]").forEach((p) => p.setAttribute("d", d));
-        const ends = g.querySelectorAll("circle");
-        ends[0]?.setAttribute("cx", String(start.x));
-        ends[0]?.setAttribute("cy", String(start.y));
-        ends[1]?.setAttribute("cx", String(end.x));
-        ends[1]?.setAttribute("cy", String(end.y));
-        // the tunnel mask covers just this wire
-        const xs = pts.map((p) => p.x);
-        const ys = pts.map((p) => p.y);
-        const box = { x: Math.min(...xs) - 40, y: Math.min(...ys) - 40, width: Math.max(...xs) - Math.min(...xs) + 80, height: Math.max(...ys) - Math.min(...ys) + 80 };
-        const mask = g.querySelector("mask");
-        const rect = mask?.querySelector("rect");
-        for (const [k, v] of Object.entries(box)) {
-          mask?.setAttribute(k, String(v));
-          rect?.setAttribute(k, String(v));
-        }
+        publishRoutes("sheet", routes);
       }
+      // packets flow for a moment after the source table changes
+      for (const edge of edges) groupRefs.current.get(edge.key)?.classList.toggle("is-sending", (hotUntil.current.get(edge.from) ?? 0) > now);
 
       // over / under, decided across every wire layer
-      publishRoutes("sheet", routes);
       if (routesVersion() !== lastVersion) {
         lastVersion = routesVersion();
         const crossings = allCrossings();
-        for (const [key, { pts }] of routes) {
-          const g = groupRefs.current.get(key);
-          if (!g) continue;
-          const t = tunnelGeometry(pts, crossings.get(key) ?? [], 13);
-          g.querySelector(".tunnel-cut")?.setAttribute("d", t.cut);
-          g.querySelector(".pipe-terminal")?.setAttribute("d", t.terminals);
-          g.classList.toggle("is-under", t.cut.length > 0);
+        for (const edge of edges) {
+          const g = groupRefs.current.get(edge.key);
+          const r = written.get(edge.key);
+          if (g && r) writeTunnel(g, r.pts, crossings.get(edge.key) ?? []);
         }
       }
 
@@ -380,26 +331,10 @@ const WireLayer = memo(function WireLayer({ found }: { found: string | null }) {
           }}
         >
           <title>{e.kind === "map" ? `${nameOf(e.from)} → ${nameOf(e.to)}: rows with Lat/Lng become pins` : e.kind === "chart" ? `${nameOf(e.from)} → ${nameOf(e.to)}: its columns, drawn as they stand` : `${nameOf(e.from)} → ${nameOf(e.to)}: a formula in ${nameOf(e.to)} reads ${nameOf(e.from)}`}</title>
-          <defs>
-            <clipPath id={`sheet-clip-${e.key.replace(/[^\w-]/g, "_")}`} clipPathUnits="userSpaceOnUse">
-              <rect />
-            </clipPath>
-            <mask id={`sheet-tun-${e.key.replace(/[^\w-]/g, "_")}`} maskUnits="userSpaceOnUse">
-              <rect fill="white" />
-              <path className="tunnel-cut" fill="black" />
-            </mask>
-          </defs>
-          <path className="pipe-trace" data-route />
-          <g mask={`url(#sheet-tun-${e.key.replace(/[^\w-]/g, "_")})`}>
-            <path className="pipe-lane" data-route />
-            <path className="pipe-wire" data-route />
-            <path className="pipe-pulse" pathLength={100} data-route />
-          </g>
-          <path className="pipe-terminal" />
-          <circle className="pipe-end" r={4} />
+          <PipeParts id={e.key} />
+          <circle className="pipe-end" />
           <circle
             className={"pipe-end" + (e.kind === "map" ? " port-grab" : "")}
-            r={e.kind === "map" ? 6 : 4}
             onPointerDown={(ev) => beginRebind(ev, e)}
           >
             {e.kind === "map" && <title>Drag to another map to move this connection, or off any map to disconnect it</title>}

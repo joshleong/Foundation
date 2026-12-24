@@ -170,12 +170,15 @@ impl References {
             "objects" if v["kind"] == "media" => {
                 file(src(&v["src"]));
                 file(v["note"]["fileId"].as_str());
+                file(src(&v["still"]));
                 for item in v["stack"].as_array().into_iter().flatten() {
                     file(src(&item["src"]));
                 }
             }
             "objects" if v["kind"] == "panel" => {
                 file(v["fileId"].as_str());
+                file(src(&v["loop"]["file"]));
+                file(src(&v["loop"]["still"]));
                 for item in v["artifacts"].as_array().into_iter().flatten() {
                     file(item["fileId"].as_str());
                     file(src(&item["url"]));

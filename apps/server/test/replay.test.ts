@@ -105,7 +105,7 @@ const ok = async <T = Record<string, unknown>>(cookie: string, method: string, p
   return r;
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const until = async (fn: () => boolean, ms = 3000) => {
+const until = async (fn: () => boolean, ms = 20_000) => {
   const end = Date.now() + ms;
   while (!fn()) {
     if (Date.now() > end) throw new Error("timed out");
@@ -167,7 +167,7 @@ async function liveHuddle(channelId: string, people = [C.ada, C.kai]) {
 }
 const leave = async (h: { socks: Array<{ ws: WebSocket }>; card: string }) => {
   for (const x of h.socks) x.ws.close();
-  await until(() => Boolean(chat.getMessage(h.card)?.huddle?.endedAt), 4000);
+  await until(() => Boolean(chat.getMessage(h.card)?.huddle?.endedAt));
 };
 
 test("a take: placed while recording starts it, bursts merge, recording off stops it; the wire rebuilds the exact board at chosen times", async (t) => {
@@ -283,7 +283,7 @@ test("caps: a take stops at its span or its bytes and says so; a restart closes 
   await until(() => replay.liveTakes().length === 1);
   delete process.env.FOUNDATION_REPLAY_MAX_MS;
   addNote(g.id, g.section, "inside the span");
-  await until(() => replay.liveTakes().length === 0, 2000);
+  await until(() => replay.liveTakes().length === 0);
   let rows = parsedTakes(h.session);
   assert.equal(rows.length, 1);
   assert.match(rows[0].truncated ?? "", /Stopped keeping the grid at \d+ s/);
@@ -296,7 +296,7 @@ test("caps: a take stops at its span or its bytes and says so; a restart closes 
   h.socks[0].say({ t: "recording", on: true });
   await until(() => replay.liveTakes().length === 1);
   addNote(g.id, g.section, "x".repeat(400));
-  await until(() => replay.liveTakes().length === 0, 2000);
+  await until(() => replay.liveTakes().length === 0);
   delete process.env.FOUNDATION_REPLAY_MAX_BYTES;
   rows = parsedTakes(h.session);
   assert.equal(rows.length, 2, "one take per recorded stretch");

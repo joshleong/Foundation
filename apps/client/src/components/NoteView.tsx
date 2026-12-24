@@ -133,12 +133,12 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onRename={rename}
       data={paper ? { "card-paper": paper } : undefined}
       bodyClass="note-body"
+      overlay={<ChannelNubs id={note.id} />}
       // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a
       // grayed-out note that says "To be implemented"; its original data stays on the card (protocol schema7.ts)
       cardClass={"note-card" + (note.bare ? " is-bare" : "") + (note.ref ? " is-page" : "") + (placeholder ? " is-tbi" : "")}
     >
       <div style={{ ["--h" as string]: `${note.h}px` }} className="note-inner card-fill" data-size={note.size ?? "m"} data-tbi-kind={placeholder?.kind}>
-        <ChannelNubs id={note.id} />
         {!source && carets.length > 0 && (
           <div className="note-writers" aria-label="Writing here now">
             {dedupe(carets).map((c) => (

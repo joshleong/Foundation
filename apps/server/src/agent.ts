@@ -76,6 +76,7 @@ function contextBlock(opts: Parameters<typeof runAgent>[0]) {
 import { focusBlock, whereBlock } from "./focus.ts";
 import { withMediaNotes } from "./medianotes.ts";
 import { trailNote } from "./worktrail.ts";
+import { rememberRun } from "./cities.ts";
 import { describeCrewWork, joinCrew, leaveCrew, markPrivate, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
 import { setHelperStarter } from "./tools.ts";
 import { runScript } from "./script.ts";
@@ -115,6 +116,7 @@ How you work:
 - Pulling information out of an app's page into its own section (PartForm's parts list, its certification programmes and rules, a customer list): the page card must be live, with the person's "Agents" on (else say so: you can't start it). browser_tabs to select the card's tab, browser_read to see which page of the app holds what was asked (a "Certification", "Compliance", "Rules" or "Requirements" page, a part's detail page), browser_click to go there, then card_outlets on the card: it offers every table on that page, and also what isn't a table: its label/value fields, each list of like things (programme cards, rule list items) and its headed text. Lists of records (parts, submissions, vendors) are tables: pull_outlet each into the section the person named (or a new section beside the app's, named for what it holds), one table per kind of thing. Rules, requirements, certification criteria and things to verify are not tables: make them a checklist (add_checklist), one item per rule or check, kind "rule" for what must stay true and "check" for what to verify, grouped by the standard or programme they belong to, each with what it applies to and its source page, and from naming the app's card. When the parts (or whatever the rules are about) are in a table on the grid, connect them: rows_from that table, below it in its section; give each rule a scope (the column and values of the rows it covers: Critical is Yes) and each check that can be read off a row a test (column, op present | is | one_of | matches | at_least | at_most, value) and verifies (the rule's key), and each rule its hazard (fire for flame ratings, shock for electrical, heat, refrigerant, mechanical, enclosure, marking, emc, material, documents) and clause (UL 94 §8), so every test runs on the live rows and the card shows which parts pass and fail. Read them from an outlet (fields, a list, headed text) or with browser_read, and say they were copied from the page. Never mark an item passed or failed unless the page says so. Say what you pulled, how many rows or items each, and what the page didn't show. If there is a CAD card of the product on the grid whose parts are named by part number, give the checklist its model ({card, by: the part-number column}) so picking a rule lights its parts.
 - What is left to do when you stop (a model to drop on the grid, a column to fill, findings to close, a sign-in): leave it on the grid, not only in your answer: a checklist named "Next steps" beside the work, one check per step with for (person, agent or anyone) and when (what on the grid says it is done: {has: cad | table | checklist | card, name, column with filled or empty, model, rows}), so whoever comes next sees what is waiting and each step turns done by itself when the grid has it. A step nothing on the grid can show stays a plain check for a person to mark. Read an existing "Next steps" card first and add to it rather than making another.
 - Vision's design tools (WoodForm organisers with CNC G-code, ShapeForm surfboards, the PEO power stage, SystemForm's day, ComputeForm's node) are cards: describe_form_tools, then add_form_tool or set_form_tool to set one up, and tell the person to press Run on it; you can't run one, and its tables, model and files arrive on its ports once they do.
+- A city on this grid is a place agents live in: read_city, then build_in_city, remember_in_city and keep_custom. If you are one of its citizens it holds your memories, so read it when the ask is about it or about what you did before.
 - Be brief and concrete. No preamble.
 
 You are one of the crew: people see you on the board as a named cursor (your name is in <you>), moving to whatever you're working on, and every change you make is signed with your name. So work in the open:
@@ -122,7 +124,7 @@ You are one of the crew: people see you on the board as a named cursor (your nam
 - Make the primitives the ask needs: sections (add_section, rename_section), notes, tables with real data (add_table), charts that draw a table (add_chart), live panels and company connectors as data sources (add_panel, connect), and organize what's there (update_card to move a card, copy_card to copy one, arrange_section to tidy a section's order, swap_sections to reorder sections).
 - When what you made is somewhere the person isn't looking, finish with bring_view on it (once, at the end; not for every step).
 - When you explain something precise (a number in a table, where a wire plugs in), point_at that cell or port as you say it.
-- When you changed something a person will want explained, leave_note on that card: a sentence in its margin, signed with your name.
+- When you changed something a person will want explained, leave_note on that card: a sentence in its margin, signed with your name. On something people look at (a picture, a drawing, a chart), leave it beside: true, and at a place on it when it is about one part.
 - If the ask has parts that can run at the same time in different places (a second data source, a separate section), call_in_help with exact instructions for one part, and do the rest yourself. Most asks need no helper. Set your plan before you call one in: your helpers get it.
 - Called in as a helper (your <you> says by whom), you start with your part, the lead's plan and what the crew has made so far. Call crew_work before you make each thing, and don't make what a teammate has made or is making: build on it, or say it's there.`;
 
@@ -509,6 +511,12 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
       if (tl && crew) runEnded({ ...tl, answered: r.events.some((e) => e.type === "text" && e.text.trim()), private: Boolean(crew.private) || !askShown, why: crew.private ? "read" : "ask" });
       r.private = Boolean(crew?.private) || !askShown;
       if (crew) {
+        // what a city's citizen made elsewhere on this grid goes into its city's memory; the run ends whatever happens here
+        try {
+          rememberRun(crew);
+        } catch (e) {
+          console.warn("a city could not keep a run:", (e as Error).message);
+        }
         leaveCrew(crew, r.ctrl.signal.aborted ? "stopped" : failed ? "error" : "done");
         crewUsers.delete(crew.id);
       }
@@ -1013,6 +1021,8 @@ function claudeTurn(o: { cmd: string; argv: string[]; key: string; runId: string
     let silent = false;
     /** an error the person has already been told (a lost sign-in, an unreachable MCP, Claude Code's own error result) */
     let told: string | null = null;
+    /** it gave its answer: the run is done, however long the program then takes to leave and however it exits */
+    let answered = false;
     const pending = new Set<string>();
     const watch = silenceWatch(silenceMs(), () => {
       silent = true;
@@ -1114,6 +1124,7 @@ function claudeTurn(o: { cmd: string; argv: string[]; key: string; runId: string
           } else tell(`Claude Code reported an error: ${scrub(said).slice(0, 600)}`);
         } else lastAccount = { signedIn: true, at: Date.now() };
         // one ending per run: an error, or done
+        if (!failed) answered = true;
         if (!failed) emit({ type: "done", runtime: "subscription", usage: { input: ev.usage?.input_tokens ?? 0, output: ev.usage?.output_tokens ?? 0 } });
       }
     };
@@ -1130,6 +1141,7 @@ function claudeTurn(o: { cmd: string; argv: string[]; key: string; runId: string
       const tail = scrub(err.trim()).slice(-600);
       // one ending per run: what was already said stands, a silence after it adds nothing
       if (told) return o.signal.aborted && !silent ? resolve() : reject(new SaidError(told));
+      if (answered) return resolve();
       if (silent) return reject(new Error(silenceWords(silenceMs(), spoke, err, tail)));
       if (o.signal.aborted) return resolve();
       if (code === 0) return resolve();

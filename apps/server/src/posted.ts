@@ -159,19 +159,6 @@ export function seatKind(seat: Pick<PostedAgent, "key">): AgentKind {
   return kindOfKey(seat.key) ?? "claude-account";
 }
 
-/**
- * The seat an ask is for, on this grid: by its id, else by the name it goes by (the client's `as`). Only to
- * learn which seat it is: what it runs as is then the seat's, from the server's own record.
- */
-export function findSeat(boardId: string, ref: { seat?: unknown; as?: unknown }): PostedAgent | undefined {
-  const id = typeof ref.seat === "string" ? ref.seat : "";
-  const alias = typeof ref.as === "string" ? ref.as.trim() : "";
-  if (!id && !alias) return undefined;
-  const all: PostedAgent[] = [];
-  for (const list of boardMaps(getBoard(boardId).doc).agents.values()) if (Array.isArray(list)) all.push(...list);
-  return (id ? all.find((p) => p.id === id) : undefined) ?? (alias ? all.find((p) => (p.alias ?? p.name) === alias) : undefined);
-}
-
 function placeName(boardId: string, place: string): string {
   if (place === GRID_PLACE) return "the grid";
   const sec = boardMaps(getBoard(boardId).doc).sections.get(place);

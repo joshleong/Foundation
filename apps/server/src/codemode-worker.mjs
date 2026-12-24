@@ -18,7 +18,9 @@ import { parentPort, workerData } from "node:worker_threads";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import variant from "@jitl/quickjs-singlefile-mjs-release-sync";
 
-const { code, names, deadline, memoryBytes, stackBytes, maxCalls, maxLogLines, maxLogChars } = workerData;
+const { code, names, ms, memoryBytes, stackBytes, maxCalls, maxLogLines, maxLogChars } = workerData;
+/** when the script must have ended: set as it starts, so a slow start of the sandbox is never the script's time */
+let deadline = Infinity;
 /** the wrapper's first line comes before the script's own first line */
 const LINE_OFFSET = 1;
 const FILE = "run_code.js";
@@ -158,6 +160,8 @@ async function main() {
     }
     setup.value.dispose();
 
+    deadline = Date.now() + ms;
+    parentPort.postMessage({ t: "ready", deadline });
     // the script is the body of an async function; its return value, as JSON, is the result
     const wrapped = `(async () => {\n${code}\n})().then((r) => (r === undefined ? undefined : JSON.stringify(r)))`;
     const ran = vm.evalCode(wrapped, FILE, { type: "global" });

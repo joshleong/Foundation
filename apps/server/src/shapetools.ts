@@ -44,7 +44,7 @@ export function shapeTools({ touch }: { touch(ctx: ToolCtx, objectId: string | u
     {
       name: "size_card",
       description:
-        "Size a card as a person pulling its corner does: w and h in grid px for a note, picture, chart, page or panel. For a table instead: column_widths and row_heights (grid px, in order; null keeps the standard 148 × 40) and column_types (how each column is drawn and edited; null is text). Make a column wide enough for its words, since a long cell is cut, and a row taller than 40 wraps its words. cell stands the card at a cell of its Grid section, column c and row r counted from 0: an Auto section's cells are 80 px with 16 between them, a card covers as many as its size rounds to, and a card already there makes room by moving down.",
+        "Size a card as a person pulling its corner does: w and h in grid px for a note, picture, chart, page or panel. For a table instead: column_widths and row_heights (grid px, in order; null keeps the standard 148 × 40) and column_types (how each column is drawn and edited; null is text). Make a column wide enough for its words, since a long cell is cut, and a row taller than 40 wraps its words. cell stands the card at a cell of its Grid section, column c and row r counted from 0: an Auto section's cells are 80 px with 16 between them, a card covers as many as its size rounds to, and a card already there makes room by moving down. folded: true folds a card to its bar (a table's says its name, rows and columns; what reads it, such as a chart, keeps drawing), false opens it.",
       schema: z.object({
         id: z.string(),
         w: z.number().min(120).max(2400).optional(),
@@ -53,10 +53,11 @@ export function shapeTools({ touch }: { touch(ctx: ToolCtx, objectId: string | u
         row_heights: z.array(z.number().min(ROW.min).max(ROW.max).nullable()).max(MAX_ROWS).optional(),
         column_types: z.array(z.enum(COLUMN_TYPES as unknown as [string, ...string[]]).nullable()).max(MAX_COLS).optional(),
         cell: z.object({ c: z.number().int().min(0).max(LAYOUT_COLUMNS_MAX * 8 - 1), r: z.number().int().min(0).max(10_000) }).optional(),
+        folded: z.boolean().optional(),
         request_id: z.string().optional(),
       }),
       write: true,
-      run: (ctx, i: { id: string; w?: number; h?: number; cell?: { c: number; r: number }; column_widths?: (number | null)[]; row_heights?: (number | null)[]; column_types?: (string | null)[] }) => {
+      run: (ctx, i: { id: string; w?: number; h?: number; folded?: boolean; cell?: { c: number; r: number }; column_widths?: (number | null)[]; row_heights?: (number | null)[]; column_types?: (string | null)[] }) => {
         const name = editBoard(ctx.boardId, "agent", (doc) => {
           const { m, o } = pick(ctx, i.id, doc);
           const isTable = o.kind === "table";
@@ -65,9 +66,11 @@ export function shapeTools({ touch }: { touch(ctx: ToolCtx, objectId: string | u
           const next = isTable
             ? { ...o, ...(i.column_widths ? { colWidths: i.column_widths } : {}), ...(i.row_heights ? { rowHeights: i.row_heights } : {}), ...(i.column_types ? { colTypes: i.column_types as (ColumnType | null)[] } : {}) }
             : { ...o, ...(i.w !== undefined ? { w: Math.round(i.w) } : {}), ...(i.h !== undefined ? { h: Math.round(i.h) } : {}) };
+          // what a person's menu folds: not a picture or a Text (no bar to fold to), nor what fills or is pinned to its section
+          if (i.folded && (o.kind === "media" || (o.kind === "note" && o.line) || o.pinned || m.sections.get(o.sectionId)?.host === o.id)) throw new HttpError(400, `“${o.name}” can't be folded: it has no bar of its own here`);
           const sec = m.sections.get(o.sectionId);
           if (i.cell && (!sec || sectionModeFrom(sec) !== "grid")) throw new HttpError(400, "Only a Grid section has cells: arrange_section with mode grid first");
-          m.objects.set(o.id, { ...next, ...(i.cell ? { cell: gridPlaceFrom(i.cell), float: false } : {}) } as never);
+          m.objects.set(o.id, { ...next, ...(i.cell ? { cell: gridPlaceFrom(i.cell), float: false } : {}), ...(i.folded !== undefined ? { folded: i.folded } : {}) } as never);
           return o.name;
         });
         touch(ctx, i.id, `sized “${name}”`);

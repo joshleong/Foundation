@@ -55,12 +55,13 @@ import {
 import { adoptChildGrid, createBoardRow, editBoard, getBoard, listBoards, moveLeftover, leftoverLinks } from "./boards.ts";
 import { moveCharacter } from "./characters.ts";
 import { all, run } from "./db.ts";
-import { shareFileWith } from "./files.ts";
+import { shareFileWith, shareLoopWith } from "./files.ts";
 import { HttpError } from "./http.ts";
 import { canSeeBoard } from "./members.ts";
 import { plural } from "./words.ts";
 import { SYSTEM_GRIDS } from "./systemgrids.ts";
 import { moveNoteFile } from "./medianotes.ts";
+import { moveCutFrom } from "./cuttools.ts";
 
 /** panel kinds that stay on the grid they were made on (their engine, their sockets and their pipeline are that grid's) */
 const STAYS: Record<string, string> = { machine: "machine", huddle: "huddle", stage: "pipeline stage" };
@@ -146,9 +147,11 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
         next.src = next.src.replace(m[1], there);
         // a voice or video note goes whole: who, when, its wave, and its file on the new grid
         if (next.note) next.note = moveNoteFile(next, m[1], there).note;
+        if (next.cutFrom) next.cutFrom = moveCutFrom(next, child, by.userId);
       }
     }
     if (next.kind === "panel" && next.fileId) next.fileId = shareFileWith(next.fileId, child, by.userId);
+    Object.assign(next, shareLoopWith(next, child, by.userId));
     if (next.kind === "map" && next.sourceTableId && !movingIds.has(next.sourceTableId)) next.sourceTableId = null;
     delete next.text; // a note's text is its Y.Text (legacy field, boards before schema 3)
     return {
@@ -166,7 +169,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
   const isGrid = inner.length > 0;
   const tracks: GridTracks = isGrid
     ? (sec.grid ?? { cols: [DEFAULT_COL_W], rows: [DEFAULT_ROW_H] })
-    : { cols: [sum(tracksOfHome.cols, sec.c0, sec.c1) || DEFAULT_COL_W], rows: [sum(tracksOfHome.rows, sec.r0, sec.r1) || DEFAULT_ROW_H] };
+    : { ...tracksOfHome, cols: [sum(tracksOfHome.cols, sec.c0, sec.c1) || DEFAULT_COL_W], rows: [sum(tracksOfHome.rows, sec.r0, sec.r1) || DEFAULT_ROW_H] };
   const hostMoves = !!sec.host && movingIds.has(sec.host);
   const childSections: SectionDoc[] = isGrid
     ? inner.map((s) => {
@@ -336,9 +339,11 @@ export function dissolveGrid(boardId: string, ref: string, by: ExtractBy & { can
         const there = shareFileWith(mm[1], boardId, by.userId);
         next.src = next.src.replace(mm[1], there);
         if (next.note) next.note = moveNoteFile(next, mm[1], there).note;
+        if (next.cutFrom) next.cutFrom = moveCutFrom(next, boardId, by.userId);
       }
     }
     if (next.kind === "panel" && next.fileId) next.fileId = shareFileWith(next.fileId, boardId, by.userId);
+    Object.assign(next, shareLoopWith(next, boardId, by.userId));
     if (next.kind === "map" && next.sourceTableId && !ids.has(next.sourceTableId)) next.sourceTableId = null;
     delete next.text;
     return {
