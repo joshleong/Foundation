@@ -166,7 +166,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
   const isGrid = inner.length > 0;
   const tracks: GridTracks = isGrid
     ? (sec.grid ?? { cols: [DEFAULT_COL_W], rows: [DEFAULT_ROW_H] })
-    : { cols: [sum(tracksOfHome.cols, sec.c0, sec.c1) || DEFAULT_COL_W], rows: [sum(tracksOfHome.rows, sec.r0, sec.r1) || DEFAULT_ROW_H] };
+    : { ...tracksOfHome, cols: [sum(tracksOfHome.cols, sec.c0, sec.c1) || DEFAULT_COL_W], rows: [sum(tracksOfHome.rows, sec.r0, sec.r1) || DEFAULT_ROW_H] };
   const hostMoves = !!sec.host && movingIds.has(sec.host);
   const childSections: SectionDoc[] = isGrid
     ? inner.map((s) => {

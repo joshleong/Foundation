@@ -137,7 +137,7 @@ function splitIntoApps(doc: Y.Doc, sec: SectionDoc, apps: PanelDoc[]) {
     if (i > a1) return i + k - span;
     return end ? a0 + Math.ceil(((i - a0 + 1) * k) / span) - 1 : a0 + Math.floor(((i - a0) * k) / span);
   };
-  const next: GridTracks = { cols: split(tracks.cols, sec.c0, sec.c1, xb.length), rows: split(tracks.rows, sec.r0, sec.r1, yb.length) };
+  const next: GridTracks = { ...tracks, cols: split(tracks.cols, sec.c0, sec.c1, xb.length), rows: split(tracks.rows, sec.r0, sec.r1, yb.length) };
   for (const o of [...m.sections.values()]) {
     if (o.id === sec.id) continue;
     m.sections.set(o.id, {

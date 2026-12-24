@@ -559,6 +559,8 @@ export function describeStep(name: string, input: Record<string, unknown>, board
       return "laying out a page";
     case "lay_columns":
       return "laying the grid out in columns";
+    case "space_sections":
+      return "setting the room between sections";
     case "add_chart":
       return `drawing “${q("name")}”`;
     case "size_card":

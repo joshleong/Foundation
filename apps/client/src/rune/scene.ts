@@ -16,7 +16,6 @@
  */
 
 import {
-  SECTION_INSET,
   emptyCells,
   gridCellRect,
   gridSize,
@@ -30,6 +29,7 @@ import {
   type Section,
   type SectionSnap,
 } from "../state/store";
+import { sectionInset } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { colName, gutterRuns } from "../lib/gridLines";
 import { formatValue, yearColumns } from "../lib/cellText";
@@ -276,7 +276,8 @@ export function buildScene(st: AppState, opts: SceneOptions): Scene {
     sections: outSections,
     empties: emptyCells().map(({ c, r }) => {
       const rect = gridCellRect(st.grid, c, r);
-      return { c, r, x: rect.x + SECTION_INSET, y: rect.y + SECTION_INSET, w: rect.w - SECTION_INSET * 2, h: rect.h - SECTION_INSET * 2, label: `${colName(c)}${r + 1}` };
+      const inset = sectionInset(st.grid);
+      return { c, r, x: rect.x + inset, y: rect.y + inset, w: rect.w - inset * 2, h: rect.h - inset * 2, label: `${colName(c)}${r + 1}` };
     }),
     cards,
     drop: dropTarget(st),

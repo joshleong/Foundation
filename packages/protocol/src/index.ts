@@ -23,8 +23,10 @@ import type { CadNote } from "./cadnotes.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
 import type { GridPlace, ModePlaces, SectionLayout } from "./layout.ts";
+import { openTrack, roomOf, stretchBy, trackPx, type GridRoom, type LineStretch, type SectionSide } from "./tracks.ts";
 export * from "./characters.ts";
 export * from "./layout.ts";
+export * from "./tracks.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
 export * from "./replay.ts";
@@ -147,6 +149,11 @@ export function postedAgentsOf(doc: Y.Doc, place: string): PostedAgent[] {
 export interface GridTracks {
   cols: number[]; // track widths, world px
   rows: number[]; // track heights
+  /**
+   * The room between its sections (2026-12-23; tracks.ts): unset is "close", how every grid was. The tracks above are
+   * the drawn sizes, that room included. Kept by whoever writes the tracks (`{ ...tracks, cols }`); read through `roomOf`.
+   */
+  room?: GridRoom;
 }
 
 export interface SectionDoc extends SectionV7Fields {
@@ -1405,7 +1412,7 @@ export function appendSection(doc: Y.Doc, name: string): SectionDoc {
     sec = { id: uid("sec"), name, c0: 0, r0: 0, c1: 0, r1: tracks.rows.length - 1 };
   } else {
     const c = tracks.cols.length;
-    tracks.cols = [...tracks.cols, DEFAULT_COL_W];
+    tracks.cols = [...tracks.cols, trackPx(tracks, DEFAULT_COL_W)];
     sec = { id: uid("sec"), name, c0: c, r0: 0, c1: c, r1: tracks.rows.length - 1 };
     m.grid.set("tracks", tracks);
   }
@@ -1414,31 +1421,36 @@ export function appendSection(doc: Y.Doc, name: string): SectionDoc {
 }
 
 /**
- * A new section right beside another (`side: "right"`) or right under it (`"below"`), on the board's own grid
- * (2026-12-03, Josh: "put it in the section next to the space"; "FactoryForm … below PartForm"). A track is put in
- * after the one the section ends on: sections after it move along, a section across it grows over it, and the new
- * one spans the same rows (beside) or columns (below) as the section it's put by. A section inside another is put
- * by the top section it's in.
+ * A new section on a section line of the board's own grid (tracks.ts openTrack): a track opens there, sections past it
+ * move along, and a section across it grows over it. `size` is the new track's, as in a close grid.
  */
-export function sectionBy(doc: Y.Doc, near: SectionDoc, name: string, side: "right" | "below"): SectionDoc {
+export function sectionOn(doc: Y.Doc, at: LineStretch, name: string, size = at.axis === "col" ? DEFAULT_COL_W : DEFAULT_ROW_H): SectionDoc {
   const m = boardMaps(doc);
-  let top = near;
-  for (let guard = 0; top.parent && guard < 16; guard++) top = m.sections.get(top.parent) ?? { ...top, parent: undefined };
   const tracks = readTracks(doc);
-  const across = side === "right";
-  const at = (across ? top.c1 : top.r1) + 1;
-  if (across) tracks.cols = [...tracks.cols.slice(0, at), DEFAULT_COL_W, ...tracks.cols.slice(at)];
-  else tracks.rows = [...tracks.rows.slice(0, at), DEFAULT_ROW_H, ...tracks.rows.slice(at)];
-  for (const s of [...m.sections.values()]) {
-    if (s.parent) continue;
-    const [lo, hi] = across ? [s.c0, s.c1] : [s.r0, s.r1];
-    if (lo >= at) m.sections.set(s.id, across ? { ...s, c0: s.c0 + 1, c1: s.c1 + 1 } : { ...s, r0: s.r0 + 1, r1: s.r1 + 1 });
-    else if (hi >= at) m.sections.set(s.id, across ? { ...s, c1: s.c1 + 1 } : { ...s, r1: s.r1 + 1 });
-  }
-  m.grid.set("tracks", tracks);
-  const sec: SectionDoc = across ? { id: uid("sec"), name, c0: at, c1: at, r0: top.r0, r1: top.r1 } : { id: uid("sec"), name, c0: top.c0, c1: top.c1, r0: at, r1: at };
+  const top = [...m.sections.values()].filter((s) => !s.parent && !s.archived);
+  const open = openTrack(tracks, top, at, trackPx(tracks, size));
+  open.sections.forEach((s, i) => s !== top[i] && m.sections.set(s.id, s));
+  m.grid.set("tracks", open.grid);
+  const sec: SectionDoc = { id: uid("sec"), name, ...open.span };
   m.sections.set(sec.id, sec);
   return sec;
+}
+
+/** the section of the board's own grid this one is, or is inside of */
+export function topSection(doc: Y.Doc, sec: SectionDoc): SectionDoc {
+  let top = sec;
+  for (let guard = 0; top.parent && guard < 16; guard++) top = boardMaps(doc).sections.get(top.parent) ?? { ...top, parent: undefined };
+  return top;
+}
+
+/**
+ * A new section right beside another (`side: "right"`) or right under it (`"below"`), on the board's own grid
+ * (2026-12-03, Josh: "put it in the section next to the space"; "FactoryForm … below PartForm"), or before it (`left`,
+ * `above`). The new one spans the same rows (beside) or columns (below) as the section it's put by. A section inside
+ * another is put by the top section it's in.
+ */
+export function sectionBy(doc: Y.Doc, near: SectionDoc, name: string, side: SectionSide): SectionDoc {
+  return sectionOn(doc, stretchBy(topSection(doc, near), side), name);
 }
 
 /**
@@ -1540,6 +1552,7 @@ export function describeBoard(doc: Y.Doc): string {
   if (all.length > 1) lines.push(`Sections in grid order (left to right, then the row below; "the next section" is the one after): ${all.map((s, i) => `${i + 1}. "${s.name}"${shared.has(s.name.trim().toLowerCase()) ? ` (${s.id})` : ""}`).join(", ")}${shared.size ? ". Some names repeat: name those sections by id" : ""}`);
   const archived = [...m.sections.values()].filter((s) => s.archived);
   if (archived.length) lines.push(`Archived, off the grid (kept whole; nothing is added to them): ${archived.map((s) => `"${s.name}" (${s.id})`).join(", ")}`);
+  if (roomOf(readTracks(doc)) !== "close") lines.push(`Room between sections: ${roomOf(readTracks(doc))}`);
   for (const s of all) {
     const host = s.host ? m.objects.get(s.host) : undefined;
     const kids = all.filter((k) => k.parent === s.id).length;
@@ -1563,7 +1576,7 @@ export function describeBoard(doc: Y.Doc): string {
       } else if (o.kind === "table") {
         const cells = tableCellsOf(doc, o.id);
         const head = [0, 1, 2, 3, 4, 5].map((c) => cells[`${c},0`] ?? "").filter(Boolean);
-        lines.push(`- table "${o.name}" (${o.id}) ${o.cols}×${o.rows} headers: ${head.join(" | ")}`);
+        lines.push(`- table "${o.name}" (${o.id}) ${o.cols}×${o.rows}${o.folded ? ", folded to its bar" : ""} headers: ${head.join(" | ")}`);
       } else if (o.kind === "media" && o.media === "image") {
         const pics = pilePictures(o);
         if (pics.length > 1) {

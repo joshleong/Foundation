@@ -351,7 +351,7 @@ import { CaptureDemo } from "./CaptureDemo";
 import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
-import { SectionLinesDemo } from "./SectionLinesDemo";
+import { SectionLinesDemo, TableFoldDemo } from "./SectionLinesDemo";
 import { BackToGrid } from "../components/BackToGrid";
 
 const SURFACES = ["void", "abyss", "panel", "raise", "carrier", "carrier-faint", "carrier-grab", "face-line"];
@@ -2051,6 +2051,10 @@ function DesignSections() {
 
       <Section title="Section lines" note="2026-12-07, Josh: “a thinner blue line … very light and possibly dashed when showing over a section that is inbetween it, and it should be contiguous”. The line a resize moves is a guide, not an object: one hairline, 1.5 px on the screen at any zoom, from the boundary's first track to its last, over the sections and their cards and under its knob. Solid in the road between sections (--adjust-line, the focus colour at 60 %); across a section that spans it, dashed 4 on 4 off and lighter (--adjust-line-through, 30 %). No ring, no glow, no scaling, and nothing else lights with it. Picked to move with others it is the same hairline in --select with a soft 1.5 px edge. Night: the same line in the room's white.">
         <SectionLinesDemo />
+      </Section>
+
+      <Section title="A table, folded" note="A table's bar carries a chevron at its head, after the grip (2026-12-23, the owner: tables can be collapsed). Pressed, the sheet goes: its height and ink ease together over --dur-pane and the card narrows to 464 at most, five cells of the grid. Folded, the bar says the table's name and, at its right in mist 12, its size in words. Folding is the table's own, for everyone; a viewer opens one for themself and nothing is written. What reads it (a chart, a map, a formula) goes on reading. A section's menu folds or opens all of its tables. Reduced motion: at once.">
+        <TableFoldDemo />
       </Section>
 
       <Section title="A card's menu, pinned and minimized" note="Right-click any card: its name, then Frame it, Full screen and Minimize; Pin to the section or Unpin (a table), Let it fill the section or Show as a card (an app), Float or Dock; Inputs and outputs… (the right pane: every port with its type, what is on it now in full, and each card it is wired to); Open as a tab (an app); Copy a link; Remove in the bad colour, last. A viewer gets the ones that change nothing. A table's cells keep their own menu. Pinned, a table leaves the flow and spans its section on the section's own paper: no card under it, its rules only, at the section's exact width; the flow's cards lie over it. A section a person adds starts with one. Minimized, a card is its bar alone (40 tall), always showing, with ▢ to restore.">
