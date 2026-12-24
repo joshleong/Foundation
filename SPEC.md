@@ -1708,6 +1708,23 @@ Josh: "It should not push down the cad, when rolling over, and the functionality
 
 **Checked.** `test/table-merge-scale.test.ts` (11: $ references read, written, copied and filled; a structural edit moving a $ reference; ROW, COLUMN, ADDRESS; merges read safely, picks growing to them, shifting with inserts and deletes, merging and unmerging, sorts and moves refused or carried; row heights following deletes; the corner scaling and the standard sizes). `e2e/table-size.spec.ts` (rewritten: the old one pinned the scrolling card Josh overruled) and `e2e/table-merge.spec.ts` in Chromium at 2×, day and night: scaled up and down with every cell in sight and no blank; the insert pip and line on a column's and a row's line, then the insert; the bumps tucked at rest, out with the rim, flush with the strip, adding a column and a row; two cells merged, then rows column by column, Esc keeping a cell, unmerged; a running total `=SUM(C$2:C2)` filled down; `ADDRESS(ROW(), COLUMN(), 4)`; a picture card dropped into a cell and gone; a picture carried between rows, copied into another cell and pasted on the section, and pulled out onto the section. `e2e/table-sheet.spec.ts` still passes (8). Pictures in `docs/evidence/2026-12-14_table-scale-merge/`.
 
+### 0.81 A grid you can present: charts of every kind, room, folded tables, notes on the page, cut-out pictures and agents with faces (Josh, 2026-12-23; plan: chart-card)
+
+**The ask.** "I think objects can be spaced out better, tables can be collapsed. A section should be put between sections. More notes from the agents should be on the page and around." "A more robust engine for graphs of all types, using minimal styles and shading … make the library deep." "Use the line graphs when possible with the area shaded and faded underneath it." "If it is a white background perhaps we should implement a feature to re-gen it without a background." "When agent cursors are there bring their profile images with them." "Apply some more typography to the top."
+
+**What was built.**
+
+- **Charts** (`panels/ChartView.tsx`, `charts/`, [docs/charts.md](docs/charts.md)). Twenty-eight kinds in one language, each drawing a table that holds the numbers. Solid is measured or booked, fine lines are projected, dots are simulated. A line has a shade that fades out under it. A timeline can be a shift: rows with one name share a lane.
+- **Room** (`tracks.room`, `packages/protocol/src/tracks.ts`). Between sections: 40, 96 or 192 px, on the grid's info pane and by `space_sections`. Every section keeps its size.
+- **A section on the line** between two, or a low band across a whole line: the + on a lit section line, Enter and Shift+Enter with a line picked, and `add_section` with `between` and `across`.
+- **Folded tables.** The chevron on a table's bar; a section's menu folds or opens them all. Its charts keep drawing. A viewer opens one for themself and nothing is written. `add_table` and `size_card` take `folded`.
+- **Notes on the page** (`lib/marginNotes.ts`, `shell/MarginNotes.tsx`). A margin note can stand open beside its card, with a line to the place it is about. It takes free room only and moves no card. `leave_note` takes `beside`, `side` and `at`.
+- **Remove background** (`packages/protocol/src/picturecut.ts`). On a picture's menu, for a picture on a plain ground, worked out on this computer. Keep makes a new upload and the original stays, so *Put the background back* returns it. A picture it isn't sure of is left alone, with why. Agents have `cut_out_picture`.
+- **An agent's cursor carries its picture** (`shell/CrewFace.tsx`), the character the council shows for it, live and in the past.
+- **A Text has a voice** (`TextView.tsx`): a light headline, a sentence, a quiet label.
+
+**Checked.** Each part with its own tests and in a real browser, day and night, on made-up data: `docs/evidence/2026-12-23_chart-kinds/`, `_room-and-folds/`, `_margin-notes/`, `_cut-out/`; `room-folds`, `cut-out-picture`, `margin-notes`, `picture-cut`, `crew-faces`.
+
 ## 1. What Foundation is
 
 | | |
@@ -2190,6 +2207,10 @@ Native full OS VMs (2026-11-20, Josh): **implemented / Review; real QEMU runs on
 | Digital twin (factory sim, Kapaʻa 3D, mechanical/electrical benches, deployments, demo scenes) | — | **dropped** (as asked). FactoryForm owns the twin |
 | Rooms, room_members, room media (S3) | `flowform-import.ts`, `members.ts`, `files.ts` | imported from Flowform's data backup, re-runnable (`docs/flowform-import.md`). Groups, card arrows, dataflow wires, directives, floor plans, camera feeds and board jumps are counted, not carried |
 | Admin (users, audit, crashes, maintenance) | — | deferred |
+| Charts | `charts/`, `docs/charts.md` | done 2026-12-23: twenty-eight kinds drawn from a table. No editor for a person yet (§7) |
+| Sections insert on a line; tables fold; grids have room (`tracks.room`) | `packages/protocol/src/tracks.ts`, `columntools.ts` | done 2026-12-23 (§0.81) |
+| Notes stand beside cards (`leave_note` beside, side, at) | `shell/MarginNotes.tsx`, `marginnotes.ts` | done 2026-12-23 (§0.81) |
+| A picture without its background | `picturecut.ts`, `cuttools.ts` | done 2026-12-23 (§0.81). Plain grounds only |
 
 ---
 
@@ -2330,6 +2351,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Presenting a grid (2026-12-23, §0.81).** Docked, pinned and folded cards keep their notes in the pill. A cut-out works from a plain ground; a photograph's background is left alone. `table-size.spec.ts` fails: the bumps show at rest. A chart still has no editor for a person.
 
 **The bars on a card and Huddles in All Grids (2026-12-22).** The menu asks for live calls every 15 seconds, so a call on another grid can take that long to appear or go. The shared server gives counts, not names, so its rows say "2 devices". These browser checks failed the same way on the commit this was built on, and still do: `card-chrome` 2c, `grid-flow` 1 (a Text's outline stands 13 px off its words where it allows 9.6; since its Format menu), `cad-object` "paper stays on this device" (0.001s where it expects 0s), `section-layout` "Tidy packs", `section-modes` "carried in Flow", `pointer` 2b, four of the six in `section-agents`, ten of the eleven in `section-chrome` and four of the seven in `sections` (most wait on a section head control that is not visible at rest; run one by one, each gives the same result on both), `navigator-geometry`, and `far-detail` in WebKit now and then (light and dark). `design-sweep` at 720 px runs out of its eight minutes reading 413 steps in one window; read in four windows it finds no fault. `PERF_GPU=1 … frames` misses its budget on both (arriving at sign-in, the framing glides), and nothing held to the budget was slower with this change. Opening a grid logs React's "getSnapshot should be cached" once; its source was not looked for.
 
