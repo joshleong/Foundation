@@ -23,6 +23,7 @@ const COST: Rows = [["Part", "Cost"], ["Compressor", "$310"], ["Heat exchanger",
 const PIPE: Rows = [["Step", "Homes"], ["Asked", 1240], ["Visited", 730], ["Quoted", 512], ["Signed", 208], ["Installed", 164]];
 const FLOW: Rows = [["From", "To", "Units"], ["Steel mill", "Stamping", 420], ["Copper works", "Coils", 260], ["Chip supplier", "Boards", 180], ["Stamping", "Assembly", 400], ["Coils", "Assembly", 250], ["Boards", "Assembly", 175], ["Assembly", "Homes", 510], ["Assembly", "Offices", 215], ["Assembly", "Spares", 90]];
 const WORK: Rows = [["Work", "Start", "End", "Kind"], ["Prototype", "2026-01", "2026-05", "Done"], ["Field test", "2026-04", "2026-11", "Done"], ["Safety listing", "2026-09", "2027-03", "Planned"], ["Pilot line", "2026-12", "2027-07", "Planned"], ["First hundred homes", "2027-04", "2027-12", "Planned"], ["Launch", "2027-10", "", "Planned"]];
+const SHIFT: Rows = [["Person", "Start", "End", "Unit"], ...["Ada", "Bo", "Cy", "Di", "Eli"].flatMap((p, i) => Array.from({ length: 13 }, (_, k): (string | number)[] => { const s = 8 * i + k * 34 + ((k * i * 7) % 11); return [p, s, s + 18 + ((k * 5 + i * 3) % 14), `Unit ${1 + ((k + i * 2) % 7)}`]; }))];
 const HOMES: Rows = [["Floor area", "Peak load", "People", "Kind"], ...Array.from({ length: 34 }, (_, i) => [`${60 + ((i * 47) % 190)} m²`, `${(1.6 + ((i * 47) % 190) / 42 + Math.sin(i * 2.1) * 0.9).toFixed(1)} kW`, 1 + ((i * 7) % 5), ["Flat", "House", "Shop"][i % 3]!])];
 const WEEK: Rows = [["Hour", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], ...hours.map((h) => [`${h}:00`, ...[0, 1, 2, 3, 4, 5, 6].map((d) => Math.round(20 + (d > 4 ? 30 : 62) * bell(h, 8 + (d > 4 ? 3 : 0), 5) + 70 * bell(h, 18 + d * 0.2, 7)))])];
 const SHARE: Rows = [["Where it goes", "Energy"], ["Heating", "46%"], ["Cooling", "21%"], ["Hot water", "16%"], ["Light", "9%"], ["Other", "8%"]];
@@ -51,6 +52,7 @@ const ASKS: [title: string, rows: Rows, ask: Ask, w?: number, h?: number][] = [
   ["Line 8 climbs past the rest", RACE, { type: "streams", x: "Week", series: RACE[0]!.slice(1).map(String), focus: "Line 8" }, 720, 400],
   ["Each district peaks later than the last", RIDGE, { type: "surface", x: "Month", series: ["Harbour", "Hill", "Valley", "Coast"], unit: "kW" }, 720, 460],
   ["Listing and the pilot line overlap by three months", WORK, { type: "timeline", x: "Work", series: ["Start", "End"], group: "Kind", focus: "Launch" }, 720, 340],
+  ["Unit 4 waits for the pump twice", SHIFT, { type: "timeline", x: "Person", series: ["Start", "End"], group: "Unit", unit: "min", focus: "Unit 4" }, 720, 300],
   ["Larger homes draw more, but not evenly", HOMES, { type: "scatter", x: "Floor area", series: ["Peak load"], size: "People", group: "Kind" }, 720, 400],
   ["Every site improved, one by twice as much", SITES, { type: "slope", x: "Site", series: ["Before", "Yield"] }],
   ["Weekends start later", WEEK, { type: "heat", x: "Hour", series: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], unit: "kW" }, 720, 340],

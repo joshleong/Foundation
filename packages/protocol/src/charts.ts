@@ -42,7 +42,7 @@ export const CHART_KINDS = {
   contours: { words: "family of lines", least: 3, most: 48 },
   streams: { words: "set of streams", least: 2, most: 48 },
   surface: { words: "surface", rows: 200 },
-  timeline: { words: "timeline", rows: 60, least: 2, most: 2 },
+  timeline: { words: "timeline", rows: 400, least: 2, most: 2 },
   // how things relate
   scatter: { words: "scatter plot", most: 3 },
   slope: { words: "slope chart", rows: 24, least: 2 },
@@ -364,7 +364,8 @@ export function chartData(spec: ChartDoc, table: ChartTable | null): ChartData {
   const labels = rows.map((r) => text(cell(xCol, r)));
   // every number once, with the unit it was written in
   const wants = chartUnitOf(spec.unit);
-  const dated = spec.type === "timeline";
+  // a timeline is in days, unless it says what it is in: then it is minutes of a shift, days of a journey
+  const dated = spec.type === "timeline" && !spec.unit;
   // a target is read as one more series, in the same unit
   const aim = spec.target ? col(spec.target) : -1;
   if (aim >= 0) cols.push(aim);
@@ -393,7 +394,7 @@ export function chartData(spec: ChartDoc, table: ChartTable | null): ChartData {
     return { name, ...(s.status ? { status: s.status } : {}), values };
   });
   // a timeline of moments has no ends
-  const hollow = series.find((s, i) => !(dated && i === 1) && s.values.every((v) => v === null));
+  const hollow = series.find((s, i) => !(spec.type === "timeline" && i === 1) && s.values.every((v) => v === null));
   if (hollow) {
     const i = series.indexOf(hollow);
     return read[i]!.every((n) => n === null) ? no("empty", `“${hollow.name}” is empty: there is nothing to draw yet.`) : no("no-number", `“${hollow.name}” holds no numbers.`);
@@ -416,18 +417,23 @@ export function chartData(spec: ChartDoc, table: ChartTable | null): ChartData {
     out.size = { name: heads[col(spec.size)]!, values: list.map((n) => n?.value ?? null) };
   }
   pointOut(out, spec);
+  if (spec.type === "timeline" && new Set(labels).size > LANES_MAX) return no("size", `A timeline draws at most ${LANES_MAX} lanes and this table names ${new Set(labels).size}: group them.`);
   return out;
 }
+
+/** a timeline's rows with one name share a lane, and past this many lanes none can be read */
+const LANES_MAX = 60;
 
 /** what the chart is about, the number it leads with and the words standing on it, found in what was read */
 function pointOut(d: ChartPoints, spec: ChartDoc) {
   const rowAt = (name: string) => d.x.labels.findIndex((l) => same(l, name));
   if (spec.focus) {
-    if (d.to) d.focusName = spec.focus;
+    if (d.to || d.group) d.focusName = spec.focus;
     const s = d.series.findIndex((x) => same(x.name, spec.focus!));
     const r = rowAt(spec.focus);
     if (s >= 0 && (d.series.length > 1 || r < 0)) d.focus = { series: s };
     else if (r >= 0) d.focus = { row: r };
+    else if (d.group?.some((g) => same(g, spec.focus!))) d.focus = undefined;
     else if (d.to?.some((t) => same(t, spec.focus!))) d.focus = { row: d.to.findIndex((t) => same(t, spec.focus!)) };
     else d.notes.push(`Nothing here is called “${spec.focus}”, so nothing is picked out.`);
   }
@@ -578,8 +584,8 @@ export function sayChart(d: ChartData): string {
     ...(d.pins ?? []).map((p) => `At ${d.x.labels[p.row]}: ${p.text}`),
   ].filter(Boolean);
   const tail = `${about.length ? ` ${about.map((t) => String(t).replace(/[.]$/, "")).join(". ")}.` : ""}${d.notes.length ? ` ${d.notes.join(" ")}` : ""}`;
-  if (d.to || d.dates) {
-    const each = d.x.labels.slice(0, 40).map((l, i) => (d.to ? `${l} to ${d.to[i]}: ${d.series[0]!.values[i] === null ? "no value" : sayAmount(d.series[0]!.values[i]!, d.unit)}` : `${l}: ${[d.series[0]!.values[i], d.series[1]!.values[i]].map((v) => (v === null || v === undefined ? "not said" : sayDay(v))).join(" to ")}`));
+  if (d.to || d.type === "timeline") {
+    const each = d.x.labels.slice(0, 40).map((l, i) => (d.to ? `${l} to ${d.to[i]}: ${d.series[0]!.values[i] === null ? "no value" : sayAmount(d.series[0]!.values[i]!, d.unit)}` : `${l}: ${[d.series[0]!.values[i], d.series[1]!.values[i]].map((v) => (v === null || v === undefined ? "not said" : d.dates ? sayDay(v) : sayAmount(v, d.unit))).join(" to ")}`));
     const status = d.series.find((s) => s.status)?.status;
     return `${a}, ${n} ${n === 1 ? "row" : "rows"}${status ? ` (${status})` : ""}. ${each.join(". ")}.${tail}`;
   }

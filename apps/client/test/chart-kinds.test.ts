@@ -91,6 +91,18 @@ test("days are read as people write them, and a whole month ends when the next b
   assert.equal(day("soon"), undefined);
 });
 
+test("a timeline in minutes keeps one lane to a name, and a focus can follow one unit through it", () => {
+  const rows: Rows = [["Person", "Start", "End", "Unit"], ["Ada", 0, 25, "Unit 1"], ["Ada", 25, 60, "Unit 2"], ["Bo", 10, 40, "Unit 1"], ["Bo", 45, 90, "Unit 3"]];
+  const d = points(rows, { type: "timeline", x: "Person", series: col("Start", "End"), group: "Unit", unit: "min", focus: "Unit 1" });
+  assert.deepEqual(d.series.map((s) => s.values), [[0, 25, 10, 45], [25, 60, 40, 90]]);
+  const s = chartScene(d, { w: 600, h: 240 });
+  const bars = s.shapes.filter((q) => q.cls === "chart-bar");
+  assert.deepEqual(bars.map((q) => q.tone === 5), [true, false, true, false]);
+  assert.equal(new Set(s.stops.map((q) => q.y)).size, 2, "two people, two lanes");
+  assert.ok(s.words.some((w) => w.lines[0]!.endsWith(" min")));
+  assert.match(sayChart(d), /Ada: 0 min to 25 min/);
+});
+
 test("a curve goes through its points and never above or below the two it runs between", () => {
   const at: Pt[] = [[0, 10], [10, 80], [20, 80], [30, 5], [40, 6], [60, 90]];
   const y = curveY(at);

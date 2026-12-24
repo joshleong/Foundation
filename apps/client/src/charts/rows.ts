@@ -177,37 +177,70 @@ export function dayTicks(lo: number, hi: number, room: number): { at: number; la
   return [];
 }
 
-/** each row from when it starts to when it ends; one with no end is a moment, drawn as a ring */
+/**
+ * Each row from when it starts to when it ends; one with no end is a moment, drawn as a ring. Rows with one name share a
+ * lane, so a shift is a lane to a person. In days, or in whatever the chart says it is in.
+ */
 export function timeline(d: ChartPoints, b: Box): Scene {
   const [a, z] = d.series as [ChartPoints["series"][number], ChartPoints["series"][number]];
   const all = [...a.values, ...z.values].filter((v): v is number => v !== null);
-  const [lo, hi0] = [Math.min(...all), Math.max(...all)];
-  const hi = Math.max(hi0, lo + DAY);
+  const least = d.dates ? DAY : 0;
   const font0 = fontFor(Math.max(120, b.w));
-  const l = list(d, b, { foot: font0 * 2 + 8 });
+  const lanes = [...new Set(d.x.labels)];
+  const lane = d.x.labels.map((l) => lanes.indexOf(l));
+  const l = list(d, b, { foot: font0 * 2 + 8, names: lanes });
+  const steps = d.dates ? [] : niceTicks(Math.min(0, ...all), Math.max(...all), Math.max(2, Math.min(8, Math.round((l.x1 - l.x0) / (l.font * 7)))));
+  const [lo, hi0] = d.dates ? [Math.min(...all), Math.max(...all)] : [steps[0]!, steps.at(-1)!];
+  const hi = Math.max(hi0, lo + (least || 1e-9));
   const x = (t: number) => l.x0 + ((t - lo) / (hi - lo)) * (l.x1 - l.x0 - 8) + 4;
-  const ticks = dayTicks(lo, hi, (l.x1 - l.x0) / (l.font * 4.6));
+  const said = d.dates ? [] : sayTicks(steps, d.unit);
+  const ticks = d.dates ? dayTicks(lo, hi, (l.x1 - l.x0) / (l.font * 4.6)) : steps.map((at, i) => ({ at, label: i === steps.length - 1 && !/^[$€£¥₹%]/.test(d.unit) ? `${said[i]!} ${d.unit}` : said[i]! }));
+  const say = (t: number) => (d.dates ? sayDay(t) : sayAmount(t, d.unit));
   const base = l.end + 4;
-  const groups = [...new Set(d.group ?? [])].slice(0, 5);
-  const about = d.focus?.row ?? -1;
-  const thick = Math.max(3, Math.min(l.font * 0.8, l.pitch * 0.34));
+  const groups = [...new Set(d.group ?? [])];
+  const few = groups.length > 1 && groups.length <= 5;
+  const about = d.focus?.row !== undefined ? lane[d.focus.row]! : -1;
+  const thick = Math.max(3, Math.min(l.font * 0.8, l.pitch * (d.x.labels.length > lanes.length ? 0.56 : 0.34)));
   const shapes: Shape[] = [
     { d: ticks.map((t) => seg(x(t.at), 0, x(t.at), base)).join(""), as: "stroke", cls: "chart-guide" },
     { d: `${seg(l.x0, base, l.x1, base)}${ticks.map((t) => seg(x(t.at), base, x(t.at), base + 4)).join("")}`, as: "stroke", cls: "chart-ruler" },
   ];
   // when a group is called projected or simulated, its rows are drawn as what they are
   const statusOf = (i: number) => (/^(projected|planned?|proposed|target)$/i.test(d.group?.[i] ?? "") ? ("projected" as const) : /^(simulated|illustrative|sample)$/i.test(d.group?.[i] ?? "") ? ("simulated" as const) : a.status);
-  const tone = (i: number): Tone => (i === about ? POINT : groups.length > 1 ? (([1, 2, 3, 4, 1] as const)[groups.indexOf(d.group![i]!)] ?? 1) : 1);
+  // a focus can name a group too: one unit followed through a shift
+  const mine = (i: number) => lane[i] === about || (d.focusName !== undefined && (d.group?.[i] ?? "").trim().toLowerCase() === d.focusName.trim().toLowerCase());
+  const tone = (i: number): Tone => (mine(i) ? POINT : few ? (([1, 2, 3, 4, 1] as const)[groups.indexOf(d.group![i]!)] ?? 1) : 1);
   const words: Words[] = [...l.words, ...ticks.map((t): Words => ({ x: Math.min(x(t.at), l.w - textWidth(t.label, l.font) / 2), y: base + l.font + 7, lines: [t.label], anchor: "middle", as: "tick" }))];
+  const spots: { x0: number; x1: number; y: number }[] = [];
+  // many small spans are one path to a tone; a hair between two that touch
+  const many = d.x.labels.length > 60;
+  const paths = new Map<string, { d: string; i: number }>();
   d.x.labels.forEach((_, i) => {
     const [s, e] = [a.values[i] ?? null, z.values[i] ?? null];
-    const y = l.y(i);
-    if (s !== null && e !== null && e - s > DAY) shapes.push(...texture(x(s), y - thick / 2, Math.max(2, x(e) - x(s)), thick, statusOf(i), tone(i), { cls: "chart-bar", s: 0, i, order: i }));
-    else if (s !== null || e !== null) shapes.push({ d: circle(x((s ?? e)!), y, thick * 0.62), as: statusOf(i) ? "stroke" : "fill", width: 1.75, tone: tone(i), cls: "chart-bead", i });
+    const y = l.y(lane[i]!);
+    if (s !== null && e !== null && e - s > least) {
+      const [x0, x1] = [x(s), Math.max(x(s) + 1, x(e) - (d.x.labels.length > lanes.length ? 1.25 : 0))];
+      spots[i] = { x0, x1, y };
+      if (many) {
+        const key = `${tone(i)}`;
+        const p = paths.get(key) ?? { d: "", i };
+        paths.set(key, { ...p, d: p.d + box(x0, y - thick / 2, x1 - x0, thick, 1) });
+      } else shapes.push(...texture(x0, y - thick / 2, Math.max(2, x1 - x0), thick, statusOf(i), tone(i), { cls: "chart-bar", s: 0, i, order: i }));
+    } else if (s !== null || e !== null) {
+      const at = x((s ?? e)!);
+      spots[i] = { x0: at - 4, x1: at + 4, y };
+      shapes.push({ d: circle(at, y, thick * 0.62), as: statusOf(i) ? "stroke" : "fill", width: 1.75, tone: tone(i), cls: "chart-bead", i });
+    }
   });
+  for (const [key, p] of [...paths].sort((p, q) => Number(p[0] === String(POINT)) - Number(q[0] === String(POINT)))) shapes.push({ d: p.d, as: "fill", tone: Number(key) as Tone, opacity: key === String(POINT) ? 1 : 0.42, cls: "chart-spans" });
+  const shared = d.x.labels.length > lanes.length;
   const stops: Stop[] = d.x.labels.map((t, i) => {
     const [s, e] = [a.values[i] ?? null, z.values[i] ?? null];
-    return { x: s !== null ? x(s) : l.x0, y: l.y(i), box: rowBox(l, i), title: t, rows: [{ tone: tone(i), status: statusOf(i), value: s === null ? "not said" : sayDay(s), name: a.name }, ...(e !== null ? [{ value: sayDay(e - 1), name: z.name }] : []), ...(d.group?.[i] ? [{ value: "", name: d.group[i]! }] : []), ...notes(d, i)], on: lit(l, i) };
+    const at = spots[i];
+    const held = shared && at ? { x: at.x0, y: at.y - l.pitch / 2, w: at.x1 - at.x0, h: l.pitch } : rowBox(l, lane[i]!);
+    return { x: at?.x0 ?? l.x0, y: l.y(lane[i]!), box: held, title: t, rows: [{ tone: tone(i), status: statusOf(i), value: s === null ? "not said" : say(s), name: a.name }, ...(e !== null ? [{ value: say(d.dates ? e - 1 : e), name: z.name }] : []), ...(d.group?.[i] ? [{ value: "", name: d.group[i]! }] : []), ...notes(d, i)], on: shared && at ? [{ d: box(at.x0 - 1, at.y - thick / 2 - 2, at.x1 - at.x0 + 2, thick + 4, 2), as: "stroke", width: 1.5, tone: 1 }] : lit(l, lane[i]!) };
   });
-  return { w: l.w, h: l.h, font: l.font, shapes, words, stops, key: groups.length > 1 ? groups.map((g) => ({ name: g, tone: tone(d.group!.indexOf(g)), status: statusOf(d.group!.indexOf(g)) })) : undefined, enter: "uncover" };
+  // what is measured is not in question; anything else says its word
+  const status = a.status && !few ? [{ name: `${a.name} to ${z.name}, ${a.status}`, tone: 1 as Tone, status: many ? undefined : a.status }] : undefined;
+  return { w: l.w, h: l.h, font: l.font, shapes, words, stops, key: few ? groups.map((g) => ({ name: g, tone: tone(d.group!.indexOf(g)), status: statusOf(d.group!.indexOf(g)) })) : status, enter: "uncover" };
 }
