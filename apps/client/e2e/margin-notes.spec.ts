@@ -92,12 +92,17 @@ test("notes stand beside their cards: two people, sides, the pill, a viewer, thr
     expect(await sideOf(p, a)).toBe("right");
     await expect(slot(p, plan).locator(".cn-pill .cn-count")).toHaveText("1");
     // the line ends on the place it points at
-    const end = (await mn(p, a).locator(".mn-end").boundingBox())!;
-    const card = (await slot(p, plan).locator(".frame-card").boundingBox())!;
-    expect(Math.abs(end.x + end.width / 2 - (card.x + card.width * 0.5))).toBeLessThan(3);
-    expect(Math.abs(end.y + end.height / 2 - (card.y + card.height * 0.4))).toBeLessThan(3);
+    const off = () =>
+      slot(p, plan).evaluate((el, id) => {
+        const end = el.querySelector(`[data-margin-stand="${id}"] .mn-end`)!.getBoundingClientRect();
+        const card = el.querySelector(".frame-card")!.getBoundingClientRect();
+        return Math.hypot(end.x + end.width / 2 - (card.x + card.width * 0.5), end.y + end.height / 2 - (card.y + card.height * 0.4));
+      }, a);
+    await expect.poll(off).toBeLessThan(3);
+    await settle(p, 600);
+    expect(await off()).toBeLessThan(3);
     await p.screenshot({ path: test.info().outputPath("grid-day.png") });
-    await ben.page.screenshot({ path: test.info().outputPath("grid-night.png") });
+    await ben.page.screenshot({ path: `${SHOTS}/02_grid-night.jpg`, type: "jpeg", quality: 80 });
   });
 
   await test.step("Free and Flow", async () => {
@@ -143,7 +148,7 @@ test("notes stand beside their cards: two people, sides, the pill, a viewer, thr
     const thread = p.locator(".cn.is-beside .cn-thread");
     await expect(thread).toBeVisible();
     await settle(p, 500);
-    await p.screenshot({ path: test.info().outputPath("thread.png") });
+    await p.screenshot({ path: `${SHOTS}/03_thread-day.jpg`, type: "jpeg", quality: 60 });
     await p.keyboard.press("Escape");
     await expect(thread).toHaveCount(0);
   });
@@ -241,11 +246,27 @@ test("notes stand beside their cards: two people, sides, the pill, a viewer, thr
     // never drawn as cards of their own
     await expect(p.locator(`[data-rp-obj="${a}"], .obj-slot[data-obj-id="${a}"]`)).toHaveCount(0);
     await settle(p, 900);
-    await p.screenshot({ path: test.info().outputPath("build.png") });
+    await p.screenshot({ path: `${SHOTS}/04_build-watched-day.jpg`, type: "jpeg", quality: 60 });
   });
   await ada.context.close();
   await ben.context.close();
 });
+
+for (const scheme of ["light", "dark"] as const)
+  test(`the specimen on #/design, ${scheme}`, async ({ browser }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const { context, page: p } = await person(browser, "Ada Rowe", "ada-margin@normal.dev", "company", { colorScheme: scheme, viewport: { width: 1500, height: 1500 } });
+    await p.goto("/#/design");
+    const demo = p.locator("[data-margin-demo]");
+    await demo.waitFor({ timeout: 60_000 });
+    expect(await demo.locator(".mn").count()).toBeGreaterThanOrEqual(12);
+    await expect(demo.locator("[data-mn-demo^='No room'] .mn")).toHaveCount(0);
+    await expect(demo.locator("[data-mn-demo^='No room'] .cn-count")).toHaveText("2");
+    await p.addStyleTag({ content: "[data-margin-demo]{position:fixed!important;inset:0;z-index:99999;background:var(--color-abyss);padding:24px;overflow:auto}" });
+    await settle(p, 1000);
+    await p.screenshot({ path: `${SHOTS}/01_specimen-${scheme}.jpg`, type: "jpeg", quality: 82, clip: { x: 0, y: 0, width: 1180, height: 1500 } });
+    await context.close();
+  });
 
 test("250 cards with 80 standing notes pan and zoom as they do with the notes in the pill", async ({ browser }) => {
   test.skip(!process.env.MARGIN_PERF, "MARGIN_PERF=1 runs it");
