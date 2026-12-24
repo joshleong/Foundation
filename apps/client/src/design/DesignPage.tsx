@@ -40,7 +40,8 @@ import { Mark } from "../brand/Mark";
 import { UpdateCard } from "../update/UpdateCard";
 import { ServerSwitchView, type ServerSwitchViewProps } from "../server/ServerSwitch";
 import { BackendDemo } from "../backend/BackendDemo";
-import { COMPANY_SERVERS_DEFAULT, FOLDER_DEFAULT } from "../server/model";
+import { FOLDER_DEFAULT, type CompanyServer } from "../server/model";
+import { serverRows, type GridSeen, type RowsFrom, type ServerLook } from "../server/servers";
 import { ServerNoteView, type NetworkSectionProps } from "../server/ServerAbout";
 import type { NetworkSession, ServerInfo } from "../server/info";
 import type { UpdatePhase } from "../update/updater";
@@ -1055,7 +1056,7 @@ function DesignSections() {
                 <span className="pane-label">Settings</span>
               </span>
               <div className="server-switch-place is-bar is-pane">
-                <ServerSwitchView {...SWITCH_BASE} current="https://foundation.example.com" open={false} host={null} />
+                <ServerSwitchView {...SWITCH_BASE} rows={onStudio()} local="stopped" open={false} host={null} />
               </div>
             </section>
             <footer className="pane-foot">
@@ -2005,7 +2006,7 @@ function DesignSections() {
         <TimelineDemo />
       </Section>
 
-      <Section title="Server switch" note="Bottom right, wherever the app can point at another server (the desktop app, or a page on another site's server), over the sign-in page too: a glass pill with a dot for whether the server this app uses answers (green), is starting or being checked (amber, breathing) or can't be reached (red), and its address. Pressed, it opens upward into both ways to have a server, on paper: This computer, where Start the server is the one blue action (the desktop app runs Foundation's server from a checkout; once it answers, the app uses it and reloads), and a remote server by address, where Connect reloads onto it to sign in. The one in use is ringed and tagged. A server that won't start says why in its own words, as an error card. Esc or a press outside puts it away. The call chip and the upload tray move up while it's there. Signed in (2026-11-20), the panel first says which server this is: This computer, Another computer on your network or A hosted Foundation, with its address, version, what it serves (grids, files and ChatForm: conversations are kept on it), since when it's up, who's here, and its data folder to an admin; then On your network, a switch only an admin at the server's computer can press, with the addresses to copy, the page, Invite someone (a code and a link, once, for 15 minutes) and who is signed in from other computers, each with Sign out; the honest notes (plain http, huddles' camera and microphone) in dim; and the two ways to change server fold under Use another server while this one answers. ChatForm's strip ends in a dim note saying which server it is on; pressed, this panel opens.">
+      <Section title="Server switch" note="2026-12-23, Josh: “too much information, and not enough detail, icons and diagrams … no indication of the grids on the server or where it is.” The pill names the server in use, with its icon and a dot for whether it answers. Pressed, the servers as a map: a line leaves this computer and passes your network, Tailscale and the internet, each server hangs off it at its own stop, and the way to the one in use is lit. A row says whether it answers and how many grids you have there; Use (or Start) is one press. A server's own page is one step behind: the way to it drawn, its grids by name, then sharing, how it runs, and the address and facts, folded. A server tells its grids only to someone signed in there, so before that it says to sign in. Signed in, it opens in the side menu above Settings, on the menu's paper; before that, on glass in the corner.">
         <ServerSwitchDemo />
       </Section>
 
@@ -3743,60 +3744,6 @@ function UpdateDemo() {
   );
 }
 
-const SWITCH_BASE: ServerSwitchViewProps = {
-  open: true,
-  still: true,
-  current: "http://localhost:4410",
-  reach: "up",
-  desktop: true,
-  local: "running",
-  localListening: true,
-  localOurs: true,
-  kind: "checkout",
-  builtIn: true,
-  runningKind: "checkout",
-  runningFolder: FOLDER_DEFAULT,
-  folder: FOLDER_DEFAULT,
-  remote: "https://server.formresearch.ai",
-  companies: COMPANY_SERVERS_DEFAULT,
-  companyReach: { office: "up", cloud: "down" },
-};
-const SWITCH_STATES: Array<{ label: string; props: Partial<ServerSwitchViewProps> }> = [
-  { label: "Closed · connected", props: { open: false } },
-  { label: "On the Office server (the company's servers: one press each; Cloud not reached)", props: { current: "https://foundation-office.tailb45fad.ts.net", local: "stopped", localListening: false, localOurs: false, companyReach: { office: "up", cloud: "down" } } },
-  { label: "Closed · not running", props: { open: false, reach: "down", local: "stopped", localListening: false, localOurs: false } },
-  { label: "This computer, started from a checkout", props: {} },
-  { label: "This computer, the built-in server", props: { kind: "builtIn", runningKind: "builtIn", runningFolder: "C:\\Users\\you\\AppData\\Roaming\\co.normallab.foundation" } },
-  { label: "Nothing running: the built-in server", props: { reach: "down", local: "stopped", localListening: false, localOurs: false, kind: "builtIn" } },
-  { label: "Nothing running: from a checkout", props: { reach: "down", local: "stopped", localListening: false, localOurs: false } },
-  { label: "Starting", props: { reach: "down", local: "starting", localListening: false, localOurs: false, kind: "builtIn" } },
-  {
-    label: "It didn't start",
-    props: {
-      reach: "down",
-      local: "failed",
-      localListening: false,
-      localOurs: false,
-      message: "Foundation's server needs Node 22.16 or newer (its search needs SQLite's FTS5), and this computer has v22.13.1. Install it with winget install OpenJS.NodeJS.LTS, or start the built-in server instead.",
-    },
-  },
-  {
-    label: "It didn't start: Windows reserved the port (the error as a card: Copy, Details, the cross)",
-    props: {
-      reach: "down",
-      local: "failed",
-      localListening: false,
-      localOurs: false,
-      windows: true,
-      message:
-        "The server stopped (exit code: 1):\n[app 1795394649] Foundation started its server\n(node:51948) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.\n(Use `node --trace-warnings ...` to show where the warning was created)\nFoundation's server can't listen on 127.0.0.1:4410 (EACCES): another program holds that port, or Windows has reserved it.",
-    },
-  },
-  { label: "On a remote server; this computer's is running too", props: { current: "https://server.formresearch.ai", localOurs: false } },
-  { label: "A remote address that isn't one", props: { current: "https://server.formresearch.ai", reach: "down", local: "stopped", localListening: false, localOurs: false, remote: "ftp://files", remoteError: "A server's address starts with https:// or http://." } },
-  { label: "In a browser on another site's server (can't start one)", props: { desktop: false, builtIn: false, current: "https://server.formresearch.ai", local: "stopped", localListening: false, localOurs: false } },
-];
-
 function ErrorCardDemo() {
   const log = ["The server stopped (exit code: 1):", "(node:51948) ExperimentalWarning: localStorage is not available", "Error: file is not a database"].join("\n");
   return (
@@ -3813,8 +3760,32 @@ function ErrorCardDemo() {
     </div>
   );
 }
-// which server this is, and On your network (2026-11-20; server/ServerAbout.tsx): a still clock so the stills don't move
+// the server selector (server/ServerPanel.tsx): made-up servers, and a still clock so the stills don't move
 const NET_NOW = Date.UTC(2026, 10, 20, 15, 30);
+const DEMO_COMPANIES: CompanyServer[] = [
+  { id: "studio", name: "Studio", url: "https://studio.example.ts.net", about: "The studio's computer, over Tailscale", kind: "computer" },
+  { id: "rack", name: "Rack", url: "https://rack.example.ts.net", about: "The machine room, over Tailscale", kind: "rack" },
+  { id: "team", name: "Example Team", url: "https://team.example.com", about: "The team's shared server", kind: "team" },
+];
+const DEMO_GRIDS: GridSeen[] = [
+  { id: "company", name: "Example Co", kind: "grid" },
+  { id: "g1", name: "Robot cell", kind: "grid" },
+  { id: "g2", name: "Spring launch", kind: "deck" },
+  { id: "g3", name: "Workshop floor plan and the order things move through it", kind: "grid", role: "viewer" },
+  { id: "g4", name: "Parts", kind: "grid" },
+  { id: "g5", name: "Hiring", kind: "grid" },
+  { id: "g6", name: "Lighting tests", kind: "grid" },
+  { id: "g7", name: "Budget", kind: "grid" },
+];
+const DEMO_LOOKS: Record<string, ServerLook> = {
+  "https://studio.example.ts.net": { reach: "up", grids: { say: "list", grids: DEMO_GRIDS } },
+  "https://rack.example.ts.net": { reach: "down", grids: { say: "sign-in" } },
+  "https://team.example.com": { reach: "up", grids: { say: "sign-in" } },
+  "http://192.168.1.20:4410": { reach: "up", grids: { say: "list", grids: DEMO_GRIDS.slice(0, 1) } },
+};
+const HERE = "http://localhost:4410";
+const demoRows = (o: Partial<RowsFrom> = {}) =>
+  serverRows({ current: HERE, reach: "up", currentGrids: { say: "list", grids: DEMO_GRIDS.slice(0, 4) }, local: "running", listening: true, desktop: true, companies: DEMO_COMPANIES, known: [], looks: DEMO_LOOKS, ...o });
 const INFO_BASE: ServerInfo = {
   name: "Foundation",
   version: "0.3.24",
@@ -3823,11 +3794,11 @@ const INFO_BASE: ServerInfo = {
   serves: ["grids", "files", "chat"],
   signIn: { google: true, invite: false, email: false },
   secure: false,
-  address: "http://localhost:4410",
+  address: HERE,
   startedAt: NET_NOW - 3 * 3600_000 - 16 * 60_000,
   people: 1,
   chat: { channels: 6 },
-  data: String.raw`C:\Dev\Foundation\data`,
+  data: String.raw`C:\Example\Foundation\data`,
   canManage: true,
   network: { on: false, active: false, setBy: "switch", wide: false, urls: [], listening: [], page: { built: true, canBuild: true } },
 };
@@ -3842,7 +3813,7 @@ const NET_ON: ServerInfo = {
     wide: false,
     urls: [
       { url: "http://192.168.1.20:4410", label: "Wi-Fi" },
-      { url: "http://JOSH-PC.local:4410", label: "this computer's name" },
+      { url: "http://WORKSHOP.local:4410", label: "this computer's name" },
     ],
     listening: [{ address: "192.168.1.20", iface: "Wi-Fi", ok: true, answers: true, error: null }],
     page: { built: true, canBuild: true },
@@ -3850,42 +3821,87 @@ const NET_ON: ServerInfo = {
 };
 const NET_BASE: Omit<NetworkSectionProps, "info"> = { invite: null, sessions: [], draft: { name: "", email: "" } };
 const SESSIONS: NetworkSession[] = [
-  { id: "ns_1", user_id: "u_1", name: "Kai Moreno", email: "kai@formindustries.com", addr: "192.168.1.31", ua: "Edge on Windows", via: "invite", created_at: NET_NOW - 42 * 60_000, live: 2, seen: NET_NOW },
-  { id: "ns_2", user_id: "u_2", name: "Noa Berg", email: "noa@formindustries.com", addr: "192.168.1.44", ua: "Safari on macOS", via: "invite", created_at: NET_NOW - 5 * 60_000, live: 0, seen: NET_NOW - 60_000 },
+  { id: "ns_1", user_id: "u_1", name: "Kai Moreno", email: "kai@example.com", addr: "192.168.1.31", ua: "Edge on Windows", via: "invite", created_at: NET_NOW - 42 * 60_000, live: 2, seen: NET_NOW },
+  { id: "ns_2", user_id: "u_2", name: "Noa Berg", email: "noa@example.com", addr: "192.168.1.44", ua: "Safari on macOS", via: "invite", created_at: NET_NOW - 5 * 60_000, live: 0, seen: NET_NOW - 60_000 },
 ];
-const NET_STATES: Array<{ label: string; props: Partial<ServerSwitchViewProps> }> = [
-  { label: "Signed in: which server this is (this computer; the network off)", props: { info: INFO_BASE, network: NET_BASE, now: NET_NOW } },
-  { label: "On your network: on, the page built, two teammates signed in", props: { info: NET_ON, network: { ...NET_BASE, sessions: SESSIONS, draft: { name: "Lin", email: "lin@formindustries.com" } }, now: NET_NOW } },
+const SWITCH_BASE: ServerSwitchViewProps = {
+  open: true,
+  still: true,
+  page: { at: "list" },
+  rows: demoRows(),
+  reach: "up",
+  local: "running",
+  desktop: true,
+  localOurs: true,
+  kind: "builtIn",
+  builtIn: true,
+  runningKind: "builtIn",
+  folder: FOLDER_DEFAULT,
+  add: { url: "", name: "" },
+  info: INFO_BASE,
+  network: NET_BASE,
+  app: null,
+  now: NET_NOW,
+};
+const STUDIO = "https://studio.example.ts.net";
+const STOPPED = { local: "stopped", listening: false, reach: "down" } as const;
+const onStudio = (o: Partial<RowsFrom> = {}) => demoRows({ current: STUDIO, currentGrids: { say: "list", grids: DEMO_GRIDS }, local: "stopped", listening: false, looks: { ...DEMO_LOOKS }, ...o });
+const oneServer = (id: string) => ({ at: "server", id }) as const;
+const SWITCH_STATES: Array<{ label: string; props: Partial<ServerSwitchViewProps> }> = [
+  { label: "The servers: this computer's in use", props: {} },
+  { label: "On another one: the lit line is the way to it", props: { rows: onStudio(), local: "stopped" } },
+  { label: "Just opened: asking the others", props: { rows: demoRows({ looks: {}, reach: "checking", currentGrids: { say: "asking" } }), reach: "checking" } },
+  { label: "One server, and nothing else to choose", props: { rows: demoRows({ companies: [] }) } },
+  { label: "Signed out", props: { rows: demoRows({ currentGrids: { say: "sign-in" }, looks: { ...DEMO_LOOKS, [STUDIO]: { reach: "up", grids: { say: "sign-in" } } } }) } },
+  { label: "Nothing runs here, and nothing else answers", props: { rows: demoRows({ ...STOPPED, looks: Object.fromEntries(DEMO_COMPANIES.map((c) => [c.url, { reach: "down", grids: { say: "sign-in" } } as ServerLook])) }), reach: "down", local: "stopped" } },
+  { label: "One server: its grids, and Use", props: { page: oneServer(STUDIO) } },
+  { label: "One nobody is signed in to from here", props: { page: oneServer("https://team.example.com") } },
+  { label: "One that doesn't answer", props: { page: oneServer("https://rack.example.ts.net") } },
+  { label: "The one in use, somewhere else", props: { page: oneServer(STUDIO), rows: onStudio(), local: "stopped", info: { ...INFO_BASE, kind: "hosted", address: STUDIO, network: undefined, data: undefined } } },
+  { label: "Connecting", props: { page: oneServer(STUDIO), rows: onStudio({ reach: "checking" }), reach: "checking", local: "stopped", info: null } },
+  { label: "This computer, running", props: { page: oneServer("here") } },
+  { label: "This computer, nothing running", props: { page: oneServer("here"), rows: demoRows(STOPPED), reach: "down", local: "stopped", info: null } },
+  { label: "This computer, starting", props: { page: oneServer("here"), rows: demoRows({ ...STOPPED, local: "starting" }), reach: "down", local: "starting", info: null } },
+  {
+    label: "It didn't start: Windows reserved the port",
+    props: {
+      page: oneServer("here"),
+      rows: demoRows({ ...STOPPED, local: "failed" }),
+      reach: "down",
+      local: "failed",
+      info: null,
+      windows: true,
+      message:
+        "The server stopped (exit code: 1):\n[app 1795394649] Foundation started its server\n(node:51948) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.\nFoundation's server can't listen on 127.0.0.1:4410 (EACCES): another program holds that port, or Windows has reserved it.",
+    },
+  },
+  { label: "It runs older code than this app", props: { page: oneServer("here"), info: { ...INFO_BASE, build: "v0.3.12-2-g4f0c2a91" }, app: "v0.3.24-0-g0a1b2c3d" } },
+  { label: "In a browser: it can't start one", props: { page: oneServer("here"), rows: demoRows(STOPPED), reach: "down", local: "stopped", info: null, desktop: false } },
+  { label: "Add a server", props: { page: { at: "add" }, add: { url: "workshop.example.com", name: "Workshop" } } },
+  { label: "An address that isn't one", props: { page: { at: "add" }, add: { url: "ftp://files", name: "" }, addError: "A server's address starts with https:// or http://." } },
+  { label: "Share on your network: off", props: { page: { at: "network" } } },
+  { label: "Share on your network: on, two teammates signed in", props: { page: { at: "network" }, info: NET_ON, network: { ...NET_BASE, sessions: SESSIONS, draft: { name: "Lin", email: "lin@example.com" } } } },
   {
     label: "Invite someone: the code and the link",
     props: {
+      page: { at: "network" },
       info: NET_ON,
-      now: NET_NOW,
       network: {
         ...NET_BASE,
-        copied: "http://192.168.1.20:4410/#/join/q3Vx0d…",
-        invite: { id: "inv_1", email: "lin@formindustries.com", name: "Lin", code: "HQ7RT-M4KWA", expiresAt: NET_NOW + 15 * 60_000, links: [{ url: "http://192.168.1.20:4410/#/join/q3Vx0d…", label: "Wi-Fi" }] },
+        copied: "http://192.168.1.20:4410/#/join/example…",
+        invite: { id: "inv_1", email: "lin@example.com", name: "Lin", code: "ABCDE-12345", expiresAt: NET_NOW + 15 * 60_000, links: [{ url: "http://192.168.1.20:4410/#/join/example…", label: "Wi-Fi" }] },
       },
     },
   },
-  { label: "On, the page not built (a person presses Build)", props: { info: { ...NET_ON, network: { ...NET_ON.network!, page: { built: false, canBuild: true, build: { state: "idle", at: null, error: null } } } }, network: NET_BASE, now: NET_NOW } },
+  { label: "On, the page not built (a person presses Build)", props: { page: { at: "network" }, info: { ...NET_ON, network: { ...NET_ON.network!, page: { built: false, canBuild: true, build: { state: "idle", at: null, error: null } } } } } },
   {
-    label: "A teammate's view: another computer on your network",
-    props: { current: "http://192.168.1.20:4410", info: { ...NET_ON, you: "network", canManage: false, data: undefined, address: "http://192.168.1.20:4410" }, network: NET_BASE, now: NET_NOW, desktop: false },
-  },
-  { label: "Use another server, unfolded", props: { info: INFO_BASE, network: NET_BASE, optionsOpen: true, now: NET_NOW } },
-  {
-    label: "On the team's shared server (Vercel: grids and ChatForm; what it leaves out, in its own words)",
+    label: "A teammate's view, from another computer on the network",
     props: {
-      info: { ...INFO_BASE, kind: "hosted", you: "elsewhere", secure: true, version: "0.1.0", address: "https://foundation-chatserver.vercel.app", data: undefined, startedAt: undefined, network: undefined, canManage: false, people: 4, limits: "This server shares Grids, live Huddles, saved reviews, Council seats, files (4 MB each) and ChatForm. A local companion runs invited Council members. Grid edits have a shared timeline. Search and machines need a full Foundation server." },
-      current: "https://foundation-chatserver.vercel.app",
-      network: NET_BASE,
-      now: NET_NOW,
+      page: { at: "list" },
+      desktop: false,
+      rows: demoRows({ current: "http://192.168.1.20:4410", known: [{ url: "http://192.168.1.20:4410", name: "WORKSHOP" }], companies: [], local: "stopped", listening: false, desktop: false }),
+      info: { ...NET_ON, you: "network", canManage: false, data: undefined, address: "http://192.168.1.20:4410" },
     },
-  },
-  {
-    label: "The server runs older code than this app: it says so, with Restart (started here)",
-    props: { info: { ...INFO_BASE, build: "v0.3.12-2-g4f0c2a91" }, network: NET_BASE, now: NET_NOW, desktop: true, localListening: true, localOurs: true, local: "running", onRestart: () => {} },
   },
 ];
 
@@ -3893,28 +3909,31 @@ function ServerSwitchDemo() {
   return (
     <div className="update-demo server-switch-demo">
       <div style={{ width: 360 }}>
-        <div className="f-eyebrow update-demo-label">ChatForm strip's note (right end)</div>
+        <div className="f-eyebrow update-demo-label">The pill, and ChatForm strip's note: a name, never an address</div>
         <div className="server-note-demo">
-          <ServerNoteView where="this-computer" address="http://localhost:4410" />
-          <ServerNoteView where="network" address="http://192.168.1.20:4410" />
-          <ServerNoteView where="hosted" address="https://foundation.formindustries.com" />
+          <ServerSwitchView {...SWITCH_BASE} open={false} />
+          <ServerSwitchView {...SWITCH_BASE} open={false} rows={onStudio()} local="stopped" />
+          <ServerSwitchView {...SWITCH_BASE} open={false} rows={onStudio({ reach: "down" })} reach="down" local="stopped" />
+          <ServerNoteView name="This computer" />
         </div>
       </div>
-      {NET_STATES.map((d, i) => (
-        <div key={`n${i}`} style={{ width: 360 }} data-server-demo={i}>
-          <div className="f-eyebrow update-demo-label">{d.label}</div>
-          <ServerSwitchView {...SWITCH_BASE} {...d.props} />
+      {/* signed in (2026-11-18): it opens in the side menu's own flow, right above the Settings band, on the menu's paper */}
+      {([["The list", {}], ["One server", { page: oneServer(STUDIO) }]] as const).map(([label, props]) => (
+        <div key={label} style={{ width: 272 }} data-server-demo={`menu-${label}`}>
+          <div className="f-eyebrow update-demo-label">In the side menu, 272 wide: {label.toLowerCase()}</div>
+          <div className="server-switch-menu-demo">
+            <ServerSwitchView {...SWITCH_BASE} {...props} still open host={null} panelOnly />
+          </div>
         </div>
       ))}
-      {/* signed in (2026-11-18): it opens in the side menu's own flow, right above the Settings band, on the menu's paper */}
-      <div style={{ width: 272 }}>
-        <div className="f-eyebrow update-demo-label">In the side menu, open above Settings</div>
+      <div style={{ width: 220 }} data-server-demo="menu-narrow">
+        <div className="f-eyebrow update-demo-label">The menu at its narrowest, 220</div>
         <div className="server-switch-menu-demo">
-          <ServerSwitchView {...SWITCH_BASE} still open host={null} panelOnly />
+          <ServerSwitchView {...SWITCH_BASE} rows={onStudio()} local="stopped" still open host={null} panelOnly />
         </div>
       </div>
       {SWITCH_STATES.map((d, i) => (
-        <div key={i} style={{ width: 360 }}>
+        <div key={i} style={{ width: 360 }} data-server-demo={i}>
           <div className="f-eyebrow update-demo-label">{d.label}</div>
           <ServerSwitchView {...SWITCH_BASE} {...d.props} onDismissError={() => {}} />
         </div>

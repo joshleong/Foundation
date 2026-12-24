@@ -515,3 +515,33 @@ export function TickGlyph({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+
+/** a server in a rack: two units, a light on each */
+export function RackGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
+      <rect x="2.4" y="2.8" width="11.2" height="4.6" rx="1.2" />
+      <rect x="2.4" y="8.6" width="11.2" height="4.6" rx="1.2" />
+      <path d="M5 5.1h.1M5 10.9h.1M8.6 5.1h2.6M8.6 10.9h2.6" />
+    </svg>
+  );
+}
+
+/** the team's: people round one thing */
+export function TeamGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
+      <circle cx="6" cy="5.4" r="2.2" />
+      <path d="M2 13c.2-2.4 1.8-3.8 4-3.8s3.8 1.4 4 3.8M10.4 3.5a2.1 2.1 0 0 1 0 3.9M11.7 9.5c1.4.5 2.2 1.7 2.3 3.5" />
+    </svg>
+  );
+}
+
+/** the network round this computer */
+export function WifiGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
+      <path d="M2 6.6a8.6 8.6 0 0 1 12 0M4.3 9a5.3 5.3 0 0 1 7.4 0M8 12.2h.1" />
+    </svg>
+  );
+}

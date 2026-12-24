@@ -2,8 +2,26 @@
 
 There is no Mattermost (or any other) chat server. ChatForm, the grids, files, huddles' signalling, search and
 the agents are all served by **Foundation's own server** (`apps/server`, Node + SQLite). Which one you are on
-is said in the server panel (the small pill right of **Settings** in the side menu's foot) and in ChatForm's
-strip ("on this computer · localhost:4410"; press it for the panel). `GET /api/server` says the same to programs.
+is said by name in the server selector (the small pill right of **Settings** in the side menu's foot) and in
+ChatForm's strip (press it for the selector). `GET /api/server` says the same to programs.
+
+## The server selector
+
+Press the pill. **Servers** is a map: a line leaves this computer and passes your network, Tailscale and the
+internet; each server hangs off it where it is, with whether it answers and how many grids you have there.
+**Use** goes there (the app reloads, to sign in if need be). Press a server's name for its own page: the way to
+it, its grids by name, and, folded, sharing on your network, how it runs, and its address and version.
+
+- **Names, not addresses.** A server is called what the build calls it, else what you named it, else what it says
+  it is, else after its address (a bare number reads
+  *A computer on your network*). The names you give stay on your device.
+- **Which are listed.** This computer; the servers the build names (`VITE_FOUNDATION_SERVERS`, a JSON list of
+  `{ id, name, url, about, kind }`, https only; `kind` is `computer`, `cloud`, `rack` or `team` and picks the icon); and any
+  you add with **+ Add a server** (an address, a name if you like) or have used. It does not search the network.
+- **Grids.** They come from the server itself (`GET /api/boards`), asked only when this device already has a
+  session there, with that session sent to that server and no other. Otherwise the selector says to sign in: a
+  server tells nothing about its grids to someone who hasn't. Whether it answers is `GET /api/health`, which is public.
+- **Signed out**, the sign-in page's **Server** line opens the same selector.
 
 ## Which server is which
 
@@ -18,7 +36,8 @@ Off the switch, a server listens on `127.0.0.1` only and answers only to `localh
 
 ## On your network (the office LAN, for trying it)
 
-At the server's computer, an admin opens the server panel → **On your network** and turns the switch on.
+At the server's computer, an admin opens the server selector → **This computer** → **Share on your network** and
+turns the switch on.
 It takes effect at once (no restart) and is kept across restarts; turning it off closes the network
 listeners and drops their connections. It is recorded in the audit log.
 
@@ -42,8 +61,8 @@ listeners and drops their connections. It is recorded in the audit log.
   audit-logged when made and when used. It signs that browser in as that person with their own role (a
   member, for someone new) for a week. The panel lists who is signed in from other computers (person,
   browser, address, since) with **Sign out** per row, which ends the session and drops its sockets.
-- **The Foundation app on a teammate's computer** can instead point its **Server** line (sign-in page) at
-  `http://192.168.x.y:4410`: it uses a bearer, and the sign-in page offers **I have an invitation**. Its
+- **The Foundation app on a teammate's computer** can instead add the server (sign-in page → **Server** → **+ Add a
+  server**) at `http://192.168.x.y:4410`: it uses a bearer, and the sign-in page offers **I have an invitation**. Its
   page is `http://localhost:31440`, a secure context, so huddles' camera and microphone work there.
 - **Plain http.** Anyone on the network who can watch traffic could read it. Fine for trying it in the
   office; the rack server should have HTTPS.
@@ -104,13 +123,13 @@ and each answer cut to name, address, lat and lng. `FOUNDATION_GEOCODER=off` tur
    give the server its own Google client (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, redirect
    `https://foundation.example.com/auth/google/callback`).
 5. The page: serve `apps/client/dist` from the proxy at the same origin, or point everyone's app at the address
-   (Server line on the sign-in page).
+   (**+ Add a server**, or name it in `VITE_FOUNDATION_SERVERS`).
 6. Backups: `data/` (the SQLite file and `files/`) nightly; `data/secret.key` with them, kept apart.
 
 ## The team's shared server on Vercel
 
-2026-12-14. `apps/chatserver` (ChatForm's server on Vercel) also shares grids, and is first under **Company
-servers** in the server panel ("Form Industries"). It is a share-only server: grids, their files and ChatForm, no
+2026-12-14. `apps/chatserver` (ChatForm's server on Vercel) also shares grids, and the build names it
+in the server selector ("Form Industries"). It is a share-only server: grids, their files and ChatForm, no
 agents, search, timeline or Today; the app says so on Today and in the panel (`capabilities.grids === "sync"`).
 [`docs/shared-grids.md`](shared-grids.md) has the routes, the rules, the limits and the steps to make it live.
 Built and tested locally; not deployed.

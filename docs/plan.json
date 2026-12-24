@@ -4389,6 +4389,15 @@
       "area": "perf",
       "status": "review",
       "body": "2026-12-22. Zoom goes out as far as shows the grid; past 40 million pixels the board is painted at a step once the camera rests (`state/camera.ts` `largeBoardStep`). Before, under half the cards showed zoomed out, for good.\n\nOpen: check in the installed app; pictures take about ten seconds to arrive on opening zoomed out."
+    },
+    {
+      "id": "server-selector-map",
+      "title": "The server selector is a map: servers by name, where each is, and its grids",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "server",
+      "status": "review",
+      "body": "2026-12-23, Josh: \"too much information, and not enough detail, icons and diagrams ... There's no indication of the grids on the server or where it is\"; \"should it not refer to a server name instead of an ip address\".\n\nServers are named; a line from this computer through your network, Tailscale and the internet shows where each is, whether it answers and how many grids you have there. A server's own page draws the way to it and names its grids; sharing, how it runs and its address are folded behind. Add a server by address and name. Grids show only where you are signed in. Evidence: `docs/evidence/2026-12-23_server-selector/`; `docs/server.md`.\n\nOpen: Start, Stop and Restart in the desktop app's own window, and a real second computer."
     }
   ]
 }
