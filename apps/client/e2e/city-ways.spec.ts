@@ -26,8 +26,9 @@ test("a highway joins two cities by their own roads, and a wire beside it rests 
   const [a, b] = [await tool<{ id: string }>("found_city", { name: "Westford", section: "West" }), await tool<{ id: string }>("found_city", { name: "Eastmere", section: "East" })];
   for (const c of [a, b]) await tool("build_in_city", { card: c.id, items: [{ type: "street", kind: "highway", name: "Through road", line: [[0, CITY_H / 2], [CITY_W, CITY_H / 2]] }] });
   await tool("link_cities", { from: a.id, to: b.id });
-  const rows = await tool<{ id: string }>("add_table", { section: "West", name: "Trips", columns: ["Hour", "Cars"], rows: [["8", 40], ["9", 65]] });
-  await tool("add_table", { section: "West", name: "Total", columns: ["Cars"], rows: [["=SUM(Trips!Cars)"]] });
+  // under West, not beside the city: a card between the two would send the road round by the wire's route
+  const rows = await tool<{ id: string }>("add_table", { section: "Section 1", name: "Trips", columns: ["Hour", "Cars"], rows: [["8", 40], ["9", 65]] });
+  await tool("add_table", { section: "Section 1", name: "Total", columns: ["Cars"], rows: [["=SUM(Trips!Cars)"]] });
 
   await page.goto(`/?board=${encodeURIComponent(board)}`);
   const road = page.locator('.city-way-line[data-city-way="highway"]');
