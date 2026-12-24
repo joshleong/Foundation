@@ -85,8 +85,8 @@ import { carriesInFlow, flowCarryEnd, flowHover, flowLand, leaveSide, liftToFron
 import { setResizing } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
-import { formatValue } from "../lib/cellText";
-import { setTableRowPick } from "../state/tablePick";
+import { formatValue, yearColumns } from "../lib/cellText";
+import { setTablePick } from "../state/tablePick";
 import { cellFormatAt, formatCellNumber } from "@foundation/protocol";
 import { FormatToggle } from "./FormatToggle";
 import { TableFormatBar, toggleCellFormat } from "./TableFormatBar";
@@ -140,9 +140,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   // the row picked here, for a card fed by this table to follow (a checklist lights that part in its model)
   const pickedRow = picked && picked.kind !== "cols" && picked.a.r === picked.b.r ? picked.a.r : null;
   useEffect(() => {
-    setTableRowPick(table.id, pickedRow);
-    return () => setTableRowPick(table.id, null);
-  }, [table.id, pickedRow]);
+    setTablePick(table.id, range, pickedRow);
+  }, [table.id, pickedRow, range?.c0, range?.r0, range?.c1, range?.r1]);
+  useEffect(() => () => setTablePick(table.id, null), [table.id]);
   const pick = (col: number, row: number) => {
     const a = anchorOf(col, row);
     setPicked({ a, b: a, kind: "cells" });
@@ -909,6 +909,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   // ----- render -----
   const now = performance.now();
   const cells = [];
+  const years = yearColumns(workbook.getTable(table.id)?.cells ?? []);
   const markOf = (c: number, r: number): CellMark | undefined => (header && r === 0 ? undefined : marks.find((m) => m.col === c && passesTest(m.test, cellShown(table.id, c, r))));
   // where each cell is drawn: a merged block once, from its top-left cell, across its columns and the rows of it a
   // filter leaves in sight; the rest of the block isn't drawn
@@ -943,7 +944,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       const image = cell ? parseImageRaw(cell.raw) : null;
       const file = cell && !image ? parseFileRaw(cell.raw) : null;
       const isLink = cell ? !image && !file && isLinkRaw(cell.raw) : false;
-      const display = cell ? (cell.error ? cell.error : formatValue(cell.value)) : "";
+      const display = cell ? (cell.error ? cell.error : formatValue(cell.value, years.has(c))) : "";
       const type = typeOf(c);
       const place = cell && !image ? parsePlaceRaw(cell.raw) : null;
       const isNum = (cell && typeof cell.value === "number" && !cell.error) || (type === "number" && !!cell && !cell.error);
@@ -1388,7 +1389,15 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           }}
         />
         {(isActive || table.folded) && (
-          <CardPill label="Table tools" getScale={getScale}>
+          <CardPill
+            label="Table tools"
+            getScale={getScale}
+            full={(
+              <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table, picked, range)} data-table-sheet>
+                <SheetGlyph />
+              </CardButton>
+            )}
+          >
             {canWrite && table.folded && <CardRestore onClick={() => setObjectFolded(table.id, false)} />}
             {canFormat && (
               <FormatToggle
@@ -1399,9 +1408,6 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
                 }}
               />
             )}
-            <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table, picked, range)} data-table-sheet>
-              <SheetGlyph />
-            </CardButton>
             <CardMore onClick={(e) => openCardMore(table.id, e.currentTarget)} />
           </CardPill>
         )}

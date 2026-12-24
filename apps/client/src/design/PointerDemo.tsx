@@ -8,7 +8,7 @@ import { hintLabel, hintMarkup } from "../lib/scrollHint";
  *
  *  - **what a left press picks up**: a card moves by its bar; an image or a
  *    video anywhere on it (2026-11-24), its buttons in its top-right corner;
- *  - **the mark that says a card scrolls**: Alt + scroll, on a card with more
+ *  - **the mark that says a card scrolls**: Ctrl + scroll, on a card with more
  *    in it than fits, and how it's put away;
  *  - **a section's right-click menu**: the council across the top, Add and
  *    Live side by side, the grid's own actions as a row of icons that name
@@ -123,7 +123,7 @@ export function PointerDemo() {
         </div>
         <div className="oncall-cell">
           <Scrolling x />
-          <div className="effect-label">Pointer on the mark: ✕ (“Got it”) puts it away for good on this device. It also stops after three Alt-scrolls</div>
+          <div className="effect-label">Pointer on the mark: ✕ (“Got it”) puts it away for good on this device. It also stops after three scrolls with the key</div>
         </div>
       </div>
       <div className="adapt-row pointer-demo-menus">

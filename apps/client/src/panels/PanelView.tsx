@@ -19,6 +19,8 @@ import { PipelineBody } from "./PipelineView";
 import { CollectionBody } from "./CollectionView";
 import { LocalBody } from "./LocalView";
 import { NodeBody } from "./NodeView";
+import { ChartBody } from "./ChartView";
+import { ChannelNubs } from "../components/ChannelNubs";
 import { ToolBody } from "./ToolView";
 import { VisionBody } from "./VisionView";
 import { ReviewBody } from "./ReviewView";
@@ -74,7 +76,7 @@ import { FactoryTwinBody, RELOAD_FRAMES, TWIN_CONNECTOR } from "./FactoryTwinVie
  * Panels that are words (a connector's numbers, a list, a conversation): drawn too small to read, their name stands
  * over their top edge (lib/farDetail.ts). A panel that is a picture, a page or a screen keeps its whole face.
  */
-const WORD_PANELS = new Set<string>(["node", "connector", "checklist", "chat", "tool", "slack", "review", "plancard", "local", "kanban", "crew", "ask"]);
+const WORD_PANELS = new Set<string>(["node", "chart", "connector", "checklist", "chat", "tool", "slack", "review", "plancard", "local", "kanban", "crew", "ask"]);
 
 interface Props {
   panel: PanelMeta;
@@ -110,6 +112,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   local: "⌂",
   chat: "#",
   node: "⌁",
+  chart: "▟",
   tool: "⚒",
   review: "▶",
   checklist: "☑",
@@ -200,6 +203,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <ChatCardBody panel={panel} />
     ) : panel.panel === "node" ? (
       <NodeBody panel={panel} />
+    ) : panel.panel === "chart" ? (
+      <ChartBody panel={panel} />
     ) : panel.panel === "tool" ? (
       <ToolBody panel={panel} />
     ) : panel.panel === "review" ? (
@@ -270,10 +275,11 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
     );
   }
 
+  const isModel = panel.panel === "file" && MODEL_EXT.test(fileOf(panel).name);
   return (
     <ObjectFrame
       id={panel.id}
-      title={`${GLYPH[panel.panel]}  ${panel.name}`}
+      title={isModel ? panel.name : `${GLYPH[panel.panel]}  ${panel.name}`}
       pos={pos}
       width={panel.w}
       float={panel.float}
@@ -290,13 +296,17 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       bodyClass={`panel-body panel-${panel.panel}`}
       farName={WORD_PANELS.has(panel.panel)}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
+      // a model's tools are what it is selected for: out with it, folded by its button. Its whole bar drags it, so
+      // the marks at the head of it, which do nothing of their own, are left off
+      trayStartsOpen={isModel}
+      grip={!isModel}
       // A full-screen model already has a FileTray inside its CAD viewer.
       tray={panel.panel === "file" && panel.status !== "running" && !(fullscreen && cad && MODEL_EXT.test(fileOf(panel).name))
         ? <FileTray panel={panel} paper={paper} />
         : undefined}
       data={{ "panel-id": panel.id, ...(tint && { "card-paper": tint }), ...(paper && { "cad-paper": paper.value }) }}
       openUrl={panel.url}
-      overlay={panel.ports.length ? <div className="port-rail">{ports}</div> : null}
+      overlay={panel.panel === "chart" ? <ChannelNubs id={panel.id} /> : panel.ports.length ? <div className="port-rail">{ports}</div> : null}
     >
       <div style={{ ["--h" as string]: `${panel.h}px` }} className="panel-inner card-fill">
         {body}

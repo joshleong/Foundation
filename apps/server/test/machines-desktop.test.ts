@@ -561,9 +561,9 @@ test("keys and pointer actions, as xdotool is asked", () => {
 });
 
 test("preferences: a person's own, named keys and values only", () => {
-  assert.deepEqual(prefs.prefsOf(ada.id), { computer_use: "ask", "format.bar": "folded" });
-  assert.deepEqual(prefs.setPref(ada.id, "computer_use", "never"), { computer_use: "never", "format.bar": "folded" });
-  assert.deepEqual(prefs.setPref(ada.id, "computer_use", "ask"), { computer_use: "ask", "format.bar": "folded" });
+  assert.deepEqual(prefs.prefsOf(ada.id), { computer_use: "ask", "format.bar": "open" });
+  assert.deepEqual(prefs.setPref(ada.id, "computer_use", "never"), { computer_use: "never", "format.bar": "open" });
+  assert.deepEqual(prefs.setPref(ada.id, "computer_use", "ask"), { computer_use: "ask", "format.bar": "open" });
   assert.throws(() => prefs.setPref(ada.id, "computer_use", "always"), /one of: ask, never/);
   assert.throws(() => prefs.setPref(ada.id, "theme", "dark"), /no preference called/);
   assert.equal(prefs.computerUseDefault("nobody"), "ask");

@@ -1,4 +1,4 @@
-import { type VoiceChoice } from "@foundation/protocol";
+import { type VoiceChoice, type VoiceRegion, type VoiceFrame } from "@foundation/protocol";
 import { getState, requestSnap } from "../state/store";
 
 export type GridTarget = { id: string; kind: "section" | "object"; name: string };
@@ -39,7 +39,8 @@ export function describeChoice(choice: VoiceChoice, target?: GridTarget): string
 }
 
 /** The chooser is the person's. Release the stream before any decision can see the still. */
-export async function gridPicture(signal: AbortSignal): Promise<string> {
+export type Still = Omit<VoiceFrame, "frameId">;
+export async function gridPicture(signal: AbortSignal): Promise<Still> {
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false, preferCurrentTab: true } as DisplayMediaStreamOptions);
   const video = document.createElement("video");
   const stop = () => stream.getTracks().forEach(t => t.stop());
@@ -57,10 +58,26 @@ export async function gridPicture(signal: AbortSignal): Promise<string> {
     const context = canvas.getContext("2d");
     if (!context || !canvas.width || !canvas.height) throw new Error("No picture was captured.");
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.82);
+    return { image: canvas.toDataURL("image/jpeg", 0.82), width: canvas.width, height: canvas.height, title: "Screen image · Read only" };
   } finally {
     stop();
     signal.removeEventListener("abort", stop);
     video.srcObject = null;
   }
+}
+
+/** A browser still has no native input target. Keep the uncropped source on the device. */
+export async function cropStill(frame: Still, box: VoiceRegion, signal: AbortSignal): Promise<Still> {
+  const picture = new Image();
+  picture.src = frame.image;
+  await picture.decode();
+  signal.throwIfAborted();
+  const canvas = document.createElement("canvas");
+  const { x, y, width, height } = box;
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Couldn’t crop this picture. Try capturing it again.");
+  ctx.drawImage(picture, x, y, width, height, 0, 0, width, height);
+  return { image: canvas.toDataURL("image/jpeg", 0.86), width, height, title: frame.title };
 }

@@ -522,7 +522,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
           onPointerCancel={onHeaderPointerUp}
         />
         {!fullscreen && (isActive || folded) && (
-          <CardPill label="Map tools" getScale={getScale}>
+          <CardPill label="Map tools" getScale={getScale} full={!folded && <FullscreenButton id={meta.id} />}>
             {folded && canWrite && <CardRestore onClick={() => setObjectFolded(meta.id, false)} />}
             {!folded && (
               <CardButton
@@ -538,7 +538,6 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
                 <PlaceGlyph />
               </CardButton>
             )}
-            <FullscreenButton id={meta.id} />
             <CardMore onClick={(e) => openCardMore(meta.id, e.currentTarget)} />
           </CardPill>
         )}

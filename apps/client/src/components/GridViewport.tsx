@@ -1,8 +1,8 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
 import { cardWheel, wheelPixels } from "../lib/cardScroll";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
-import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
-import { NOTCH_WAIT_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
+import { installScrollHint, noteCardScroll } from "../lib/scrollHint";
+import { NOTCH_WAIT_MS, gestureAction, guessGesture, newGesture, notePan, pinchStep, startPinch, touchGesture, wheelMode } from "../lib/wheel";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ShaderBackground } from "../gl/background";
@@ -33,10 +33,11 @@ import {
   scrollFlow,
   revealInFlow,
   sectionFit,
+  MIN_FIT,
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
-import { camera as viewport, FAR_ZOOM, paintsScaledLayersInFull, publishCamera, publishPointer, rasterStep, toWorld } from "../state/camera";
+import { camera as viewport, FAR_ZOOM, largeBoardStep, PAINTS_WHOLE, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
@@ -47,6 +48,7 @@ import { MeetingPortals } from "../panels/MeetingPortals";
 import { CrewCursors, CrewFollow, CrewGuide } from "../shell/Crew";
 import { LevelBar } from "../shell/LevelBar";
 import { TrailLayer } from "../shell/TrailMarks";
+import { BuildMarks } from "../timeline/BuildMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
 import { PickedSections } from "./PickedSections";
 import { HuddleTray } from "../shell/HuddleTray";
@@ -69,7 +71,17 @@ import { RuneIslands } from "../rune/RuneIslands";
 /** a boundary's grab area runs the length of the section edge beside it: the sections sit this far in from their tracks */
 const GUTTER_INSET = SECTION_INSET;
 const MIN_SCALE = 0.12;
-const MAX_SCALE = 1.6;
+/** a grid too large to be whole at MIN_SCALE zooms out as far as shows it whole, and no further than this */
+const WHOLE_MIN_SCALE = 0.03;
+/** the furthest out this grid zooms in a window `vp`: MIN_SCALE, or whatever shows all of it with a little to spare */
+const leastScale = (vp: { w: number; h: number } | null): number => {
+  if (!vp) return MIN_SCALE;
+  const size = gridSize(getState().grid);
+  return Math.max(WHOLE_MIN_SCALE, Math.min(MIN_SCALE, (vp.w * 0.8) / size.w, (vp.h * 0.7) / size.h));
+};
+/** any card can be brought up to 160 %, one that its full section draws at the least fit too: 400 % of the grid
+    (2026-12-22, Josh: "Zooming also needs a deeper level"; the grid stopped at 160 %, which was 64 % of such a card) */
+const MAX_SCALE = 1.6 / MIN_FIT;
 const FIT_MARGIN = 0.92;
 /** a phone: the least zoom a grid opens at (13 px words are 11 on screen), and the gap it keeps from the screen's edge */
 const PHONE_READS = 0.85;
@@ -117,7 +129,7 @@ export const FLOOR_FADE = 56;
  * when they're a small part of it, the middle of it when it's empty, the whole
  * card otherwise — so sparse sections come up close enough to read.
  */
-function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s: Parameters<typeof sectionCardRect>[1]): Rect {
+export function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s: Parameters<typeof sectionCardRect>[1]): Rect {
   const card = sectionCardRect(grid, s);
   // an open section is framed by its width from the top; the wheel reads on down
   if (getState().expandedSection === s.id || s.virtual) return { ...card, h: Math.min(card.h, card.w * 0.7) };
@@ -190,6 +202,10 @@ function markCamera(el: HTMLElement | null, scale: number) {
   if (!far) movingTimer = window.setTimeout(() => markLayers(el, { far, moving: false }), MOVING_REST_MS);
 }
 
+/** a trackpad's pinch in Chromium: small Ctrl-wheel steps, which follow the fingers */
+const PINCH_RATE = 0.011;
+const smallStep = (e: WheelEvent) => (e.ctrlKey || e.metaKey) && e.deltaMode === 0 && Math.abs(e.deltaY) < 40;
+
 interface Candidate {
   rect: Rect;
   cap: number; // max scale for this framing
@@ -238,15 +254,17 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       if (el) {
         // drawn small, the board is painted small: CSS zoom at a step, the transform for the rest (camera.ts rasterStep).
         // A length in a zoomed element's own transform is zoomed too, so the offset is divided back
-        const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : 1;
+        const board = STEPS_RASTER ? null : gridSize(getState().grid);
+        const large = !!board && board.w * board.h > PAINTS_WHOLE;
+        const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : large ? largeBoardStep(zoom.value, raster.current, moving) : 1;
         if (q !== raster.current) {
           raster.current = q;
           el.style.zoom = q === 1 ? "" : String(q);
         }
         el.style.transform = q === 1 ? `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})` : `translate3d(${camera.x.value / q}px, ${camera.y.value / q}px, 0) scale(${zoom.value / q})`;
-        // zoomed in past what it's painted at: it sharpens once the camera rests
+        // zoomed in past what it's painted at, it sharpens once the camera rests; a large board takes its step then too
         clearTimeout(rasterRest.current);
-        if (moving && q < 1 && zoom.value > q) rasterRest.current = window.setTimeout(() => paintCamera(false), MOVING_REST_MS);
+        if (moving && ((q < 1 && zoom.value > q) || (large && rasterStep(zoom.value, q) !== q))) rasterRest.current = window.setTimeout(() => paintCamera(false), MOVING_REST_MS);
       }
       if (!moving) return;
       const bg = bgRef.current;
@@ -275,7 +293,14 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     }
     applyCamera();
   }, [camera, zoom, applyCamera]);
-  const panBy = useCallback((dx: number, dy: number) => setView(camera.x.value + dx, camera.y.value + dy), [camera, setView]);
+  const panBy = useCallback((dx: number, dy: number) => {
+    noteHand();
+    setView(camera.x.value + dx, camera.y.value + dy);
+  }, [camera, setView]);
+  useEffect(() => {
+    setCameraDriver(setView);
+    return () => setCameraDriver(null);
+  }, [setView]);
 
   useEffect(() => {
     // Pan X, pan Y and zoom step in one spring tick. Publish one complete
@@ -351,7 +376,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       // the grid's timeline, when open, is the floor's foot: framing fits above it (and the bottom bar above that)
       const availH = Math.max(120, vp.h - top - SAFE_BOTTOM - f.bottom);
       const s = Math.max(
-        MIN_SCALE,
+        WHOLE_MIN_SCALE,
         Math.min(cap, (availW * FIT_MARGIN) / rect.w, (availH * FIT_MARGIN) / rect.h),
       );
       return {
@@ -428,6 +453,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     (fromX?: number, fromY?: number, fromS?: number) => {
       const vp = viewportRect();
       if (!vp) return;
+      noteHand();
       const cx = fromX ?? camera.x.goal;
       const cy = fromY ?? camera.y.goal;
       const cs = fromS ?? zoom.goal;
@@ -524,6 +550,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   useEffect(() => {
     const req = state.snapRequest;
     if (!req) return;
+    noteHand();
     if (snapTo(req)) return;
     // layout not ready yet — retry briefly
     const timer = setInterval(() => {
@@ -779,6 +806,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     setView(p.x, p.y, p.s);
   }, [setView]);
   const pendingWheel = useCallback(() => {
+    noteHand();
     let p = wheelFrame.current;
     if (!p) {
       p = { raf: 0, x: camera.x.value, y: camera.y.value, s: zoom.value };
@@ -793,7 +821,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
 
   const pinchAt = useCallback((cx: number, cy: number, ratio: number, dx = 0, dy = 0) => {
     const p = pendingWheel();
-    const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, p.s * ratio));
+    const s = Math.max(leastScale({ w: viewport.width, h: viewport.height }), Math.min(MAX_SCALE, p.s * ratio));
     const k = s / p.s;
     const x = cx - viewport.left;
     const y = cy - viewport.top;
@@ -813,16 +841,17 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         p.y -= (side ? 0 : e.deltaY) * k;
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.deltaMode === 0 && Math.abs(e.deltaY) < 40) {
-        pinchAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.011));
+      if (smallStep(e)) {
+        pinchAt(e.clientX, e.clientY, Math.exp(-e.deltaY * PINCH_RATE));
         return;
       }
       flushWheel();
+      noteHand();
       const cx = e.clientX - viewport.left;
       const cy = e.clientY - viewport.top;
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? Math.sign(e.deltaY) * 100 : e.deltaY;
       const oldS = zoom.goal;
-      const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, oldS * Math.exp(-dy * 0.0022)));
+      const newS = Math.max(leastScale({ w: viewport.width, h: viewport.height }), Math.min(MAX_SCALE, oldS * Math.exp(-dy * 0.0022)));
       const ratio = newS / oldS;
       zoom.to(newS);
       camera.to(cx - (cx - camera.x.goal) * ratio, cy - (cy - camera.y.goal) * ratio);
@@ -897,8 +926,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     // No card takes the wheel (lib/cardUse.ts): over an app, a map, a terminal or a list it is the grid's
     // (lib/wheel.ts), and ⌘/Ctrl-wheel always zooms it. Only the card in use (⌘/Ctrl-click, or full screen) has its own wheel.
     // Caught on the way down, so a card's own scroller (xterm, maplibre, a list) never sees it.
-    // Alt-wheel over a card with more in it than fits scrolls through that card (lib/cardScroll.ts);
-    // ⌘/Ctrl-wheel always zooms (2026-11-17: the zoom key does one thing).
+    // Ctrl held (or Alt) over a card with more in it than fits scrolls through that card (lib/cardScroll.ts);
+    // anywhere else ⌘/Ctrl-wheel zooms.
     // 2026-11-17, Josh ("the VM takes over Ctrl+scroll"): that holds over the card in use too, a terminal or a
     // desktop with the keys included (the desktop's frame hands its ⌘/Ctrl-wheel up: panels/desktopFrame.ts).
     // Only a card full screen keeps it, since the grid isn't there to zoom.
@@ -922,14 +951,15 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     const finishFirst = (action: "pan" | "zoom") => {
       if (!first) return;
       clearTimeout(first.timer);
-      gesture.plain = action;
+      guessGesture(gesture, action);
+      if (action === "pan") notePan(gesture, first.event.timeStamp);
       onWheel(first.event, action);
       first = null;
     };
     const keyed = (e: WheelEvent) => e.ctrlKey || e.metaKey;
     const h = (e: WheelEvent) => {
       if (!e.deltaX && !e.deltaY) return;
-      if (touchGesture(gesture, performance.now())) {
+      if (touchGesture(gesture, e.timeStamp)) {
         mode = wheelMode();
         if (!keyed(e) && !e.altKey && e.target instanceof Element) {
           const seats = e.target.closest(".council-row");
@@ -939,40 +969,45 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       }
       if (gesture.owner === "card" && (!keyed(e) || fullscreenCard())) return;
       e.preventDefault();
-      // Ctrl held on the keyboard, over a Flow section with more than it shows: the wheel moves through that section
-      // (2026-12-14, Josh: "show the affordance for ctrl+scroll if there are items off section"). At its end the wheel
-      // is held, as Alt's is at a card's. A pinch, which also says ctrl but presses no key, still zooms, and so does
-      // Ctrl anywhere else (the 2026-11-17 rule, narrowed by this one case)
-      if (e.ctrlKey && !e.metaKey && ctrlHeld() && flowWheel(e)) {
-        e.stopPropagation();
-        return;
-      }
-      // Alt means the card: straight after a pan its cards are still inert, so ask what's under the pointer
+      // The scroll key over a card with more in it than fits scrolls through that card (lib/cardScroll.ts), and over a
+      // Flow section with more than it shows, through that section. The scroll key is Ctrl held on the keyboard
+      // (2026-12-20, Josh: "ctrl + scroll on an object like a table or note that has overflowing values should
+      // scroll that object"; 2026-12-14: "show the affordance for ctrl+scroll if there are items off section"), and
+      // Alt as before. At the end of it the wheel is held. A pinch, which also says ctrl but presses no key, still
+      // zooms, and so does Ctrl over the paper or a card with nothing to scroll.
+      const ctrl = e.ctrlKey && !e.metaKey && ctrlHeld();
+      const scrolls = ctrl || (e.altKey && !keyed(e));
+      // straight after a pan the cards are still inert, so ask what is under the pointer
       let at: EventTarget | null = e.target;
-      if (e.altKey && el.classList.contains("wheeling")) {
+      if (scrolls && el.classList.contains("wheeling")) {
         el.classList.remove("wheeling");
         at = document.elementFromPoint(e.clientX, e.clientY);
       }
-      if (e.altKey && !keyed(e) && cardWheel(e, noteAltScroll, at)) {
-        e.stopPropagation();
-        return;
-      }
-      // Alt over a Flow section, where the card under the pointer has nothing of its own to scroll: the section's flow
-      if (e.altKey && !keyed(e) && flowWheel(e, at)) {
+      if (scrolls && (cardWheel(e, noteCardScroll, at) || flowWheel(e, at))) {
         e.stopPropagation();
         return;
       }
       if ((e.target as Element | null)?.closest?.(".frame-body, .panel-body, .map-body-wrap, .hosted-app")) e.stopPropagation();
-      if (!e.altKey) mask();
+      if (!e.altKey && !ctrl) mask();
+      // ctrl with no key down: the trackpad's own pinch
+      const pinching = smallStep(e) && !e.metaKey && !ctrlHeld();
       if (first) {
         // Two different pixel steps a frame apart are a swipe. Replay both, including the fast first step.
         const sameNotch = e.deltaX === 0 && Math.abs(e.deltaY) === Math.abs(first.event.deltaY);
-        finishFirst(sameNotch || keyed(e) ? "zoom" : "pan");
+        finishFirst(!pinching && (sameNotch || keyed(e)) ? "zoom" : "pan");
+      }
+      if (pinching) {
+        const ratio = pinchStep(gesture, Math.exp(-e.deltaY * PINCH_RATE), e.timeStamp);
+        if (ratio !== 1) pinchAt(e.clientX, e.clientY, ratio);
+        return;
       }
       const action = gestureAction(gesture, e, mode);
       if (action === "wait") {
         first = { event: e, timer: window.setTimeout(() => finishFirst("zoom"), NOTCH_WAIT_MS) };
-      } else onWheel(e, action);
+      } else {
+        if (action === "pan") notePan(gesture, e.timeStamp);
+        onWheel(e, action);
+      }
     };
 
     // Mac WebKit sends cumulative gesture scales. Touchscreens already use installTouchGrid.
@@ -983,6 +1018,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       e.preventDefault();
       if (e.type === "gesturestart") {
         lastScale = 1;
+        startPinch(gesture);
         return;
       }
       if (e.type === "gestureend") {
@@ -991,9 +1027,10 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       }
       if (!lastScale || !(e.scale > 0) || !Number.isFinite(e.scale)) return;
       if (lastScale === 1 && Math.abs(e.scale - 1) < 0.01) return;
-      mask();
-      pinchAt(e.clientX, e.clientY, e.scale / lastScale);
+      const ratio = pinchStep(gesture, e.scale / lastScale, e.timeStamp);
       lastScale = e.scale;
+      mask();
+      if (ratio !== 1) pinchAt(e.clientX, e.clientY, ratio);
     };
     const pinches = ["gesturestart", "gesturechange", "gestureend"];
     for (const name of pinches) el.addEventListener(name, pinch, { passive: false, capture: true });
@@ -1007,7 +1044,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     };
   }, [onWheel, pinchAt]);
 
-  // the mark on a card with more than fits: "Alt + scroll" (lib/scrollHint.ts)
+  // the mark on a card with more than fits: "Ctrl + scroll" (lib/scrollHint.ts)
   useEffect(() => (containerRef.current ? installScrollHint(containerRef.current) : undefined), []);
 
   const getScale = useCallback(() => zoom.value, [zoom]);
@@ -1032,10 +1069,11 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     (factor: number) => {
       const vp = viewportRect();
       if (!vp) return;
+      noteHand();
       const cx = vp.w / 2;
       const cy = vp.h / 2;
       const oldS = zoom.goal;
-      const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, oldS * factor));
+      const newS = Math.max(leastScale(vp), Math.min(MAX_SCALE, oldS * factor));
       const ratio = newS / oldS;
       zoom.to(newS);
       camera.to(cx - (cx - camera.x.goal) * ratio, cy - (cy - camera.y.goal) * ratio);
@@ -1046,8 +1084,9 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   /** zoom by a factor around a viewport point (world point under it stays put) */
   const zoomAt = useCallback(
     (cx: number, cy: number, factor: number) => {
+      noteHand();
       const oldS = zoom.goal;
-      const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, oldS * factor));
+      const newS = Math.max(leastScale(viewportRect()), Math.min(MAX_SCALE, oldS * factor));
       const ratio = newS / oldS;
       zoom.to(newS);
       camera.to(cx - (cx - camera.x.goal) * ratio, cy - (cy - camera.y.goal) * ratio);
@@ -1304,6 +1343,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         <PeerCursors />
         <MeetingPortals />
         <CrewCursors />
+        {/* while a build is watched: who was at work, on the card they were working on */}
+        <BuildMarks />
       </div>
       </div>
 

@@ -400,14 +400,14 @@ body.is-viewer .media-pile > i {
   }
 }
 @container picture (width < 160px) {
-  .frame-card.media-card.has-pill.is-stack > .card-pill .fs-open {
+  .frame-card.media-card.has-pill.is-stack > .card-pill :is(.fs-open, .card-pill-line) {
     display: none;
   }
   .media-crop-acts .rich-btn.is-word {
     padding: 0 var(--space-2);
   }
 }
-/* A single grid cell can be only 80 px wide. Keep both buttons beside the resize grip. */
+/* A single grid cell can be only 80 px wide. Keep both buttons in reach. */
 @container picture (width < 120px) {
   .frame-card.media-card.has-pill > .card-pill {
     --card-button: var(--space-6);

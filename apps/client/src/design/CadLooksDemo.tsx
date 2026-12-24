@@ -128,10 +128,9 @@ function Card({ s, model }: { s: Shown; model: Model }) {
     <div ref={ref} className="oncall-cell is-file-demo" style={{ width: "fit-content" }} data-cad-demo={s.id}>
       <div className="frame-anchor chrome-bar chrome-demo oncall-static bar-rise has-tray" data-cad-paper={value} style={{ width: s.w }}>
         <div className="frame-card panel-card kind-file ctx-active">
-          <CardBar title="▣  Rim hub" />
-          <CardPill>
+          <CardBar title="Rim hub" grip={false} />
+          <CardPill full={<CardButton className="fs-open" label="Full screen"><ExpandGlyph /></CardButton>}>
             <FileToolsButton open />
-            <CardButton className="fs-open" label="Full screen"><ExpandGlyph /></CardButton>
             <CardMore />
           </CardPill>
           <div className="frame-body panel-body panel-file">

@@ -69,7 +69,6 @@ function warmNoteEditor() {
 export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }: Props) {
   countRender("NoteView");
   const [source, setSource] = useState(false);
-  const [writing, setWriting] = useState(false);
   const carets = useNoteCarets(note.id, note.text);
   const paper = usePaperColor(!note.bare);
   const canWrite = getUi().role !== "viewer";
@@ -130,7 +129,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onResize={(dw, dh) => resizeNote(note.id, note.w + dw, note.h + dh)}
       onRemove={() => removeNote(note.id)}
       moreItems={moreItems}
-      primary={canWrite && !source && (!note.ref || !pageReadOnly) && <FormatToggle hasTarget={writing} onOpen={writeIn} />}
+      primary={canWrite && !source && (!note.ref || !pageReadOnly) && <FormatToggle onOpen={writeIn} />}
       onRename={rename}
       data={paper ? { "card-paper": paper } : undefined}
       bodyClass="note-body"
@@ -157,13 +156,13 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
           ) : (
             <>
               {!pageRow && page?.status === "live" && <div className="note-page-gone">This note page was archived. Its words are kept, read-only.</div>}
-              <RichNote note={note} onWritingChange={setWriting} words={{ text: page?.text ?? "", write: (md) => page?.write(md), readOnly: pageReadOnly }} page={note.ref} />
+              <RichNote note={note} selected={isActive} words={{ text: page?.text ?? "", write: (md) => page?.write(md), readOnly: pageReadOnly }} page={note.ref} />
             </>
           )
         ) : source ? (
           <NoteWriter noteId={note.id} text={note.text} readOnly={!canWrite} onDone={() => setSource(false)} />
         ) : (
-          <RichNote note={note} onWritingChange={setWriting} />
+          <RichNote note={note} selected={isActive} />
         )}
       </div>
     </ObjectFrame>

@@ -23,7 +23,7 @@ import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { RAIL_W, WIDTHS, isRail, setUi, spaceOpenedAt, toast, useUi, type UiState } from "../state/ui";
 import { TimeGlyph } from "./glyphs";
-import { KIND_NAME, archiveGrid, archivedGrids, childrenOf, copyGrid, gridPath, isListedGrid, isNoteKind, isPageKind, isSystemGrid, fileGrid, parentOf, restoreGrid, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
+import { KIND_NAME, archiveGrid, childrenOf, copyGrid, gridPath, isListedGrid, isNoteKind, isPageKind, isSystemGrid, fileGrid, parentOf, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
 import { openContextMenu } from "../components/ContextMenu";
 import type { MenuItem } from "../components/menuLayout";
 import { NOTE_PAGE_MIME } from "../notes/noteSync";
@@ -39,7 +39,7 @@ import { FloorEdge } from "./FloorEdge";
 import { ServerSwitch } from "../backend/switch";
 import { NightOrb } from "./NightOrb";
 import { FindInGrids } from "./FindInGrids";
-import { ArchiveGlyph, ChevronGlyph, ContentsGlyph, SpaceGlyph } from "./SpaceGlyph";
+import { ChevronGlyph, ContentsGlyph, SpaceGlyph } from "./SpaceGlyph";
 import { LOCAL_GRID_ID } from "@foundation/protocol";
 import { LocalRowDot } from "../panels/LocalView";
 import { isNight, setNight } from "@foundation/ui";
@@ -50,7 +50,9 @@ import { HereStack } from "./HereStack";
 import { SideSessions } from "./SideSessions";
 import { T3Glyph } from "./glyphs";
 import { PaneRename } from "./PaneRename";
-import { Grip, settleSpring } from "./MenuGrip";
+import { settleSpring } from "./MenuGrip";
+import { ArchivedGrids } from "./ArchivedGrids";
+import { SideHuddles } from "./SideHuddles";
 import { flipKind, orderedIds, placeBeside, setOrder, setOrders, setSorting, sortedRows, useFoldedKinds, useGridOrder, useMenuSorting, zoneOf, type Beside, type MenuSort } from "../lib/gridOrder";
 
 interface Props {
@@ -442,29 +444,6 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
       if (next) onSwitch(next.id);
     }
   };
-  /** the archived grids, each with Restore: a menu under the foot's row */
-  const showArchived = async (e: React.MouseEvent<HTMLElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const list = await archivedGrids().catch((err: Error) => (toast(err.message, "bad"), null));
-    if (!list) return;
-    openContextMenu(
-      r.left,
-      r.bottom + 6,
-      list.length
-        ? [
-            { heading: "Archived grids" },
-            ...list.map((g) => ({
-              icon: "↺",
-              label: g.name,
-              sub: `Archived ${new Date(g.archivedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · press to restore`,
-              action: () => void restoreGrid(g.id).then((err) => (err ? toast(err, "bad") : toast(`${g.name} is back`, "ok"))),
-            })),
-          ]
-        : [{ heading: "Archived grids" }, { icon: "·", label: "None archived", disabled: true }],
-      { kind: "Archived", el: e.currentTarget },
-    );
-  };
-
   const row = (b: BoardRow, depth: number, tree: boolean): React.ReactNode => {
     const pool = poolOf(b.id);
     const kids = tree ? kidsOf(b.id, pool) : [];
@@ -507,7 +486,6 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           {...dragProps(b)}
           {...rowDropProps(b, tree)}
         >
-          {tree && mine && renaming !== b.id && <Grip />}
           {tree && kids.length > 0 ? (
             <button type="button" className={`grid-caret${open ? " is-open" : ""}`} aria-expanded={open} aria-label={open ? `Fold ${b.name}` : `Unfold ${b.name}`} onClick={flip}>
               <ChevronGlyph />
@@ -731,6 +709,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                 : (
                   <>
                     <FindInGrids grids={listed} notes={notesOn} tables={tablesOn} onSwitch={onSwitch} sort={sortLine}>
+                    <SideHuddles board={place.kind === "grid" ? current : null} canWrite={!viewer} />
                     {!sorting.byKind
                       ? kidsOf(null, listed).map((b) => row(b, 0, true))
                       : kindsShown.map((k) => {
@@ -769,7 +748,6 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                             if (held && held !== k) setOrder(KINDS_KEY, placeBeside(kindOrder, held, k, kindBeside?.kind === k ? kindBeside.at : "before"));
                           }}
                         >
-                          <Grip />
                           <span className={`grid-caret${folded ? "" : " is-open"}`} aria-hidden>
                             <ChevronGlyph />
                           </span>
@@ -781,12 +759,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                       </motion.div>
                     );
                   })}
-                    {!viewer && !FLOWFORM && (
-                      <button type="button" className="pane-archived" onClick={(e) => void showArchived(e)} data-archived-grids>
-                        <span className="pane-glyph" aria-hidden><ArchiveGlyph /></span>
-                        Archived grids
-                      </button>
-                    )}
+                    {!viewer && !FLOWFORM && <ArchivedGrids />}
                     </FindInGrids>
                   </>
                 )}

@@ -13,6 +13,10 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+/** the paper's dots: how far apart in world px, and where the first stands (a drop is drawn between them: DotThreads) */
+export const DOT_PITCH = 28;
+export const DOT_PHASE = DOT_PITCH / 2;
+
 const FRAG = `#version 300 es
 precision highp float;
 
@@ -48,7 +52,7 @@ void main() {
 
   // ----- dot grid in world space (moves with camera) -----
   vec2 world = (css - uOffset) / uScale;
-  float spacing = 28.0;
+  float spacing = ${DOT_PITCH.toFixed(1)};
   vec2 cell = mod(world, spacing) - spacing * 0.5;
   float distToDot = length(cell) * uScale;
   // Only the spacing zooms. Hold the radius in CSS pixels and the soft edge in device pixels.

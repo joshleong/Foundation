@@ -61,6 +61,7 @@ export const TIMELINE_KINDS = {
   // agents, in the open
   "agent.run": { lane: "agents", span: true },
   "agent.seat": { lane: "agents", span: false }, // put on, or taken off, the place's council
+  "agent.say": { lane: "agents", span: false }, // one line an agent chose to say aloud about its work (guestseats.ts)
   // agents, behind the scenes: work with no cursor on the grid
   "agent.tool": { lane: "behind", span: false },
   "agent.code": { lane: "behind", span: false }, // a script run in the isolate (run_code)

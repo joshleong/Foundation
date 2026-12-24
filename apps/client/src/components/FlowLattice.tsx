@@ -4,15 +4,17 @@
  * place them in those grid slots, and re-size them accordingly").
  *
  * In the section's own content, under its cards, and cut at its body (2026-12-15, Josh: "it should be more part of the
- * section … ephemeral shimmering grid lines"): the lines between the cells a card can stand in, down to the section's
- * foot, with a light running along them; while a card is carried, the cells it will land in, filled, under its ghost
- * (the cards in its way already moved out of them); at rest, where a new note goes. All of it is the section's own
+ * section"). While a card is carried or pulled larger, where it will land: its outline, held by threads drawn between
+ * the paper's own dots (DotThreads.tsx; 2026-12-22, Josh: "drawing the lines in an animated way between the dots as you
+ * move around, instead of creating the new grid"). The cells themselves show only while they are being chosen: the
+ * lines between them, down to the section's foot, and where a new note goes. All of it is the section's own
  * answer (store.sectionFlow, lib/cellGrid.ts), so it can't say anything the cells don't do. It shows only while a card
  * is carried, the layout is being set or the pointer is on Grid (App.css .flow-lattice).
  */
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { CONTENT_PAD, type FlowLattice as Lattice } from "../state/store";
+import { DotThreads } from "./DotThreads";
 import "./section-layout.css";
 
 export function FlowLattice({ lattice, height, width, shown }: {
@@ -31,9 +33,6 @@ export function FlowLattice({ lattice, height, width, shown }: {
   const foot = Math.max(0, height - CONTENT_PAD * 2);
   // whole rows of cells down to the foot (the last one cut by it, as a card there would be)
   const rows = Math.max(1, Math.ceil((foot + grid.gap) / pitch));
-  // the cells the carried card takes: as many as its size rounded up to cells (a picture is not a whole number tall)
-  const span = (n: number) => Math.max(1, Math.ceil((n + grid.gap) / pitch - 0.01));
-  const fill = carry && cells && !lattice.sizing ? { cols: span(carry.w), rows: span(carry.h) } : null;
   return (
     <div
       className={"flow-lattice is-" + lattice.mode + (carry ? " is-carrying" : "") + (lattice.sizing ? " is-sizing" : "") + (shown ? " is-shown" : "") + (width ? " is-cut" : "")}
@@ -42,9 +41,9 @@ export function FlowLattice({ lattice, height, width, shown }: {
       data-flow-cols={grid.cols}
       data-flow-cell={Math.round(grid.cell)}
     >
-      {cells && (
-        // a line down the middle of every gap, the outer ones half a gap outside the cells; the light runs under the
-        // lines' mask, so only the lines catch it
+      <DotThreads land={carry && { x: CONTENT_PAD + carry.x, y: CONTENT_PAD + carry.y, w: carry.w, h: carry.h }} />
+      {cells && !carry && (
+        // a line down the middle of every gap, the outer ones half a gap outside the cells
         <div
           className="flow-lines"
           style={{
@@ -55,17 +54,11 @@ export function FlowLattice({ lattice, height, width, shown }: {
             maskSize: `${pitch}px ${pitch}px`,
             WebkitMaskSize: `${pitch}px ${pitch}px`,
           }}
-        >
-          <span className="flow-shimmer" />
-        </div>
+        />
       )}
       {carry ? (
         <Landing carry={carry} from={!lattice.sizing}>
-          {fill &&
-            Array.from({ length: fill.cols * fill.rows }, (_, i) => (
-              <span key={i} className="flow-carry-cell" style={{ left: (i % fill.cols) * pitch, top: Math.floor(i / fill.cols) * pitch, width: grid.cell, height: grid.cell }} />
-            ))}
-          {!fill && <span className="flow-next-name">{lattice.sizing ? "Snaps to these cells" : "Lands here"}</span>}
+          {(!cells || lattice.sizing) && <span className="flow-next-name">{lattice.sizing ? "Snaps to these cells" : "Lands here"}</span>}
         </Landing>
       ) : (
         next &&

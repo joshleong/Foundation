@@ -34,9 +34,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
 import { useCapabilities } from "../lib/capabilities";
-import { isPageKind, useGrids } from "../lib/grids";
-import { placeOf } from "../lib/place";
-import { useActiveBoard } from "./Presence";
+import { DecisionSetup, SetupArrow, SetupHeading } from "./SetupChoices";
 import { refreshAvailable, useAvailable, type OfferedAgent } from "../lib/agentsAvailable";
 import { claudeModels, refreshClaude, useClaude, type ClaudeModel, type ClaudeStatus } from "../lib/claudeAgents";
 import { GRID_PLACE, postAgent, usePosted, type AvailableAgent } from "../lib/posted";
@@ -81,7 +79,7 @@ export interface Way {
  */
 export const KINDS: Array<{ id: KindId; label: string; line: string; what: string; provider?: Provider }> = [
   { id: "claude", label: "Claude", provider: "claude", line: "Account, API key or federation", what: "Run by Foundation itself, in one of three ways: this computer's Claude sign-in, an API key, or your organization's sign-in." },
-  { id: "openai", label: "ChatGPT", provider: "chatgpt", line: "OpenAI's API", what: "OpenAI's models, run by Foundation on OpenAI's API. A key an admin stores here pays." },
+  { id: "openai", label: "ChatGPT", provider: "chatgpt", line: "OpenAI's API", what: "An admin connects the OpenAI API. The API account pays for this seat." },
   { id: "gemini", label: "Gemini", provider: "gemini", line: "Google's Gemini API", what: "Google's Gemini, run by Foundation on the Gemini API. A key an admin stores here pays." },
   { id: "kimi", label: "Kimi", provider: "kimi", line: "Moonshot's API", what: "Moonshot's Kimi, run by Foundation on Moonshot's API. A key an admin stores here pays." },
   { id: "amazon", label: "Amazon", provider: "amazon", line: "Bedrock's open models", what: "Ergo, Amazon's open-weight model, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
@@ -296,21 +294,39 @@ function KindMark({ provider }: { provider?: Provider }) {
   );
 }
 
-/** the kinds, as a two-column grid of tiles: the mark, the name, one muted line, how it stands */
-export function KindList({ kind, words, onPick }: { kind: KindId | null; words: (id: KindId) => { ok: boolean; words: string }; onPick?: (id: KindId) => void }) {
+type ReadySeat = { id: KindId; name: string; review: () => void };
+
+/** The two targets on a ready card stay separate. Only Review skips the connection steps. */
+export function KindList({ kind, words, onPick, ready }: {
+  kind: KindId | null; words: (id: KindId) => { ok: boolean; words: string };
+  onPick?: (id: KindId) => void; ready?: ReadySeat;
+}) {
   return (
     <div className="add-kinds">
       {KINDS.map((x) => {
         const s = words(x.id);
         return (
-          <button key={x.id} type="button" className={`add-kind${kind === x.id ? " is-on" : ""}`} data-add-kind={x.id} aria-pressed={kind === x.id} onClick={() => onPick?.(x.id)}>
-            <KindMark provider={x.provider} />
-            <span className="add-kind-text">
-              <b>{x.label}</b>
-              <span>{x.line}</span>
-            </span>
-            <StateChip ok={s.ok} words={s.words} />
-          </button>
+          <div className="add-kind-card" key={x.id}>
+            <button type="button" className={`add-kind${kind === x.id ? " is-on" : ""}`} data-add-kind={x.id} aria-pressed={kind === x.id} onClick={() => onPick?.(x.id)}>
+              <KindMark provider={x.provider} />
+              <span className="add-kind-text">
+                <b>{x.label}</b>
+                <span>{x.line}</span>
+              </span>
+              {ready?.id !== x.id && (
+                <span className="add-kind-route">
+                  <StateChip ok={s.ok} words={s.words} />
+                  <SetupArrow />
+                </span>
+              )}
+            </button>
+            {ready?.id === x.id && (
+              <button type="button" className="f-pill is-accent" onClick={ready.review} data-add-ready>
+                Review {ready.name}
+                <SetupArrow />
+              </button>
+            )}
+          </div>
         );
       })}
     </div>
@@ -318,25 +334,19 @@ export function KindList({ kind, words, onPick }: { kind: KindId | null; words: 
 }
 
 /** A ready seat still needs an explicit Add. Voice decisions are separate from the six council choices. */
-export function AssistantStart({ place, ready, onJev, children, mcp }: {
+export function AssistantStart({ place, decisions, children, mcp }: {
   place: string;
-  ready?: { name: string; review: () => void };
-  onJev?: () => void;
+  decisions?: React.ReactNode;
   children: React.ReactNode;
   mcp?: React.ReactNode;
 }) {
   return (
     <>
-      <div className="setup-start">
-        <p className="add-lede">Choose an agent for the council of <b>{place}</b>.</p>
-        {ready && <button type="button" className="f-pill" onClick={ready.review} data-add-ready>Review {ready.name}</button>}
-        {onJev && (
-          <p className="add-note setup-start-voice">
-            <button type="button" className="setup-link" onClick={onJev} data-add-jev>Set up Jev</button> for voice commands on this grid or desktop.
-          </p>
-        )}
-      </div>
-      {children}
+      <section className="setup-agents">
+        <SetupHeading>Choose who can answer and edit <b>{place}</b>.</SetupHeading>
+        {children}
+      </section>
+      {decisions}
       {mcp && <div className="setup-start">{mcp}</div>}
     </>
   );
@@ -514,8 +524,6 @@ function SharedAddAgent({ target: { place, placeName }, onDone }: AddProps) {
 
 function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddProps) {
   const ui = useUi();
-  const board = useActiveBoard();
-  const grid = useGrids().find((g) => g.id === board?.boardId);
   const { agents, t3, host } = useAvailable();
   const claude = useClaude();
   const vendors = useVendors();
@@ -693,7 +701,7 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
             ? vendors.older ? "The server is older than this app" : "Check the connection to Foundation"
             : vendor.configured
               ? (found?.why ?? `Checking the ${vendor.company} key…`)
-              : `Store a ${vendor.company} key first`
+              : `Store your ${vendor.company} key first`
         : !t3On
           ? "Start T3 first"
           : `${found?.name ?? tk?.label ?? "It"} isn't connected yet`;
@@ -1099,30 +1107,23 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
       setStepPick("name");
     };
     const unused = (a?: AvailableAgent) => a?.ready && !here.has(a.key);
-    const firstReady = () => {
+    const firstReady = (): ReadySeat | undefined => {
       for (const way of CLAUDE_WAYS) {
-        if (unused(claudeAgentFor(way.id, agents, older))) return { name: "Claude", review: () => { setClaudeWay(way.id); review("claude"); } };
+        if (unused(claudeAgentFor(way.id, agents, older))) return { id: "claude", name: "Claude", review: () => { setClaudeWay(way.id); review("claude"); } };
       }
       for (const id of VENDOR_KINDS) {
         const a = agents.find((x) => x.key === `api:${id}`);
-        if (a && unused(a)) return { name: a.name, review: () => review(id) };
+        if (a && unused(a)) return { id, name: a.name, review: () => review(id) };
       }
       if (t3On) for (const program of T3_KINDS) {
         const way = program.ways.find((w) => unused(t3AgentFor(program, w.id, agents)));
-        if (way) return { name: `${program.label} in T3`, review: () => { setT3Pick(program.id); setT3Way(way.id); review("t3"); } };
+        if (way) return { id: "t3", name: `${program.label} in T3`, review: () => { setT3Pick(program.id); setT3Way(way.id); review("t3"); } };
       }
     };
-    const onJev = !FLOWFORM && board?.user.role === "admin" && grid && !isPageKind(grid.kind) && placeOf(window.location.hash).kind === "grid" && !ui.presenting ? () => {
-      if (activeBoard() !== board || !document.querySelector(".shell.is-place-grid [data-hud-right]")) {
-        toast("Return to an open grid to set up Jev.", "warn");
-        return;
-      }
-      setUi({ voice: { board: board.boardId, words: "", provider: "jev" } });
-    } : undefined;
     return (
       <div className="add-agent" data-add-agent data-add-place={place}>
-        <AssistantStart place={placeName} ready={firstReady()} onJev={onJev} mcp={mcpOpen ? <McpConnect onClose={() => setMcpOpen(false)} /> : mcpLink}>
-          <KindList kind={kind} words={kindWords} onPick={pickKind} />
+        <AssistantStart place={placeName} decisions={!FLOWFORM && <DecisionSetup />} mcp={mcpOpen ? <McpConnect onClose={() => setMcpOpen(false)} /> : mcpLink}>
+          <KindList kind={kind} words={kindWords} onPick={pickKind} ready={firstReady()} />
         </AssistantStart>
       </div>
     );

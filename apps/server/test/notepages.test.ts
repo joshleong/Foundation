@@ -4,7 +4,8 @@
  * Invariants: writes name their board (a card's words are written on the page's board, never through the
  * grid that shows it); request_id answers a second call with the first one's result; archiving a page needs
  * confirm and deletes nothing; a viewer of a page can't write it by its socket or a tool, even from a grid
- * they can edit; a members-only page answers only to its members, as a page and on a grid.
+ * they can edit; a members-only page answers only to its members, as a page and on a grid; a page's board
+ * holds its one note, and nothing of a grid that any app or tool writes to it.
  */
 
 import { after, test } from "node:test";
@@ -15,18 +16,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Y from "yjs";
 import * as syncProtocol from "y-protocols/sync";
+import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 
 process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-test-"));
 process.env.FOUNDATION_ADMIN_EMAILS = "boss@formindustries.com";
 
-const { run } = await import("../src/db.ts");
+const { all, run } = await import("../src/db.ts");
 const { upsertUser } = await import("../src/auth.ts");
 const { setBoardRole } = await import("../src/roles.ts");
 const { runTool } = await import("../src/tools.ts");
 const { attachConnection, getBoard, closeBoards, listBoards, setBoardParent, createBoardRow } = await import("../src/boards.ts");
 const { makeNotePage, notePageText, isArchivedNote } = await import("../src/notes.ts");
-const { boardMaps, appendSection, noteTextOf, setNoteText, describeBoard, NOTE_BODY } = await import("@foundation/protocol");
+const { boardMaps, appendSection, noteTextOf, setNoteText, setTableCells, tableCellMap, describeBoard, NOTE_BODY } = await import("@foundation/protocol");
 
 after(() => closeBoards());
 
@@ -185,6 +187,106 @@ test("a members-only page answers only to its members: not placed, not read thro
   assert.equal(((await runTool(as(ada, "g-secret"), "read_card", { id: placed.id })) as { markdown: string }).markdown, "secret words");
   // a page Kai can't see isn't one he can nest into either
   await assert.rejects(() => runTool(as(kai, "g-secret"), "add_note_page", { title: "x", parent: page.id }), /No note page/);
+});
+
+// ---------- a page's board holds its note and nothing of a grid (pageguard.ts) ----------
+
+/** a window on a board: its own copy of the document, and what the server sent it */
+function windowOn(boardId: string, who: { id: string }) {
+  const doc = new Y.Doc();
+  const sent: Uint8Array[] = [];
+  const ws = Object.assign(new EventEmitter(), {
+    readyState: 1,
+    binaryType: "",
+    send(d: Uint8Array) {
+      sent.push(d);
+      const dec = decoding.createDecoder(d);
+      if (decoding.readVarUint(dec) === 0) syncProtocol.readSyncMessage(dec, encoding.createEncoder(), doc, "server");
+    },
+    close() {},
+  });
+  attachConnection(boardId, ws as never, false, who.id);
+  Y.applyUpdate(doc, Y.encodeStateAsUpdate(getBoard(boardId).doc), "server");
+  // after the first sync, what this window writes goes out as it is written
+  doc.on("update", (update: Uint8Array, origin: unknown) => {
+    if (origin === "server") return;
+    const enc = encoding.createEncoder();
+    encoding.writeVarUint(enc, 0);
+    syncProtocol.writeUpdate(enc, update);
+    ws.emit("message", Buffer.from(encoding.toUint8Array(enc)));
+  });
+  return { doc, sent, close: () => ws.emit("close") };
+}
+/** what the app did until 2026-12-21 when it opened a page from a grid: that grid, written into the page */
+function writeGridInto(doc: Y.Doc) {
+  doc.transact(() => {
+    const m = boardMaps(doc);
+    const sec = appendSection(doc, "Hidden section");
+    const card = { x: 0, y: 0, float: false, bornAt: 1, sectionId: sec.id };
+    m.objects.set("note_x", { ...card, id: "note_x", kind: "note", name: "Hidden note", w: 200, h: 200 } as never);
+    setNoteText(doc, "note_x", "hidden words");
+    m.objects.set("table_x", { ...card, id: "table_x", kind: "table", name: "Hidden table", cols: 3, rows: 3 } as never);
+    tableCellMap(doc, "table_x");
+    m.links.set("l1", { id: "l1", from: { panel: "note_x", port: "out" }, to: { panel: "table_x", port: "in" } } as never);
+    const body = m.objects.get(NOTE_BODY)!;
+    m.objects.set(NOTE_BODY, { ...body });
+  });
+  setTableCells(doc, "table_x", { "0,0": "hidden cell" });
+}
+const HIDDEN = /[Hh]idden/;
+const onlyItsNote = (doc: Y.Doc) => {
+  const m = boardMaps(doc);
+  return [[...m.objects.keys()], [...m.noteText.keys()], m.sections.size, m.cells.size, m.links.size];
+};
+const JUST_THE_NOTE = [[NOTE_BODY], [NOTE_BODY], 0, 0, 0];
+
+test("a grid an earlier app writes into a page is not kept, stored or passed on, and what is typed in the page is", () => {
+  const page = makeNotePage({ title: "Open to Kai", markdown: "first" });
+  const kais = windowOn(page.id, kai);
+  for (const round of [1, 2]) {
+    const adas = windowOn(page.id, ada);
+    writeGridInto(adas.doc);
+    assert.deepEqual(onlyItsNote(getBoard(page.id).doc), JUST_THE_NOTE, "the server's copy");
+    assert.deepEqual(onlyItsNote(kais.doc), JUST_THE_NOTE, "another window's");
+    assert.deepEqual(onlyItsNote(adas.doc), JUST_THE_NOTE, "and the window that wrote it lets go of it");
+    // the same window goes on writing in the page: nothing waits on what was taken out
+    setNoteText(adas.doc, NOTE_BODY, `first, and round ${round}`);
+    assert.equal(notePageText(page.id), `first, and round ${round}`);
+    assert.equal(noteTextOf(kais.doc, boardMaps(kais.doc).objects.get(NOTE_BODY)!), `first, and round ${round}`);
+    const answers = adas.sent.length;
+    adas.close();
+    assert.ok(answers <= 4, `told what was taken out, not answered round and round: ${answers}`);
+  }
+  assert.ok(!kais.sent.some((d) => HIDDEN.test(Buffer.from(d).toString("latin1"))), "none of it was sent to anyone else");
+  const kept = all<{ update_blob: Uint8Array }>("select update_blob from board_updates where board_id = ?", page.id);
+  assert.ok(kept.length && !kept.some((r) => HIDDEN.test(Buffer.from(r.update_blob).toString("latin1"))), "nor written to disk");
+  kais.close();
+});
+
+test("a tool puts no section or card on a page, and a card sent to one stays where it was", async () => {
+  const doc = grid("g-send");
+  const page = makeNotePage({ title: "Only words", markdown: "as written" });
+  const note = (await runTool(as(ada, "g-send"), "add_note", { title: "Hidden note", markdown: "hidden words" })) as { id: string };
+  await assert.rejects(() => runTool(as(ada, "g-send"), "send_to_board", { id: note.id, to_board: page.id }), /isn't a grid/);
+  await assert.rejects(() => runTool(as(ada, page.id), "add_section", { name: "Hidden" }), /note page: it holds one note/);
+  await assert.rejects(() => runTool(as(ada, page.id), "add_note", { title: "Hidden", markdown: "x" }), /note page: it holds one note/);
+  assert.ok(boardMaps(doc).objects.has(note.id));
+  const there = getBoard(page.id).doc;
+  assert.deepEqual(onlyItsNote(there), JUST_THE_NOTE);
+  assert.ok(!HIDDEN.test(JSON.stringify(boardMaps(there).activity.toArray())));
+  await runTool(as(ada, page.id), "update_card", { id: NOTE_BODY, markdown: "as written, and more" });
+  assert.equal(notePageText(page.id), "as written, and more");
+});
+
+test("what a page's board held already is left as it is", () => {
+  const page = makeNotePage({ title: "From before", markdown: "words" });
+  const doc = getBoard(page.id).doc;
+  doc.transact(() => appendSection(doc, "There already"));
+  const w = windowOn(page.id, ada);
+  setNoteText(w.doc, NOTE_BODY, "words, and more");
+  assert.deepEqual([...boardMaps(doc).sections.values()].map((x) => x.name), ["There already"]);
+  assert.equal(notePageText(page.id), "words, and more");
+  w.close();
 });
 
 // ---------- every grid's notes, for the side menu's Notes (noteindex.ts) ----------

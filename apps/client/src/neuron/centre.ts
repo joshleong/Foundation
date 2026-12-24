@@ -18,7 +18,7 @@
  */
 
 import { cellRef, columnTypeOf, readPlaces, type ColumnType, type LinkDoc, type MediaStackItem, type Port } from "@foundation/protocol";
-import { cellPort, DEFAULT_TYPE, KIND_PORTS, NAME_ONLY, type KindPort } from "./carries";
+import { cellPort, CHART_ROWS, DEFAULT_TYPE, KIND_PORTS, NAME_ONLY, type KindPort } from "./carries";
 
 /** a card as the centre reads it: the store's own fields (NeuronView spreads the store's record) */
 export interface CentreObject {
@@ -239,6 +239,8 @@ export function centreOf(o: CentreObject, b: CentreBoard): NeuronCentre {
       delete g.meets;
       (p.dir === "out" ? gives : takes).push(g);
     }
+    // a chart draws the table it names (protocol charts.ts): its one way in, bound rather than wired
+    if (o.panel === "chart") return { primitive, gives, takes: [give(CHART_ROWS, { shape: "a table's columns, as they stand" })], givesNone: "A chart draws its table and sends nothing out." };
     const fixed = o.panel === "node" || o.panel === "tool";
     if (!gives.length) givesNone = fixed ? "Its op gives nothing out." : "No out port yet: one is made, by name, when a wire is connected out of it.";
     if (!takes.length) takesNone = fixed ? "Its op takes nothing in." : "No in port yet: one is made, by name, when a wire is connected into it.";

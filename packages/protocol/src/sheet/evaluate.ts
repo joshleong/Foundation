@@ -96,52 +96,82 @@ export function evaluate(node: AstNode, ctx: EvalContext): CellValue {
     }
     case "range":
       throw new FormulaError("#VALUE", "range outside function");
-    case "unary": {
-      const v = toNum(evaluate(node.operand, ctx));
-      return node.op === "-" ? -v : v;
-    }
-    case "binary": {
-      const { op } = node;
-      if (op === "&") return toStr(evaluate(node.left, ctx)) + toStr(evaluate(node.right, ctx));
-      if (["=", "<>", "<", ">", "<=", ">="].includes(op)) {
-        const cmp = compare(evaluate(node.left, ctx), evaluate(node.right, ctx));
-        switch (op) {
-          case "=":
-            return cmp === 0;
-          case "<>":
-            return cmp !== 0;
-          case "<":
-            return cmp < 0;
-          case ">":
-            return cmp > 0;
-          case "<=":
-            return cmp <= 0;
-          default:
-            return cmp >= 0;
-        }
-      }
-      const l = toNum(evaluate(node.left, ctx));
-      const r = toNum(evaluate(node.right, ctx));
-      switch (op) {
-        case "+":
-          return l + r;
-        case "-":
-          return l - r;
-        case "*":
-          return l * r;
-        case "/":
-          if (r === 0) throw new FormulaError("#DIV/0");
-          return l / r;
-        case "%":
-          if (r === 0) throw new FormulaError("#DIV/0");
-          return l % r;
-        case "^":
-          return Math.pow(l, r);
-      }
-      throw new FormulaError("#ERR", `bad op ${op}`);
-    }
+    case "unary":
+      return unary(node.op, evaluate(node.operand, ctx));
+    case "binary":
+      return binary(node.op, evaluate(node.left, ctx), evaluate(node.right, ctx));
     case "call":
       return callFunction(node.name, node.args, ctx);
+  }
+}
+
+function unary(op: string, v: CellValue): number {
+  const n = toNum(v);
+  return op === "-" ? -n : n;
+}
+
+/** what an operator makes of two values: one place, whether a formula is read as a value or as a list */
+function binary(op: string, lv: CellValue, rv: CellValue): CellValue {
+  if (op === "&") return toStr(lv) + toStr(rv);
+  if (["=", "<>", "<", ">", "<=", ">="].includes(op)) {
+    const cmp = compare(lv, rv);
+    switch (op) {
+      case "=":
+        return cmp === 0;
+      case "<>":
+        return cmp !== 0;
+      case "<":
+        return cmp < 0;
+      case ">":
+        return cmp > 0;
+      case "<=":
+        return cmp <= 0;
+      default:
+        return cmp >= 0;
+    }
+  }
+  const l = toNum(lv);
+  const r = toNum(rv);
+  switch (op) {
+    case "+":
+      return l + r;
+    case "-":
+      return l - r;
+    case "*":
+      return l * r;
+    case "/":
+      if (r === 0) throw new FormulaError("#DIV/0");
+      return l / r;
+    case "%":
+      if (r === 0) throw new FormulaError("#DIV/0");
+      return l % r;
+    case "^":
+      return Math.pow(l, r);
+  }
+  throw new FormulaError("#ERR", `bad op ${op}`);
+}
+
+/**
+ * An argument read as a list, element by element, as an array formula reads it: a range or a name's list
+ * stays a list, and an operator between a list and one value, or two lists of one length, gives a list
+ * ((A2:A9="Open")*C2:C9). Anything else is its one value.
+ */
+function arrayOf(node: AstNode, ctx: EvalContext): CellValue[] {
+  switch (node.kind) {
+    case "range":
+    case "name":
+      return listOf(node, ctx);
+    case "unary":
+      return arrayOf(node.operand, ctx).map((v) => unary(node.op, v));
+    case "binary": {
+      const l = arrayOf(node.left, ctx);
+      const r = arrayOf(node.right, ctx);
+      if (l.length !== r.length && l.length !== 1 && r.length !== 1) throw new FormulaError("#VALUE", "lists of different lengths");
+      const n = Math.max(l.length, r.length);
+      return Array.from({ length: n }, (_, i) => binary(node.op, l[l.length === 1 ? 0 : i], r[r.length === 1 ? 0 : i]));
+    }
+    default:
+      return [evaluate(node, ctx)];
   }
 }
 
@@ -281,7 +311,7 @@ export const FUNCTIONS: Record<string, { fn: Fn; args: string; about: string }> 
   STDEV: { fn: (a, c) => Math.sqrt(variance(nums(a, c))), args: "values…", about: "Sample standard deviation" },
   SUMPRODUCT: {
     fn: (a, c) => {
-      const lists = a.map((x) => listOf(x, c));
+      const lists = a.map((x) => arrayOf(x, c));
       const n = Math.max(0, ...lists.map((l) => l.length));
       if (lists.some((l) => l.length !== n)) throw new FormulaError("#VALUE", "lists of different lengths");
       let total = 0;

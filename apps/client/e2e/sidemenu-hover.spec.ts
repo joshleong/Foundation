@@ -82,11 +82,13 @@ for (const scheme of ["dark", "light"] as const) {
     await menu.getByRole("button", { name: /Archive…/ }).click();
     await menu.getByRole("button", { name: /Archive it/ }).click();
     await expect(page.locator(`[data-grid-row][data-space-name="${name} hub copy"]`)).toHaveCount(0, { timeout: 8000 });
+    // Archived grids opens in the panel, its grids as rows with Restore (2026-12-21)
     await page.locator("[data-archived-grids]").click();
-    await expect(menu.getByRole("button", { name: new RegExp(`${name} hub copy`) })).toBeVisible();
+    const restore = page.locator("[data-archived-row]").getByRole("button", { name: `Restore ${name} hub copy` });
+    await expect(restore).toBeVisible();
     await settle(page, 400);
     await page.screenshot({ path: info.outputPath(`04_archived-grids-${scheme}.png`) });
-    await menu.getByRole("button", { name: new RegExp(`${name} hub copy`) }).click();
+    await restore.click();
     await expect(page.locator(`[data-grid-row][data-space-name="${name} hub copy"]`)).toBeVisible({ timeout: 10_000 });
     await p.context.close();
   });

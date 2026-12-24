@@ -55,8 +55,9 @@ for (const scheme of ["dark", "light"] as const) {
   test(`All Grids moves by hand and sorts, ${scheme}`, async ({ browser }) => {
     test.setTimeout(180_000);
     mkdirSync(SHOTS, { recursive: true });
-    const p = await person(browser, "Ada Test", `ada-arrange-${scheme}@normal.dev`, "company", { colorScheme: scheme, deviceScaleFactor: 2 });
+    const p = await person(browser, "Ada Test", `ada-arrange-${scheme}@normal.dev`, "company", { colorScheme: scheme, deviceScaleFactor: 2, viewport: { width: 1440, height: 1600 } });
     const page = p.page;
+    // (tall: the mouse can only hold a row that is in the window, and other specs leave their grids in the list)
     const tag = ` ${Date.now().toString(36)}`;
     const made: Record<string, string> = {};
     for (const [name, kind] of [["Alpha", "grid"], ["Bravo", "grid"], ["Charlie", "grid"], ["Deck", "deck"]] as const) {
@@ -82,19 +83,19 @@ for (const scheme of ["dark", "light"] as const) {
     for (const target of [null, label, current.locator(".grid-reveal"), current.locator(".space-move")]) {
       if (target) await target.hover();
       await expect(current.locator(".space-open")).toHaveCSS("background-color", fill);
-      for (const part of [".pane-label", ".grid-reveal", ".pane-glyph", ".pane-when", ".menu-grip", ".space-move"]) {
+      for (const part of [".pane-label", ".grid-reveal", ".pane-glyph", ".pane-when", ".space-move"]) {
         await expect(current.locator(part)).toHaveCSS("color", ink);
       }
     }
 
-    // the grip comes out under the pointer
+    // a row moves by itself: no grip is drawn (2026-12-21), its tip says it moves
     await page.locator(row("Alpha")).hover();
     const tip = page.locator('.f-tip.is-on[role="tooltip"]');
     await expect(tip).toContainText("Alpha" + tag);
     await expect(tip).toHaveCSS("opacity", "1");
     expect(await tip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await expect(page.locator(`${row("Alpha")} > .menu-grip`)).toHaveCSS("opacity", "1");
-    await page.screenshot({ path: `${SHOTS}/01_grip-and-sort-line-${scheme}.png`, clip: { x: 0, y: 0, width: 360, height: 700 } });
+    await expect(page.locator(".side-pane .menu-grip")).toHaveCount(0);
+    await page.screenshot({ path: `${SHOTS}/01_row-and-sort-line-${scheme}.png`, clip: { x: 0, y: 0, width: 360, height: 700 } });
 
     // a grid by its top edge: a line where it lands, then it stands there, kept on the server
     await dragOnto(page, row("Charlie"), row("Alpha"), 0.1, `${SHOTS}/02_held-line-above-alpha-${scheme}.png`);

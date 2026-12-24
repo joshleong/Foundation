@@ -22,6 +22,8 @@ import { all, db, indexDoc, one, run, unindexDoc } from "./db.ts";
 import { actorScope } from "./audit.ts";
 import { indexNotes } from "./noteindex.ts";
 import { indexTables } from "./tableindex.ts";
+import { HttpError } from "./http.ts";
+import { keepToNote } from "./pageguard.ts";
 
 const MSG_SYNC = 0;
 const MSG_AWARENESS = 1;
@@ -35,6 +37,8 @@ export interface Board {
   awareness: awarenessProtocol.Awareness;
   conns: Map<WebSocket, Set<number>>;
   pendingIndex: ReturnType<typeof setTimeout> | null;
+  /** a note page's board: it holds its one note and nothing else (pageguard.ts) */
+  notePage: boolean;
 }
 
 const boards = new Map<string, Board>();
@@ -162,7 +166,8 @@ export function getBoard(id: string): Board {
 
   const awareness = new awarenessProtocol.Awareness(doc);
   awareness.setLocalState(null);
-  const board: Board = { id, doc, awareness, conns: new Map(), pendingIndex: null };
+  const notePage = isNoteKind(one<{ kind: SpaceKind | null }>("select kind from boards where id = ?", id)?.kind);
+  const board: Board = { id, doc, awareness, conns: new Map(), pendingIndex: null, notePage };
 
   let sinceCompact = rows.length;
   doc.on("update", (update: Uint8Array, origin: unknown) => {
@@ -174,10 +179,7 @@ export function getBoard(id: string): Board {
       sinceCompact = 1;
     }
     // broadcast to every socket except the one that sent it
-    const msg = encoding.createEncoder();
-    encoding.writeVarUint(msg, MSG_SYNC);
-    syncProtocol.writeUpdate(msg, update);
-    const data = encoding.toUint8Array(msg);
+    const data = updateMessage(update);
     for (const ws of board.conns.keys()) if (ws !== origin) send(ws, data);
     scheduleIndex(board);
     for (const fn of boardListeners) fn(id, doc);
@@ -208,6 +210,13 @@ export function getBoard(id: string): Board {
   if (!boardMaps(doc).meta.get("epoch")) doc.transact(() => boardMaps(doc).meta.set("epoch", `ep_${randomUUID()}`), "system");
   scheduleIndex(board);
   return board;
+}
+
+function updateMessage(update: Uint8Array): Uint8Array {
+  const msg = encoding.createEncoder();
+  encoding.writeVarUint(msg, MSG_SYNC);
+  syncProtocol.writeUpdate(msg, update);
+  return encoding.toUint8Array(msg);
 }
 
 /** which board this is, across deletes and re-creations (see getBoard) */
@@ -332,6 +341,11 @@ export function attachConnection(boardId: string, ws: WebSocket, readOnly = fals
         // a viewer may ask for the board (step 1); anything that would change it is dropped
         if (decoding.readVarUint(dec) !== syncProtocol.messageYjsSyncStep1) return;
         syncProtocol.readSyncStep1(dec, enc, board.doc);
+      } else if (board.notePage) {
+        // an app from before 2026-12-21 writes the grid it had open into a page it opens: none of it is kept, and that
+        // window is told what was taken out, so it lets go of it too
+        const read = () => void syncProtocol.readSyncMessage(dec, enc, board.doc, ws);
+        if (keepToNote(board.doc, ws, read)) send(ws, updateMessage(Y.encodeStateAsUpdate(board.doc, Y.encodeStateVector(board.doc))));
       } else syncProtocol.readSyncMessage(dec, enc, board.doc, ws);
       if (encoding.length(enc) > 1) send(ws, encoding.toUint8Array(enc));
     } else if (type === MSG_AWARENESS) {
@@ -445,9 +459,11 @@ export function whoIsOn(boardId: string): {
 export function editBoard<T>(boardId: string, origin: string, fn: (doc: Y.Doc) => T): T {
   const board = getBoard(boardId);
   let out!: T;
-  board.doc.transact(() => {
+  const write = () => {
     out = fn(board.doc);
-  }, origin);
+  };
+  if (!board.notePage) board.doc.transact(write, origin);
+  else if (keepToNote(board.doc, origin, write)) throw new HttpError(400, "That is a note page: it holds one note, with no sections or other cards. Put this on a grid.");
   return out;
 }
 

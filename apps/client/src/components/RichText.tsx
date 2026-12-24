@@ -799,7 +799,7 @@ function ClearGlyph() {
 
 // ---------- the note's formatted text ----------
 
-export function RichNote({ note, words, page, onWritingChange }: { note: NoteMeta; onWritingChange?(writing: boolean): void; /** a card showing a note page (docs/notes.md): its words are the page's, written to the page's board */ words?: { text: string; write(md: string): void; readOnly: boolean }; /** this is a note page's body (a page block made in it goes inside it) */ page?: string | null }) {
+export function RichNote({ note, words, page, selected = false }: { note: NoteMeta; /** its card is the selected one: its formatting is out before a caret is in it */ selected?: boolean; /** a card showing a note page (docs/notes.md): its words are the page's, written to the page's board */ words?: { text: string; write(md: string): void; readOnly: boolean }; /** this is a note page's body (a page block made in it goes inside it) */ page?: string | null }) {
   const text = words ? words.text : note.text;
   const el = useRef<HTMLDivElement>(null);
   const wordsRef = useRef(words);
@@ -831,12 +831,7 @@ export function RichNote({ note, words, page, onWritingChange }: { note: NoteMet
   // writer the complete ribbon without changing that preference.
   const barOpen = useFormatBarOpen();
   const expanded = useFullscreenCard() === note.id || (!!surface && !card);
-  const barShown = canWrite && (expanded || (focused && barOpen));
-  useLayoutEffect(() => {
-    if (!focused || !onWritingChange) return;
-    onWritingChange(true);
-    return () => onWritingChange(false);
-  }, [focused, onWritingChange]);
+  const barShown = canWrite && (expanded || ((focused || selected) && barOpen));
   /** where the caret was in the text, for a toolbar control that takes the focus (the style picker, the link field) */
   const range = useRef<Range | null>(null);
   const restore = () => {
@@ -847,6 +842,10 @@ export function RichNote({ note, words, page, onWritingChange }: { note: NoteMet
     if (range.current && sel && host.contains(range.current.commonAncestorContainer)) {
       sel.removeAllRanges();
       sel.addRange(range.current);
+    } else {
+      // a tool pressed on a selected note nobody has written in yet: at the end of its words
+      sel?.selectAllChildren(host);
+      sel?.collapseToEnd();
     }
   };
 
