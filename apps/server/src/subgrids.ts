@@ -61,6 +61,7 @@ import { canSeeBoard } from "./members.ts";
 import { plural } from "./words.ts";
 import { SYSTEM_GRIDS } from "./systemgrids.ts";
 import { moveNoteFile } from "./medianotes.ts";
+import { moveCutFrom } from "./cuttools.ts";
 
 /** panel kinds that stay on the grid they were made on (their engine, their sockets and their pipeline are that grid's) */
 const STAYS: Record<string, string> = { machine: "machine", huddle: "huddle", stage: "pipeline stage" };
@@ -146,6 +147,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
         next.src = next.src.replace(m[1], there);
         // a voice or video note goes whole: who, when, its wave, and its file on the new grid
         if (next.note) next.note = moveNoteFile(next, m[1], there).note;
+        if (next.cutFrom) next.cutFrom = moveCutFrom(next, child, by.userId);
       }
     }
     if (next.kind === "panel" && next.fileId) next.fileId = shareFileWith(next.fileId, child, by.userId);
@@ -336,6 +338,7 @@ export function dissolveGrid(boardId: string, ref: string, by: ExtractBy & { can
         const there = shareFileWith(mm[1], boardId, by.userId);
         next.src = next.src.replace(mm[1], there);
         if (next.note) next.note = moveNoteFile(next, mm[1], there).note;
+        if (next.cutFrom) next.cutFrom = moveCutFrom(next, boardId, by.userId);
       }
     }
     if (next.kind === "panel" && next.fileId) next.fileId = shareFileWith(next.fileId, boardId, by.userId);

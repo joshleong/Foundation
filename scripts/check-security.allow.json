@@ -59,6 +59,20 @@
   },
   {
     "rule": "child-process",
+    "file": "apps/server/src/cuttools.ts",
+    "match": "import { Worker } from \"node:worker_threads\";",
+    "line": "import { Worker } from \"node:worker_threads\";",
+    "why": "A picture is cut out of its background in a worker thread of the server itself (cut-worker.ts), with a time and memory limit and no environment but the temp folder's address: no program is started."
+  },
+  {
+    "rule": "child-process",
+    "file": "apps/server/src/cut-worker.ts",
+    "match": "import { parentPort, workerData } from \"node:worker_threads\";",
+    "line": "import { parentPort, workerData } from \"node:worker_threads\";",
+    "why": "The worker side of the picture cut-out (cuttools.ts): it reads the one file it is handed and answers with bytes; it starts nothing."
+  },
+  {
+    "rule": "child-process",
     "file": "apps/server/src/codemode.ts",
     "match": "import { Worker } from \"node:worker_threads\";",
     "line": "import { Worker } from \"node:worker_threads\";",
