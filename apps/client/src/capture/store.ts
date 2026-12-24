@@ -9,7 +9,7 @@
  * In Foundation's desktop app each change is also written out as files (shell.ts): the capture
  * into the Screenshots folder, and its voice note, notes and small picture into the app's own
  * folder, so the system's drag has real files to carry. A clip that falls off the clipboard, or is
- * taken off it, keeps its file in Screenshots.
+ * taken off it, keeps its file in Screenshots. A meeting has no file there: its sound is in the app's folder.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { heldClips, notesMarkdown, parseClip, type Clip, type ClipPart } from "./clip";
@@ -113,7 +113,7 @@ export function usePartUrl(id: string | null, part: ClipPart): string | null {
 
 /** what a drag of this clip carries, as files: the capture, its voice note, its notes */
 export async function filesOf(clip: Clip): Promise<File[]> {
-  const main = await partOf(clip.id, clip.kind === "video" ? "video" : "image");
+  const main = clip.kind === "audio" ? null : await partOf(clip.id, clip.kind === "video" ? "video" : "image");
   const voice = clip.voice ? await partOf(clip.id, "voice") : null;
   const stem = clip.name.replace(/\.[a-z0-9]+$/i, "");
   return [
@@ -126,7 +126,7 @@ export async function filesOf(clip: Clip): Promise<File[]> {
 /** write a clip's files out through the desktop shell, where there is one; a page alone has no folder to write to */
 async function writeOut(clip: Clip, parts: Parts, notes: boolean): Promise<void> {
   if (!(await captureShell())) return;
-  const main = clip.kind === "video" ? parts.video : parts.image;
+  const main = clip.kind === "video" ? parts.video : clip.kind === "image" ? parts.image : undefined;
   await Promise.all([
     main && saveToScreenshots(clip.name, main),
     parts.thumb && saveClipPart(clip.id, "thumb", parts.thumb),
@@ -135,11 +135,15 @@ async function writeOut(clip: Clip, parts: Parts, notes: boolean): Promise<void>
   ]);
 }
 
+const putParts = (tx: IDBTransaction, id: string, parts: Parts) => {
+  for (const [part, blob] of Object.entries(parts)) if (blob) tx.objectStore(PARTS).put(blob, partKey(id, part as ClipPart));
+};
+
 async function put(clip: Clip, parts: Parts): Promise<void> {
   const d = await open();
   const tx = d.transaction([CLIPS, PARTS], "readwrite");
   tx.objectStore(CLIPS).put(clip);
-  for (const [part, blob] of Object.entries(parts)) if (blob) tx.objectStore(PARTS).put(blob, partKey(clip.id, part as ClipPart));
+  putParts(tx, clip.id, parts);
   await settled(tx);
 }
 
@@ -155,29 +159,47 @@ async function drop(ids: string[]): Promise<void> {
   if (await captureShell()) await Promise.all(ids.map((id) => forgetClipFiles(id).catch(() => {})));
 }
 
-/** a new capture goes on the clipboard (and out to Screenshots); the oldest make room */
+/** a new capture goes on the clipboard (and out to Screenshots); the oldest pictures make room.
+ * Once this resolves it is kept here; a folder that refused it is what `FileFailure` says. */
 export async function addClip(clip: Clip, parts: Parts): Promise<void> {
   await put(clip, parts);
   await read();
   const all = await done((await open()).transaction(CLIPS).objectStore(CLIPS).getAll());
   await drop(heldClips(all.map(parseClip).filter((c): c is Clip => c !== null)).dropped.map((c) => c.id));
   await changed(clip.id);
-  await writeOut(clip, parts, true);
+  await writeOut(clip, parts, true).catch((e) => {
+    throw new FileFailure(e);
+  });
 }
 
-/** change a clip: its note, its marks (with the redrawn picture), its voice */
-export async function patchClip(id: string, patch: Partial<Pick<Clip, "note" | "marks" | "voice">>, parts: Parts = {}): Promise<Clip | null> {
+/** the clip is on the clipboard; only its copy in a folder could not be written */
+export class FileFailure extends Error {
+  constructor(cause: unknown) {
+    super(`It is on the clipboard, but its file could not be written: ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+}
+
+export type ClipPatch = Partial<Pick<Clip, "note" | "marks" | "voice" | "title" | "ms" | "moments" | "lines" | "missed" | "grid">>;
+
+/** change a clip: its words, its marks (with the redrawn picture), its voice, the note it keeps on a grid.
+ * Read and written in one transaction: a transcript still landing never undoes a note being typed.
+ * A function is given the clip as it is stored now, so a list can be added to and not replaced. */
+export async function patchClip(id: string, change: ClipPatch | ((now: Clip) => ClipPatch), parts: Parts = {}): Promise<Clip | null> {
   const d = await open();
-  const now = parseClip(await done(d.transaction(CLIPS).objectStore(CLIPS).get(id)));
+  const tx = d.transaction([CLIPS, PARTS], "readwrite");
+  const now = parseClip(await done(tx.objectStore(CLIPS).get(id)));
   if (!now) return null;
+  const patch = typeof change === "function" ? change(now) : change;
   const next: Clip = { ...now, ...patch };
-  if ("voice" in patch && !patch.voice) delete next.voice;
-  await put(next, parts);
+  for (const k of ["voice", "grid"] as const) if (k in patch && !patch[k]) delete next[k];
+  tx.objectStore(CLIPS).put(next);
+  putParts(tx, id, parts);
+  await settled(tx);
   let out = parts;
   if ("voice" in patch && !patch.voice) {
-    const tx = d.transaction(PARTS, "readwrite");
-    tx.objectStore(PARTS).delete(partKey(id, "voice"));
-    await settled(tx);
+    const gone = d.transaction(PARTS, "readwrite");
+    gone.objectStore(PARTS).delete(partKey(id, "voice"));
+    await settled(gone);
     // the shell keeps a clip's side files in one folder: empty it, then write back what the clip still has
     if (await captureShell()) {
       await forgetClipFiles(id).catch(() => {});

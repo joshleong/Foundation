@@ -6,35 +6,48 @@ chatgpt or claude … a temporary clipboard that shows up as a top right tool in
 captures everything, allows me to voice over notes on it, mark it up if I want to … and stores that
 in a visual clipboard that makes it easy to drag it into foundation, drag it into another app."
 
+Josh, 2026-12-23: "make it more like the foundation today page, but more glass morphism more icons,
+the record features should be pinned to the top … span the height of the right side … record the
+screen as well as myself talking and taking notes as well … features that you would see in a loom
+like product … granola like features where you can turn it on for transcriptions of meetings and
+notes and store them in a subtab … allow the notes to sync to a grid with notes in foundation."
+
 A capture is picked from the screen, lands on a clipboard, can be marked up, written on and talked
 over, and is pulled from there onto a grid or into another app. It is also written into the
-Screenshots folder.
+Screenshots folder. The same place records the screen with your voice, camera and notes, and takes
+notes in a meeting. Three starts stand at its top (**Capture**, **Record**, **Meeting**) and three
+tabs under them (**Captures**, **Recordings**, **Meetings**).
 
 ## Where it is
 
 | Surface | What it is |
 |---|---|
 | The top bar's **Clipboard** tool | The board in the right-hand pane of Foundation's window (`shell/Tools.tsx`). Foundation line only; Beta's bar is as it was. |
-| The **tray icon** | Foundation in the taskbar's corner. A press opens the small window; its menu has New capture, Record a video, Clipboard, Open Foundation, Screenshots folder, the Win+Shift+S switch and Quit. A double press opens Foundation. |
-| The **small window** (`clipboard.html`) | Foundation folded down to the same board, in the corner above the taskbar. Opens from the tray and after a capture. |
-| The **stage** (`capture.html`) | The screen under the pointer, held still, with a bar to choose Region, Window or Screen and Picture or Video. While a video records it folds into a pill with Stop, kept out of the recording. |
+| The **tray icon** | Foundation in the taskbar's corner. A press opens the tray's window; its menu has New capture, Record the screen or a meeting, Clipboard, Open Foundation, Screenshots folder, the Win+Shift+S switch and Quit. A double press opens Foundation. |
+| The **tray's window** (`clipboard.html`) | The same board, 440 wide and as tall as the screen's work area, down its right side. Opens from the tray and after a capture. It has no Area switch: there is no room in it to pull one. |
+| The **stage** (`capture.html`) | The screen under the pointer, held still, with a bar to choose Region, Window or Screen. Pictures only. While a recording runs the same window is a **strip** at the top of the screen: the time, a note, Pause, Stop, throw away. It is kept out of what is recorded, can be moved, and can be put away. |
 
 Closing Foundation's window leaves it in the tray; Quit is in the tray's menu. A second launch
 shows the window again, as before.
 
 ## The clip
 
-One shape, in `apps/client/src/capture/clip.ts`: a `Clip` has an id, a kind (image or video), when
+One shape, in `apps/client/src/capture/clip.ts`: a `Clip` has an id, a kind (image, video, or audio for a meeting), when
 it was taken, its size, its file name in Screenshots, where it came from (`ClipSource`: how it was
 picked, the window's title and program, the pick's rectangle on its screen, the screen's scale), a
 note, its marks, and a voice note's or a video's length. A `Mark` is a tool (pen, arrow, box, text),
 one of six fixed inks, and points in the capture's own pixels.
 
 The clipboard is kept by the page, in the origin's IndexedDB (`store.ts`), newest first, at most 40
-clips. Foundation's window, the small window and the stage are the same origin, so they share it,
+pictures. A recording or a meeting never falls off the end: it stays until a person removes it, which asks twice. Foundation's window, the tray's window and the stage are the same origin, so they share it,
 and a `BroadcastChannel` tells the others when one changes it. It is this device's and this
 person's: nothing is sent anywhere until a person drags a clip out. A stored clip is read back as
 untrusted (`parseClip`).
+
+A recording or a meeting also has a title, its `moments` (a note with its time, marked Note, Action,
+Decision or Question), its `lines` (what was said, when, and by whom: *Me* from the microphone,
+*Others* from the computer's sound), how many phrases were `missed`, and the note it is kept in on a
+grid.
 
 Each clip keeps its capture as taken (`original`) and the picture with its marks drawn in
 (`image`). Both the marks on the editor's screen and the saved picture are drawn by one painter
@@ -67,8 +80,10 @@ Screenshots.
 - **The grab.** GDI copies the screen under the pointer and lists the windows on it (title,
   program, frame bounds from DWM, front first). The page reads it as a BMP, crops it and makes the
   PNG. One screen at a time: the one the pointer is on.
-- **The stage and the small window** are made hidden at launch, so a press meets a loaded page. The
-  stage is shown only once it has painted the grab.
+- **The stage and the tray's window** are made hidden at launch, so a press meets a loaded page. The
+  stage is shown only once it has painted the grab. `capture_strip` makes it the strip, and a capture
+  taken during a recording gives it back afterwards.
+- **Long recordings** are written in slices of 16 MB (`clip_save`), as `….part` until whole.
 - **Win+Shift+S.** Windows keeps that shortcut for its Snipping Tool and refuses `RegisterHotKey`
   for it, so Foundation takes it with a low-level keyboard hook. The hook is taken into use only
   after a person switches it on (the board's offer, or the tray's menu); the choice is kept in
@@ -81,44 +96,92 @@ Screenshots.
   before. With it closed nobody is there to press, so while the window is hidden Foundation asks
   the same signed feed every 30 minutes, takes a new version and starts again in the tray (Josh,
   2026-12-17: "I'd like for this to restart if a new update to foundation is pushed"). Never while
-  the window shows or a capture is in hand.
+  the window shows, a capture is in hand, or a recording or a meeting is running, its strip put away
+  or not.
 
 A page with no such shell (a browser tab, Foundation Beta) asks the browser's own "choose what to
 share" for one frame and lays the same stage over the page; it has no folder to write to and no
 tray.
 
-## Video
+## Recording the screen
 
-On Windows, open **Clipboard → Video**. On the stage, turn on **Camera**, check the live preview
-and choose any camera Windows makes available to the webview. Choose a corner and an inset size or
-**Side by side** to keep the screen unobstructed. Voice is a separate choice. Pick a region, window
-or screen, then confirm the source in the system picker. For a region, share the monitor the region
-came from. A window, tab or mismatched aspect ratio is refused for a region. Two monitors with the
-same shape cannot be distinguished reliably, so check the system picker.
+**What went wrong** (2026-12-23, Josh: "opening a web page that I didn't know where it was going on
+the bottom and un-dismissable"). Video opened the stage, and a pick there folded the stage's window
+to a 340 × 64 pill at the foot of the screen *before* it asked to share. WebView2 draws its "Choose
+what to share with http://localhost…" inside the window that asks, so the picker hung off the pill:
+its Share and Cancel were below the foot of the screen. Reproduced in the desktop shell; the sizes
+are in [the evidence](evidence/2026-12-23_clipboard-recordings/before-shell.txt).
 
-In the browser, choose the camera and voice directly on the Clipboard before pressing **Video**.
-The browser asks which screen, window or tab to use. Leaving Camera off records just the screen.
+**The order now**: press Record in a window of ordinary size, answer the system's picker, pull an
+area if Area is on, 3-2-1, record. Nothing of ours moves until the picker is answered.
 
-Both paths reuse the preview track and compose one local WebM. The thumbnail comes from the
-same frame as the recording. A still screen does not stop movement in the camera view. Side by
-side fits both pictures at a common height within 3840 by 2160. On the board, **+ camera** marks
-these clips. Only the placement travels in the notes. Device IDs and camera labels stay in the
-picker. Pause holds both views and voice together. Resume continues the same file. A pause keeps
-the devices open and the recording timer excludes the pause. Stop and keep saves the clip. Open it
-and choose Download video for a copy of the WebM. The close button discards a take. Losing an input ends it
-and keeps the part already recorded. Switching away from the Clipboard tool ends a browser take.
-The desktop recording runs in its own window.
+| While | The ways out |
+|---|---|
+| choosing what to share | the picker's own Cancel; Cancel on the clipboard. Closing the picker is an answer, not an error. |
+| pulling an area | Cancel on its bar, or Esc; *All of it* skips the pulling |
+| counting down | Cancel, or Start now |
+| recording, paused | Stop and keep, Start again, throw away (asks twice); the browser's own *Stop sharing* keeps it |
+| the clipboard is closed | the same, on a pill at the window's top right; over the desktop, on the strip |
 
-The camera and microphone start off for every take. If the camera is blocked or in use, allow
-access or free the device and press **Retry**. **Screen only** explicitly cancels the camera request.
+Switches under the three starts say what a recording takes, and are remembered on the device: your
+microphone, the computer's sound, your camera, words, an area, the countdown. A switch opens nothing
+except the camera's own preview; the microphone and the screen open only on Record or Meeting
+(`session.ts`, one recording at a time across every window). The camera sits in a corner or side by
+side, as before. The screen is taken at up to 2560 px on its long side and 30 frames a second.
+
+WebView2 adds a bar of its own at the foot of the screen, "http://localhost:31440 is sharing…", with
+*Stop sharing* and *Hide*. It is the browser's notice that a page can see the screen, so Foundation
+leaves it there and says beside Stop what it is. That bar and the picker's title name a page by its
+address, and WebView2 gives an app no way to put a name there instead: only another address for the
+page would change the words. The page's address is also what its sign-in, settings and clips are kept
+under on this computer, so changing it needs those carried over. Until then the clipboard says, while
+the picker is open and while it records, that the address is Foundation on this computer.
+
+Opened, a recording plays at 1× to 2×, its moments stand as ticks under it, a note's or a line's time
+plays from there, *Keep this frame* makes a picture of it, and it can be named and downloaded.
+
+**Left out on purpose**, though a Loom has them: trimming; share links, view counts and other
+people's reactions (a recording stays on this device until it is pulled onto a grid); drawing on the
+screen while it records; backgrounds behind the camera; titles and summaries by a model (that is a
+paid call, and nothing here makes one).
+
+## Meetings
+
+**Meeting** takes no picture: it listens to your microphone and, if Sound is on, to what the computer
+plays (the system asks which screen or tab to take the sound from; its picture is dropped at once).
+You write notes as it goes. What is said is written beside them. It is on the clipboard from its first
+second and saved every ten, so a crash costs the sound and not the notes. *Keep a meeting's sound* off
+keeps only the notes and the words. Tell people they are being recorded: Foundation does not.
+
+**Who writes the words down** (`speech.ts`), best first: Whisper on this computer (the companion),
+Whisper on Foundation's own server (`POST /api/speech`: a person's own session, one phrase at a time,
+nothing kept). Neither costs anything and no other company hears it. With neither, the clipboard says
+so, and a person may switch on the browser's own recogniser, which sends the microphone to the
+browser's maker and cannot hear the others; it is never chosen for them, and WebView2 has none. The
+sound is kept either way and *Write it down* does it later. A phrase that fails is tried four times,
+then counted, and the transcript says how many are missing.
+
+## Notes on a grid
+
+*Keep on a grid* puts a recording's or a meeting's notes there as a note, in a section you name:
+decisions, actions as to-dos, open questions, moments, and the transcript if you tick it (off at
+first: what others said goes to a shared grid only when you say so). It goes through the grid's own
+tools (`add_note` with a `request_id`, then `update_card`), as the person signed in, so a viewer is
+refused and the server stamps who placed it.
+
+From then on the note follows the clipboard, one way, while the clipboard is open. If someone changed
+the note on the grid it is not written over: the clipboard says so, and you choose *Leave theirs* or
+*Write mine over it* (`gridSync.ts`).
 
 ## Checked, and not
 
 - `apps/client/test/camera-layout.test.ts` checks inset bounds, aspect ratios, sizes and split geometry.
 - `apps/client/e2e/capture-camera.spec.ts` exercises playback with synthetic camera and display tracks.
-- `apps/client/test/capture.test.ts`: names, picks, the notes file, a stored clip read as untrusted.
-- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries, the BMP header.
+- `apps/client/test/capture.test.ts`: names, picks, the notes file, a meeting's note on a grid, a stored clip read as untrusted, the phrase queue, which engine is chosen.
+- `apps/client/e2e/clipboard-recordings.spec.ts`: the whole job on a drawn screen and two made-up voices, with the transcriber stood in for: record, note, play back, keep a meeting, put its notes on a grid, a change there kept; every state left; the look at three widths, day and night.
+- `apps/server/test/clipboard-speech.test.ts`: who may have a phrase written down, and that nothing is kept.
+- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries, the BMP header, slices, where the strip stands.
 - `apps/client/e2e/capture.spec.ts`: the stage, the board and the editor in Chromium, day and night;
-  in the app, a capture, a voice note, a pull onto the grid and a video, on Chromium's stand-in
+  in the app, a capture, a voice note, a pull onto the grid and a recording, on Chromium's stand-in
   screen and microphone.
 - SPEC §3 and §7 say what was run in the desktop shell and what was not.

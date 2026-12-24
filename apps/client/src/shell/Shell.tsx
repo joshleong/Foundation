@@ -62,6 +62,7 @@ import { getState, requestSnap } from "../state/store";
 import { closeSheets, closeSpaceTab, getUi, noteSpaceOpen, setUi, sheetOpen, toast, togglePane, toggleSearch, toggleSession, useUi } from "../state/ui";
 import { installLongPress } from "../lib/touch";
 import { installSheetExit } from "./sheetExit";
+import { RecorderHost } from "../capture/RecorderHost";
 import { ToolPane } from "./Tools";
 import { TimelineLayer } from "../timeline/TimelineBar";
 import { askedToWatch, startWatch } from "../timeline/watch";
@@ -453,6 +454,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <HuddleSound />
       <HuddleTray docked={false} gridShows={onGrid || !!systemGrid} />
       <TeamSectionHost />
+      {/* a recording goes on with the clipboard closed: a pill says so (capture/RecorderHost.tsx) */}
+      {!FLOWFORM && <RecorderHost onOpen={() => setUi({ tool: "capture" })} />}
       <Toast />
       <PingHost />
       <ShareHost me={user} />

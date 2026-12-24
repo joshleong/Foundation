@@ -130,7 +130,7 @@ pub fn run() {
             capture::capture_info,
             capture::capture_frame,
             capture::capture_ready,
-            capture::capture_pill,
+            capture::capture_strip,
             capture::capture_end,
             capture::clip_save,
             capture::clip_drag,
