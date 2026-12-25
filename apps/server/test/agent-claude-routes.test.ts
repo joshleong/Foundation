@@ -97,7 +97,7 @@ const signIn = async (email: string) => (await call("POST", "/auth/dev", { body:
 const CHANGES: Array<[string, string, unknown]> = [
   ["PUT", "/api/agents/claude/key", { key: GOOD_KEY }],
   ["DELETE", "/api/agents/claude/key", { confirm: true }],
-  ["PUT", "/api/agents/claude/model", { model: "claude-opus-5-5" }],
+  ["PUT", "/api/agents/claude/model", { model: "claude-opus-5-6" }],
   ["PUT", "/api/agents/claude/federation", { organizationId: "6b5af527-c7f3-45d6-98e5-62dbdc91afcf", federationRuleId: "fdrl_abc123", identityTokenFile: join(tmpdir(), "x.jwt") }],
   ["DELETE", "/api/agents/claude/federation", { confirm: true }],
 ];
@@ -124,7 +124,7 @@ test("a person reads; an admin, in person, changes; agents and the service token
   assert.equal(st.status, 200, st.text);
   assert.equal(st.json.account.installed, false);
   assert.equal(st.json.account.signedIn, false);
-  assert.deepEqual(st.json.api, { configured: false, source: null, model: "claude-opus-5-5" });
+  assert.deepEqual(st.json.api, { configured: false, source: null, model: "claude-opus-5-6" });
   assert.equal(st.json.federated.configured, false);
   assert.match(st.json.federated.why, /isn't set up/);
   const models = await call("GET", "/api/agents/claude/models", { cookie: ada });
@@ -139,12 +139,12 @@ test("the key: checked, sealed, never said back or logged; forgetting it needs c
   assert.equal(bad.status, 400);
   const put = await call("PUT", "/api/agents/claude/key", { cookie: boss, body: { key: GOOD_KEY } });
   assert.equal(put.status, 200, put.text);
-  assert.deepEqual(put.json.api, { configured: true, source: "stored", last4: "GOOD", model: "claude-opus-5-5" });
+  assert.deepEqual(put.json.api, { configured: true, source: "stored", last4: "GOOD", model: "claude-opus-5-6" });
   const piece = GOOD_KEY.slice(13, 40);
   for (const r of [put, await call("GET", "/api/agents/claude", { cookie: ada }), await call("GET", "/api/agents/available", { cookie: ada })]) assert.ok(!r.text.includes(piece), "never in a response");
   const models = await call("GET", "/api/agents/claude/models", { cookie: ada });
   assert.equal(models.json.source, "live");
-  assert.equal(models.json.models[0].id, "claude-opus-5-5", "newest first");
+  assert.equal(models.json.models[0].id, "claude-opus-5-6", "newest first");
   assert.equal((await call("PUT", "/api/agents/claude/model", { cookie: boss, body: { model: "claude-imaginary-9" } })).status, 400);
   assert.equal((await call("PUT", "/api/agents/claude/model", { cookie: boss, body: { model: "claude-haiku-5-5" } })).json.api.model, "claude-haiku-5-5");
   const db = new DatabaseSync(join(home, "data", "foundation.db"), { readOnly: true });

@@ -182,9 +182,11 @@ export interface ClaudeModel {
 
 /**
  * When the list can't be asked for (no key, or Anthropic didn't answer): the current models, newest first, as
- * the claude-api skill lists them (cached 2026-11-03). Claude Mythos is left out (verified organizations only).
+ * the claude-api skill lists them (cached 2026-12-10). Claude Mythos is left out (verified organizations only).
  */
 export const BUILTIN_MODELS: ClaudeModel[] = [
+  { id: "claude-opus-5-6", name: "Claude Opus 5.6" },
+  { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
   { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
   { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },

@@ -433,7 +433,7 @@ test("the real routes, end to end: status, a key checked with (stand-in) Anthrop
   expect(before.federated.why ?? "").toMatch(/Federated identity isn't set up/);
   const builtin = (await (await c.request.get(`${CLIENT}/api/agents/claude/models`)).json()) as { models: Array<{ id: string }>; source: string };
   expect(builtin.source).toBe("builtin");
-  expect(builtin.models[0].id).toBe("claude-opus-5-5");
+  expect(builtin.models[0].id).toBe("claude-opus-5-6");
   // a key that isn't one is refused before Anthropic is asked; a person who isn't an admin can't set one
   const bad = await c.request.put(`${CLIENT}/api/agents/claude/key`, { data: { key: "not-a-key" } });
   expect(bad.status()).toBe(400);

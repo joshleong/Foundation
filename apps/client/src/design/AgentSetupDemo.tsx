@@ -17,19 +17,19 @@ import type { ClaudeModels, ClaudeStatus, FederationState } from "../lib/claudeA
 const FED_WHY = "Federated identity isn't set up. An admin gives Foundation the organization's id, the federation rule (fdrl_…) made for this server in the Claude Console (Settings → Workload identity), optionally its service account and workspace, and the file this server's identity provider keeps its token in.";
 const STATUS: ClaudeStatus = {
   account: { installed: true, version: "2.1.4", signedIn: false, why: "run `claude` once in a terminal here" },
-  api: { configured: true, source: "stored", last4: "x7Qa", model: "claude-opus-5-5" },
+  api: { configured: true, source: "stored", last4: "x7Qa", model: "claude-opus-5-6" },
   federated: { configured: false, why: FED_WHY },
 };
 const AGENTS = {
   account: { ready: false, service: "Claude Code isn't set up on the server" },
-  api: { ready: true, service: "the Anthropic API, on Foundation's key (claude-opus-5-5)" },
+  api: { ready: true, service: "the Anthropic API, on Foundation's key (claude-opus-5-6)" },
   federated: { ready: false, service: "the Anthropic API, once federated identity is set up", why: FED_WHY },
 };
 const MODELS: ClaudeModels = {
   source: "live",
   models: [
-    { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
-    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+    { id: "claude-opus-5-6", name: "Claude Opus 5.6" },
+    { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
     { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
   ],
 };
@@ -115,7 +115,7 @@ function Flow({ open }: { open: "api" | "federated" }) {
             <WayCard key={w.id} id={w.id} title={w.title} what={w.what} ok={st.ok} state={st.short} on={w.id === open}>
               <Readiness {...st} />
               {w.id === "api" ? <ClaudeKeyView api={STATUS.api} admin /> : <FederationView fed={{ configured: false, source: null, why: FED_WHY }} admin />}
-              <ClaudeModelPickerView list={MODELS} value="claude-opus-5-5" />
+              <ClaudeModelPickerView list={MODELS} value="claude-opus-5-6" />
             </WayCard>
           );
         })}
@@ -197,10 +197,10 @@ export function AgentSetupDemo() {
             {CLAUDE_WAYS.map((w) => (
               <Readiness key={w.id} {...wayState(w.id, AGENTS[w.id], STATUS)} />
             ))}
-            <ClaudeKeyView api={{ configured: false, source: null, model: "claude-opus-5-5" }} admin error="Anthropic didn't accept that key (401 invalid x-api-key)." />
+            <ClaudeKeyView api={{ configured: false, source: null, model: "claude-opus-5-6" }} admin error="Anthropic didn't accept that key (401 invalid x-api-key)." />
             <ClaudeKeyView api={STATUS.api} admin askingForget />
-            <ClaudeKeyView api={{ configured: true, source: "env", last4: "b21F", model: "claude-opus-5-5" }} admin={false} />
-            <ClaudeModelPickerView list={{ ...MODELS, source: "builtin" }} value="claude-sonnet-5-5" disabled />
+            <ClaudeKeyView api={{ configured: true, source: "env", last4: "b21F", model: "claude-opus-5-6" }} admin={false} />
+            <ClaudeModelPickerView list={{ ...MODELS, source: "builtin" }} value="claude-sonnet-5-6" disabled />
           </div>
         </div>
         <div className="agents-pane-specimen is-tall" style={{ width: 400 }}>

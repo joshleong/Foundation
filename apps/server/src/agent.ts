@@ -79,6 +79,7 @@ import { trailNote } from "./worktrail.ts";
 import { rememberRun } from "./cities.ts";
 import { describeCrewWork, joinCrew, leaveCrew, markPrivate, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
 import { setHelperStarter } from "./tools.ts";
+import { keep, resume, type Kept } from "./apihistory.ts";
 import { runScript } from "./script.ts";
 import { MEETING_PROMPT } from "./meetingPrompt.ts";
 import { CLAUDE_CODE_ENV, claudeCommand, here, type Runtime } from "./rea.ts";
@@ -181,7 +182,9 @@ export const CLAUDE_BUILT_IN_TOOLS = Object.freeze([
   "RemoteTrigger", "Workflow", "SendMessage", "Artifact", "PushNotification",
 ]);
 
-const histories = new Map<string, Anthropic.MessageParam[]>();
+const histories = new Map<string, Kept>();
+/** messages a conversation on the API keeps between asks */
+const KEEP_MESSAGES = 40;
 const claudeSessions = new Map<string, string>();
 
 export type ClaudeStart = { ok: true; cmd: string; pre: string[] } | { ok: false; reason: string };
@@ -644,7 +647,7 @@ export function thinkingFor(model: string): { thinking: Record<string, unknown>;
 }
 
 /** the models the API's own refusal fallback is asked for on (the claude-api skill: `fallbacks: "default"`) */
-const FALLBACK_MODELS = /^claude-(fable-5-[12]|opus-5-5|opus-5|sonnet-5-5)$/;
+const FALLBACK_MODELS = /^claude-(fable-5-[12]|opus-5-[56]|opus-5|sonnet-5-[56])$/;
 
 /** a timer that ends a run that has said nothing for `ms`; paused while a tool of ours runs (that's our silence, not its) */
 function silenceWatch(ms: number, onSilent: () => void) {
@@ -680,7 +683,11 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
   const model = opts.model || defaultModel();
   const key = convKey(opts);
   const spoken = opts.chat?.spoken ? opts.chat : null;
-  const history: Anthropic.MessageParam[] = spoken ? [] : histories.get(key) ?? [];
+  const toolsMode = agentToolsMode();
+  const system = spoken ? spoken.system : SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : "");
+  const under = `${model}\n${toolsMode}\n${system}`;
+  const history: Anthropic.MessageParam[] = spoken ? [] : resume(histories.get(key), under);
+  const before = history.length;
   // pictures the ask names (this grid's own: files.ts askPictures) go to the model as pictures, before the words
   const pictures = spoken ? [] : askPictures(opts.boardId, opts.prompt);
   const said = `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}`;
@@ -689,92 +696,100 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
     content: pictures.length ? [...pictures.map((p) => ({ type: "image" as const, source: { type: "base64" as const, media_type: p.mime, data: p.base64 } })), { type: "text" as const, text: said }] : said,
   });
   const ctx: ToolCtx = { boardId: opts.boardId, actor: opts.crew?.name ?? opts.chat?.agent ?? "Foundation Agent", userId: opts.user.id, crew: opts.crew?.id, door: "agent-run" };
-  const toolsMode = agentToolsMode();
   const tools = spoken ? [] : apiTools(toolsMode);
   let usage = { input: 0, output: 0 };
   const quiet = silenceMs();
 
-  for (let step = 0; step < 24; step++) {
-    if (opts.signal.aborted) throw new Error("stopped");
-    emit({ type: "status", status: step === 0 ? "thinking" : "working" });
-    // the request ends with the run, or when Anthropic says nothing for the silence
-    const ctrl = new AbortController();
-    const stop = () => ctrl.abort();
-    opts.signal.addEventListener("abort", stop, { once: true });
-    let silent = false;
-    const watch = silenceWatch(quiet, () => {
-      silent = true;
-      ctrl.abort();
-    });
-    const fallback = FALLBACK_MODELS.test(model);
-    const stream = client.beta.messages.stream(
-      {
-        model,
-        max_tokens: 64000,
-        system: [{ type: "text", text: spoken ? spoken.system : SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : ""), cache_control: { type: "ephemeral" } }],
-        ...thinkingFor(model),
-        tools,
-        messages: history,
-        // a refusal is answered by the next model rather than ending the turn (server-side; billed at that model's rates)
-        ...(fallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
-      } as never,
-      { signal: ctrl.signal },
-    );
-    stream.on("streamEvent", () => watch.poke());
-    stream.on("text", (t) => emit({ type: "text", text: t }));
-    stream.on("thinking", (t) => {
-      if (t) emit({ type: "thinking", text: t });
-    });
-    let msg: Anthropic.Beta.BetaMessage;
-    try {
-      msg = await stream.finalMessage();
-    } catch (e) {
-      if (silent) throw new Error(`The Anthropic API sent nothing for ${Math.round(quiet / 1000)} s, so the run was stopped. Anthropic may be slow or down; try again in a moment.`);
-      throw new Error(apiFailure(e, kind));
-    } finally {
-      watch.stop();
-      opts.signal.removeEventListener("abort", stop);
-    }
-    usage = { input: usage.input + msg.usage.input_tokens, output: usage.output + msg.usage.output_tokens };
-    history.push({ role: "assistant", content: msg.content as unknown as Anthropic.ContentBlockParam[] });
+  try {
+    for (let step = 0; step < 24; step++) {
+      if (opts.signal.aborted) throw new Error("stopped");
+      emit({ type: "status", status: step === 0 ? "thinking" : "working" });
+      // the request ends with the run, or when Anthropic says nothing for the silence
+      const ctrl = new AbortController();
+      const stop = () => ctrl.abort();
+      opts.signal.addEventListener("abort", stop, { once: true });
+      let silent = false;
+      const watch = silenceWatch(quiet, () => {
+        silent = true;
+        ctrl.abort();
+      });
+      const fallback = FALLBACK_MODELS.test(model);
+      const stream = client.beta.messages.stream(
+        {
+          model,
+          max_tokens: 64000,
+          system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+          // each step sends the whole conversation again: what was sent before is read from the cache
+          ...(spoken ? {} : { cache_control: { type: "ephemeral" } }),
+          ...thinkingFor(model),
+          tools,
+          messages: history,
+          // a refusal is answered by the next model rather than ending the turn (server-side; billed at that model's rates)
+          ...(fallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
+        } as never,
+        { signal: ctrl.signal },
+      );
+      stream.on("streamEvent", () => watch.poke());
+      stream.on("text", (t) => emit({ type: "text", text: t }));
+      stream.on("thinking", (t) => {
+        if (t) emit({ type: "thinking", text: t });
+      });
+      let msg: Anthropic.Beta.BetaMessage;
+      try {
+        msg = await stream.finalMessage();
+      } catch (e) {
+        if (silent) throw new Error(`The Anthropic API sent nothing for ${Math.round(quiet / 1000)} s, so the run was stopped. Anthropic may be slow or down; try again in a moment.`);
+        // a conversation the API won't take is not kept: the next ask would be refused for the same thing
+        if (e instanceof Anthropic.BadRequestError) history.length = before;
+        throw new Error(apiFailure(e, kind));
+      } finally {
+        watch.stop();
+        opts.signal.removeEventListener("abort", stop);
+      }
+      usage = { input: usage.input + msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0), output: usage.output + msg.usage.output_tokens };
+      history.push({ role: "assistant", content: msg.content as unknown as Anthropic.ContentBlockParam[] });
 
-    if (spoken && msg.content.some((b) => b.type === "tool_use")) throw new Error("A spoken reply cannot use tools.");
-    if (msg.stop_reason === "refusal") throw new Error("The model declined this request.");
-    if (msg.stop_reason === "pause_turn") continue;
-    const calls = msg.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
-    if (msg.stop_reason !== "tool_use" || calls.length === 0) break;
+      if (spoken && msg.content.some((b) => b.type === "tool_use")) throw new Error("A spoken reply cannot use tools.");
+      if (msg.stop_reason === "refusal") {
+        history.length = before;
+        throw new Error("The model declined this request.");
+      }
+      if (msg.stop_reason === "pause_turn") continue;
+      const calls = msg.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+      if (msg.stop_reason !== "tool_use" || calls.length === 0) break;
 
-    const results: Anthropic.ToolResultBlockParam[] = await Promise.all(
-      calls.map(async (c) => {
-        emit({ type: "tool", name: c.name, input: c.input });
-        try {
-          const out = await runTool(ctx, c.name, c.input);
-          // a picture in the result (a machine's screen) goes to the model as a picture, the rest as text
-          const { text, image } = toolContent(out, false);
-          emit({ type: "tool_result", name: c.name, ok: true, summary: text.slice(0, 200) });
-          if (image) {
-            return {
-              type: "tool_result" as const,
-              tool_use_id: c.id,
-              content: [
-                { type: "image" as const, source: { type: "base64" as const, media_type: image.mime as "image/png", data: image.base64 } },
-                { type: "text" as const, text: text.slice(0, 60_000) },
-              ],
-            };
+      const results: Anthropic.ToolResultBlockParam[] = await Promise.all(
+        calls.map(async (c) => {
+          emit({ type: "tool", name: c.name, input: c.input });
+          try {
+            const out = await runTool(ctx, c.name, c.input);
+            // a picture in the result (a machine's screen) goes to the model as a picture, the rest as text
+            const { text, image } = toolContent(out, false);
+            emit({ type: "tool_result", name: c.name, ok: true, summary: text.slice(0, 200) });
+            if (image) {
+              return {
+                type: "tool_result" as const,
+                tool_use_id: c.id,
+                content: [
+                  { type: "image" as const, source: { type: "base64" as const, media_type: image.mime as "image/png", data: image.base64 } },
+                  { type: "text" as const, text: text.slice(0, 60_000) },
+                ],
+              };
+            }
+            return { type: "tool_result" as const, tool_use_id: c.id, content: text.slice(0, 60_000) };
+          } catch (e) {
+            const message = (e as Error).message;
+            emit({ type: "tool_result", name: c.name, ok: false, summary: message });
+            return { type: "tool_result" as const, tool_use_id: c.id, content: message, is_error: true };
           }
-          return { type: "tool_result" as const, tool_use_id: c.id, content: text.slice(0, 60_000) };
-        } catch (e) {
-          const message = (e as Error).message;
-          emit({ type: "tool_result", name: c.name, ok: false, summary: message });
-          return { type: "tool_result" as const, tool_use_id: c.id, content: message, is_error: true };
-        }
-      }),
-    );
-    history.push({ role: "user", content: results });
+        }),
+      );
+      history.push({ role: "user", content: results });
+    }
+  } finally {
+    // a stopped or failed run keeps what it had done, so "go on" has something to go on from
+    if (!spoken) histories.set(key, keep(history, under, KEEP_MESSAGES));
   }
-  // keep the conversation bounded; older turns fall off whole
-  while (history.length > 40) history.splice(0, 2);
-  if (!spoken) histories.set(key, history);
   emit({ type: "done", runtime, usage });
 }
 
