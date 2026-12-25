@@ -12,20 +12,20 @@
 }
 
 :is(.frame-anchor, .table-anchor):is([data-card-paper="blue"], [data-card-paper="yellow"]) > :is(.frame-card, .table-card):not(:fullscreen) {
-  --carrier: color-mix(in srgb, var(--card-face) 94%, var(--color-room-shade));
+  --color-carrier: color-mix(in srgb, var(--card-face) 94%, var(--color-room-shade));
   --card-rule: color-mix(in srgb, var(--card-print) 18%, transparent);
   --card-divider: color-mix(in srgb, var(--card-print) 36%, transparent);
   --card-well: color-mix(in srgb, var(--card-print) 7%, var(--card-face));
-  --plain-face: var(--paper-raised);
-  --plain-ink: var(--ink);
+  --plain-face: var(--color-raise);
+  --plain-ink: var(--color-frost);
   --plain-mist: var(--color-mist);
   --plain-pulse: var(--color-pulse);
-  --face-line: var(--card-rule);
+  --color-face-line: var(--card-rule);
   background-color: var(--card-face);
 }
 
 .table-anchor:is([data-card-paper="blue"], [data-card-paper="yellow"]) > .table-card:not(:fullscreen) {
-  --paper-raised: var(--card-face);
+  --color-raise: var(--card-face);
   --plain-face: var(--color-raise);
 }
 
@@ -36,20 +36,14 @@
   --color-frost: var(--card-print);
   --color-mist: var(--card-secondary);
   --color-dim: var(--card-secondary);
-  --ink: var(--card-print);
-  --ink-soft: var(--card-secondary);
-  --ink-faint: var(--card-secondary);
   --color-line: var(--card-rule);
   --color-line-strong: var(--card-divider);
-  --line: var(--card-rule);
-  --line-strong: var(--card-divider);
   --color-raise: var(--card-face);
-  --paper-raised: var(--card-face);
   --color-panel: var(--card-well);
   --color-pulse: var(--card-print);
   --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
-  --select: var(--card-print);
-  --select-soft: color-mix(in srgb, var(--card-print) 14%, var(--card-face));
+  --color-select: var(--card-print);
+  --color-select-soft: color-mix(in srgb, var(--card-print) 14%, var(--card-face));
   color: var(--card-print);
 }
 
@@ -64,15 +58,14 @@
 /* Preserve explicit formatting, conditional marks, errors and the user's selected range. */
 .table-anchor:is([data-card-paper="blue"], [data-card-paper="yellow"]) .cell:is([data-ink], [data-fill], [data-mark], .err),
 :is([data-card-paper="blue"], [data-card-paper="yellow"]) .note-rendered .md-callout {
-  --paper-raised: var(--plain-face);
   --color-raise: var(--plain-face);
   --color-panel: var(--plain-face);
-  --ink: var(--plain-ink);
-  --ink-soft: var(--plain-mist);
+  --color-frost: var(--plain-ink);
+  --color-mist: var(--plain-mist);
   --color-pulse: var(--plain-pulse);
   --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
-  --select: var(--plain-pulse);
-  --select-soft: color-mix(in srgb, var(--plain-pulse) 14%, var(--plain-face));
+  --color-select: var(--plain-pulse);
+  --color-select-soft: color-mix(in srgb, var(--plain-pulse) 14%, var(--plain-face));
 }
 .table-anchor:is([data-card-paper="blue"], [data-card-paper="yellow"]) .cell[data-fill]:not([data-ink], [data-mark], .err),
 :is([data-card-paper="blue"], [data-card-paper="yellow"]) .note-rendered .md-callout {

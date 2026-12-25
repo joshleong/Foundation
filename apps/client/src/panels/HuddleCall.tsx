@@ -19,6 +19,10 @@ import { agentPortalId, leaveHuddle, type AgentSeat, type HuddleRoom, type RoomV
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { SharedHelperPicker } from "./SharedHelperPicker";
 import { DeviceChip } from "./DeviceChip";
+import { SelfCameraPill } from "./CameraAim";
+import { LeaveGlyph, MicGlyph, MicOffGlyph, CamGlyph, CamOffGlyph, ScreenGlyph, svg } from "./callGlyphs";
+import { Standing } from "./Standing";
+import { togetherLooks } from "./togetherLooks";
 import { hearingStatus, LiveTranscription } from "./MeetingTranscription";
 import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
@@ -68,6 +72,8 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
     ...(inThis && view.local ? [{ id: "self", name: me, stream: view.local, self: true, muted: view.muted, camOff: view.camOff, noRec: view.noRec, state: "connected" as const }] : []),
     ...senders.map((p) => ({ id: p.id, userId: p.userId, name: p.name, color: p.color, stream: p.stream, self: false, muted: p.muted, camOff: p.camOff, noRec: p.noRec, state: p.state })),
   ];
+  // one row of people, as in the lobby: neighbours never share a colour
+  const looks = togetherLooks(tiles.map((t) => t.name));
   const sharer = view.sharing ? (view.sharing.id === view.you ? { name: me, stream: view.screen, self: true } : { name: view.sharing.by, stream: view.peers.find((p) => p.id === view.sharing!.id)?.screen ?? null, self: false }) : null;
 
   if (!tiles.length && !view.agents.length) {
@@ -96,18 +102,18 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
 
   const faces = (
     <>
-      {tiles.map((t) => {
+      {tiles.map((t, i) => {
         const name = t.self ? `${t.name} (you)` : inThis && view.userId && t.userId === view.userId ? `${t.name} (other device)` : t.name;
         const find = inThis && view.you && findPortal?.(t.self ? view.you : t.id);
         return (
           <div key={t.id} className={`huddle-tile${t.self ? " is-self" : ""}${t.camOff ? " is-cam-off" : ""}`} data-huddle-tile={t.self ? "self" : t.name}>
             {find ? <span className="meeting-silhouette">
-              <Portrait name={t.name} size="seat" />
+              <Standing name={t.name} look={looks[i]} />
               <FindOnGrid name={t.self ? "my portal" : name} find={find} />
-            </span> : t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />}
+            </span> : t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Standing name={t.name} look={looks[i]} />}
             {!find && !t.self && !t.camOff && t.state !== "connected" && (
               <div className="meeting-connecting" role="status">
-                <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />
+                <Standing name={t.name} look={looks[i]} asleep />
                 <span>{t.state === "failed" || t.state === "disconnected" ? "Video interrupted" : "Connecting video…"}</span>
               </div>
             )}
@@ -123,6 +129,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
               {!t.self && t.state !== "connected" && t.state !== "new" && <i> · {t.state}</i>}
             </span>
             {t.self && portalHandle?.()}
+            {t.self && !find && !t.camOff && <SelfCameraPill stream={t.stream} />}
           </div>
         );
       })}
@@ -200,13 +207,10 @@ function AgentTile({ seat, character, mood, find, children, hearing, voiceLevel 
   );
 }
 
-/** a person's face when their camera is off: the character they wear, else their initials on their colour */
-export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number | "seat" }) {
+/** a person's face where there's only room for a face: the character they wear, else their initials on their colour */
+export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number }) {
   const roster = useRoster();
   const worn = roster.avatars[name] ? readyCharacters(roster).find((c) => c.id === roster.avatars[name]) : undefined;
-  if (size === "seat") return <span className="meeting-person-portrait" aria-hidden>
-    {worn ? <Avatar character={worn} mood="idle" framing="bust" still /> : <span>{initials(name) || "?"}</span>}
-  </span>;
   if (worn) {
     return (
       <span className="huddle-portrait is-character" style={{ width: size, height: size }} aria-label={name}>
@@ -457,14 +461,18 @@ export function PlacePicker({ huddleId, onClose }: { huddleId: string; onClose()
   useEffect(() => void loadGrids(), []);
   useEffect(() => {
     if (!board) return;
+    // an answer for a grid no longer picked is dropped: its sections would be offered under the new grid's name
+    let picked = true;
     setSections(null);
     setSection("");
     api<{ sections: OutlineSection[] }>(`/api/boards/${encodeURIComponent(board)}/outline`)
       .then((o) => {
+        if (!picked) return;
         setSections(o.sections);
         setSection(o.sections[0]?.id ?? "");
       })
-      .catch(() => setSections([]));
+      .catch(() => picked && setSections([]));
+    return () => void (picked = false);
   }, [board]);
   const take = async () => {
     setBusy(true);
@@ -541,52 +549,4 @@ export function goToCard(board: string, card: string) {
   u.searchParams.set("focus", card);
   window.history.replaceState(window.history.state, "", u);
   openGrid(board);
-}
-
-// ---------- glyphs ----------
-
-const svg = { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
-export function LeaveGlyph() {
-  return <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
-    <path d="M1.3 10.2C2.8 7.7 6.5 6.5 10 6.5s7.2 1.2 8.7 3.7c.5.8.3 1.7-.5 2.1l-2.7 1.1c-.7.3-1.5-.1-1.7-.9l-.4-1.9a11.2 11.2 0 0 0-6.8 0l-.4 1.9c-.2.8-1 1.2-1.7.9l-2.7-1.1c-.8-.4-1-1.3-.5-2.1Z"/>
-  </svg>;
-}
-
-export function MicGlyph() {
-  return (
-    <svg {...svg}>
-      <rect x="5.5" y="2" width="5" height="8" rx="2.5" />
-      <path d="M3.5 8a4.5 4.5 0 0 0 9 0M8 12.5V14" />
-    </svg>
-  );
-}
-export function MicOffGlyph() {
-  return (
-    <svg {...svg}>
-      <path d="M10.5 6.5V4.5a2.5 2.5 0 0 0-5 0V8a2.5 2.5 0 0 0 .4 1.4M3.5 8a4.5 4.5 0 0 0 7.6 3.2M8 12.5V14M2.5 2.5l11 11" />
-    </svg>
-  );
-}
-export function CamGlyph() {
-  return (
-    <svg {...svg}>
-      <rect x="1.5" y="4" width="9" height="8" rx="1.5" />
-      <path d="M10.5 7l4-2.2v6.4l-4-2.2" />
-    </svg>
-  );
-}
-export function CamOffGlyph() {
-  return (
-    <svg {...svg}>
-      <path d="M10.5 9.5V12h-7.5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 3 4M6 4h3a1.5 1.5 0 0 1 1.5 1.5V7l4-2.2v6.4M2 2l12 12" />
-    </svg>
-  );
-}
-export function ScreenGlyph() {
-  return (
-    <svg {...svg}>
-      <rect x="1.5" y="2.5" width="13" height="9" rx="1.5" />
-      <path d="M5.5 14h5M8 11.5V14M8 9V5M6 7l2-2 2 2" />
-    </svg>
-  );
 }

@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { isLoopCard } from "@foundation/protocol";
 import { isNight, onNight } from "@foundation/ui";
 import {
   drawnScale,
@@ -38,6 +39,7 @@ import "./media-card.css";
 import { attributionItems, clipActs, placeItems, removeCard } from "./cardMenu";
 import { noteMenuItems } from "../shell/CardNotes";
 import type { MenuItem } from "./menuLayout";
+import { usePictureCut } from "./PictureCut";
 
 import { openNeuron } from "../neuron/open";
 import { openContextMenu } from "./ContextMenu";
@@ -46,6 +48,9 @@ import { useFileSrc } from "../lib/fileSrc";
 import { useCardUpload, type CardUpload } from "../lib/uploads";
 import { BEARER, fetchFile } from "../lib/api";
 import { followGridVideo } from "../lib/gridVideo";
+import { useLoopTurn } from "../lib/loops";
+import { FLOWFORM } from "../backend/line";
+import { LoopFace, LoopPress } from "./LoopFace";
 import { useImageOpen } from "./ImageView";
 import { onCamera } from "../state/camera";
 import { useCalmAdmit } from "../lib/calm";
@@ -103,6 +108,12 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   const hostRef = useRef<HTMLDivElement>(null);
   const image = item.media === "image";
   const viewer = useUi().role === "viewer";
+  // a loop is its still and its silent video, and nothing here plays it (LoopFace.tsx). A muted video that plays by
+  // itself keeps its own player and waits for its turn with the loops (lib/loops.ts)
+  const loop = !FLOWFORM && isLoopCard(item);
+  const quiet = !FLOWFORM && item.media === "video" && item.autoplay && item.muted && !loop;
+  const clip = !image && !loop;
+  const turnToPlay = useLoopTurn(hostRef, item.id, { active: quiet });
   // a stack (lib/mediaStack.ts): every picture, its own first, and the one that shows. A viewer can't write the
   // board, so a viewer turns through a stack on this screen alone (`peek`)
   const all = useMemo(() => pictures(item), [item]);
@@ -138,10 +149,10 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   // a video only while it's near the screen: off screen it gives back its decoder and its frames
   // a video mounts once the camera is calm near it (lib/calm.ts), and lets go 5 s after it leaves
   // An open gallery covers the grid but still intersects its clips. Never play their audio twice.
-  const covered = useImageOpen(!image) !== null;
-  const videoVisible = useNear(hostRef, !image, 0, 0, "0px") && !covered;
+  const covered = useImageOpen(clip) !== null;
+  const videoVisible = useNear(hostRef, clip, 0, 0, "0px") && !covered && (!quiet || turnToPlay.play);
   // Cookie transport can prefetch metadata by range. Bearer fetches the whole file, only on screen.
-  const nearVideo = useCalmAdmit(useNear(hostRef, !image, 0, 5000, BEARER ? "0px" : "100% 100%"));
+  const nearVideo = useCalmAdmit(useNear(hostRef, clip, 0, 5000, BEARER ? "0px" : "100% 100%"));
   // still going up to the server from this screen (lib/ingest.ts): the card says so
   const uploading = useCardUpload(item.id);
   // shared media lives on the server (/files/…): fallback for ?nolod / SVG / GIF / external non-CORS / videos
@@ -155,6 +166,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   const read = useHasAlpha(needAlphaProbe ? pic.src : null, pic.name);
   const clear = prog.alpha !== null ? prog.alpha : read;
   const night = useNight();
+  // taking its background out, looked at on the card before it is kept (PictureCut.tsx)
+  const cut = usePictureCut({ id: item.id, pic, clear, drawn: loaded && Boolean(shown) && shown === desiredUrl && !isShowingPreview, host: hostRef });
 
   // How it arrives (2026-11-25). A picture that was in memory when its card mounted is simply there. A cold one
   // fades in from its well as the 64 px stand-in, blurred, and the sharp level then comes into focus over it; the
@@ -388,6 +401,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
               { icon: "◱", label: fit === "cover" ? "Fit whole" : "Fill the frame", action: () => setMediaView(item.id, at, { fit: fit === "cover" ? "contain" : "cover" }) },
               { icon: "⌗", label: "Crop…", action: startCrop },
               ...(pic.crop ? [{ icon: "↺", label: "Uncrop", action: () => setMediaView(item.id, at, { crop: null }) }] : []),
+              ...cut.menu,
               ...(canInvert ? [{ icon: "◐", label: pic.invert ? "Show as it is" : "Invert on dark", action: () => setMediaView(item.id, at, { invert: !pic.invert }) }] : []),
               { divider: true as const },
             ]),
@@ -402,6 +416,9 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     );
   };
 
+  // it stands on the section with nothing round it (a pile's pictures keep their sheets)
+  const cutout = image && !many && !!(cut.preview || pic.cutFrom);
+
   // dropped onto another picture's face in its section, a picture joins that picture's stack (ObjectFrame dropOnto)
   const dropOnto = useMemo(() => stackDropFor(item.id), [item.id]);
   const stackable = isStackable(item) && !viewer;
@@ -415,6 +432,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         Cancel
       </button>
     </span>
+  ) : cut.on ? (
+    cut.acts
   ) : many ? (
     <button
       type="button"
@@ -429,7 +448,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       <b key={at}>{at + 1}</b>
       <span className="media-total"><i>/</i>{all.length}</span>
     </button>
-  ) : !image && !viewer ? (
+  ) : clip && !viewer ? (
     <button
       type="button"
       className={"icon-btn" + (item.muted ? "" : " is-on")}
@@ -448,7 +467,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       pos={pos}
       width={item.w}
       float={item.float}
-      isActive={isActive || cropping}
+      isActive={isActive || cropping || cut.on}
       getScale={getScale}
       onMove={(x, y) => moveMedia(item.id, x, y)}
       onResize={(dw, dh) => resizeMedia(item.id, item.w + dw, item.h + dh)}
@@ -456,7 +475,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       chrome="icons"
       fullLabel={image ? (many ? "See them all" : "See the picture") : undefined}
       primary={primary}
-      customMore={!image ? undefined : cropping ? null : (
+      customMore={!image ? undefined : cropping || cut.on ? null : (
         <button
           type="button"
           className="icon-btn media-more"
@@ -469,9 +488,9 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
           <MoreDots />
         </button>
       )}
-      onTap={item.media === "video" ? () => setMediaFlag(item.id, { autoplay: !item.autoplay }) : undefined}
+      onTap={clip ? () => setMediaFlag(item.id, { autoplay: !item.autoplay }) : undefined}
       bodyClass="media-body"
-      cardClass={"media-card" + (clear ? " is-clear" : "") + (image ? " has-pill" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "")}
+      cardClass={"media-card" + (clear || cutout ? " is-clear" : "") + (cutout ? " is-cutout" : "") + (image ? " has-pill" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "") + (loop && item.bare ? " is-bare" : "")}
       data={image ? { "media-id": item.id } : undefined}
       dropOnto={stackable ? dropOnto : undefined}
       overlay={
@@ -494,7 +513,9 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         className={"media-host" + (image && fit === "contain" ? " is-contain" : "") + (peel ? " is-peeled" : "")}
         style={{ width: item.w, height: item.h }}
       >
-        {item.media === "image" ? (
+        {cut.preview ? (
+          <img src={cut.preview.url} alt={`${pic.name}, without its background`} className="media-cut-preview is-loaded is-fit-whole" style={{ width: item.w, height: item.h }} draggable={false} onPointerDown={(e) => e.button === 0 && e.stopPropagation()} onClick={cut.preview.onClick} data-cut-preview data-tip={cut.on ? "Press anything left behind to clear it" : undefined} />
+        ) : item.media === "image" ? (
           shown && (
             <Picture
               frame={frame}
@@ -525,16 +546,21 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
               )}
             </Picture>
           )
+        ) : loop ? (
+          <LoopFace id={item.id} file={item.src} still={item.still} name={item.name} auto={item.autoplay} />
         ) : nearVideo ? (
-          <video
-            ref={videoRef}
-            src={desiredUrl}
-            style={{ width: item.w, height: item.h }}
-            muted={item.muted}
-            preload="metadata"
-            loop
-            playsInline
-          />
+          <>
+            <video
+              ref={videoRef}
+              src={desiredUrl}
+              style={{ width: item.w, height: item.h }}
+              muted={item.muted}
+              preload="metadata"
+              loop
+              playsInline
+            />
+            {quiet && turnToPlay.reduced && <LoopPress {...turnToPlay} name={item.name} />}
+          </>
         ) : null}
         {cropDraft && placement && (
           <CropEditor

@@ -168,8 +168,10 @@
   display: block;
 }
 .rp-portrait {
-  display: grid;
-  place-items: center;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: 50% 100%;
 }
 .rp-tile.is-saying .rp-portrait {
   animation: rp-pulse 1.1s var(--ease-out-soft) infinite;
@@ -334,7 +336,7 @@
   position: absolute;
   top: 9px;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
 }
 .rp-track {
   left: 0;
@@ -355,7 +357,7 @@
   width: 2px;
   height: 14px;
   margin-left: -1px;
-  border-radius: 1px;
+  border-radius: var(--radius-paper);
   background: var(--color-dim);
   opacity: 0.7;
 }
@@ -495,14 +497,14 @@
   overflow: hidden;
   border-radius: var(--radius-card);
   /* the live card's paper (App.css .frame-card), so the past reads as the same grid */
-  border: 1px solid var(--line-strong);
-  background: var(--paper-raised);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-raise);
   color: var(--color-mist);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sheet);
 }
 .rp-card.is-note {
   align-items: stretch;
@@ -642,15 +644,31 @@
 .rp-cursor.is-agent {
   color: var(--color-agent);
 }
-.rp-cursor span {
+.rp-cursor > span {
   margin-top: 12px;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
   background: currentColor;
   font: 600 var(--text-11) / 1.4 var(--font-sans);
 }
-.rp-cursor span::first-line {
+.rp-cursor > span::first-line {
   color: var(--color-on-fill);
+}
+/* with whose it is before the name: the pill is the face's ring, as on a live cursor (shell/crew.css) */
+.rp-cursor > span.has-face {
+  --crew: currentColor;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 1px var(--space-3) 1px 1px;
+  white-space: nowrap;
+}
+.rp-cursor > span.has-face > b {
+  color: var(--color-on-fill);
+  font-weight: inherit;
+}
+.rp-cursor > span.has-face > b:first-child {
+  padding-left: var(--space-2);
 }
 
 /* ---------- the clock card (360 × 120 at rest) ---------- */
@@ -780,7 +798,7 @@
   left: var(--space-3);
   right: var(--space-3);
   top: var(--space-2);
-  z-index: var(--z-floor);
+  z-index: var(--z-pane);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -839,7 +857,7 @@
   position: absolute;
   right: var(--space-3);
   bottom: var(--space-3);
-  z-index: var(--z-floor);
+  z-index: var(--z-pane);
   width: min(380px, 46%);
   display: flex;
   flex-direction: column;
@@ -942,7 +960,7 @@
 .rp-rewind-hud {
   position: fixed;
   inset: 0;
-  z-index: var(--z-pane-menu);
+  z-index: var(--z-float);
   pointer-events: none;
 }
 .rp-rewind-hud > * {

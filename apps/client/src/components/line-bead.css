@@ -1,0 +1,80 @@
+/* The + on a section line (LineBead.tsx). `--px` is one screen px in the grid's own, so it is as large at any zoom. */
+.line-bead {
+  position: absolute;
+  z-index: var(--z-tray);
+  display: flex;
+  gap: calc(6 * var(--px));
+  animation: line-bead-in var(--dur-quick) var(--ease-out-soft) 90ms backwards;
+}
+.line-bead-col {
+  left: 50%;
+  flex-direction: column;
+  translate: -50% calc(-13 * var(--px));
+}
+.line-bead-row {
+  top: 50%;
+  translate: calc(-13 * var(--px)) -50%;
+}
+.line-bead-add {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(26 * var(--px));
+  height: calc(26 * var(--px));
+  padding: 0;
+  border: calc(1 * var(--px)) solid var(--color-line-strong);
+  border-radius: 50%;
+  background: var(--color-raise);
+  color: var(--color-mist);
+  cursor: pointer;
+}
+/* the press reaches a little past the drawn edge, never as far as the next one */
+.line-bead-add::after {
+  content: "";
+  position: absolute;
+  inset: calc(-3 * var(--px));
+  border-radius: 50%;
+}
+.line-bead-add svg {
+  width: calc(14 * var(--px));
+  height: calc(14 * var(--px));
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.line-bead-add:hover,
+.line-bead-add:focus-visible {
+  background: var(--color-pulse);
+  border-color: var(--color-pulse);
+  color: var(--color-raise);
+}
+.line-bead-add:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(2 * var(--px));
+}
+/* where the section would open: the road, for as far as it would run */
+.line-bead-ghost {
+  position: absolute;
+  border-radius: var(--radius-paper);
+  background: var(--color-pulse-dim);
+  pointer-events: none;
+  animation: line-bead-in var(--dur-quick) var(--ease-out-soft);
+}
+/* the knob that drags the line gives way while a bead is the thing under the pointer */
+.gutter:has(.line-bead:hover) .gutter-knob {
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes line-bead-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .line-bead,
+  .line-bead-ghost {
+    animation: none;
+  }
+}

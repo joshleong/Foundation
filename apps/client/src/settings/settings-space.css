@@ -2,7 +2,7 @@
 
 .settings-space {
   position: absolute;
-  z-index: var(--z-settings);
+  z-index: var(--z-place);
   bottom: 0;
   display: flex;
   flex-direction: column;
@@ -248,8 +248,7 @@ button.settings-strip-link {
   object-fit: cover;
   object-position: 50% 12%;
 }
-.avatar-face-none,
-.avatar-face .avatar-none {
+.avatar-face-none {
   position: absolute;
   inset: 0;
   display: grid;
@@ -289,12 +288,7 @@ button.settings-strip-link {
   object-fit: cover;
   object-position: 50% 10%;
 }
-.avatar-tile-view .avatar-none {
-  display: grid;
-  place-items: center;
-  color: var(--color-agent);
-  font-size: var(--text-20);
-}
+.avatar-tile-view .avatar-none { color: var(--color-agent); }
 .avatar-tile figcaption {
   display: flex;
   flex-direction: column;

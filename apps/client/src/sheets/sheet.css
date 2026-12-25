@@ -89,7 +89,7 @@
   flex: none;
   min-width: 76px;
   padding: 0 var(--space-3);
-  color: var(--ink);
+  color: var(--color-frost);
   font: 600 var(--text-12) / 1 var(--font-code);
   text-align: center;
   border-right: 1px solid var(--color-line);
@@ -111,7 +111,7 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--ink);
+  color: var(--color-frost);
   font: 500 var(--text-13) / 1 var(--font-code);
   padding: 0 var(--space-3) 0 0;
 }
@@ -146,7 +146,7 @@
 }
 .sheet-suggest b,
 .sheet-signature b {
-  color: var(--ink);
+  color: var(--color-frost);
   font-weight: 600;
 }
 .sheet-suggest.is-first {
@@ -174,7 +174,7 @@
   overscroll-behavior: contain;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-paper);
-  background: var(--paper-raised);
+  background: var(--color-raise);
   outline: none;
   cursor: cell;
   user-select: none;
@@ -215,7 +215,7 @@
 }
 .sheet-colhead.is-on,
 .sheet-num.is-on {
-  color: var(--ink);
+  color: var(--color-frost);
   background: var(--color-raise);
 }
 .sheet-row {
@@ -236,9 +236,9 @@
   display: flex;
   align-items: center;
   padding: 0 var(--space-3);
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  color: var(--ink);
+  border-right: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-frost);
   font: 400 var(--text-13) / 1 var(--font-sans);
   overflow: hidden;
 }
@@ -270,7 +270,7 @@
   max-height: 100%;
 }
 .sheet-cell[data-border] {
-  box-shadow: inset 0 0 0 1px var(--ink-soft);
+  box-shadow: inset 0 0 0 1px var(--color-mist);
 }
 /* a formula's cell wears a small mark of the formula tone in its corner: what is computed is told from what is typed */
 .sheet-cell.is-formula {
@@ -290,27 +290,27 @@
   z-index: var(--z-overlay);
 }
 .sheet-range {
-  background: var(--select-soft);
+  background: var(--color-pulse-dim);
   border: 1px solid color-mix(in srgb, var(--color-pulse) 60%, transparent);
 }
 .sheet-active {
   border: 2px solid var(--color-pulse);
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
 }
 .sheet-reads {
   background: color-mix(in srgb, var(--color-wire-formula) 10%, transparent);
   border: 1.5px dashed color-mix(in srgb, var(--color-wire-formula) 75%, transparent);
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
 }
 .sheet-editor {
   position: absolute;
   z-index: var(--z-tools);
   box-sizing: border-box;
   border: 2px solid var(--color-pulse);
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   outline: none;
-  background: var(--paper-raised);
-  color: var(--ink);
+  background: var(--color-raise);
+  color: var(--color-frost);
   font: 500 var(--text-13) / 1 var(--font-code);
   padding: 0 var(--space-3);
   min-width: 136px;
@@ -393,7 +393,7 @@
   border: 1px solid var(--color-line);
   border-radius: var(--radius-paper);
   background: var(--color-raise);
-  color: var(--ink);
+  color: var(--color-frost);
   font: 500 var(--text-12) / 1.3 var(--font-sans);
   text-align: left;
   cursor: pointer;
@@ -433,7 +433,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-paper);
   background: var(--color-panel);
-  color: var(--ink);
+  color: var(--color-frost);
   font: 500 var(--text-12) / 1 var(--font-sans);
   padding: 0 var(--space-2);
   outline: none;
@@ -493,10 +493,10 @@
   cursor: pointer;
 }
 .sheet-tab:hover {
-  color: var(--ink);
+  color: var(--color-frost);
 }
 .sheet-tab.is-on {
-  color: var(--ink);
+  color: var(--color-frost);
   font-weight: 600;
   border-top-color: var(--color-frost);
 }
@@ -554,7 +554,7 @@
 }
 .design-channel-section {
   position: absolute;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-pane);
   background: color-mix(in srgb, var(--color-raise) 72%, transparent);
 }
@@ -568,20 +568,54 @@
 .design-channel-card {
   position: absolute;
   z-index: var(--z-content);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-card);
-  background: var(--paper-raised);
-  box-shadow: var(--shadow-card);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
 }
 .design-channel-card > b {
   position: absolute;
   left: var(--space-3);
   top: var(--space-2);
-  color: var(--ink);
+  color: var(--color-frost);
   font: 600 var(--text-12) / 1 var(--font-sans);
 }
-.design-channel-card .nub {
-  top: 14px;
+.design-lines-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+.design-lines {
+  margin: 0;
+  overflow-x: auto;
+}
+.design-lines figcaption {
+  margin-top: var(--space-2);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+}
+.design-lines-section {
+  position: relative;
+  isolation: isolate;
+  width: 894px;
+  height: 520px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pane);
+  background: color-mix(in srgb, var(--color-raise) 72%, transparent);
+}
+.design-lines-section > svg {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-edge);
+  pointer-events: none;
+}
+.design-lines-title {
+  position: absolute;
+  left: var(--space-3);
+  top: var(--space-2);
+  color: var(--color-mist);
+  font: 600 var(--text-11) / 1 var(--font-sans);
 }
 .design-sheet {
   border: 1px solid var(--color-line);

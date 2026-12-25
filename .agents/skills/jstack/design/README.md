@@ -27,6 +27,7 @@ The owner's preferences, by kind of surface. They came from his reviews, dated a
 | `floor.md` | Building an isometric view of a flow, a facility or a twin. |
 | `guides.md` | Drawing a line that shows only while a hand adjusts something. |
 | `play.md` | Giving something weight, a place to go, or a delight. |
+| `atmosphere.md` | A hero, an empty state, a chart, agents working together, a pill or a prompt has to feel alive: living grain fields, line diagrams, playful pills, fewer boxes. |
 | `css-traps.md` | A look does not change after an edit, or before writing rings, shadows, layers or motion. |
 
 ## Craft: how is it made well?

@@ -16,6 +16,7 @@ import { FLOWFORM } from "../backend/line";
 
 export { ordered, orderedIds, orderedPaths, parentPath, placeBeside, placePath, sortedRows, zoneOf, MENU_SORTS, type Beside, type MenuSort } from "./gridOrderLogic";
 import { MENU_SORTS, type MenuSort } from "./gridOrderLogic";
+import { flipPin, keepMarks, readMarks, type GridMark, type GridMarks } from "./gridMarksLogic";
 
 export type GridOrder = Record<string, string[]>;
 
@@ -26,6 +27,13 @@ const FOLD_PREF = "menu.kinds-folded";
 const SORT_KEY = "foundation-grid-sort";
 /** how All Grids is sorted, and whether it stands in kind groups: ["name"], ["changed", "flat"]; none is your order, by kind */
 const SORT_PREF = "menu.sort";
+/** the icon and colour a person gave each grid, and the grids they pinned (2026-12-24; gridMarksLogic.ts) */
+const MARKS_KEY = "foundation-grid-marks";
+const MARKS_PREF = "menu.grid-marks";
+const PINS_KEY = "foundation-grid-pins";
+const PINS_PREF = "menu.pinned";
+/** the grids folded in the tree: this device's only, as what is open on it is */
+const SHUT_KEY = "foundation-grid-shut";
 
 // ---------- kept on this device ----------
 
@@ -41,6 +49,8 @@ function read<T>(key: string, fallback: T): T {
 let order: GridOrder = typeof localStorage === "undefined" ? {} : read<GridOrder>(ORDER_KEY, {});
 let folded: string[] = typeof localStorage === "undefined" ? [] : read<string[]>(FOLD_KEY, []);
 let sortWords: string[] = typeof localStorage === "undefined" ? [] : read<string[]>(SORT_KEY, []);
+let marks: GridMarks = typeof localStorage === "undefined" ? {} : readMarks(read<Record<string, string[]>>(MARKS_KEY, {}));
+let pins: string[] = typeof localStorage === "undefined" ? [] : read<string[]>(PINS_KEY, []);
 const subs = new Set<() => void>();
 const ping = () => subs.forEach((f) => f());
 const subscribe = (f: () => void) => {
@@ -56,6 +66,14 @@ const keepOrder = (next: GridOrder) => {
 const keepSort = (next: string[]) => {
   sortWords = next;
   localStorage.setItem(SORT_KEY, JSON.stringify(sortWords));
+};
+const holdMarks = (next: GridMarks) => {
+  marks = next;
+  localStorage.setItem(MARKS_KEY, JSON.stringify(keepMarks(marks)));
+};
+const holdPins = (next: string[]) => {
+  pins = next;
+  localStorage.setItem(PINS_KEY, JSON.stringify(pins));
 };
 const keepFolded = (next: string[]) => {
   folded = next;
@@ -84,6 +102,18 @@ export function loadMenuOrder(force = false): Promise<void> {
       else keepFolded(kinds);
       // an older server keeps no sort: this device's stands
       if (r.lists && SORT_PREF in r.lists) keepSort(strings(r.lists[SORT_PREF]));
+      // the marks and the pins, the same way: an older server keeps neither, a lone device's go up once
+      const m2 = r.maps[MARKS_PREF];
+      if (m2 && typeof m2 === "object") {
+        const kept = readMarks(Object.fromEntries(Object.entries(m2).map(([id, v]) => [id, strings(v)])));
+        if (!Object.keys(kept).length && Object.keys(marks).length) save(MARKS_PREF, keepMarks(marks));
+        else holdMarks(kept);
+      }
+      if (r.lists && PINS_PREF in r.lists) {
+        const kept = strings(r.lists[PINS_PREF]);
+        if (!kept.length && pins.length) save(PINS_PREF, pins);
+        else holdPins(kept);
+      }
       ping();
     })
     .catch(() => undefined);
@@ -151,3 +181,25 @@ export function setSorting(next: Partial<MenuSorting>) {
   save(SORT_PREF, sortWords);
 }
 export const useMenuSorting = () => useSyncExternalStore(subscribe, readSorting);
+
+/** the icon and colour of one grid; nothing left of either is the usual mark again */
+export function setMark(id: string, next: GridMark) {
+  const all = { ...marks, [id]: next };
+  if (!next.icon && !next.tint) delete all[id];
+  holdMarks(all);
+  ping();
+  save(MARKS_PREF, keepMarks(marks));
+}
+const NONE: GridMark = {};
+export const useGridMark = (id: string | undefined): GridMark => useSyncExternalStore(subscribe, () => (id && marks[id]) || NONE);
+
+export function setPins(ids: string[]) {
+  holdPins(ids);
+  ping();
+  save(PINS_PREF, pins);
+}
+export const togglePin = (id: string) => setPins(flipPin(pins, id));
+export const usePins = () => useSyncExternalStore(subscribe, () => pins);
+
+export const readShut = (): Set<string> => new Set(typeof localStorage === "undefined" ? [] : strings(read(SHUT_KEY, [])));
+export const keepShut = (ids: Set<string>) => localStorage.setItem(SHUT_KEY, JSON.stringify([...ids].slice(-500)));

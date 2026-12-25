@@ -119,12 +119,89 @@
   --color-people-4: #e48aa9;
   --color-people-5: #d9433f;
   --color-people-ink: #15142b;
+  /* the light on them and the shade under it (2026-12-23), laid over any of the six */
+  --color-people-shine: #ffffff;
+  --color-people-shade: #15142b;
   /* not coloured in yet: two quiet tones, so two neighbours still read as two */
   --color-people-blank: color-mix(in srgb, var(--color-frost) 13%, var(--color-raise));
   --color-people-blank-2: color-mix(in srgb, var(--color-frost) 21%, var(--color-raise));
   --color-people-blank-ink: color-mix(in srgb, var(--color-frost) 46%, var(--color-raise));
   --color-wire: var(--color-pulse);
   --color-wire-formula: var(--color-ok);
+
+  /* a city from above (2026-12-23, apps/client/src/city): two fixed palettes, painted to a canvas, the one cross-faded
+     to the other with the orb. By day an aerial photograph on the grid's own paper; by night graphite, and every
+     colour in it a light */
+  --city-day-ground: #ece7db;
+  --city-day-contour: #cfc7b4;
+  --city-day-pave: #e3dccd;
+  --city-day-street: #cbc4b5;
+  --city-day-avenue: #bfb8a9;
+  --city-day-highway: #a8a296;
+  --city-day-mark: #f6f3ec;
+  --city-day-water: #9fbcc7;
+  --city-day-water-deep: #84a7b6;
+  --city-day-shore: #d9d6c4;
+  --city-day-park: #b9c597;
+  --city-day-park-2: #a8b785;
+  --city-day-square: #ddd3bf;
+  --city-day-tree: #7f9462;
+  --city-day-tree-2: #96a873;
+  --city-day-roof-0: #f8f5ee;
+  --city-day-roof-1: #ece5d7;
+  --city-day-roof-2: #dcd3c1;
+  --city-day-roof-3: #d3ccc2;
+  --city-day-tile-0: #cf9a7c;
+  --city-day-tile-1: #bd8468;
+  --city-day-tile-2: #b9aea0;
+  --city-day-mark-roof: #fffdf8;
+  --city-day-wall: #cfc6b5;
+  --city-day-wall-2: #a89f8f;
+  --city-day-glass: #7d98a4;
+  --city-day-plant: #b4ab9b;
+  --city-day-ink: #4a4438;
+  --city-day-shadow: #2d2a33;
+  --city-day-car: #fbfaf6;
+  --city-day-car-2: #5c6470;
+  --city-night-ground: #0c0c0e;
+  --city-night-contour: #1b1b1e;
+  --city-night-pave: #131316;
+  --city-night-street: #1d1b1b;
+  --city-night-avenue: #272321;
+  --city-night-highway: #2e2925;
+  --city-night-mark: #4a443c;
+  --city-night-water: #07080b;
+  --city-night-water-deep: #050608;
+  --city-night-shore: #15161a;
+  --city-night-park: #0e110f;
+  --city-night-park-2: #0c0f0d;
+  --city-night-square: #1b1916;
+  --city-night-tree: #171b17;
+  --city-night-tree-2: #1c211b;
+  --city-night-roof-0: #212125;
+  --city-night-roof-1: #1c1c20;
+  --city-night-roof-2: #18181b;
+  --city-night-roof-3: #1e1e23;
+  --city-night-tile-0: #1d1a1a;
+  --city-night-tile-1: #191717;
+  --city-night-tile-2: #1b1b1e;
+  --city-night-mark-roof: #2b2b31;
+  --city-night-wall: #141417;
+  --city-night-wall-2: #0f0f12;
+  --city-night-glass: #1a1e24;
+  --city-night-plant: #26262a;
+  --city-night-ink: #000;
+  --city-night-shadow: #000;
+  --city-night-car: #fff1d6;
+  --city-night-car-2: #ff5b36;
+  --city-lamp: #ffab4d;
+  --city-lamp-white: #ffe6bf;
+  --city-window: #ffcf87;
+  --city-window-cool: #dfe9ff;
+  --city-beacon: #ff4a3a;
+  --city-cloud: #ffffff;
+  --city-citizen: #8f76ee;
+  --city-citizen-ring: #ffffff;
 
   /* data-viz slots, in order */
   --viz-1: color-mix(in srgb, #3f97d6 calc(var(--night-hard) * 100%), #325bb4);
@@ -135,15 +212,22 @@
   --viz-6: color-mix(in srgb, #d8628f calc(var(--night-hard) * 100%), #b3476e);
   --viz-7: color-mix(in srgb, #8ea0b8 calc(var(--night-hard) * 100%), #64748b);
   --viz-8: color-mix(in srgb, #b39cff calc(var(--night-hard) * 100%), #8b7ae6);
-  /* a chart's series, in order (2026-12-22, panels/ChartView.tsx): which series, never a state and never an agent, so
-     none is a state's green, amber or red, and none is violet (--viz-4 and --viz-8 are). Any two stand together, so
-     every pair is told apart by a reader with either common colour blindness, and each is 3:1 on a card
-     (apps/client/test/chart.test.ts holds both, day and night) */
-  --chart-1: color-mix(in srgb, #3f72ce calc(var(--night-hard) * 100%), #135bae);
-  --chart-2: color-mix(in srgb, #ac9f16 calc(var(--night-hard) * 100%), #989110);
-  --chart-3: color-mix(in srgb, #bb5a7c calc(var(--night-hard) * 100%), #ce5b79);
-  --chart-4: color-mix(in srgb, #0bb2b8 calc(var(--night-hard) * 100%), #009dbb);
-  --chart-5: color-mix(in srgb, #557430 calc(var(--night-hard) * 100%), #435f0c);
+  /* a chart's series, in order (2026-12-23, docs/charts.md): ink, one cool tone, two greys, and the accent, which is
+     the thing the chart is about. A series is never a state's green, amber or red and never an agent's violet. Any two
+     stand together, so every pair is told apart by a reader with either common colour blindness, and each is 3:1 on a
+     card (apps/client/test/chart.test.ts holds both, day and night) */
+  --chart-1: color-mix(in srgb, #f1f1ef calc(var(--night-hard) * 100%), #1b1c20);
+  --chart-2: color-mix(in srgb, #6593e4 calc(var(--night-hard) * 100%), #3b76c3);
+  --chart-3: color-mix(in srgb, #aeb3b6 calc(var(--night-hard) * 100%), #57595f);
+  --chart-4: color-mix(in srgb, #6c717d calc(var(--night-hard) * 100%), #8f929a);
+  --chart-5: color-mix(in srgb, #ff5a1f calc(var(--night-hard) * 100%), #f04e12);
+  /* from low to high on a surface: always beside its height, never the only sign of it, and it ends in the accent */
+  --chart-r0: color-mix(in srgb, #36406e calc(var(--night-hard) * 100%), #c3cde6);
+  --chart-r1: color-mix(in srgb, #4a66c0 calc(var(--night-hard) * 100%), #93abe0);
+  --chart-r2: color-mix(in srgb, #7ea6ea calc(var(--night-hard) * 100%), #5c84d6);
+  --chart-r3: color-mix(in srgb, #c2d4ee calc(var(--night-hard) * 100%), #3a56b4);
+  --chart-r4: color-mix(in srgb, #f6c9b4 calc(var(--night-hard) * 100%), #f0a58c);
+  --chart-r5: color-mix(in srgb, #ff7a45 calc(var(--night-hard) * 100%), #f04e12);
   /* a model's axes (cad/CadGizmo.tsx): red, green and blue as every CAD tool draws them, the same in any room; white
      letters stand on them */
   --axis-x: #c8443a;
@@ -198,13 +282,15 @@
   --h-pill: 28px;
   --h-control: 32px;
   --h-bar: 48px;
+  /* least pressable target size for a pointer (WCAG 2.2 minimum, plan #373) */
+  --hit-min: 24px;
   /* under a finger (pointer: coarse): the least a press measures on each side, and the least between two presses */
   --touch-min: 44px;
   --touch-gap: 8px;
   /* what lies behind a sheet or a dialog, dimmed: ink at a tenth, so it follows day and night */
   --scrim: color-mix(in srgb, var(--color-frost) 10%, transparent);
 
-  /* Local depth within a component or a stack of cards. */
+  /* Local depth within a component or card (one canonical token per integer rank). */
   --z-paper: -2;
   --z-behind: -1;
   --z-base: 0;
@@ -220,86 +306,45 @@
   --z-stack: 10;
   --z-thread: 12;
   --z-popover: 20;
-  --z-picker: 30;
-  --z-slide: 100;
 
-  /* The grid, calls and full-page views. */
-  --z-free: 2;
-  --z-drop: 35;
-  --z-council-section: 45;
-  --z-call: 31;
-  --z-timeline: 35;
-  --z-today: 35;
-  --z-settings: 36;
-  --z-chat: 36;
-  --z-floor: 40;
-  --z-council: 60;
-  --z-floating-call: 60;
-  --z-neuron: 62;
-  --z-neuron-ghost: 63;
-  --z-page-menu: 70;
-  --z-neuron-drop: 71;
-  --z-trail: 75;
-  --z-modal: 80;
-  --z-modal-detail: 90;
-  --z-image-view: 110;
-  --z-meeting: 180;
-  --z-team-room: 620;
-
-  /* Window controls and overlays that cross views. */
-  --z-bell: 890;
-  --z-gate: 901;
-  --z-gate-switch: 902;
-  --z-server-switch: 905;
-  --z-capture: 2000;
-  --z-picture-drag: 9000;
-
-  /* Within a card. The resize grips stay reachable under the action row. */
-  --z-card-header: 4;
-  --z-card-rim: 4;
-  --z-card-edge: 5;
-  --z-card-grip: 6;
-  --z-card-tools: 7;
-  --z-card-menu: 8;
-
-  /* Within the grid and its clipped world. Free placement ranks stay local to a section. */
-  --z-world: 1;
-  --z-card-active: 4;
-  --z-section-drag: 40;
-  --z-wire-lifted: 54;
-  --z-port-lifted: 55;
-  --z-peer-cursors: 60;
-  --z-crew-cursors: 61;
-  --z-section-uploads: 62;
-  --z-wire-chips: 69;
-  --z-wire-tip: 70;
-  --z-wire-bar: 71;
-  --z-free-active: 10000;
-  --z-free-drag: 10001;
-  --z-section-mode: 10002;
-
-  /* Floor and places. On phones a scrim separates the council from the open sheet. */
+  /* Shell floor, grid world layers, drawers, modals, and overlays. */
   --z-hud: 30;
+  --z-call: 31;
   --z-crew-guide: 32;
   --z-page: 35;
+  --z-place: 36;
   --z-pane: 40;
-  --z-phone-council: 40;
   --z-sheet-scrim: 41;
   --z-sheet-pane: 42;
   --z-top-bar: 45;
   --z-search-pop: 50;
-  --z-pane-menu: 60;
-  --z-repo-drawer: 70;
-  --z-presentation: 80;
-
-  /* Page overlays. The port preview, text effects and tooltip share the document body. */
+  --z-wire-lifted: 54;
+  --z-port-lifted: 55;
+  --z-float: 60;
+  --z-crew-cursors: 61;
+  --z-neuron: 62;
+  --z-neuron-ghost: 63;
+  --z-wire-chips: 69;
+  --z-drawer: 70;
+  --z-drawer-top: 71;
+  --z-trail: 75;
+  --z-modal: 80;
+  --z-modal-detail: 90;
   --z-command: 100;
-  --z-lightbox: 100;
+  --z-image-view: 110;
   --z-toast: 120;
+  --z-meeting: 180;
   --z-menu-shade: 200;
   --z-menu: 201;
   --z-menu-detail: 202;
+  --z-team-room: 620;
+
+  /* Document-top system chrome, drag layers, and free-card overrides. */
+  --z-bell: 890;
   --z-login: 900;
+  --z-gate: 901;
+  --z-gate-switch: 902;
+  --z-server-switch: 905;
   --z-update: 910;
   --z-window-controls: 920;
   --z-carry: 950;
@@ -308,12 +353,17 @@
   --z-text-effects: 1001;
   --z-tooltip: 1002;
   --z-skip-link: 1100;
+  --z-capture: 2000;
+  --z-picture-drag: 9000;
+  --z-free-active: 10000;
+  --z-free-drag: 10001;
+  --z-section-mode: 10002;
 
-  /* shadows */
-  --shadow-sheet: 0 4px 12px -6px rgb(15 18 22 / 0.12), 0 1px 0 0 rgb(15 18 22 / 0.05);
-  --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 1px 0 rgb(32 30 25 / 0.06), 0 14px 28px -12px rgb(32 30 25 / 0.3);
-  --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.38), 0 14px 40px -18px rgb(0 0 0 / 0.5);
-  --shadow-pane: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 24px 50px -20px rgb(0 0 0 / 0.5);
+  /* shadows (night-aware: soften day white inset highlights and deepen elevation shade at night) */
+  --shadow-sheet: 0 4px 12px -6px rgb(15 18 22 / calc(0.12 + 0.24 * var(--night))), 0 1px 0 0 rgb(15 18 22 / calc(0.05 + 0.15 * var(--night)));
+  --shadow-lift: 0 1px 0 rgb(255 255 255 / calc(0.6 - 0.5 * var(--night))) inset, 0 1px 0 rgb(32 30 25 / calc(0.06 + 0.2 * var(--night))), 0 14px 28px -12px rgb(0 0 0 / calc(0.3 + 0.32 * var(--night)));
+  --shadow-glass: inset 0 1px 0 rgb(255 255 255 / calc(0.38 - 0.24 * var(--night))), 0 14px 40px -18px rgb(0 0 0 / calc(0.5 + 0.2 * var(--night)));
+  --shadow-pane: inset 0 1px 0 rgb(255 255 255 / calc(0.3 - 0.2 * var(--night))), 0 24px 50px -20px rgb(0 0 0 / calc(0.5 + 0.25 * var(--night)));
 
   /* glass */
   --glass-fill: color-mix(in srgb, var(--color-abyss) 72%, transparent);
@@ -445,6 +495,9 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   --field-line: inset 0 0 0 var(--ring-w) var(--color-pulse);
   --color-agent: var(--color-over-room);
   --color-agent-dim: color-mix(in srgb, var(--color-over-room) 18%, transparent);
+  --color-ok: #d9d9d9;
+  --color-warn: #f5c542;
+  --color-bad: #f27a3a;
   --color-on-fill: var(--color-room-shade);
   --color-media-outline: rgb(255 255 255 / 0.1);
   --shadow-sheet: none;
@@ -462,9 +515,7 @@ html[data-theme="room"] :is(.top-bar, .floor-pane, .today) :is(input, textarea):
   opacity: 1;
 }
 
-/* Foundation's older names for the tokens (the grid's CSS uses them). Declared wherever the tokens
-   are re-declared, so a themed surface re-resolves them too: declared on the root alone, they kept
-   the root's ink inside the room (release notes drawn dark over Today). */
+/* Theme-derived mixes that must re-resolve whenever a surface switches theme (paper, day, night, room). */
 :root,
 .f-day,
 .f-night,
@@ -472,29 +523,10 @@ html[data-theme="room"] :is(.top-bar, .floor-pane, .today) :is(input, textarea):
 .f-room,
 html[data-theme="room"] :is(.top-bar, .floor-pane),
 html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
-  --paper: var(--color-void);
-  --paper-raised: var(--color-raise);
-  --carrier: var(--color-carrier);
-  --carrier-grab: var(--color-carrier-grab);
-  --face-line: var(--color-face-line);
-  --ink: var(--color-frost);
-  --ink-soft: var(--color-mist);
-  --ink-faint: var(--color-dim);
-  --line: var(--color-line);
-  --line-strong: var(--color-line-strong);
-  --accent: var(--color-frost);
-  --select: var(--color-pulse);
-  --select-soft: var(--color-pulse-dim);
   /* a line being adjusted (a section line under the pointer or dragged): a hairline in the focus colour, lighter
      still where it runs across a surface. Both follow --color-pulse, so night needs no value of its own */
   --adjust-line: color-mix(in srgb, var(--color-pulse) 60%, transparent);
   --adjust-line-through: color-mix(in srgb, var(--color-pulse) 30%, transparent);
-  --pulse: color-mix(in srgb, var(--color-ok) 35%, transparent);
-  --danger: var(--color-bad);
-  --shadow-card: var(--shadow-sheet);
-  --shadow-card-lift: var(--shadow-lift);
-  --font: var(--font-sans);
-  --mono: var(--font-code);
   /* glass is mixed from the tokens, so it is mixed again wherever they change */
   --glass-fill: color-mix(in srgb, var(--color-abyss) 72%, transparent);
   --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);
@@ -592,9 +624,9 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
 .f-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   height: var(--h-pill);
-  padding: 0 12px;
+  padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-line);
   background: var(--color-raise);
@@ -650,7 +682,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   border: 1px solid var(--color-line);
   background: var(--color-abyss);
   color: var(--color-mist);
-  font: 600 10px / 1 var(--font-sans);
+  font: 600 var(--text-11) / 1 var(--font-sans);
 }
 
 /* roll-over label (shell/Tip.tsx): one per app, in screen space, ink on paper */
@@ -661,9 +693,9 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   top: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   max-width: 280px;
-  padding: 5px 8px;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-paper);
   background: var(--color-frost);
   color: var(--color-void);

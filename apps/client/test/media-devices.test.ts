@@ -180,10 +180,11 @@ test("switching live transcription respects mute, explicit off, recognizer failu
   room.stop();
   engines[2].say("Mira, after leaving");
   assert.deepEqual(sockets[0].sent.filter(m => (m as { t: string }).t === "line"), [
-    { t: "line", source: "speech", text: "Hey Mira, which part?" },
-    { t: "line", source: "speech", text: "Mira?" },
-    { t: "line", source: "speech", text: "Hey Mira?" },
-    { t: "line", source: "speech", text: "Mira, can you hear me?" },
+    // as they were said: the shared server reads a name however Whisper punctuates it (chatserver/tests/addressed.json)
+    { t: "line", source: "speech", text: "Hey, Mira, which part?" },
+    { t: "line", source: "speech", text: "Mira" },
+    { t: "line", source: "speech", text: "Hey, Mira" },
+    { t: "line", source: "speech", text: "Hi Mira, can you hear me?" },
     { t: "line", source: "speech", text: "Hey, Mirabelle, can you ask Mira?" },
   ]);
 });
@@ -658,4 +659,31 @@ test("refusals in words a person can act on", () => {
   assert.equal(deviceError("cam", { name: "NotFoundError" }).state, "none");
   assert.equal(deviceError("cam", { name: "NotReadableError" }).state, "busy");
   assert.equal(deviceError("cam", new Error("odd")).state, "error");
+});
+
+test("the camera is asked for with its movement, and the microphone isn't", async () => {
+  const f = fake({});
+  await openLocal({ mic: true, cam: true }, {});
+  const v = f.calls[0].video as Record<string, unknown>;
+  assert.deepEqual([v.pan, v.tilt, v.zoom], [true, true, true]);
+  assert.equal("pan" in (f.calls[0].audio as object), false);
+});
+
+test("moving the camera refused, using it allowed: the picture without the movement", async () => {
+  const f = fake({ perms: { camera: "granted" } });
+  const md = navigator.mediaDevices;
+  const open = md.getUserMedia;
+  md.getUserMedia = async (c) => {
+    if ((c?.video as Record<string, unknown>)?.pan) {
+      f.calls.push(c!);
+      throw Object.assign(new Error("no"), { name: "NotAllowedError" });
+    }
+    return open(c);
+  };
+  const one = await openOne("cam", "v0", true);
+  assert.equal(one.state.state, "on");
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual((f.calls[1].video as MediaTrackConstraints).deviceId, { exact: "v0" });
+  const both = await openLocal({ mic: true, cam: true }, {});
+  assert.equal(both.cam.state, "on");
 });

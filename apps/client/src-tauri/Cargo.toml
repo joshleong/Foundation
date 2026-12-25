@@ -28,6 +28,10 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 # a clip dragged out of the capture clipboard into another app (src/capture.rs); CrabNebula, MIT or Apache-2.0. Pinned: 2.2 needs a newer GTK binding, which would pull Tauri itself up a version
 drag = "=2.1.1"
+# Send (src/send.rs, docs/send.md): the LocalSend-protocol engine, this repository's own crate
+foundation-send = { path = "../../../crates/foundation-send" }
+foundation-send-tauri = { path = "../../../crates/foundation-send-tauri" }
+gethostname = "0.5"
 
 # the Job Object that ends the app's server with the app (src/server.rs)
 [target.'cfg(windows)'.dependencies]
@@ -35,4 +39,6 @@ drag = "=2.1.1"
 webview2-com = "0.39"
 windows-core = "0.62"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+# an Insta360 Link's own tracking (src/camera_follow.rs): the version webview2-com already brings
+windows = { version = "0.62", features = ["Win32_Media_DirectShow", "Win32_Media_KernelStreaming", "Win32_Media_MediaFoundation", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Variant"] }
 

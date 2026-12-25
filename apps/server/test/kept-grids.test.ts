@@ -18,7 +18,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Y from "yjs";
-import type { KeptGrid, ObjectDoc } from "@foundation/protocol";
+import type { KeptGrid, NoteDoc, ObjectDoc } from "@foundation/protocol";
 
 process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-kept-"));
 
@@ -249,6 +249,25 @@ test("a malformed card or wire costs itself, never the grid; a file that isn't a
     [{ grid: { ...grid, cards: "x" }, request_id: "r5" }, /cards/],
   ] as const)
     await assert.rejects(() => open(body, cookie(ada.id)), why);
+});
+
+test("a margin note keeps the side it stands on and the place it points at; a file's own are read safely", async () => {
+  const g = await built("Notes beside");
+  await runTool({ boardId: g.board, actor: "Ada", userId: ada.id }, "leave_note", { card: g.table.id, text: "Two shafts, not one.", side: "left", at: { x: 0.5, y: 0.75 }, request_id: "kept-beside" } as never);
+  const { grid } = await keep(g.board, cookie(ada.id));
+  const said = grid.cards.find((c) => c.kind === "note" && c.about) as NoteDoc;
+  assert.deepEqual([said.about, said.beside, said.at], [g.table.id, "left", { x: 0.5, y: 0.75 }]);
+  const base = { ...said, sectionId: grid.sections[0].id };
+  const cards = [...grid.cards, { ...base, id: "note_far", name: "Far", at: { x: 40, y: -3 } }, { ...base, id: "note_odd", name: "Odd", beside: "<b>", at: "0,0" }, { ...base, id: "note_lone", name: "Lone", about: "note_gone" }];
+  const opened = await open({ grid: { ...grid, cards }, request_id: "beside-1" }, cookie(kai.id));
+  const notes = [...boardMaps(getBoard(opened.board).doc).objects.values()].filter((o) => o.kind === "note") as NoteDoc[];
+  const by = (name: string) => notes.find((n) => n.name === name)!;
+  const own = notes.find((n) => n.name === said.name && n.about)!;
+  assert.deepEqual([own.beside, own.at], ["left", { x: 0.5, y: 0.75 }]);
+  assert.equal(boardMaps(getBoard(opened.board).doc).objects.get(own.about!)?.kind, "table", "about the new grid's table");
+  assert.deepEqual(by("Far").at, { x: 1, y: 0 });
+  assert.deepEqual([by("Odd").beside, by("Odd").at], [undefined, undefined]);
+  assert.deepEqual([by("Lone").about, by("Lone").beside, by("Lone").at], [undefined, undefined, undefined]);
 });
 
 test("an agent's `?as=` name is a label on the cards it makes, never a person's stamp", async () => {

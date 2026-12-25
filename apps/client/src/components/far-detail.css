@@ -5,31 +5,74 @@
 
    A bar is the text's own strike-through, thick, with the letters cleared: it runs as far as the words did on each
    line, so a column of numbers stays a ragged right-aligned column and a paragraph keeps its last short line. */
-:is([data-far], [data-far-head]) {
-  --far-bar: color-mix(in srgb, var(--ink) 15%, transparent);
-  --far-bar-strong: color-mix(in srgb, var(--ink) 34%, transparent);
+:is([data-far], [data-far-head], .section-card) {
+  /* always there: a colour that came with the mark would restyle everything in the section */
+  --far-bar: color-mix(in srgb, var(--color-frost) 15%, transparent);
+  --far-bar-strong: color-mix(in srgb, var(--color-frost) 34%, transparent);
+}
+
+/* ---------- how it changes (2026-12-23, Josh: "Zooming and reformatting size could be smoother, perhaps a cross fade") ----------
+   The words fade out, the look changes while nothing shows, and the bars fade in (lib/farDetail.ts turn). One layer a
+   card fades, not its cells, and never its paper. Anything else in a card that changes with the mark can join: a
+   chart's words, say, with the class `far-ink`. */
+[data-far-turn] :is(.sheet, .note-rendered, .card-maker, .far-ink, .text-inner[data-far-small] .text-words),
+[data-far-turn] .frame-card:has(> .far-name):not(.kind-chart) > .panel-body > .panel-inner > * {
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+[data-far-turn="out"] :is(.sheet, .note-rendered, .card-maker, .far-ink, .text-inner[data-far-small] .text-words),
+[data-far-turn="out"] .frame-card:has(> .far-name):not(.kind-chart) > .panel-body > .panel-inner > * {
+  opacity: 0;
+  transition: opacity var(--dur-press) linear;
+}
+
+/* How much larger a name is drawn, eased from one step to the next, so it holds its size on the screen through a zoom.
+   Not inherited: only the names answer a step, never what is under them. */
+@property --far-hk {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --far-k {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+/* 1 once its section's name has moved to its place over the cards */
+@property --far-t {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
 }
 
 /* ---------- the section's own name row ---------- */
 /* It stands in the middle of the whole band over the cards (its row and the room above them), in line with their left
    edge, and no larger than leaves it room there (2026-12-22, Josh: "titles when zoomed out can have a bit more
-   padding, they look a be squashed") */
-[data-far-head] > .section-header > .section-name {
-  font-size: calc(var(--text-14) * min(var(--far-hk, 1), 3.6));
-  line-height: 1.2;
-  padding: 0;
-  margin-left: calc(var(--far-pad, 28px) - var(--space-3) - var(--space-1));
-  translate: 0 calc(var(--far-pad, 28px) / 2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  max-width: 100%;
-  flex: 0 1 auto;
+   padding, they look a be squashed"). It grows there from its place in the row, and back */
+.section-card > .section-header > .section-name {
+  font-size: calc(var(--text-14) * min(var(--far-hk), 3.6));
+  padding: calc(3px * (1 - var(--far-t))) calc(6px * (1 - var(--far-t)));
+  margin-left: calc((var(--far-pad, 28px) - var(--space-3) - var(--space-1)) * var(--far-t));
+  translate: 0 calc(var(--far-pad, 28px) / 2 * var(--far-t));
+  transition: --far-hk var(--dur-land) var(--ease-out-soft), --far-t var(--dur-land) var(--ease-out-soft);
 }
-/* its place, count, clock, mode and menu rest: they come back with the zoom */
+[data-far-head] > .section-header > .section-name {
+  --far-t: 1;
+  line-height: 1.2;
+  max-width: 100%;
+  min-width: 0;
+}
+/* its place, count, clock, mode and menu rest: they fade, and come back with the zoom */
+:where(.section-card > .section-header > :not(.section-name, .section-name-input)) {
+  transition: opacity var(--dur-quick) var(--ease-out-soft), display var(--dur-quick) allow-discrete;
+}
+@starting-style {
+  :where(.section-card:not([data-far-head]) > .section-header > :not(.section-name, .section-name-input)) {
+    opacity: 0;
+  }
+}
 [data-far-head] > .section-header > :not(.section-name, .section-name-input) {
   display: none;
+  opacity: 0;
 }
 /* the name stands on the paper, so the line under it would cut through it */
 [data-far-head] > .section-header {
@@ -50,7 +93,7 @@
 }
 /* a marked cell keeps its tint; an error keeps its colour */
 [data-far] .cell.err .cell-text {
-  text-decoration-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--color-bad) 45%, transparent);
 }
 [data-far] :is(.colhead, .rownum, .corner) {
   color: transparent;
@@ -73,6 +116,11 @@
   color: transparent;
   text-decoration: line-through var(--far-bar);
   text-decoration-thickness: 0.5em;
+}
+/* a figure is still read from here (noteReading.ts): it stays itself */
+[data-far] .note-inner[data-reading] .note-rendered p {
+  color: inherit;
+  text-decoration: none;
 }
 [data-far] .note-rendered :is(a, code, mark, s) {
   color: transparent;
@@ -117,11 +165,11 @@
   position: absolute;
   box-sizing: border-box;
   /* a small card gives its width to its name first */
-  padding: calc(1.5 * var(--space-2) * var(--far-k, 1)) min(1.25 * var(--space-3) * var(--far-k, 1), 8%);
+  padding: calc(1.5 * var(--space-2) * var(--far-k)) min(1.25 * var(--space-3) * var(--far-k), 8%);
   border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: var(--carrier);
-  color: var(--ink);
-  font-size: calc(var(--text-13) * var(--far-k, 1));
+  background: var(--color-carrier);
+  color: var(--color-frost);
+  font-size: calc(var(--text-13) * var(--far-k));
   font-weight: 650;
   line-height: 1.15;
   letter-spacing: -0.01em;
@@ -129,6 +177,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
+  transition: --far-k var(--dur-land) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft);
+}
+@starting-style {
+  [data-far] .table-anchor:not(.is-pinned, :has(> .ctx-active), :focus-within) .table-header[data-far-name]::after,
+  [data-far] .frame-card > .far-name {
+    opacity: 0;
+  }
+}
+[data-far-turn="out"] .table-anchor .table-header[data-far-name]::after,
+[data-far-turn="out"] .frame-card > .far-name {
+  opacity: 0;
+  transition: opacity var(--dur-press) linear;
 }
 
 /* ---------- a text card: small type is a bar; large type is the label that still reads ---------- */
@@ -148,3 +208,28 @@
 [data-far] .frame-card:has(> .far-name) > .frame-header {
   visibility: hidden;
 }
+/* ---------- the steps (lib/farDetail.ts nameStep, nameScale; test/far-detail.test.ts holds the two together) ---------- */
+[data-far-hk="1"] > .section-header > .section-name { --far-hk: 1.12; }
+[data-far-k="1"] .far-name, [data-far-k="1"] .table-header[data-far-name]::after { --far-k: 1.12; }
+[data-far-hk="2"] > .section-header > .section-name { --far-hk: 1.26; }
+[data-far-k="2"] .far-name, [data-far-k="2"] .table-header[data-far-name]::after { --far-k: 1.26; }
+[data-far-hk="3"] > .section-header > .section-name { --far-hk: 1.41; }
+[data-far-k="3"] .far-name, [data-far-k="3"] .table-header[data-far-name]::after { --far-k: 1.41; }
+[data-far-hk="4"] > .section-header > .section-name { --far-hk: 1.59; }
+[data-far-k="4"] .far-name, [data-far-k="4"] .table-header[data-far-name]::after { --far-k: 1.59; }
+[data-far-hk="5"] > .section-header > .section-name { --far-hk: 1.78; }
+[data-far-k="5"] .far-name, [data-far-k="5"] .table-header[data-far-name]::after { --far-k: 1.78; }
+[data-far-hk="6"] > .section-header > .section-name { --far-hk: 2; }
+[data-far-k="6"] .far-name, [data-far-k="6"] .table-header[data-far-name]::after { --far-k: 2; }
+[data-far-hk="7"] > .section-header > .section-name { --far-hk: 2.24; }
+[data-far-k="7"] .far-name, [data-far-k="7"] .table-header[data-far-name]::after { --far-k: 2.24; }
+[data-far-hk="8"] > .section-header > .section-name { --far-hk: 2.52; }
+[data-far-k="8"] .far-name, [data-far-k="8"] .table-header[data-far-name]::after { --far-k: 2.52; }
+[data-far-hk="9"] > .section-header > .section-name { --far-hk: 2.83; }
+[data-far-k="9"] .far-name, [data-far-k="9"] .table-header[data-far-name]::after { --far-k: 2.83; }
+[data-far-hk="10"] > .section-header > .section-name { --far-hk: 3.17; }
+[data-far-k="10"] .far-name, [data-far-k="10"] .table-header[data-far-name]::after { --far-k: 3.17; }
+[data-far-hk="11"] > .section-header > .section-name { --far-hk: 3.56; }
+[data-far-k="11"] .far-name, [data-far-k="11"] .table-header[data-far-name]::after { --far-k: 3.56; }
+[data-far-hk="12"] > .section-header > .section-name { --far-hk: 4; }
+[data-far-k="12"] .far-name, [data-far-k="12"] .table-header[data-far-name]::after { --far-k: 4; }

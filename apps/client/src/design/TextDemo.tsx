@@ -10,6 +10,7 @@ import "./text-demo.css";
  *  - at rest, only the words. The selection pill holds Emoji, Expand and More.
  *  - written in: the caret's field in the same type;
  *  - sizes: 24, 48 (a new one), 96: the box is its words';
+ *  - its voices: a headline large and light, a sentence, a label beside its value;
  *  - with paper; the effect menu;
  *  - each effect live: the letters' four, then the particles' three beside a card they bounce off.
  */
@@ -57,6 +58,24 @@ export function TextDemo() {
             <FxRows current="wave" />
           </div>
           <div className="effect-label">Choose Effect in More to animate the letters or add particles.</div>
+        </div>
+      </div>
+
+      <div className="adapt-row">
+        <div className="oncall-cell">
+          <div className="text-demo-stage text-demo-voices">
+            <TextSpecimen text="Harbour  03" px={20} voice="quiet" font="mono" />
+            <TextSpecimen text={"Six boats\na morning"} px={96} voice="display" />
+            <TextSpecimen text={"The first leaves before the light. Two carry ice,\nso the last to land is as cold as the first."} px={24} voice="body" />
+          </div>
+          <div className="effect-label">Four voices, in Format: Light for a headline, Body for a sentence, Quiet for a label. Bold is where a Text starts.</div>
+        </div>
+        <div className="oncall-cell">
+          <div className="text-demo-stage text-demo-specs">
+            <TextSpecimen text={"Crew\nIce aboard\nFirst landing"} px={20} voice="quiet" />
+            <TextSpecimen text={"4\n1.2 t\n06:40"} px={20} voice="body" />
+          </div>
+          <div className="effect-label">A short list of facts is two Texts side by side: names quiet, values in ink, line on line.</div>
         </div>
       </div>
 

@@ -27,17 +27,20 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
-/// the stage laid over a screen while a capture is picked, and the pill while a video records
+/// the stage laid over a screen while a capture is picked, and the strip while a recording runs
 pub const STAGE: &str = "capture";
 /// the tray's small window: Foundation folded down to its clipboard
 pub const WIDGET: &str = "clipboard";
 
-const WIDGET_W: f64 = 420.0;
-const WIDGET_H: f64 = 620.0;
-const PILL_W: f64 = 340.0;
-const PILL_H: f64 = 64.0;
-/// a capture, a clip of video or a voice note bigger than this is refused
-const MAX_BYTES: usize = 512 * 1024 * 1024;
+/// the tray's window: this wide, and as tall as the screen's work area, down its right side
+const WIDGET_W: f64 = 440.0;
+const WIDGET_H: f64 = 720.0;
+const STRIP_W: f64 = 640.0;
+const STRIP_H: f64 = 56.0;
+/// one write of a clip: the page sends a long recording in slices no larger than this
+const MAX_SLICE: usize = 32 * 1024 * 1024;
+/// a clip bigger than this is refused: hours of video, and a stop for a page that never ends
+const MAX_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 
 /// A window on the grabbed screen, in the grab's own pixels.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -54,7 +57,7 @@ pub struct Win {
 #[derive(Serialize, Clone, Debug)]
 pub struct FrameInfo {
     pub id: u64,
-    /// "image" or "video": what the stage opens on
+    /// always "image": a recording's screen is chosen in the window that records it
     pub kind: String,
     pub width: u32,
     pub height: u32,
@@ -78,8 +81,12 @@ struct Frame {
 pub struct Capture {
     frame: Mutex<Option<Frame>>,
     seq: AtomicU64,
-    /// a stage is up (or a video is recording): another press is ignored
+    /// a stage is up: another press is ignored
     busy: AtomicBool,
+    /// a recording is running and its strip is wanted: the stage goes back to being it after a capture
+    strip: AtomicBool,
+    /// a recording is running, whether or not its strip was put away: an update waits for it (`tucked.rs`)
+    recording: AtomicBool,
     hotkey_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
 }
 
@@ -175,16 +182,15 @@ fn hotkey_on() -> bool {
 
 /// Grab the screen under the pointer and hand it to the stage. The stage shows itself once it
 /// has painted the grab (`capture_ready`), so what a person sees is the screen, held still.
-pub fn begin(app: &AppHandle, kind: &str) {
+pub fn begin(app: &AppHandle) {
     let app = app.clone();
-    let kind = if kind == "video" { "video" } else { "image" }.to_string();
     // off the event loop: the grab copies a whole screen, and the tray's window is put away first
     std::thread::spawn(move || {
         let state = app.state::<Capture>();
         if state.busy.swap(true, Ordering::SeqCst) {
             return;
         }
-        if let Err(e) = grab_to_stage(&app, &kind) {
+        if let Err(e) = grab_to_stage(&app) {
             state.busy.store(false, Ordering::SeqCst);
             let _ = app.emit("capture-error", e);
         }
@@ -192,10 +198,14 @@ pub fn begin(app: &AppHandle, kind: &str) {
 }
 
 #[cfg(windows)]
-fn grab_to_stage(app: &AppHandle, kind: &str) -> Result<(), String> {
+fn grab_to_stage(app: &AppHandle) -> Result<(), String> {
     let Some(stage) = app.get_webview_window(STAGE) else {
         return Err("Foundation's capture window isn't open.".into());
     };
+    // the strip gives its window up for a moment: the capture is taken without it
+    if app.state::<Capture>().strip.load(Ordering::SeqCst) {
+        let _ = stage.hide();
+    }
     if let Some(w) = app.get_webview_window(WIDGET) {
         if w.is_visible().unwrap_or(false) {
             let _ = w.hide();
@@ -207,7 +217,7 @@ fn grab_to_stage(app: &AppHandle, kind: &str) -> Result<(), String> {
     let state = app.state::<Capture>();
     let info = FrameInfo {
         id: state.seq.fetch_add(1, Ordering::SeqCst) + 1,
-        kind: kind.to_string(),
+        kind: "image".into(),
         width: shot.w,
         height: shot.h,
         x: shot.x,
@@ -238,7 +248,7 @@ fn grab_to_stage(app: &AppHandle, kind: &str) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-fn grab_to_stage(_app: &AppHandle, _kind: &str) -> Result<(), String> {
+fn grab_to_stage(_app: &AppHandle) -> Result<(), String> {
     Err("Foundation grabs the screen itself only on Windows for now; the page asks the system instead.".into())
 }
 
@@ -254,8 +264,8 @@ pub fn capture_set_hotkey(app: AppHandle, on: bool) {
 }
 
 #[tauri::command]
-pub fn capture_start(app: AppHandle, kind: Option<String>) {
-    begin(&app, kind.as_deref().unwrap_or("image"));
+pub fn capture_start(app: AppHandle) {
+    begin(&app);
 }
 
 #[tauri::command]
@@ -284,32 +294,66 @@ pub fn capture_ready(app: AppHandle, state: tauri::State<'_, Capture>) {
     }
 }
 
-/// A video was started from the stage: fold the stage into a pill at the foot of its screen, kept
-/// out of what is recorded, so there is somewhere to press Stop.
-#[tauri::command]
-pub fn capture_pill(app: AppHandle, state: tauri::State<'_, Capture>) {
-    let Some(w) = app.get_webview_window(STAGE) else { return };
-    let (x, y, sw, sh, scale) = match state.frame.lock().unwrap().as_ref() {
-        Some(f) => (f.info.x, f.info.y, f.info.width as f64, f.info.height as f64, f.info.scale),
-        None => return,
-    };
+/// The strip that says a recording is running and holds Stop: at the top of the main screen, above
+/// everything, and kept out of what is recorded. The page asks for it only once the person has
+/// chosen what to share (2026-12-23: the window used to be folded before the browser's own picker
+/// was up, and the picker, drawn inside it, had its buttons below the foot of the screen).
+fn place_strip(app: &AppHandle, w: &tauri::WebviewWindow) {
+    let Some(m) = app.primary_monitor().ok().flatten().or_else(|| w.current_monitor().ok().flatten()) else { return };
+    let scale = m.scale_factor();
+    let area = m.work_area();
+    let (x, y, sw, sh) = strip_at(area.position.x, area.position.y, area.size.width, scale);
     #[cfg(windows)]
-    win::exclude_from_capture(&w, true);
-    let (pw, ph) = (PILL_W * scale, PILL_H * scale);
-    let _ = w.set_size(PhysicalSize::new(pw.round() as u32, ph.round() as u32));
-    let _ = w.set_position(PhysicalPosition::new(x + ((sw - pw) / 2.0).round() as i32, y + (sh - ph - 72.0 * scale).round() as i32));
+    win::exclude_from_capture(w, true);
+    let _ = w.set_size(PhysicalSize::new(sw, sh));
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+    let _ = w.show();
+}
+
+/// a recording or a meeting is running in one of the windows
+pub fn recording(app: &AppHandle) -> bool {
+    app.state::<Capture>().recording.load(Ordering::SeqCst)
+}
+
+/// where the strip sits on a work area: centred, just under its top edge, never wider than it
+fn strip_at(left: i32, top: i32, width: u32, scale: f64) -> (i32, i32, u32, u32) {
+    let sw = ((STRIP_W * scale).round() as u32).min(width);
+    let sh = (STRIP_H * scale).round() as u32;
+    (left + ((width - sw) / 2) as i32, top + (12.0 * scale).round() as i32, sw, sh)
+}
+
+#[tauri::command]
+pub fn capture_strip(app: AppHandle, state: tauri::State<'_, Capture>, show: bool, recording: bool) {
+    state.recording.store(recording, Ordering::SeqCst);
+    state.strip.store(show, Ordering::SeqCst);
+    // a stage is up: the strip waits until the capture is done (`capture_end`)
+    if state.busy.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(w) = app.get_webview_window(STAGE) else { return };
+    if show {
+        place_strip(&app, &w);
+    } else {
+        let _ = w.hide();
+        #[cfg(windows)]
+        win::exclude_from_capture(&w, false);
+    }
 }
 
 /// The stage is done (a clip was kept, or nothing was): put it away and forget the grab.
 #[tauri::command]
 pub fn capture_end(app: AppHandle, state: tauri::State<'_, Capture>, show_clipboard: bool) {
-    if let Some(w) = app.get_webview_window(STAGE) {
-        let _ = w.hide();
-        #[cfg(windows)]
-        win::exclude_from_capture(&w, false);
-    }
     *state.frame.lock().unwrap() = None;
     state.busy.store(false, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window(STAGE) {
+        if state.strip.load(Ordering::SeqCst) {
+            place_strip(&app, &w);
+        } else {
+            let _ = w.hide();
+            #[cfg(windows)]
+            win::exclude_from_capture(&w, false);
+        }
+    }
     if show_clipboard {
         show_widget(&app, true);
     }
@@ -323,12 +367,19 @@ fn header<'a>(request: &'a Request<'_>, name: &str) -> Option<&'a str> {
 
 /// Keep one part of a clip as a file: the picture or the video in Screenshots, its voice note,
 /// notes and small picture in the app's own folder. The body is the file; the headers name it.
+/// A long recording comes in slices: `x-clip-at` is where this one starts, `x-clip-more` says
+/// another follows. It has its own name only once it is whole.
 #[tauri::command]
 pub fn clip_save(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("A clip is saved as bytes.".into());
     };
-    if bytes.len() > MAX_BYTES {
+    let at = match header(&request, "x-clip-at") {
+        Some(v) => v.parse::<u64>().map_err(|_| "That isn't a place in a file.")?,
+        None => 0,
+    };
+    let more = header(&request, "x-clip-more") == Some("1");
+    if bytes.len() > MAX_SLICE || at.saturating_add(bytes.len() as u64) > MAX_BYTES {
         return Err("That capture is too big to keep.".into());
     }
     let part = header(&request, "x-clip-part").unwrap_or("");
@@ -343,8 +394,31 @@ pub fn clip_save(app: AppHandle, request: Request<'_>) -> Result<String, String>
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("Can't make {}: {e}", dir.display()))?;
     }
-    fs::write(&path, bytes).map_err(|e| format!("Can't write {}: {e}", path.display()))?;
+    write_slice(&path, at, bytes, more).map_err(|e| format!("Can't write {}: {e}", path.display()))?;
     Ok(path.display().to_string())
+}
+
+/// One slice of a file: the first begins it, each next goes on exactly where the last one ended, and
+/// the last gives it its name. Until then it is `<name>.part`, so half a recording never looks whole.
+fn write_slice(path: &Path, at: u64, bytes: &[u8], more: bool) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+    if at == 0 && !more {
+        return fs::write(path, bytes);
+    }
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    let mut file = if at == 0 { fs::File::create(&part)? } else { fs::OpenOptions::new().append(true).open(&part)? };
+    if file.metadata()?.len() != at {
+        return Err(Error::new(ErrorKind::InvalidInput, "a piece of it is missing"));
+    }
+    file.write_all(bytes)?;
+    if more {
+        return Ok(());
+    }
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&part, path)
 }
 
 /// the files a drag of this clip carries: the capture, then its voice note and notes if it has them
@@ -371,8 +445,16 @@ pub async fn clip_drag(app: AppHandle, window: tauri::Window, id: String, name: 
     // the drag is the window's own thread's to run (OLE), and holds it until the drop
     app.run_on_main_thread(move || {
         let sent = tx.clone();
+        // on Linux the drag starts from the GTK window under Tauri's; elsewhere from Tauri's own
+        #[cfg(target_os = "linux")]
+        let source = match window.gtk_window() {
+            Ok(w) => w,
+            Err(e) => return drop(tx.try_send(Err(e.to_string()))),
+        };
+        #[cfg(not(target_os = "linux"))]
+        let source = window;
         let started = drag::start_drag(
-            &window,
+            &source,
             drag::DragItem::Files(files),
             image,
             move |result, _| {
@@ -410,18 +492,21 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-/// The small window sits in the corner of the screen the taskbar's tray is on, above the taskbar.
+/// The tray's window takes the whole right side of the main screen, above the taskbar (2026-12-23, Josh: "I'd like it
+/// to span the height of the right side").
 fn place_widget(app: &AppHandle, w: &tauri::WebviewWindow) {
     let monitor = app.primary_monitor().ok().flatten().or_else(|| w.current_monitor().ok().flatten());
     let Some(m) = monitor else { return };
     let scale = m.scale_factor();
     let area = m.work_area();
-    let (ww, wh) = ((WIDGET_W * scale).round() as i32, (WIDGET_H * scale).round() as i32);
-    let gap = (12.0 * scale).round() as i32;
-    let x = area.position.x + area.size.width as i32 - ww - gap;
-    let y = area.position.y + area.size.height as i32 - wh - gap;
-    let _ = w.set_size(PhysicalSize::new(ww as u32, wh as u32));
-    let _ = w.set_position(PhysicalPosition::new(x, y));
+    let ww = ((WIDGET_W * scale).round() as u32).min(area.size.width);
+    let _ = w.set_size(PhysicalSize::new(ww, area.size.height));
+    // Windows keeps an unseen border round a window that can be resized: what is seen meets the screen's edge
+    let border = match (w.inner_position(), w.outer_position()) {
+        (Ok(i), Ok(o)) => (i.x - o.x, i.y - o.y),
+        _ => (0, 0),
+    };
+    let _ = w.set_position(PhysicalPosition::new(area.position.x + (area.size.width - ww) as i32 - border.0, area.position.y - border.1));
 }
 
 fn show_widget(app: &AppHandle, show: bool) {
@@ -481,7 +566,7 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
         .build()?;
 
     let capture = MenuItem::with_id(app, "capture", "New capture", true, None::<&str>)?;
-    let record = MenuItem::with_id(app, "record", "Record a video", true, None::<&str>)?;
+    let record = MenuItem::with_id(app, "record", "Record the screen or a meeting", true, None::<&str>)?;
     let clipboard = MenuItem::with_id(app, "clipboard", "Clipboard", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Foundation", true, None::<&str>)?;
     let folder = MenuItem::with_id(app, "folder", "Screenshots folder", true, None::<&str>)?;
@@ -498,9 +583,9 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "capture" => begin(app, "image"),
-            "record" => begin(app, "video"),
-            "clipboard" => show_widget(app, true),
+            "capture" => begin(app),
+            // the browser asks which screen only after a press in the window that records: its Record is at the top
+            "record" | "clipboard" => show_widget(app, true),
             "open" => show_main(app),
             "folder" => {
                 use tauri_plugin_opener::OpenerExt;
@@ -737,7 +822,7 @@ mod win {
         }
     }
 
-    /// Keep a window out of screen recordings (the pill that holds Stop), or put it back in.
+    /// Keep a window out of screen recordings (the strip that holds Stop), or put it back in.
     pub fn exclude_from_capture(w: &tauri::WebviewWindow, on: bool) {
         if let Ok(h) = w.hwnd() {
             unsafe {
@@ -779,7 +864,7 @@ mod win {
                         if !HELD.swap(true, Ordering::SeqCst) {
                             mask_win_key();
                             if let Some(app) = APP.get() {
-                                super::begin(app, "image");
+                                super::begin(app);
                             }
                         }
                         return 1;
@@ -846,6 +931,32 @@ mod tests {
             assert_eq!(safe_id(bad), None, "{bad}");
         }
         assert!(part_file("voice").is_some() && part_file("../x").is_none() && part_file("file").is_none());
+    }
+
+    #[test]
+    fn a_long_recording_is_written_in_slices_and_named_only_when_whole() {
+        let root = std::env::temp_dir().join(format!("fdn-slices-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("Foundation a.webm");
+        write_slice(&path, 0, b"one ", true).unwrap();
+        assert!(!path.exists());
+        // a slice out of its place is refused, and what was written stays as it was
+        assert!(write_slice(&path, 9, b"lost", true).is_err());
+        write_slice(&path, 4, b"two ", true).unwrap();
+        write_slice(&path, 8, b"three", false).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"one two three");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        // begun again, it starts over
+        write_slice(&path, 0, b"new", false).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_strip_stands_whole_on_its_screen() {
+        assert_eq!(strip_at(0, 0, 6016, 2.0), (2368, 24, 1280, 112));
+        // a second screen, left of the main one and narrower than the strip
+        assert_eq!(strip_at(-600, 40, 600, 1.0), (-600, 52, 600, 56));
     }
 
     #[test]

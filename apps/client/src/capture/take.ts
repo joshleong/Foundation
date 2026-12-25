@@ -6,11 +6,12 @@
  * what to share" asks the person, one frame of the answer is kept, and the same stage is drawn
  * over the page (ClipBoard.tsx). Either way the pick ends here.
  */
-import { clipFileName, clipId, sourceOf, type Clip, type FrameInfo, type PickMode, type Rect, type ScreenWindow } from "./clip";
-import { openOne } from "../lib/media";
+import { clipFileName, clipId, sharedName, sourceOf, type Clip, type FrameInfo, type PickMode, type Rect, type ScreenWindow } from "./clip";
+import { loadChoice, openOne } from "../lib/media";
 import { videoLayout, type InsetSize, type Position } from "./videoLayout";
 import { crop, thumbnail } from "./marks";
 import { addClip, getClips } from "./store";
+import { audioMeter, type Meter } from "../notes/recorder";
 import { withWebmDuration } from "../utils/webmDuration";
 
 export interface Pick {
@@ -19,8 +20,8 @@ export interface Pick {
   win?: ScreenWindow | null;
 }
 
-const salt = () => Math.random().toString(36).slice(2, 8);
-const names = () => getClips().map((c) => c.name);
+export const salt = () => Math.random().toString(36).slice(2, 8);
+export const names = () => getClips().map((c) => c.name);
 
 /** a picked part of a grabbed screen becomes a picture on the clipboard */
 export async function keepPicture(info: FrameInfo, frame: CanvasImageSource, pick: Pick): Promise<Clip> {
@@ -65,7 +66,7 @@ export async function grabWithPicker(): Promise<{ info: FrameInfo; frame: ImageB
     // the first frames of a share can be blank while the picker closes
     await new Promise((r) => setTimeout(r, 250));
     const frame = await createImageBitmap(video);
-    const label = stream.getVideoTracks()[0]?.label ?? "";
+    const label = sharedName(stream.getVideoTracks()[0]?.label ?? "");
     const surface = { x: 0, y: 0, w: frame.width, h: frame.height, title: label, app: "" };
     return { frame, info: { id: Date.now(), kind: "image", width: frame.width, height: frame.height, x: 0, y: 0, scale: window.devicePixelRatio || 1, windows: [], front: label ? surface : null } };
   } finally {
@@ -73,35 +74,86 @@ export async function grabWithPicker(): Promise<{ info: FrameInfo; frame: ImageB
   }
 }
 
-// ---------------------------------------------------------------- video
+// ---------------------------------------------------------------- a recording, or a meeting's sound
 
-export interface Recording {
-  /** stop and keep it */
-  stop(): void;
-  /** stop and throw it away */
-  discard(): void;
-  togglePause(): void;
-  status(): { phase: "starting" | "recording" | "paused" | "saving"; ms: number };
-  /** the clip on the clipboard, or null if it was thrown away */
-  done: Promise<Clip | null>;
-}
-
-const VIDEO_MIMES = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
-
-export interface VideoInputs {
+/** the sources a person switched on before pressing Record; nothing is opened until they press it */
+export interface TakeInputs {
+  /** the person's own voice */
   mic: boolean;
+  /** what the computer plays: the others on a call, a video's sound */
+  sound: boolean;
   camera?: { track: MediaStreamTrack; position: Position; size: InsetSize };
 }
 
-interface VideoOptions extends VideoInputs {
-  info?: FrameInfo;
-  pick?: Pick;
-  beforeShare?: () => Promise<void>;
-  onLost: (name: string) => void;
+export type TakePhase = "choosing" | "area" | "counting" | "recording" | "paused" | "saving";
+
+export interface TakeOptions extends TakeInputs {
+  /** "audio" is a meeting: the screen is asked for only to hear the computer's sound, and its picture is dropped at once */
+  kind: "video" | "audio";
+  /** seconds counted down before a video begins */
+  countdown: number;
+  /** keep a meeting's sound; without it only the notes and the words are kept */
+  keepSound: boolean;
+  /** ask for a part of the shared screen, in the video's own pixels; null calls the recording off */
+  area?: (screen: HTMLVideoElement) => Promise<Rect | null>;
+  /** something the person should know that doesn't end the recording */
+  onSaid: (text: string) => void;
+  /** the recording has begun (again, after a restart): what can be listened to */
+  onBegin?: (voices: { me: MediaStream | null; others: MediaStream | null }) => void;
+}
+
+export interface TakeResult {
+  /** null for a meeting whose sound was not kept */
+  blob: Blob | null;
+  thumb: Blob | null;
+  width: number;
+  height: number;
+  ms: number;
+  /** when it began */
+  at: number;
+  /** what the browser calls the shared surface */
+  label: string;
+  /** the picked area, or the whole picture */
+  rect: Rect;
+  area: boolean;
+  camera?: Position;
+}
+
+export interface Take {
+  /** stop and keep it */
+  stop(): void;
+  /** stop and throw it away; also closes a picker, an area pick or a countdown */
+  discard(): void;
+  /** throw away what is recorded and begin again with the same sources */
+  restart(): void;
+  togglePause(): void;
+  /** begin now, without the rest of the countdown */
+  skip(): void;
+  status(): { phase: TakePhase; ms: number; count: number };
+  /** loudness now, 0..1 */
+  level(who: "me" | "others"): number;
+  /** the recording, or null if it was thrown away */
+  done: Promise<TakeResult | null>;
+}
+
+const VIDEO_MIMES = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+const AUDIO_MIMES = ["audio/webm;codecs=opus", "audio/webm"];
+
+/** enough for text on a screen to stay sharp, and no more: 1080p is about 3 Mbit/s */
+export const videoBits = (w: number, h: number) => Math.round(Math.min(8_000_000, Math.max(2_500_000, w * h * 1.5)));
+
+/** one track out of the person's voice and the computer's sound */
+function mix(streams: MediaStream[]): { tracks: MediaStreamTrack[]; close(): void } {
+  if (streams.length < 2) return { tracks: streams.flatMap((s) => s.getAudioTracks()), close() {} };
+  const ctx = new AudioContext();
+  const out = ctx.createMediaStreamDestination();
+  for (const s of streams) ctx.createMediaStreamSource(s).connect(out);
+  void ctx.resume().catch(() => {});
+  return { tracks: out.stream.getAudioTracks(), close: () => void ctx.close().catch(() => {}) };
 }
 
 /** One video track, even with a camera. A plain screen needs no canvas. */
-function compose(screen: HTMLVideoElement, cut: Rect | null, camera: HTMLVideoElement | null, placement?: VideoInputs["camera"]) {
+function compose(screen: HTMLVideoElement, cut: Rect | null, camera: HTMLVideoElement | null, placement?: TakeInputs["camera"]) {
   const source = cut ?? { x: 0, y: 0, w: screen.videoWidth, h: screen.videoHeight };
   const layout = camera && placement && videoLayout(source.w, source.h, camera.videoWidth, camera.videoHeight, placement.position, placement.size);
   const width = Math.max(2, Math.round(layout?.width ?? source.w));
@@ -136,10 +188,14 @@ function compose(screen: HTMLVideoElement, cut: Rect | null, camera: HTMLVideoEl
     return () => video.cancelVideoFrameCallback(id);
   });
   // Browsers can suspend presentation callbacks when the shared content is in another tab.
-  let timer: number | undefined;
+  // A hidden page's own timers are held to one a second: this one ticks in a worker.
+  let ticker: Worker | undefined;
   const visibility = () => {
-    window.clearInterval(timer);
-    if (document.hidden) timer = window.setInterval(draw, 1000 / 30);
+    ticker?.terminate();
+    ticker = undefined;
+    if (!document.hidden) return;
+    ticker = new Worker(new URL("./tickWorker.ts", import.meta.url), { type: "module" });
+    ticker.onmessage = draw;
   };
   document.addEventListener("visibilitychange", visibility);
   visibility();
@@ -147,67 +203,87 @@ function compose(screen: HTMLVideoElement, cut: Rect | null, camera: HTMLVideoEl
     width, height, frame: canvas, stream,
     close() {
       document.removeEventListener("visibilitychange", visibility);
-      window.clearInterval(timer);
+      ticker?.terminate();
       cancel.forEach((stop) => stop());
       stream.getTracks().forEach((track) => track.stop());
     },
   };
 }
 
-/** Take ownership of the preview immediately. Cancel also works while a permission prompt is open. */
-export function recordVideo(opts: VideoOptions): Recording {
-  const { camera, info, pick } = opts;
+/** Take ownership of the camera's preview at once. Every phase can be called off, a permission prompt included. */
+export function startTake(opts: TakeOptions): Take {
+  const { camera, kind } = opts;
   const tracks = new Set<MediaStreamTrack>();
   const players: HTMLVideoElement[] = [];
+  const meters: Partial<Record<"me" | "others", Meter>> = {};
   const abort = new AbortController();
   const { signal } = abort;
+  let phase: TakePhase = "choosing";
   let output: ReturnType<typeof compose> | undefined;
+  let sound: ReturnType<typeof mix> | undefined;
   let recorder: MediaRecorder | undefined;
+  /** the recording has begun at least once: only then is there something to keep */
+  let begun = false;
   let keep = false;
+  let again = false;
   let elapsed = 0;
   let since = 0;
   let pausedAt: number | null = null;
-  const duration = () => (pausedAt ?? performance.now()) - since;
+  let count = 0;
+  let skipCount = () => {};
+  /** ends a round that has no encoder to stop (a meeting whose sound isn't kept) */
+  let endRound = () => {};
+  const duration = () => (begun ? (pausedAt ?? performance.now()) - since : 0);
 
   function togglePause() {
-    if (!recorder || signal.aborted) return;
-    if (recorder.state === "recording") {
-      recorder.pause();
+    if (signal.aborted || (phase !== "recording" && phase !== "paused")) return;
+    if (pausedAt === null) {
+      recorder?.pause();
       pausedAt = performance.now();
-    } else if (recorder.state === "paused" && pausedAt !== null) {
-      recorder.resume();
+      phase = "paused";
+    } else {
+      recorder?.resume();
       since += performance.now() - pausedAt;
       pausedAt = null;
+      phase = "recording";
     }
   }
 
-  const status: Recording["status"] = () => {
-    if (signal.aborted) return { phase: "saving", ms: elapsed };
-    if (!recorder) return { phase: "starting", ms: 0 };
-    return { phase: pausedAt === null ? "recording" : "paused", ms: duration() };
-  };
+  function endRecorder() {
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+    else endRound();
+  }
+
+  function restart() {
+    if (signal.aborted || (phase !== "recording" && phase !== "paused")) return;
+    again = true;
+    endRecorder();
+  }
 
   function finish(save: boolean) {
     if (signal.aborted) return;
-    keep = save && !!recorder;
+    keep = save && begun;
+    again = false;
     elapsed = duration();
+    phase = "saving";
     abort.abort();
-    if (recorder && recorder.state !== "inactive") recorder.stop();
+    endRecorder();
     output?.close();
+    sound?.close();
+    meters.me?.close();
+    meters.others?.close();
     tracks.forEach((t) => t.stop());
-    players.forEach((v) => { v.srcObject = null; });
+    players.forEach((v) => (v.srcObject = null));
   }
 
-  function own(track: MediaStreamTrack, name: string) {
+  /** every device opened is held here, so that one place lets them all go */
+  function own(track: MediaStreamTrack, onEnd: () => void) {
     if (signal.aborted) return track.stop();
     tracks.add(track);
-    const ended = () => {
-      if (name !== "Screen") opts.onLost(name);
-      finish(true);
-    };
-    if (track.readyState === "ended") ended();
-    else track.addEventListener("ended", ended, { once: true, signal });
+    if (track.readyState === "ended") onEnd();
+    else track.addEventListener("ended", onEnd, { once: true, signal });
   }
+  const live = (stream: MediaStream | null) => !!stream?.getAudioTracks().some((t) => t.readyState === "live");
 
   async function play(track: MediaStreamTrack) {
     const video = document.createElement("video");
@@ -220,74 +296,157 @@ export function recordVideo(opts: VideoOptions): Recording {
     return video;
   }
 
-  async function run() {
-    if (camera) own(camera.track, "Camera");
-    if (opts.beforeShare) await opts.beforeShare();
-    signal.throwIfAborted();
-    const screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
-    screen.getTracks().forEach((t) => own(t, "Screen"));
-    signal.throwIfAborted();
-    const track = screen.getVideoTracks()[0];
-    if (!track) throw new Error("Choose a screen or window to record.");
-    const audio: MediaStreamTrack[] = [];
-    if (opts.mic) {
-      const voice = await openOne("mic");
-      if (!voice.track) throw new Error(voice.state.message ?? "Microphone unavailable. Try again with Voice off.");
-      own(voice.track, "Microphone");
-      audio.push(voice.track);
+  async function countDown() {
+    phase = "counting";
+    for (count = opts.countdown; count > 0; count--) {
+      await new Promise<void>((resolve) => {
+        const t = window.setTimeout(resolve, 1000);
+        skipCount = () => (window.clearTimeout(t), (count = 1), resolve());
+        signal.addEventListener("abort", () => (window.clearTimeout(t), resolve()), { once: true });
+      });
+      signal.throwIfAborted();
     }
-    signal.throwIfAborted();
-    const [video, room] = await Promise.all([play(track), camera ? play(camera.track) : null]);
-    signal.throwIfAborted();
-    const vw = video.videoWidth, vh = video.videoHeight;
-    const region = pick?.mode === "region" ? pick.rect : null;
-    if (region && (!info || Math.abs(vw / vh - info.width / info.height) >= 0.02 ||
-        (track.getSettings().displaySurface && track.getSettings().displaySurface !== "monitor"))) {
-      throw new Error("Choose the same screen as your region and try again.");
-    }
-    const cut = region && info ? {
-      x: region.x * vw / info.width, y: region.y * vh / info.height,
-      w: region.w * vw / info.width, h: region.h * vh / info.height,
-    } : null;
-    output = compose(video, cut, room, camera);
-    const { width, height, frame, stream } = output;
-    const thumb = thumbnail(frame).catch(() => undefined);
-    const mime = VIDEO_MIMES.find((m) => MediaRecorder.isTypeSupported(m));
-    const rec = new MediaRecorder(new MediaStream([...stream.getVideoTracks(), ...audio]), {
-      ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 6_000_000,
-    });
-    const chunks: Blob[] = [];
-    const stopped = new Promise<void>((resolve, reject) => {
-      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-      rec.onerror = () => reject(new Error("The video encoder stopped unexpectedly."));
-      rec.onstop = () => resolve();
-    });
-    since = performance.now();
-    rec.start(1000);
-    recorder = rec;
-    await stopped;
-    finish(true);
-    if (!keep) return null;
-    if (!chunks.length) throw new Error("No video frames were recorded.");
-    const blob = await withWebmDuration(new Blob(chunks, { type: "video/webm" }), elapsed);
-    const at = Date.now();
-    const rect = region ?? { x: 0, y: 0, w: vw, h: vh };
-    const from: FrameInfo = info ?? { id: at, kind: "video", width: vw, height: vh, x: 0, y: 0, scale: window.devicePixelRatio || 1, windows: [], front: null };
-    const shown = region ? undefined : { ...rect, title: track.label, app: "" };
-    const clip: Clip = {
-      id: clipId(at, salt()), kind: "video", at, width, height, name: clipFileName(at, "video", names()),
-      source: sourceOf(from, region ? "region" : pick?.mode === "window" ? "window" : "screen", rect, shown),
-      note: "", marks: [], ms: elapsed,
-      ...(camera ? { camera: camera.position } : {}),
-    };
-    await addClip(clip, { video: blob, thumb: await thumb });
-    return clip;
+    skipCount = () => {};
   }
 
-  // A dismissed picker can resolve well after the window closes. own() stops any late grant.
-  const cancelled = new Promise<null>((resolve) => {
-    signal.addEventListener("abort", () => { if (!recorder) resolve(null); }, { once: true });
-  });
+  /** the shared screen, and the computer's sound where the person shared that too */
+  async function share(): Promise<{ picture: MediaStreamTrack | null; others: MediaStream | null }> {
+    const wanted = {
+      // a 6K screen is more than an encoder keeps up with: 2560 on its long side holds its text, and every frame
+      video: { frameRate: { ideal: 30, max: 30 }, width: { max: 2560 }, height: { max: 2560 } },
+      // a call's voices are recorded as they are played, not as an echo to be cancelled
+      audio: opts.sound ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
+      systemAudio: opts.sound ? "include" : "exclude",
+      monitorTypeSurfaces: "include",
+      surfaceSwitching: "include",
+    };
+    const screen = await navigator.mediaDevices.getDisplayMedia(wanted as DisplayMediaStreamOptions);
+    const heard = screen.getAudioTracks();
+    const others = heard.length ? new MediaStream(heard) : null;
+    const picture = screen.getVideoTracks()[0] ?? null;
+    if (kind === "video") {
+      if (picture) own(picture, () => finish(true));
+      // the picture goes on without it
+      heard.forEach((t) => own(t, () => opts.onSaid("The computer's sound stopped.")));
+    } else {
+      // a meeting looks at nothing: the picture is let go before anything is kept
+      picture?.stop();
+      heard.forEach((t) => own(t, () => lostVoice("The computer's sound stopped.", () => live(mine))));
+    }
+    if (opts.sound && !others) opts.onSaid("The computer's sound wasn't shared: switch on “share audio” in the picker to have it.");
+    return { picture, others };
+  }
+
+  let mine: MediaStream | null = null;
+  let others: MediaStream | null = null;
+  /** a meeting goes on while anyone can still be heard; a video ends with what it has */
+  function lostVoice(text: string, stillHeard: () => boolean) {
+    if (kind === "audio" && stillHeard()) return opts.onSaid(`${text} Still listening to the rest.`);
+    opts.onSaid(`${text} Recording stopped.`);
+    finish(true);
+  }
+
+  async function run(): Promise<TakeResult | null> {
+    if (camera) own(camera.track, () => (opts.onSaid("Camera disconnected. Recording stopped."), finish(true)));
+    // asked first: the browser answers it only straight after a press
+    const shared = kind === "video" || opts.sound ? await share() : { picture: null, others: null };
+    signal.throwIfAborted();
+    others = shared.others;
+    if (kind === "video" && !shared.picture) throw new Error("Choose a screen, a window or a tab to record.");
+    if (opts.mic) {
+      const voice = await openOne("mic", loadChoice().mic);
+      if (!voice.track) throw new Error(voice.state.message ?? "The microphone didn't open. Allow it for Foundation, or switch the microphone off and record without it.");
+      own(voice.track, () => lostVoice("Microphone disconnected.", () => live(others)));
+      mine = new MediaStream([voice.track]);
+    }
+    signal.throwIfAborted();
+    if (kind === "audio" && !mine && !others) throw new Error("There is nothing to listen to. Switch on the microphone or the computer's sound.");
+    if (mine) meters.me = audioMeter(mine) ?? undefined;
+    if (others) meters.others = audioMeter(others) ?? undefined;
+
+    const [video, room] = await Promise.all([shared.picture ? play(shared.picture) : null, camera && kind === "video" ? play(camera.track) : null]);
+    signal.throwIfAborted();
+    let cut: Rect | null = null;
+    if (video && opts.area) {
+      phase = "area";
+      cut = await opts.area(video);
+      if (!cut) return finish(false), null;
+      signal.throwIfAborted();
+    }
+    if (video) output = compose(video, cut, room, camera);
+    if (kind === "video" || opts.keepSound) sound = mix([mine, others].filter((s): s is MediaStream => !!s));
+    const mime = (kind === "video" ? VIDEO_MIMES : AUDIO_MIMES).find((m) => MediaRecorder.isTypeSupported(m));
+    const encoded = [...(output?.stream.getVideoTracks() ?? []), ...(sound?.tracks ?? [])];
+
+    let chunks: Blob[] = [];
+    let at = Date.now();
+    let thumb: Promise<Blob | null> = Promise.resolve(null);
+    do {
+      again = false;
+      begun = false;
+      if (kind === "video") await countDown();
+      chunks = [];
+      const round = new Promise<void>((resolve, reject) => {
+        endRound = resolve;
+        recorder = undefined;
+        if (!encoded.length) return;
+        const rec = new MediaRecorder(new MediaStream(encoded), {
+          ...(mime ? { mimeType: mime } : {}),
+          audioBitsPerSecond: 96_000,
+          ...(output ? { videoBitsPerSecond: videoBits(output.width, output.height) } : {}),
+        });
+        rec.ondataavailable = (e) => void (e.data.size && chunks.push(e.data));
+        rec.onerror = () => reject(new Error("The encoder stopped unexpectedly."));
+        rec.onstop = () => resolve();
+        rec.start(1000);
+        recorder = rec;
+      });
+      if (output) {
+        // now, so there always is one; and a moment in, when a still screen has surely been drawn
+        const { frame } = output;
+        const first = (thumb = thumbnail(frame, 640).catch(() => null));
+        window.setTimeout(() => {
+          if (begun && !signal.aborted) thumb = thumbnail(frame, 640).then((t) => t ?? first, () => first);
+        }, 700);
+      }
+      at = Date.now();
+      since = performance.now();
+      pausedAt = null;
+      begun = true;
+      phase = "recording";
+      opts.onBegin?.({ me: mine, others });
+      await round;
+    } while (again);
+
+    finish(true);
+    if (!keep) return null;
+    if (encoded.length && !chunks.length) throw new Error("Nothing was recorded.");
+    const type = kind === "video" ? "video/webm" : "audio/webm";
+    return {
+      blob: encoded.length ? await withWebmDuration(new Blob(chunks, { type }), elapsed) : null,
+      thumb: await thumb,
+      width: output?.width ?? 0,
+      height: output?.height ?? 0,
+      ms: elapsed,
+      at,
+      label: shared.picture?.label ?? "",
+      rect: cut ?? { x: 0, y: 0, w: video?.videoWidth ?? output?.width ?? 0, h: video?.videoHeight ?? output?.height ?? 0 },
+      area: !!cut,
+      ...(camera && kind === "video" ? { camera: camera.position } : {}),
+    };
+  }
+
+  // a picker can be answered long after it was called off: own() stops a late grant
+  const cancelled = new Promise<null>((resolve) => signal.addEventListener("abort", () => !begun && resolve(null), { once: true }));
   const done = Promise.race([run(), cancelled]).finally(() => finish(false));
-  return { stop: () => finish(true), discard: () => finish(false), togglePause, status, done };
+  return {
+    stop: () => finish(true),
+    discard: () => finish(false),
+    restart,
+    togglePause,
+    skip: () => skipCount(),
+    status: () => ({ phase, ms: phase === "saving" ? elapsed : duration(), count }),
+    level: (who) => (phase === "recording" ? (meters[who]?.level() ?? 0) : 0),
+    done,
+  };
 }

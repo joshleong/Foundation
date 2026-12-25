@@ -254,7 +254,7 @@ function paste(clip: Clip, at = pointerTarget()) {
   // a file or a picture is the grid's own record of its bytes: on another grid it would be a card nobody there can open
   // (the card's menu sends it, and the server gives that grid its own record)
   const here = activeBoard()?.boardId ?? "";
-  if (clip.board && clip.board !== here && clip.cards.some((c) => c.kind === "media" || (c.kind === "panel" && (c.card.fileId || c.card.panel === "file")))) {
+  if (clip.board && clip.board !== here && clip.cards.some((c) => c.kind === "media" || (c.kind === "panel" && (c.card.fileId || c.card.loop || c.card.panel === "file")))) {
     toast("A file card pastes on the grid it came from. To put it on this one, use Send to grid on its menu.", "warn");
     return;
   }

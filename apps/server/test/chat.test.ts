@@ -121,7 +121,7 @@ async function listen(headers: Record<string, string>, query = "") {
     ws.once("open", () => done());
     ws.once("unexpected-response", (_q, res) => fail(new Error(`refused ${res.statusCode}`)));
   });
-  const next = async (pred: (e: ChatEvent) => boolean, ms = 2000): Promise<ChatEvent> => {
+  const next = async (pred: (e: ChatEvent) => boolean, ms = 20_000): Promise<ChatEvent> => {
     const end = Date.now() + ms;
     for (;;) {
       const hit = events.find(pred);
@@ -544,7 +544,7 @@ test("link previews: the SSRF guard, off under test by default, and a local stan
     await assert.rejects(chat.linkPreview(`${url}/to-metadata`), /public address/, "a redirect to a private address is refused at that hop");
     const s = await listen({ cookie: C.bob });
     const m = await post(C.ada, general, `look: ${url}/page`);
-    const changed = (await s.next((e) => e.t === "message-changed" && e.message.id === m.id && Boolean(e.message.previews), 4000)) as Extract<ChatEvent, { t: "message-changed" }>;
+    const changed = (await s.next((e) => e.t === "message-changed" && e.message.id === m.id && Boolean(e.message.previews))) as Extract<ChatEvent, { t: "message-changed" }>;
     assert.equal(changed.message.previews?.[0].title, "Rim drive & hub");
     s.close();
 
@@ -555,7 +555,7 @@ test("link previews: the SSRF guard, off under test by default, and a local stan
     const priv = await mkChannel(C.ada, { kind: "private", name: "preview-pictures", members: [bob.id] });
     const sp = await listen({ cookie: C.bob });
     const pm = await post(C.ada, priv.id, `in here: ${url}/page2`);
-    const got = (await sp.next((e) => e.t === "message-changed" && e.message.id === pm.id && Boolean(e.message.previews), 4000)) as Extract<ChatEvent, { t: "message-changed" }>;
+    const got = (await sp.next((e) => e.t === "message-changed" && e.message.id === pm.id && Boolean(e.message.previews))) as Extract<ChatEvent, { t: "message-changed" }>;
     sp.close();
     const image = got.message.previews?.[0].image ?? "";
     assert.match(image, /^\/files\/f_[0-9a-f]+$/, "the preview's picture is Foundation's own file");

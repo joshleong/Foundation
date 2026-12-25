@@ -654,13 +654,13 @@ details.agent-tool > .agent-tool-head:hover {
   background: var(--color-raise);
   box-shadow:
     0 0 0 1px var(--color-line-strong),
-    var(--shadow-card);
+    var(--shadow-sheet);
   transition: box-shadow var(--dur-quick) var(--ease-out-soft);
 }
 .agent-composer-box:focus-within {
   box-shadow:
     0 0 0 1.5px var(--color-agent),
-    var(--shadow-card);
+    var(--shadow-sheet);
 }
 .agent-composer.is-over .agent-composer-box {
   box-shadow:

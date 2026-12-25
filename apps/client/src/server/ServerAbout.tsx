@@ -1,87 +1,45 @@
 /**
  * Which server this is, said plainly, and the office network (DESIGN §5 "Server switch"; docs/server.md):
- *  - `ServerAboutView`: this computer, another on your network, or a hosted Foundation; its address, version,
- *    what it serves (grids, files and ChatForm: conversations are kept on it), since when it's up, who's here,
- *    and (to an admin) where its data is.
+ *  - `ServerFacts`: its address, version, what it serves (grids, files and ChatForm: conversations are kept on it),
+ *    since when it's up, who's here, and (to an admin) where its data is; folded behind Details (ServerPanel.tsx).
  *  - `NetworkSectionView`: **On your network**: the switch (an admin at the server's computer), the addresses
  *    teammates type, with copy buttons, the page (built, or **Build the page**), **Invite someone**, who is
  *    signed in from other computers (**Sign out** per row), and the honest notes (plain http, the firewall,
  *    huddles' camera and microphone, the rack for later).
- *  - `ServerNote`: ChatForm strip's dim line, "on this computer · localhost:4410"; pressed, the server panel opens.
+ *  - `ServerNote`: ChatForm strip's dim line, the server's name; pressed, the server panel opens.
  * Presentational views take everything as props (shown on `#/design`); ServerSwitch.tsx owns the calls.
  */
+import { Fragment, type ReactNode } from "react";
 import { SERVER } from "../lib/api";
 import { setUi } from "../state/ui";
 import { shortAddress } from "./model";
-import { OPEN_SERVER_PANEL, WHERE_LABEL, WHERE_NOTE, peopleNow, servesLine, serverOlder, upSince, useServerInfo, whereIs, type Invite, type NetworkSession, type ServerInfo, type Where } from "./info";
-import { CLIENT_DESCRIBE } from "../lib/version";
+import { OPEN_SERVER_PANEL, peopleNow, servesLine, upSince, type Invite, type NetworkSession, type ServerInfo } from "./info";
+import { currentName } from "./known";
+import type { ServerRow } from "./servers";
+import { ChevronGlyph } from "../shell/SpaceGlyph";
 import "./server.css";
 
-export function ServerAboutView({ info, current, now, app = CLIENT_DESCRIBE, onRestart }: { info: ServerInfo; current: string; now?: number; app?: string | null; onRestart?: () => void }) {
-  const where = whereIs(current, info);
-  // a server started from a checkout runs the code it started with while the app updates itself
-  const older = serverOlder(info.build, app);
+/** the technical facts, folded behind Details on a server's page: its address first, then what it says of itself */
+export function ServerFacts({ row, info, now }: { row: Pick<ServerRow, "url" | "about" | "inUse">; info?: ServerInfo | null; now?: number }) {
+  const facts: Array<[string, ReactNode]> = [["Address", <code>{shortAddress(info?.address ?? row.url)}</code>]];
+  if (row.about) facts.push(["What it is", row.about]);
+  if (info) {
+    facts.push(["Version", <code>{info.build || `v${info.version}`}</code>]);
+    if (info.startedAt) facts.push(["Up", upSince(info.startedAt, now)]);
+    if (info.people !== undefined) facts.push(["Here now", peopleNow(info.people)]);
+    facts.push(["Keeps", `${servesLine(info.serves)} Conversations stay on it.`]);
+    if (info.limits) facts.push(["Leaves out", <span data-limits>{info.limits}</span>]);
+    if (info.data) facts.push(["Data", <code>{info.data}</code>]);
+  }
   return (
-    <div className="server-about" data-where={where}>
-      <div className="server-switch-option-head">
-        <strong>{WHERE_LABEL[where]}</strong>
-        <span className="server-about-version">v{info.version}</span>
-      </div>
-      <p className="server-switch-lede">
-        {servesLine(info.serves)} Conversations are kept on this server.
-      </p>
-      {info.limits && (
-        <p className="server-switch-lede" data-limits>
-          {info.limits}
-        </p>
-      )}
-      <dl className="server-facts">
-        <dt>Address</dt>
-        <dd>
-          <code>{shortAddress(info.address ?? current)}</code>
-        </dd>
-        {info.data && (
-          <>
-            <dt>Data</dt>
-            <dd>
-              <code>{info.data}</code>
-            </dd>
-          </>
-        )}
-        {info.startedAt && (
-          <>
-            <dt>Up</dt>
-            <dd>{upSince(info.startedAt, now)}</dd>
-          </>
-        )}
-        {info.build && (
-          <>
-            <dt>Code</dt>
-            <dd>
-              <code>{info.build}</code>
-            </dd>
-          </>
-        )}
-        {info.people !== undefined && (
-          <>
-            <dt>Here now</dt>
-            <dd>{peopleNow(info.people)} connected</dd>
-          </>
-        )}
-      </dl>
-      {older && (
-        <p className="server-about-older" role="status" data-older>
-          <span>{older.words}</span>
-          {onRestart ? (
-            <button type="button" className="f-pill is-accent" onClick={onRestart}>
-              Restart it
-            </button>
-          ) : (
-            <span> Stop and start it where it runs.</span>
-          )}
-        </p>
-      )}
-    </div>
+    <dl className="server-facts">
+      {facts.map(([k, v]) => (
+        <Fragment key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
 
@@ -131,9 +89,9 @@ export function NetworkSectionView(p: NetworkSectionProps) {
   const failed = n.listening.filter((l) => !l.ok);
   const build = n.page.build;
   return (
-    <section className="server-switch-option server-net" data-on={n.on || undefined} aria-label="On your network">
-      <div className="server-switch-option-head">
-        <strong>On your network</strong>
+    <section className="server-net" data-on={n.on || undefined} aria-label="On your network">
+      <div className="server-net-switch">
+        <span>On your network</span>
         <button
           type="button"
           role="switch"
@@ -150,7 +108,7 @@ export function NetworkSectionView(p: NetworkSectionProps) {
 
       {!n.on && !n.wide && (
         <>
-          <p className="server-switch-lede">Teammates on this network open Foundation in a browser at this computer’s address, with nothing to install. Off, only this computer reaches it.</p>
+          <p className="server-switch-lede">Teammates open Foundation in a browser, with nothing to install. Off, only this computer reaches it.</p>
           {!manage && <p className="server-switch-hint">An admin, at the computer this server runs on, turns this on.</p>}
         </>
       )}
@@ -175,12 +133,6 @@ export function NetworkSectionView(p: NetworkSectionProps) {
               {l.address}: {l.error}
             </p>
           ))}
-          {answering.length > 0 && (
-            <p className="server-switch-hint">
-              It answers at {answering.map((l) => l.address).join(", ")} from this computer: it’s listening. Windows may ask to allow Node.js on private networks the first time; press Allow there, or teammates can’t reach it.
-            </p>
-          )}
-
           <div className="server-net-row">
             <span className="server-switch-state">
               <i className="server-switch-dot" data-tone={n.page.built ? "ok" : build?.state === "building" ? "warn" : "bad"} />
@@ -230,9 +182,9 @@ export function NetworkSectionView(p: NetworkSectionProps) {
                     p.onInvite?.();
                   }}
                 >
-                  <input className="f-input server-switch-field" placeholder="Their name" value={p.draft.name} aria-label="Their name" onChange={(e) => p.onDraft?.({ ...p.draft, name: e.target.value })} />
+                  <input className="f-input server-switch-field is-words" placeholder="Their name" value={p.draft.name} aria-label="Their name" onChange={(e) => p.onDraft?.({ ...p.draft, name: e.target.value })} />
                   <div className="server-switch-row">
-                    <input className="f-input server-switch-field" placeholder="Their work email" type="email" value={p.draft.email} aria-label="Their work email" onChange={(e) => p.onDraft?.({ ...p.draft, email: e.target.value })} />
+                    <input className="f-input server-switch-field is-words" placeholder="Their work email" type="email" value={p.draft.email} aria-label="Their work email" onChange={(e) => p.onDraft?.({ ...p.draft, email: e.target.value })} />
                     <button type="submit" className="f-pill is-accent" disabled={!p.draft.email.trim() || p.busy === "invite"}>
                       Invite
                     </button>
@@ -269,13 +221,23 @@ export function NetworkSectionView(p: NetworkSectionProps) {
           )}
           {p.error && <p className="server-switch-error" role="alert">{p.error}</p>}
 
-          <ul className="server-net-notes">
-            <li>Plain http: anyone on this network who can watch traffic could read it. Fine for trying it in the office; the rack server should have HTTPS.</li>
-            <li>Huddles: a browser at an http:// address can’t use the camera or microphone. Teammates with the Foundation app, its Server line set to an address above, can.</li>
-          </ul>
+          <details className="server-fold">
+            <summary>
+              <span>If someone can’t get in</span>
+              <ChevronGlyph />
+            </summary>
+            <ul className="server-net-notes">
+              {answering.length > 0 && (
+                <li>
+                  It answers at {answering.map((l) => l.address).join(", ")} from this computer: it’s listening. Windows may ask to allow Node.js on private networks the first time; press Allow there, or teammates can’t reach it.
+                </li>
+              )}
+              <li>Plain http: anyone on this network who can watch traffic could read it. Fine for trying it in the office; the rack server should have HTTPS.</li>
+              <li>Huddles: a browser at an http:// address can’t use the camera or microphone. Teammates with the Foundation app, its Server line set to an address above, can.</li>
+            </ul>
+          </details>
         </>
       )}
-      <p className="server-switch-hint server-net-later">Later: a Foundation server on your rack. Install it, set its address, and point everyone’s app at it (docs/server.md).</p>
     </section>
   );
 }
@@ -294,17 +256,16 @@ export function takeServerPanelWish(): boolean {
   return w;
 }
 
-export function ServerNoteView({ where, address, onPress }: { where: Where; address: string; onPress?: () => void }) {
+export function ServerNoteView({ name, onPress }: { name: string; onPress?: () => void }) {
   return (
-    <button type="button" className="server-note" onClick={onPress} data-tip="The server ChatForm is on: open the server panel" data-server-note>
-      {WHERE_NOTE[where]} · {shortAddress(address)}
+    <button type="button" className="server-note" onClick={onPress} data-tip="The server ChatForm is on: see the servers" data-server-note>
+      {name}
     </button>
   );
 }
 
-/** ChatForm strip's right end: which server ChatForm is on, dim; pressed, the server panel */
+/** ChatForm strip's right end: which server ChatForm is on, by name, dim; pressed, the servers */
 export function ServerNote() {
   const current = (SERVER || window.location.origin).replace(/\/$/, "");
-  const { info } = useServerInfo(true, 60_000);
-  return <ServerNoteView where={whereIs(current, info)} address={current} onPress={openServerPanel} />;
+  return <ServerNoteView name={currentName(current)} onPress={openServerPanel} />;
 }

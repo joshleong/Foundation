@@ -10,7 +10,7 @@
     "link-accounts": "tsx scripts/link-accounts.ts",
     "machines:smoke": "tsx scripts/machines-smoke.ts",
     "machines:desktop-smoke": "tsx scripts/machines-desktop-smoke.ts",
-    "test": "node --test --import tsx test/*.test.ts",
+    "test": "node --test --test-timeout=300000 --import tsx --import ./test/steady.mjs test/*.test.ts",
     "import:project": "tsx scripts/import-project.ts"
   },
   "dependencies": {

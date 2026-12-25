@@ -9,6 +9,15 @@ pass a field or value the tool's schema rejects. A tool named here that the sess
 (the desktop app has tools the terminal lacks, and some tools load only on request) is looked up
 with the session's tool search first; if it is still absent, use the fallback the row gives.
 
+## When running in Codex
+
+Use the repository's `.agents` installation and its own `project.md`. Read the same playbooks.
+Use the current session's shell, task list and delegation tools where available. Claude model
+names and settings below apply to Claude Code. In Codex inherit the session model and effort
+unless directed otherwise. Use the signed-in session's own thread history for recall. For a
+blind comparison, start each agent with no parent conversation and only the assigned brief.
+If the host cannot do that, report the missing isolation and keep the comparison open.
+
 ## Tools
 
 | pstack names | In Claude Code |
@@ -126,9 +135,8 @@ person's to do; never sign in for them. `project.md` may give the seats names.
 | ChatGPT, through the Codex CLI (`codex`) | `codex login status` prints that it is logged in (with ChatGPT, or with an API key). | `codex exec -s read-only -C <repo> -o <answer-file> "<brief>" < /dev/null`. Close stdin: without it a background run waits forever on "Reading additional input from stdin". `-m <model>` picks a model. Run it with `Bash` in the background and read the answer file. |
 | Gemini, through the Gemini CLI (`gemini`) | `GEMINI_API_KEY` or `GOOGLE_API_KEY` is set, or `~/.gemini/oauth_creds.json` exists, or `~/.gemini/settings.json` names an auth type. Otherwise it asks for a key or an auth method, and it is not signed in. | `gemini -p "<brief>" --approval-mode plan -m <model> < /dev/null > <answer-file>`. `plan` mode is read-only. |
 
-A seat run on an API key spends money on the person's account: use one only when `project.md` or
-the person allows it. A seat on a subscription sign-in costs nothing extra but counts against its
-limits.
+Check the sign-in and project rules before starting a seat. A paid call requires the person's
+authorization for this task (`SKILL.md`, Autonomy). A subscription seat uses its allowance.
 
 ## Worktrees
 
@@ -232,7 +240,7 @@ the set **Worktree cleanup** (`playbooks/worktree-cleanup.md`) confirmed, under 
 ## Transcripts
 
 A session's transcript is `~/.claude/projects/<slug>/<session>.jsonl`. The slug is the workspace
-path with each `:`, `\`, `/` and `.` changed to `-`: `C:\Dev\App` is `C--Dev-App`, and
+path with each `:`, `\`, `/` and `.` changed to `-`: `C:\Work\App` is `C--Work-App`, and
 `/Users/you/proj` is `-Users-you-proj`. The newest `.jsonl` directly in that folder is the current
 session. `<session>/subagents/` holds its subagents' transcripts. A worktree of the same repository
 has its own folder, whose slug starts with the repository's slug. Read only this repository's

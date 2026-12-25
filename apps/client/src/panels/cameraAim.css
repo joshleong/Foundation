@@ -1,0 +1,165 @@
+/* A camera that can move (panels/CameraAim.tsx; docs/design-log.md "The camera's pill"): one pill of glass on the picture it
+   moves. The layer it stands in is the picture's own size and lets everything through but the pill. */
+.camera-pill-over {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-overlay);
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.camera-pill {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2);
+  border-radius: var(--radius-pill);
+  color: var(--color-frost);
+  pointer-events: auto;
+}
+.camera-pill-part { display: flex; align-items: center; }
+.camera-pill-part + .camera-pill-part {
+  margin-left: var(--space-3);
+  padding-left: var(--space-3);
+  /* a hairline the height of the icons, not of the pill */
+  background: linear-gradient(var(--glass-edge), var(--glass-edge)) left center / 1px var(--space-5) no-repeat;
+}
+.camera-pill-btn {
+  display: grid;
+  place-items: center;
+  width: var(--h-control);
+  height: var(--h-control);
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  touch-action: none;
+}
+.camera-pill-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.camera-pill-btn:active { scale: 0.92; }
+.camera-pill-btn[aria-pressed="true"] {
+  background: var(--color-frost);
+  color: var(--color-void);
+}
+@media (hover: hover) {
+  .camera-pill-btn:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--color-frost) 12%, transparent); }
+}
+.camera-pill output {
+  min-width: calc(var(--space-7) + var(--space-1));
+  text-align: center;
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.camera-pill-error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--glass-fill-strong);
+  color: var(--color-bad);
+  font: 500 var(--text-12) / 1.4 var(--font-sans);
+  text-wrap: pretty;
+}
+/* a narrower picture: closer together, then without the number, then without zoom (the tray and the devices menu have it) */
+@container (width < 336px) {
+  .camera-pill-btn { width: var(--h-pill); height: var(--h-pill); }
+  .camera-pill-part + .camera-pill-part { margin-left: var(--space-2); padding-left: var(--space-2); }
+}
+@container (width < 288px) { .camera-pill output { display: none; } }
+@container (width < 252px) { .camera-pill-part.is-zoom { display: none; } }
+@container (width < 190px) { .camera-pill-btn { width: var(--space-6); height: var(--space-6); } }
+
+/* over my own picture in the call: there while it is pointed at, or the keyboard is in it, and above my name */
+.huddle-tile > .camera-pill-over { padding: 0 var(--space-2) calc(var(--h-control) + var(--space-2)); }
+@container (height < 104px) { .camera-pill { padding: 0; } }
+/* out on the grid the portal is small, so the pill hangs from its foot, as wide as it needs to be */
+.meeting-flight > .camera-pill-over {
+  inset: auto auto calc(-1 * var(--space-5)) 50%;
+  width: calc(8 * var(--h-bar));
+  height: calc(var(--h-bar) + var(--space-5));
+  translate: -50% 0;
+  padding: 0;
+}
+/* a finger can't hover, so on a touch screen it is simply there */
+@media (hover: hover) {
+  :is(.huddle-tile, .meeting-flight):not(:hover):not(:focus-within):not(.is-example) > .camera-pill-over > .camera-pill {
+    opacity: 0;
+    translate: 0 var(--space-3);
+    pointer-events: none;
+  }
+}
+.meeting-flight[data-held] > .camera-pill-over { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.huddle-tile, .meeting-flight) > .camera-pill-over > .camera-pill {
+    transition: opacity var(--dur-quick) var(--ease-out-soft), translate var(--dur-pane) var(--ease-spring);
+  }
+  .camera-pill-btn { transition: scale var(--dur-press) var(--ease-out-soft); }
+}
+
+/* in the devices menu it is a line of the camera's row, flat on the menu's own glass */
+.huddle-device > .camera-pill-over {
+  position: static;
+  container-type: inline-size;
+  align-items: flex-start;
+  margin: 0 0 var(--space-4) var(--beside);
+  padding: 0;
+}
+.huddle-device > .camera-pill-over > .camera-pill {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* the picture you drag, in the call tray */
+.camera-aim {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.camera-aim-view { position: relative; }
+.camera-aim-picture {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-pane);
+  background: var(--color-panel);
+}
+.camera-aim-picture.is-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+.camera-aim-picture.is-draggable:active { cursor: grabbing; }
+.camera-aim-picture:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.camera-aim-picture video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  pointer-events: none;
+}
+.camera-aim-note {
+  margin: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.45 var(--font-sans);
+  text-wrap: pretty;
+}
+
+/* the design page */
+.camera-pill-examples { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
+.camera-pill-examples > .huddle-tile { width: 480px; aspect-ratio: 3 / 2; max-width: 100%; }
+.camera-pill-examples > :nth-child(2) { width: 336px; }
+.camera-pill-examples > :nth-child(3) { width: 240px; }

@@ -45,6 +45,12 @@
   gap: 3px;
   transform-origin: 0 0;
 }
+/* the second agent on one card says who it is above its arrow, so neither tag covers the other */
+.crew-cursor.is-above .crew-tag {
+  top: auto;
+  bottom: calc(100% + var(--space-2));
+  transform-origin: 0 100%;
+}
 .crew-name {
   padding: 3px 8px 3px 7px;
   border-radius: var(--radius-pill);
@@ -53,6 +59,13 @@
   font: 600 var(--text-11) / 1.15 var(--font-sans);
   white-space: nowrap;
   box-shadow: 0 1px 0 color-mix(in srgb, var(--color-frost) 10%, transparent);
+}
+/* its picture sits in the pill (2026-12-23), whose colour is the picture's ring: 24 in 28, 2 px all round */
+.crew-name.has-face {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
 }
 .crew-with {
   font-weight: 500;
@@ -493,7 +506,7 @@
 /* a person's note says whose it is in the same place, quietly: ink on the panel's tint, their face at its start */
 .card-maker.is-person {
   background: color-mix(in srgb, var(--color-frost) 6%, transparent);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 
 /* an agent's small picture (characters/AgentIcon.tsx): the character it wears, in a circle; with none (or one that
@@ -519,6 +532,21 @@
   height: 100%;
   object-fit: cover;
   object-position: 50% 14%;
+}
+/* on a cursor (shell/CrewFace.tsx): no ring of its own, what holds it is the ring; with no picture, the ✦ in its crew
+   colour. The still is drawn closer than a card's: a face, told apart at 18 to 24 px */
+.agent-icon.crew-face {
+  background: var(--color-raise);
+  box-shadow: none;
+  color: var(--crew);
+}
+.crew-face[data-still="portrait"] img {
+  object-position: 50% 24%;
+  transform: scale(1.15);
+}
+.crew-face[data-still="thumb"] img {
+  transform: scale(1.7);
+  transform-origin: 50% 12%;
 }
 .card-maker.is-inline {
   flex-shrink: 0;

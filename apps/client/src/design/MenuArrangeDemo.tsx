@@ -5,6 +5,15 @@ import { ChevronGlyph, ContentsGlyph, SectionGlyph, SpaceGlyph } from "../shell/
 import type { SpaceKind } from "../lib/grids";
 import { HuddleGroup } from "../shell/SideHuddles";
 import type { HuddlePlace } from "../lib/huddlePlaces";
+import { useState } from "react";
+import { PaneViews, type PaneView } from "../shell/PaneViews";
+import { IconGrid } from "../shell/IconPicker";
+import { PinGlyph } from "../shell/glyphs";
+import { viewGlyph } from "../shell/SidePane";
+import { LineIcon } from "../lib/gridIcons";
+import type { IconName } from "../lib/gridIconPaths";
+import type { GridMark, Tint } from "../lib/gridMarksLogic";
+import s from "./panel-demos.module.css";
 
 const HUDDLES: HuddlePlace[] = [
   { board: "supply", portal: "h1", name: "Fan shroud review", who: "Ada, Kai", live: true },
@@ -157,6 +166,53 @@ export function MenuArrangeDemo() {
         </div>
         <div className="floor-demo-caption">Filter by type and check the path before opening a result.</div>
       </div>
+    </div>
+  );
+}
+
+type View = "all" | "recent" | "notes" | "tables" | "sessions" | "chats";
+const STRIP: PaneView<View>[] = [
+  { id: "all", name: "All Grids", hint: "Every grid, as a tree", glyph: viewGlyph("all") },
+  { id: "recent", name: "Recent", hint: "The grid you opened last first", glyph: viewGlyph("recent") },
+  { id: "notes", name: "Notes", hint: "Your notes", glyph: viewGlyph("notes") },
+  { id: "tables", name: "Tables", hint: "Tables on your grids", glyph: viewGlyph("tables") },
+  { id: "sessions", name: "Sessions", hint: "Coding sessions", glyph: viewGlyph("sessions"), live: { n: 2, word: "working" } },
+  { id: "chats", name: "Chats", hint: "Channels and direct messages", glyph: viewGlyph("chats") },
+];
+const line = (name: string, icon: IconName, tint?: Tint, d = 0, folder = false) => (
+  <div key={name} className="space-row" style={depth(d)}>
+    {folder ? <button type="button" className="grid-caret is-open" tabIndex={-1} aria-label={`Fold ${name}`}><ChevronGlyph /></button> : <span className="grid-caret is-none" aria-hidden />}
+    <button type="button" className="pane-row space-open" tabIndex={-1}>
+      <span className="pane-glyph" aria-hidden><LineIcon name={icon} tint={tint} /></span>
+      <span className="pane-label">{name}</span>
+    </button>
+  </div>
+);
+
+/** The side menu, refreshed (2026-12-24): its lists as marks, pinned grids, an icon and a colour for each, branches on a line. */
+export function MenuMarksDemo() {
+  const [view, setView] = useState<View>("all");
+  const [mark, setMark] = useState<GridMark>({ tint: "amber" });
+  const pane = { width: 272, padding: "var(--space-3) 0", borderRadius: "var(--radius-pane)" } as CSSProperties;
+  return (
+    <div className={s.marks} data-design-menu-marks>
+      <div className="side-pane is-marked f-paper" style={pane}>
+        <div className="pane-pick has-views"><PaneViews views={STRIP} now={view} onPick={(v) => setView(v)} /></div>
+        <div className="pane-scroll">
+          <div className="grid-kind is-pinned">
+            <button type="button" className="grid-kind-head" tabIndex={-1}><span className="grid-caret is-open" aria-hidden><ChevronGlyph /></span><PinGlyph size={14} /><span className="grid-kind-name">Pinned</span><span className="pane-when">2</span></button>
+            {line("Solar roof", mark.icon ?? "sun", mark.tint)}
+            {line("Weekly plan", "calendar-days", "teal")}
+          </div>
+          <Kind name="Grids" n={5}>
+            {line("Heat pump review", "thermometer", "rose", 0, true)}
+            <div className="grid-kids" style={depth(0)}>{line("Compressor", "gauge", undefined, 1)}{line("Fan and air path", "fan", undefined, 1)}</div>
+            {line("Factory floor", "factory", "blue")}
+            {line("Customer visits", "handshake")}
+          </Kind>
+        </div>
+      </div>
+      <div className={`icon-picker ${s.still}`}><IconGrid name="Solar roof" mark={mark} onSet={setMark} /></div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
-import { councilPrompt, councilServer, councilText } from "./council.mjs";
+import { councilPrompt, councilServer, councilText, twoSentences } from "./council.mjs";
 
 const example = { name: "Rowan", role: "reviewer", history: "", section: "", request: "Rowan, what next?" };
 const prompt = (request) => councilPrompt({ ...example, request });
@@ -29,8 +29,16 @@ test("role, Grid text and speech stay separate and a name prefix is not eaten", 
   assert.doesNotMatch(user.content, /say my name first|im_end|Hey Rowan/);
   assert.match(user.content, /drawing.step/);
   assert.match(user.content, /Sam: Confirm the hole/);
-  assert.match(user.content, /Request: summarize$/);
+  assert.match(user.content, /\nsummarize$/);
+  assert.match(system.content, /^You are Rowan, a friendly colleague on a voice call\./);
   assert.match(prompt("Rowanberry, please help").messages[1].content, /Rowanberry/);
+});
+
+test("a spoken answer is two sentences, and nobody's opening words are in its background", () => {
+  const p = councilPrompt({ ...example, request: "Rowan, what next?", history: "Rowan: Hi, I’m Rowan. Just say my name when you need me.\nSam: Confirm the hole" });
+  assert.doesNotMatch(p.messages[1].content, /when you need me/);
+  assert.equal(councilText("Check the 2 mounts, e.g. the left one. Then try the lens. After that, call Sam.", p), "Check the 2 mounts, e.g. the left one. Then try the lens.");
+  assert.equal(twoSentences("Check the mounts. Then"), undefined);
 });
 
 test("a direct scheduling question quotes its source and never fills in a missing time", () => {

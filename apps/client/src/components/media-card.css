@@ -127,7 +127,7 @@
 /* ---------- a picture held over another: the one that would take it lights, and says so ---------- */
 
 .frame-anchor.is-stack-target > .frame-card.media-card {
-  box-shadow: 0 0 0 2.5px var(--select);
+  box-shadow: 0 0 0 2.5px var(--color-pulse);
 }
 .frame-anchor.is-stack-target .media-host::after {
   content: "Stack";
@@ -138,7 +138,7 @@
   translate: -50% -50%;
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-pill);
-  background: var(--select);
+  background: var(--color-pulse);
   color: var(--color-on-fill);
   font: 600 var(--text-12) / 1.4 var(--font-sans);
   pointer-events: none;
@@ -174,7 +174,7 @@
   content: "";
   position: absolute;
   inset: 7px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   background: var(--color-over-room);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-room-shade) 60%, transparent);
 }
@@ -192,6 +192,35 @@
    own grips stand on those same edges, and the card's would take the press */
 .frame-anchor:has(> .frame-card.is-cropping) :is(.frame-edge, .map-resize) {
   display: none;
+}
+
+/* ---------- a picture without its background (PictureCut.tsx) ---------- */
+
+/* it stands on the section: no paper, no well while it loads, no edge (its soft shadow is in the picture itself, black
+   that a dark ground doesn't show) */
+.frame-card.media-card.is-cutout :is(.media-host, img) {
+  background: transparent;
+}
+.media-cut-preview {
+  cursor: crosshair;
+}
+.media-cut-word {
+  align-self: center;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+.media-cut-word:empty {
+  display: none;
+}
+.media-cut-word:not(:empty) {
+  padding: 0 var(--space-2);
+}
+/* on a small card the two choices give way to Keep and Cancel */
+@container picture (width < 250px) {
+  .media-cut-more {
+    display: none !important;
+  }
 }
 
 /* ---------- #/design, "Using a card": a picture's fit, crop and stack (design/MediaStackDemo.tsx) ---------- */
@@ -259,7 +288,7 @@ body.is-viewer .frame-card.media-card {
   border-radius: var(--radius-card);
   background: var(--color-panel);
   box-shadow:
-    0 0 0 1px var(--face-line),
+    0 0 0 1px var(--color-face-line),
     var(--shadow-sheet);
   rotate: var(--tilt, 0deg);
   transition:
@@ -298,7 +327,7 @@ body.is-viewer .frame-card.media-card {
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--color-panel);
-  box-shadow: var(--shadow-card-lift);
+  box-shadow: var(--shadow-lift);
   scale: 1.04;
   pointer-events: none;
   cursor: grabbing;
@@ -354,7 +383,7 @@ body.is-viewer .frame-card.media-card {
 }
 .media-pile > i {
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--face-line) 60%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--color-face-line) 60%, transparent),
     var(--shadow-pile);
 }
 /* the edges that show are the pile's to be picked up by (ObjectFrame grabAt): the top picture is still lifted off
@@ -615,7 +644,7 @@ body.is-viewer .media-pile > i {
   scale: var(--lift-s, 1);
 }
 .frame-card.media-card.is-stack > .frame-body > .media-host:is(:has(.media-take:is(:active, :focus-visible)), .is-lift) {
-  box-shadow: var(--shadow-card-lift);
+  box-shadow: var(--shadow-lift);
 }
 .frame-card.media-card.is-stack:has(.media-take:is(:active, :focus-visible), .media-host.is-lift) > .media-pile > i:nth-last-child(1) {
   translate: 9px 11px;

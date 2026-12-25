@@ -626,9 +626,9 @@ export function VmMenuBody({ choices, onPick, apps, onHost }: { choices: VmChoic
 function ToolArtMini() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="2" y="3" width="14" height="12" rx="2" stroke="var(--line)" />
-      <path d="M2 6.5h14" stroke="var(--line)" />
-      <path d="M5 9.5h5M5 12h3" stroke="color-mix(in srgb, var(--tool-accent) 65%, var(--ink))" />
+      <rect x="2" y="3" width="14" height="12" rx="2" stroke="var(--color-line)" />
+      <path d="M2 6.5h14" stroke="var(--color-line)" />
+      <path d="M5 9.5h5M5 12h3" stroke="color-mix(in srgb, var(--tool-accent) 65%, var(--color-frost))" />
     </svg>
   );
 }
@@ -639,15 +639,15 @@ export function WeightMark({ weight, size = 18 }: { weight: 0 | 1 | 2 | 3; size?
   if (weight === 0)
     return (
       <svg className="vm-weight is-remote" width={size} height={size} viewBox="0 0 18 18" fill="none" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <rect x="1.5" y="3" width="6" height="5" rx="1" stroke="var(--line)" />
-        <rect x="10.5" y="10" width="6" height="5" rx="1" stroke="color-mix(in srgb, var(--tool-accent) 65%, var(--ink))" />
-        <path d="M4.5 8v4.5h6" stroke="color-mix(in srgb, var(--tool-accent) 65%, var(--ink))" strokeDasharray="1.6 1.8" />
+        <rect x="1.5" y="3" width="6" height="5" rx="1" stroke="var(--color-line)" />
+        <rect x="10.5" y="10" width="6" height="5" rx="1" stroke="color-mix(in srgb, var(--tool-accent) 65%, var(--color-frost))" />
+        <path d="M4.5 8v4.5h6" stroke="color-mix(in srgb, var(--tool-accent) 65%, var(--color-frost))" strokeDasharray="1.6 1.8" />
       </svg>
     );
   return (
     <svg className={`vm-weight is-${weight}`} width={size} height={size} viewBox="0 0 18 18" aria-hidden>
       {[0, 1, 2].map((i) => (
-        <rect key={i} x={1.5 + i * 5.5} y={11 - i * 4} width="4" height={5 + i * 4} rx="1" fill={i < weight ? "color-mix(in srgb, var(--tool-accent) 65%, var(--ink))" : "var(--line)"} />
+        <rect key={i} x={1.5 + i * 5.5} y={11 - i * 4} width="4" height={5 + i * 4} rx="1" fill={i < weight ? "color-mix(in srgb, var(--tool-accent) 65%, var(--color-frost))" : "var(--color-line)"} />
       ))}
     </svg>
   );
@@ -742,15 +742,15 @@ export function MoreGlyph() {
  * lines (`--ink-soft`), and the tile's accent (`--tool-accent`, set by its group).
  */
 export function ToolArt({ kind }: { kind: ToolArtKind }) {
-  const paper = { fill: "var(--color-raise)", stroke: "var(--line-strong)", strokeWidth: 1 } as const;
-  const ink = { stroke: "var(--ink-soft)", strokeWidth: 1.5, strokeLinecap: "round" as const, fill: "none" };
+  const paper = { fill: "var(--color-raise)", stroke: "var(--color-line-strong)", strokeWidth: 1 } as const;
+  const ink = { stroke: "var(--color-mist)", strokeWidth: 1.5, strokeLinecap: "round" as const, fill: "none" };
   const accent = "var(--tool-accent)";
   const inner = (() => {
     switch (kind) {
       case "empty":
         return (
           <>
-            <rect x="8" y="8" width="48" height="33" rx="4" fill="none" stroke="var(--ink-faint)" strokeDasharray="3 3" />
+            <rect x="8" y="8" width="48" height="33" rx="4" fill="none" stroke="var(--color-dim)" strokeDasharray="3 3" />
             <path d="M32 19v11M26.5 24.5h11" stroke={accent} strokeWidth="2" strokeLinecap="round" />
           </>
         );
@@ -759,10 +759,10 @@ export function ToolArt({ kind }: { kind: ToolArtKind }) {
         return (
           <>
             <rect x="8" y="8" width="48" height="34" rx="4" {...paper} />
-            <path d="M8 16h48" stroke="var(--line-strong)" />
-            <circle cx="13" cy="12" r="1.3" fill="var(--ink-faint)" />
-            <circle cx="17" cy="12" r="1.3" fill="var(--ink-faint)" />
-            <rect x="22" y="10" width="28" height="4" rx="2" fill="color-mix(in srgb, var(--ink-soft) 16%, transparent)" />
+            <path d="M8 16h48" stroke="var(--color-line-strong)" />
+            <circle cx="13" cy="12" r="1.3" fill="var(--color-dim)" />
+            <circle cx="17" cy="12" r="1.3" fill="var(--color-dim)" />
+            <rect x="22" y="10" width="28" height="4" rx="2" fill="color-mix(in srgb, var(--color-mist) 16%, transparent)" />
             {kind === "fill" ? (
               <rect x="11" y="19" width="42" height="20" rx="2" fill={accent} opacity="0.85" />
             ) : (
@@ -778,7 +778,7 @@ export function ToolArt({ kind }: { kind: ToolArtKind }) {
           <>
             <rect x="8" y="9" width="48" height="31" rx="3" {...paper} />
             <rect x="8.5" y="9.5" width="47" height="7" rx="2.5" fill={accent} opacity="0.85" />
-            <path d="M8 24h48M8 32h48M24 9v31M40 9v31" stroke="var(--line-strong)" />
+            <path d="M8 24h48M8 32h48M24 9v31M40 9v31" stroke="var(--color-line-strong)" />
             <path d="M12 28.5h8M28 28.5h7M44 20.5h7M12 36h6" {...ink} />
           </>
         );
@@ -786,8 +786,8 @@ export function ToolArt({ kind }: { kind: ToolArtKind }) {
         return (
           <>
             <path d="M8 13l15-5 18 5 15-5v29l-15 5-18-5-15 5z" {...paper} />
-            <path d="M23 8v29M41 13v29" stroke="var(--line-strong)" />
-            <path d="M11 30c6-6 12 2 19-4s14-2 23-8" stroke="var(--ink-faint)" strokeWidth="1.5" fill="none" strokeDasharray="2 3" />
+            <path d="M23 8v29M41 13v29" stroke="var(--color-line-strong)" />
+            <path d="M11 30c6-6 12 2 19-4s14-2 23-8" stroke="var(--color-dim)" strokeWidth="1.5" fill="none" strokeDasharray="2 3" />
             <path d="M32 31c-4-5-6-8-6-11a6 6 0 0112 0c0 3-2 6-6 11z" fill={accent} />
             <circle cx="32" cy="20" r="2.2" fill="var(--color-raise)" />
           </>
@@ -796,7 +796,7 @@ export function ToolArt({ kind }: { kind: ToolArtKind }) {
         return (
           <>
             <path d="M16 6h24l9 9v28H16z" {...paper} />
-            <path d="M40 6v9h9" fill="none" stroke="var(--line-strong)" />
+            <path d="M40 6v9h9" fill="none" stroke="var(--color-line-strong)" />
             <path d="M21 15h12" stroke={accent} strokeWidth="2.5" strokeLinecap="round" />
             <path d="M21 22h22M21 27h19M21 32h22M21 37h12" {...ink} />
           </>
@@ -822,7 +822,7 @@ export function ToolArt({ kind }: { kind: ToolArtKind }) {
           <>
             <rect x="8" y="12" width="36" height="28" rx="3" {...paper} />
             <circle cx="17" cy="20" r="3" fill={accent} opacity="0.85" />
-            <path d="M10 37l10-10 7 6 5-4 10 8" stroke="var(--ink-soft)" strokeWidth="1.5" fill="none" strokeLinejoin="round" />
+            <path d="M10 37l10-10 7 6 5-4 10 8" stroke="var(--color-mist)" strokeWidth="1.5" fill="none" strokeLinejoin="round" />
             <circle cx="47" cy="15" r="9" fill={accent} />
             <path d="M47 20v-9M43 14.5l4-4 4 4" stroke="var(--color-raise)" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
           </>
@@ -830,10 +830,10 @@ export function ToolArt({ kind }: { kind: ToolArtKind }) {
       case "machine":
         return (
           <>
-            <rect x="8" y="8" width="48" height="33" rx="4" fill="var(--color-abyss)" stroke="var(--line-strong)" />
+            <rect x="8" y="8" width="48" height="33" rx="4" fill="var(--color-abyss)" stroke="var(--color-line-strong)" />
             <path d="M14 18l5 4-5 4" stroke={accent} strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
             <path d="M22 27h9" stroke={accent} strokeWidth="1.8" strokeLinecap="round" />
-            <path d="M14 34h22M14 14h14" stroke="var(--ink-faint)" strokeWidth="1.4" strokeLinecap="round" />
+            <path d="M14 34h22M14 14h14" stroke="var(--color-dim)" strokeWidth="1.4" strokeLinecap="round" />
           </>
         );
       case "os":
@@ -842,15 +842,15 @@ export function ToolArt({ kind }: { kind: ToolArtKind }) {
             <rect x="8" y="6" width="48" height="31" rx="3" {...paper} />
             <path d="M28 37l-2 6M36 37l2 6M22 43h20" {...ink} />
             <rect x="12" y="10" width="20" height="14" rx="1.5" fill={accent} opacity="0.85" />
-            <rect x="27" y="17" width="24" height="15" rx="1.5" fill="var(--color-raise)" stroke="var(--line-strong)" />
-            <path d="M27 20.5h24" stroke="var(--line-strong)" />
-            <path d="M8 33h48" stroke="var(--line-strong)" />
+            <rect x="27" y="17" width="24" height="15" rx="1.5" fill="var(--color-raise)" stroke="var(--color-line-strong)" />
+            <path d="M27 20.5h24" stroke="var(--color-line-strong)" />
+            <path d="M8 33h48" stroke="var(--color-line-strong)" />
           </>
         );
       case "card":
         return (
           <>
-            <rect x="6" y="6" width="52" height="37" rx="4" fill="none" stroke="var(--ink-faint)" strokeDasharray="3 3" />
+            <rect x="6" y="6" width="52" height="37" rx="4" fill="none" stroke="var(--color-dim)" strokeDasharray="3 3" />
             <rect x="16" y="13" width="32" height="23" rx="3" {...paper} />
             <rect x="19" y="16" width="12" height="9" rx="1.5" fill={accent} opacity="0.85" />
             <path d="M34 18h10M34 22h7M19 30h22" {...ink} />
@@ -859,7 +859,7 @@ export function ToolArt({ kind }: { kind: ToolArtKind }) {
       case "neuron":
         return (
           <>
-            <path d="M12 12L32 24M12 36L32 24M32 24L52 14M32 24L52 34" stroke="var(--ink-faint)" strokeWidth="2" />
+            <path d="M12 12L32 24M12 36L32 24M32 24L52 14M32 24L52 34" stroke="var(--color-dim)" strokeWidth="2" />
             <circle cx="12" cy="12" r="4" {...paper} />
             <circle cx="12" cy="36" r="4" {...paper} />
             <circle cx="52" cy="14" r="4" {...paper} />

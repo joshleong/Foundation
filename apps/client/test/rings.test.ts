@@ -75,7 +75,6 @@ const CHOSEN: Array<{ file: string; selector: string }> = [
   { file: "components/format-bar.css", selector: ".fmt-swatch.is-on" },
   { file: "components/section-layout.css", selector: ".sec-lay-opt.is-on" },
   { file: "components/sectionCrew.css", selector: ".add-avatar.is-on" },
-  { file: "components/sectionCrew.css", selector: ".add-kind.is-on" },
   { file: "components/sectionCrew.css", selector: ".add-way.is-on" },
   { file: "components/sectionCrew.css", selector: ".add-way.is-on .add-way-radio" },
   { file: "components/sectionCrew.css", selector: ".agents-tab.is-on" },
@@ -90,7 +89,6 @@ const CHOSEN: Array<{ file: string; selector: string }> = [
   { file: "panels/pipeline.css", selector: ".pipe-pick.is-on" },
   { file: "panels/remote-desktop.css", selector: ".remote-peer.is-chosen" },
   { file: "rune/rune.css", selector: ".rune-option.is-current" },
-  { file: "server/server.css", selector: ".server-switch-kinds .server-switch-kind[aria-checked=\"true\"]" },
   { file: "shell/agentSetup.css", selector: ".setup-model.is-on" },
   { file: "shell/agentSetup.css", selector: ".setup-model.is-on .setup-model-radio" },
   { file: "shell/agentSetup.css", selector: ".setup-t3-agent.is-on" },
@@ -140,7 +138,7 @@ test("a pick's ring comes from the tokens; the controls that still ring what is 
 
 test("a table's ring is the weight of every pick, on the grid lines", () => {
   const ring = all.find((r) => r.file === "App.css" && r.selector === ".sel-ring")!;
-  assert.equal(ring.decls.find((d) => d.prop === "border")?.value, "var(--ring-w) solid var(--select)");
+  assert.equal(ring.decls.find((d) => d.prop === "border")?.value, "var(--ring-w) solid var(--color-pulse)");
 });
 
 test("a scope that sets the accent again sets the focus ring again", () => {

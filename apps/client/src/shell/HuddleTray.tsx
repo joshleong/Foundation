@@ -1,11 +1,14 @@
 /** The live call extends the tool pill. Off a Grid, the tray follows the call.
  * Sound belongs to the shell and each moved video has just one playback surface.
+ * A camera that can move is aimed from the button beside Camera (panels/CameraAim.tsx).
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { durations, easings, springs } from "@foundation/ui";
-import { Together, TogetherSeat } from "../panels/Together";
+import { Together, TogetherSeat, type Standing } from "../panels/Together";
+import { rememberInvite, useInvites } from "../panels/invites";
+import { standingOf } from "../panels/inviteLogic";
 import { togetherLooks } from "../panels/togetherLooks";
 import { leaveHuddle, useJoinedRoom, useRoom, type HuddleRoom, type RoomView } from "../lib/huddle";
 import { applySpeaker, onSpeaker } from "../lib/media";
@@ -20,7 +23,10 @@ import { useChat } from "../chat/model";
 import { reachable, recentPings, sendPing } from "../chat/ping";
 import { inviteRows, pingGroups, type PingRow } from "../chat/pingLogic";
 import { othersOn, useWhereabouts } from "../lib/whereabouts";
-import { CallVideo, LeaveGlyph, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph } from "../panels/HuddleCall";
+import { CameraAim, AimGlyph, type Aim } from "../panels/CameraAim";
+import { moverOf } from "../lib/cameraMove";
+import { CallVideo, Portrait } from "../panels/HuddleCall";
+import { LeaveGlyph, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, ScreenGlyph } from "../panels/callGlyphs";
 import "./huddleTray.css";
 
 // ---------------------------------------------------------------- the call's sound, here
@@ -83,8 +89,8 @@ export interface TrayPerson {
 
 export interface TrayInvite {
   rows: InviteRow[];
-  invited: Set<string>;
-  pending?: Set<string>;
+  /** where each of them stands: to invite, on its way, invited, and what they answered */
+  standing(id: string): Standing;
   onInvite(r: PingRow): void;
 }
 
@@ -103,6 +109,10 @@ export interface CallTrayProps {
   /** someone else shares now: Screen waits */
   screenBy?: string | null;
   sound: boolean;
+  /** my camera, while it is on and can move */
+  aim?: Aim | null;
+  /** opened on aiming (the design page) */
+  aiming?: boolean;
   listen?: { on: boolean; toggle(): void };
   on: {
     mic(): void;
@@ -120,10 +130,18 @@ export function CallTray(p: CallTrayProps) {
   const present = useIsPresent();
   const reduce = useReducedMotion();
   const closed = p.docked ? { width: 0 } : { opacity: 0, y: 12, scale: 0.96 };
-  const [expanded, expand] = useState(false);
+  const [panel, show] = useState<"people" | "aim" | null>(p.aiming ? "aim" : null);
+  const expanded = panel === "people";
+  const aiming = panel === "aim" && Boolean(p.aim);
+  const back = useRef<HTMLButtonElement | null>(null);
+  const toggle = (which: "people" | "aim") => (e: React.MouseEvent<HTMLButtonElement>) => {
+    back.current = e.currentTarget;
+    show(panel === which ? null : which);
+  };
   useEffect(() => {
+    // aiming stays open while you look at the grid: only the people close on a press elsewhere
     if (!expanded) return;
-    const close = (e: Event) => { if (!ref.current?.contains(e.target as Node)) expand(false); };
+    const close = (e: Event) => { if (!ref.current?.contains(e.target as Node)) show(null); };
     document.addEventListener("pointerdown", close, true);
     document.addEventListener("focusin", close, true);
     return () => {
@@ -139,10 +157,10 @@ export function CallTray(p: CallTrayProps) {
       role="region"
       aria-label={"In the huddle: " + p.name}
       onKeyDown={e => {
-        if (!expanded || e.key !== "Escape") return;
+        if (!(expanded || aiming) || e.key !== "Escape") return;
         e.stopPropagation();
-        expand(false);
-        ref.current?.querySelector<HTMLButtonElement>(".huddle-tray-toggle")?.focus();
+        show(null);
+        back.current?.focus();
       }}
       data-huddle-tray
       inert={!present}
@@ -186,9 +204,13 @@ export function CallTray(p: CallTrayProps) {
 
       {p.docked && (
         <div className="huddle-tray-people" data-huddle-tray-people>
-          <HuddlePeople me={p.self} inCall={p.inCall.filter(who => !who.agent)} invite={p.invite} label="People in the huddle and to invite" size="var(--huddle-fig-w)" />
+          <HuddlePeople me={p.self} inCall={p.inCall.filter(who => !who.agent)} invite={p.invite} label="People in the huddle and to invite" size="min(72px, calc(100cqw / (var(--fig-n) * 0.74 + 0.52)))" />
         </div>
       )}
+      </div>}
+
+      {aiming && present && <div className={p.docked ? "f-glass huddle-tray-list is-aim" : "huddle-tray-aiming"}>
+        <CameraAim aim={p.aim!} />
       </div>}
 
       <div className="huddle-tray-foot" role="toolbar" aria-label="Devices">
@@ -202,7 +224,7 @@ export function CallTray(p: CallTrayProps) {
           </button>
           <button type="button" className="f-pill huddle-tray-toggle" aria-label="Invite people"
             aria-expanded={expanded} data-tip={expanded ? "Hide people" : p.name + " · " + p.status + " · People and invitations"}
-            onClick={() => expand(!expanded)}>
+            onClick={toggle("people")}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" aria-hidden>
               <circle cx="6" cy="5" r="2.6"/><path d="M1.5 13c0-4.8 9-4.8 9 0M11 6h4m-2-2v4"/>
             </svg>
@@ -211,6 +233,10 @@ export function CallTray(p: CallTrayProps) {
         </>}
         <Device on={p.mic} label="Mic" tip={p.mic ? "Mute" : "Unmute"} glyph={p.mic ? <MicGlyph /> : <MicOffGlyph />} onPress={p.on.mic} id="mic" />
         <Device on={p.cam} label="Camera" tip={p.cam ? "Camera off" : "Camera on"} glyph={p.cam ? <CamGlyph /> : <CamOffGlyph />} onPress={p.on.cam} id="cam" />
+        {p.aim && <button type="button" className="f-pill huddle-tray-device huddle-tray-aim" aria-label="Aim the camera" aria-expanded={aiming}
+          data-tip={aiming ? "Done aiming" : "Aim the camera: turn it, tilt it, zoom"} data-huddle-aim onClick={toggle("aim")}>
+          <AimGlyph />
+        </button>}
         <Device
           on={p.screen}
           label="Screen"
@@ -255,31 +281,42 @@ export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, w
   const looks = togetherLooks([...(me ? [me] : []), ...inCall.map(p => p.name), ...rows.map(r => r.name)]);
   let at = 0;
   return <>
+    {typeof invite === "string" && <span className="huddle-tray-note">{invite}</span>}
     <Together label={label} size={size} count={looks.length + more} wrap={wrap}>
       {me && <TogetherSeat name={me} label="You" look={looks[at++]} on />}
-      {inCall.map(who => <TogetherSeat key={who.id ?? who.name} name={who.name} look={looks[at++]} on />)}
+      {inCall.map(who => <TogetherSeat key={who.id ?? who.name} name={who.name} look={looks[at++]} on standing="here" />)}
       {invite && typeof invite !== "string" && rows.map(r => {
-        const done = invite.invited.has(r.id);
-        const pending = invite.pending?.has(r.id);
+        const standing = invite.standing(r.id);
+        // someone who can't now may be asked again; anyone already asked is not asked twice
+        const open = standing === "invite" || standing === "declined";
         const detail = r.detail.replace(/^worked here /, "Here ") + (r.zone ? " · " + r.zone : "");
-        return <TogetherSeat key={r.id} name={r.name} look={looks[at++]} on={done || pending}
-          note={pending ? "sending" : done ? "invited" : undefined}
+        return <TogetherSeat key={r.id} name={r.name} look={looks[at++]} on={!open} standing={standing}
           press={{
-            label: done ? r.name + ": invited" : pending ? "Inviting " + r.name : "Invite " + r.name,
-            tip: done ? "Invited: " + r.name + " has a ping that links here"
-              : "Invite " + r.name + " via ChatForm" + (r.detail === "in ChatForm" ? "" : " · " + detail),
+            label: SAID[standing](r.name),
+            tip: standing === "invited" ? "Invited: " + r.name + " has a ping that links here, and hasn't answered yet"
+              : standing === "accepted" ? r.name + " said they're coming"
+              : standing === "sending" ? "Inviting " + r.name
+              : (standing === "declined" ? r.name + " can't now · Ask again" : "Invite " + r.name) + " via ChatForm" + (r.detail === "in ChatForm" ? "" : " · " + detail),
             description: detail,
-            disabled: done || pending,
-            busy: pending,
+            disabled: !open,
+            busy: standing === "sending",
             onPress: () => invite.onInvite(r),
             data: { "data-huddle-invite": r.id, "data-active": r.active ? "" : undefined },
           }} />;
       })}
       {children}
     </Together>
-    {typeof invite === "string" && <span className="huddle-tray-note">{invite}</span>}
   </>;
 }
+
+const SAID: Record<Standing, (name: string) => string> = {
+  invite: n => "Invite " + n,
+  sending: n => "Inviting " + n,
+  invited: n => n + ": invited",
+  accepted: n => n + ": accepted",
+  declined: n => n + " can't now: ask again",
+  here: n => n + " is here",
+};
 
 function Device({
   on,
@@ -384,6 +421,7 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
     ...others.map(p => view.userId && p.userId === view.userId ? "Your other device" : p.name),
     ...view.agents.map(a => a.name),
   ];
+  const mover = view.camOff ? null : moverOf(view.local?.getVideoTracks()[0]);
   const lead = others.find((p) => p.stream && !p.camOff && !room.portalOf(p.id));
   const back = () => {
     const onGrid = placeOfHash(window.location.hash).kind === "grid";
@@ -415,6 +453,7 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
       screen={Boolean(view.screen)}
       screenBy={view.sharing && !view.screen ? view.sharing.by : null}
       sound={on}
+      aim={mover && view.local ? { mover, picture: view.local } : null}
       listen={otherDevice(view) ? { on: listening, toggle: () => setSound({ on: true, listenHere: listening ? null : room }) } : undefined}
       on={{
         mic: () => room.setMuted(!view.muted),
@@ -432,7 +471,7 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
 export function useInvite(grid: string, portal: string, inCall: string[], channel = false): TrayInvite | string | null {
   const s = useChat();
   const where = useWhereabouts();
-  const [invited, setInvited] = useState<Set<string>>(() => new Set());
+  const invites = useInvites(grid, portal, s.me?.id);
   const [pending, setPending] = useState<Set<string>>(() => new Set());
   const active = useActiveBoard();
   const board = active?.boardId;
@@ -466,13 +505,14 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
   if (!rows.length) return "Nobody else to invite yet";
   return {
     rows,
-    invited, pending,
+    standing: (id) => standingOf(invites(id), pending.has(id)),
     onInvite: (r) => {
-      if (invited.has(r.id) || pending.has(r.id)) return;
+      const now = standingOf(invites(r.id), pending.has(r.id));
+      if (now !== "invite" && now !== "declined") return;
       setPending((was) => new Set(was).add(r.id));
       sendPing(r, { ...place, label: card?.name || "a huddle" }).then(
-        () => {
-          setInvited((was) => new Set(was).add(r.id));
+        (message) => {
+          rememberInvite(grid, portal, r, message);
           toast("Invited " + r.name + " through ChatForm", "ok");
         },
         (e: Error) => toast(e.message, "bad"),

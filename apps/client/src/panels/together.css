@@ -1,29 +1,46 @@
-/* The people of a huddle, standing together (panels/Together.tsx; DESIGN.md "Together"). A row of figures whose
-   shoulders overlap by a quarter; each is --fig-w wide and one and a half as tall, cut by the row's foot. A figure is
-   drawn in two fills and one ink: quiet tones until its person is in (or pointed at), then that person's colour. */
+/* The people of a huddle, standing together (panels/Together.tsx; DESIGN.md "Together" and "The people of a huddle
+   stand on its frame"). Shoulders overlap by a quarter; a figure is --stand-w wide, and its body runs on past its box, so
+   the bottom edge of whatever holds the row cuts it. What stands in front of them there (a huddle card's meeting bar)
+   says how tall it is in --dock-h, and they are raised by that much. One fill and one ink, quiet until its person is in
+   or pointed at; the light and the shade are laid over them, so a colour changes and the modelling stays. */
+/* a length, so a width asked for in cqw is settled on the row and not again against each seat */
+@property --stand-w {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 84px;
+}
 .together {
-  --fig-w: 84px;
-  --fig-lap: calc(var(--fig-w) * -0.13);
+  --stand-w: 84px;
+  --fig-lap: calc(var(--stand-w) * -0.13);
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  row-gap: var(--space-4);
+  /* its seats say nothing of their own width (they are containers): the row takes what it is given */
+  width: 100%;
+  row-gap: var(--space-6);
   min-width: 0;
-  padding-inline: calc(var(--fig-w) * 0.13);
+  /* room for a hop; the row ends where they stand, so a body that runs on is no reason to scroll */
+  padding: var(--space-3) calc(var(--stand-w) * 0.13) 0;
+  overflow: visible clip;
 }
 .together.is-wrap { flex-wrap: wrap; }
 .together-seat {
   --fig-fill: var(--color-people-blank);
   --fig-ink: var(--color-people-blank-ink);
+  /* how much of the light falls on them: less on someone asleep */
+  --fig-light: 0.55;
+  /* one unit of the drawing (its box is 100 wide) */
+  --fig-u: calc(var(--stand-w) / 100);
+  container: seat / inline-size;
   position: relative;
-  flex: 0 1 var(--fig-w);
+  flex: 0 1 var(--stand-w);
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
   margin-inline: var(--fig-lap);
-  padding: 0;
+  /* the word's line is part of the seat, so a tip stands clear of it */
+  padding: var(--text-20) 0 0;
   border: 0;
   background: none;
   color: var(--color-mist);
@@ -31,76 +48,150 @@
 }
 .together-seat:nth-child(even) { --fig-fill: var(--color-people-blank-2); }
 button.together-seat { cursor: pointer; }
-button.together-seat:disabled { cursor: default; }
+button.together-seat[aria-disabled="true"] { cursor: default; }
+
+/* ---------- the figure ---------- */
 .together-stand {
   flex: none;
+  position: relative;
   display: grid;
-  place-items: end center;
-  width: var(--fig-w);
-  height: calc(var(--fig-w) * 1.5);
+  place-items: start center;
+  width: var(--stand-w);
+  height: calc(var(--stand-w) * 1.5 + var(--dock-h, 0px));
   transform-origin: 50% 100%;
 }
-.together-figure {
+.together-figure, .together-rise, .together-head {
   display: block;
+  position: relative;
+  width: 100%;
+}
+.together-figure { height: calc(var(--stand-w) * 1.5); }
+.together-rise { height: 100%; translate: 0 calc(var(--fig-drop, 0) * var(--fig-u)); }
+.together-figure svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  overflow: visible;
+}
+.together-head {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 40%;
+  rotate: calc(var(--fig-tip, 0) * 4deg);
 }
 .together-fill { fill: var(--fig-fill); }
 .together-ink { fill: var(--fig-ink); }
 .together-line {
   fill: none;
   stroke: var(--fig-ink);
-  stroke-width: 1.5;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.together-lit { stop-color: var(--color-people-shine); }
+.together-dark { stop-color: var(--color-people-shade); }
+.together-figure [fill^="url"] { opacity: var(--fig-light); }
+.together-gloss { opacity: calc(0.55 * var(--fig-light)); }
+.together-cast { fill: var(--color-people-shade); opacity: calc(0.26 * var(--fig-light)); }
+.together-gloss {
+  fill: none;
+  stroke: var(--color-people-shine);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+/* asleep until they are in, or woken by the pointer */
+.together-eyes, .together-smile { opacity: 0; }
+.together-hum, .together-shut { opacity: 1; }
 .together-fill, .together-ink, .together-line {
-  transition: fill var(--dur-pane) var(--ease-out-soft), stroke var(--dur-pane) var(--ease-out-soft);
+  transition: fill var(--dur-pane) var(--ease-out-soft), stroke var(--dur-pane) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft);
+}
+.together-eyes { transition: opacity var(--dur-quick) var(--ease-out-soft); }
+
+/* ---------- over their head ---------- */
+.together-tag {
+  position: relative;
+  z-index: var(--z-content);
+  max-width: 100%;
+  /* clear of the tallest hair */
+  padding-bottom: calc(var(--space-1) + 4 * var(--fig-u));
+  translate: 0 calc(var(--fig-drop, 0) * var(--fig-u));
 }
 .together-name {
-  max-width: 100%;
+  display: block;
   padding-inline: var(--space-1);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.together-tick {
-  flex: none;
-  width: var(--text-12);
-  height: var(--text-12);
-  fill: none;
-  stroke: var(--color-ok);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.together-word {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  display: block;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-size: var(--text-11);
+  color: var(--color-frost);
+  opacity: 0;
+  pointer-events: none;
+}
+.together-word > span { display: block; }
+.together-seat.is-invited .together-word,
+.together-seat.is-sending .together-word { color: inherit; }
+.together-seat:is(.is-accepted, .is-here) .together-word { color: var(--color-ok); }
+.together-seat.is-declined .together-word { color: var(--color-warn); }
+.together-word.is-kept,
+.together-seat:focus-visible .together-word { opacity: 1; }
+@media (hover: hover) {
+  .together-seat:hover .together-word { opacity: 1; }
+}
+/* too narrow for a word beside its neighbours': a dot, which opens into the word when they are pointed at */
+@container seat (max-width: 69px) {
+  .together-word.is-kept::before {
+    content: "";
+    display: block;
+    width: 6px;
+    height: 6px;
+    margin: 0 auto var(--space-1);
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .together-word.is-kept > span { display: none; }
+  .together-seat:is(:hover, :focus-visible) { z-index: var(--z-content); }
+  .together-seat:is(:hover, :focus-visible) .together-word.is-kept::before { display: none; }
+  .together-seat:is(:hover, :focus-visible) .together-word.is-kept > span { display: block; }
 }
 
-/* coloured in: in the huddle or invited, and whoever the pointer or the keyboard is on */
+/* ---------- awake: in the huddle or invited, and whoever the pointer or the keyboard is on ---------- */
 .together-seat.is-on,
-button.together-seat:enabled:focus-visible {
+.together-seat.is-invitable:focus-visible {
   --fig-ink: var(--color-people-ink);
+  --fig-light: 1;
   color: var(--color-frost);
 }
-.together-seat.is-on:has([data-hue="0"]), button.together-seat:enabled:focus-visible:has([data-hue="0"]) { --fig-fill: var(--color-people-0); }
-.together-seat.is-on:has([data-hue="1"]), button.together-seat:enabled:focus-visible:has([data-hue="1"]) { --fig-fill: var(--color-people-1); }
-.together-seat.is-on:has([data-hue="2"]), button.together-seat:enabled:focus-visible:has([data-hue="2"]) { --fig-fill: var(--color-people-2); }
-.together-seat.is-on:has([data-hue="3"]), button.together-seat:enabled:focus-visible:has([data-hue="3"]) { --fig-fill: var(--color-people-3); }
-.together-seat.is-on:has([data-hue="4"]), button.together-seat:enabled:focus-visible:has([data-hue="4"]) { --fig-fill: var(--color-people-4); }
-.together-seat.is-on:has([data-hue="5"]), button.together-seat:enabled:focus-visible:has([data-hue="5"]) { --fig-fill: var(--color-people-5); }
+.together-seat:is(.is-on, .is-invitable:focus-visible):has([data-hue="0"]) { --fig-fill: var(--color-people-0); }
+.together-seat:is(.is-on, .is-invitable:focus-visible):has([data-hue="1"]) { --fig-fill: var(--color-people-1); }
+.together-seat:is(.is-on, .is-invitable:focus-visible):has([data-hue="2"]) { --fig-fill: var(--color-people-2); }
+.together-seat:is(.is-on, .is-invitable:focus-visible):has([data-hue="3"]) { --fig-fill: var(--color-people-3); }
+.together-seat:is(.is-on, .is-invitable:focus-visible):has([data-hue="4"]) { --fig-fill: var(--color-people-4); }
+.together-seat:is(.is-on, .is-invitable:focus-visible):has([data-hue="5"]) { --fig-fill: var(--color-people-5); }
+.together-seat:is(.is-on, .is-invitable:focus-visible) :is(.together-eyes, .together-smile) { opacity: 1; }
+.together-seat:is(.is-on, .is-invitable:focus-visible) :is(.together-hum, .together-shut) { opacity: 0; }
 @media (hover: hover) {
-  button.together-seat:enabled:hover {
+  .together-seat.is-invitable:hover {
     --fig-ink: var(--color-people-ink);
+    --fig-light: 1;
     color: var(--color-frost);
   }
-  button.together-seat:enabled:hover:has([data-hue="0"]) { --fig-fill: var(--color-people-0); }
-  button.together-seat:enabled:hover:has([data-hue="1"]) { --fig-fill: var(--color-people-1); }
-  button.together-seat:enabled:hover:has([data-hue="2"]) { --fig-fill: var(--color-people-2); }
-  button.together-seat:enabled:hover:has([data-hue="3"]) { --fig-fill: var(--color-people-3); }
-  button.together-seat:enabled:hover:has([data-hue="4"]) { --fig-fill: var(--color-people-4); }
-  button.together-seat:enabled:hover:has([data-hue="5"]) { --fig-fill: var(--color-people-5); }
+  button.together-seat.is-invitable:hover:has([data-hue="0"]) { --fig-fill: var(--color-people-0); }
+  button.together-seat.is-invitable:hover:has([data-hue="1"]) { --fig-fill: var(--color-people-1); }
+  button.together-seat.is-invitable:hover:has([data-hue="2"]) { --fig-fill: var(--color-people-2); }
+  button.together-seat.is-invitable:hover:has([data-hue="3"]) { --fig-fill: var(--color-people-3); }
+  button.together-seat.is-invitable:hover:has([data-hue="4"]) { --fig-fill: var(--color-people-4); }
+  button.together-seat.is-invitable:hover:has([data-hue="5"]) { --fig-fill: var(--color-people-5); }
+  .together-seat.is-invitable:hover :is(.together-eyes, .together-smile) { opacity: 1; }
+  .together-seat.is-invitable:hover :is(.together-hum, .together-shut) { opacity: 0; }
 }
 button.together-seat:focus-visible { outline: none; }
 button.together-seat:focus-visible .together-name {
@@ -108,45 +199,80 @@ button.together-seat:focus-visible .together-name {
   outline: var(--focus-ring);
   outline-offset: 1px;
 }
-.together-seat.is-invited .together-name { color: var(--color-ok); }
 
-/* an agent stands with them as its own character: a shadow until pointed at, then its picture */
-/* the character sizes and crops itself to its stand (characters/Council.tsx, CouncilSilhouette): a bust, cut by the foot */
+/* ---------- an agent among them: its own character, asleep as a shadow until pointed at ---------- */
+/* the character sizes and crops itself to its stand (characters/Council.tsx, CouncilSilhouette): a bust, cut by the
+   foot. A picture's body ends, so it is raised only as far as it has body for, unless the bar hides its foot
+   (--dock-through) */
+.together-seat.is-agent {
+  --raise: min(var(--dock-h, 0px), calc(var(--stand-w) * 0.44 + var(--dock-through, 0px)));
+  --ghost-k: 1.2;
+}
 .together-seat.is-agent .together-stand {
-  position: relative;
   container-type: size;
-  height: calc(var(--fig-w) * 1.28);
-  overflow: clip;
+  height: calc(var(--stand-w) * 1.28 + var(--raise));
+  clip-path: inset(-100% -30% 0);
 }
 .together-seat.is-agent .meeting-agent-shadow {
-  opacity: 0.4;
   --i: 0;
   --fig-h: 100%;
-  transition: opacity var(--dur-pane) var(--ease-out-soft);
 }
+/* solid tones, not see-through ones: where two overlap, one stands in front of the other */
+.together-seat.is-agent { --shade: 0.68; }
+.together-seat.is-agent:nth-child(even) { --shade: 0.74; }
+.is-night .together-seat.is-agent { --shade: 0.36; }
+.is-night .together-seat.is-agent:nth-child(even) { --shade: 0.31; }
+.together-seat.is-agent .council-ghost .council-figure :is(.avatar-still, .council-ghost-plain) { filter: brightness(0) invert(var(--shade)); }
 .together-seat.is-agent .meeting-agent-shadow .council-figure,
 .together-seat.is-agent .meeting-agent-shadow .avatar-still { animation: none; }
 .together-seat.is-agent .meeting-agent-shadow .council-ghost-eye { stroke: var(--color-raise); }
-.together-seat.is-agent:enabled:is(:hover, :focus-visible) { color: var(--color-agent); }
-.together-seat.is-agent:enabled:is(:hover, :focus-visible) .meeting-agent-shadow { opacity: 1; }
-.together-seat.is-agent:enabled:is(:hover, :focus-visible) .council-figure[data-ghost="picture"] .avatar-still { filter: none; }
-.together-seat.is-agent:enabled:is(:hover, :focus-visible) .council-figure[data-ghost="picture"] [data-council-eye] { opacity: 0; }
-.together-seat.is-agent:enabled:is(:hover, :focus-visible) .council-ghost-plain { fill: var(--color-agent); filter: none; }
+.together-seat.is-agent:is(:hover, :focus-visible) { color: var(--color-agent); }
+.together-seat.is-agent:is(:hover, :focus-visible) .together-word { color: var(--color-agent); }
+.together-seat.is-agent:is(:hover, :focus-visible) .council-ghost .council-figure[data-ghost="picture"] .avatar-still { filter: none; }
+.together-seat.is-agent:is(:hover, :focus-visible) .council-figure[data-ghost="picture"] [data-council-eye] { opacity: 0; }
+.together-seat.is-agent:is(:hover, :focus-visible) .council-ghost .council-figure .council-ghost-plain { fill: var(--color-agent); filter: none; }
 
+/* ---------- alive ---------- */
 @media (prefers-reduced-motion: no-preference) {
-  /* a person rises inside their own box, so the body still runs off the foot of the row */
-  .together-rise { transition: translate var(--dur-pane) var(--ease-spring); }
   .together-stand { transition: translate var(--dur-pane) var(--ease-spring), scale var(--dur-quick) var(--ease-out-soft); }
-  button.together-seat:enabled:focus-visible .together-rise { translate: 0 -6px; }
-  button.together-seat.is-agent:enabled:focus-visible .together-stand { translate: 0 calc(-1 * var(--space-2)); }
+  .together-rise, .together-tag { transition: translate var(--dur-pane) var(--ease-spring); }
+  .together-word { transition: opacity var(--dur-quick) var(--ease-out-soft); }
+  .together-word > span { transition: translate var(--dur-pane) var(--ease-spring); }
+  .together-word:not(.is-kept) > span { translate: 0 var(--space-3); }
+  .together-seat:is(:hover, :focus-visible) .together-word > span { translate: 0 0; }
+  .together-word.is-kept { animation: together-float var(--dur-lift) var(--ease-spring); }
+
+  .together-body { transform-origin: 50% 100%; animation: together-breathe 4.4s ease-in-out infinite alternate; }
+  .together-head > svg:not(.together-eyes), .together-eyes { translate: calc(var(--look-x, 0) * 1%) calc(var(--look-y, 0) * 0.5%); transition: translate var(--dur-pane) var(--ease-out-soft); }
+  .together-head > .together-face { translate: calc(var(--look-x, 0) * 3%) calc(var(--look-y, 0) * 1.2%); }
+  .together-head > .together-eyes { translate: calc(var(--look-x, 0) * 4%) calc(var(--look-y, 0) * 1.8%); transition: translate var(--dur-pane) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft); }
+  .together-head { animation: together-nod 5.2s ease-in-out infinite alternate; }
+  .together-eyes { transform-origin: 50% 25.3%; animation: together-blink 5.6s linear infinite; }
+  .together-body, .together-head, .together-eyes { animation-delay: calc(var(--fig-beat, 0) * -0.83s); }
+  /* asleep: slower, and the head hangs */
+  .together-seat:not(.is-on) :is(.together-body, .together-head) { animation-duration: 7.5s; }
+
+  /* up on their toes, inside their own frame: the body still runs off it */
+  .together-seat.is-invitable:focus-visible :is(.together-rise, .together-tag) { translate: 0 calc((var(--fig-drop, 0) - 7) * var(--fig-u)); }
+  .together-seat.is-agent:focus-visible .together-stand { translate: 0 calc(-1 * var(--space-2)); }
   @media (hover: hover) {
-    button.together-seat:enabled:hover .together-rise { translate: 0 -6px; }
-    button.together-seat.is-agent:enabled:hover .together-stand { translate: 0 calc(-1 * var(--space-2)); }
+    .together-seat.is-invitable:hover :is(.together-rise, .together-tag) { translate: 0 calc((var(--fig-drop, 0) - 7) * var(--fig-u)); }
+    .together-seat.is-agent:hover .together-stand { translate: 0 calc(-1 * var(--space-2)); }
   }
-  button.together-seat:enabled:active .together-stand { scale: 0.97; transition-duration: var(--dur-press); }
-  .together-seat.is-sending .together-stand { animation: together-wait var(--dur-rise) ease-in-out infinite alternate; }
+  button.together-seat.is-invitable:active .together-stand { scale: 0.97; transition-duration: var(--dur-press); }
+  .together-seat.is-sending .together-word > span { animation: together-wait var(--dur-rise) ease-in-out infinite alternate; }
 }
-@keyframes together-wait { to { opacity: 0.55; } }
+@keyframes together-breathe { to { transform: scale(1.012, 1.014); } }
+@keyframes together-nod {
+  from { transform: translateY(0) rotate(-1.2deg); }
+  to { transform: translateY(0.7%) rotate(1.4deg); }
+}
+@keyframes together-blink {
+  0%, 95.5%, 100% { transform: scaleY(1); }
+  97.5% { transform: scaleY(0.08); }
+}
+@keyframes together-float { from { opacity: 0; translate: -50% var(--text-20); } }
+@keyframes together-wait { to { opacity: 0.45; } }
 
 /* the poster a huddle's card wears when it is drawn too small to read (panels/HuddleView.tsx) */
 .together-poster {
@@ -186,14 +312,21 @@ button.together-seat:focus-visible .together-name {
   vertical-align: 0.08em;
 }
 .together-poster .together {
-  --fig-w: min(calc(96cqw / (var(--fig-n, 3) * 0.74 + 0.52)), 42cqh);
+  --stand-w: min(calc(96cqw / (var(--fig-n, 3) * 0.74 + 0.52)), 42cqh);
   width: 100%;
 }
-.together-poster .together-name { display: none; }
-.together-poster .together-seat { gap: 0; }
+.together-poster .together-tag { display: none; }
+.together-poster .together-seat { padding-top: 0; }
 
 /* #/design */
-.together-sample { display: grid; gap: var(--space-5); max-width: calc(12 * var(--h-bar)); margin-block-end: var(--space-5); }
+.together-sample { container-type: inline-size; display: grid; gap: var(--space-5); max-width: calc(12 * var(--h-bar)); margin-block-end: var(--space-5); }
+.together-sample-frame {
+  overflow: hidden;
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
+}
+.together-sample-frame .together { --stand-w: min(calc(94cqw / (var(--fig-n) * 0.74 + 0.52)), 112px); padding-top: var(--space-7); }
 .together-sample-posters { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .together-sample-posters > div {
   position: relative;

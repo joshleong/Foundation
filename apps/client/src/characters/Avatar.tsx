@@ -13,6 +13,7 @@ import { useFileSrc } from "../lib/fileSrc";
 import { peekExactImage, viewportDistance } from "../lib/imageCache";
 import { cutoutSrc, useCutout } from "./cutout";
 import { Actor, AvatarStage, type Framing } from "./actor";
+import { PlainFigure } from "./PlainFigure";
 import { useModelStill } from "./portrait";
 import { characterBytes, characterFilePath, type RosterCharacter } from "./roster";
 import { CROSSFADE_MS, restPicture } from "./stagePolicy";
@@ -45,8 +46,11 @@ export function stillRole(c: Pick<RosterCharacter, "files" | "form">, framing: F
   return order.find((r) => f[r]) ?? null;
 }
 
+/** no picture, or not yet: the plain silhouette, on the bottom edge (2026-12-23) */
+const NoPicture = () => <div className="avatar avatar-none" aria-hidden="true"><PlainFigure /></div>;
+
 export function Avatar({ character, mood, framing, turn = 0, still = false, poster = false, near = true, voiceLevel }: Props) {
-  if (!character) return <div className="avatar avatar-none" aria-hidden="true">✦</div>;
+  if (!character) return <NoPicture />;
   if (poster) return <PosterAvatar character={character} mood={mood} framing={framing} turn={turn} still={still} near={near} />;
   if (still) return <Still character={character} role={stillRole(character, framing) ?? "thumb"} />;
   if (character.form === "model" && character.files.clips) return <ModelAvatar character={character} mood={mood} framing={framing} turn={turn} />;
@@ -102,8 +106,8 @@ export function Still({ character, role, mood }: { character: RosterCharacter; r
   const src = useCutout(file, path ?? undefined);
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [src]);
-  // nothing drawn yet, still fetching, or a picture that didn't load: the agent's mark, never a broken image
-  if (!src || broken) return <div className="avatar avatar-none" aria-hidden="true">✦</div>;
+  // nothing drawn yet, still fetching, or a picture that didn't load: a silhouette, never a broken image
+  if (!src || broken) return <NoPicture />;
   return <StillImage key={path ?? ""} src={src} instant={instant} className={`avatar-still${mood ? ` is-${mood}` : ""}`} alt={character.name} onError={() => setBroken(true)} />;
 }
 
@@ -231,6 +235,23 @@ function keepMesh(key: string, kept: KeptMesh) {
   }
 }
 
+/**
+ * How much of a picture is empty under what it draws, 0 to 1: a portrait may stop short of its own foot, and whoever
+ * stands it on an edge (.meeting-avatar) lowers it by that much. 0 when it can't be read.
+ */
+export function emptyBelow(picture: HTMLCanvasElement | HTMLImageElement): number {
+  const c = document.createElement("canvas");
+  const [w, h] = [c.width, c.height] = [48, 160];
+  const g = c.getContext("2d", { willReadFrequently: true });
+  if (!g) return 0;
+  try {
+    g.drawImage(picture, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    for (let i = d.length - 1; i > 0; i -= 4) if (d[i] > 96) return 1 - (Math.floor(i / 4 / w) + 1) / h;
+  } catch { /* another origin's picture */ }
+  return 0;
+}
+
 function MeshAvatarView({ character, mood, bare = false, onState, voiceLevel }: { character: RosterCharacter; mood: Mood; voiceLevel?: () => number } & LiveProps) {
   const host = useRef<HTMLDivElement>(null);
   const avatar = useRef<import("mesh-avatar").MeshAvatar | null>(null);
@@ -257,6 +278,8 @@ function MeshAvatarView({ character, mood, bare = false, onState, voiceLevel }: 
         if (dt > 0 && !document.hidden) kept.avatar.advance(dt, 1 / dt);
       };
       kept.avatar.advance(0);
+      // read in the same task: a WebGL canvas is clear again after it
+      el.style.setProperty("--below", String(emptyBelow(kept.canvas)));
       raf = requestAnimationFrame(frame);
       setState("live");
     };

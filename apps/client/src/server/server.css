@@ -49,7 +49,6 @@
   transform: scale(0.97);
 }
 .server-switch-pill:focus-visible,
-.server-switch-more:focus-visible,
 .server-note:focus-visible,
 .server-switch-kind:focus-visible {
   outline: var(--focus-ring);
@@ -83,6 +82,9 @@
 }
 .server-switch-dot[data-tone="warn"] {
   background: var(--color-warn);
+}
+.server-switch-dot[data-tone="warn"],
+.server-route-inner[data-link="going"] {
   animation: server-switch-breathe 1.6s var(--ease-out-soft) infinite;
 }
 .server-switch-dot[data-tone="bad"] {
@@ -130,62 +132,6 @@
 .server-switch-panel code {
   font: 500 var(--text-12) / 1.3 var(--font-code);
 }
-
-/* each way to have a server: paper on the glass; the one in use ringed */
-.server-switch-option {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--color-abyss);
-  border: 1px solid var(--color-line);
-}
-.server-switch-option[data-current] {
-  border-color: color-mix(in srgb, var(--color-pulse) 45%, transparent);
-}
-.server-switch-option-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.server-switch-option-head strong {
-  font-weight: 650;
-  font-size: var(--text-14);
-  text-wrap: balance;
-}
-/* the company's servers (2026-12-04): a row each, its dot, name and address, Use or In use */
-.server-switch-company {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-}
-.server-switch-company + .server-switch-company {
-  border-top: 1px solid var(--color-line);
-  padding-top: var(--space-3);
-}
-.server-switch-company-name {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  font-size: var(--text-12);
-  color: var(--color-mist);
-  overflow-wrap: anywhere;
-}
-.server-switch-company-name b {
-  font-weight: 650;
-  font-size: var(--text-13);
-  color: var(--color-frost);
-}
-.server-switch-company-about {
-  color: var(--color-dim);
-  font-size: var(--text-11);
-}
 .server-switch-tag {
   height: 18px;
   display: inline-flex;
@@ -232,13 +178,6 @@
   color: var(--color-mist);
   background: var(--color-panel);
 }
-.server-switch-row {
-  display: flex;
-  gap: var(--space-3);
-}
-.server-switch-row .server-switch-field {
-  flex: 1;
-}
 /* which server Start runs: built in, or a checkout's */
 .server-switch-kinds {
   display: flex;
@@ -252,11 +191,11 @@
   color: var(--color-dim);
   background: transparent;
 }
-/* the pick is tinted like the In use tag: Start stays the one blue action */
+/* the one chosen is filled, in ink: Start stays the one blue action */
 .server-switch-kinds .server-switch-kind[aria-checked="true"] {
-  background: var(--color-pulse-dim);
-  color: var(--color-pulse);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-pulse) 45%, transparent);
+  background: var(--color-frost);
+  border-color: var(--color-frost);
+  color: var(--color-void);
 }
 .server-switch-actions {
   display: flex;
@@ -267,21 +206,6 @@
 .server-switch-actions .f-pill[disabled] {
   opacity: 0.7;
   cursor: progress;
-}
-.server-switch-state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-right: auto;
-  color: var(--color-mist);
-  font-size: var(--text-12);
-}
-
-/* narrow: the address in the pill goes first */
-@container (max-width: 300px) {
-  .server-switch-row {
-    flex-direction: column;
-  }
 }
 @media (max-width: 520px) {
   .server-switch-addr {
@@ -319,7 +243,7 @@
 .is-bar .server-switch-lift,
 .is-bar .server-switch[data-still] .server-switch-panel {
   position: absolute;
-  z-index: var(--z-page-menu);
+  z-index: var(--z-drawer);
   top: calc(100% + var(--space-3));
   right: 0;
   transform-origin: top right;
@@ -376,21 +300,6 @@
   overscroll-behavior: contain;
   scroll-padding-block: var(--space-4);
 }
-.server-about {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-1) var(--space-2);
-}
-.server-about .server-switch-option-head strong {
-  font-weight: 650;
-  font-size: var(--text-14);
-}
-.server-about-version {
-  color: var(--color-dim);
-  font: 500 var(--text-11) / 1 var(--font-code);
-  font-variant-numeric: tabular-nums;
-}
 .server-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -427,19 +336,6 @@
 }
 .server-about-older > span:first-child {
   flex: 1 1 16em;
-}
-/* the two ways to change server, folded while the one in use answers */
-.server-switch-more {
-  align-self: flex-start;
-  padding: var(--space-1) var(--space-1);
-  border: 0;
-  background: transparent;
-  color: var(--color-mist);
-  font: 500 var(--text-12) / 1.2 var(--font-sans);
-  cursor: pointer;
-}
-.server-switch-more:hover {
-  color: var(--color-frost);
 }
 
 .server-net-list,
@@ -543,10 +439,6 @@
   line-height: 1.45;
   text-wrap: pretty;
 }
-.server-net-later {
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-line);
-}
 
 /* ChatForm strip's right end: which server ChatForm is on, dim, one line (ServerNote) */
 .server-note {
@@ -601,11 +493,6 @@
 }
 .server-switch-panel.is-inline .server-switch-head {
   padding: 0 0 var(--space-1);
-}
-.server-switch-panel.is-inline .server-switch-option {
-  padding: var(--space-3);
-  gap: var(--space-2);
-  background: var(--color-panel);
 }
 /* #/design: the side menu's open panel on the menu's paper */
 .server-switch-menu-demo {

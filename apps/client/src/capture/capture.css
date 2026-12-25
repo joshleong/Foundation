@@ -1,6 +1,11 @@
 /* The capture clipboard (docs/capture.md): the stage over a screen, the board of clips, a clip opened.
    Tokens only. The same sheet styles the top bar's tool, the tray's small window and the stage window. */
 
+/* the tray's window and the strip load no App.css, and with it no reset: a box is its border's size here too */
+:where(.clipboard-board, .cap-stage, .cap-strip, .cb-pill, .cw) :where(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+
 /* ---------- the stage: a grabbed screen to pick from (Stage.tsx) ---------- */
 
 .cap-stage {
@@ -195,7 +200,6 @@
   font: 500 var(--text-11) / 1 var(--font-sans);
 }
 
-/* The same video sources sit in the stage's bar and above the browser's clips. */
 .clipboard-board, .cap-stage {
   container-type: inline-size;
 }
@@ -205,30 +209,13 @@
   flex-wrap: wrap;
   justify-content: center;
 }
-.cap-inputs {
-  min-width: 0;
-  cursor: default;
-  font: 500 var(--text-12) / 1.4 var(--font-sans);
-}
-.cap-switches, .cap-preview, .cap-failed, .cap-recording {
+.cap-preview, .cap-failed {
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
-.cap-switches, .cap-failed, .cb-acts {
+.cap-failed {
   flex-wrap: wrap;
-}
-.clipboard-board .cap-switches {
-  padding: var(--space-1);
-  background: var(--color-pulse-dim);
-  border-radius: var(--radius-card);
-}
-.clipboard-board .cap-switches .cap-chip {
-  flex: 1 0 auto;
-  justify-content: center;
-}
-.cap-switches .cap-chip:not(.is-on) {
-  color: var(--color-frost);
 }
 .cap-opening, .cap-failed, .cap-preview {
   white-space: normal;
@@ -273,61 +260,14 @@
   outline: var(--focus-ring);
   outline-offset: var(--focus-w);
 }
-.cap-bar .cap-settings {
-  position: absolute;
-  top: calc(100% + var(--space-3));
-  right: 0;
-  width: min(380px, 100%);
-  max-height: calc(100vh - 140px);
-  overflow: auto;
-  padding: var(--space-3);
-  background: var(--color-abyss);
-  border: 1px solid var(--glass-edge);
-  box-shadow: var(--shadow-glass);
-  border-radius: var(--radius-pane);
-}
-.cap-bar .cap-settings > :first-child {
-  margin-top: 0;
-}
 .cap-settings .cap-preview {
   gap: var(--space-3);
-}
-.cap-inputs .cap-chip:hover:not(.is-on) {
-  background: var(--color-raise);
 }
 .cap-settings select:hover {
   border-color: var(--color-mist);
 }
-.cap-recording {
-  width: 100%;
-  font-variant-numeric: tabular-nums;
-}
-.cap-recording .cap-chip {
-  flex-shrink: 0;
-  padding-inline: var(--space-2);
-}
-.cap-recording .cb-act {
-  padding-inline: var(--space-3);
-  gap: var(--space-2);
-}
-.cap-recording .cap-pill-dot {
-  flex-shrink: 0;
-}
-.cap-pill-dot.is-paused {
-  background: var(--color-warn);
-  animation: none;
-}
-.cap-pill-time time {
-  display: block;
-}
-.cap-error {
-  flex: 1;
-  max-height: 100%;
-  overflow: auto;
-  font-size: var(--text-12);
-}
 @container (max-width: 960px) {
-  .cap-bar .cap-hint { display: none; }
+  .cap-bar .cap-hint:not(.is-kept) { display: none; }
 }
 @container (max-width: 740px) {
   .cap-bar { top: var(--space-2); }
@@ -336,111 +276,469 @@
 @container (max-width: 320px) {
   .cap-preview { flex-direction: column; }
   .cap-preview video, .cap-choices { width: 100%; }
-  .cb-acts .cap-recording { flex-wrap: wrap; }
-  .cb-acts .cap-pill-time { flex-basis: 80%; }
-  .cb-acts .cap-pill-time time { display: inline; }
-  .cb-acts .cb-act { padding-inline: var(--space-2); gap: var(--space-2); }
-  .cb-acts kbd { display: none; }
 }
 
-/* ---------- while a video records: the stage folded to a pill (captureWindow.tsx) ---------- */
+/* ---------- the board (ClipBoard.tsx): Today's room, with the clipboard on glass in it ---------- */
 
-.cap-pill {
-  position: fixed;
-  inset: 0;
+.clipboard-board {
+  position: relative;
+  isolation: isolate;
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 var(--space-4);
-  background: var(--color-abyss);
-  color: var(--color-frost);
-  font: 500 var(--text-13) / 1 var(--font-sans);
-  font-variant-numeric: tabular-nums;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+  /* what the glass is made of here: a clear pane over the room, with a lit top edge */
+  --cb-glass: var(--glass-light-fill);
+  --cb-edge: var(--glass-light-edge);
 }
-.cap-pill-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--color-bad);
-  animation: cap-live 1.4s ease-in-out infinite;
+.cb-room {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-behind);
+  background: var(--color-room-shade);
 }
-@keyframes cap-live {
-  50% {
-    opacity: 0.35;
-  }
+/* white words need the room dimmed under them: the same shade as Today's panel, a little deeper by night */
+.cb-room::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-room-shade) calc(56% + var(--night) * 12%), transparent);
 }
-.cap-pill-time {
+.cb-top,
+.cb-tabs {
+  flex: none;
+  margin-inline: var(--space-5);
+}
+.cb-top {
+  margin-top: var(--space-4);
+}
+.cb-scroll,
+.cb-talk-rest {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
-@media (prefers-reduced-motion: reduce) {
-  .cap-pill-dot,
-  .cap-bar {
-    animation: none;
-  }
-}
-
-/* ---------- the board (ClipBoard.tsx) ---------- */
-
-.clipboard-board,
-.clip-editor {
+.cb-scroll {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  min-height: 0;
-  padding: var(--space-4);
-  overflow-y: auto;
-  color: var(--color-frost);
-  font: 400 var(--text-13) / 1.4 var(--font-sans);
+  padding: var(--space-5);
 }
-.cb-acts {
+
+/* one pane of glass */
+.cb-deck,
+.cb-live,
+.cb-card,
+.clip-row,
+.cb-offer {
+  border: 1px solid var(--cb-edge);
+  border-radius: var(--radius-pane);
+  background: var(--cb-glass);
+  box-shadow: var(--shadow-glass-light);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .cb-deck,
+  .cb-live,
+  .cb-card,
+  .clip-row,
+  .cb-offer {
+    background: color-mix(in srgb, var(--color-over-room) 14%, var(--color-room-shade));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ---------- the deck ---------- */
+
+.cb-deck,
+.cb-live {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+.cb-starts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3);
 }
-.cb-act {
+.cb-start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  color: var(--color-frost);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 180ms var(--ease-settle);
+}
+.cb-start > svg {
+  margin-bottom: var(--space-3);
+}
+.cb-start b {
+  font: 600 var(--text-14) / 1.2 var(--font-sans);
+}
+.cb-start span {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-mist);
+  font-size: var(--text-11);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* something is open under it: the three starts stay in reach on one line, and give the rest of the height back */
+.cb-deck.is-compact {
+  padding: var(--space-2);
+}
+.is-compact .cb-start {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: var(--h-control);
+  padding: 0 var(--space-3);
+}
+.is-compact .cb-start > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.is-compact .cb-start b {
+  font-size: var(--text-12);
+}
+.is-compact .cb-start span {
+  display: none;
+}
+/* the one that records is lit: white glass with the room's own shade written on it */
+.cb-start.is-record {
+  border-color: transparent;
+  background: var(--color-over-room);
+  color: var(--color-room-shade);
+}
+.cb-start.is-record > svg {
+  color: var(--color-bad);
+}
+.cb-start.is-record span {
+  color: color-mix(in srgb, var(--color-room-shade) 74%, transparent);
+}
+.cb-start:disabled,
+.cb-act:disabled,
+.cb-round:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cb-start:active:not(:disabled),
+.cb-act:active:not(:disabled),
+.cb-stop:active,
+.cb-round:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.cb-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+  gap: var(--space-1);
+}
+.cb-switch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-1);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* off, a source's mark is struck through: which ones are on is never told by brightness alone */
+.cb-switch:not(.is-on)::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--space-3) + 7px);
+  left: calc(50% - 10px);
+  width: 20px;
+  height: 1.5px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  transform: rotate(-45deg);
+}
+.cb-switch.is-on {
+  background: var(--color-raise);
+  color: var(--color-frost);
+}
+.cb-engine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+.cb-engine > svg {
+  flex: none;
+}
+.cb-engine > span {
+  flex: 1 1 200px;
+  text-wrap: pretty;
+}
+.cb-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  cursor: pointer;
+}
+.cb-keep input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--color-over-room);
+}
+
+/* ---------- buttons ---------- */
+
+.cb-act,
+.cb-stop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-3);
   height: var(--h-control);
   padding: 0 var(--space-4);
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
   background: var(--color-raise);
   color: var(--color-frost);
-  font: 500 var(--text-13) / 1 var(--font-sans);
-  cursor: pointer;
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 .cb-act.is-main {
-  flex: 1;
   border-color: transparent;
-  background: var(--color-pulse);
-  color: var(--color-on-fill);
+  background: var(--color-over-room);
+  color: var(--color-room-shade);
 }
-.cb-act.is-main kbd {
-  margin-left: auto;
-  border-color: color-mix(in srgb, var(--color-on-fill) 40%, transparent);
-  color: var(--color-on-fill);
-}
-.cb-act.is-live {
+.cb-act.is-live,
+.cb-stop {
   border-color: transparent;
   background: var(--color-bad);
   color: var(--color-over-room);
 }
-.cb-act:disabled {
-  opacity: 0.45;
-  cursor: default;
+.cb-round {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--h-control);
+  height: var(--h-control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
 }
-.cb-act:active:not(:disabled) {
-  transform: scale(0.98);
+.cb-round.is-asking {
+  padding: 0 var(--space-4);
+  background: var(--color-bad);
+  color: var(--color-over-room);
 }
+.cb-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-dim);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .cb-start:not(.is-record, :disabled):hover,
+  .cb-act:not(.is-main, .is-live, :disabled):hover {
+    background: var(--glass-light-edge);
+  }
+  .cb-start:not(:disabled):hover {
+    transform: translateY(var(--lift-picked));
+  }
+  .cb-switch:hover,
+  .cb-round:not(.is-asking, :disabled):hover,
+  .cb-x:hover {
+    background: var(--color-raise);
+    color: var(--color-frost);
+  }
+}
+.cb-start:focus-visible,
+.cb-switch:focus-visible,
+.cb-act:focus-visible,
+.cb-stop:focus-visible,
+.cb-round:focus-visible,
+.cb-x:focus-visible,
+.cb-tab:focus-visible,
+.cb-at:focus-visible,
+.cb-tags button:focus-visible,
+.clip-row > button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* ---------- while it runs ---------- */
+
+.cb-live-now {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.cb-live-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-raise);
+}
+.cb-live-mark[data-phase="recording"] {
+  background: var(--color-bad);
+}
+.cb-count {
+  font: 600 var(--text-20) / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.cb-live-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cb-live-words b {
+  font: 600 var(--text-14) / 1.2 var(--font-sans);
+}
+.cb-live-words time {
+  font: 500 var(--text-20) / 1.1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.cb-live-words span {
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  text-wrap: pretty;
+}
+.cb-levels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.cb-level {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cb-level i {
+  width: 64px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-line);
+  overflow: hidden;
+}
+.cb-level b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-over-room);
+  transform-origin: left center;
+  transition: transform 180ms linear;
+}
+.cb-live-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.cb-live-acts .cb-stop {
+  flex: 1;
+}
+
+/* ---------- tabs, as Today's ---------- */
+
+.cb-tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-5);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-line);
+}
+.cb-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--h-pill);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cb-tab[aria-selected="true"] {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+.cb-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: calc(var(--space-1) * -1 - 1px);
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-frost);
+}
+.cb-tab i {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-panel);
+  font: 600 var(--text-11) / 16px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* ---------- words the clipboard says ---------- */
+
 .cb-offer {
   display: flex;
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
   color: var(--color-mist);
   font-size: var(--text-12);
 }
@@ -450,17 +748,62 @@
 }
 .cb-said {
   margin: 0;
-  color: var(--color-warn);
+  color: var(--color-frost);
+  font-size: var(--text-12);
+  text-wrap: pretty;
+}
+.clipboard-board .cb-said:not(.cb-notice) {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warn);
+  border-radius: var(--radius-card);
+}
+.cb-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  flex: none;
+  margin: var(--space-4) var(--space-5) 0;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warn);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+}
+.cb-notice span {
+  flex: 1;
+}
+.cb-quiet {
+  margin: 0;
+  color: var(--color-mist);
   font-size: var(--text-12);
   text-wrap: pretty;
 }
 .cb-empty {
-  margin: var(--space-6) var(--space-3);
-  color: var(--color-dim);
-  font-size: var(--text-13);
-  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 280px;
+  margin: var(--space-7) auto;
+  color: var(--color-mist);
   text-align: center;
   text-wrap: pretty;
+}
+.cb-empty > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--cb-edge);
+  border-radius: 50%;
+  background: var(--cb-glass);
+  color: var(--color-frost);
+}
+.cb-empty svg {
+  width: 20px;
+  height: 20px;
+}
+.cb-empty p {
+  margin: 0;
 }
 .cb-where {
   display: flex;
@@ -470,10 +813,446 @@
   color: var(--color-dim);
   font-size: var(--text-11);
 }
+
+/* ---------- notes, moments, transcript, the grid ---------- */
+
+.cb-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.cb-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+.cb-card h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font: 600 var(--text-13) / 1.2 var(--font-sans);
+}
+.cb-card h3 > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cb-card h3 em {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+}
+.cb-paper,
+.cb-field,
+.cb-grid-pick :is(select, input) {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-room-shade) 34%, transparent);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.45 var(--font-sans);
+}
+.cb-paper {
+  width: 100%;
+  min-height: 72px;
+  padding: var(--space-3) var(--space-4);
+  resize: vertical;
+  field-sizing: content;
+  max-height: 40vh;
+}
+.cb-field {
+  display: flex;
+  align-items: center;
+}
+.cb-field input {
+  flex: 1;
+  min-width: 0;
+  height: var(--h-control);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.clipboard-board :is(input, textarea)::placeholder,
+.cb-strip input::placeholder {
+  color: var(--color-dim);
+  opacity: 1;
+}
+.cb-field input:focus,
+.cb-title:focus {
+  outline: 0;
+}
+.cb-field:focus-within,
+.cb-paper:focus,
+.cb-grid-pick :is(select, input):focus {
+  outline: 0;
+  border-color: var(--color-over-room);
+}
+.cb-moment-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+.cb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.cb-tags button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.cb-tags button.is-on {
+  background: var(--color-over-room);
+  color: var(--color-room-shade);
+}
+.cb-moments,
+.cb-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cb-moments li,
+.cb-lines li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border-radius: var(--radius-card);
+}
+.cb-moments li > span:not(.cb-moment-tag),
+.cb-lines li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cb-moment-tag {
+  flex: none;
+  align-self: flex-start;
+  display: inline-flex;
+  margin-top: 2px;
+}
+.cb-moments time,
+.cb-lines time,
+.cb-at {
+  flex: none;
+  min-width: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.cb-at:not(:disabled) {
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cb-lines b {
+  flex: none;
+  width: 44px;
+  color: var(--color-mist);
+  font: 600 var(--text-12) / 1.5 var(--font-sans);
+}
+.cb-lines li.is-now {
+  background: var(--color-raise);
+}
+.cb-lines.is-live {
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.cb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.cb-row > .cb-quiet {
+  flex: 1 1 160px;
+}
+.cb-grid-pick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.cb-grid-pick :is(select, input) {
+  min-width: 0;
+  height: var(--h-control);
+  padding: 0 var(--space-3);
+}
+/* a native list opens on the system's own paper: its rows are written in the room's shade there */
+.clipboard-board option {
+  background: var(--color-room-shade);
+  color: var(--color-over-room);
+}
+
+/* ---------- a recording or a meeting, opened (TalkView.tsx) ---------- */
+
+.cb-talk {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+}
+.cb-talk > .ce-head,
+.cb-talk > .cb-player,
+.cb-talk > .cb-quiet {
+  flex: none;
+  margin-inline: var(--space-5);
+}
+.cb-title {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-frost);
+  font: 600 var(--text-14) / 1.3 var(--font-sans);
+  text-overflow: ellipsis;
+}
+.cb-player {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.cb-player audio {
+  width: 100%;
+  height: 40px;
+}
+.cb-player .ce-video {
+  max-height: 38vh;
+  object-fit: contain;
+}
+.cb-ticks {
+  position: relative;
+  height: 12px;
+  margin-inline: var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+}
+.cb-ticks button {
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 12px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.cb-ticks button::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  bottom: 0;
+  width: 2px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-over-room);
+}
+.cb-talk-rest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 0 var(--space-5) var(--space-5);
+}
+.cb-talk-rest > * {
+  flex: none;
+}
+
+/* ---------- one line of it: the pill in the window, the strip over the desktop ---------- */
+
+.cb-strip {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--color-over-room);
+  font: 500 var(--text-13) / 1 var(--font-sans);
+}
+.cb-strip .cb-stop {
+  border-radius: var(--radius-pill);
+}
+.cb-strip-now {
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cb-strip .cb-moment-form {
+  flex: 1;
+  min-width: 0;
+}
+.cb-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-dim);
+}
+.cb-dot.is-recording {
+  background: var(--color-bad);
+  animation: cap-live 1.4s ease-in-out infinite;
+}
+.cb-dot.is-paused {
+  background: var(--color-warn);
+}
+@keyframes cap-live {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb-dot.is-recording,
+  .cap-bar {
+    animation: none;
+  }
+}
+/* `.f-room` clears a surface's ground, so the pill's own is said with both names */
+.cb-pill.f-room {
+  position: fixed;
+  z-index: var(--z-capture);
+  top: 52px;
+  right: var(--space-4);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--glass-light-edge);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-room-shade) 78%, transparent);
+  box-shadow: var(--shadow-glass-light);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.cap-strip.f-room {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-4);
+  background: var(--color-room-shade);
+}
+.cap-strip .cb-strip {
+  flex: 1;
+}
+
+/* the stage over a page, in the shared picture's own shape */
+.cap-over {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-capture);
+  display: grid;
+  place-items: center;
+  background: var(--color-room-shade);
+}
+.cap-over-fit {
+  position: relative;
+  max-height: 100vh;
+}
+.cap-over-fit .cap-stage {
+  position: absolute;
+}
+
+@container (max-width: 340px) {
+  .cb-switches {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cb-start {
+    padding: var(--space-3);
+  }
+  .cb-start span,
+  .cb-tab:not([aria-selected="true"]) > span {
+    display: none;
+  }
+  .cb-grid-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- the clips ---------- */
+
 .cb-clips {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: var(--space-4);
+}
+.cb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.clip-row {
+  transition: opacity 180ms ease;
+}
+.clip-row.is-out {
+  opacity: 0.4;
+}
+.clip-row > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .clip-row > button:hover {
+    background: var(--color-panel);
+  }
+}
+.clip-row-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-raise);
+}
+.clip-row-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.clip-row-words b,
+.clip-title {
+  overflow: hidden;
+  font: 600 var(--text-13) / 1.3 var(--font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.clip-row .clip-tags {
+  position: static;
 }
 .clip {
   position: relative;
@@ -493,9 +1272,10 @@
   display: block;
   aspect-ratio: 4 / 3;
   padding: 0;
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--glass-light-edge);
   border-radius: var(--radius-card);
-  background: var(--color-panel);
+  background: var(--glass-light-fill);
+  box-shadow: var(--shadow-glass-light);
   overflow: hidden;
   cursor: grab;
   transition: transform 180ms var(--ease-settle), box-shadow 180ms ease;
@@ -570,7 +1350,19 @@
   color: var(--color-over-room);
   opacity: 0;
   cursor: pointer;
-  transition: opacity 140ms ease;
+  transition: opacity var(--card-linger) ease;
+}
+.clip-off.is-asking {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: auto;
+  height: 24px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-bad);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  opacity: 1;
 }
 .clip-off:focus-visible {
   opacity: 1;
@@ -581,7 +1373,17 @@
   }
 }
 
-/* ---------- a clip, opened (ClipEditor.tsx) ---------- */
+/* ---------- a picture, opened (ClipEditor.tsx) ---------- */
+
+.clip-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  overflow-y: auto;
+}
 
 .ce-head,
 .ce-tools,
@@ -673,19 +1475,6 @@
   resize: none;
   field-sizing: content;
 }
-.ce-export {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  color: var(--color-mist);
-  font-size: var(--text-12);
-  font-variant-numeric: tabular-nums;
-}
-.ce-export a {
-  text-decoration: none;
-}
 .ce-video {
   width: 100%;
   max-height: 62vh;
@@ -698,7 +1487,7 @@
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
-  background: var(--color-raise);
+  background: color-mix(in srgb, var(--color-room-shade) 34%, transparent);
   color: var(--color-frost);
   font: 400 var(--text-13) / 1.45 var(--font-sans);
   resize: vertical;
@@ -757,8 +1546,6 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-void);
 }
 .cw-head {
   display: flex;
@@ -779,9 +1566,7 @@
   height: 18px;
 }
 .cw .clipboard-board,
-.cw .clip-editor,
-.capture-tool > .clipboard-board,
-.capture-tool > .clip-editor {
+.capture-tool > .clipboard-board {
   flex: 1;
 }
 
@@ -805,6 +1590,7 @@
   margin: 0;
   min-width: 0;
 }
+.capture-demo-words,
 .capture-demo figcaption {
   margin-top: var(--space-3);
   color: var(--color-dim);
@@ -813,12 +1599,18 @@
 .capture-demo-board {
   max-width: 420px;
 }
-.capture-demo-board .clipboard-board,
-.capture-demo-board .clip-editor {
-  height: 460px;
-  border: 1px solid var(--color-line);
+.capture-demo-boards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--space-6);
+}
+.capture-demo .clipboard-board {
+  height: 780px;
   border-radius: var(--radius-pane);
-  background: var(--color-void);
+}
+.capture-demo .cb-pill.f-room {
+  position: static;
+  width: max-content;
 }
 /* three small stages: only the modes fit on their bars */
 .capture-demo-row.is-states .cap-hint,

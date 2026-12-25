@@ -20,7 +20,7 @@ process.env.FOUNDATION_PUBLIC_URL = "http://127.0.0.1:16150";
 delete process.env.FOUNDATION_BRIDGE_DEMO;
 for (const k of Object.keys(process.env)) if (/^(WHATSAPP|INSTAGRAM|WECOM|GMAIL|GOOGLE)_/.test(k)) delete process.env[k];
 
-const { startStandin, standinEnv, metaSignature, wecomCallback } = await import("../src/bridges/standin.ts");
+const { startStandin, standinEnv, metaSignature, wecomCallback } = await import("./bridges-standin.ts");
 const standin = await startStandin();
 Object.assign(process.env, standinEnv(standin.base));
 

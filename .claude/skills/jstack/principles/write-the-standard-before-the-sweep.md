@@ -30,5 +30,5 @@ wrote its standard and its ratchet first landed as one commit proven by before a
 ## The same rule for a look
 
 A look, a layout or a form changes only after its decision is written in the project's design
-document. A surface restyled twice without a written decision is not restyled a third time: stop
-and ask what it is for.
+document. If the work keeps coming back, reproduce the stall and write down the decision and
+the check that would have caught it (`skills/workflow.md`).

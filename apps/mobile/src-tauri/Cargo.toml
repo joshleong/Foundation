@@ -19,6 +19,9 @@ serde_json = "1"
 url = "2"
 # one GET, to ask a server what it is (lib.rs check_server): the webview cannot (mixed content, and no CORS for it)
 ureq = { version = "2", default-features = false, features = ["tls"] }
+# Send (docs/send.md): the LocalSend-protocol engine and its Tauri plugin, this repository's own crates
+foundation-send = { path = "../../../crates/foundation-send" }
+foundation-send-tauri = { path = "../../../crates/foundation-send-tauri" }
 
 [profile.release]
 codegen-units = 1

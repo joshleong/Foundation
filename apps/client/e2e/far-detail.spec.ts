@@ -29,6 +29,8 @@ for (const browserName of ["webkit", "chromium"] as const) {
         await settle(page, 1500);
         await frame(page, "all");
         await settle(page, 1500);
+        // the words fade out before the bars come: every section has turned, and is at rest
+        await expect(page.locator(".section-card[data-section-id]:not([data-far]), [data-far-turn]")).toHaveCount(0, { timeout: 15_000 });
         await page.screenshot({ path: `${SHOTS}/${tag}_1-all.png` });
         // far out: every section says so, its tables' words are cleared and struck as bars, and wire chips rest
         const far = await page.evaluate(() => {
@@ -75,6 +77,7 @@ for (const browserName of ["webkit", "chromium"] as const) {
         const first = await page.evaluate(() => document.querySelector<HTMLElement>(".section-card")!.dataset.sectionId!);
         await frame(page, "section", first);
         await settle(page, 1200);
+        await expect(page.locator(`.section-card[data-section-id="${first}"]:not([data-far], [data-far-head], [data-far-turn])`)).toHaveCount(1, { timeout: 15_000 });
         await page.screenshot({ path: `${SHOTS}/${tag}_2-section.png` });
         const near = await page.evaluate((id) => {
           const sec = document.querySelector<HTMLElement>(`.section-card[data-section-id="${id}"]`)!;

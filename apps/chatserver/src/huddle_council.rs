@@ -23,13 +23,37 @@ fn posted(doc: &Doc, card: &Value, key: &Value) -> Option<Value> {
     list.as_array()?.iter().find(|a| a["id"] == id).cloned()
 }
 
+/// What a line asks of the agent it calls by name: first ("Hey Owen, …") or last ("…, Owen?"). A name in the middle is
+/// talk about them. The client asks its model by the same rule (lib/sharedCouncil.ts); tests/addressed.json holds both.
 fn addressed_task(text: &str, name: &str) -> Option<String> {
-    let normalized = text.trim().trim_start_matches('@').to_lowercase();
-    let start = normalized.strip_prefix("hey ").unwrap_or(&normalized);
-    start
-        .strip_prefix(&name.to_lowercase())
-        .filter(|s| s.starts_with(|c: char| !c.is_alphanumeric()))
-        .map(str::to_owned)
+    let line = text.trim().to_lowercase();
+    let name = name.to_lowercase();
+    let apart = |s: &str| !s.starts_with(char::is_alphanumeric);
+    let mut start = line.as_str();
+    while let Some(rest) = ["hey", "hi", "hello", "okay", "ok"]
+        .iter()
+        .find_map(|word| start.strip_prefix(word).filter(|s| !s.is_empty() && apart(s)))
+    {
+        start = rest.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '@');
+    }
+    if let Some(rest) = start.trim_start_matches('@').strip_prefix(&name).filter(|s| apart(s)) {
+        return Some(rest.trim_start_matches(|c: char| !c.is_alphanumeric()).to_owned());
+    }
+    let said = line.trim_end_matches(|c: char| c.is_whitespace() || ".!?…".contains(c));
+    let before = said.strip_suffix(&name)?.trim_end_matches('@').trim_end();
+    before.strip_suffix(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
+/// One person and one agent: there is nobody else a line could be for, so it needs no name. It is answered and never
+/// writes: only a line that calls the agent by name can add a card.
+fn alone(helpers: &[Value], peers: &[Value]) -> bool {
+    let mut people: Vec<_> = peers
+        .iter()
+        .filter(|p| p["wire"]["sending"] == true && p["seen"].as_i64().unwrap_or(0) > now_ms() - EXPIRED_MS)
+        .map(|p| &p["wire"]["userId"])
+        .collect();
+    people.dedup();
+    helpers.len() == 1 && people.len() == 1 && people[0].is_string()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -282,10 +306,10 @@ fn place_card(
 }
 
 pub(super) fn greeting(name: &str) -> String {
-    format!("I’m {name}. Say my name first to ask a question or create a note, checklist or table.")
+    format!("Hi, I’m {name}. Just say my name when you need me.")
 }
 
-type Current = (DbJson<Vec<Value>>, DbJson<Vec<Value>>);
+type Current = (DbJson<Vec<Value>>, DbJson<Vec<Value>>, DbJson<Vec<Value>>);
 pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
     let room = &seat.room;
     if m["board"] != room.board {
@@ -308,10 +332,10 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
     {
         return Ok(());
     }
-    let row: Option<Current> = sqlx::query_as("select helpers, lines from grid_huddles where board_id=$1 and epoch=$2 and portal=$3
+    let row: Option<Current> = sqlx::query_as("select helpers, lines, peers from grid_huddles where board_id=$1 and epoch=$2 and portal=$3
         and session_id is not null and peers @> jsonb_build_array(jsonb_build_object('owner',$4::text,'wire',jsonb_build_object('sending',true))) for update")
         .bind(&room.board).bind(&room.epoch).bind(&room.portal).bind(&seat.owner).fetch_optional(&mut *tx).await?;
-    let Some((DbJson(mut helpers), DbJson(mut lines))) = row else {
+    let Some((DbJson(mut helpers), DbJson(mut lines), DbJson(peers))) = row else {
         return Ok(());
     };
     let Some((doc, _)) = read_grid(&mut *tx, &room.board).await? else {
@@ -368,9 +392,10 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
             return Ok(());
         };
         let prompt = source["text"].as_str().unwrap_or_default();
-        let Some(task) = addressed_task(prompt, name) else {
+        let task = addressed_task(prompt, name);
+        if task.is_none() && !alone(&helpers, &peers) {
             return Ok(());
-        };
+        }
         if lines.iter().any(|l| l["replyTo"] == req)
             || source["at"].as_i64().unwrap_or(0) < member["since"].as_i64().unwrap_or(0)
         {
@@ -394,7 +419,7 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
               and p->'wire'->'sending'='true'::jsonb)")
             .bind(&room.board).bind(&room.epoch).bind(&room.portal).bind(source["peerId"].as_str().unwrap_or(""))
             .bind(&seat.user.id).fetch_one(&mut *tx).await?);
-        let request = requested_card(&task).filter(|_| own_device && !declined_draft(&answer));
+        let request = task.as_deref().and_then(requested_card).filter(|_| own_device && !declined_draft(&answer));
         if let Some(request) = request {
             let capture = crate::grids::history::Capture::begin(&mut tx, &room.board, &doc).await?;
             let Some((id, bytes)) = place_card(&doc, &card, name, &answer, request) else {
@@ -453,9 +478,27 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
 }
 
 #[test]
+fn a_line_needs_no_name_only_between_one_person_and_one_agent() {
+    let on = |user: &str, sending: bool, ago: i64| json!({"seen":now_ms() - ago,"wire":{"userId":user,"sending":sending}});
+    let owen = [json!({"name":"Owen"})];
+    assert!(alone(&owen, &[on("ada", true, 0)]));
+    assert!(alone(&owen, &[on("ada", true, 0), on("ada", true, 0), on("kai", false, 0)]), "their second device, and someone only looking");
+    assert!(!alone(&owen, &[on("ada", true, 0), on("kai", true, 0)]));
+    assert!(!alone(&owen, &[on("ada", true, 0), on("kai", true, 0), on("ada", true, 0)]));
+    assert!(!alone(&owen, &[on("ada", true, EXPIRED_MS + 1)]));
+    assert!(!alone(&[json!({"name":"Owen"}), json!({"name":"Sage"})], &[on("ada", true, 0)]));
+}
+
+#[test]
 fn requires_direct_address_and_an_explicit_build_request() {
-    assert!(addressed_task("Hey Rowan, what should we try?", "Rowan").is_some());
-    assert!(addressed_task("Rowanberry, add a note", "Rowan").is_none());
+    let cases: Value = serde_json::from_str(include_str!("../tests/addressed.json")).unwrap();
+    let name = cases["name"].as_str().unwrap();
+    for case in cases["addressed"].as_array().unwrap() {
+        assert_eq!(addressed_task(case[0].as_str().unwrap(), name).as_deref(), case[1].as_str(), "{case}");
+    }
+    for line in cases["not"].as_array().unwrap() {
+        assert_eq!(addressed_task(line.as_str().unwrap(), name), None, "{line}");
+    }
     let requested_card = |line: &str| requested_card(&addressed_task(line, "Rowan").unwrap());
     for text in [
         "Rowan, don't add a note.",

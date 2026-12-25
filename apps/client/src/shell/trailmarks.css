@@ -57,7 +57,7 @@
   border: 1.5px solid var(--trail-tone);
   background: var(--color-raise);
   color: var(--trail-tone);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sheet);
   cursor: pointer;
 }
 /* a card it made is a filled chip: told apart by shape and fill, not by colour alone */
@@ -73,7 +73,7 @@
   opacity: 1;
 }
 .trail-chip.is-path {
-  box-shadow: 0 0 0 3px var(--color-agent-dim), var(--shadow-card);
+  box-shadow: 0 0 0 3px var(--color-agent-dim), var(--shadow-sheet);
 }
 .trail-chip:focus-visible {
   outline: var(--focus-ring);

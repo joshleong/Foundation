@@ -1,6 +1,6 @@
 ---
 name: jstack
-description: Form Industries' engineering and design mode, one skill for every repository (Foundation, Control, Vision, Creation, HomeForm, MetalForm, AirformDataRoom and the rest). Use when asked to build, add, implement or execute a feature, a plan card or a backlog item; to fix or reproduce a bug, trace a slowness, a leak or a glitch, or improve a measured number; to clean up, tidy, simplify, refactor, split or de-slop code; to design, redesign, restyle, polish, critique or audit a card, table, panel, page, node, wire, chart, menu or motion, or to add, review, fix or remove an animation or a gesture; to model, detail or check CAD, a mechanism, a twin, a 3D scene or a figure; to explain how or why something works, review a diff, compare approaches, or run many agents on one job; to drive a PR or a stack to merged, run unattended, pick up or pause a session; or to improve something with no target named. Also for /jstack, "/jstack <skill or playbook> …", "jstack this" or "work in jstack mode".
+description: Form Industries' engineering and design mode for Creation, Foundation, Vision, Control and related repositories. Use for /jstack, building features, connecting tools, improving usability, redesigning UI or motion, debugging, performance, architecture and cleanup, CAD, physical engineering, simulation, rendering, reviews, investigation, multi-agent work, continuing a plan or landing a change. Also use to improve jstack from recurring corrections with SkillOpt.
 ---
 
 # jstack
@@ -28,7 +28,7 @@ folder.
 | `skills/` | One method each, used by the playbooks and on request. "Skills" below. `skills/help/README.md` answers "which one fits?". |
 | `principles/` | One principle a file; `principles/README.md` is the index. |
 | `design/` | The design skill: taste, craft, review, motion, design engineering. `design/README.md` is its index. |
-| `model/` | The craft of anything with geometry. |
+| `model/` | Geometry, physical studies, simulation and rendering. |
 | `agents/` | Reviewer roles a subagent is started with (`agents/README.md`). |
 | `worker.md` | What every agent you start reads first. |
 | `harness.md` | The tools and models jstack runs on, by name: the task list, the `Agent` tool, models per role, panel seats, worktrees, watching a PR. |
@@ -45,8 +45,10 @@ opens with a skill's or a playbook's name runs that one; otherwise pick by the t
    subagent brief, PR "Why" and the final reply with that goal.
 2. Read `project.md`, then the rules and the area's document it points to. Those rules outrank
    this skill. Where jstack and a rule disagree, the rule wins, and the reply says which.
-3. Pick the playbook from "Playbooks". A feature that draws something runs **Design** for the
-   part that is drawn and **Model** for the part that has geometry. A cleanup that turns up a bug
+3. Pick the playbook from "Playbooks". For a usability request, repeated redesign or connection
+   between tools, first run **workflow** (`skills/workflow.md`). Route broken behaviour to **Bug
+   fix**, missing behaviour to **Feature** and appearance to **Design**. A feature uses **Model**
+   for geometry, physical studies, simulation or rendering. A cleanup that turns up a bug
    or a missing feature writes it down where `project.md` says, splits it out and lands the
    cleanup first. Large, cross-cutting or unattended work, or a task no playbook fits, goes to
    **figure-it-out** (`skills/figure-it-out.md`). A plain question with no change and no
@@ -101,9 +103,9 @@ opens with a skill's or a playbook's name runs that one; otherwise pick by the t
   changed: explain it, or revert.
 - **Security and safety boundaries are outside every fence** unless the person named them: the
   checks, gates and person-only actions `project.md` lists hold through every step.
-- **Write the decision before the restyle.** A look, a layout or a form changes only after its
-  decision is written in the project's design document. A surface that has been restyled twice
-  without a written decision is not restyled a third time: stop and ask what it is for.
+- **Write the decision before the restyle.** In the project's design document, tie the change to
+  the job it helps. For a repeated request, recover the last decision and try the job before
+  proposing a new look. Ask only about a consequential choice the evidence cannot settle.
 - **A fork you could settle by running something is settled by running it.** Prototype it
   (`playbooks/prototype.md`) instead of asking or arguing.
 - **Prose is unslopped.** Your reply, a doc, a commit message and a PR body follow `writing.md`;
@@ -169,12 +171,13 @@ Each is `playbooks/<name>.md`. Every playbook that changes code ends by stopping
 | Behaviour stays; the structure or shape changes | `refactoring` |
 | Behaviour stays; the code gets smaller and plainer | `cleanup` |
 | How a surface looks, reads, moves or handles | `design` |
-| A shape in space: a part, a joint, a scene, a figure | `model` |
+| CAD, mechanisms, physical engineering, simulation or rendering | `model` |
 | "Make it better", with no target named | `improve` (it measures, then picks one of the others) |
 | A throwaway sketch to settle a decision by looking or running | `prototype` |
 | Two implementations that must look the same to the pixel | `visual-parity` |
 | Writing or editing a skill file | `authoring-a-skill` |
 | Testing how a skill or prompt change alters agent behaviour, blinded | `eval` |
+| Improve jstack from recurring work with SkillOpt | `skillopt` (`playbooks/skillopt.md`) |
 | A PR or a stack driven to merge-ready: conflicts, review threads, CI | `babysit` |
 | A green stack, verified independently and landed bottom-up | `shipping` |
 | A long task driven to completion without stopping | `autonomous-run` |
@@ -207,6 +210,7 @@ playbooks call most of these as their steps need them.
 | `bro` | The last message restated in plain language. |
 | `blast-radius` | A small-looking change: what else could it break, with the safety fact proven by running code. |
 | `architect` | Code that crosses a function boundary: settle caller usage, types and module shape first. |
+| `workflow` | Follow one piece of work across views or tools to find the reason for a repeated redesign. |
 | `arena` | Several parallel attempts at one thing, then the best parts of each. |
 | `swarm` | Many workers across slices or races, then one report. |
 | `interrogate` | A diff that different models should try to break, keeping only findings a run proves. |
@@ -249,7 +253,8 @@ Anything a person sees or handles runs `playbooks/design.md`, and `design/README
 You own every subagent's work. The lead keeps the design and the review; a subagent builds from a
 brief.
 
-- The first line of every kickoff is `Read <path>/worker.md before anything else.`, with `<path>`
+- Except for blinded comparisons with isolated briefs, the first line of every kickoff is
+  `Read <path>/worker.md before anything else.`, with `<path>`
   the absolute path of this folder. A reviewer role adds its file from `agents/`.
 - The brief gives the goal first, then the files, the data shape, the behaviour to hold, the
   rules it crosses, the fence (what it may touch) and the gate that proves it. File pointers,
@@ -307,10 +312,11 @@ alternatives. Write it by `writing.md`.
 
 ## When the person corrects the work
 
-A correction is the most valuable input there is, and it is the ruling: where the person's words
-contradict the project's design document or this skill, the document's row is rewritten first,
-with their words quoted and dated, and then the work follows it. Fix the work, find every other place the same
-fault shows, then record the rule the same day: the person's words, dated and quoted, in the
-project's design or rules document; the token, test or critique pass that will hold it; and its
-general form as a proposed change to the jstack source (`project.md` says where that is). The
-skill grows from what the person says, never from a guess at what they might.
+Recover the intended outcome and reproduce the miss. Fix it and check other paths with the
+same cause. Record the dated decision where the project keeps it, quoting only the relevant
+non-sensitive words when required. Prefer a token, type or regression test that catches the
+mistake. Separate a new preference from a defect and an old installation from an absent feature.
+
+For a recurring judgment call, keep a short, de-identified example and a check for it. Propose
+the general form in the jstack source (`project.md` says where that is). Use
+`playbooks/skillopt.md` when asked to improve the shared skill. Keep transcripts private.

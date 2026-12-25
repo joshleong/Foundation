@@ -10,7 +10,8 @@ Scope defaults to the repository root, or to the directories and files the perso
 
 List every unstructured agent-facing file in scope, including `CLAUDE.md` and `AGENTS.md` at every level, `.claude/rules/**`, `.claude/skills/**` (except the installed jstack copy, below), `.claude/agents/**`, any `.cursor/rules/**` or `.cursor/skills/**` the repository still carries, and architecture, spec and design docs that agents are told to read. For multi-file audits, record each file's byte size and the total bytes before and after edits. Classify each individual claim, not just whole files, as one of: restates code or types; mechanically enforceable; irreducible judgment call.
 
-The installed jstack folder (`.claude/skills/jstack/`) is not edited here: it is overwritten by the next install. A finding about it goes to the jstack source as a proposal, the way **reflect** (`skills/reflect.md`) routes it. `project.md` is in scope, since it is the repository's own adapter, but it is changed in the jstack source too (`projects/<app>.md`), where `project.md` says the source lives.
+Leave both installed copies alone. Route findings to the jstack source through **reflect**
+(`skills/reflect.md`). For `project.md`, change the adapter in that source (`projects/<app>.md`).
 
 ## 2. Enforce first and delete dead prose
 

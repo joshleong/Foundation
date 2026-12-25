@@ -33,6 +33,8 @@ import { SignInCode } from "./SignInCode";
 import { activeBoard } from "../sync/board";
 import { authConfig, BEARER, chooseServer, devLogin, flowformBegin, flowformPoll, inviteSignIn, SERVER, serverUrl } from "../lib/api";
 import { takeJoinCode } from "../server/join";
+import { OPEN_SERVER_PANEL } from "../server/info";
+import { currentName } from "../server/known";
 import { FLOWFORM } from "../backend/line";
 import { CHAT_SERVER, chooseChatServer, saveChatServer } from "../chat/server";
 import { FORM_CHAT_SERVER } from "../chat/serverLogic";
@@ -647,8 +649,15 @@ export function Login({
               </motion.div>
             )}
             {(inDesktop || BEARER) && !waiting && !pickServer && (
-              <button type="button" className="login-or" data-shape="text" data-tip="The Foundation server this device signs in to" onClick={() => setPickServer(true)}>
-                Server · {(SERVER || window.location.origin).replace(/^https?:\/\//, "")}
+              // Foundation's own line has one selector, in the corner (server/ServerSwitch.tsx); the Beta line types an address here
+              <button
+                type="button"
+                className="login-or"
+                data-shape="text"
+                data-tip="The Foundation server this device signs in to"
+                onClick={() => (FLOWFORM ? setPickServer(true) : window.dispatchEvent(new Event(OPEN_SERVER_PANEL)))}
+              >
+                Server · {FLOWFORM ? (SERVER || window.location.origin).replace(/^https?:\/\//, "") : currentName(SERVER || window.location.origin)}
               </button>
             )}
             {pickServer && !waiting && (
