@@ -220,6 +220,14 @@
   .chat-lightbox.is-fit {
     padding: var(--space-5);
   }
+  /* its name and which it is on one line, what can be done with it on the next */
+  .chat-lightbox.is-fit figcaption > span:first-child {
+    max-width: 35%;
+  }
+  .chat-lightbox.is-fit figcaption .chat-file-meta {
+    flex: 1 0 60%;
+    white-space: nowrap;
+  }
 }
 /* on a phone they stand at the foot, clear of the picture and near the thumb */
 @media (max-width: 640px) {
@@ -259,4 +267,41 @@
   border-color: var(--color-pulse);
   outline: var(--focus-ring);
   outline-offset: -1px;
+}
+
+/* one picture is never wider than the conversation, on a phone */
+.chat-pictures.is-fit {
+  max-width: 100%;
+}
+.chat-file-put {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* the grids a file is on, under it; and the picker that puts it on one, in a dialog */
+.chat-went {
+  margin: 0;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.5 var(--font-sans);
+}
+.chat-went-to {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-frost);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.chat-went-to:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
+}
+.chat-put {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }

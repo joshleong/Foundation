@@ -18,8 +18,11 @@ import { loadGrids, useGrids } from "../lib/grids";
 import { activeBoard } from "../sync/board";
 import { toast } from "../state/ui";
 import { CadPreview } from "../cad/CadPreview";
+import { FLOWFORM } from "../backend/line";
+import { openPlace } from "../lib/openPlace";
 import { goToCard } from "../panels/HuddleCall";
-import { bytes } from "./logic";
+import { askPlaces } from "./filePlaces";
+import { bytes, requestId } from "./logic";
 import { IconDownload } from "./Icons";
 import "../panels/huddlecall.css";
 
@@ -84,7 +87,7 @@ export function CadAttachment({ file, src, onOpenOnGrid }: { file: Pick<ChatFile
           <IconDownload /> Download
         </a>
         <button type="button" className="f-pill" onClick={() => (onOpenOnGrid ? onOpenOnGrid() : setPlacing((p) => !p))} aria-expanded={placing} data-cad-open-grid>
-          Open on a grid…
+          {FLOWFORM ? "Open on a grid…" : "Put on a grid…"}
         </button>
       </div>
       {placing && <PlaceOnGrid fileId={file.id} name={file.name} onClose={() => setPlacing(false)} />}
@@ -92,12 +95,19 @@ export function CadAttachment({ file, src, onOpenOnGrid }: { file: Pick<ChatFile
   );
 }
 
+const VERB = FLOWFORM ? "Open" : "Put";
+
 interface Outline {
   sections: Array<{ id: string; name: string }>;
 }
 
-/** pick a grid and a section; the file lands there as a card, then Go there (or `to`: straight onto that place) */
-export function PlaceOnGrid({ fileId, name, onClose, to }: { fileId: string; name: string; onClose(): void; to?: { board: string; section?: string } }) {
+/**
+ * Pick a grid and a section; the file lands there as a card, then Go there (or `to`: straight onto that place). It says
+ * who will see it before the press. `plain`: inside a dialog that has its own edge and its own Esc (PutOnGrid.tsx).
+ */
+export function PlaceOnGrid({ fileId, name, onClose, to, plain }: { fileId: string; name: string; onClose(): void; to?: { board: string; section?: string }; plain?: boolean }) {
+  // one opening is one ask: pressed twice it lands once, and asked again another day it is a new card
+  const [asked] = useState(requestId);
   const grids = useGrids().filter((g) => (g.kind ?? "grid") === "grid" && g.role !== "viewer");
   const [board, setBoard] = useState<string>(() => to?.board ?? activeBoard()?.boardId ?? "");
   const [sections, setSections] = useState<Outline["sections"] | null>(null);
@@ -106,6 +116,7 @@ export function PlaceOnGrid({ fileId, name, onClose, to }: { fileId: string; nam
   const [done, setDone] = useState<{ board: string; card: string; label: string } | null>(null);
   useEffect(() => void loadGrids(), []);
   useEffect(() => {
+    if (plain) return;
     const k = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -114,7 +125,7 @@ export function PlaceOnGrid({ fileId, name, onClose, to }: { fileId: string; nam
     };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
-  }, [onClose]);
+  }, [onClose, plain]);
   useEffect(() => {
     if (!board) return;
     // an answer for a grid no longer picked is dropped, as in the huddle's picker (panels/HuddleCall.tsx)
@@ -129,10 +140,12 @@ export function PlaceOnGrid({ fileId, name, onClose, to }: { fileId: string; nam
       .catch(() => picked && setSections([]));
     return () => void (picked = false);
   }, [board]);
+  const picked = grids.find((x) => x.id === board);
   const place = async () => {
     setBusy(true);
     try {
-      const r = await api<{ result: { id: string; section: string } }>(`/api/boards/${encodeURIComponent(board)}/tools/place_file`, { method: "POST", json: { file: fileId, section, request_id: `place:${fileId}:${board}:${section}` } });
+      const r = await api<{ result: { id: string; section: string } }>(`/api/boards/${encodeURIComponent(board)}/tools/place_file`, { method: "POST", json: { file: fileId, section, request_id: FLOWFORM ? `place:${fileId}:${board}:${section}` : `${asked}:${board}:${section}` } });
+      askPlaces(fileId);
       const g = grids.find((x) => x.id === board);
       const s = sections?.find((x) => x.id === r.result.section);
       setDone({ board, card: r.result.id, label: `${g?.name ?? board} › ${s?.name ?? "section"}` });
@@ -143,14 +156,14 @@ export function PlaceOnGrid({ fileId, name, onClose, to }: { fileId: string; nam
     }
   };
   return (
-    <div className="huddle-place f-glass chat-cad-place" role="dialog" aria-label={`Open ${name} on a grid`} data-place-file={fileId}>
+    <div className={plain ? "chat-put" : "huddle-place f-glass chat-cad-place"} role={plain ? undefined : "dialog"} aria-label={plain ? undefined : `${VERB} ${name} on a grid`} data-place-file={fileId}>
       {done ? (
         <>
           <p className="huddle-pop-note">
             <b>{name}</b> is on <b>{done.label}</b>.
           </p>
           <div className="huddle-place-foot">
-            <button type="button" className="f-pill is-accent" onClick={() => (goToCard(done.board, done.card), onClose())} data-place-go>
+            <button type="button" className="f-pill is-accent" onClick={() => (FLOWFORM ? goToCard(done.board, done.card) : openPlace({ board: done.board, object: done.card }), onClose())} data-place-go>
               Go there
             </button>
             <button type="button" className="f-pill" onClick={onClose}>
@@ -160,7 +173,7 @@ export function PlaceOnGrid({ fileId, name, onClose, to }: { fileId: string; nam
         </>
       ) : (
         <>
-          <div className="huddle-pop-head">Open {name} on a grid</div>
+          {plain ? <h3 className="chat-modal-title">Put {name} on a grid</h3> : <div className="huddle-pop-head">{VERB} {name} on a grid</div>}
           <label className="huddle-place-field">
             <span>Grid</span>
             <select value={board} onChange={(e) => setBoard(e.target.value)} aria-label="Grid">
@@ -178,6 +191,11 @@ export function PlaceOnGrid({ fileId, name, onClose, to }: { fileId: string; nam
               {!sections ? <option>…</option> : !sections.length ? <option value="">No sections</option> : sections.map((s) => <option key={s.id} value={s.id}>{s.name || "Untitled"}</option>)}
             </select>
           </label>
+          {!FLOWFORM && (
+            <p className="huddle-pop-note" data-place-who>
+              {picked ? <>Everyone who can open <b>{picked.name}</b> will see it, also those who can't read this conversation.</> : grids.length ? "Everyone who can open that grid will see it." : "There is no grid here you can add to."}
+            </p>
+          )}
           <div className="huddle-place-foot">
             <button type="button" className="f-pill is-accent" disabled={!board || !section || busy} onClick={() => void place()} data-place-take>
               {busy ? "Putting it there…" : "Put it there"}

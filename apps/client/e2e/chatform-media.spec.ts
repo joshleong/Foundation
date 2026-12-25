@@ -204,6 +204,7 @@ test("company emoji: a person adds one, both use it, a moving one holds still wh
   await expect(dialog.locator('[data-company-emoji="rev_c"]')).toContainText("Added by Ada Lovelace");
   // a name that is a character's is refused, in words, and what was typed is still there
   await dialog.locator("[data-emoji-file]").setInputFiles({ name: "spin.gif", mimeType: "image/gif", buffer: gif(48, 48, 6) });
+  await expect(dialog.locator("[data-emoji-name]")).toHaveValue("spin");
   await dialog.locator("[data-emoji-name]").fill("tada");
   await dialog.locator("[data-emoji-add]").click();
   await expect(dialog.locator("[role=alert]")).toContainText("🎉");
@@ -536,10 +537,88 @@ test("files: stopped, tried again and told why; an album stepped through; a vide
   await settle(a, 500);
   await a.screenshot({ path: `${SHOTS}16_stepping-390-night.png` });
   expect(await off()).toBeLessThan(1);
+  // the three things to do with it stand on one line
+  const foot = await a.locator(".chat-lightbox figcaption .f-pill").evaluateAll((xs) => xs.map((x) => Math.round(x.getBoundingClientRect().top)));
+  expect([foot.length, new Set(foot).size]).toEqual([3, 1]);
   for (const s of ["[data-lightbox-before]", "[data-lightbox-after]"]) {
     const b = (await a.locator(s).boundingBox())!;
     expect(b.x >= 0 && b.x + b.width <= 390 && b.y + b.height <= 844, s).toBe(true);
   }
+  await ada.context.close();
+});
+
+test("a file goes on a grid by a press, and it says first who will see it; the message says where it went, and takes me there", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ada = await person(browser, "Ada Lovelace", "ada@normal.dev", "company", { colorScheme: "light" });
+  await ada.context.request.post(`${CLIENT}/api/chat/slack/nudge`, { data: { dismissed: true } });
+  const a = ada.page;
+  const made = await ada.context.request.post(`${CLIENT}/api/boards`, { data: { name: "Shop floor" } });
+  const board = ((await made.json()) as { id: string }).id;
+  const section = await ada.context.request.post(`${CLIENT}/api/boards/${board}/tools/add_section`, { data: { name: "Bench", request_id: "bench" } });
+  expect(section.ok(), await section.text()).toBe(true);
+  await openChat(a);
+  const input = a.locator('[data-chat-composer="channel"] input[type=file][multiple]');
+  await input.setInputFiles([{ name: "jig.png", mimeType: "image/png", buffer: await picture(a, 640, 400, "jig") }, { name: "jig notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 jig\n%%EOF") }]);
+  await expect(a.locator("[data-chip].is-done")).toHaveCount(2);
+  // while it is on its way it isn't offered: the message is drawn afresh when it lands, and a dialog opened in it would close
+  let land = () => {};
+  const held = new Promise<void>((r) => (land = r));
+  await a.route("**/api/chat/channels/*/messages", async (r) => {
+    if (r.request().method() === "POST") await held;
+    await r.continue();
+  });
+  await composer(a).fill("for the bench");
+  await composer(a).press("Enter");
+  await expect(a.locator("[data-pending]")).toContainText("jig notes.pdf");
+  await expect(a.locator("[data-pending] [data-put-on-grid]")).toHaveCount(0);
+  land();
+  await expect(a.locator("[data-pending]")).toHaveCount(0);
+  const m = message(a, "for the bench");
+
+  // the picture, from its large view, by keyboard; it says who will see it before it goes
+  await m.locator('button[aria-label="Open jig.png"]').press("Enter");
+  await a.locator(".chat-lightbox [data-put-on-grid]").press("Enter");
+  const dialog = a.getByRole("dialog", { name: "Put jig.png on a grid" });
+  await dialog.getByLabel("Grid", { exact: true }).selectOption({ label: "Shop floor" });
+  await expect(dialog.locator("[data-place-who]")).toHaveText("Everyone who can open Shop floor will see it, also those who can't read this conversation.");
+  await expect(dialog.getByLabel("Section", { exact: true }).locator("option", { hasText: "Bench" })).toHaveCount(1);
+  await dialog.getByLabel("Section", { exact: true }).selectOption({ label: "Bench" });
+  await settle(a, 400);
+  await a.screenshot({ path: `${SHOTS}17_put-on-grid-1440-day.png` });
+  await dialog.locator("[data-place-take]").press("Enter");
+  await expect(dialog.locator("[data-place-go]")).toBeVisible();
+  await dialog.getByRole("button", { name: "Stay here" }).click();
+  await expect(m.locator('[data-went="jig.png"]')).toHaveText("jig.png is on Shop floor");
+  await expect(m.locator('[data-went="jig notes.pdf"]')).toHaveCount(0);
+
+  // on a phone's width by night, the document from its row; and the message still says so after a reload
+  await a.emulateMedia({ colorScheme: "dark" });
+  await a.setViewportSize({ width: 390, height: 844 });
+  await a.reload();
+  await a.locator(".chat-side-row", { hasText: "general" }).first().click();
+  await expect(m.locator('[data-went="jig.png"]')).toBeVisible();
+  await m.locator("[data-put-on-grid]").click();
+  const small = a.getByRole("dialog", { name: "Put jig notes.pdf on a grid" });
+  await small.getByLabel("Grid", { exact: true }).selectOption({ label: "Shop floor" });
+  await expect(small.locator("[data-place-take]")).toBeEnabled();
+  await settle(a, 400);
+  await a.screenshot({ path: `${SHOTS}18_put-on-grid-390-night.png` });
+  await small.locator("[data-place-take]").click();
+  await small.getByRole("button", { name: "Stay here" }).click();
+  await expect(m.locator('[data-went="jig notes.pdf"]')).toBeVisible();
+  await settle(a, 400);
+  await a.screenshot({ path: `${SHOTS}19_where-it-went-390-night.png` });
+  const drawn = (await m.locator('button[aria-label="Open jig.png"]').boundingBox())!;
+  expect(drawn.x + drawn.width, "the picture stays in the conversation").toBeLessThanOrEqual(390);
+
+  // there by the message's own words: the grid, with the card on it
+  await a.setViewportSize({ width: 1440, height: 900 });
+  await m.locator('[data-went="jig.png"] .chat-went-to').click();
+  await expect(a.locator(".chatform")).toBeHidden({ timeout: 20_000 });
+  const card = await ada.context.request.get(`${CLIENT}/api/boards/${board}/outline`).then(async (r) => ((await r.json()) as { sections: Array<{ items: Array<{ id: string; name: string }> }> }).sections.flatMap((s) => s.items).find((i) => i.name === "jig.png")!.id);
+  await expect(a.locator(`[data-obj-id="${card}"]`).first()).toBeInViewport({ timeout: 20_000 });
+  await settle(a, 1500);
+  await a.screenshot({ path: `${SHOTS}20_on-the-grid-1440-night.png` });
   await ada.context.close();
 });
 

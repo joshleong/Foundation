@@ -526,7 +526,7 @@ export function PendingView({ p, continued, me, onRetry, onDiscard }: { p: Pendi
           </div>
         )}
         {p.text && <Words text={p.text} mine={me.handle} />}
-        {p.files.length > 0 && <ChatFiles files={p.files} />}
+        {p.files.length > 0 && <ChatFiles files={p.files} unsent />}
         <div className="chat-pending-state" role={p.state === "failed" ? "alert" : "status"}>
           {p.state === "sending" ? (
             "Sending…"

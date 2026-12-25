@@ -52,3 +52,19 @@ export interface ChatGif {
   /** they kept it */
   kept: boolean;
 }
+
+/** A grid a chat file was put on (apps/server/src/chatplaces.ts), of those this person can see: the card that shows it */
+export interface ChatFilePlace {
+  board: string;
+  name: string;
+  card: string;
+}
+
+/** A message this person can read that carries the same file as a card on a grid */
+export interface ChatFileSaid {
+  message: string;
+  channel: { id: string; name: string };
+  seq: number;
+  by: string;
+  at: number;
+}

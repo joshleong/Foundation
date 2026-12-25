@@ -26,6 +26,7 @@ import { bytes, fileKind, previewShape } from "./logic";
 import { FLOWFORM } from "../backend/line";
 import { GifPicture } from "./Gif";
 import { VideoClip, VoiceClip } from "./Player";
+import { canPut, IconToGrid, PutOnGrid, WentTo } from "./PutOnGrid";
 import { IconDownload, IconFile } from "./Icons";
 import "./bell.css";
 
@@ -35,15 +36,17 @@ export const fileSrcOf = (f: Pick<ChatFile, "id">) => `/files/${encodeURICompone
 const ALBUM = 6;
 
 /** `src` overrides where the file is read from (the design page draws fixtures with no server) */
-export function ChatFiles({ files, srcOf = fileSrcOf }: { files: ChatFile[]; srcOf?: (f: ChatFile) => string }) {
+export function ChatFiles({ files, srcOf = fileSrcOf, unsent }: { files: ChatFile[]; srcOf?: (f: ChatFile) => string; /** on a message still on its way: it goes on a grid once it is said */ unsent?: boolean }) {
   const [big, setBig] = useState<ChatFile | null>(null);
+  const [putting, setPutting] = useState<ChatFile | null>(null);
   if (!files.length) return null;
+  const puts = (f: ChatFile) => !unsent && canPut(srcOf(f));
   const pictures = files.filter((f) => fileKind(f) === "image");
   const rest = files.filter((f) => fileKind(f) !== "image");
   return (
     <div className="chat-files">
       {pictures.length > 0 && (
-        <div className={`chat-pictures${pictures.length > 1 ? ` is-many${FLOWFORM ? "" : ` is-album is-${Math.min(pictures.length, ALBUM)}`}` : ""}`}>
+        <div className={`chat-pictures${FLOWFORM ? "" : " is-fit"}${pictures.length > 1 ? ` is-many${FLOWFORM ? "" : ` is-album is-${Math.min(pictures.length, ALBUM)}`}` : ""}`}>
           {(FLOWFORM ? pictures : pictures.slice(0, ALBUM)).map((f, i) => {
             // a GIF can be held still, and stops off screen (the Flowform line draws it as it did)
             const Draw = isGif(f) && !FLOWFORM ? GifPicture : Picture;
@@ -53,9 +56,11 @@ export function ChatFiles({ files, srcOf = fileSrcOf }: { files: ChatFile[]; src
         </div>
       )}
       {rest.map((f) => (
-        <FileBody key={f.id} file={f} src={srcOf(f)} />
+        <FileBody key={f.id} file={f} src={srcOf(f)} onPut={puts(f) ? () => setPutting(f) : undefined} />
       ))}
-      <Lightbox file={big} src={big ? srcOf(big) : ""} onClose={() => setBig(null)} among={pictures} onStep={setBig} />
+      <Lightbox file={big} src={big ? srcOf(big) : ""} onClose={() => setBig(null)} among={pictures} onStep={setBig} onPut={big && puts(big) ? () => (setPutting(big), setBig(null)) : undefined} />
+      {!FLOWFORM && !unsent && files.map((f) => <WentTo key={f.id} file={f} src={srcOf(f)} named={files.length > 1} />)}
+      <PutOnGrid file={putting} onClose={() => setPutting(null)} />
     </div>
   );
 }
@@ -78,30 +83,30 @@ function Picture({ file, src, many, more, onOpen }: { file: ChatFile; src: strin
   );
 }
 
-function FileBody({ file, src }: { file: ChatFile; src: string }) {
+function FileBody({ file, src, onPut }: { file: ChatFile; src: string; onPut?(): void }) {
   const kind = fileKind(file);
   const shown = useChatFileSrc(src, kind === "video" || kind === "audio");
   if (kind === "video")
     return (
       <div className="chat-player is-video">
         {FLOWFORM ? <video src={shown} controls preload="metadata" playsInline /> : <VideoClip src={shown} name={file.name} />}
-        <FileRow file={file} src={src} quiet />
+        <FileRow file={file} src={src} quiet onPut={onPut} />
       </div>
     );
   if (kind === "audio")
     return (
       <div className="chat-player is-audio">
-        <FileRow file={file} src={src} quiet />
+        <FileRow file={file} src={src} quiet onPut={onPut} />
         {FLOWFORM ? <audio src={shown} controls preload="metadata" /> : <VoiceClip src={shown} name={file.name} />}
       </div>
     );
   // the CAD card converts and places through Foundation's own server: on a chat server a part is a file to download
   if (kind === "cad" && !CHAT_REMOTE) return <CadAttachment file={file} src={src} />;
-  return <FileRow file={file} src={src} />;
+  return <FileRow file={file} src={src} onPut={onPut} />;
 }
 
 /** a file as a row: its mark, name, size and kind, and a download */
-export function FileRow({ file, src, quiet }: { file: Pick<ChatFile, "name" | "size" | "mime">; src: string; quiet?: boolean }) {
+export function FileRow({ file, src, quiet, onPut }: { file: Pick<ChatFile, "name" | "size" | "mime">; src: string; quiet?: boolean; onPut?(): void }) {
   const ext = file.name.includes(".") ? file.name.split(".").pop()!.toUpperCase().slice(0, 4) : "";
   return (
     <div className={`chat-file-row${quiet ? " is-quiet" : ""}`}>
@@ -114,6 +119,11 @@ export function FileRow({ file, src, quiet }: { file: Pick<ChatFile, "name" | "s
         <span className="chat-file-name" title={file.name}>{file.name}</span>
         <span className="chat-file-meta">{[bytes(file.size), kindWord(file)].filter(Boolean).join(" · ")}</span>
       </span>
+      {onPut && (
+        <button type="button" className="chat-icon-btn chat-file-put" onClick={onPut} data-tip="Put on a grid…" aria-label={`Put ${file.name} on a grid`} data-put-on-grid>
+          <IconToGrid />
+        </button>
+      )}
       <a className="chat-icon-btn" {...chatFileLink(src, file.name)} download={file.name} data-tip="Download" aria-label={`Download ${file.name}`}>
         <IconDownload />
       </a>
@@ -127,7 +137,7 @@ function kindWord(f: Pick<ChatFile, "name" | "mime">): string {
 }
 
 /** a picture large, over everything; Esc or a press outside puts it back; the arrows step through the ones it is among */
-export function Lightbox({ file, src, onClose, among, onStep }: { file: ChatFile | null; src: string; onClose(): void; among?: ChatFile[]; onStep?(f: ChatFile): void }) {
+export function Lightbox({ file, src, onClose, among, onStep, onPut }: { file: ChatFile | null; src: string; onClose(): void; among?: ChatFile[]; onStep?(f: ChatFile): void; onPut?(): void }) {
   const box = useRef<HTMLDivElement>(null);
   const list = !FLOWFORM && file && onStep && among && among.length > 1 ? among : null;
   const at = list ? list.findIndex((f) => f.id === file!.id) : -1;
@@ -181,6 +191,11 @@ export function Lightbox({ file, src, onClose, among, onStep }: { file: ChatFile
             <figcaption>
               <span title={file.name}>{file.name}</span>
               <span className="chat-file-meta" aria-live="polite" data-lightbox-at>{list ? `${at + 1} of ${list.length} · ` : ""}{bytes(file.size)}</span>
+              {onPut && (
+                <button type="button" className="f-pill" onClick={onPut} data-put-on-grid>
+                  Put on a grid…
+                </button>
+              )}
               <a className="f-pill" {...chatFileLink(src, file.name)} download={file.name}>
                 Download
               </a>
