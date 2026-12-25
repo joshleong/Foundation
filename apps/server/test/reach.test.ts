@@ -380,3 +380,12 @@ test("a device woken by Try it can say so, and one woken for something already r
   assert.deepEqual(await ok(C.cy, "POST", "/api/chat/reach/devices/test"), { told: 1 });
   assert.deepEqual(await ask(), { notes: [], trying: true });
 });
+
+test("someone named in #general before they ever opened ChatForm finds it unread when they do", async () => {
+  const dee = auth.upsertUser("dee@formindustries.com", "Dee Ray");
+  const general = chat.ensureGeneral().id;
+  await ok(C.ada, "POST", `/api/chat/channels/${general}/messages`, { text: "before anyone named Dee" });
+  await ok(C.ada, "POST", `/api/chat/channels/${general}/messages`, { text: "@dee can you look at the lip?" });
+  const { channels } = await ok<{ channels: { id: string; me?: { mentions: number } }[] }>(cookieOf(dee.id), "GET", "/api/chat");
+  assert.equal(channels.find((c) => c.id === general)?.me?.mentions, 1);
+});

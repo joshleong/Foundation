@@ -64,7 +64,7 @@ import {
 import { all, db, indexDoc, one, run, unindexDoc } from "./db.ts";
 import { setChatFileRule, storeFile } from "./files.ts";
 import { HttpError, readJson, type Req, type Router } from "./http.ts";
-import { isPerson, requirePerson, requireUser } from "./auth.ts";
+import { isAllowed, isPerson, requirePerson, requireUser } from "./auth.ts";
 import { canSeeBoard } from "./members.ts";
 import { cardFileIds, cardFromBoard } from "./chatcards.ts";
 
@@ -722,6 +722,7 @@ function fileRefs(ids: string[]): ChatFile[] {
   return out;
 }
 
+export const userOf = (id: string) => one<UserInfo>("select id, email, name, color, role from users where id = ?", id);
 function usersForMentions() {
   return all<{ id: string; name: string; email: string }>("select id, name, email from users");
 }
@@ -882,6 +883,8 @@ export function postMessage(channelId: string, author: ChatParty, m: PostInput, 
   if (!silent && ch.kind === "open" && (author.kind === "person" || author.kind === "agent") && !memberRow(channelId, author)) addMember(channelId, author);
 
   const mentions = type === "system" ? [] : resolveMentions(text);
+  // named in #general before ever opening ChatForm: seated first, so what was said to them is unread when they do
+  if (!silent && mentions.length && ensureGeneral().id === channelId) for (const u of mentions.flatMap((x) => userOf(x) ?? [])) if (isAllowed(u.email)) autoJoinGeneral(u);
   const id = newId("m");
   const createdAt = m.createdAt ?? Date.now();
   const extra: MessageExtra = {};

@@ -22,7 +22,7 @@ import { audit } from "./audit.ts";
 import { hashToken, isAllowed, requirePerson, tokenFrom } from "./auth.ts";
 import { secretStates, setSecret, storedSecret } from "./bridgesecrets.ts";
 import { sharedHttps } from "./calendar.ts";
-import { canSeeChannel, channelView, chatHref, getChannel, getMessage, onChatMessage, onlineUsers } from "./chat.ts";
+import { canSeeChannel, channelView, chatHref, getChannel, getMessage, onChatMessage, onlineUsers, userOf } from "./chat.ts";
 import { onChatAnswer } from "./chatagents.ts";
 import { config } from "./config.ts";
 import { all, db, one, run } from "./db.ts";
@@ -195,7 +195,6 @@ const said = (user: Pick<UserInfo, "id">, action: string, ok: boolean, service: 
 
 let nextDue = 0;
 
-const userOf = (id: string) => one<UserInfo>("select id, email, name, color, role from users where id = ?", id);
 const devicesOf = (userId: string) =>
   all<{ id: string; session: string; address: string; label: string; created_at: number; told_at: number | null }>(
     "select d.id, d.session, d.address, d.label, d.created_at, d.told_at from reach_devices d join sessions s on s.token = d.session and s.expires_at > ? where d.user_id = ? order by d.created_at", Date.now(), userId);
