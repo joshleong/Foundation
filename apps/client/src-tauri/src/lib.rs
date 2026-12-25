@@ -17,6 +17,7 @@ mod capture;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
+mod send;
 mod server;
 mod team_link;
 mod tucked;
@@ -119,6 +120,8 @@ pub fn run() {
         .manage(capture::Capture::default())
         // the window's size and place, kept between starts (src/window_size.rs)
         .manage(window_size::WindowSize::default())
+        // Send: files, pictures and text to other devices (src/send.rs, docs/send.md)
+        .plugin(send::plugin())
         .invoke_handler(tauri::generate_handler![
             take_team_link,
             camera_follow::camera_follow,
@@ -139,7 +142,8 @@ pub fn run() {
             capture::clip_drag,
             capture::clip_forget,
             capture::clipboard_window,
-            capture::open_foundation
+            capture::open_foundation,
+            send::send_open
         ])
         // Closing the window puts Foundation in the tray, where its clipboard and the capture
         // shortcut still answer; Quit is in the tray's menu. Without the tray (the port-taken
