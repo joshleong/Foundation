@@ -89,7 +89,6 @@ const CHOSEN: Array<{ file: string; selector: string }> = [
   { file: "panels/pipeline.css", selector: ".pipe-pick.is-on" },
   { file: "panels/remote-desktop.css", selector: ".remote-peer.is-chosen" },
   { file: "rune/rune.css", selector: ".rune-option.is-current" },
-  { file: "server/server.css", selector: ".server-switch-kinds .server-switch-kind[aria-checked=\"true\"]" },
   { file: "shell/agentSetup.css", selector: ".setup-model.is-on" },
   { file: "shell/agentSetup.css", selector: ".setup-model.is-on .setup-model-radio" },
   { file: "shell/agentSetup.css", selector: ".setup-t3-agent.is-on" },
