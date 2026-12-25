@@ -32,7 +32,7 @@ use crate::{
 
 pub const COOKIE: &str = "chatform_session";
 /// what of ChatForm this server has; a client leaves the rest out (huddles, agents, portals… stay on Foundation's own)
-pub const FEATURES: [&str; 10] = ["channels", "direct", "threads", "reactions", "search", "files", "pins", "previews", "mentions", "where"];
+pub const FEATURES: [&str; 11] = ["channels", "direct", "threads", "reactions", "search", "files", "pins", "previews", "mentions", "where", "reach"];
 const STATE_COOKIE: &str = "chatform_oauth";
 const SESSION_DAYS: i64 = 30;
 const TICKET_MS: i64 = 30_000;
@@ -129,8 +129,9 @@ pub async fn cookie_origin_guard(State(st): State<St>, req: Request, next: Next)
     let safe = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     let upgrade = req.headers().get(header::UPGRADE).is_some();
     let by_cookie = bearer(req.headers()).is_none() && cookie_value(req.headers(), COOKIE).is_some();
-    // the press on the app sign-in's page checks where it came from itself (its Origin is "null": app_signin::confirm)
-    let own_check = req.uri().path().starts_with("/auth/app/confirm/");
+    // these pages' forms come with Origin "null" and carry their own proof: the press on the app sign-in's page
+    // (app_signin::confirm), and the way out of the emails, which its own key opens and the cookie doesn't (reach::off)
+    let own_check = req.uri().path().starts_with("/auth/app/confirm/") || req.uri().path() == "/api/chat/reach/off";
     if (!safe || upgrade) && by_cookie && !own_check && !origin_allowed(&st, req.headers()) {
         return forbidden("A page elsewhere can't use your ChatForm sign-in. Open ChatForm itself.").into_response();
     }
@@ -228,6 +229,7 @@ pub async fn config_route(State(st): State<St>) -> Json<Value> {
 #[derive(Deserialize)]
 pub struct SignInPage {
     section: Option<String>,
+    to: Option<String>,
 }
 
 pub async fn google_start(State(st): State<St>, Query(page): Query<SignInPage>) -> Result<Response> {
@@ -235,7 +237,8 @@ pub async fn google_start(State(st): State<St>, Query(page): Query<SignInPage>) 
         return Err(http(StatusCode::SERVICE_UNAVAILABLE, "Google sign-in isn't set up on this server yet (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)."));
     };
     // Bind this one in-app destination to the one-time, browser-bound state.
-    // A query string can never supply a redirect address.
+    // A query string can never supply a redirect address: the phone page's `to` is one of that page's own places or nothing.
+    let to = page.to.filter(|t| crate::phone::is_place(t));
     let state = if page.section.as_deref() == Some("meetings") {
         format!("grid_meetings.{}", random_token())
     } else {
@@ -243,7 +246,7 @@ pub async fn google_start(State(st): State<St>, Query(page): Query<SignInPage>) 
     };
     let now = now_ms();
     sqlx::query("delete from oauth_states where expires_at <= $1").bind(now).execute(&st.db).await?;
-    sqlx::query("insert into oauth_states (state_hash, created_at, expires_at) values ($1, $2, $3)").bind(hash_token(&state)).bind(now).bind(now + 600_000).execute(&st.db).await?;
+    sqlx::query("insert into oauth_states (state_hash, created_at, expires_at, to_place) values ($1, $2, $3, $4)").bind(hash_token(&state)).bind(now).bind(now + 600_000).bind(to).execute(&st.db).await?;
     let u = google_url(&st, &client_id, &state)?;
     let secure = if st.cfg.secure_cookie() { "; Secure" } else { "" };
     let mut res = Redirect::to(u.as_str()).into_response();
@@ -356,16 +359,20 @@ pub async fn google_callback(State(st): State<St>, headers: HeaderMap, Query(q):
     if cookie_value(&headers, STATE_COOKIE).as_deref() != Some(state.as_str()) {
         return Ok(page("Not signed in", "This sign-in was started in another browser, or it expired. Start again from ChatForm."));
     }
-    let used = sqlx::query("delete from oauth_states where state_hash = $1 and expires_at > $2").bind(hash_token(&state)).bind(now_ms()).execute(&st.db).await?;
-    if used.rows_affected() != 1 {
+    let used: Option<(Option<String>,)> = sqlx::query_as("delete from oauth_states where state_hash = $1 and expires_at > $2 returning to_place").bind(hash_token(&state)).bind(now_ms()).fetch_optional(&st.db).await?;
+    let Some((to,)) = used else {
         return Ok(page("Not signed in", "This sign-in expired or was already used. Start again from ChatForm."));
-    }
+    };
     let user = match google_person(&st, &code).await? {
         Ok(u) => u,
         Err((title, words)) => return Ok(page(title, &words)),
     };
     let token = create_session(&st, &user, "browser").await?;
-    let destination = if state.starts_with("grid_meetings.") { "/grid/company/meetings" } else { "/" };
+    let destination = match to.as_deref().filter(|t| crate::phone::is_place(t)) {
+        Some(place) => place,
+        None if state.starts_with("grid_meetings.") => "/grid/company/meetings",
+        None => "/",
+    };
     let mut res = Redirect::to(destination).into_response();
     res.headers_mut().append(header::SET_COOKIE, session_cookie(&st, &token, SESSION_DAYS * 86_400));
     res.headers_mut().append(header::SET_COOKIE, HeaderValue::from_static("chatform_oauth=; Path=/auth/google; Max-Age=0"));

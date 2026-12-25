@@ -71,6 +71,15 @@ fn panel(doc: &Doc, portal: &str) -> Result<Value> {
     Ok(v)
 }
 
+/// the name of a huddle on a grid this person can see, or None when there is none there for them (reach.rs)
+pub async fn named(st: &St, user: &User, board: &str, portal: &str) -> Result<Option<String>> {
+    if !id_ok(board) || !id_ok(portal) || !super::sees(st, user, board).await? {
+        return Ok(None);
+    }
+    let Some(doc) = super::load(st, board).await? else { return Ok(None) };
+    Ok(panel(&doc, portal).ok().map(|v| v["name"].as_str().filter(|n| !n.is_empty()).unwrap_or("a huddle").to_string()))
+}
+
 #[derive(Serialize, Deserialize)]
 struct Peer {
     wire: Value, // only the public properties of a welcome peer

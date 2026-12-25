@@ -55,6 +55,7 @@ fn config(db: &str) -> Config {
         trusted_client_ids: vec![],
         previews: false,
         preview_loopback: false,
+        reach: Default::default(),
         database_url: db.into(),
         listen_url: db.into(),
         public_url: "http://localhost:4420".into(),
