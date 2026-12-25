@@ -78,7 +78,7 @@ export function FlowformSwitchView(p: FlowformSwitchViewProps) {
 
       {p.profile && (
         <div className="ff-switch-profile" data-ff-profile>
-          <span className="ff-switch-avatar" style={{ background: "var(--accent)" }}>
+          <span className="ff-switch-avatar" style={{ background: "var(--color-frost)" }}>
             {p.profile.avatarUrl ? <img src={p.profile.avatarUrl} alt="" referrerPolicy="no-referrer" /> : initials(p.profile.name)}
           </span>
           <span className="ff-switch-who">

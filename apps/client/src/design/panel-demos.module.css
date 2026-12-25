@@ -1,0 +1,9 @@
+/* #/design: the frames round the left panel's and the grid reading's specimens (MenuArrangeDemo, FlowReadDemo) */
+.marks { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
+.marks .still { position: static; }
+.stack { display: grid; gap: var(--space-6); }
+.row { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.foot { align-items: end; }
+.stack .whole { height: 100%; }
+.chain { max-width: 860px; }
+.chain g { --wire-tone: var(--color-pulse); }

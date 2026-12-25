@@ -101,7 +101,7 @@ body.is-resizing-floor {
 .world-mask {
   position: absolute;
   inset: 0;
-  z-index: var(--z-world);
+  z-index: var(--z-content);
   pointer-events: none;
   /* its own compositor layer, so the clip moves without repainting the cards */
   will-change: transform;
@@ -290,7 +290,7 @@ button.tab,
    the blur keeps the title legible; and it is drawn as a selection on the grid is: the selection's faint tint and the
    1 px ring every selected primitive wears (--ring-w, --ring-ink). */
 .tab.is-current {
-  background: var(--select-soft);
+  background: var(--color-pulse-dim);
   -webkit-backdrop-filter: var(--glass-blur-thin);
   backdrop-filter: var(--glass-blur-thin);
   color: var(--color-frost);
@@ -319,7 +319,7 @@ button.tab,
   border-radius: var(--radius-paper);
   background: transparent;
   color: var(--color-dim);
-  font-size: 10px;
+  font-size: var(--text-11);
   cursor: pointer;
   opacity: 0;
 }
@@ -628,7 +628,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   left: 0;
   bottom: calc(100% + var(--space-3));
   width: max(100%, 248px);
-  z-index: var(--z-picker);
+  z-index: var(--z-hud);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -823,7 +823,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   width: 14px;
   height: 14px;
   margin-top: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-card);
   border: 1.5px solid var(--color-line-strong);
   display: inline-flex;
   align-items: center;
@@ -1621,7 +1621,7 @@ body.is-dragging-hit * {
   border-radius: var(--radius-pill);
   background: var(--color-frost);
   color: var(--color-void);
-  font-size: 9px;
+  font-size: var(--text-11);
   line-height: 1;
   opacity: 0;
   cursor: pointer;
@@ -2204,7 +2204,7 @@ body.is-carrying * {
 /* with the interface hidden, a card's and a section's carrier is the faded one (2026-12-08, Josh: "have a more faded
    out version when we hide the interface"): the same form, half way back to the face */
 body.is-presenting {
-  --carrier: var(--color-carrier-faint);
+  --color-carrier: var(--color-carrier-faint);
 }
 
 body.is-presenting .side-pane,
@@ -2227,7 +2227,7 @@ body.is-presenting .empty-cell {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: var(--z-peer-cursors);
+  z-index: var(--z-float);
 }
 .peer-cursor {
   position: absolute;
@@ -2342,7 +2342,8 @@ body.is-presenting .empty-cell {
 .pipe[data-chain="4"] { --pipe-opacity: 0.42; --chain-late: 0.9s; }
 .pipe.is-live[data-chain]:not(.is-hover, .is-selected, .is-picked, [data-over]) .pipe-pulse {
   opacity: var(--pipe-opacity);
-  animation: pipe-flow 1.6s var(--chain-late) linear infinite backwards;
+  animation-delay: var(--chain-late);
+  animation-fill-mode: backwards;
 }
 .pipe-lane,
 .pipe-wire,
@@ -2400,7 +2401,7 @@ body.is-presenting .empty-cell {
   animation: pipe-flow 1.2s linear infinite;
 }
 /* a wire that holds a value, brought forward (under the pointer, picked, or its card picked): its data runs */
-.pipe.is-live:is(.is-hover, .is-selected, .is-picked, [data-over]) .pipe-pulse {
+.pipe.is-live:is(.is-hover, .is-selected, .is-picked, [data-over], [data-chain]) .pipe-pulse {
   opacity: 1;
   animation: pipe-flow 1.6s linear infinite;
 }
@@ -2509,7 +2510,7 @@ body.is-presenting .empty-cell {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: var(--z-wire-tip);
+  z-index: var(--z-drawer);
   margin: 14px 0 0 14px;
   display: flex;
   flex-direction: column;
@@ -2639,7 +2640,7 @@ body.is-presenting .empty-cell {
   padding-inline: var(--space-3);
   font: 600 var(--text-12) / 1 var(--font-sans);
   letter-spacing: normal;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   white-space: nowrap;
 }
 .icon-btn.app-connection:is(.is-waiting, [data-save-app=trust]) {
@@ -2919,7 +2920,7 @@ body.is-connecting .port-in.is-snap {
 .frame-poster-loading {
   width: 120px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   background: linear-gradient(90deg, transparent, var(--color-pulse), transparent);
   background-size: 200% 100%;
   animation: shimmer 1.2s linear infinite;
@@ -3559,7 +3560,7 @@ body.is-connecting .port-in.is-snap {
 
 .repo-drawer {
   position: absolute;
-  z-index: var(--z-repo-drawer);
+  z-index: var(--z-drawer);
   top: 72px;
   right: 12px;
   bottom: 12px;
@@ -3719,7 +3720,7 @@ body.is-connecting .port-in.is-snap {
 .present {
   position: absolute;
   inset: 0;
-  z-index: var(--z-presentation);
+  z-index: var(--z-modal);
   pointer-events: none;
 }
 .present::before {
@@ -4623,7 +4624,7 @@ body.is-connecting .port-in.is-snap {
 .keys-section {
   position: relative;
   background: color-mix(in srgb, var(--color-raise) 72%, transparent);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-pane);
 }
 .adapt-row {
@@ -4895,7 +4896,7 @@ body.is-connecting .port-in.is-snap {
   object-fit: cover;
 }
 .artifact-glyph {
-  font-size: 22px;
+  font-size: var(--text-24);
 }
 .artifact.kind-cad .artifact-face {
   background: radial-gradient(circle at 50% 40%, var(--color-pulse-dim), var(--color-panel) 70%);
@@ -4986,7 +4987,7 @@ body.is-connecting .port-in.is-snap {
   justify-content: center;
   border-radius: var(--radius-paper);
   border: 1.5px solid var(--color-line-strong);
-  font-size: 10px;
+  font-size: var(--text-11);
   color: var(--color-on-fill);
 }
 .is-done .tick {
@@ -5648,7 +5649,7 @@ body.is-viewer .port {
 /* Uploads stay within the visible part of their section, just below its header. */
 .section-uploads {
   position: absolute;
-  z-index: var(--z-section-uploads);
+  z-index: var(--z-neuron);
   left: 0;
   top: 0;
   transform-origin: top left;

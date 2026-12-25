@@ -90,17 +90,17 @@ export function ServerPanelView(p: ServerPanelProps) {
     <div ref={root} className="server-page" data-page={row ? "server" : p.page.at}>
       {p.page.at === "network" && p.info?.network && p.network ? (
         <>
-          <PageHead title="Share on your network" back="This computer" onBack={() => p.onPage?.({ at: "server", id: p.rows.find((r) => r.inUse)?.id ?? "here" })} />
+          <PageHead name="Share on your network" back="This computer" onBack={() => p.onPage?.({ at: "server", id: p.rows.find((r) => r.inUse)?.id ?? "here" })} />
           <NetworkSectionView info={p.info} {...p.network} now={p.now} />
         </>
       ) : p.page.at === "add" ? (
         <>
-          <PageHead title="Add a server" back="Servers" onBack={list} />
+          <PageHead name="Add a server" back="Servers" onBack={list} />
           <AddServer {...p} />
         </>
       ) : row ? (
         <>
-          <PageHead title={row.name} back="Servers" onBack={list} />
+          <PageHead name={row.name} back="Servers" onBack={list} />
           <OneServer key={row.id} {...p} row={row} />
         </>
       ) : (
@@ -116,13 +116,13 @@ export function ServerPanelView(p: ServerPanelProps) {
   );
 }
 
-function PageHead({ title, back, onBack }: { title: string; back: string; onBack?: () => void }) {
+function PageHead({ name, back, onBack }: { name: string; back: string; onBack?: () => void }) {
   return (
     <header className="server-head">
       <button type="button" className="server-back" onClick={onBack} aria-label={`Back to ${back}`} data-tip={back}>
         <ChevronGlyph />
       </button>
-      <h2 className="server-title">{title}</h2>
+      <h2 className="server-title">{name}</h2>
     </header>
   );
 }
@@ -163,7 +163,7 @@ function Grids({ row }: { row: ServerRow }) {
           {shown.map((b) => (
             <li key={b.id}>
               <SpaceGlyph space={{ id: b.id, kind: b.kind, app: b.app }} size={14} />
-              <span title={b.name}>{b.name}</span>
+              <span data-tip={b.name}>{b.name}</span>
               {b.role === "viewer" && <small>View only</small>}
             </li>
           ))}
@@ -178,11 +178,11 @@ function Grids({ row }: { row: ServerRow }) {
   );
 }
 
-function Fold({ title, word, children }: { title: string; word?: string; children: ReactNode }) {
+function Fold({ name, word, children }: { name: string; word?: string; children: ReactNode }) {
   return (
     <details className="server-fold">
       <summary>
-        <span>{title}</span>
+        <span>{name}</span>
         {word && <small>{word}</small>}
         <ChevronGlyph />
       </summary>
@@ -260,7 +260,7 @@ function OneServer(p: ServerPanelProps & { row: ServerRow }) {
           </button>
         )}
         {here && p.desktop && (
-          <Fold title="How it runs" word={KIND_WORD[running ? (p.runningKind ?? p.kind) : p.kind]}>
+          <Fold name="How it runs" word={KIND_WORD[running ? (p.runningKind ?? p.kind) : p.kind]}>
             {running ? (
               p.localOurs ? (
                 <div className="server-switch-actions">
@@ -297,7 +297,7 @@ function OneServer(p: ServerPanelProps & { row: ServerRow }) {
             )}
           </Fold>
         )}
-        <Fold title="Details">
+        <Fold name="Details">
           <ServerFacts row={row} info={info} now={p.now} />
           {row.added && !row.inUse && (
             <button type="button" className="f-pill server-forget" onClick={() => p.onForget?.(row)}>

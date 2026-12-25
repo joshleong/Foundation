@@ -4,20 +4,22 @@ import type { CSSProperties } from "react";
 import { nodeParams } from "@foundation/protocol";
 import { NodeFace } from "../panels/NodeView";
 import { readingPx } from "../components/noteReading";
+import s from "./panel-demos.module.css";
 
 const READINGS: [name: string, text: string, w: number, h: number][] = [["Stations over the pace", "2", 176, 120], ["Slowest step", "118 s", 272, 136], ["Left to spend", "$1,250,000", 368, 176], ["Fits by Friday", "yes", 176, 80]];
 const card = (w: number, h: number): CSSProperties => ({ width: w, height: h, background: "var(--color-raise)", borderRadius: "var(--radius-card)", boxShadow: "var(--shadow-sheet)", overflow: "hidden" });
+const figure = (text: string, w: number, h: number) => ({ ...card(w, h), "--reading": `${readingPx(text, w, h)}px` }) as CSSProperties;
 const state = { status: "ok" as const, why: "2 of 8 rows pass", fired: 3, at: 0 };
 
 export function FlowReadDemo() {
   return (
-    <div data-flow-read style={{ display: "grid", gap: "var(--space-6)" }}>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: "var(--space-5)" }}>
+    <div data-flow-read className={s.stack}>
+      <div className={`${s.row} ${s.foot}`}>
         {READINGS.map(([name, text, w, h]) => (
           <div key={name}>
             <div className="effect-label">{name}</div>
-            <div style={card(w, h)}>
-              <div className="note-inner" data-reading style={{ height: "100%", ["--reading" as string]: `${readingPx(text, w, h)}px` }}>
+            <div style={figure(text, w, h)}>
+              <div className={`note-inner ${s.whole}`} data-reading>
                 <div className="note-rendered">
                   <p>{text}</p>
                 </div>
@@ -26,7 +28,7 @@ export function FlowReadDemo() {
           </div>
         ))}
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-5)" }}>
+      <div className={s.row}>
         {([["filter", { where: "Seconds > 104" }], ["count", { of: "rows" }], ["template", { text: "{Station}: {Seconds} s" }]] as const).map(([op, params]) => (
           <div key={op} data-low-node={op} style={card(272, 48)}>
             <div className="node-room">
@@ -35,11 +37,11 @@ export function FlowReadDemo() {
           </div>
         ))}
       </div>
-      <svg viewBox="0 0 860 70" width="100%" style={{ maxWidth: 860 }} aria-label="A picked card at the right, and the four lines its answer came down">
+      <svg viewBox="0 0 860 70" width="100%" className={s.chain} aria-label="A picked card at the right, and the four lines its answer came down">
         {[4, 3, 2, 1].map((step, i) => {
           const x = 20 + i * 210;
           return (
-            <g key={step} className={`pipe is-live${step === 1 ? " is-picked" : ""}`} data-chain={step > 1 ? step : undefined} style={{ ["--wire-tone" as string]: "var(--color-pulse)" }}>
+            <g key={step} className={`pipe is-live${step === 1 ? " is-picked" : ""}`} data-chain={step > 1 ? step : undefined}>
               <path className="pipe-lane" d={`M${x} 28H${x + 190}`} />
               <path className="pipe-wire" d={`M${x} 28H${x + 190}`} />
               <path className="pipe-pulse" pathLength={100} d={`M${x} 28H${x + 190}`} />

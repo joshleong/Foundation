@@ -20,6 +20,11 @@ of an earlier fight of this kind; a new one is a finding, not a fix.
   invalid at computed time. The property then takes its inherited value or its initial one: a
   `font` written with a missing font token quietly takes the parent's font, with no warning. Every
   name resolves (`language.md`, rule 10).
+- **A derived alias inherited across a scoped theme container.** A custom property defined on
+  `:root` as `--field: var(--paper)` resolves at `:root` and inherits its computed colour down the
+  tree. Setting `--paper` on a nested `[data-theme="dark"]` specimen column does not re-evaluate
+  `--field`: child inputs inherit the light root's computed background unless the derived alias is
+  re-declared on the scoped container.
 - **A shadow token composed into a list of rings.** `box-shadow: 0 0 0 1px var(--line),
   var(--shadow)` with the shadow token set to `none` voids the whole list, ring included, because
   `none` is not a shadow in a list. A flat shadow token is `0 0 0 0 transparent`, never `none`.
@@ -62,6 +67,10 @@ of an earlier fight of this kind; a new one is a finding, not a fix.
   well as what takes the press.
 - **A raw `z-index` shared by unrelated layers** (two different things both at 900) is decided by
   the order the files load in, which changes when a file moves.
+- **Stacked `backdrop-filter` layers.** Putting `backdrop-filter` on glass children, modals or
+  drawers over a large animated or panned layer creates nested blur passes, darkens seams and
+  stalls frame time. Restrict blur to an enumerated list of top-level chrome surfaces, disable it
+  over heavy canvas views, and hold the total count with a ratchet.
 
 ## Sizing
 

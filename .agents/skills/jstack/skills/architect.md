@@ -18,6 +18,9 @@ For a large or contested design, run **arena** (`skills/arena.md`) instead of sk
 1. **Trace.** Read every module the change touches, from the caller's side in: who calls it, what
    they pass, what they need back, what state is read and written, which boundary the data crosses.
    `project.md` names the layers and which one owns each kind of shape.
+   For a handoff, follow one concrete record through both ends. Identify the key, revision,
+   units or coordinate frame, who can write, and which changes invalidate derived work. Try a
+   late result after a new edit. Where tools disagree, fix the contract at the owner.
 2. **Start from the caller.** Write the call site you want first: the one line a caller writes and
    what it gets back. The shape serves that line.
 3. **Sketch two shapes that differ in kind,** not in naming: for example, state held by the caller

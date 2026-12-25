@@ -82,6 +82,9 @@
 }
 .server-switch-dot[data-tone="warn"] {
   background: var(--color-warn);
+}
+.server-switch-dot[data-tone="warn"],
+.server-route-inner[data-link="going"] {
   animation: server-switch-breathe 1.6s var(--ease-out-soft) infinite;
 }
 .server-switch-dot[data-tone="bad"] {
@@ -240,7 +243,7 @@
 .is-bar .server-switch-lift,
 .is-bar .server-switch[data-still] .server-switch-panel {
   position: absolute;
-  z-index: var(--z-page-menu);
+  z-index: var(--z-drawer);
   top: calc(100% + var(--space-3));
   right: 0;
   transform-origin: top right;

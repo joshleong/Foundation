@@ -98,7 +98,8 @@
   font: 500 var(--text-12) / 1 var(--font-sans);
   cursor: pointer;
 }
-.chart-run:is(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--color-frost); border-color: var(--color-line-strong); }
+.chart-run:focus-visible, .chart-run[aria-pressed="true"] { color: var(--color-frost); border-color: var(--color-line-strong); }
+@media (hover: hover) { .chart-run:hover { color: var(--color-frost); border-color: var(--color-line-strong); } }
 .chart-run:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
 .chart text { fill: currentColor; }

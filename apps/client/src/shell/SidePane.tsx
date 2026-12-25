@@ -493,6 +493,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
       if (next) onSwitch(next.id);
     }
   };
+  const atDepth = (d: number) => ({ ["--depth" as string]: d }) as React.CSSProperties;
   const row = (b: BoardRow, depth: number, tree: boolean, pin = false): React.ReactNode => {
     const pool = poolOf(b.id);
     const kids = tree ? kidsOf(b.id, pool) : [];
@@ -524,7 +525,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
       <motion.div key={b.id} className="grid-node" layout="position" layoutDependency={arranged} transition={settleSpring}>
         <div
           className={`space-row${b.id === current && place.kind === "grid" && ui.noteOpen?.board !== b.id && ui.tableOpen?.board !== b.id ? " is-current" : ""}${drag === b.id ? " is-dragging" : ""}${over === here ? " is-over" : ""}${beside?.id === here ? ` is-${beside.at}` : ""}`}
-          style={{ ["--depth" as string]: depth } as React.CSSProperties}
+          style={atDepth(depth)}
           data-space-drop={b.id}
           data-space-name={b.name}
           data-space-kind={kind}
@@ -595,7 +596,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           )}
         </div>
         {tree && open && kids.length > 0 && (
-          <div className="grid-kids" role="group" aria-label={`Inside ${b.name}`} style={{ ["--depth" as string]: depth } as React.CSSProperties}>
+          <div className="grid-kids" role="group" aria-label={`Inside ${b.name}`} style={atDepth(depth)}>
             {kids.map((k) => row(k, depth + 1, true))}
           </div>
         )}

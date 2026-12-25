@@ -18,20 +18,26 @@ target shape.
    are outside every fence unless the person named them; a guard on one of those paths (privacy,
    permission, isolation, encryption, migrations) is never "a state that cannot happen".
    Read-only reference checkouts and files another session has modified are outside every fence:
-   check `git status` and leave dirty files you did not change alone.
+   check `git status` and leave dirty files you did not change alone. When the primary checkout
+   holds active uncommitted work from another session, create a clean worktree branched from
+   `origin/main` rather than mixing a structural cleanup into a dirty tree.
 2. **Build the lever for the inventory** (**Build the Lever**, `principles/build-the-lever.md`).
    Write or reuse a script that lists the candidates, so a reviewer can rerun it: unused exports and
    files (an import graph from a search or the compiler's API), duplicate shapes (types and schemas
-   defined outside the layer that owns them), raw values the project's tokens should hold, stubs
-   that do not say they are stubs, one-caller wrappers, files over about 600 lines, loose types
-   without a reason (`any`), logic in a layer `project.md` says should stay thin. A lever worth
-   keeping goes where the project keeps its tools, with a line in that folder's index; a one-off
-   stays in the scratchpad.
+   defined outside the layer that owns them), raw values the project's tokens should hold, CSS
+   cascade debt (global stylesheet count, global selector collisions, unresolved `var(--*)` tokens,
+   raw colours hidden in non-token custom properties, `!important` and `backdrop-filter` counts),
+   stubs that do not say they are stubs, one-caller wrappers, files over about 600 lines, loose
+   types without a reason (`any`), logic in a layer `project.md` says should stay thin. A lever
+   worth keeping goes where the project keeps its tools, with a line in that folder's index; a
+   one-off stays in the scratchpad.
 3. **Rank the inventory.** Each row: what, where, why it costs reader load, the risk, and the pin
    that will hold it. Order: dead code first (cheapest, safest), then duplicates, then reshapes.
    Drop rows whose payoff is taste only.
 4. **Pin the behaviour.** For each slice, find the tests, snapshots and golden files that cover
-   it. Where there are none, write a characterization test (or capture the picture at every width
+   it. For duplicate paths, drive each entry to the same object before merging their handlers.
+   Check identity, selection and saved state again from each entry after the move.
+   Where there are no tests, write a characterization test (or capture the picture at every width
    and theme the project names, or save the command's or route's output) before moving any code.
    Type checks and lint are not a pin. A snapshot is never rewritten to make the cleanup pass.
    Deleting code that nothing references needs only the reference proof: the search that shows zero
