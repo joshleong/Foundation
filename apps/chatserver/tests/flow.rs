@@ -464,7 +464,7 @@ async fn a_phone_signs_in_and_comes_back_to_the_message_it_was_for_and_nowhere_e
         let done = again().await.unwrap();
         assert!(done.status().is_redirection(), "{to}: {}", done.status());
         assert_eq!(header(&done, "location"), back, "{to}");
-        assert_eq!(again().await.unwrap().status().as_u16(), 200, "used once: the second time is a page that says so");
+        assert_eq!(again().await.unwrap().status().as_u16(), 403, "used once: the second time is a page that says so");
     }
 }
 

@@ -199,6 +199,9 @@ impl World {
     /// a grid with one huddle on it, brought in by the admin; for `members` alone when there are any
     async fn grid(&self, boss: &Who, id: &str, members: &[&str]) {
         let doc = Doc::new();
+        // a grid with no section is never taken in
+        let sections = doc.get_or_insert_map("sections");
+        sections.insert(&mut doc.transact_mut(), "s_1", Any::from_json(r#"{"id":"s_1","name":"Review"}"#).unwrap());
         let objects = doc.get_or_insert_map("objects");
         let huddle = json!({ "id": "p_1", "kind": "panel", "panel": "huddle", "name": "Design review", "x": 0, "y": 0 });
         objects.insert(&mut doc.transact_mut(), "p_1", Any::from_json(&huddle.to_string()).unwrap());
