@@ -176,8 +176,10 @@
 }
 
 /* the middle: you, who is in the call, then the people to invite, standing together (panels/Together.tsx) */
+/* they stand on the menu's own bottom edge */
+.huddle-tray-list:has(> .huddle-tray-people) { width: min(450px, calc(100cqw - 2 * var(--space-4))); padding-bottom: 0; overflow: hidden; }
 .huddle-tray-people {
-  --huddle-fig-w: 60px;
+  container-type: inline-size;
   display: grid;
   justify-items: center;
   gap: var(--space-2);
@@ -207,6 +209,9 @@
   justify-content: center;
 }
 .huddle-tray-device.is-off { color: var(--color-mist); }
+/* aiming belongs to the camera: it stands closer to it than the other tools do to each other */
+.huddle-tray-foot > .huddle-tray-aim { margin-left: calc(-1 * var(--space-2)); color: var(--color-mist); }
+.huddle-tray-aim[aria-expanded="true"] { color: var(--color-pulse); }
 .huddle-tray-foot .huddle-leave {
   background: var(--color-bad);
   border-color: transparent;

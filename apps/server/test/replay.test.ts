@@ -393,7 +393,8 @@ test("the clock card: add_replay puts it in the session's section once, refused 
   const card = boardMaps(getBoard(g.id).doc).objects.get(one1.id)!;
   assert.equal(card.kind === "panel" && card.panel, "replay");
   assert.equal(card.kind === "panel" && card.sessionId, h.session);
-  assert.equal(card.kind === "panel" && `${card.w}×${card.h}`, "360×120");
+  // two of a Grid section's 80 px cells and the gap between: one cell cut off its play bar (it was 120)
+  assert.equal(card.kind === "panel" && `${card.w}×${card.h}`, "360×176");
   // in another section when asked
   const there = (await runTool({ boardId: g.id, actor: "Ada's agent", userId: ada.id }, "add_replay", { session: h.session, section: other.id })) as { section: string };
   assert.equal(there.section, other.id);

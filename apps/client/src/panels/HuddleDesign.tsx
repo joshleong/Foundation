@@ -23,6 +23,7 @@ import { DeviceRow, SettingsGear } from "./DeviceChip";
 const dev = (deviceId: string, label: string): MediaDeviceInfo => ({ deviceId, kind: "audioinput", label, groupId: "", toJSON: () => ({}) });
 import "./huddlecall.css";
 import { CallTray, type CallTrayProps } from "../shell/HuddleTray";
+import { CameraMover, rangeOf } from "../lib/cameraMove";
 
 const NOW = Date.now();
 const card = (over: Partial<NonNullable<ChatMessage["huddle"]>>): ChatMessage => ({
@@ -79,7 +80,7 @@ export function HuddleDemo() {
   return (
     <div className="chat-demo-row hdemo">
       <div>
-        <p className="chat-demo-cap">Together · you and who is in it coloured in; someone to invite quiet until pointed at; sending; invited. Then the card’s poster when zoomed far out, live and quiet</p>
+        <p className="chat-demo-cap">Together · standing on the frame: you and who is in it awake; someone to invite asleep until pointed at; sending; invited; accepted; can’t now. Then the card’s poster when zoomed far out, live and quiet</p>
         <TogetherSpecimen />
         <p className="chat-demo-cap">The call extends the toolbar · select Invite to see people</p>
         <TraySpecimen />
@@ -199,6 +200,20 @@ export function HuddleDemo() {
   );
 }
 
+/** a camera that can turn and zoom, drawn from numbers: nothing is opened and nothing moves */
+function sampleMover(follow: boolean | null) {
+  const at: Record<string, number> = { pan: 0, tilt: 0, zoom: 100 };
+  const track = {
+    label: "",
+    getCapabilities: () => ({ pan: { min: -522000, max: 522000, step: 3600 }, tilt: { min: -324000, max: 360000, step: 3600 }, zoom: { min: 100, max: 400, step: 1 } }),
+    getSettings: () => at,
+    applyConstraints: async (c: { advanced: Array<Record<string, number>> }) => void Object.assign(at, c.advanced[0]),
+  } as unknown as MediaStreamTrack;
+  return new CameraMover(track, rangeOf(track)!, { followOf: async () => follow, setFollow: async (_label, on) => on });
+}
+const SAMPLE_CAMERA = sampleMover(null);
+const SAMPLE_LINK = sampleMover(true);
+
 /** the call tray standing on a sample of the bottom bar (shell/HuddleTray.tsx; DESIGN.md "Call tray") */
 function TraySpecimen() {
   const none = () => {};
@@ -211,15 +226,17 @@ function TraySpecimen() {
     { id: "u_tom", name: "Tom Reyes", kind: "person" as const, detail: "online" },
   ];
   const states: Array<[string, CallTrayProps]> = [
-    ["two in the call, one invited", { ...base, name: "Design huddle", status: "Ada Lovelace, Kai Moreno", inCall: [{ name: "Ada Lovelace" }, { name: "Kai Moreno" }], invite: { rows, invited: new Set(["u_ivo"]), onInvite: none } }],
-    ["waiting, muted, recording, sound off", { ...base, face: <span>…</span>, mic: false, sound: false, cam: false, rec: "Recording — started by Ada Lovelace", name: "Strut review", status: "Waiting for others", inCall: [], invite: { rows: rows.slice(0, 3), invited: new Set(), onInvite: none } }],
+    ["two in the call, one invited, one coming, one who can't now", { ...base, name: "Design huddle", status: "Ada Lovelace, Kai Moreno", inCall: [{ name: "Ada Lovelace" }, { name: "Kai Moreno" }], invite: { rows, standing: id => ({ u_ivo: "invited", u_lea: "accepted", u_tom: "declined" } as const)[id] ?? "invite", onInvite: none } }],
+    ["waiting, muted, recording, sound off", { ...base, face: <span>…</span>, mic: false, sound: false, cam: false, rec: "Recording — started by Ada Lovelace", name: "Strut review", status: "Waiting for others", inCall: [], invite: { rows: rows.slice(0, 3), standing: () => "invite", onInvite: none } }],
     ["your second device", { ...base, name: "Design huddle", status: "Your other device", listen: { on: false, toggle: none }, inCall: [{ name: "Ada Lovelace" }], invite: null }],
+    ["a camera that can move, aimed", { ...base, cam: true, name: "Design huddle", status: "Ada Lovelace", inCall: [{ name: "Ada Lovelace" }], invite: { rows, standing: () => "invite", onInvite: none }, aim: { mover: SAMPLE_CAMERA, picture: null }, aiming: true }],
+    ["an Insta360 Link in the desktop app, following", { ...base, cam: true, name: "Design huddle", status: "Ada Lovelace", inCall: [{ name: "Ada Lovelace" }], invite: { rows, standing: () => "invite", onInvite: none }, aim: { mover: SAMPLE_LINK, picture: null }, aiming: true }],
     ["a channel's huddle, sharing the screen", { ...base, screen: true, cam: true, name: "#design", status: "Kai Moreno", inCall: [{ name: "Kai Moreno" }], invite: null }],
   ];
   return (
     <div style={{ display: "grid", gap: 12 }} data-design-call-tray>
       {states.map(([label, s]) => (
-        <div key={label} className="hud-room" aria-label={`Call tray: ${label} (design)`} style={{ position: "relative", inset: "auto", height: s.invite === null ? 165 : 196, pointerEvents: "auto" }}>
+        <div key={label} className="hud-room" aria-label={`Call tray: ${label} (design)`} style={{ position: "relative", inset: "auto", height: s.aiming ? 330 : s.invite === null ? 165 : 196, pointerEvents: "auto" }}>
           <div className="hud" style={{ left: 0, right: 0 }}>
             <span />
             <div className="tool-dock">

@@ -15,8 +15,9 @@ import { useActiveBoard } from "../shell/Presence";
 import { camera, onCamera, toWorld } from "../state/camera";
 import { isPanel, requestSnap, useSection, type PanelMeta } from "../state/store";
 import { floorInsets } from "../state/ui";
-import { CallVideo, meetingMood, MicOffGlyph, Portrait } from "./HuddleCall";
+import { CallVideo, meetingMood, MicOffGlyph } from "./HuddleCall";
 import { MeetingAvatar } from "./MeetingAgents";
+import { Standing } from "./Standing";
 import "./meetingPortals.css";
 
 type Mode = MeetingPortal["mode"];
@@ -30,7 +31,7 @@ export function PortalFace({ face, mode }: { face: Face; mode: Mode }) {
   return (
     <span className={`meeting-portal huddle-tile${face.self ? " is-self" : ""}${agent ? " is-agent" : ""}${agent?.mood === "talking" ? " is-talking" : ""}`} data-size={mode}>
       {agent ? <MeetingAvatar name={face.name} {...agent} /> :
-        face.stream ? <CallVideo stream={face.stream} muted /> : <Portrait name={face.name} color={face.color} size={mode === "pin" ? 48 : 32} />}
+        face.stream ? <CallVideo stream={face.stream} muted /> : <Standing name={face.name} />}
       <span className="meeting-portal-name">
         {face.muted && <MicOffGlyph />}
         <span>{face.name}</span>
@@ -46,7 +47,7 @@ export function PortalSpecimen() {
       <p className="chat-demo-cap">On the grid · pinned and following a cursor</p>
       <div className="meeting-portal-example">
         <span className="meeting-tile-example huddle-tile">
-          <Portrait name="Ada Lovelace" color="var(--color-pulse)" size={48} />
+          <Standing name="Ada Lovelace" />
           <DragHint />
         </span>
         <span className="meeting-flight is-example">

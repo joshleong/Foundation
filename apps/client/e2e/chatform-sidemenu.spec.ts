@@ -110,7 +110,7 @@ test("from a grid, the side menu's Chats opens ChatForm itself: the menu on its 
 
     // More → Chats says where it goes, and goes there
     await page.locator("[data-pane-more]").click();
-    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Your channels and direct messages");
+    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Channels and direct messages");
     await page.locator('[data-pane-pick="chats"]').click();
     // (2026-12-09) her rooms are listed in the menu and ChatForm's tab opens on the right, on a conversation, at once:
     // she is still on the grid
@@ -142,7 +142,7 @@ test("from a grid, the side menu's Chats opens ChatForm itself: the menu on its 
     await expect(page.locator(".side-pane [data-side-chats]")).toBeVisible();
     await page.locator('[data-pane-seg="all"]').click();
     await page.locator("[data-pane-more]").click();
-    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Your channels and direct messages");
+    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Channels and direct messages");
     await page.locator('[data-pane-pick="chats"]').click();
     await expect(page.locator(".side-pane [data-side-chats]")).toBeVisible();
     await expect(page.locator(".chatform")).toBeVisible();
@@ -410,7 +410,7 @@ test("#/design: the side menu's Chats, the slip, the folded chat and agents on t
     // 2× so a misaligned baseline shows
     const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme, deviceScaleFactor: 2 });
     const p = await c.newPage();
-    await p.goto("/#/design");
+    await p.goto("/#/design/chat");
     const part = p.locator("[data-design-sidemenu]");
     await part.scrollIntoViewIfNeeded();
     await expect(part.locator("[data-chat-pin]").first()).toBeVisible();

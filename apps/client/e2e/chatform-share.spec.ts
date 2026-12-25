@@ -76,7 +76,7 @@ test("the third pass on #/design: day and night", async ({ browser }) => {
   for (const [scheme, tag] of [["light", "day"], ["dark", "night"]] as const) {
     const c = await browser.newContext({ viewport: { width: 1440, height: 3800 }, colorScheme: scheme });
     const p = await c.newPage();
-    await p.goto("/#/design");
+    await p.goto("/#/design/chat");
     const demo = p.locator("[data-share-demo]");
     await demo.scrollIntoViewIfNeeded();
     await expect(demo.locator("[data-card-copy=note]").first()).toBeVisible();

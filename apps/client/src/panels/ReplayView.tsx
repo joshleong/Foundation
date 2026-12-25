@@ -32,6 +32,8 @@ import { spokenRows } from "../lib/spokenRows";
 import { playSharedVoice, useSharedVoice, type SharedVoice } from "../lib/sharedVoice";
 import { savedLineOffset, type savedVoice } from "../timeline/savedVoice";
 import { MeetingAvatar } from "./MeetingAgents";
+import { Standing } from "./Standing";
+import { togetherLooks } from "./togetherLooks";
 import { MeetingCad } from "./MeetingPortals";
 import { agentsAt, frameTake, sceneTiles, type ReplayScene } from "./replayScene";
 import { ExpandGlyph } from "../shell/glyphs";
@@ -47,7 +49,7 @@ import { meetingSeats, useRoster, type RosterCharacter } from "../characters/ros
 import { CadPreview } from "../cad/CadPreview";
 import { MODEL_EXT } from "../cad/model";
 import { renderMarkdown } from "../utils/markdown";
-import { Portrait, goToCard } from "./HuddleCall";
+import { goToCard } from "./HuddleCall";
 import { VoicePlayer } from "../notes/NoteCards";
 import { clock, whoWhen } from "../notes/recorder";
 import { colName } from "../lib/gridLines";
@@ -418,6 +420,7 @@ export function Stage({ clock, timeline, sound, small = false, srcFor, scene }: 
       transition: clock.playing ? { type: "spring" as const, stiffness: 420, damping: 38 } : { duration: 0 },
     };
   }
+  const looks = togetherLooks(people);
   const tiles = people.map((p, i) => {
     const mine = cams.filter((m) => m.person === p);
     return (
@@ -429,7 +432,7 @@ export function Stage({ clock, timeline, sound, small = false, srcFor, scene }: 
         ))}
         {!mine.some(covering) && (
           <span className="rp-portrait" data-rp-portrait={p}>
-            <Portrait name={p} size={small ? 40 : 64} />
+            <Standing name={p} look={looks[i]} />
           </span>
         )}
         <span className="rp-name">{p}</span>
@@ -786,12 +789,13 @@ function PastSeats({ timeline, at, line }: MeetingMoment & { line?: HuddleLine }
   const chars = useMemo(() => meetingSeats(roster, timeline.agents), [roster, timeline.agents]);
   const agents = agentsAt(timeline, at);
   const speaking = line && at < line.at + sayMs(line) ? line.speaker : null;
+  const looks = togetherLooks(timeline.people);
   return <div className="meeting-past-people">
     {[...timeline.people, ...agents].map((name, i) => <div key={i} className={speaking === name ? "is-saying" : ""}>
       {i >= timeline.people.length
         ? <MeetingAvatar name={name} character={chars[name]} mood={speaking === name ? "talking" : "idle"} />
-        : <Portrait name={name} size={48} />}
-      <span>{name}</span>
+        : <Standing name={name} look={looks[i]} />}
+      <span className="rp-name">{name}</span>
     </div>)}
   </div>;
 }

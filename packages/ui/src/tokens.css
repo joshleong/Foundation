@@ -119,6 +119,10 @@
   --color-people-4: #e48aa9;
   --color-people-5: #d9433f;
   --color-people-ink: #15142b;
+  /* the light on them and the shade under it (2026-12-23), laid over any of the six; and the warmth in a cheek */
+  --color-people-shine: #ffffff;
+  --color-people-shade: #15142b;
+  --color-people-blush: #e2503f;
   /* not coloured in yet: two quiet tones, so two neighbours still read as two */
   --color-people-blank: color-mix(in srgb, var(--color-frost) 13%, var(--color-raise));
   --color-people-blank-2: color-mix(in srgb, var(--color-frost) 21%, var(--color-raise));

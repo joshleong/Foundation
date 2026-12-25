@@ -168,8 +168,10 @@
   display: block;
 }
 .rp-portrait {
-  display: grid;
-  place-items: center;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: 50% 100%;
 }
 .rp-tile.is-saying .rp-portrait {
   animation: rp-pulse 1.1s var(--ease-out-soft) infinite;
