@@ -131,3 +131,8 @@
   max-width: 100%;
   position: relative;
 }
+.chat-media-demo-row > div,
+.chat-media-demo-row .chat-gifs {
+  min-width: 0;
+  max-width: 100%;
+}

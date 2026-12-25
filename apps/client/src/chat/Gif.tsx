@@ -38,7 +38,7 @@ export function GifImage({ src, alt, runs, fit }: { src: string; alt: string; ru
 }
 
 /** in a message: a press opens it large, and in its corner, stop it and keep it; `large`: it is open, over the page */
-export function GifPicture({ file, src, many, large, onOpen }: { file: ChatFile; src: string; many?: boolean; large?: boolean; onOpen?(): void }) {
+export function GifPicture({ file, src, many, more, large, onOpen }: { file: ChatFile; src: string; many?: boolean; /** pictures behind this one, in an album */ more?: number; large?: boolean; onOpen?(): void }) {
   const box = useRef<HTMLSpanElement>(null);
   const { runs, on, toggle } = useGif(box);
   const kept = useKept(file.id);
@@ -57,6 +57,7 @@ export function GifPicture({ file, src, many, large, onOpen }: { file: ChatFile;
           style={size ? { width: size.width, aspectRatio: `${size.width} / ${size.height}` } : undefined}
         >
           <GifImage src={src} alt={file.name} runs={runs} fit={many || size ? "cover" : undefined} />
+          {!!more && <span className="chat-picture-more" aria-hidden>+{more}</span>}
         </button>
       )}
       <span className="chat-gif-bar">

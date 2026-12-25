@@ -1844,6 +1844,7 @@
 }
 .chat-lightbox figcaption {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
   font: 600 var(--text-13) / 1 var(--font-sans);

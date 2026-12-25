@@ -3,12 +3,14 @@
  */
 
 import { EmojiPicker } from "./EmojiPicker";
-import type { ChatGif, CompanyEmoji } from "@foundation/protocol";
+import type { ChatFile, ChatGif, CompanyEmoji } from "@foundation/protocol";
 import { CompanyEmojiView } from "./CompanyEmojiDialog";
 import { ReactionPills } from "./Reactions";
 import { movingGif } from "./demoGif";
 import { GifPicture } from "./Gif";
 import { GifShelfView } from "./GifShelf";
+import { ChatFiles } from "./Files";
+import { VoiceClip } from "./Player";
 import "./chat.css";
 import "./media.css";
 
@@ -33,6 +35,17 @@ const GIFS: Array<ChatGif & { src: string }> = [
   src: `data:image/gif;base64,${btoa(String.fromCharCode(...movingGif((w as number) / 4, (h as number) / 4, 6 + i, [200, 200, 200], [90 + i * 20, 90 + i * 20, 90 + i * 20])))}`,
 }));
 const gifSrc = (f: { id: string }) => GIFS.find((g) => g.file.id === f.id)!.src;
+
+const PHOTOS: ChatFile[] = Array.from({ length: 8 }, (_, i) => ({ id: `demo_photo_${i}`, name: `photo ${i + 1}.jpg`, mime: "image/jpeg", size: 240_000 }));
+/** three seconds of silence, as small as a browser reads: 8-bit, 3000 samples a second */
+const SILENCE = (() => {
+  const rate = 3000;
+  const n = rate * 3;
+  const word = (x: number, len: number) => Array.from({ length: len }, (_, i) => (x >> (8 * i)) & 255);
+  const text = (s: string) => [...s].map((c) => c.charCodeAt(0));
+  const head = [...text("RIFF"), ...word(36 + n, 4), ...text("WAVEfmt "), ...word(16, 4), ...word(1, 2), ...word(1, 2), ...word(rate, 4), ...word(rate, 4), ...word(1, 2), ...word(8, 2), ...text("data"), ...word(n, 4)];
+  return URL.createObjectURL(new Blob([Uint8Array.from([...head, ...new Array<number>(n).fill(128)])], { type: "audio/wav" }));
+})();
 
 export function MediaDemo() {
   return (
@@ -66,6 +79,14 @@ export function MediaDemo() {
           <div className="chat-gifs">
             <GifShelfView gifs={GIFS} q="" onQ={noop} onPick={noop} onKeep={noop} onAdd={noop} srcOf={gifSrc} />
           </div>
+        </div>
+        <div>
+          <p className="chat-demo-cap">Several pictures · six, and the rest behind the last; open one and step through with the arrows</p>
+          <ChatFiles files={PHOTOS} srcOf={() => MARK} />
+        </div>
+        <div>
+          <p className="chat-demo-cap">A voice clip · play, seek, how long</p>
+          <VoiceClip src={SILENCE} name="voice note" />
         </div>
         <div className="chat-media-demo-wide">
           <p className="chat-demo-cap">Company emoji · add one, who added each, one removed</p>

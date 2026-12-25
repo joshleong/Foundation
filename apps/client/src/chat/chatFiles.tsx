@@ -14,7 +14,8 @@
  */
 
 import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
-import { ApiError, uploadFile, type UploadedFile } from "../lib/api";
+import { FLOWFORM } from "../backend/line";
+import { ApiError, authHeaders, serverUrl, uploadFile, type UploadedFile } from "../lib/api";
 import { fileLink, useFileSrc } from "../lib/fileSrc";
 import { peekExactImage, putCachedImage, readL2Image, retainCachedImage, scheduleImageFetch, snapServerTier, withWidthParam, writeL2Image, type CachedImageEntry, type ImageTier } from "../lib/imageCache";
 import { ProgressiveImage } from "../components/ProgressiveImage";
@@ -47,13 +48,45 @@ async function remoteLimit(): Promise<number | null> {
 /** where a chat upload goes, as a person would say it */
 export const CHAT_FILES_WHERE = CHAT_REMOTE ? CHAT_SERVER_NAME : "Foundation's archive";
 
+/** what the kinds of file a browser has no type for are kept as (as lib/api.ts `uploadFile` sends them) */
+const TYPES: Record<string, string> = {
+  step: "model/step", stp: "model/step", iges: "model/iges", igs: "model/iges", stl: "model/stl", obj: "model/obj", glb: "model/gltf-binary",
+  gltf: "model/gltf+json", "3mf": "model/3mf", md: "text/markdown", csv: "text/csv", pdf: "application/pdf",
+};
+const typeOf = (file: File) => file.type || TYPES[file.name.split(".").pop()?.toLowerCase() ?? ""] || "application/octet-stream";
+
+/** one file sent to `url`, with its progress, until it lands, fails, or is stopped */
+function send(url: string, file: File, o: { type: string; headers: Record<string, string>; cookie: boolean; onProgress?: (f: number) => void; stop?: AbortSignal; failed(status: number, body: { error?: string } | null): string }): Promise<UploadedFile> {
+  return new Promise((resolve, reject) => {
+    if (o.stop?.aborted) return reject(new ApiError(0, "stopped"));
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.withCredentials = o.cookie;
+    for (const [k, v] of Object.entries(o.headers)) xhr.setRequestHeader(k, v);
+    xhr.setRequestHeader("content-type", o.type);
+    xhr.upload.onprogress = (e) => e.lengthComputable && o.onProgress?.(e.loaded / e.total);
+    xhr.onload = () => {
+      let body: { file?: UploadedFile; error?: string } | null = null;
+      try {
+        body = JSON.parse(xhr.responseText) as { file?: UploadedFile; error?: string };
+      } catch { /* not JSON: a proxy's page (a body too large for it, say) */ }
+      if (xhr.status < 300 && body?.file?.id) return resolve(body.file);
+      reject(new ApiError(xhr.status, o.failed(xhr.status, body)));
+    };
+    xhr.onerror = () => reject(new ApiError(0, o.failed(0, null)));
+    xhr.onabort = () => reject(new ApiError(0, "stopped"));
+    o.stop?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.send(file);
+  });
+}
+
 /**
  * Put a file where ChatForm's messages can carry it: the archive (`board=chat`) on Foundation's server, the chat
  * server's own `POST /api/files?board=chat&name=` on a chat server. A file over the server's limit is refused in
- * words that say the limit.
+ * words that say the limit. `stop` cuts it off where it is.
  */
-export async function chatUpload(file: File, onProgress?: (f: number) => void): Promise<UploadedFile> {
-  if (!CHAT_REMOTE) {
+export async function chatUpload(file: File, onProgress?: (f: number) => void, stop?: AbortSignal): Promise<UploadedFile> {
+  if (FLOWFORM && !CHAT_REMOTE) {
     try {
       return await uploadFile(file, "chat", onProgress);
     } catch (e) {
@@ -61,29 +94,23 @@ export async function chatUpload(file: File, onProgress?: (f: number) => void): 
       throw e;
     }
   }
+  const path = `/api/files?board=chat&name=${encodeURIComponent(file.name || "pasted")}`;
+  if (!CHAT_REMOTE) return send(serverUrl(path), file, { type: typeOf(file), headers: authHeaders(), cookie: true, onProgress, stop, failed: (status, body) => uploadFailure(file, status, body, CHAT_FILES_WHERE) });
   const limit = await remoteLimit();
   const before = tooBigBefore(file, limit, CHAT_FILES_WHERE);
   if (before) throw new ApiError(413, before);
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${CHAT_SERVER}/api/files?board=chat&name=${encodeURIComponent(file.name || "pasted")}`);
+  return send(`${CHAT_SERVER}${path}`, file, {
+    type: file.type || "application/octet-stream",
+    headers: chatAuthHeaders(),
     // the bearer is this device's whole sign-in there: no cookie rides along
-    xhr.withCredentials = false;
-    for (const [k, v] of Object.entries(chatAuthHeaders())) xhr.setRequestHeader(k, v);
-    xhr.setRequestHeader("content-type", file.type || "application/octet-stream");
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-    xhr.onload = () => {
-      let body: { file?: UploadedFile; error?: string } | null = null;
-      try {
-        body = JSON.parse(xhr.responseText) as { file?: UploadedFile; error?: string };
-      } catch { /* not JSON: a proxy's page (a body too large for it, say) */ }
-      if (xhr.status < 300 && body?.file?.id) return resolve(body.file);
-      if (xhr.status === 413) limitLearned = uploadLimitOf(body) ?? limitLearned;
-      reject(new ApiError(xhr.status, uploadFailure(file, xhr.status, body, CHAT_FILES_WHERE, limit)));
-    };
-    // a body the server (or what stands in front of it) cuts off mid-send reads as a network error: say the limit if the file is over it
-    xhr.onerror = () => reject(new ApiError(0, uploadFailure(file, limit !== null && file.size > limit ? 413 : 0, null, CHAT_FILES_WHERE, limit)));
-    xhr.send(file);
+    cookie: false,
+    onProgress,
+    stop,
+    failed: (status, body) => {
+      if (status === 413) limitLearned = uploadLimitOf(body) ?? limitLearned;
+      // a body the server (or what stands in front of it) cuts off mid-send reads as a network error: say the limit if the file is over it
+      return uploadFailure(file, status === 0 && limit !== null && file.size > limit ? 413 : status, body, CHAT_FILES_WHERE, limit);
+    },
   });
 }
 

@@ -14,7 +14,7 @@ import { getObject } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { CardCopy } from "./CardCopy";
 import { cardCopyOf } from "./cardPreview";
-import type { UploadedFile } from "../lib/api";
+import type { ApiError, UploadedFile } from "../lib/api";
 import { chatUpload } from "./chatFiles";
 import { everyoneAsk } from "./notifyLogic";
 import "./bell.css";
@@ -65,7 +65,7 @@ export interface ComposerProps {
   onTyping?(): void;
   /** ↑ in an empty field: edit my last message (true when there was one) */
   onEditLast?(): boolean;
-  upload?: (file: File, onProgress: (f: number) => void) => Promise<UploadedFile>;
+  upload?: (file: File, onProgress: (f: number) => void, stop?: AbortSignal) => Promise<UploadedFile>;
   /** files can't be sent here (a chat server that doesn't take them): the attach buttons are left out, and a drop or a paste says this */
   noFiles?: string;
   /** no attaching from Vision or this computer's approved folders (those land in Foundation's archive, which a chat server of its own can't read) */
@@ -94,6 +94,10 @@ export interface Chip {
   id?: string;
   error?: string;
   thumb?: string;
+  /** cuts the upload off, while there is one */
+  stop?: AbortController;
+  /** what to send again, when it failed for a reason another try may not meet */
+  again?: File;
 }
 
 const storage = () => {
@@ -174,11 +178,18 @@ export function Composer(p: ComposerProps) {
       const key = `c${++chipN}`;
       const thumb = f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined;
       setChips((cs) => [...cs, { key, name: f.name || "pasted", size: f.size, mime: f.type || "application/octet-stream", progress: 0, thumb }]);
-      up(f, (x) => setChips((cs) => cs.map((c) => (c.key === key ? { ...c, progress: x } : c))))
-        .then((u) => setChips((cs) => cs.map((c) => (c.key === key ? { ...c, id: u.id, progress: 1, mime: u.mime || c.mime, size: u.size || c.size, name: u.name || c.name } : c))))
-        .catch((e: Error) => setChips((cs) => cs.map((c) => (c.key === key ? { ...c, error: e.message } : c))));
+      send(key, f, up);
     }
     field.current?.focus();
+  };
+  const send = (key: string, f: File, up: NonNullable<ComposerProps["upload"]>) => {
+    const stop = new AbortController();
+    const change = (to: (c: Chip) => Chip) => setChips((cs) => cs.map((c) => (c.key === key ? to(c) : c)));
+    change((c) => ({ ...c, stop, progress: 0, error: undefined, again: undefined }));
+    up(f, (x) => change((c) => ({ ...c, progress: x })), stop.signal)
+      .then((u) => change((c) => ({ ...c, id: u.id, progress: 1, mime: u.mime || c.mime, size: u.size || c.size, name: u.name || c.name, stop: undefined })))
+      // a file that is too big stays too big: another try is offered only for the rest
+      .catch((e: Error) => change((c) => ({ ...c, error: e.message, stop: undefined, again: !FLOWFORM && (e as ApiError).status !== 413 ? f : undefined })));
   };
 
   // a file already in the archive (from Vision, from an approved place): a chip that's ready
@@ -433,7 +444,7 @@ export function Composer(p: ComposerProps) {
       {chips.length > 0 && (
         <div className="chat-chips">
           {chips.map((c) => (
-            <div key={c.key} className={`chat-chip${c.error ? " is-bad" : ""}${c.id ? " is-done" : ""}`} data-chip={c.name}>
+            <div key={c.key} className={`chat-chip${c.error ? ` is-bad${FLOWFORM ? "" : " is-told"}` : ""}${c.id ? " is-done" : ""}`} data-chip={c.name}>
               {c.thumb ? (
                 <img className="chat-chip-thumb" src={c.thumb} alt="" />
               ) : c.id && c.mime.startsWith("image/") && !FLOWFORM ? (
@@ -445,15 +456,21 @@ export function Composer(p: ComposerProps) {
                   {c.error ? c.error : c.id ? bytes(c.size) : `${Math.round(c.progress * 100)} %`}
                 </span>
               </span>
+              {c.again && (
+                <button type="button" className="f-pill" onClick={() => send(c.key, c.again!, p.upload ?? chatUpload)} aria-label={`Try ${c.name} again`} data-chip-again>
+                  Try again
+                </button>
+              )}
               <button
                 type="button"
                 className="chat-chip-x"
                 onClick={() => {
+                  c.stop?.abort();
                   if (c.thumb) URL.revokeObjectURL(c.thumb);
                   setChips((cs) => cs.filter((x) => x.key !== c.key));
                 }}
-                aria-label={`Remove ${c.name}`}
-                data-tip="Remove"
+                aria-label={`${c.stop ? "Stop sending" : "Remove"} ${c.name}`}
+                data-tip={c.stop ? "Stop" : "Remove"}
               >
                 ✕
               </button>

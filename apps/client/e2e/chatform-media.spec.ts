@@ -4,7 +4,7 @@
  *
  *   E2E_SERVER_PORT=16800 E2E_CLIENT_PORT=16801 E2E_SLACK_PORT=16802 E2E_MESHY_PORT=16803 E2E_APP_PORT=16804 E2E_T3_PORT=16805 npm run e2e -w @foundation/client -- chatform-media.spec.ts
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import { movingGif } from "../src/chat/demoGif";
@@ -58,12 +58,15 @@ test.beforeAll(() => void mkdirSync(SHOTS, { recursive: true }));
 test("on #/design: the media specimens, day and night, and at a phone's width", async ({ browser }) => {
   test.setTimeout(240_000);
   for (const [scheme, width, name] of [["light", 1440, "01_design-day"], ["dark", 1440, "01_design-night"], ["light", 390, "01_design-390-day"], ["dark", 390, "01_design-390-night"]] as const) {
-    const c = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
+    const c = await browser.newContext({ viewport: { width, height: 2400 }, colorScheme: scheme });
     const p = await c.newPage();
     await p.goto("/#/design/chat");
     const part = p.locator("[data-media-demo]");
     await expect(part.locator("[data-emoji]").first()).toBeVisible({ timeout: 60_000 });
     await part.scrollIntoViewIfNeeded();
+    await expect(part.locator(".chat-voice-time")).toHaveText("0:03", { timeout: 15_000 });
+    const shelf = (await part.locator(".chat-gifs").boundingBox())!;
+    expect(shelf.x + shelf.width).toBeLessThanOrEqual(width);
     await settle(p, 900);
     await part.screenshot({ path: `${SHOTS}${name}.png` });
     await c.close();
@@ -365,6 +368,179 @@ test("GIFs: they move on screen, hold still when told or asked for less motion, 
   await expect(his.locator(".chat-gifs-none")).toContainText("birthday");
   await ada.context.close();
   await kai.context.close();
+});
+
+/** a tone, as a WAV of so many seconds */
+function wav(seconds: number): Buffer {
+  const rate = 8000;
+  const n = rate * seconds;
+  const b = Buffer.alloc(44 + n);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + n, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate, 28);
+  b.writeUInt16LE(1, 32);
+  b.writeUInt16LE(8, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(n, 40);
+  for (let i = 0; i < n; i++) b[44 + i] = 128 + Math.round(20 * Math.sin((i * 2 * Math.PI * 440) / rate));
+  return b;
+}
+/** a video recorded by the page, as a browser records one: its head says no length */
+async function recording(p: Page, ms: number): Promise<Buffer> {
+  const b64 = await p.evaluate(async (ms) => {
+    const c = document.createElement("canvas");
+    c.width = 320;
+    c.height = 180;
+    const g = c.getContext("2d")!;
+    const rec = new MediaRecorder(c.captureStream(20), { mimeType: "video/webm" });
+    const parts: Blob[] = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const done = new Promise((r) => (rec.onstop = r));
+    rec.start(200);
+    for (const t0 = performance.now(); performance.now() - t0 < ms; ) {
+      g.fillStyle = "steelblue";
+      g.fillRect(0, 0, 320, 180);
+      g.fillStyle = "white";
+      g.fillRect(((performance.now() - t0) / ms) * 280, 70, 40, 40);
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    rec.stop();
+    await done;
+    const u = new Uint8Array(await new Blob(parts).arrayBuffer());
+    let s = "";
+    for (const x of u) s += String.fromCharCode(x);
+    return btoa(s);
+  }, ms);
+  return Buffer.from(b64, "base64");
+}
+
+test("files: stopped, tried again and told why; an album stepped through; a video and a voice clip say how long; found again", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const ada = await person(browser, "Ada Lovelace", "ada@normal.dev", "company", { colorScheme: "light" });
+  await ada.context.request.post(`${CLIENT}/api/chat/slack/nudge`, { data: { dismissed: true } });
+  const a = ada.page;
+  await openChat(a);
+  const input = a.locator('[data-chat-composer="channel"] input[type=file][multiple]');
+
+  // stopped half way: nothing more is sent, and it is gone
+  const cut: string[] = [];
+  a.on("requestfailed", (r) => r.url().includes("/api/files?") && cut.push(r.url()));
+  await a.route("**/api/files?**", () => new Promise(() => {}));
+  await input.setInputFiles([{ name: "long video.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(200_000) }]);
+  await a.locator('button[aria-label="Stop sending long video.mp4"]').click();
+  await expect(a.locator('[data-chip="long video.mp4"]')).toHaveCount(0);
+  await expect.poll(() => cut.length).toBe(1);
+  await a.unroute("**/api/files?**");
+
+  // too big for the server: which limit, how big it is, and no use trying again; a cut line: another try, and it lands
+  await a.route("**/api/files?**", (r) => (r.request().url().includes("huge") ? r.fulfill({ status: 413, contentType: "application/json", body: JSON.stringify({ error: "That file is over the 4 MB upload limit" }) }) : r.abort("connectionreset")));
+  await input.setInputFiles([{ name: "huge.step", mimeType: "application/octet-stream", buffer: Buffer.alloc(5 * 1024 * 1024) }, { name: "bracket rev C.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") }]);
+  const huge = a.locator('[data-chip="huge.step"]');
+  const pdf = a.locator('[data-chip="bracket rev C.pdf"]');
+  await expect(huge).toContainText("it takes files up to 4 MB, and this one is 5 MB");
+  await expect(huge.locator("[data-chip-again]")).toHaveCount(0);
+  await expect(pdf.locator("[data-chip-again]")).toBeVisible();
+  await expect(pdf).toContainText("The file wasn't sent");
+  await settle(a, 300);
+  await a.screenshot({ path: `${SHOTS}11_upload-told-why-1440-day.png` });
+  await a.unroute("**/api/files?**");
+  await pdf.locator("[data-chip-again]").click();
+  await expect(a.locator('[data-chip="bracket rev C.pdf"].is-done')).toBeVisible();
+  await huge.locator(".chat-chip-x").click();
+  await composer(a).fill("the drawing");
+  await composer(a).press("Enter");
+  await expect(message(a, "the drawing")).toContainText("bracket rev C.pdf");
+
+  // sixty megabytes go
+  const big = test.info().outputPath("scan of the frame.bin");
+  writeFileSync(big, Buffer.alloc(60 * 1024 * 1024, 7));
+  await input.setInputFiles(big);
+  await expect(a.locator('[data-chip="scan of the frame.bin"].is-done')).toBeVisible({ timeout: 60_000 });
+  await a.locator('[data-chip="scan of the frame.bin"] .chat-chip-x').click();
+
+  // eight photos: six shown, two behind the last; opened, stepped through with the keys, and the keys go back
+  await input.setInputFiles(await Promise.all(Array.from({ length: 8 }, async (_, i) => ({ name: `photo ${i + 1}.png`, mimeType: "image/png", buffer: await picture(a, 480 + i * 40, 360, `${i + 1}`) }))));
+  await expect(a.locator("[data-chip].is-done")).toHaveCount(8);
+  await composer(a).fill("from the shop");
+  await composer(a).press("Enter");
+  const album = message(a, "from the shop").locator(".is-album");
+  await expect(album.locator(".chat-picture")).toHaveCount(6);
+  await expect(album.locator(".chat-picture-more")).toHaveText("+2");
+  await expect(album.locator('.f-prog[data-prog-phase="sharp"]')).toHaveCount(6);
+  // each picture stands in its own square, and the six fill the block
+  const cells = await album.locator(".chat-picture").evaluateAll((xs) => xs.map((x) => x.getBoundingClientRect()).map((r) => [Math.round(r.width), Math.round(r.height)]));
+  for (const [w, h] of cells) expect(Math.abs(w - h), `${w} by ${h}`).toBeLessThanOrEqual(1);
+  expect(await album.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await settle(a, 900);
+  await a.screenshot({ path: `${SHOTS}12_album-1440-day.png` });
+  /** how far the large picture stands from the middle of the window */
+  const off = () => a.locator(".chat-lightbox img").evaluate((i) => Math.abs(i.getBoundingClientRect().left + i.getBoundingClientRect().width / 2 - document.documentElement.clientWidth / 2));
+  await album.locator('button[aria-label="Open photo 2.png"]').click();
+  const at = a.locator("[data-lightbox-at]");
+  await expect(at).toContainText("2 of 8");
+  for (let i = 0; i < 9; i++) await a.keyboard.press("ArrowRight");
+  await expect(at).toContainText("8 of 8");
+  await expect(a.locator("[data-lightbox-after]")).toBeDisabled();
+  await a.locator("[data-lightbox-before]").click();
+  await expect(at).toContainText("7 of 8");
+  await settle(a, 600);
+  // its box is the picture's own shape (720 by 360)
+  const large = await a.locator(".chat-lightbox img").evaluate((i) => i.getBoundingClientRect().width / i.getBoundingClientRect().height);
+  expect(Math.abs(large - 2)).toBeLessThan(0.02);
+  expect(await off()).toBeLessThan(1);
+  await a.screenshot({ path: `${SHOTS}13_stepping-1440-day.png` });
+  await a.keyboard.press("Escape");
+  await expect(a.locator(".chat-lightbox")).toHaveCount(0);
+  await expect(album.locator('button[aria-label="Open photo 2.png"]')).toBeFocused();
+
+  // a voice clip and a recording that doesn't know its own length
+  await input.setInputFiles([{ name: "voice.wav", mimeType: "audio/wav", buffer: wav(7) }, { name: "first cut.webm", mimeType: "video/webm", buffer: await recording(a, 2200) }]);
+  await expect(a.locator("[data-chip].is-done")).toHaveCount(2);
+  await composer(a).fill("listen and watch");
+  await composer(a).press("Enter");
+  const clips = message(a, "listen and watch");
+  await expect(clips.locator(".chat-voice-time")).toHaveText("0:07");
+  await expect(clips.locator(".chat-clip-length")).toHaveText(/^0:0[23]$/);
+  await settle(a, 600);
+  await a.screenshot({ path: `${SHOTS}14_clips-1440-day.png` });
+  await clips.locator("[data-voice-play]").click();
+  await expect(clips.locator("[data-voice=playing]")).toBeVisible();
+  // one at a time
+  await clips.locator("[data-clip-play]").click();
+  await expect(clips.locator("[data-voice=waiting]")).toBeVisible();
+
+  // last week's drawing
+  await a.locator("[data-head-files]").click();
+  await a.locator("[data-files-find]").fill("ada pdf");
+  await expect(a.locator("[data-files-row]")).toHaveCount(1);
+  await expect(a.locator('[data-files-row="bracket rev C.pdf"]')).toBeVisible();
+  await a.locator("[data-files-find]").fill("photo");
+  await expect(a.locator("[data-files-thumb]")).toHaveCount(8);
+  await a.keyboard.press("Escape");
+
+  // and by night on a phone's width
+  await a.emulateMedia({ colorScheme: "dark" });
+  await a.setViewportSize({ width: 390, height: 844 });
+  await a.reload();
+  await expect(a.locator(".chatform")).toBeVisible({ timeout: 30_000 });
+  await a.locator(".chat-side-row", { hasText: "general" }).first().click();
+  await album.scrollIntoViewIfNeeded();
+  await settle(a, 900);
+  await a.screenshot({ path: `${SHOTS}15_album-390-night.png` });
+  await album.locator(".chat-picture").first().click();
+  await settle(a, 500);
+  await a.screenshot({ path: `${SHOTS}16_stepping-390-night.png` });
+  expect(await off()).toBeLessThan(1);
+  for (const s of ["[data-lightbox-before]", "[data-lightbox-after]"]) {
+    const b = (await a.locator(s).boundingBox())!;
+    expect(b.x >= 0 && b.x + b.width <= 390 && b.y + b.height <= 844, s).toBe(true);
+  }
+  await ada.context.close();
 });
 
 test("the emoji picker opens fast, keeps few cells in the page and scrolls within a frame's time", async ({ browser }) => {

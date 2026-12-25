@@ -14,7 +14,7 @@
  * picture, this time, with no referrer. Only a picture the server itself holds (`/files/…`) shows on sight.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import type { ChatFile, ChatLinkPreview } from "@foundation/protocol";
@@ -25,10 +25,14 @@ import { chatPictureTier, isGif, pictureBox } from "./serverLogic";
 import { bytes, fileKind, previewShape } from "./logic";
 import { FLOWFORM } from "../backend/line";
 import { GifPicture } from "./Gif";
+import { VideoClip, VoiceClip } from "./Player";
 import { IconDownload, IconFile } from "./Icons";
 import "./bell.css";
 
 export const fileSrcOf = (f: Pick<ChatFile, "id">) => `/files/${encodeURIComponent(f.id)}`;
+
+/** as many pictures as an album shows; the rest are behind the last one, and stepped to from any */
+const ALBUM = 6;
 
 /** `src` overrides where the file is read from (the design page draws fixtures with no server) */
 export function ChatFiles({ files, srcOf = fileSrcOf }: { files: ChatFile[]; srcOf?: (f: ChatFile) => string }) {
@@ -39,23 +43,24 @@ export function ChatFiles({ files, srcOf = fileSrcOf }: { files: ChatFile[]; src
   return (
     <div className="chat-files">
       {pictures.length > 0 && (
-        <div className={`chat-pictures${pictures.length > 1 ? " is-many" : ""}`}>
-          {pictures.map((f) => {
+        <div className={`chat-pictures${pictures.length > 1 ? ` is-many${FLOWFORM ? "" : ` is-album is-${Math.min(pictures.length, ALBUM)}`}` : ""}`}>
+          {(FLOWFORM ? pictures : pictures.slice(0, ALBUM)).map((f, i) => {
             // a GIF can be held still, and stops off screen (the Flowform line draws it as it did)
             const Draw = isGif(f) && !FLOWFORM ? GifPicture : Picture;
-            return <Draw key={f.id} file={f} src={srcOf(f)} many={pictures.length > 1} onOpen={() => setBig(f)} />;
+            const more = !FLOWFORM && i === ALBUM - 1 ? pictures.length - ALBUM : 0;
+            return <Draw key={f.id} file={f} src={srcOf(f)} many={pictures.length > 1} more={more} onOpen={() => setBig(f)} />;
           })}
         </div>
       )}
       {rest.map((f) => (
         <FileBody key={f.id} file={f} src={srcOf(f)} />
       ))}
-      <Lightbox file={big} src={big ? srcOf(big) : ""} onClose={() => setBig(null)} />
+      <Lightbox file={big} src={big ? srcOf(big) : ""} onClose={() => setBig(null)} among={pictures} onStep={setBig} />
     </div>
   );
 }
 
-function Picture({ file, src, many, onOpen }: { file: ChatFile; src: string; many: boolean; onOpen(): void }) {
+function Picture({ file, src, many, more, onOpen }: { file: ChatFile; src: string; many: boolean; more?: number; onOpen(): void }) {
   // the box it will fill, kept before a byte of it is here (the server's width and height), so nothing below moves
   const box = many ? null : pictureBox(file);
   return (
@@ -64,10 +69,11 @@ function Picture({ file, src, many, onOpen }: { file: ChatFile; src: string; man
       className={`chat-picture${box ? " has-box" : ""}`}
       onClick={onOpen}
       data-tip={`${file.name} · ${bytes(file.size)}`}
-      aria-label={`Open ${file.name}`}
+      aria-label={more ? `Open ${file.name}, and ${more} more` : `Open ${file.name}`}
       style={box ? { width: box.width, aspectRatio: `${box.width} / ${box.height}` } : undefined}
     >
       <ChatImage src={src} alt={file.name} tier={chatPictureTier(file, many ? 256 : 512)} fit={many || box ? "cover" : undefined} />
+      {!!more && <span className="chat-picture-more" aria-hidden>+{more}</span>}
     </button>
   );
 }
@@ -78,7 +84,7 @@ function FileBody({ file, src }: { file: ChatFile; src: string }) {
   if (kind === "video")
     return (
       <div className="chat-player is-video">
-        <video src={shown} controls preload="metadata" playsInline />
+        {FLOWFORM ? <video src={shown} controls preload="metadata" playsInline /> : <VideoClip src={shown} name={file.name} />}
         <FileRow file={file} src={src} quiet />
       </div>
     );
@@ -86,7 +92,7 @@ function FileBody({ file, src }: { file: ChatFile; src: string }) {
     return (
       <div className="chat-player is-audio">
         <FileRow file={file} src={src} quiet />
-        <audio src={shown} controls preload="metadata" />
+        {FLOWFORM ? <audio src={shown} controls preload="metadata" /> : <VoiceClip src={shown} name={file.name} />}
       </div>
     );
   // the CAD card converts and places through Foundation's own server: on a chat server a part is a file to download
@@ -120,24 +126,47 @@ function kindWord(f: Pick<ChatFile, "name" | "mime">): string {
   return k === "cad" ? "CAD" : k === "pdf" ? "PDF" : k === "video" ? "Video" : k === "audio" ? "Audio" : k === "image" ? "Picture" : f.mime && f.mime !== "application/octet-stream" ? f.mime.split("/")[1]?.toUpperCase().slice(0, 12) ?? "" : "File";
 }
 
-/** a picture large, over everything; Esc or a press outside puts it back */
-export function Lightbox({ file, src, onClose }: { file: ChatFile | null; src: string; onClose(): void }) {
+/** a picture large, over everything; Esc or a press outside puts it back; the arrows step through the ones it is among */
+export function Lightbox({ file, src, onClose, among, onStep }: { file: ChatFile | null; src: string; onClose(): void; among?: ChatFile[]; onStep?(f: ChatFile): void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const list = !FLOWFORM && file && onStep && among && among.length > 1 ? among : null;
+  const at = list ? list.findIndex((f) => f.id === file!.id) : -1;
+  const step = (by: number) => {
+    const to = list?.[at + by];
+    if (to) onStep!(to);
+  };
+  const stepper = useRef(step);
+  stepper.current = step;
   useEffect(() => {
     if (!file) return;
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
         onClose();
+      } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        e.stopPropagation();
+        stepper.current(e.key === "ArrowRight" ? 1 : -1);
       }
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, [file, onClose]);
+  // the keys are its own while it is open, and go back to where they were
+  const open = !!file;
+  useEffect(() => {
+    if (!open || FLOWFORM) return;
+    const from = document.activeElement as HTMLElement | null;
+    box.current?.focus({ preventScroll: true });
+    return () => from?.focus({ preventScroll: true });
+  }, [open]);
   return createPortal(
     <AnimatePresence>
       {file && (
         <motion.div
-          className="chat-lightbox"
+          ref={box}
+          tabIndex={-1}
+          className={`chat-lightbox${FLOWFORM ? "" : " is-fit"}`}
           onPointerDown={(e) => e.target === e.currentTarget && onClose()}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -147,11 +176,11 @@ export function Lightbox({ file, src, onClose }: { file: ChatFile | null; src: s
           aria-modal="true"
           aria-label={file.name}
         >
-          <motion.figure initial={{ scale: 0.96, y: 8 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.98, y: 4 }} transition={{ type: "spring", stiffness: 420, damping: 36 }}>
+          <motion.figure key={file.id} initial={{ scale: 0.96, y: 8 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.98, y: 4 }} transition={{ type: "spring", stiffness: 420, damping: 36 }}>
             {isGif(file) && !FLOWFORM ? <GifPicture file={file} src={src} large /> : <ChatImage src={src} alt={file.name} tier="orig" fit="contain" />}
             <figcaption>
               <span title={file.name}>{file.name}</span>
-              <span className="chat-file-meta">{bytes(file.size)}</span>
+              <span className="chat-file-meta" aria-live="polite" data-lightbox-at>{list ? `${at + 1} of ${list.length} · ` : ""}{bytes(file.size)}</span>
               <a className="f-pill" {...chatFileLink(src, file.name)} download={file.name}>
                 Download
               </a>
@@ -160,12 +189,28 @@ export function Lightbox({ file, src, onClose }: { file: ChatFile | null; src: s
               </button>
             </figcaption>
           </motion.figure>
+          {list && (
+            <>
+              <button type="button" className="chat-lightbox-step is-before" onClick={() => step(-1)} disabled={at <= 0} aria-label="The picture before" data-lightbox-before>
+                <StepMark back />
+              </button>
+              <button type="button" className="chat-lightbox-step is-after" onClick={() => step(1)} disabled={at >= list.length - 1} aria-label="The next picture" data-lightbox-after>
+                <StepMark />
+              </button>
+            </>
+          )}
         </motion.div>
       )}
     </AnimatePresence>,
     document.body,
   );
 }
+
+const StepMark = ({ back }: { back?: boolean }) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={back ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5"} />
+  </svg>
+);
 
 export function LinkPreviews({ previews }: { previews?: ChatLinkPreview[] }) {
   if (!previews?.length) return null;
