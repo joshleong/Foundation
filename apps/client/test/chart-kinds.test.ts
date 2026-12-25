@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { CHART_KINDS, CHART_TYPES, chartCard, chartData, chartDocFrom, readDay, sayChart, sayDay, seriesMax, type ChartDoc, type ChartPoints, type ChartType } from "@foundation/protocol";
 import { chartScene } from "../src/charts/index.ts";
 import { curve, curveY, type Pt } from "../src/charts/scene.ts";
+import { lineAt, runLine } from "../src/charts/process.ts";
 import { tiles } from "../src/charts/parts.ts";
 import { textWidth } from "../src/panels/chartLayout.ts";
 
@@ -126,6 +127,30 @@ test("a curve goes through its points and never above or below the two it runs b
       assert.ok(v >= Math.min(at[i - 1]![1], at[i]![1]) - 1e-6 && v <= Math.max(at[i - 1]![1], at[i]![1]) + 1e-6);
     }
   assert.match(curve(at), /^M0 10C/);
+});
+
+test("a running line lets one out as fast as its slowest step, and its units wait there", () => {
+  const times = [3, 4, 9, 2, 5];
+  const r = runLine(times, 400, 3);
+  const out = r.leaves.at(-1)!;
+  assert.ok(Math.abs(out[399]! - out[398]! - 9) < 1e-9, "the pace of the slowest");
+  for (let k = 1; k < 400; k++)
+    for (let i = 0; i < times.length; i++) {
+      assert.ok(r.starts[i]![k]! >= r.leaves[i]![k - 1]! && r.leaves[i]![k]! >= r.starts[i]![k]! + times[i]!, "one at a time, for as long as it takes");
+      if (i && k >= 3) assert.ok(r.joins[i]![k]! >= r.starts[i]![k - 3]!, "never more waiting than there is room for");
+    }
+  const waits = (i: number) => r.starts[i]![390]! - r.joins[i]![390]!;
+  assert.ok(waits(2) > 9 && waits(3) === 0 && waits(4) === 0, "a queue before it, none after");
+  const slowly = runLine(times, 400, 3, 12).leaves.at(-1)!;
+  assert.ok(Math.abs(slowly[399]! - slowly[398]! - 12) < 1e-9, "asked for less often, it goes at that pace");
+  const rows: Rows = [["Step", "Minutes"], ...times.map((t, i) => [`Step ${i + 1}`, t])];
+  const d = points(rows, { type: "process", x: "Step", series: col("Minutes"), unit: "min" });
+  assert.match(sayChart(d), /every 9 min.*slowest step is Step 3/);
+  const s = chartScene(d, { w: 700, h: 320 });
+  assert.match(s.says ?? "", /every 9 min: Step 3/);
+  const shown = (t: number) => lineAt(s.run!, t).map((q) => q.d);
+  assert.deepEqual(shown(s.run!.settled), shown(s.run!.settled + s.run!.every), "it goes round without a jump");
+  assert.ok(!/NaN|undefined/.test(shown(20).join()) && shown(s.run!.settled)[3]!.split("M").length > 3);
 });
 
 test("a treemap's tiles are the amounts, and fill the card", () => {

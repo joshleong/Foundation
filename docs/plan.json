@@ -4434,6 +4434,33 @@
       "area": "agents",
       "status": "review",
       "body": "Josh, 2026-12-23, “make them citizens of these top down cities”.\n\nBuilt: the city card, its tools, a day on a person's press, memories, friends, customs, trade, highways, railways and air routes, the view from above by day and night and the 3D view. See docs/cities.md.\n\nLeft: a first day with real models, on a person's press; frame rate measured on a GPU; whether a citizen should be one agent across grids; whether a kept grid carries its cities."
+    },
+    {
+      "id": "side-panel-marks",
+      "title": "The left panel: icons, colours, pinned grids and arrow keys",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "shell",
+      "status": "review",
+      "body": "Josh, 2026-12-24, “offer more icons for the left panel to help organize better … better ways to visualize and organize”.\n\nBuilt: the lists as marks, an icon and a colour for each grid, pinned grids, branches on a line, remembered folds and arrow keys. See DESIGN §5, Side menu · marks, pins and keys.\n\nLeft: icons and pins on the team's Vercel server stay on the device, because it keeps no preferences."
+    },
+    {
+      "id": "code-sessions",
+      "title": "Coding sessions in the left panel: Claude Code, Codex, Antigravity, Devin and T3",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "shell",
+      "status": "review",
+      "body": "Josh, 2026-12-24, “I do so much coding still in Claude Code, I'd like to move some of those sessions over to this panel as well, to keep track of these sessions of coding and sync them”.\n\nBuilt: every tool's sessions on this computer by project, with state and last activity, opening in their own app. See DESIGN §5, Side menu · Sessions.\n\nLeft: press it in an installed release and on a Mac; links to one session for Antigravity and Devin if they make them; cloud sessions; T3 0.1.17 (Foundation pins 0.1.14)."
+    },
+    {
+      "id": "grid-reads",
+      "title": "Grids that show instead of tabulate: a line that runs, figures, whole chains",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "review",
+      "body": "Josh, 2026-12-24, “We use too many tables instead of images, and simulations, we don't render the flow of information in a beautiful way between the primitives”.\n\nBuilt: a table of times that runs as a line, a wired answer as a figure, low logic nodes whole, a picked card's whole chain, and one example grid reformatted. See DESIGN §5 and §5.1 rule 7c.\n\nLeft: Josh looks at the example's before and after, then says which of the real grids to reformat; each is done on a copy first."
     }
   ]
 }

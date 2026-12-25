@@ -11,6 +11,7 @@
  */
 
 import type { ChartPoints, ChartStatus } from "@foundation/protocol";
+import type { LineArt } from "./process";
 
 /** 1 to 4 are the inks a series is drawn in, 5 is the accent; `r0` to `r5` climb from little to much */
 export type Tone = 1 | 2 | 3 | 4 | 5 | "r0" | "r1" | "r2" | "r3" | "r4" | "r5" | "card";
@@ -96,6 +97,8 @@ export interface Scene {
   /** how it comes in: marks rise from `foot`, the drawing is uncovered from the left, or it fades up */
   enter: "rise" | "uncover" | "fade";
   foot?: number;
+  /** a line that moves when a person presses Run (process.ts `lineAt`) */
+  run?: LineArt;
 }
 
 export const f = (n: number) => Math.round(n * 100) / 100;

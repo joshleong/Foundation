@@ -6,6 +6,7 @@ import { polyline, route, type P } from "../shell/wireGeometry";
 import { useCardHover, useLift } from "../shell/portHover";
 import { PipeParts, restWidth, writeRoute, writeTunnel } from "../shell/PipeParts";
 import { drawnChannels, wirePlan } from "../shell/wirePlan";
+import { chainOf } from "../shell/flowChain";
 import { PortWires } from "../shell/AgentLayer";
 import { FLOWFORM } from "../backend/line";
 import { allCrossings, publishRoutes, routeNear, routesVersion, unpublishRoutes, type RouteHit, type WireRoute } from "../shell/routeRegistry";
@@ -54,8 +55,34 @@ function lightCard(id: string | null) {
   if (id) document.querySelectorAll(`.pipe:is([data-from="${CSS.escape(id)}"], [data-to="${CSS.escape(id)}"])`).forEach((g) => g.setAttribute("data-over", ""));
 }
 
+/** the marks on a picked card's whole chain, taken off and put on: nothing renders, and they come back as lines are drawn anew */
+function markChain(card: string | null) {
+  document.querySelectorAll("[data-chain]").forEach((g) => g.removeAttribute("data-chain"));
+  if (!card) return;
+  // its own lines are lit already (rule 7)
+  for (const [id, step] of chainOf(card, drawnChannels()))
+    if (step > 1) document.querySelectorAll(`.pipe:is([data-line="${CSS.escape(id)}"], [data-wire="${CSS.escape(id)}"])`).forEach((g) => g.setAttribute("data-chain", String(Math.min(step, 4))));
+}
+
+/** Picking a card lights the whole way its data came and where it goes on to, fainter with each card between (DESIGN §5.1.7c). */
+function useChain() {
+  const card = useStoreSlice(pickedCardOf, Object.is);
+  // a card brought in, taken off or rewired while it is picked
+  const wired = useStoreSlice((st) => (pickedCardOf(st) ? st.links : null), Object.is);
+  const sheet = useStoreSlice(sheetWiresSlice);
+  useEffect(() => {
+    if (FLOWFORM || !card) return;
+    const raf = requestAnimationFrame(() => markChain(card));
+    return () => {
+      cancelAnimationFrame(raf);
+      markChain(null);
+    };
+  }, [card, wired, sheet]);
+}
+
 /** The two layers share the pointer so a crossing can only lift one wire. */
 export const WireLayers = memo(function WireLayers() {
+  useChain();
   const [hover, setHover] = useState<Hover | null>(null);
   useEffect(() => {
     let raf = 0;
@@ -320,6 +347,7 @@ const WireLayer = memo(function WireLayer({ found }: { found: string | null }) {
         <g
           key={e.key}
           className={`pipe wire-group is-live ${e.kind}${isHot(e) ? " is-hover" : ""}${isPicked(e) ? " is-picked" : ""}${wireBackstage(state, sectionOf(e.from), sectionOf(e.to)) ? " is-backstage" : ""}`}
+          data-line={e.key}
           data-from={e.from}
           data-to={e.to}
           onPointerEnter={() => setHotKey(e.key)}

@@ -20,6 +20,7 @@ import type { PanelMeta } from "../state/store";
 import { chartScene } from "../charts";
 import type { KeyItem, Scene, Shape, Stop, Tone, Wash } from "../charts/scene";
 import { endName } from "./chartLayout";
+import { ChartRun } from "./ChartRun";
 import "./chart.css";
 
 /** the chart's data from the live sheet: again when a cell of its table changes, or the table comes, goes or is renamed */
@@ -189,6 +190,7 @@ function Drawn({ title, data, w, h }: { title: string; data: ChartPoints; w: num
         onKeyDown={keys}
       >
         <SceneArt scene={scene} wash={wash} entry={entry} eases={eases} />
+        {scene.run && <ChartRun run={scene.run} w={scene.w} h={scene.h} late={entry !== undefined} onOver={() => setAt(null)} />}
         {on && (
           <svg className="chart-over" width={scene.w} height={scene.h} viewBox={`0 0 ${scene.w} ${scene.h}`} aria-hidden>
             {on.on?.map((s, i) => <Mark key={i} s={s} wash={wash} />)}

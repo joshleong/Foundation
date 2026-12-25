@@ -5,7 +5,8 @@
  */
 
 import { SendDemo } from "./SendDemo";
-import { MenuArrangeDemo } from "./MenuArrangeDemo";
+import { CodeSessionsDemo } from "./CodeSessionsDemo";
+import { MenuArrangeDemo, MenuMarksDemo } from "./MenuArrangeDemo";
 import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
@@ -288,6 +289,7 @@ import { Stepper } from "../components/Stepper";
 import { WAY_WORDS, wayOf } from "../shell/wireWay";
 import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
+import { FlowReadDemo } from "./FlowReadDemo";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
@@ -888,6 +890,10 @@ function DesignSections() {
         <NodeSpecimens />
       </Section>
 
+      <Section title="What a line brings, read" note="2026-12-24. A note a line fills with one short answer (a number with its unit, yes or no) is a figure: display type at 300, as large as its card has room for, from 24 to 72 px, at the foot under the note's name. Any longer words, or a note nothing is wired into, are a page. It stays a figure when the grid is drawn small. A logic node one cell high keeps its sign, Pause and its rule, whole. Picking a card lights the whole way its data came and where it goes on to, not only its own lines: each card further off is fainter (whole, 80, 60, 42 %), and the light that travels it sets off 0.3 s later. Nothing moves with reduced motion, or until a card is picked.">
+        <FlowReadDemo />
+      </Section>
+
       <Section title="Vision tools" note="One of Vision's design tools as a card a person runs: WoodForm's organiser with its CNC G-code, ShapeForm's surfboard, the PEO power stage, SystemForm's day, ComputeForm's node. A logic node's language a size up: the tool and what it does, its values as a compact form (a number with its unit, a choice, words; a field the params wire sets shows the wire's value, marked), one accent Run (only a person presses it, at the server's computer), the server's line (running with its seconds, then who ran it and how long it took, or the tool's own reason it failed), the tool's one sentence with its numbers, its figures in tabular type, and its files: a .nc or .dxf opens as text in the card, an .svg as a picture, a model goes on a CAD card. Changed values after a run say the results are for other values until the next. Open in Vision is a plain link. An agent that set one up is named in violet. Here: WoodForm idle, ShapeForm ok with its files, the PEO stage failed, SystemForm stale with a field from the wire, at 360, 260 and 560; then Vision missing, and a viewer's.">
         <ToolSpecimens />
       </Section>
@@ -1137,6 +1143,14 @@ function DesignSections() {
         {/* the bottom bar (2026-12-10): search bottom left, the tool pill in the middle, talk, ⋯ and the council bottom right */}
         <ToolbarSpecimens />
         <div className="floor-demo-caption">Search stays on the left. The tools in the middle follow the grid, section or card you’re using. Right-click a tool to change the bar or pick favourites. As the room narrows, More tools (+) holds what no longer fits. Voice, More and the council stay on the right.</div>
+      </Section>
+
+      <Section title="Side menu, marked and pinned" note="2026-12-24, Josh: “offer more icons for the left panel to help organize better … better ways to visualize and organize”. The lists stand as marks, one press each, and the one that shows says its name. A grid wears the icon its name suggests until you choose another, in one of six quiet colours (right-click, Icon and colour). Pinned grids stand first, in your order. What is inside a grid hangs from a line. The arrow keys walk the rows: right opens, left folds, F2 renames, Alt and an arrow moves.">
+        <MenuMarksDemo />
+      </Section>
+
+      <Section title="Sessions in the side menu" note="2026-12-24, Josh: “I do so much coding still in Claude Code, I'd like to move some of those sessions over to this panel … Codex, Claude, Antigravity and Devin in there as well, with the appropriate icons”. The tools stand first as marks; a press narrows the list to one. What is at work comes next, then the projects, newest first, each row with its tool's mark and when it last moved. A press opens the session in its own app. These are made up.">
+        <CodeSessionsDemo />
       </Section>
 
       <Section title="All Grids, arranged by hand and sorted" note="Search by grid, section or item name. Use a type filter to narrow the results. In the tree, the arrow reveals child grids and the list button shows notes and tables. Sort by name or recent changes, or drag a row to set a personal order.">
