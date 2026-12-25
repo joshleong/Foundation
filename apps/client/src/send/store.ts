@@ -64,7 +64,7 @@ function start(): Promise<void> {
       else if (e.kind === "transfer") {
         set({ transfers: upsertTransfer(view.transfers, e.transfer) });
         const t = e.transfer;
-        if (t.direction === "in" && t.state === "done") void import("./received").then((m) => m.takeIn(t, peerName(t.peer.fingerprint, t.peer.alias)));
+        if (t.direction === "in" && t.state === "done") void import("./arrivals").then((m) => m.takeIn(t, peerName(t.peer.fingerprint, t.peer.alias)));
       }
       else if (e.kind === "receiving") set({ receiving: e.on });
     });

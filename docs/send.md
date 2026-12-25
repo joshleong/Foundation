@@ -99,7 +99,7 @@ native side as `redeem.js` is), so the session never leaves the webview.
 |---|---|
 | `crates/foundation-send` | The engine: identity, the HTTPS receiver, the sender, discovery, the tailnet, safe names. `cargo test` there; `examples/peer.rs` is a second device on the command line. |
 | `crates/foundation-send-tauri` | The `send` plugin: `plugin:send\|state, receive, rename, look_around, add, tailnet, stage, items, answer, cancel, read`; the `foundation-send` event. Files go from the page in slices (`stage`), as `clip_save` does. |
-| `apps/client/src/send/` | The page's model (`model.ts`, tested in `test/send.test.ts`), store, rail, ask card, Received tab, and what arrives becoming clips (`received.ts`). |
+| `apps/client/src/send/` | The page's model (`model.ts`, tested in `test/send.test.ts`), store, rail, ask card, Received tab, and what arrives becoming clips (`arrivals.ts`). |
 | `apps/client/src-tauri/src/send.rs` | The desktop's options, and opening or showing a file that arrived. |
 | `apps/mobile/src/Send.tsx`, `send.ts`, `src-tauri/src/register.js` | The iPhone's Send tab, its line to the plugin (it asks for the state; the shell has no event permission), and registering from the server's page. |
 | `apps/server/src/devices.ts` | The team's devices, tested in `test/devices.test.ts`. |
