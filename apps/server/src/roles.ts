@@ -2,9 +2,10 @@
  * Who may change a board. Everyone signed in can read; a viewer can't write.
  *
  * A person's role on a board is the one an admin set for that board, or else
- * their account's role: admin, member, or viewer (a flowform viewer let in
- * with FLOWFORM_ADMIT_VIEWERS). Admins can always write, and only admins set
- * roles.
+ * viewer if they came as a viewer of the Flowform room the board is
+ * (board_members), or else their account's role: admin, member, or viewer (a
+ * flowform viewer let in with FLOWFORM_ADMIT_VIEWERS). Admins can always
+ * write, and only admins set roles.
  *
  * The server enforces it everywhere a write can come from: the board's sync
  * socket drops a viewer's updates (attachConnection), runTool refuses every
@@ -85,7 +86,8 @@ export function boardRole(userId: string, boardId: string): BoardRole {
   const account = accountRole(userId);
   if (account === "admin") return "admin";
   const set = one<{ role: string }>("select role from board_roles where board_id = ? and user_id = ?", boardId, userId);
-  return set?.role === "member" || set?.role === "viewer" ? set.role : account;
+  if (set?.role === "member" || set?.role === "viewer") return set.role;
+  return one("select 1 from board_members where board_id = ? and user_id = ? and role = 'viewer'", boardId, userId) ? "viewer" : account;
 }
 
 export const canWrite = (userId: string, boardId: string) => boardRole(userId, boardId) !== "viewer";
