@@ -76,7 +76,30 @@
   overflow: visible;
 }
 
-.chart-plot > .chart-over { pointer-events: none; }
+.chart-plot > :is(.chart-over, .chart-run-art) { pointer-events: none; }
+.chart-run-art[data-late] { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .chart-run-art { transition: opacity var(--dur-pane) var(--ease-out-soft); }
+}
+/* Run: a line's own control, at the head of its plot */
+.chart-run {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 26px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.chart-run:is(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--color-frost); border-color: var(--color-line-strong); }
+.chart-run:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
 .chart text { fill: currentColor; }
 .chart-tick { color: var(--color-mist); }

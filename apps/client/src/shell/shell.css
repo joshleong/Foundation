@@ -2315,8 +2315,8 @@ body.is-presenting .empty-cell {
 .pipe-fade stop.is-end {
   stop-opacity: 0.65;
 }
-.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over]) > :is(.pipe-trace, .pipe-terminal),
-.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over]) > .pipe-body > :is(.pipe-lane, .pipe-wire, .pipe-pulse) {
+.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over], [data-chain]) > :is(.pipe-trace, .pipe-terminal),
+.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over], [data-chain]) > .pipe-body > :is(.pipe-lane, .pipe-wire, .pipe-pulse) {
   display: none;
 }
 /* both ends stepped back for an expanded section: the wire steps back with them.
@@ -2334,6 +2334,15 @@ body.is-presenting .empty-cell {
 }
 .pipe:is(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, [data-over]) {
   --pipe-opacity: 1;
+}
+/* the rest of a picked card's chain (WireLayer useChain): the whole way its data came and goes on to, fainter with each
+   card between; the line that travels it sets off a beat later on each */
+.pipe[data-chain] { --pipe-opacity: 0.8; --chain-late: 0.3s; }
+.pipe[data-chain="3"] { --pipe-opacity: 0.6; --chain-late: 0.6s; }
+.pipe[data-chain="4"] { --pipe-opacity: 0.42; --chain-late: 0.9s; }
+.pipe.is-live[data-chain]:not(.is-hover, .is-selected, .is-picked, [data-over]) .pipe-pulse {
+  opacity: var(--pipe-opacity);
+  animation: pipe-flow 1.6s var(--chain-late) linear infinite backwards;
 }
 .pipe-lane,
 .pipe-wire,

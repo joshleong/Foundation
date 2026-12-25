@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, us
 import { AnimatePresence, motion } from "motion/react";
 import { CardBar, CardButton, CardMore, CardPill, CardRestore, CardTray, isCardControl } from "./CardChrome";
 import { getUi } from "../state/ui";
+import { FLOWFORM } from "../backend/line";
 import { effectivePos, getObject, liveObjPos, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing, sideOf } from "../state/store";
 import { carriesInFlow, flowCarryEnd, flowHover, flowLand, liftToFront, pointerIn } from "../lib/flowCarry";
 import { dockClear, dockDrop, dockHover } from "../lib/dockGuide";
@@ -427,7 +428,7 @@ export function ObjectFrame({
   return (
     <div
       ref={rootRef}
-      className={`frame-anchor chrome-${chrome}${chrome === "bar" ? " bar-rise" : ""}${tray && !folded ? " has-tray" : ""}${confirming ? " is-confirming" : ""}${folded ? " is-folded" : ""}`}
+      className={`frame-anchor chrome-${chrome}${chrome === "bar" ? " bar-rise" : ""}${tray && !folded ? " has-tray" : ""}${confirming ? " is-confirming" : ""}${folded ? ` is-folded${FLOWFORM ? "" : " is-quiet"}` : ""}`}
       style={{ width }}
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >

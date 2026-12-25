@@ -26,6 +26,9 @@ import { RichNote } from "./RichText";
 import { useNotePage } from "../notes/noteSync";
 import { loadGrids, openGrid, useGrids } from "../lib/grids";
 import { api } from "../lib/api";
+import { FLOWFORM } from "../backend/line";
+import { useStoreSlice } from "../state/slices";
+import { readingOf, readingPx } from "./noteReading";
 
 interface Props {
   note: NoteMeta;
@@ -114,6 +117,10 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       : []),
   ];
 
+  // one short answer a line brought it: a figure the size of the card, until it is written in
+  const answer = FLOWFORM || source || note.ref ? null : readingOf(note.text);
+  const reading = useStoreSlice((st) => answer !== null && Object.values(st.links).some((l) => l.to.panel === note.id));
+
   const placeholder = (note as { placeholder?: Placeholder }).placeholder;
   return (
     <ObjectFrame
@@ -138,7 +145,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       // grayed-out note that says "To be implemented"; its original data stays on the card (protocol schema7.ts)
       cardClass={"note-card" + (note.bare ? " is-bare" : "") + (note.ref ? " is-page" : "") + (placeholder ? " is-tbi" : "")}
     >
-      <div style={{ ["--h" as string]: `${note.h}px` }} className="note-inner card-fill" data-size={note.size ?? "m"} data-tbi-kind={placeholder?.kind}>
+      <div style={{ ["--h" as string]: `${note.h}px`, ...(reading ? { ["--reading" as string]: `${readingPx(answer!, note.w, note.h)}px` } : {}) }} className="note-inner card-fill" data-reading={reading || undefined} data-size={note.size ?? "m"} data-tbi-kind={placeholder?.kind}>
         {!source && carets.length > 0 && (
           <div className="note-writers" aria-label="Writing here now">
             {dedupe(carets).map((c) => (

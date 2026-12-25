@@ -21,8 +21,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     for (const mark of await grid.locator(".pane-glyph, .pane-when, .grid-caret, .space-move").all()) {
       if (await mark.isVisible()) expect.soft(await mark.evaluate((el) => getComputedStyle(el).color)).toBe(gridInk);
     }
-    await page.locator("[data-pane-more]").click();
-    await page.locator('[data-pane-pick="chats"]').click();
+    await page.locator('[data-pane-seg="chats"]').click();
     const chat = page.locator(".chat-pinned");
     const field = chat.locator("textarea").first();
     const row = page.locator(".chat-pin.is-current .space-open").first();

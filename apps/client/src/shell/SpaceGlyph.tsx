@@ -1,6 +1,10 @@
 /** The same space has the same mark in the navigation tree, its tab and a link on another grid. */
 import { LOCAL_GRID_ID } from "@foundation/protocol";
 import type { BoardRow } from "../lib/grids";
+import { useGridMark } from "../lib/gridOrder";
+import { LineIcon } from "../lib/gridIcons";
+import { iconForName } from "../lib/gridMarksLogic";
+import { FLOWFORM } from "../backend/line";
 import { ComputerGlyph, GlobeGlyph, T3Glyph } from "./glyphs";
 
 type Size = { size?: number };
@@ -17,9 +21,21 @@ export function AppGlyph({ size = 16 }: Size) {
 }
 
 /** A new space has a kind but no id yet. */
-type Space = Partial<Pick<BoardRow, "id" | "kind" | "app">>;
+type Space = Partial<Pick<BoardRow, "id" | "kind" | "app" | "name">>;
 
+/**
+ * A grid wears the icon its person chose, or the one its name suggests, or its kind's (2026-12-24; gridMarksLogic.ts).
+ * The other kinds keep their kind's mark until one is chosen. The Beta line draws kinds only.
+ */
 export function SpaceGlyph({ space, size = 16 }: { space: Space } & Size) {
+  const mark = useGridMark(FLOWFORM ? undefined : space.id);
+  const plain = space.id && space.id !== "company" && space.id !== LOCAL_GRID_ID && (space.kind ?? "grid") === "grid";
+  const icon = FLOWFORM ? null : (mark.icon ?? (plain ? iconForName(space.name) : null));
+  if (icon) return <LineIcon name={icon} size={size} tint={mark.tint} />;
+  return mark.tint ? <span className="space-tinted" data-tint={mark.tint}><KindGlyph space={space} size={size} /></span> : <KindGlyph space={space} size={size} />;
+}
+
+function KindGlyph({ space, size = 16 }: { space: Space } & Size) {
   if (space.id === "company") {
     return (
       <svg width={size} height={size} aria-hidden {...stroke}>
