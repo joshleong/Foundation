@@ -193,9 +193,9 @@
   translate: 0 100%;
   clip-path: inset(0 0 100% 0);
   transition:
-    translate var(--dur-quick) var(--ease-out-soft) 140ms,
-    clip-path var(--dur-quick) var(--ease-out-soft) 140ms,
-    visibility 0s linear calc(140ms + var(--dur-quick));
+    translate var(--dur-quick) var(--ease-out-soft) var(--card-linger),
+    clip-path var(--dur-quick) var(--ease-out-soft) var(--card-linger),
+    visibility 0s linear calc(var(--card-linger) + var(--dur-quick));
 }
 .chat-card-foot .chat-compose:focus-within .chat-compose-foot {
   visibility: visible;

@@ -3005,7 +3005,7 @@ body.is-viewer .chrome-icons .frame-card {
 /* a code block written in a note (formatBlock pre) holds its words directly: mono, as a fenced block reads */
 .note-rendered pre { font-family: var(--font-code); font-size: calc(12px * var(--note-scale, 1)); white-space: pre-wrap; }
 /* a highlight, ==words== (2026-12-06, plan note-format-menu): the warn tone, soft, day and night */
-.note-rendered mark { background: color-mix(in srgb, var(--color-warn) 30%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+.note-rendered mark { background: color-mix(in srgb, var(--color-warn) 30%, transparent); color: inherit; border-radius: var(--radius-paper); padding: 0 1px; }
 .note-rendered blockquote {
   border-left: 3px solid var(--color-line-strong);
   padding-left: 12px;
@@ -3343,7 +3343,7 @@ body.is-viewer .chrome-icons .frame-card {
   display: block;
   width: 14px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   background: var(--color-dim);
 }
 
@@ -3644,7 +3644,7 @@ body.is-viewer .chrome-icons .frame-card {
   position: absolute;
   inset: 0;
   border: 2px solid var(--color-pulse);
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   padding: 0 10px;
   font-family: var(--font-code);
   font-size: var(--text-13);
@@ -4592,7 +4592,7 @@ body.is-viewer .chrome-icons .frame-card {
   top: 0;
   bottom: 0;
   width: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-paper);
   background: var(--peer);
 }
 .note-caret-name {

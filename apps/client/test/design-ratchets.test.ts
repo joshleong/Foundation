@@ -117,9 +117,9 @@ function measure() {
       ) {
         rawBoxShadow++;
       }
-      if (/^(transition|animation)(-duration)?$/.test(d.prop)) {
-        rawDuration += (d.value.match(/\b\d+(?:\.\d+)?m?s\b/g) || []).length;
-        rawEasing += (d.value.match(/\b(linear|ease|ease-in|ease-out|ease-in-out)\b|cubic-bezier\([^)]+\)/g) || []).length;
+      if (/^(transition|animation)(-duration|-timing-function)?$/.test(d.prop)) {
+        rawDuration += (d.value.match(/(?<![\w.-])\d+(?:\.\d+)?m?s\b/g) || []).length;
+        rawEasing += (d.value.match(/(?<![\w-])(?:linear|ease|ease-in|ease-out|ease-in-out)(?![\w-])|cubic-bezier\([^)]+\)/g) || []).length;
       }
     }
   }
@@ -174,10 +174,10 @@ const counts = measure();
 const CEILINGS: Record<keyof typeof counts, number> = {
   offScaleSpacing: 521,
   offScaleFontSize: 0,
-  offScaleRadius: 36,
+  offScaleRadius: 6,
   rawBoxShadow: 388,
-  rawDuration: 213,
-  rawEasing: 613,
+  rawDuration: 201,
+  rawEasing: 76,
   importantDecls: 58,
   selectorCollisions: 169,
   ungatedHover: 382,

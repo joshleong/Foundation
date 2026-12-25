@@ -665,7 +665,7 @@ body.is-connecting .cad-gizmo {
   background: var(--color-bad);
 }
 .cad-rec.is-on i {
-  border-radius: 1px;
+  border-radius: var(--radius-paper);
 }
 .cad-rec-meter {
   width: 48px;

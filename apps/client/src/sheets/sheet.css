@@ -295,19 +295,19 @@
 }
 .sheet-active {
   border: 2px solid var(--color-pulse);
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
 }
 .sheet-reads {
   background: color-mix(in srgb, var(--color-wire-formula) 10%, transparent);
   border: 1.5px dashed color-mix(in srgb, var(--color-wire-formula) 75%, transparent);
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
 }
 .sheet-editor {
   position: absolute;
   z-index: var(--z-tools);
   box-sizing: border-box;
   border: 2px solid var(--color-pulse);
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   outline: none;
   background: var(--color-raise);
   color: var(--color-frost);

@@ -336,7 +336,7 @@
   position: absolute;
   top: 9px;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
 }
 .rp-track {
   left: 0;
@@ -357,7 +357,7 @@
   width: 2px;
   height: 14px;
   margin-left: -1px;
-  border-radius: 1px;
+  border-radius: var(--radius-paper);
   background: var(--color-dim);
   opacity: 0.7;
 }

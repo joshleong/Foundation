@@ -265,6 +265,7 @@ function TodayDemo() {
   );
 }
 import { CardMenuDemo, ReleaseHistoryDemo, ReleasePageDemo, ThemesDemo } from "./ThemeDemos";
+import { PrimitivesDemo } from "./PrimitivesDemo";
 import { HISTORY, POSTS, PlanBoard, ReleasesTab, type NewCardInput, type SyncState } from "../settings/SettingsPage";
 import type { ReleasePost } from "../settings/releases";
 import { syncSentence } from "../settings/plan";
@@ -720,6 +721,10 @@ function DesignSections() {
 
       <Section title="Themes" note="The interface wears the theme of what is in focus (the shell sets data-theme on the root; packages/ui setTheme). Paper is the default and follows the orb. A grid may pin Always day or Always night for everyone on it (its ⓘ pane → Look). The room is Today: the floor's panes go clear and their ink goes white over the Shiba's room. An app opened as a tab is its own look inside its frame, with paper around it. Each is also a class (.f-paper, .f-day, .f-night, .f-room) for a surface that must wear one whatever is in focus. Anything that resolves tokens by hand (a terminal's colours) listens to onLook and reads them again.">
         <ThemesDemo />
+      </Section>
+
+      <Section title="Shared primitives (Day, Night, Room)" note="Scoped CSS-Module React primitives (apps/client/src/ui/): Button, IconButton (with --hit-min 24 px pointer and 44 px coarse-pointer hit pads), Select, and ThemeTrio rendering every specimen across Day, Night, and Room side by side.">
+        <PrimitivesDemo />
       </Section>
 
       <Section title="Type" note="Hanken Grotesk (OFL, bundled). Display prefers Lufga where licensed. Scale 11/12/13/14/16/20/24/32 — no half sizes.">

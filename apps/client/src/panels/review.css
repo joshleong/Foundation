@@ -110,7 +110,7 @@
   width: 2px;
   height: 10px;
   margin-left: -1px;
-  border-radius: 1px;
+  border-radius: var(--radius-paper);
   background: var(--review-tone);
 }
 .review-playhead {

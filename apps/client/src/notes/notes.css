@@ -312,7 +312,7 @@
 .note-rec-square {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   background: var(--color-bad);
 }
 .note-rec-live {
@@ -368,7 +368,7 @@
 .note-rec-meter span {
   width: 4px;
   height: 28px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   background: var(--color-bad);
   transform-origin: 50% 50%;
   transition: transform 90ms linear;

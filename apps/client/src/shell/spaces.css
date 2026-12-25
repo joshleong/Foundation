@@ -1515,7 +1515,7 @@
 }
 /* an agent: the ✦ on its crew colour, a rounded tile rather than a face (agents are never a disc in ChatForm either) */
 .here-face.is-agent {
-  border-radius: 4px;
+  border-radius: var(--radius-card);
   font-size: var(--text-11);
 }
 .here-face.is-agent.is-working {

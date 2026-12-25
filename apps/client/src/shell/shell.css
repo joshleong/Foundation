@@ -823,7 +823,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   width: 14px;
   height: 14px;
   margin-top: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-card);
   border: 1.5px solid var(--color-line-strong);
   display: inline-flex;
   align-items: center;
@@ -2910,7 +2910,7 @@ body.is-connecting .port-in.is-snap {
 .frame-poster-loading {
   width: 120px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   background: linear-gradient(90deg, transparent, var(--color-pulse), transparent);
   background-size: 200% 100%;
   animation: shimmer 1.2s linear infinite;
