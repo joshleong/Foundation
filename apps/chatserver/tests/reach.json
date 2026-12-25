@@ -1,0 +1,36 @@
+{
+  "about": "When someone is told on a device and when they are emailed. Read by the team server's test (src/reach.rs) and Foundation's (apps/server/test/reach.test.ts), so the two servers keep one rule. Times are ms; `at` is the moment asked, 2026-12-24T20:00:00Z.",
+  "at": 1766606400000,
+  "plans": [
+    { "name": "named while away", "ask": { "why": "mention", "by": "person", "online": false }, "push": 0, "mail": 600000 },
+    { "name": "named with a window open: the window first", "ask": { "why": "mention", "by": "person", "online": true }, "push": 45000, "mail": 600000 },
+    { "name": "written to directly", "ask": { "why": "direct", "by": "person", "online": false }, "push": 0, "mail": 600000 },
+    { "name": "everyone is never emailed", "ask": { "why": "everyone", "by": "person", "online": false }, "push": 0, "mail": null },
+    { "name": "an agent's words are never emailed", "ask": { "why": "mention", "by": "agent", "online": false }, "push": 0, "mail": null },
+    { "name": "nor what came over a bridge", "ask": { "why": "direct", "by": "ghost", "online": false }, "push": 0, "mail": null },
+    { "name": "a system line tells nobody", "ask": { "why": "direct", "by": "system", "online": false }, "push": null, "mail": null },
+    { "name": "asked into a huddle while away: both at once", "ask": { "why": "huddle", "by": "person", "online": false }, "push": 0, "mail": 0 },
+    { "name": "asked into a huddle with a window open: the devices at once, the email in a minute", "ask": { "why": "huddle", "by": "person", "online": true }, "push": 0, "mail": 60000 },
+    { "name": "emails off", "ask": { "why": "huddle", "by": "person", "online": false, "prefs": { "email": false } }, "push": 0, "mail": null },
+    { "name": "one email an hour", "ask": { "why": "mention", "by": "person", "online": false, "lastMail": -600000 }, "push": 0, "mail": 3000000 },
+    { "name": "an hour since the last", "ask": { "why": "mention", "by": "person", "online": false, "lastMail": -7200000 }, "push": 0, "mail": 600000 },
+    { "name": "a huddle's email doesn't wait for the hour", "ask": { "why": "huddle", "by": "person", "online": false, "lastMail": -60000 }, "push": 0, "mail": 0 },
+    { "name": "quiet hours over midnight, 22:00 to 07:00 in Honolulu; it is 10:00 there", "ask": { "why": "mention", "by": "person", "online": false, "prefs": { "quiet": { "from": 1320, "to": 420, "offset": -600 } } }, "push": 0, "mail": 600000 },
+    { "name": "quiet hours over midnight in Berlin; it is 21:00 there and quiet began at 20:00", "ask": { "why": "mention", "by": "person", "online": false, "prefs": { "quiet": { "from": 1200, "to": 420, "offset": 60 } } }, "push": 36000000, "mail": 600000 },
+    { "name": "quiet hours in one day", "ask": { "why": "direct", "by": "person", "online": false, "prefs": { "quiet": { "from": 540, "to": 660, "offset": -600 } } }, "push": 3600000, "mail": 600000 },
+    { "name": "a huddle in the quiet hours is not told in the morning", "ask": { "why": "huddle", "by": "person", "online": false, "prefs": { "quiet": { "from": 1200, "to": 420, "offset": 60 } } }, "push": null, "mail": 0 },
+    { "name": "paused for half an hour", "ask": { "why": "mention", "by": "person", "online": false, "prefs": { "pausedFor": 1800000 } }, "push": 1800000, "mail": 600000 }
+  ],
+  "addresses": {
+    "ok": ["https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/abc", "https://web.push.apple.com/QAbc", "https://wns2-by3p.notify.windows.com/w/?token=abc"],
+    "no": ["http://fcm.googleapis.com/fcm/send/abc", "https://fcm.googleapis.com:8443/x", "https://fcm.googleapis.com.evil.test/x", "https://evilfcm.googleapis.com/x", "https://user@fcm.googleapis.com/x", "https://127.0.0.1/x", "https://169.254.169.254/latest", "https://notify.windows.com.evil.test/", "https://evilpush.apple.com/x", "file:///etc/passwd", ""]
+  },
+  "sentences": [
+    [{ "who": "Ada", "where": "#plans", "why": "mention" }, "Ada mentioned you in #plans"],
+    [{ "who": "Ada", "where": "", "why": "direct" }, "Ada wrote to you"],
+    [{ "who": "Ada", "where": "Bob, Cy", "why": "direct" }, "Ada wrote to you in Bob, Cy"],
+    [{ "who": "Ada", "where": "#plans", "why": "everyone" }, "Ada wrote to everyone in #plans"],
+    [{ "who": "Ada", "where": "", "why": "huddle", "huddle": "Design review" }, "Ada is asking you into Design review"],
+    [{ "who": "Ada", "where": "", "why": "huddle" }, "Ada is asking you into a huddle"]
+  ]
+}

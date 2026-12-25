@@ -664,6 +664,9 @@ networkRoutes(r);
 // ---------- ChatForm (chat.ts) ----------
 
 chatRoutes(r);
+const reach = await import("./reach.ts"); // someone who isn't looking: their devices and their email (docs/reach.md)
+reach.reachRoutes(r);
+reach.startReach();
 (await import("./chatimport.ts")).chatImportRoutes(r); // history: Slack export zip and API pull in, ChatForm export out
 (await import("./chatbridges.ts")).chatBridgeRoutes(r); // bridges: mail, WhatsApp, Instagram, WeChat portals, their webhooks, a person's send
 (await import("./bridges/slack.ts")).chatSlackRoutes(r); // the live Slack bridge: linked channels in step both ways, the token, the transition guide
