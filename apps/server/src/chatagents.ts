@@ -61,6 +61,8 @@ import { chatTranscript, requireChatWritable } from "./chattools.ts";
 import { accountAbout, accountByRequest, accountCharacter, accountName, archiveAccount, getAccount, insertAccount, liveAccounts, nameTaken, updateAccount } from "./chataccounts.ts";
 import { followRun, sessionTurns, startRun, stopRun, titleOf } from "./agent.ts";
 import { availableAgents } from "./posted.ts";
+import { defaultKind, kindOfKey } from "./agentkinds.ts";
+import { VENDOR_LIST, VENDORS, vendorKey } from "./vendors.ts";
 import { crewOn } from "./crew.ts";
 import { listBoards } from "./boards.ts";
 import { roster } from "./characters.ts";
@@ -85,9 +87,9 @@ create table if not exists chat_agent_threads (
 
 export interface ChatAgentInfo {
   name: string;
-  /** "claude" · "shiba" · "t3:<id>" · a crew member's own ("claude" or "t3:<id>") */
+  /** "claude" · "shiba" · "t3:<id>" · "api:<vendor>" (vendors.ts) · a crew member's own ("claude" or "t3:<id>") */
   via: string;
-  kind: "claude" | "shiba" | "t3" | "crew" | "account";
+  kind: "claude" | "shiba" | "t3" | "vendor" | "crew" | "account";
   /** whose model it is, for the monogram (posted.ts providerOfT3) */
   provider: string;
   /** where the model runs */
@@ -124,7 +126,10 @@ export function chatAgents(opts: { faces?: boolean } = {}): ChatAgentInfo[] {
   const { agents, t3 } = availableAgents();
   const faces: Record<string, string> = opts.faces === false ? {} : avatars();
   const out: ChatAgentInfo[] = [];
-  const own = agents.find((a) => a.key === "claude");
+  // Foundation's own Claude answers on whichever of its three ways this server would run it (a hosted one has only a key)
+  const signedIn = agents.find((a) => a.key === "claude");
+  const fallback = defaultKind(Boolean(signedIn?.ready));
+  const own = agents.find((a) => a.kind === fallback) ?? signedIn;
   const ownState: ChatAgentInfo["state"] = own?.ready ? "ready" : "off";
   out.push({
     name: "Claude", via: "claude", kind: "claude", provider: "claude", where: "cloud", host: "foundation",
@@ -150,10 +155,18 @@ export function chatAgents(opts: { faces?: boolean } = {}): ChatAgentInfo[] {
       character: faces[name] ?? faces[a.name] ?? null, t3: id, tools: a.tools,
     });
   }
+  // another lab's model, once an admin has stored its key: Foundation's own runtime, on that vendor only
+  const vendors: ChatAgentInfo[] = VENDOR_LIST.filter((v) => vendorKey(v)).flatMap((v) => {
+    const a = agents.find((x) => x.key === VENDORS[v].key);
+    if (!a) return [];
+    const name = out.some((x) => x.name.toLowerCase() === a.name.toLowerCase()) || getAccount(a.name) ? `${a.name} (API)` : a.name;
+    return [{ name, via: a.key, kind: "vendor" as const, provider: a.provider, where: "cloud" as const, host: "foundation" as const, service: a.service, state: a.ready ? ("ready" as const) : ("off" as const), ...(a.ready ? {} : { why: a.why }), character: faces[name] ?? faces[a.name] ?? null, tools: a.tools }];
+  });
+  out.push(...vendors);
   // agent accounts (chataccounts.ts): each runs on its runtime (via), as ready as that runtime is
   for (const acc of liveAccounts()) {
     if (out.some((x) => x.name.toLowerCase() === acc.name.toLowerCase())) continue;
-    const runtime = acc.via === "claude" ? out[0] : out.find((x) => x.kind === "t3" && x.via === acc.via);
+    const runtime = acc.via === "claude" ? out[0] : out.find((x) => (x.kind === "t3" || x.kind === "vendor") && x.via === acc.via);
     const state: ChatAgentInfo["state"] = runtime ? runtime.state : "off";
     out.push({
       name: acc.name, via: acc.via, kind: "account", provider: runtime?.provider ?? "claude", where: runtime?.where ?? "cloud", host: acc.via.startsWith("t3:") ? "t3" : "foundation",
@@ -406,6 +419,8 @@ function runOwn(t: Turn, agent: ChatAgentInfo, asked: ChatMessage, folded: numbe
     boardId: COMPANY_BOARD,
     user: t.user,
     prompt,
+    // a vendor's agent (or an account on one) runs on that vendor and nothing else; Claude follows the server's default
+    ...(agent.via.startsWith("api:") ? { kind: kindOfKey(agent.via) ?? undefined } : {}),
     session: sessionFor(t.channel, agent.name),
     chat: { agent: agent.name, context: chatContext(c, t.root, asked.id, t.user, agent.name), system: chatSystem(agent, c, t.user, Boolean(t.root)) },
   });
@@ -879,12 +894,12 @@ const nameParam = (s: string) => decodeURIComponent(s).replace(/[\u0000-\u001f\u
 
 // ---------- agent accounts (chataccounts.ts): made, changed and archived by people ----------
 
-/** a runtime an account may run on: Foundation's own Claude, or one of this computer's T3 agents that is here now */
+/** a runtime an account may run on: Foundation's own Claude, a vendor with a key, or one of this computer's T3 agents that is here now */
 export function accountRuntime(raw: unknown): string {
   const via = typeof raw === "string" && raw ? raw.trim() : "claude";
   if (via === "claude") return via;
-  if (via.startsWith("t3:") && chatAgents({ faces: false }).some((a) => a.kind === "t3" && a.via === via)) return via;
-  throw new HttpError(400, `via: "claude" or one of this server's T3 agents ("t3:<id>"), not “${via.slice(0, 60)}”`);
+  if (chatAgents({ faces: false }).some((a) => (a.kind === "t3" || a.kind === "vendor") && a.via === via)) return via;
+  throw new HttpError(400, `via: "claude", a vendor with a key ("api:<vendor>") or one of this server's T3 agents ("t3:<id>"), not “${via.slice(0, 60)}”`);
 }
 
 /**

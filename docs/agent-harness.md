@@ -56,6 +56,7 @@ A reply carries the turn behind it (`ChatMessage.turn`: who asked, what they ask
 
 - **Stop** while it works: whoever asked, or anyone in the conversation (`POST /api/chat/agents/turns/:id/stop`).
 - **Ask again** once it was stopped or failed: whoever asked, once (`POST /api/chat/messages/:id/again`). Nothing is said in their name; the same message is asked again.
+- **Every connected agent can be asked in chat.** ChatForm lists and mentions Foundation's Claude on whichever of its three ways this server runs it (a hosted server may have only a key), and each vendor an admin has stored a key for (`api:<vendor>`, kind `vendor`). A vendor's agent, and an account made on one, runs on that vendor only: with its key gone it says it can't answer, and never falls back to another model.
 - **An answer to press.** `chat_ask` lets an agent ask with 2 to 5 choices. A person's press (`POST /api/chat/messages/:id/answer`) posts the choice as that person's own message, which is what starts the agent again. The first answer stands. An agent's token can press none of these.
 - A finished answer, or a question, is a notice for whoever asked: the bell, the window, their devices ([reach.md](reach.md)), never an email. A reply cut off by a restart says so when the server is back.
 

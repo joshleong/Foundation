@@ -274,6 +274,42 @@ test("a ChatGPT seat runs on OpenAI's API with the board tools, on its own model
   assert.match(after.text, /no key is set/);
 });
 
+test("in ChatForm, a vendor with a key is an agent like any other: listed, mentioned, answering on that vendor only, and gone with its key", async () => {
+  const boss = await signIn("boss@example.test");
+  const ada = await signIn("ada@example.test");
+  const listed = async () => ((await call("GET", "/api/chat/agents", { cookie: ada })).json.agents as Array<{ name: string; via: string; kind: string; state: string }>).map((a) => [a.name, a.via, a.kind, a.state]);
+  assert.deepEqual((await listed()).filter((a) => a[2] === "vendor"), [], "no key, no agent");
+  assert.equal((await call("PUT", "/api/agents/vendors/openai/key", { cookie: boss, body: { key: GOOD } })).status, 200);
+  const vendors = (await listed()).filter((a) => a[2] === "vendor");
+  assert.equal(vendors.length, 1);
+  assert.deepEqual(vendors[0].slice(1), ["api:openai", "vendor", "ready"]);
+  const name = vendors[0][0];
+  const general = ((await call("GET", "/api/chat", { cookie: ada })).json.channels as Array<{ id: string; name: string }>).find((c) => c.name === "general")!;
+  const before = seen.length;
+  const sent = await call("POST", `/api/chat/channels/${general.id}/messages`, { cookie: ada, body: { text: `@${name.toLowerCase()} what's on the grid?`, request_id: "vendor-mention-1" } });
+  assert.equal(sent.status, 200, sent.text);
+  const root = sent.json.message.id as string;
+  let reply: { text: string; author: { kind: string; name: string; via?: string; forName?: string } } | undefined;
+  for (let i = 0; i < 100 && !reply?.text.includes("all quiet"); i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    const page = await call("GET", `/api/chat/channels/${general.id}/messages?root=${root}`, { cookie: ada });
+    reply = (page.json.messages as Array<NonNullable<typeof reply>>).find((m) => m.author.kind === "agent" && m.author.name === name);
+  }
+  assert.match(reply?.text ?? "", /all quiet on the grid/);
+  assert.equal(reply!.author.via, "api:openai");
+  const asks = seen.slice(before).filter((s) => s.path === "/v1/chat/completions");
+  assert.equal(asks.length, 2, "asked OpenAI, then answered its tool, and no one else");
+  assert.match(JSON.stringify(asks[0].body.messages), new RegExp(`You're speaking as ${name} in ChatForm`));
+  // an account of a person's own making may run on it too, and says so
+  const made = await call("POST", "/api/chat/agents", { cookie: ada, body: { name: "Torque", via: "api:openai", about: "Checks torque tables.", request_id: "vendor-account-1" } });
+  assert.equal(made.status, 200, made.text);
+  assert.equal((await call("POST", "/api/chat/agents", { cookie: ada, body: { name: "Flux", via: "api:gemini", about: "x", request_id: "vendor-account-2" } })).status, 400, "not on a vendor with no key");
+  assert.equal((await call("DELETE", "/api/agents/vendors/openai/key", { cookie: boss, body: { confirm: true } })).status, 200);
+  const left = await listed();
+  assert.deepEqual(left.filter((a) => a[2] === "vendor"), []);
+  assert.equal(left.find((a) => a[0] === "Torque")![3], "off", "its account stops, and never falls back to another model");
+});
+
 test("a Google key: a newer key with dots in it is taken, and a refusal says which kind it was (Google answers 400, not 401)", async () => {
   const boss = await signIn("boss@example.test");
   // a pasted key with a line break, quotes and a zero-width space is the same key

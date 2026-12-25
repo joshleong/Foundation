@@ -571,3 +571,12 @@ export function shareTargets(channels: ChatChannelView[], meId: string | undefin
   }
   return out.sort((a, b) => b.score - a.score).map((x) => x.c);
 }
+
+const VENDOR_WORD: Record<string, string> = { openai: "OpenAI's API", gemini: "Google's API", kimi: "Moonshot's API", amazon: "Amazon Bedrock" };
+
+/** what an agent runs on, from its `via`, as a person reads it */
+export function viaWord(via: string): string {
+  if (via === "claude") return "Claude";
+  if (via.startsWith("t3:")) return `T3 · ${via.slice(3)}`;
+  return (via.startsWith("api:") && VENDOR_WORD[via.slice(4)]) || via;
+}

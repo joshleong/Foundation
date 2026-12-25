@@ -142,6 +142,9 @@ test("the key: checked, sealed, never said back or logged; forgetting it needs c
   assert.deepEqual(put.json.api, { configured: true, source: "stored", last4: "GOOD", model: "claude-opus-5-6" });
   const piece = GOOD_KEY.slice(13, 40);
   for (const r of [put, await call("GET", "/api/agents/claude", { cookie: ada }), await call("GET", "/api/agents/available", { cookie: ada })]) assert.ok(!r.text.includes(piece), "never in a response");
+  // ChatForm's Claude answers on the key when Claude Code isn't signed in here (a hosted server has only a key)
+  const claude = async () => ((await call("GET", "/api/chat/agents", { cookie: ada })).json.agents as Array<{ name: string; state: string }>).find((x) => x.name === "Claude")!.state;
+  assert.equal(await claude(), "ready");
   const models = await call("GET", "/api/agents/claude/models", { cookie: ada });
   assert.equal(models.json.source, "live");
   assert.equal(models.json.models[0].id, "claude-opus-5-6", "newest first");
@@ -156,6 +159,7 @@ test("the key: checked, sealed, never said back or logged; forgetting it needs c
   assert.ok(!said.out.includes(piece), "never in the server's output");
   assert.equal((await call("DELETE", "/api/agents/claude/key", { cookie: boss, body: {} })).status, 400, "forgetting needs confirm");
   assert.equal((await call("DELETE", "/api/agents/claude/key", { cookie: boss, body: { confirm: true } })).json.api.configured, false);
+  assert.equal(await claude(), "off", "with neither a sign-in nor a key it says it can't answer");
 });
 
 test("a run's runtime is its seat's kind, never the request's", async () => {

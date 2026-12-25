@@ -242,7 +242,7 @@ export const CHAT_TOOLS: BoardTool[] = [
   def({
     name: "chat_propose_account",
     description:
-      "Propose a new agent account in a ChatForm conversation: a named agent with its own purpose (about) that people can DM and @mention. It posts a card with Create and Decline; a person in the conversation decides, and the account exists only once they press Create. via: \"claude\" (the default) or one of this server's T3 agents (\"t3:<id>\"). Takes no board.",
+      "Propose a new agent account in a ChatForm conversation: a named agent with its own purpose (about) that people can DM and @mention. It posts a card with Create and Decline; a person in the conversation decides, and the account exists only once they press Create. via: \"claude\" (the default), a connected vendor (\"api:openai\", \"api:gemini\", \"api:kimi\", \"api:amazon\") or one of this server's T3 agents (\"t3:<id>\"). Takes no board.",
     schema: z.object({
       channel: z.string().describe("a channel id (ch_…) or #name"),
       name: z.string().min(2).max(40),
@@ -257,7 +257,7 @@ export const CHAT_TOOLS: BoardTool[] = [
       if (c.kind === "portal") throw new HttpError(400, "propose an agent in a conversation inside Foundation, not a portal");
       const clean = accountName(name);
       const runtime = via?.trim() || "claude";
-      if (runtime !== "claude" && !(runtime.startsWith("t3:") && knownAgents().some((a) => a.via === runtime))) throw new HttpError(400, `via: "claude" or one of this server's T3 agents, not “${runtime}”`);
+      if (runtime !== "claude" && !(/^(t3|api):/.test(runtime) && knownAgents().some((a) => a.via === runtime))) throw new HttpError(400, `via: "claude", a connected vendor or one of this server's T3 agents, not “${runtime}”`);
       const taken = nameTaken(clean, knownAgents().map((a) => a.name));
       if (taken) throw new HttpError(409, taken);
       const author = chatAuthorOf(ctx, user);

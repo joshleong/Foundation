@@ -981,7 +981,7 @@ export async function channelFiles(channel: string, before?: number): Promise<{ 
 export interface ChatAgentInfo {
   name: string;
   via: string;
-  kind: "claude" | "shiba" | "t3" | "crew" | "account";
+  kind: "claude" | "shiba" | "t3" | "vendor" | "crew" | "account";
   provider: string;
   where: "cloud" | "this computer";
   host: "foundation" | "t3";
