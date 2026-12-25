@@ -1,3 +1,4 @@
+import { SendAsks } from "../send/SendAsk";
 import { NeuronLayer } from "../neuron/NeuronView";
 import { ImageViewLayer } from "../components/ImageView";
 import { cardOf, fullscreenCard, installCardUse, modHeld } from "../lib/cardUse";
@@ -457,6 +458,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       {/* a recording goes on with the clipboard closed: a pill says so (capture/RecorderHost.tsx) */}
       {!FLOWFORM && <RecorderHost onOpen={() => setUi({ tool: "capture" })} />}
       <Toast />
+      {/* another device asking to send this one something (send/SendAsk.tsx): answered wherever the person is */}
+      <SendAsks />
       <PingHost />
       <ShareHost me={user} />
       <AgentProfileHost user={user} />

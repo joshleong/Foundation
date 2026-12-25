@@ -445,8 +445,16 @@ pub async fn clip_drag(app: AppHandle, window: tauri::Window, id: String, name: 
     // the drag is the window's own thread's to run (OLE), and holds it until the drop
     app.run_on_main_thread(move || {
         let sent = tx.clone();
+        // on Linux the drag starts from the GTK window under Tauri's; elsewhere from Tauri's own
+        #[cfg(target_os = "linux")]
+        let source = match window.gtk_window() {
+            Ok(w) => w,
+            Err(e) => return drop(tx.try_send(Err(e.to_string()))),
+        };
+        #[cfg(not(target_os = "linux"))]
+        let source = window;
         let started = drag::start_drag(
-            &window,
+            &source,
             drag::DragItem::Files(files),
             image,
             move |result, _| {

@@ -25,7 +25,10 @@ import { filesOf, removeClips, useClips, usePartUrl } from "./store";
 import { TalkView } from "./TalkView";
 import { grabWithPicker, keepPicture } from "./take";
 import { ShibaRoom } from "../today/ShibaRoom";
-import { CloseGlyph, MicGlyph, PenGlyph, PlayGlyph } from "../shell/glyphs";
+import { CloseGlyph, MicGlyph, PenGlyph, PlayGlyph, SendGlyph } from "../shell/glyphs";
+import { SendRail } from "../send/SendRail";
+import { ReceivedList } from "../send/Received";
+import { useSend } from "../send/store";
 
 /** this shell's answers about captures, kept current when the tray's menu changes them */
 export function useCaptureShell(): ShellInfo | null {
@@ -180,11 +183,13 @@ function MeetingRow({ clip, native, onOpen, onError }: CardProps) {
   );
 }
 
-type Tab = ClipKind;
+/** the clip kinds, and what other devices sent here (Send, docs/send.md) where this shell has Send */
+type Tab = ClipKind | "received";
 const TABS: Array<{ id: Tab; name: string; glyph: React.ReactNode; empty: string }> = [
   { id: "image", name: "Captures", glyph: <CaptureGlyph size={14} />, empty: "No captures yet. Press Capture, pick from the screen, then mark it up or pull it onto the grid." },
   { id: "video", name: "Recordings", glyph: <VideoGlyph size={14} />, empty: "No recordings yet. Press Record, choose a screen, and talk it through." },
   { id: "audio", name: "Meetings", glyph: <MeetingGlyph size={14} />, empty: "No meetings yet. Press Meeting when one starts: it keeps your notes and writes down what is said." },
+  { id: "received", name: "Received", glyph: <SendGlyph size={14} />, empty: "" },
 ];
 const TAB_KEY = "foundation.clipboard.tab";
 const savedTab = (): Tab => {
@@ -216,10 +221,14 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
   const shell = useCaptureShell();
   const native = !!shell?.native;
   const [choices, choose] = useChoices();
-  const [tab, setTabState] = useState<Tab>(savedTab);
+  const [chosen, setTabState] = useState<Tab>(savedTab);
   const [open, setOpen] = useState<string | null>(null);
   const [grab, setGrab] = useState<{ info: FrameInfo; frame: HTMLCanvasElement } | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const send = useSend();
+  const tabs = TABS.filter((t) => t.id !== "received" || send.available);
+  // Received was chosen in the desktop app; in a browser tab it isn't there
+  const tab: Tab = tabs.some((t) => t.id === chosen) ? chosen : "image";
   useGridSync();
 
   const setTab = (t: Tab) => {
@@ -286,7 +295,7 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
 
   const at = live ? undefined : clips.find((c) => c.id === open);
   const here = clips.filter((c) => c.kind === tab);
-  const now = TABS.find((t) => t.id === tab)!;
+  const now = tabs.find((t) => t.id === tab) ?? TABS[0];
   const back = () => setOpen(null);
 
   return (
@@ -296,6 +305,7 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
       <div className="cb-top">
         <Deck shown={shown} native={native} compact={!!at} canCapture={native || canAsk} hotkey={!!shell?.hotkey} area={area} choices={choices} choose={choose} onCapture={() => void capture()} />
       </div>
+      {!live && !at && <SendRail />}
       {said && (
         <p className="cb-said cb-notice" role="alert">
           <span>{said}</span>
@@ -311,8 +321,8 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
       ) : (
         <>
           <div className="cb-tabs" role="tablist" aria-label="Clipboard">
-            {TABS.map((t) => {
-              const n = clips.filter((c) => c.kind === t.id).length;
+            {tabs.map((t) => {
+              const n = t.id === "received" ? send.transfers.filter((x) => x.direction === "in" && x.state === "done").length : clips.filter((c) => c.kind === t.id).length;
               return (
                 <button key={t.id} type="button" role="tab" id={`cb-tab-${t.id}`} aria-controls="cb-tabpanel" aria-selected={tab === t.id} className="cb-tab" onClick={() => setTab(t.id)}>
                   {t.glyph}
@@ -333,7 +343,9 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
                 </button>
               </div>
             )}
-            {here.length === 0 ? (
+            {tab === "received" ? (
+              <ReceivedList />
+            ) : here.length === 0 ? (
               <div className="cb-empty">
                 <span>{now.glyph}</span>
                 <p>{now.empty}</p>
