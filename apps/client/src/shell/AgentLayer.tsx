@@ -20,7 +20,7 @@ import { peek, ValueSample } from "./flowPeek";
 import { flowWork, type FlowWork } from "./flowWork";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { boardMaps, CHARACTER_TYPE, CITY_WAY_WORDS, NOTE_PORT, SECTION_COLLECT_MAX, SECTION_COLLECT_PORT, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
-import { addLink, sourceValueOf, wireSources, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, subscribe, uid, updatePanel, usePanel, wireBackstage, type PanelMeta } from "../state/store";
+import { addLink, sourceValueOf, wireSources, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, sectionCardRect, SECTION_HEADER, subscribe, uid, updatePanel, usePanel, wireBackstage, type PanelMeta } from "../state/store";
 import { boardTool } from "../lib/collectionDrag";
 import { getUi, toast } from "../state/ui";
 import { useActiveBoard } from "./Presence";
@@ -34,7 +34,7 @@ import { anchorsOf, anchorsVersion, subscribeAnchors } from "./portAnchors";
 import { countRender } from "../state/renders";
 import { parsePairs, pickedCardOf, portWiresSlice, useStoreSlice } from "../state/slices";
 import type { BoardSync } from "../sync/board";
-import { foldedChips, type ChipBox } from "../lib/chipPile";
+import { coveredChips, foldedChips, type ChipBox, type PaperRect } from "../lib/chipPile";
 import { arrivedAt, arrivedWords, isSending, noteOutputs } from "./deliveries";
 import { WAY_WORDS, wayOf } from "./wireWay";
 
@@ -497,9 +497,11 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
           const h = Number(chip.dataset.h) * k;
           boxes.push({ id, x: Number(chip.dataset.x) - w / 2, y: Number(chip.dataset.y) - CHIP_LIFT * k - h, w, h, rank: chipRank(chip) });
         }
-        const folded = foldedChips(boxes, CHIP_GAP * k);
+        // words that would lie on a card or a section's name row fold first, and no longer hold a place among the rest
+        const covered = coveredChips(boxes, paperRects());
+        const folded = foldedChips(boxes.filter((b) => !covered.has(b.id)), CHIP_GAP * k);
         for (const [id, chip] of chips.current) {
-          if (folded.has(id)) chip.dataset.mark = "";
+          if (folded.has(id) || covered.has(id)) chip.dataset.mark = "";
           else delete chip.dataset.mark;
         }
       }
@@ -796,6 +798,21 @@ export function usePortLayout(panel: PanelMeta) {
 /** a chip's words sit this far above its wire (flow.css `.flow-chip > span` bottom), and kept words stay this far apart, in screen px */
 const CHIP_LIFT = 8;
 const CHIP_GAP = 4;
+
+/** every card's face and every section's name row, on the paper: where a chip's words must not lie (lib/chipPile.ts) */
+function paperRects(): PaperRect[] {
+  const st = getState();
+  const out: PaperRect[] = [];
+  for (const o of [...Object.values(st.panels), ...Object.values(st.notes), ...Object.values(st.tables), ...Object.values(st.media), ...Object.values(st.maps)]) {
+    const r = objectWorldRect(o);
+    if (r) out.push({ x: r.x, y: r.y, w: r.w, h: r.h });
+  }
+  for (const sec of Object.values(st.sections)) {
+    const r = sectionCardRect(st.grid, sec);
+    out.push({ x: r.x, y: r.y, w: r.w, h: SECTION_HEADER });
+  }
+  return out;
+}
 
 /** is a chip's pill on screen now (flow.css: a quiet chip at rest, and a short wire's chip, wait for the pointer) */
 function chipShown(chip: HTMLElement): boolean {
