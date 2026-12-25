@@ -62,6 +62,7 @@ import { childOptions, execFileText, type ExecFileOptions } from "./child.ts";
 import { t3Threads } from "./t3.ts";
 import { t3Host, type T3Work } from "./t3host.ts";
 import { recordEvent } from "./timeline.ts";
+import { readCodeSessions } from "./codesessions.ts";
 
 db.exec(`
   create table if not exists local_watch (
@@ -889,6 +890,21 @@ export function localSessions(user: UserInfo, canSee: (u: UserInfo, board: strin
   const m = boardMaps(getBoard(LOCAL_GRID_ID).doc);
   const projects = [...m.local.values()].filter((p) => !p.gone).sort((a, b) => b.at - a.at);
   return { connected: true, watch: m.localWatch.get("state") ?? null, projects };
+}
+
+/**
+ * Every coding session on this computer, whichever tool it is in (codesessions.ts), for the side menu's Sessions
+ * (2026-12-24). They are one person's: only the person who connected this computer reads them, in person and while the
+ * watch is on. Looks at most every few seconds; writes nothing.
+ */
+let looked: { at: number; what: ReturnType<typeof readCodeSessions> } | null = null;
+export async function codeSessions(user: UserInfo, person: boolean) {
+  if (!localFeatureAllowed("localDev")) return { connected: false };
+  const w = row();
+  if (!w || w.on_flag !== 1) return { connected: false };
+  if (!person || w.by_id !== user.id) throw new HttpError(403, `These sessions are ${w.by_name}'s: only they can list them.`);
+  if (!looked || Date.now() - looked.at > 4000) looked = { at: Date.now(), what: readCodeSessions() };
+  return { connected: true, ...(await looked.what) };
 }
 
 /** an admin, in person, connects this computer: the grid is made (members-only, theirs) and the watch starts */

@@ -2978,6 +2978,20 @@ body.is-viewer .chrome-icons .frame-card {
   user-select: text;
 }
 
+/* one short answer a line brought it (noteReading.ts): a figure at the foot of its card, under its name. In it, the caret
+   writes as in any note */
+.note-inner[data-reading] .note-rendered {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-block: var(--space-2) var(--space-3);
+  overflow: hidden;
+  font: 300 var(--reading) / 1.05 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.note-inner[data-reading] .note-rendered p { margin: 0; white-space: nowrap; }
+
 .note-rendered h1 { font-size: calc(20px * var(--note-scale, 1)); margin: 8px 0 6px; letter-spacing: -0.02em; text-wrap: balance; }
 .note-rendered h2 { font-size: calc(16.5px * var(--note-scale, 1)); margin: 8px 0 5px; letter-spacing: -0.01em; text-wrap: balance; }
 .note-rendered h3 { font-size: calc(14px * var(--note-scale, 1)); margin: 6px 0 4px; text-wrap: balance; }
@@ -4717,6 +4731,13 @@ body.is-viewer .chrome-icons .frame-card {
    mounted and is not drawn. */
 .frame-anchor.is-folded .frame-card {
   height: 40px;
+}
+/* its tools wait for the pointer, the keys or a pick: a bar put away hangs nothing off its corner (2026-12-24) */
+@media (hover: hover) {
+  .frame-anchor.is-folded.is-quiet:not(:hover, :focus-within) > .frame-card:not(.ctx-active, [data-menu-for]) > .card-pill {
+    opacity: 0;
+    animation: none;
+  }
 }
 .frame-anchor.is-folded .frame-body[hidden] {
   display: none;

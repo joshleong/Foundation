@@ -1089,7 +1089,7 @@ body.is-connecting .sec-crew,
   outline-offset: var(--focus-w);
 }
 .add-kind.is-on {
-  box-shadow: inset 0 0 0 var(--ring-w) var(--color-pulse);
+  box-shadow: var(--field-line);
 }
 @container agent-setup (max-width: 330px) {
   .add-kind,

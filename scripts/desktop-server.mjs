@@ -96,7 +96,7 @@ async function bundle() {
   const { build } = await import("esbuild");
   const r = await build({
     absWorkingDir: root,
-    entryPoints: { index: "apps/server/src/index.ts", "extract-worker": "apps/server/src/extract-worker.ts", "cut-worker": "apps/server/src/cut-worker.ts", "codemode-worker": "apps/server/src/codemode-worker.mjs" },
+    entryPoints: { index: "apps/server/src/index.ts", "extract-worker": "apps/server/src/extract-worker.ts", "cut-worker": "apps/server/src/cut-worker.ts", "codemode-worker": "apps/server/src/codemode-worker.mjs", "code-sessions": "apps/server/src/codesessions-cli.ts" },
     outdir: OUT,
     outExtension: { ".js": ".mjs" },
     bundle: true,

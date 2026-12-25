@@ -4,6 +4,7 @@ import { chartRoom, type ChartPoints, type ChartType } from "@foundation/protoco
 import { fontIn, type ChartBox } from "../panels/chartLayout";
 import { band, columns, contours, dotColumns, field, figure, lines, lollipop, needles, streams, surface, waterfall } from "./along";
 import { ring, treemap, waffle } from "./parts";
+import { process } from "./process";
 import { heat, radial, sankey, scatter, slope } from "./relate";
 import { bullet, funnel, meters, range, timeline } from "./rows";
 import type { Scene } from "./scene";
@@ -33,6 +34,7 @@ const DRAW: Record<ChartType, (d: ChartPoints, box: ChartBox) => Scene> = {
   heat,
   radial,
   sankey,
+  process,
   ring,
   waffle,
   treemap,

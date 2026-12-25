@@ -39,13 +39,21 @@ Try `area` first when the bottom is in order; bars are for things side by side.
 | How things relate | `scatter` `slope` `heat` `radial` `sankey` |
 | Parts of a whole | `ring` `waffle` `treemap` |
 | One number | `figure` |
+| How a line of steps runs | `process` |
 
 `needles`, `field` and `surface` show a shape; when a reader has to compare values, use `line` or `bar`. A `surface`
 hides what stands behind it, so it takes at most five series and is for the impression, beside a table.
 
+`process` is a simulation worked out from the table: each row a step, in order, and how long it takes one unit. A step
+starts a unit when it is free and holds it while the next one's queue is full, so units pile up before the slowest, which
+wears the accent. At rest it shows the line once it has settled; **Run** plays it from empty, and only a person's press
+does. `target` names a column saying how often one is asked for. It knows the times and nothing else (no breakdowns, no
+missing parts), and says so under the plot. The drawing stays plain data (`charts/process.ts` `LineArt`); `lineAt` says
+where everything is at a moment.
+
 ## The spec
 
-`type`, `table`, `x` and `series` are always there. Some kinds need more: `to` (sankey), `target` (bullet), three series
+`type`, `table`, `x` and `series` are always there. Some kinds need more: `to` (sankey), `target` (bullet; `process` may have one), three series
 low, middle, high (band), two columns (timeline: dates, or numbers when `unit` says minutes or days; rows with one name share a lane), numbers along the bottom (scatter). `size`, `group` and `label`
 name columns for scatter and timeline. `focus`, `headline` and `pins` say what the chart is about. What can't be drawn
 says why in a sentence, in the card and to the agent that asked.

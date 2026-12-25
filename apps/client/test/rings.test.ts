@@ -75,7 +75,6 @@ const CHOSEN: Array<{ file: string; selector: string }> = [
   { file: "components/format-bar.css", selector: ".fmt-swatch.is-on" },
   { file: "components/section-layout.css", selector: ".sec-lay-opt.is-on" },
   { file: "components/sectionCrew.css", selector: ".add-avatar.is-on" },
-  { file: "components/sectionCrew.css", selector: ".add-kind.is-on" },
   { file: "components/sectionCrew.css", selector: ".add-way.is-on" },
   { file: "components/sectionCrew.css", selector: ".add-way.is-on .add-way-radio" },
   { file: "components/sectionCrew.css", selector: ".agents-tab.is-on" },
