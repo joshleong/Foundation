@@ -1,0 +1,266 @@
+/*
+ * Shared Foundation UI primitives (CSS Module: scoped by build hash so rules never collide
+ * with global sheets). Tokens only; hover gated on (hover: hover); press excludes :disabled;
+ * icon targets meet --hit-min (24 px pointer / 44 px coarse pointer) via an invisible hit pad.
+ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--h-pill);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-line);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--dur-press) var(--ease-out-soft),
+    border-color var(--dur-quick) var(--ease-out-soft);
+}
+
+.btnControl {
+  height: var(--h-control);
+  border-radius: var(--radius-card);
+}
+
+.btnPrimary {
+  background: var(--color-frost);
+  border-color: var(--color-frost);
+  color: var(--color-on-fill);
+}
+
+.btnAccent {
+  background: var(--color-pulse);
+  border-color: var(--color-pulse);
+  color: var(--color-on-fill);
+}
+
+.btnAgent {
+  background: var(--color-agent-dim);
+  border-color: color-mix(in srgb, var(--color-agent) 40%, transparent);
+  color: var(--color-agent);
+}
+
+.btnDanger {
+  background: var(--color-bad);
+  border-color: var(--color-bad);
+  color: var(--color-on-fill);
+}
+
+.btnGhost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-mist);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .btn:not(:disabled):hover {
+    border-color: var(--color-line-strong);
+  }
+  .btnGhost:not(:disabled):hover {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+    color: var(--color-frost);
+  }
+}
+
+.iconBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit-min);
+  height: var(--hit-min);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--color-mist);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+
+.iconBtnMd {
+  width: var(--card-button);
+  height: var(--card-button);
+}
+
+.iconBtn::after {
+  content: "";
+  position: absolute;
+  inset: 50%;
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
+  transform: translate(-50%, -50%);
+}
+
+@media (pointer: coarse) {
+  .iconBtn::after {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+  }
+}
+
+.iconBtnActive {
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+}
+
+.iconBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.iconBtn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .iconBtn:not(:disabled):not(.iconBtnActive):hover {
+    background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+    color: var(--color-frost);
+  }
+}
+
+/* Custom select trigger and menu (replaces unstyled native <select>) */
+.selectWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.selectTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 120px;
+  height: var(--h-control);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--dur-press) var(--ease-out-soft),
+    border-color var(--dur-quick) var(--ease-out-soft);
+}
+
+.selectTrigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.selectTrigger:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) {
+  .selectTrigger:not(:disabled):hover {
+    border-color: var(--color-line-strong);
+  }
+}
+
+.selectChevron {
+  color: var(--color-dim);
+  font-size: var(--text-11);
+  line-height: 1;
+}
+
+.selectList {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-start: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+  z-index: var(--z-popover);
+}
+
+.selectOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--h-pill);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
+  text-align: start;
+  cursor: pointer;
+}
+
+.selectOptionSelected {
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+}
+
+@media (hover: hover) {
+  .selectOption:not(.selectOptionSelected):hover {
+    background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  }
+}
+
+/* Side-by-side Day / Night / Room specimen frame (#371) */
+.trio {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+}
+
+.trioPane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+  background: var(--color-void);
+  color: var(--color-frost);
+}
+
+.trioRoom {
+  background: var(--color-room-shade);
+  border-color: var(--color-line);
+}
+
+.trioLabel {
+  font: 600 var(--text-11) / 1.2 var(--font-sans);
+  letter-spacing: var(--track-eyebrow);
+  text-transform: uppercase;
+  color: var(--color-dim);
+}
+
+.trioRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}

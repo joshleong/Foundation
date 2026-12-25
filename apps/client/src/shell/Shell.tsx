@@ -1,5 +1,4 @@
 import { SendAsks } from "../send/SendAsk";
-import { NeuronLayer } from "../neuron/NeuronView";
 import { ImageViewLayer } from "../components/ImageView";
 import { cardOf, fullscreenCard, installCardUse, modHeld } from "../lib/cardUse";
 /**
@@ -22,8 +21,7 @@ import { installCardClipboard } from "../lib/cardClipboard";
 import { DetailPane } from "./DetailPane";
 import { Council, CouncilPreload } from "../characters/Council";
 import { AgentInfoPane } from "../characters/AgentInfo";
-import { TrailGrid } from "../trail/TrailGrid";
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { GridViewport } from "../components/GridViewport";
@@ -35,7 +33,6 @@ import { SessionView, TouchedRings } from "./SessionView";
 import { SearchPane } from "./SearchPane";
 import { AgentsPane } from "./AgentsPane";
 import { toggleTalk } from "./Talk";
-import { Present } from "./Present";
 import { RepoDrawer } from "./RepoDrawer";
 import { TeamSectionHost } from "../panels/TeamSectionLive";
 import { HuddleSound, HuddleTray } from "./HuddleTray";
@@ -43,10 +40,7 @@ import { usePasteIntake } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
 import { useFullGridServer } from "../lib/capabilities";
 import { PlanTellLine } from "../panels/PlanCardView";
-import { Today } from "../today/Today";
-import { SettingsSpace, SETTINGS_GRIDS } from "../settings/SettingsSpace";
-import { ChatForm } from "../chat/ChatForm";
-import { goGrid, placeOf } from "../lib/place";
+import { goGrid, placeOf, type SettingsTab } from "../lib/place";
 import { shareGridOffset } from "../lib/gridOffset";
 import { isPageKind, loadGrids, useGrids, type SpaceKind } from "../lib/grids";
 import { setTheme } from "@foundation/ui";
@@ -54,8 +48,6 @@ import { AppCanvas } from "./AppCanvas";
 export { KIND_GLYPH, KIND_NAME, type BoardRow, type SpaceKind } from "../lib/grids";
 import { SpaceInfo } from "./SpaceInfo";
 import { PageCanvas } from "./PageCanvas";
-import { GridNoteFull, NotePage } from "../notes/NotePage";
-import { SheetPage } from "../sheets/SheetPage";
 import { api } from "../lib/api";
 import { ingest } from "../lib/ingest";
 import { holdsKeys } from "../lib/keysHeld";
@@ -77,6 +69,18 @@ import { ToBeImplemented, ToBeImplementedPane } from "../backend/ToBeImplemented
 // M2: a room is drawn from its Foundation board (read-only); RoomState says what the grid can't
 import { RoomState } from "../backend/RoomState";
 import { FLOWFORM } from "../backend/line";
+
+const Today = lazy(() => import("../today/Today").then((m) => ({ default: m.Today })));
+const ChatForm = lazy(() => import("../chat/ChatForm").then((m) => ({ default: m.ChatForm })));
+const SettingsSpace = lazy(() => import("../settings/SettingsSpace").then((m) => ({ default: m.SettingsSpace })));
+const SheetPage = lazy(() => import("../sheets/SheetPage").then((m) => ({ default: m.SheetPage })));
+const NotePage = lazy(() => import("../notes/NotePage").then((m) => ({ default: m.NotePage })));
+const GridNoteFull = lazy(() => import("../notes/NotePage").then((m) => ({ default: m.GridNoteFull })));
+const NeuronLayer = lazy(() => import("../neuron/NeuronView").then((m) => ({ default: m.NeuronLayer })));
+const TrailGrid = lazy(() => import("../trail/TrailGrid").then((m) => ({ default: m.TrailGrid })));
+const Present = lazy(() => import("./Present").then((m) => ({ default: m.Present })));
+
+const SETTINGS_GRIDS: Partial<Record<SettingsTab, "plan" | "design">> = FLOWFORM ? {} : { plan: "plan", design: "design" };
 
 /** the Beta line (backend/line.ts), M1: these places and panes have no flowform-server backend yet; they come back as theirs land */
 const TODAY_LIVE = !FLOWFORM;
@@ -409,21 +413,21 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <MainWrap id="main-content" className="shell-main" tabIndex={-1}>
         <GridViewport boardName={space?.name ?? (systemGrid === "plan" ? "The plan" : systemGrid === "design" ? "Design language" : undefined)} />
         {onGrid && space?.kind === "page" && !ui.presenting && <PageCanvas space={space} />}
-        {onGrid && space?.kind === "note" && !ui.presenting && <NotePage space={space} onRename={(name) => void updateSpace(space.id, { name })} />}
-        {onGrid && space && !isPageKind(space.kind) && ui.noteOpen?.board === space.id && !ui.presenting && <GridNoteFull board={space.id} noteId={ui.noteOpen.note} gridName={space.name} />}
+        {onGrid && space?.kind === "note" && !ui.presenting && <Suspense fallback={null}><NotePage space={space} onRename={(name) => void updateSpace(space.id, { name })} /></Suspense>}
+        {onGrid && space && !isPageKind(space.kind) && ui.noteOpen?.board === space.id && !ui.presenting && <Suspense fallback={null}><GridNoteFull board={space.id} noteId={ui.noteOpen.note} gridName={space.name} /></Suspense>}
         {/* a table of this grid, full size: the spreadsheet (2026-12-03) */}
-        {onGrid && space && !isPageKind(space.kind) && ui.tableOpen?.board === space.id && !ui.presenting && <SheetPage board={space.id} tableId={ui.tableOpen.table} gridName={space.name} />}
+        {onGrid && space && !isPageKind(space.kind) && ui.tableOpen?.board === space.id && !ui.presenting && <Suspense fallback={null}><SheetPage board={space.id} tableId={ui.tableOpen.table} gridName={space.name} /></Suspense>}
         {onGrid && space?.kind === "app" && !ui.presenting && <AppCanvas space={space} />}
         {FLOWFORM && onGrid && (!space || space.kind === "grid" || space.kind === "deck" || !space.kind) && !ui.presenting && <RoomState space={space} rooms={boards.length} />}
-        {place.kind === "today" && !ui.presenting && (TODAY_LIVE ? <Today user={user} /> : (
+        {place.kind === "today" && !ui.presenting && (TODAY_LIVE ? <Suspense fallback={null}><Today user={user} /></Suspense> : (
           <ToBeImplemented surface="today">
             <button type="button" className="f-pill" onClick={() => setUi({ pane: true, paneView: "spaces" })}>
               Open the board list
             </button>
           </ToBeImplemented>
         ))}
-        {place.kind === "settings" && !ui.presenting && <SettingsSpace place={place} user={user} />}
-        {place.kind === "chat" && !ui.presenting && (CHAT_LIVE ? <ChatForm place={place} user={user} /> : <ToBeImplemented surface="chat" />)}
+        {place.kind === "settings" && !ui.presenting && <Suspense fallback={null}><SettingsSpace place={place} user={user} /></Suspense>}
+        {place.kind === "chat" && !ui.presenting && (CHAT_LIVE ? <Suspense fallback={null}><ChatForm place={place} user={user} /></Suspense> : <ToBeImplemented surface="chat" />)}
       </MainWrap>
       {!ui.presenting && <TopBar boards={boards} current={onGrid ? current : ""} place={place} onSwitch={switchBoard} onNew={newSpace} onClose={closeSpace} onRename={(id, name) => void updateSpace(id, { name })} />}
       {!ui.presenting && (ui.paneView === "spaces" || !onGrid) && <SidePane user={user} boards={boards} current={current} place={place} onSwitch={switchBoard} onNew={newSpace} onRename={(id, name) => void updateSpace(id, { name })} />}
@@ -434,7 +438,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       {PANES_LIVE ? <ToolPane /> : <ToBeImplementedPane surface="tools" open={!!ui.tool && !ui.presenting} onClose={() => setUi({ tool: null })} />}
       <AgentInfoPane />
       <SheetScrim />
-      {onGrid && !ui.presenting && <TrailGrid name={space?.name} />}
+      {onGrid && !ui.presenting && <Suspense fallback={null}><TrailGrid name={space?.name} /></Suspense>}
       <DetailPane />
       <CouncilPreload />
       <TouchedRings />
@@ -443,13 +447,13 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <TimelineLayer onGrid={onGrid && !isPageKind(space?.kind)} />
       <Council />
       {/* the neuron view: a grid, section or card with what flows in and out of it (neuron/NeuronView.tsx) */}
-      {onGrid && <NeuronLayer />}
+      {onGrid && <Suspense fallback={null}><NeuronLayer /></Suspense>}
       {/* a picture or a video, full: it zooms in out of its card (components/ImageView.tsx) */}
       {onGrid && <ImageViewLayer />}
       <ContextMenuView />
       <CommandBar />
       {full && <PlanTellLine />}
-      <Present />
+      {ui.presenting && <Suspense fallback={null}><Present /></Suspense>}
       <RepoDrawer />
       {/* the call: its sound wherever you are; its tray grows out of the grid's bottom bar (GridViewport), else here */}
       <HuddleSound />

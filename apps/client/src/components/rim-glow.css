@@ -8,7 +8,7 @@
   border-radius: calc(var(--radius-card) + 5px);
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(circle 72px at calc(var(--rim-x, -200px) + 5px) calc(var(--rim-y, -200px) + 5px), color-mix(in srgb, var(--carrier-grab) 82%, var(--ink)) 0%, var(--carrier-grab) 22%, var(--carrier) 55%, transparent 100%);
+  background: radial-gradient(circle 72px at calc(var(--rim-x, -200px) + 5px) calc(var(--rim-y, -200px) + 5px), color-mix(in srgb, var(--color-carrier-grab) 82%, var(--color-frost)) 0%, var(--color-carrier-grab) 22%, var(--color-carrier) 55%, transparent 100%);
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);

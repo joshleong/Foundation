@@ -5,13 +5,13 @@
  * them here is all it takes (`standinEnv(base)`); nothing in an adapter knows it is talking to a stand-in.
  * It keeps every call it was sent, so a test can see what went out.
  *
- * Not loaded by the server. `node --import tsx src/bridges/standin.ts [port]` runs it on its own.
+ * Not loaded by the server. `node --import tsx test/bridges-standin.ts [port]` runs it on its own.
  */
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { hmacHex } from "./common.ts";
-import { wecomEncrypt, wecomSignature } from "./wechat.ts";
+import { hmacHex } from "../src/bridges/common.ts";
+import { wecomEncrypt, wecomSignature } from "../src/bridges/wechat.ts";
 
 export interface StandinCall {
   method: string;

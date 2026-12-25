@@ -5,6 +5,9 @@ agents do better, not just argued: a variant run blind against a control. You ow
 design. Plan, blind, run, synthesize. Scale the design to the change: skip full evals for
 mechanical fixes, and use only the controls that can change the merge decision.
 
+For a recurring workflow decision, `playbooks/skillopt.md` gives a smaller, repeatable comparison
+of plans. A win there still needs a forward run on the actual task for claims about execution.
+
 ## Blinding, non-negotiable
 
 - No `eval`, `test`, `judge`, `experiment`, `rubric`, `score`, `compare`, `benchmark`,

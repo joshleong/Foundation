@@ -640,7 +640,7 @@ test.fixme("3 · a section's menu: the council, Add and Live side by side, the g
   expect((await box(rm)).x - ((await box(prev)).x + (await box(prev)).width), "set apart").toBeGreaterThan(10);
   expect(await rm.evaluate((el) => getComputedStyle(el).color)).toBe(await ada.evaluate(() => {
     const d = document.createElement("i");
-    d.style.color = "var(--danger)";
+    d.style.color = "var(--color-bad)";
     document.body.append(d);
     const c = getComputedStyle(d).color;
     d.remove();

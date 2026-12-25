@@ -41,7 +41,7 @@ Installing changes nothing until someone invokes `/jstack` or asks for work the 
 
 If cost is the worry, say where the tokens go and how to spend fewer. jstack spends extra tokens on subagents and review panels. Rerun `/jstack setup` and pick a smaller budget, or set roles to `inherit-parent`, which runs them on the session's model. A shorter panel list runs fewer subagents, one for each entry, and a panel seat on the Codex or Gemini CLI runs only while that CLI is signed in. Fable runs only when the person names it. Read-only search runs on Sonnet. Save `/jstack` for work that needs rigour; a plain question needs no mode.
 
-jstack runs on Claude Code, in the terminal and in the desktop app. `harness.md` maps every tool and model it names. pstack's Cursor-only features (Custom Modes, Bugbot, Cursor Automations, cloud agents) have no equivalent here: a step that needs one is kept with what to do instead, or skipped with a one-line note.
+jstack runs on Claude Code and Codex. `harness.md` maps the tools and model choices to the current session. For recurring workflow decisions use `/jstack skillopt`. The optimizer runs in the source repository and stages suggestions separately.
 
 ## Start a task with `/jstack`
 
@@ -70,7 +70,7 @@ A playbook is a step list inside `/jstack`, in `playbooks/<kebab-title>.md`. Des
 | The same behaviour in less, simpler code | **Cleanup** (`playbooks/cleanup.md`) |
 | A structural change with zero behaviour change | **Refactoring** (`playbooks/refactoring.md`) |
 | How a surface looks, reads, handles or moves | **Design** (`playbooks/design.md`), with the design skill |
-| A shape in space: a CAD part, a mechanism, a twin, a 3D scene, a figure | **Model** (`playbooks/model.md`), with `model/` |
+| CAD, mechanisms, physical engineering, simulation or rendering | **Model** (`playbooks/model.md`), with `model/` |
 | "Make it better", with no target named | **Improve** (`playbooks/improve.md`), which picks one of the others |
 | Something is broken | **Bug fix** (`playbooks/bug-fix.md`) |
 | Understand a problem before any change | **Investigation** (`playbooks/investigation.md`) |
@@ -82,6 +82,7 @@ A playbook is a step list inside `/jstack`, in `playbooks/<kebab-title>.md`. Des
 | Keep a surface pixel-identical through a migration, proved by image diff | **Visual parity** (`playbooks/visual-parity.md`) |
 | Write or change a skill | **Authoring a skill** (`playbooks/authoring-a-skill.md`) |
 | Test a skill or prompt change blind | **Eval** (`playbooks/eval.md`) |
+| Improve jstack using recurring work and a held-out comparison | **SkillOpt** (`playbooks/skillopt.md`) |
 | Drive one PR to merge-ready | **Babysit** (`playbooks/babysit.md`) |
 | Land a stack of PRs | **Shipping** (`playbooks/shipping.md`) |
 | Open a PR | **Opening a PR** (`playbooks/opening-a-pr.md`) |
@@ -124,6 +125,7 @@ A skill is a file in `skills/`, run inside `/jstack`: type `/jstack` and name it
 | Catch up like ketchup, in a short subtitled video of slides, with the waiting calls as text under it | **ketchup-video** (`skills/ketchup-video.md`) |
 | Know what a small diff could break outside itself | **blast-radius** (`skills/blast-radius.md`) |
 | Settle types and module shape before code that crosses a function boundary | **architect** (`skills/architect.md`) |
+| Find what stalls a user across screens or tools before redesigning | **workflow** (`skills/workflow.md`) |
 | Get several attempts at one brief, merged into the best one | **arena** (`skills/arena.md`) |
 | Run parallel checks over slices, or race workers | **swarm** (`skills/swarm.md`) |
 | Have different models review a diff and try to break it | **interrogate** (`skills/interrogate.md`) |

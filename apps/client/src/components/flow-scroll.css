@@ -55,7 +55,7 @@
 .flow-bar-thumb.is-pulled {
   left: 2px;
   width: 8px;
-  background: var(--select);
+  background: var(--color-pulse);
 }
 
 /* at the foot: how many cards are below, and until it is learned the key that reaches them. A press goes down a page */
@@ -71,11 +71,11 @@
   padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--paper-raised);
+  background: var(--color-raise);
   box-shadow:
-    0 0 0 1px var(--face-line),
+    0 0 0 1px var(--color-face-line),
     var(--shadow-pill);
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: 600 var(--text-12) / 1 var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
@@ -84,7 +84,7 @@
 }
 @media (hover: hover) {
   .flow-more:hover {
-    color: var(--ink);
+    color: var(--color-frost);
   }
 }
 .flow-more:active {
@@ -99,12 +99,12 @@
   border-radius: var(--radius-paper);
   border: 1px solid var(--color-line-strong);
   background: var(--color-abyss);
-  color: var(--ink);
+  color: var(--color-frost);
   font: 600 var(--text-11) / 1 var(--font-sans);
   letter-spacing: 0.02em;
 }
 .flow-more-plus {
-  color: var(--ink);
+  color: var(--color-frost);
 }
 .flow-more-dot {
   width: 3px;

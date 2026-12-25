@@ -130,6 +130,13 @@ Run the ones the change touches, in this order, and fix before moving on:
 
 ## Instruments
 
+For a handoff between modes, use a kept grid. Move one object, switch modes and return to the
+first view. Compare IDs, positions and the selection with the original. Check the layout rules
+in `packages/protocol/src/layout.ts` and the client cases in `apps/client/test/section-modes.test.ts`.
+For collaboration, inspect the same event from a second authorized session. For playback,
+seek to it after a later edit and verify the content and view as they were at that time.
+Keep local, hosted and recorded evidence separate.
+
 What the `improve` playbook can run here: the e2e suite (`npm run e2e -w @foundation/client`), the
 frame run (`PERF_GPU=1 … -- frames`), the raw-colour allow-list in `apps/client/test/design.test.ts`
 (a ratchet), `npm run check:security`, `npm run plan:check`, and a swarm on a stage

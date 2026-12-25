@@ -88,7 +88,7 @@ const lit = (p: Page) =>
       const css = getComputedStyle(el);
       return { width: el.classList.contains("grid-line-h") ? css.height : css.width, color: css.backgroundColor, image: css.backgroundImage };
     });
-    return { pieces, rest, frame: { width: edge.borderWidth, color: edge.borderColor, style: edge.borderStyle }, world: { x: world.left, right: world.right }, solid: tone("var(--adjust-line)"), faint: tone("var(--adjust-line-through)"), restTone: tone("var(--face-line)") };
+    return { pieces, rest, frame: { width: edge.borderWidth, color: edge.borderColor, style: edge.borderStyle }, world: { x: world.left, right: world.right }, solid: tone("var(--adjust-line)"), faint: tone("var(--adjust-line-through)"), restTone: tone("var(--color-face-line)") };
   });
 
 for (const scheme of ["light", "dark"] as const) {

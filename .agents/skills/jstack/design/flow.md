@@ -48,6 +48,20 @@ and outputs."
   is 8 (`canvas.md`, What keeps its size). Pointed at, a bay opens a little (the tab
   grows 2 px); while a wire is carried, bays that can take it open and the rest close flat.
 
+## What a station could give
+
+What a node could put out but does not yet (a list it could pull, a file, an address) is drawn as a **ghosted
+node** on its output side, never as a strip on the node itself. The owner, 2026-12-10: "put the potential outputs
+as ghosted templates on the right side … use the node visual language that we developed in the flow system of
+creation … clean and treat it with strong physicality."
+
+- It is a real node, half made: the carrier faint, a bay where its lane would come in, a head on the carrier, and a
+  face that is only a dashed edge with what would be in it shown see-through.
+- Under the pointer it takes form (carrier whole, face paper, a small lift); pressed it sinks and is made.
+- Its lane is the could-be kind and carries no words: the node names itself.
+- No colour of its own: the kind is said in words. A glimpse of what would come out only while there are few;
+  past that, head, one line and its press, so the side still fits.
+
 ## Lanes (wires)
 
 The project's routing rules stand (its routing module, which `project.md` names: horizontal,

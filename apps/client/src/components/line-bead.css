@@ -23,10 +23,10 @@
   width: calc(26 * var(--px));
   height: calc(26 * var(--px));
   padding: 0;
-  border: calc(1 * var(--px)) solid var(--line-strong);
+  border: calc(1 * var(--px)) solid var(--color-line-strong);
   border-radius: 50%;
-  background: var(--paper-raised);
-  color: var(--ink-soft);
+  background: var(--color-raise);
+  color: var(--color-mist);
   cursor: pointer;
 }
 /* the press reaches a little past the drawn edge, never as far as the next one */
@@ -46,9 +46,9 @@
 }
 .line-bead-add:hover,
 .line-bead-add:focus-visible {
-  background: var(--select);
-  border-color: var(--select);
-  color: var(--paper-raised);
+  background: var(--color-pulse);
+  border-color: var(--color-pulse);
+  color: var(--color-raise);
 }
 .line-bead-add:focus-visible {
   outline: var(--focus-ring);
@@ -58,7 +58,7 @@
 .line-bead-ghost {
   position: absolute;
   border-radius: var(--radius-paper);
-  background: var(--select-soft);
+  background: var(--color-pulse-dim);
   pointer-events: none;
   animation: line-bead-in var(--dur-quick) var(--ease-out-soft);
 }

@@ -366,7 +366,7 @@
 .ckflow-pips i {
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   background: var(--check-tone);
 }
 .ckflow-pips i[data-state="open"] {

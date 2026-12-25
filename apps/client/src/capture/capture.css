@@ -1350,7 +1350,7 @@
   color: var(--color-over-room);
   opacity: 0;
   cursor: pointer;
-  transition: opacity 140ms ease;
+  transition: opacity var(--card-linger) ease;
 }
 .clip-off.is-asking {
   display: inline-flex;

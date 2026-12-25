@@ -13,6 +13,7 @@ import { viewGlyph } from "../shell/SidePane";
 import { LineIcon } from "../lib/gridIcons";
 import type { IconName } from "../lib/gridIconPaths";
 import type { GridMark, Tint } from "../lib/gridMarksLogic";
+import s from "./panel-demos.module.css";
 
 const HUDDLES: HuddlePlace[] = [
   { board: "supply", portal: "h1", name: "Fan shroud review", who: "Ada, Kai", live: true },
@@ -194,7 +195,7 @@ export function MenuMarksDemo() {
   const [mark, setMark] = useState<GridMark>({ tint: "amber" });
   const pane = { width: 272, padding: "var(--space-3) 0", borderRadius: "var(--radius-pane)" } as CSSProperties;
   return (
-    <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }} data-design-menu-marks>
+    <div className={s.marks} data-design-menu-marks>
       <div className="side-pane is-marked f-paper" style={pane}>
         <div className="pane-pick has-views"><PaneViews views={STRIP} now={view} onPick={(v) => setView(v)} /></div>
         <div className="pane-scroll">
@@ -211,7 +212,7 @@ export function MenuMarksDemo() {
           </Kind>
         </div>
       </div>
-      <div className="icon-picker" style={{ position: "static" }}><IconGrid name="Solar roof" mark={mark} onSet={setMark} /></div>
+      <div className={`icon-picker ${s.still}`}><IconGrid name="Solar roof" mark={mark} onSet={setMark} /></div>
     </div>
   );
 }

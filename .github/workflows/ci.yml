@@ -1,0 +1,71 @@
+# Continuous checks on every pull request and push (plan #376).
+# Runs static gates, unit/invariant tests, security and plan checks, production client build,
+# and the core design/look Playwright specs on their own disposable server and data folder.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/evidence/**"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests
+        timeout-minutes: 15
+        run: npm test
+
+      - name: Plan check
+        run: npm run plan:check
+
+      - name: Security check
+        run: npm run check:security -- --diff origin/main --tree-if-no-ref
+
+      - name: Production client build
+        run: npm run build
+
+  design-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium for Playwright
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Design and interaction browser specs
+        timeout-minutes: 15
+        run: npm run e2e -w @foundation/client -- rings.spec.ts way-back.spec.ts card-chrome.spec.ts carrier.spec.ts section-lines.spec.ts

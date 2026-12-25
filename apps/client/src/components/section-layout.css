@@ -56,9 +56,9 @@
   gap: var(--space-3);
   padding: var(--space-4);
   border-radius: var(--radius-pane);
-  background: var(--paper-raised);
+  background: var(--color-raise);
   box-shadow:
-    inset 0 0 0 1px var(--face-line),
+    inset 0 0 0 1px var(--color-face-line),
     var(--shadow-pill);
   cursor: default;
   transform-origin: top right;
@@ -88,7 +88,7 @@
   padding: var(--space-1);
   justify-self: start;
   border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--color-line);
 }
 .sec-lay-opt {
   min-width: 26px;
@@ -101,7 +101,7 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: 600 var(--text-12) / 1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -115,16 +115,16 @@
 @media (hover: hover) {
   .sec-lay-opt:not(:disabled, .is-on):hover {
     background: color-mix(in srgb, var(--color-frost) 8%, transparent);
-    color: var(--ink);
+    color: var(--color-frost);
   }
 }
 .sec-lay-opt:not(:disabled):active {
   transform: scale(0.94);
 }
 .sec-lay-opt.is-on {
-  color: var(--ink);
+  color: var(--color-frost);
   background: color-mix(in srgb, var(--color-frost) 9%, transparent);
-  box-shadow: inset 0 0 0 1px var(--face-line);
+  box-shadow: inset 0 0 0 1px var(--color-face-line);
   cursor: default;
 }
 .sec-lay-opt:disabled:not(.is-on) {
@@ -153,8 +153,8 @@
   border: 0;
   border-radius: var(--radius-card);
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--ink-soft);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-mist);
   font: 600 var(--text-12) / 1 var(--font-sans);
   cursor: pointer;
   transition: transform var(--dur-press) var(--ease-out-soft);
@@ -162,7 +162,7 @@
 @media (hover: hover) {
   .sec-lay-tidy:not(:disabled):hover {
     background: color-mix(in srgb, var(--color-frost) 8%, transparent);
-    color: var(--ink);
+    color: var(--color-frost);
   }
 }
 .sec-lay-tidy:not(:disabled):active {
@@ -187,7 +187,7 @@
 }
 @media (hover: hover) {
   .sec-lay-reset:hover {
-    color: var(--ink);
+    color: var(--color-frost);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -243,11 +243,11 @@
   gap: 5px;
   padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
   border-radius: var(--radius-pill);
-  background: var(--paper-raised);
+  background: var(--color-raise);
   box-shadow:
-    0 0 0 1px var(--face-line),
+    0 0 0 1px var(--color-face-line),
     var(--shadow-pill);
-  color: var(--ink);
+  color: var(--color-frost);
   font: 600 var(--text-12) / 1.4 var(--font-sans);
   white-space: nowrap;
   transform-origin: 0 0;

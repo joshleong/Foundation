@@ -266,6 +266,7 @@ function TodayDemo() {
   );
 }
 import { CardMenuDemo, ReleaseHistoryDemo, ReleasePageDemo, ThemesDemo } from "./ThemeDemos";
+import { PrimitivesDemo } from "./PrimitivesDemo";
 import { HISTORY, POSTS, PlanBoard, ReleasesTab, type NewCardInput, type SyncState } from "../settings/SettingsPage";
 import type { ReleasePost } from "../settings/releases";
 import { syncSentence } from "../settings/plan";
@@ -724,6 +725,10 @@ function DesignSections() {
         <ThemesDemo />
       </Section>
 
+      <Section title="Shared primitives (Day, Night, Room)" note="Scoped CSS-Module React primitives (apps/client/src/ui/): Button, IconButton (with --hit-min 24 px pointer and 44 px coarse-pointer hit pads), Select, and ThemeTrio rendering every specimen across Day, Night, and Room side by side.">
+        <PrimitivesDemo />
+      </Section>
+
       <Section title="Type" note="Hanken Grotesk (OFL, bundled). Display prefers Lufga where licensed. Scale 11/12/13/14/16/20/24/32 — no half sizes.">
         <div className="type-ramp">
           {TYPE.map((t) => (
@@ -798,11 +803,11 @@ function DesignSections() {
       >
         <div className="controls-row" data-design-table-marks style={{ gap: 0 }}>
           {(["good", "warn", "bad", "info", "violet"] as const).map((tone) => (
-            <div key={tone} className="cell" data-mark={tone} style={{ width: 92, height: 36, borderTop: "1px solid var(--line)" }}>
+            <div key={tone} className="cell" data-mark={tone} style={{ width: 92, height: 36, borderTop: "1px solid var(--color-line)" }}>
               {tone === "good" ? "Green" : tone === "warn" ? "Amber" : tone === "bad" ? "Red" : tone === "info" ? "Blue" : "Violet"}
             </div>
           ))}
-          <div className="cell sel" style={{ width: 92, height: 36, borderTop: "1px solid var(--line)", boxShadow: "inset 0 0 0 2px var(--select)" }}>
+          <div className="cell sel" style={{ width: 92, height: 36, borderTop: "1px solid var(--color-line)", boxShadow: "inset 0 0 0 2px var(--color-pulse)" }}>
             Picked
           </div>
         </div>

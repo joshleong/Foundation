@@ -1,4 +1,31 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Keep binary media, font, 3D, and archive assets untouched by text normalization
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.avif binary
+*.mp4 binary
+*.webm binary
+*.mp3 binary
+*.wav binary
+*.m4a binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.glb binary
+*.stl binary
+*.3mf binary
+*.mavatar binary
+*.wasm binary
+*.zip binary
+
 # a hosted app's recipe is copied into a Linux machine as it is checked out: its scripts keep LF (docs/hosted-apps.md)
 hosted/** text eol=lf

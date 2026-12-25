@@ -250,7 +250,7 @@
 .local-tick {
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
   border: 1px solid var(--color-line-strong);
   flex-shrink: 0;
   transform: translateY(-1px);

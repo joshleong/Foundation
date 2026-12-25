@@ -15,7 +15,6 @@ import { usePaperColor } from "../lib/cardPaper";
 import { assetSrc, useFlowformSrc } from "../flowform/media";
 import { openNeuron } from "../neuron/open";
 import { JobWhat, type JobShown } from "./JobWhat";
-import { PipelineBody } from "./PipelineView";
 import { CollectionBody } from "./CollectionView";
 import { LocalBody } from "./LocalView";
 import { NodeBody } from "./NodeView";
@@ -23,21 +22,16 @@ import { ChartBody } from "./ChartView";
 import { ChannelNubs } from "../components/ChannelNubs";
 import { ToolBody } from "./ToolView";
 import { VisionBody } from "./VisionView";
-import { ReviewBody } from "./ReviewView";
-import { ChecklistBody } from "./ChecklistView";
-import { CityBody } from "../city/CityView";
-import { UploaderBody } from "./UploaderView";
 import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
 import { PlanCardBody } from "./PlanCardView";
-import { CadPreview } from "../cad/CadPreview";
 import { useCadPaper, type PaperChoice } from "../cad/CadPaper";
 import { CadFeedStrip, isFed } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
 import { setCadFacts, useCadLook } from "../cad/look";
 import { CAD, TABULAR, TEXTY, csvShape, fileOf, setCsvShape } from "./fileCard";
 import { FileTray } from "./FileTray";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from "react";
 import { CardButton } from "../components/CardChrome";
 import type { MenuItem } from "../components/ContextMenu";
 import { AppConnection } from "./AppConnection";
@@ -56,8 +50,15 @@ import { activeBoard } from "../sync/board";
 import { StageBody } from "./StageView";
 import { onConnectorChange } from "../lib/connectorEvents";
 import { HuddleBody } from "./HuddleView";
-import { ReplayBody } from "./ReplayView";
 import { ChatBareButton, ChatCardBody } from "./ChatCardView";
+
+const PipelineBody = lazy(() => import("./PipelineView").then((m) => ({ default: m.PipelineBody })));
+const ReviewBody = lazy(() => import("./ReviewView").then((m) => ({ default: m.ReviewBody })));
+const ChecklistBody = lazy(() => import("./ChecklistView").then((m) => ({ default: m.ChecklistBody })));
+const CityBody = lazy(() => import("../city/CityView").then((m) => ({ default: m.CityBody })));
+const UploaderBody = lazy(() => import("./UploaderView").then((m) => ({ default: m.UploaderBody })));
+const ReplayBody = lazy(() => import("./ReplayView").then((m) => ({ default: m.ReplayBody })));
+const CadPreview = lazy(() => import("../cad/CadPreview").then((m) => ({ default: m.CadPreview })));
 import { SlackBody } from "./SlackView";
 import { CrewCardBody } from "../components/SectionAgents";
 import { AppToolAsks, MachineBody, machineAction } from "./MachineView";
@@ -202,15 +203,15 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
     ) : panel.panel === "design" ? (
       <DesignBody panel={panel} />
     ) : panel.panel === "pipeline" ? (
-      <PipelineBody panel={panel} />
+      <Suspense fallback={null}><PipelineBody panel={panel} /></Suspense>
     ) : panel.panel === "local" ? (
       <LocalBody panel={panel} />
     ) : panel.panel === "collection" ? (
       <CollectionBody panel={panel} />
     ) : panel.panel === "replay" ? (
-      <ReplayBody panel={panel} />
+      <Suspense fallback={null}><ReplayBody panel={panel} /></Suspense>
     ) : panel.panel === "uploader" ? (
-      <UploaderBody panel={panel} />
+      <Suspense fallback={null}><UploaderBody panel={panel} /></Suspense>
     ) : panel.panel === "chat" ? (
       <ChatCardBody panel={panel} />
     ) : panel.panel === "node" ? (
@@ -220,11 +221,11 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
     ) : panel.panel === "tool" ? (
       <ToolBody panel={panel} />
     ) : panel.panel === "review" ? (
-      <ReviewBody panel={panel} />
+      <Suspense fallback={null}><ReviewBody panel={panel} /></Suspense>
     ) : panel.panel === "checklist" ? (
-      <ChecklistBody panel={panel} />
+      <Suspense fallback={null}><ChecklistBody panel={panel} /></Suspense>
     ) : panel.panel === "city" ? (
-      <CityBody panel={panel} />
+      <Suspense fallback={null}><CityBody panel={panel} /></Suspense>
     ) : panel.panel === "crew" ? (
       <CrewCardBody sectionId={panel.sectionId} />
     ) : (
@@ -871,7 +872,9 @@ function FilePreview({ panel, paper }: { panel: PanelMeta; paper?: PaperChoice }
           {isFed(panel) && <CadFeedStrip panel={panel} />}
           {MODEL_EXT.test(name) && url && (live || seenLive) ? (
             // the part itself (OpenCascade for STEP/IGES, as Vision reads it)
-            <CadPreview url={url} name={name} look={look} paper={paper?.value} panel={panel} onFacts={(f) => setCadFacts(panel.id, f)} dock={<FileTray panel={panel} paper={paper} />} />
+            <Suspense fallback={null}>
+              <CadPreview url={url} name={name} look={look} paper={paper?.value} panel={panel} onFacts={(f) => setCadFacts(panel.id, f)} dock={<FileTray panel={panel} paper={paper} />} />
+            </Suspense>
           ) : (
             <>
               <div className="cad-glyph">

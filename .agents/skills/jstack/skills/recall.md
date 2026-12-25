@@ -8,9 +8,17 @@ Keep it tight and on-topic. Read only what the in-scope threads need, then stop.
 
 Their context lives in two records. Their own session history holds what they and their agents did and decided. The shared record holds everything that happened around the same code under other names: the symptoms people keep reporting, the fixes that shipped and got reverted, the errors still firing in production. That second record lives in source control, the issue tracker or plan board `project.md` names, chat channels, long-form docs, and error tracking. A feature with a long bug tail keeps most of its story there, so do not reconstruct it from transcripts alone.
 
+## Codex and Claude Code
+
+In Codex use the app's thread list first. Filter by project and date, then read the relevant
+user messages and outcomes. Exclude agent kickoffs, generated reminders and tool output from
+the person's words. Match a claim of success to the artifact or record. State which history
+was available. For a cross-project skill review use `playbooks/skillopt.md` within the scope
+the person named.
+
 ## Where Claude Code keeps the history
 
-- **Transcripts.** Each session is one JSONL file at `~/.claude/projects/<slug>/<session-id>.jsonl`. `<slug>` is the workspace's absolute path with every character that is not a letter or a digit turned into `-`: `C:\Dev\App` becomes `C--Dev-App`, and `/Users/you/proj` becomes `-Users-you-proj` (`harness.md`, "Transcripts", names the same rule by its usual characters: `:`, `\`, `/` and `.`). A worktree of the same repository has its own folder, such as `C--Dev-App--claude-worktrees-<name>`; it is the same project, so include it. Never read a folder for another project unless the person asks.
+- **Transcripts.** Each session is one JSONL file at `~/.claude/projects/<slug>/<session-id>.jsonl`. `<slug>` is the workspace's absolute path with every character that is not a letter or a digit turned into `-`: `C:\Work\App` becomes `C--Work-App`, and `/Users/you/proj` becomes `-Users-you-proj` (`harness.md`, "Transcripts", names the same rule by its usual characters: `:`, `\`, `/` and `.`). A worktree of the same repository has its own folder, such as `C--Work-App--claude-worktrees-<name>`; it is the same project, so include it. Never read a folder for another project unless the person asks.
 - **Subagents.** A session's spawned agents are in `~/.claude/projects/<slug>/<session-id>/subagents/agent-*.jsonl`, with a `.meta.json` beside each. Large tool output may sit in `<session-id>/tool-results/`.
 - **Lines.** Each line is one JSON record with a `type`. The conversation is the `user` and `assistant` records: `message.content` is a string or a list of blocks (`text`, `tool_use`, `tool_result`). A record of `type: "user"` whose `origin.kind` is `"human"` is something the person typed; a `user` record holding `tool_result` blocks is tool output, not the person. Records carry `timestamp`, `cwd`, `gitBranch` and `sessionId`. A `custom-title` record holds the session's title. Other record types (attachments, snapshots, API bookkeeping) are noise for recall. These field names are what Claude Code writes today; check them with a look at the first lines of one file before you write a filter that depends on them.
 - **Memory.** The session's memory directory is `~/.claude/projects/<slug>/memory/`, with `MEMORY.md` as its index and one file per memory. It holds durable notes, not history: read it for standing facts and preferences, and do not treat it as a record of what happened.

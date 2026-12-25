@@ -506,7 +506,7 @@
 /* a person's note says whose it is in the same place, quietly: ink on the panel's tint, their face at its start */
 .card-maker.is-person {
   background: color-mix(in srgb, var(--color-frost) 6%, transparent);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 
 /* an agent's small picture (characters/AgentIcon.tsx): the character it wears, in a circle; with none (or one that

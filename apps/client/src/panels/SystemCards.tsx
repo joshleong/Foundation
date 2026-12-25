@@ -12,7 +12,7 @@
  *  - **Design chapter** (`panel: "design"`): one chapter of the design language, live on its tokens.
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DESIGN_CHAPTERS, type DesignChapter } from "@foundation/protocol";
 import { api } from "../lib/api";
 import { childrenOf, openGrid, useGrids } from "../lib/grids";
@@ -20,10 +20,11 @@ import { openParentGrid } from "../lib/subgrid";
 import { removePanel, type PanelMeta } from "../state/store";
 import { useUi } from "../state/ui";
 import { activeBoard, onBoardChange } from "../sync/board";
-import { PlanTab } from "../settings/SettingsPage";
-import { DesignPage } from "../design/DesignPage";
 import { GridLinkCard, type Outline } from "./GridLinkCard";
 import "./system-cards.css";
+
+const PlanTab = lazy(() => import("../settings/SettingsPage").then((m) => ({ default: m.PlanTab })));
+const DesignPage = lazy(() => import("../design/DesignPage").then((m) => ({ default: m.DesignPage })));
 
 /** how often a card on screen asks what its grid holds now */
 const OUTLINE_EVERY_MS = 4000;
@@ -111,7 +112,9 @@ export function KanbanBody({ panel }: { panel: PanelMeta }) {
     );
   return (
     <div className="kanban-card wheel-own" data-kanban="plan">
-      <PlanTab />
+      <Suspense fallback={null}>
+        <PlanTab />
+      </Suspense>
     </div>
   );
 }
@@ -126,7 +129,9 @@ export function DesignBody({ panel }: { panel: PanelMeta }) {
     );
   return (
     <div className="design-card wheel-own" data-design-chapter={chapter}>
-      <DesignPage chapter={chapter} />
+      <Suspense fallback={null}>
+        <DesignPage chapter={chapter} />
+      </Suspense>
     </div>
   );
 }

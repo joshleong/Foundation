@@ -17,7 +17,7 @@
 
   var BACK = "http://connect.foundation-phone.invalid/";
   var CSS =
-    "html{height:100%!important;overscroll-behavior:none;-webkit-text-size-adjust:100%;background:var(--paper,Canvas)}" +
+    "html{height:100%!important;overscroll-behavior:none;-webkit-text-size-adjust:100%;background:var(--color-void,Canvas)}" +
     "body{position:fixed!important;margin:0!important;width:auto!important;height:auto!important;overscroll-behavior:none;" +
     "top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);left:env(safe-area-inset-left,0px);" +
     "bottom:max(env(safe-area-inset-bottom,0px),var(--phone-keyboard,0px))}";

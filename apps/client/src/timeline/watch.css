@@ -107,7 +107,7 @@ body.is-watching .world :is(.section-card, .section-content, .frame-anchor, .tab
   position: fixed;
   left: 50%;
   bottom: var(--space-5);
-  z-index: var(--z-presentation);
+  z-index: var(--z-modal);
   width: min(1080px, calc(100vw - 32px));
   transform: translateX(-50%);
   display: flex;

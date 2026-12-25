@@ -24,13 +24,19 @@ A correction from the person is the most valuable finding there is. Quote their 
 
 ## Route each finding
 
+When a lesson about judgment recurs across projects, propose a short case for
+`playbooks/skillopt.md`. Describe the task and the observable miss separately. Keep raw prompts
+and private project details out of shared cases. A single correction can fix today's work
+without becoming a rule for every project.
+
 | The lesson holds for | Destination |
 |---|---|
 | this repository only | the rules document or design document `project.md` names, or this repository's own playbooks and design chapters in the jstack source (`projects/<app>/`) |
 | every repository | the jstack source's `skill/` folder: the playbook, principle, skill or design chapter it belongs to |
 | the person's own habits | their personal mode skill, if they have one (**automate-me**, `skills/automate-me.md`) |
 
-Never edit the installed copy at `.claude/skills/jstack/` in a repository. It is overwritten on the next install, and every repository must run the same skill. `project.md` says where the jstack source is; edit it there, in its own change, never inside the feature work where the lesson came up. A third-party skill under `~/.claude/plugins/` is never edited in place either; propose the change to its owner.
+Leave both installed copies alone. Make the change separately in the source named by
+`project.md`. For a third-party skill under `~/.claude/plugins/`, propose the change to its owner.
 
 ## Present and wait
 

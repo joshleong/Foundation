@@ -29,8 +29,8 @@ information about the assumption. A third fix on the same premise is a guess rep
 
 - A redesign that has gone through several generations and keeps finding clashes after the fact
   has a premise to attack: usually that the clash can be found by looking, when it needs a sweep.
-- A surface restyled twice without a written decision is the same pattern in design: stop and ask
-  what it is for before a third pass.
+- When restyles repeat, test the premise that appearance is the problem. Follow the job from
+  the build the person opened into its next use (`skills/workflow.md`).
 - An arena whose candidates wildly diverge had an under-specified frame. Reframe and rerun rather
   than averaging the divergence.
 

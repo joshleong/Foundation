@@ -7,8 +7,8 @@
    line, so a column of numbers stays a ragged right-aligned column and a paragraph keeps its last short line. */
 :is([data-far], [data-far-head], .section-card) {
   /* always there: a colour that came with the mark would restyle everything in the section */
-  --far-bar: color-mix(in srgb, var(--ink) 15%, transparent);
-  --far-bar-strong: color-mix(in srgb, var(--ink) 34%, transparent);
+  --far-bar: color-mix(in srgb, var(--color-frost) 15%, transparent);
+  --far-bar-strong: color-mix(in srgb, var(--color-frost) 34%, transparent);
 }
 
 /* ---------- how it changes (2026-12-23, Josh: "Zooming and reformatting size could be smoother, perhaps a cross fade") ----------
@@ -93,7 +93,7 @@
 }
 /* a marked cell keeps its tint; an error keeps its colour */
 [data-far] .cell.err .cell-text {
-  text-decoration-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--color-bad) 45%, transparent);
 }
 [data-far] :is(.colhead, .rownum, .corner) {
   color: transparent;
@@ -167,8 +167,8 @@
   /* a small card gives its width to its name first */
   padding: calc(1.5 * var(--space-2) * var(--far-k)) min(1.25 * var(--space-3) * var(--far-k), 8%);
   border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: var(--carrier);
-  color: var(--ink);
+  background: var(--color-carrier);
+  color: var(--color-frost);
   font-size: calc(var(--text-13) * var(--far-k));
   font-weight: 650;
   line-height: 1.15;

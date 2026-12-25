@@ -44,7 +44,7 @@ for (const scheme of ["light", "dark"] as const) {
     const table = Object.values(st.tables)[0];
     const stock = Object.values(st.sections).find((s) => s.name === "Stock")!;
     const blank = Object.values(st.sections).find((s) => s.name === "Blank")!;
-    const [face, carrier, faint] = [await tone(ada, "var(--face-line)"), await tone(ada, "var(--carrier)"), await tone(ada, "var(--color-carrier-faint)")];
+    const [face, carrier, faint] = [await tone(ada, "var(--color-face-line)"), await tone(ada, "var(--color-carrier)"), await tone(ada, "var(--color-carrier-faint)")];
 
     // 1. Face lines, the selected table and the section menu.
     await ada.mouse.move(4, 450);
@@ -56,7 +56,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(ncard).toHaveCSS("border-top-color", face);
     // a table is all lines: its own edge is firmer than its cells and its corners rounder (DESIGN, A table's edge,
     // 2026-12-12, Josh: "The table needs a clearer stroke around the table itself")
-    await expect(tcard).toHaveCSS("border-top-color", await tone(ada, "color-mix(in srgb, var(--color-frost) 24%, var(--paper-raised))"));
+    await expect(tcard).toHaveCSS("border-top-color", await tone(ada, "color-mix(in srgb, var(--color-frost) 24%, var(--color-raise))"));
     await expect(tcard).toHaveCSS("border-top-left-radius", "8px");
     await expect(ncard).toHaveCSS("border-top-left-radius", "5px");
     const rim = () => sec.evaluate((el) => getComputedStyle(el).getPropertyValue("--sec-rim").trim());
@@ -92,7 +92,7 @@ for (const scheme of ["light", "dark"] as const) {
     // with the interface hidden the carrier is the fainter one
     expect(faint).not.toBe(carrier);
     await ada.evaluate(() => document.body.classList.add("is-presenting"));
-    expect(await tone(ada, "var(--carrier)")).toBe(faint);
+    expect(await tone(ada, "var(--color-carrier)")).toBe(faint);
     expect(await rimContent()).toBe("none");
     await ada.evaluate(() => document.body.classList.remove("is-presenting"));
 

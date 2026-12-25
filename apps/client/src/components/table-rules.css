@@ -10,10 +10,10 @@
   gap: var(--space-3);
   background: color-mix(in srgb, var(--color-raise) 96%, transparent);
   backdrop-filter: blur(16px) saturate(1.1);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-pane);
-  box-shadow: var(--shadow-card-lift);
-  color: var(--ink);
+  box-shadow: var(--shadow-lift);
+  color: var(--color-frost);
 }
 .table-rules-ops {
   display: grid;
@@ -25,9 +25,9 @@
   min-width: 0;
 }
 .table-rules-op[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--select) 14%, var(--color-raise));
-  border-color: var(--select);
-  color: var(--ink);
+  background: color-mix(in srgb, var(--color-pulse) 14%, var(--color-raise));
+  border-color: var(--color-pulse);
+  color: var(--color-frost);
 }
 .table-rules-value {
   height: 34px;
@@ -47,7 +47,7 @@
   height: 24px;
   border-radius: var(--radius-pill);
   border: 2px solid transparent;
-  background: color-mix(in srgb, var(--mark) 30%, var(--paper-raised));
+  background: color-mix(in srgb, var(--mark) 30%, var(--color-raise));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark) 60%, transparent);
   cursor: pointer;
 }
@@ -79,7 +79,7 @@
   width: 12px;
   height: 12px;
   border-radius: var(--radius-paper);
-  background: color-mix(in srgb, var(--mark) 40%, var(--paper-raised));
+  background: color-mix(in srgb, var(--mark) 40%, var(--color-raise));
   box-shadow: inset 0 0 0 1px var(--mark);
   flex-shrink: 0;
 }
@@ -94,7 +94,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: var(--select);
+  color: var(--color-pulse);
 }
 .colhead-mark {
   width: 6px;

@@ -68,7 +68,7 @@ html[data-floor] .floor-pane .floor-edge {
 }
 /* On a phone the pane is a sheet over the grid, including the council standing on it. */
 html[data-floor] .council-place.is-board {
-  z-index: var(--z-phone-council);
+  z-index: var(--z-pane);
 }
 /* the panes on the right arrive as the side menu does, mirrored: a short slide of their own region, and nothing
    else moves (transform and opacity only) */
@@ -407,34 +407,35 @@ html[data-floor="compact"] .chat-view-head {
     padding-right: calc(var(--space-5) - 7px);
   }
 
-  /* ChatForm: its strip, its list, a conversation's head, the composer, a message's own presses */
-  .chat-strip-search {
+  /* ChatForm: its strip, its list, a conversation's head, the composer, a message's own presses
+     (prefixed with html so lazy-loaded chat.css cannot outrank touch targets by source order) */
+  html .chat-strip-search {
     height: var(--touch-min);
   }
-  .chat-strip-search input {
+  html .chat-strip-search input {
     align-self: stretch;
   }
-  .chat-strip-clear {
+  html .chat-strip-clear {
     width: var(--touch-min);
     height: var(--touch-min);
   }
-  .chat-side-head,
-  .chat-side-row,
-  .chat-side-fold {
+  html .chat-side-head,
+  html .chat-side-row,
+  html .chat-side-fold {
     height: var(--touch-min);
   }
-  .chat-side-add,
-  .chat-side-iconize,
-  .chat-unfold,
-  .chat-head-btn,
-  .chat-tool,
-  .chat-hoverbar > button {
+  html .chat-side-add,
+  html .chat-side-iconize,
+  html .chat-unfold,
+  html .chat-head-btn,
+  html .chat-tool,
+  html .chat-hoverbar > button {
     min-width: var(--touch-min);
     width: auto;
     height: var(--touch-min);
   }
   /* send is drawn at its 36 by 30: the rest of its box is a clear border */
-  .chat-send {
+  html .chat-send {
     width: var(--touch-min);
     height: var(--touch-min);
     margin-left: 0;
@@ -442,32 +443,32 @@ html[data-floor="compact"] .chat-view-head {
     border-width: 7px 4px;
     background-clip: padding-box;
   }
-  .chat-side-top {
+  html .chat-side-top {
     height: var(--touch-min);
   }
-  .chat-head {
+  html .chat-head {
     gap: var(--space-1);
   }
-  .chat-thread-summary,
-  .chat-menu-item,
-  .chat-seg-btn {
+  html .chat-thread-summary,
+  html .chat-menu-item,
+  html .chat-seg-btn {
     height: var(--touch-min);
   }
-  .chat-reactions {
+  html .chat-reactions {
     row-gap: calc(var(--touch-min) - 24px);
     margin-top: calc(var(--space-2) + (var(--touch-min) - 24px) / 2);
     margin-bottom: calc((var(--touch-min) - 24px) / 2);
   }
-  .chat-compose-foot {
+  html .chat-compose-foot {
     gap: 0;
     padding: 0 var(--space-2) var(--space-2);
   }
-  .chat-compose-tools {
+  html .chat-compose-tools {
     gap: 0;
   }
   /* a composer too narrow for every tool at a finger's size keeps attach, emoji and send: the marks still format */
   @container (max-width: 560px) {
-    .chat-compose-tools {
+    html .chat-compose-tools {
       display: none;
     }
   }

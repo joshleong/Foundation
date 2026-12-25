@@ -34,6 +34,12 @@ moves. A section's own head is its carrier, always out: `--color-carrier-faint` 
 under the pointer (DESIGN.md Card chrome 11 and 13 to 15, 2026-12-09). Bars are 36 px on a card;
 the section head keeps its height.
 
+**Card resize (2026-12-17 review).** Put a table and a note beside another card. While dragging
+an edge, show the proposed size in the grey margin. Keep the text and cells steady so they
+don't paint over their neighbour. Check a frame midway through the drag, then release and
+check the final layout. Cancelling should leave the original size. Use the same preview for
+other primitives sharing the frame. Section seams keep their own guides.
+
 ## Where each surface is drawn
 
 - **Sections, menus and lists (2026-12-09 review):** the section head's three groups (shape and

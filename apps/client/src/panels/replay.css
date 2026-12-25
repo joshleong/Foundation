@@ -336,7 +336,7 @@
   position: absolute;
   top: 9px;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-paper);
 }
 .rp-track {
   left: 0;
@@ -357,7 +357,7 @@
   width: 2px;
   height: 14px;
   margin-left: -1px;
-  border-radius: 1px;
+  border-radius: var(--radius-paper);
   background: var(--color-dim);
   opacity: 0.7;
 }
@@ -497,14 +497,14 @@
   overflow: hidden;
   border-radius: var(--radius-card);
   /* the live card's paper (App.css .frame-card), so the past reads as the same grid */
-  border: 1px solid var(--line-strong);
-  background: var(--paper-raised);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-raise);
   color: var(--color-mist);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sheet);
 }
 .rp-card.is-note {
   align-items: stretch;
@@ -798,7 +798,7 @@
   left: var(--space-3);
   right: var(--space-3);
   top: var(--space-2);
-  z-index: var(--z-floor);
+  z-index: var(--z-pane);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -857,7 +857,7 @@
   position: absolute;
   right: var(--space-3);
   bottom: var(--space-3);
-  z-index: var(--z-floor);
+  z-index: var(--z-pane);
   width: min(380px, 46%);
   display: flex;
   flex-direction: column;
@@ -960,7 +960,7 @@
 .rp-rewind-hud {
   position: fixed;
   inset: 0;
-  z-index: var(--z-pane-menu);
+  z-index: var(--z-float);
   pointer-events: none;
 }
 .rp-rewind-hud > * {

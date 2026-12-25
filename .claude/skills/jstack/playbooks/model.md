@@ -1,8 +1,20 @@
 # Model
 
-For anything with geometry: a CAD part or assembly, a mechanism, a building or station twin, a 3D
-scene, an isometric figure, a drawing. You are the machine designer and the draughtsman. The craft
-is in `model/`; this file is the run.
+Start with the decision the model serves. What must fit, move, deliver or be visible? Find the
+existing design that comes closest and the condition where it falls short. Keep its revision for
+comparison. Follow the parts of the job that change.
+
+| Job | Run |
+|---|---|
+| Size a system, test a physical claim or drive a simulation | `model/simulation.md` |
+| Improve a render, viewport, field overlay or film | `model/rendering.md` |
+| Make or change geometry, from a part to a twin or a drawing | The geometry steps below |
+
+When they meet, change one real input and follow it through the build, solve and view. Check that
+the same revision, part and operating point reach the person who uses the result. A camera change
+alone needs no new parts list. A solver change alone needs no detail pass.
+
+## Geometry
 
 The method is distilled from our own mechanism and figure work, which took its order from
 AnyMachine (apekshik/anymachine, MIT) and its drawing craft from anatomy (wheresryan22/anatomy):
@@ -15,7 +27,8 @@ clashes is not done either. This playbook holds both.
 1. **Say what it is before any geometry.** Write the part list, the joint of every moving part
    (hinge, slider, shaft), how the thing carries its load, and what it is made of and by which
    process, as the header of the model and as its entry in the project's catalogue. Do not start
-   the parts until the load path and the joint types are decided. Size the job (`model/detail.md`,
+   the parts until the load path and the joint types are decided. For an assembly, name the mating
+   faces, ports, fastener access and the path to remove a service part. Size the job (`model/detail.md`,
    "Sizes") and say the size; do not start the largest without asking.
 2. **Bring the reference.** A photograph, a maker's outline drawing, the previous release, the
    person's sketch. Tag every dimension taken from it: *drawing*, *scaled* or *representative*. No
@@ -26,7 +39,8 @@ clashes is not done either. This playbook holds both.
    units at the boundary and keep the unit in the name.
 4. **Predict.** Before building, write the numbers the finished model should give: overall size,
    mass or volume, part count, the least gap you expect, the range of each joint. A build is
-   checked against a prediction, never just looked at.
+   checked against a prediction. Where fit matters, check the worst allowed stack of tolerances
+   and the assembly path as well as the nominal final pose. Mark unknown tolerances as open.
 5. **Build the parts, each a real piece.** One function a part, built round its own origin, placed
    from another part's interface. A part is something that would be a separate piece of material.
    Build in stages and measure each against the prediction: a cut or a hole that leaves the volume

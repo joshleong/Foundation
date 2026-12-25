@@ -531,7 +531,7 @@
 .history-rhythm-day {
   flex: 1 1 0;
   min-width: 2px;
-  border-radius: 2px 2px 0 0;
+  border-radius: var(--radius-paper) var(--radius-paper) 0 0;
   background: var(--color-mist);
   opacity: 0.55;
 }

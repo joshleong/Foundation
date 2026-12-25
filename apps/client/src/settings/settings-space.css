@@ -2,7 +2,7 @@
 
 .settings-space {
   position: absolute;
-  z-index: var(--z-settings);
+  z-index: var(--z-place);
   bottom: 0;
   display: flex;
   flex-direction: column;

@@ -14,7 +14,7 @@
   position: relative;
   flex: none;
   overflow: hidden;
-  background: var(--paper);
+  background: var(--color-void);
   /* a phone's corner and bezel, when the window is larger than the phone */
   border-radius: 48px;
   box-shadow: 0 0 0 var(--space-3) var(--color-frost);
@@ -29,7 +29,7 @@
   border-radius: var(--radius-pill);
   background: var(--color-room-shade);
   /* at night the island is the colour of the room: a hairline keeps its shape */
-  box-shadow: 0 0 0 1px var(--line);
+  box-shadow: 0 0 0 1px var(--color-line);
 }
 .sim-home {
   position: absolute;
@@ -39,13 +39,13 @@
   height: 5px;
   margin-left: -68px;
   border-radius: var(--radius-pill);
-  background: var(--ink);
+  background: var(--color-frost);
   opacity: 0.9;
 }
 .sim-note {
   margin: 0;
   font: 400 var(--text-12) / 1.4 var(--font-sans);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 /* the window is the phone (a 393 x 852 viewport): no bezel, no note, the screen edge to edge */
 @media (max-width: 420px), (max-height: 880px) {

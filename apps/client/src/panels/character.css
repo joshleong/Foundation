@@ -438,7 +438,7 @@
     height: 180px;
   }
   .char-name {
-    font-size: 18px;
+    font-size: var(--text-20);
   }
   .char-stage {
     grid-template-columns: 18px minmax(0, 1fr);

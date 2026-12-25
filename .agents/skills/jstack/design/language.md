@@ -39,6 +39,14 @@ scale and a test that fails on a new raw value.
   out and say what to use instead. Then the ratchet holds the decision.
 - **Clean the largest files first.** Raw values cluster: in the audited product three files held
   half of every family.
+- **Close the custom-property loophole.** A raw-colour lint that skips every `--*:` declaration
+  lets any non-token stylesheet define a second palette without tripping the test. Only canonical
+  token and theme files may bind raw colours to custom properties; custom-property colour
+  declarations in every other stylesheet get their own ratchet (`externalTokenColors`).
+- **Ratchet the cascade itself.** Track global stylesheet count (target two: one token sheet and
+  one base sheet), global selector collisions (target zero), unresolved `var(--*)` names (target
+  zero), `!important` declarations and `backdrop-filter` count alongside raw values. When global
+  sheets accumulate in append-only layers, rules fight by load order instead of tokens.
 
 ### 2. The layer order is tokens
 
@@ -105,8 +113,12 @@ button role, menu item and input asserts:
 - its hit box on screen is at least the minimum of rule 5.
 
 Clipped and covered things are the commonest fault a person finds by eye and the easiest for a
-machine to find. The check runs before any picture is shown to a person, and in the project's
-continuous checks where it has them.
+machine to find. Intersect each control's bounding box with every `overflow` clipping ancestor
+before checking overlap or `elementFromPoint`, so an offscreen item scrolled inside a horizontal
+strip is not reported as covered. In a multi-width capture script, reset the viewport to desktop
+width before clicking a desktop-only theme toggle, or dark-mode captures silently stay light. The
+check runs before any picture is shown to a person, and in the project's continuous checks where it
+has them.
 
 ### 7. The skill uses only the scale's numbers
 
@@ -168,8 +180,9 @@ A design document that grows as a log of reviews stops being read: the rule stay
 the one surface it was said about, and the next surface is built without it. Keep the language
 (principles, scales, surfaces, components with their measures, interaction rules) short enough to
 read in one sitting, with each rule once and each rule pointing at the token, test or pass that
-holds it. Keep the record (dated rows) apart, and let each row name the rule it became or say why
-it stayed local.
+holds it. When a rule is replaced, delete the superseded rule and move dated pass history into a
+separate archive file so no reader hits contradictory instructions in the active document. Keep
+the record (dated rows) apart, and let each row name the rule it became or say why it stayed local.
 
 ## The default scale
 

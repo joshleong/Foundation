@@ -126,7 +126,7 @@ test("the switch has three picks and fills the one in force with the select colo
   const fills = () => sw.getByRole("radio").evaluateAll((els) => els.map((el) => ({ on: el.getAttribute("aria-checked") === "true", bg: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color })));
   const select = await ada.evaluate(() => {
     const p = document.createElement("i");
-    p.style.cssText = "background: var(--select); color: var(--color-on-fill)";
+    p.style.cssText = "background: var(--color-pulse); color: var(--color-on-fill)";
     document.body.append(p);
     const got = { bg: getComputedStyle(p).backgroundColor, ink: getComputedStyle(p).color };
     p.remove();

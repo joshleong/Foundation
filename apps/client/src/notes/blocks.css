@@ -20,7 +20,7 @@
   top: calc(0.5lh - 7px);
   width: 14px;
   height: 14px;
-  border: 1.5px solid var(--line-strong);
+  border: 1.5px solid var(--color-line-strong);
   border-radius: var(--radius-paper);
   background: var(--color-raise);
   cursor: pointer;
@@ -41,7 +41,7 @@
   transform: rotate(45deg);
   pointer-events: none;
 }
-.note-rendered li.md-todo[data-checked="true"] { color: var(--ink-soft); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.note-rendered li.md-todo[data-checked="true"] { color: var(--color-mist); text-decoration: line-through; text-decoration-color: var(--color-line-strong); }
 
 /* callouts: a box with its kind's mark; the kind's colour is a state's (DESIGN §1.2) */
 .note-rendered .md-callout {
@@ -90,7 +90,7 @@
   top: calc(0.5lh - 4px);
   border-style: solid;
   border-width: 4px 0 4px 7px;
-  border-color: transparent transparent transparent var(--ink-soft);
+  border-color: transparent transparent transparent var(--color-mist);
   transform: rotate(0deg);
   transition: transform var(--dur-quick) var(--ease-out-soft);
   cursor: pointer;
@@ -98,7 +98,7 @@
 .note-rendered .md-toggle[data-open="true"] > .md-toggle-head::before { transform: rotate(90deg); }
 .note-rendered .md-toggle-body {
   padding-left: calc(22px * var(--note-scale, 1));
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--color-line);
   margin-left: 7px;
 }
 .note-rendered .md-toggle[data-open="false"] > .md-toggle-body { display: none; }
@@ -112,21 +112,21 @@
   margin: 4px 0;
   padding: 6px 10px;
   border-radius: var(--radius-card);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   background: var(--color-raise);
   cursor: pointer;
   max-width: 68ch;
   user-select: none;
 }
 .note-rendered .md-page:hover,
-.note-rendered .md-embed:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sheet); }
+.note-rendered .md-embed:hover { border-color: var(--color-line-strong); box-shadow: var(--shadow-sheet); }
 .note-rendered .md-page::before {
   content: "▤";
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font-size: var(--text-14);
 }
-.note-rendered .md-page-title { font-weight: 600; border-bottom: 1px solid var(--line); }
-.note-rendered .md-page.is-locked { cursor: default; color: var(--ink-faint); }
+.note-rendered .md-page-title { font-weight: 600; border-bottom: 1px solid var(--color-line); }
+.note-rendered .md-page.is-locked { cursor: default; color: var(--color-dim); }
 .note-rendered .md-page.is-locked .md-page-title { border-bottom: none; font-weight: 500; }
 .note-rendered .md-page.is-locked::after { content: "can't be opened"; font-size: var(--text-11); color: var(--color-dim); margin-left: auto; }
 .note-rendered .md-embed { flex-direction: column; align-items: flex-start; gap: 0; }
@@ -176,7 +176,7 @@
 /* the slash menu: a sheet at the caret */
 .note-slash {
   position: fixed;
-  z-index: var(--z-pane-menu);
+  z-index: var(--z-float);
   width: 264px;
   max-height: min(360px, 60vh);
   overflow-y: auto;
@@ -184,10 +184,10 @@
   padding: var(--space-1);
   border-radius: var(--radius-pane);
   background: var(--color-abyss);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   box-shadow: var(--shadow-pane);
   font-size: var(--text-13);
-  color: var(--ink);
+  color: var(--color-frost);
 }
 .note-slash-item {
   display: flex;
@@ -211,9 +211,9 @@
   display: grid;
   place-items: center;
   border-radius: var(--radius-card);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   background: var(--color-raise);
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font-weight: 700;
   font-size: var(--text-12);
 }
@@ -231,7 +231,7 @@
 .note-slash-glyph[data-block="callout-important"]::before { content: "!"; }
 .note-slash-glyph[data-block="callout-warning"]::before { content: "▲"; font-size: var(--text-11); }
 .note-slash-glyph[data-block="callout-caution"]::before { content: "✕"; }
-.note-slash-glyph[data-block="code"]::before { content: "</>"; font-family: var(--mono); font-size: var(--text-11); }
+.note-slash-glyph[data-block="code"]::before { content: "</>"; font-family: var(--font-code); font-size: var(--text-11); }
 .note-slash-glyph[data-block="divider"]::before { content: "—"; }
 .note-slash-glyph[data-block="page"]::before { content: "▤"; }
 .note-slash-glyph[data-block="image"]::before { content: "▣"; }
@@ -241,12 +241,12 @@
 .note-slash-hint { font-size: var(--text-12); color: var(--color-mist); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .note-slash-md {
   margin-left: auto;
-  font-family: var(--mono);
+  font-family: var(--font-code);
   font-size: var(--text-11);
   color: var(--color-dim);
   padding: 1px 5px;
   border-radius: var(--radius-paper);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
 }
 .note-slash-none { padding: var(--space-3); color: var(--color-mist); }
 
@@ -257,7 +257,7 @@
   color: var(--color-mist);
   font-size: var(--text-13);
 }
-.note-page-gone { padding: 6px 18px; border-bottom: 1px solid var(--line); font-size: var(--text-12); }
+.note-page-gone { padding: 6px 18px; border-bottom: 1px solid var(--color-line); font-size: var(--text-12); }
 
 /* the side menu's Notes: every grid's notes under the grid and the section they are in (notes/GridNotesTree.tsx) */
 .side-pane .grid-notes-eyebrow { margin-top: var(--space-5); }
@@ -315,7 +315,7 @@
 .side-pane .grid-note-row .pane-row { font-weight: 400; color: var(--color-mist); }
 .side-pane .grid-note-row .pane-row.is-current { color: var(--color-frost); }
 /* a grid note open full size: its path starts with its grid */
-.note-page-crumb.is-grid { color: var(--ink); font-weight: 600; }
+.note-page-crumb.is-grid { color: var(--color-frost); font-weight: 600; }
 .note-page-title.is-static { padding-bottom: var(--space-1); }
 .note-page-on { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: 0 12px; }
 .note-page-on-label { font-size: var(--text-11); color: var(--color-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-right: var(--space-1); }

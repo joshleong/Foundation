@@ -84,6 +84,19 @@ test("tokens.css declares all surface, foreground, accent, and on-fill tokens", 
   }
 });
 
+test("surface tone steps stay visibly distinct in Day and Night (void, panel, raise, carrier)", () => {
+  const rgbDist = (a: string, b: string) => {
+    const [r1, g1, b1] = hexToRgb(a);
+    const [r2, g2, b2] = hexToRgb(b);
+    return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
+  };
+  for (const [mode, p] of [["day", day], ["night", night]] as const) {
+    assert.ok(rgbDist(p.void, p.raise) >= 15, `${mode}: void (${p.void}) and raise (${p.raise}) too close`);
+    assert.ok(rgbDist(p.panel, p.raise) >= 15, `${mode}: panel (${p.panel}) and raise (${p.raise}) too close`);
+    assert.ok(rgbDist(p.raise, p.carrier) >= 18, `${mode}: raise (${p.raise}) and carrier (${p.carrier}) too close`);
+  }
+});
+
 test("packages/ui/src/index.ts paper and night objects stay 1:1 with tokens.css", () => {
   const mismatches: string[] = [];
   for (const [k, v] of Object.entries(tsPaper)) {
@@ -137,6 +150,33 @@ test("room theme --color-dim maintains legibility (>= 70% over-room mix)", () =>
   const dimMatch = roomBlock[1].match(/--color-dim\s*:\s*color-mix\(\s*in\s+srgb\s*,\s*var\(--color-over-room\)\s+(\d+)%/);
   assert.ok(dimMatch, "expected --color-dim color-mix in .f-room block");
   assert.ok(Number(dimMatch[1]) >= 70, `.f-room --color-dim mix is ${dimMatch[1]}%, expected >= 70%`);
+});
+
+test("WCAG 2.2 AA (>= 4.5:1): .f-room --color-on-fill passes on every solid state/accent fill", () => {
+  const clean = stripComments(TOKENS_CSS);
+  const roomBlock = clean.match(/\.f-room,[\s\S]*?\{([\s\S]*?)\}/);
+  assert.ok(roomBlock, "expected .f-room theme block in tokens.css");
+  const body = roomBlock[1];
+  const shade = clean.match(/--color-room-shade\s*:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const overRoom = clean.match(/--color-over-room\s*:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  assert.ok(shade && overRoom, "expected --color-room-shade and --color-over-room");
+  const resolve = (name: string) => {
+    const val = body.match(new RegExp(`--color-${name}\\s*:\\s*([^;]+)`))?.[1]?.trim();
+    if (!val) return null;
+    if (val === "var(--color-over-room)") return overRoom;
+    if (val === "var(--color-room-shade)") return shade;
+    return /^#[0-9a-fA-F]{3,6}$/.test(val) ? val : null;
+  };
+  const onFill = resolve("on-fill");
+  assert.ok(onFill, "expected .f-room --color-on-fill");
+  const failures: string[] = [];
+  for (const fill of ["pulse", "volt", "agent", "ok", "warn", "bad"] as const) {
+    const hex = resolve(fill);
+    assert.ok(hex, `.f-room must declare --color-${fill} so solid fills stay legible over --color-on-fill`);
+    const ratio = contrastRatio(onFill, hex);
+    if (ratio < 4.5) failures.push(`room: --color-on-fill (${onFill}) on --color-${fill} (${hex}) = ${ratio.toFixed(2)}:1 (< 4.5:1)`);
+  }
+  assert.deepEqual(failures, [], `WCAG AA room on-fill contrast failures:\n${failures.join("\n")}`);
 });
 
 test("tokens.css defines baseline :focus-visible ring, forced-colors preservation, and accessibility primitives", () => {
