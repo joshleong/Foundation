@@ -4,6 +4,7 @@
  * from the real tokens so it can't drift. New UI behaviour lands here first.
  */
 
+import { SendDemo } from "./SendDemo";
 import { MenuArrangeDemo } from "./MenuArrangeDemo";
 import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
@@ -383,7 +384,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -2000,6 +2001,10 @@ function DesignSections() {
 
       <Section title="The capture clipboard" note={`2026-12-17, Josh: "a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it". A press of the top bar's Clipboard tool, the tray's New capture, or Win+Shift+S once a person has made that Foundation's, holds the screen still under one dim sheet. A bar of glass at its top chooses Region (a reticle of two hairlines, then the pull), Window (the one under the pointer is lit and named) or Screen; the pick is at full light with a hairline and its size in tabular figures. Esc leaves with nothing taken. The capture lands on the board, newest first, and in the Screenshots folder: a picture at its own shape on panel paper, with what it shows and its size under it, and small tags for a video's length, a voice note and its marks. Pressed, it opens: a pen, an arrow, a box and words in six fixed inks that read on any screenshot, Undo, a note, and Talk over it (the microphone opens only on that press). Pulled off the board it goes faint where it was and travels as files: the picture with its marks drawn in, the voice note, and a notes file with the words and what the capture is. 2026-12-23: the board stands in Today's room on glass, with Capture, Record and Meeting pinned at its top and a tab for each. While it records the same place holds the time, the levels and Stop; closed, a pill does.`}>
         <CaptureDemo />
+      </Section>
+
+      <Section title="Send to a device" note={`2026-12-24, Josh: "the features of LocalSend, using our Rust engine ... the ability to send files around easily built into Foundation ... see the devices on the network, add Tailscale clients and reach out to devices we know Foundation is installed on." Send lives in the Clipboard, under the deck, on the same glass. One pane: Send and this device's name, Look for devices (the radar; it fades while looking), and Receive, a switch that is the one green thing because receiving is a state, like Live; off, nothing on this device listens. Devices are chips in a grid of 148 px minimum, grouped Yours, Your team's, Nearby and On your tailnet: a glyph tile (phone or computer), the name, and under it in 11 px mist the owner's colour dot and name (only from the team's list, never from the network), then how it was found or when it was last seen. A chip that can take a send is at full ink; one seen but not encrypted, or not here now, steps back. Drop files on a chip, pull a clip onto it, or press it for Files… and The clipboard's words; a chip that is taking a drop gets the blue ring. A send in flight is a 3 px blue bar and its bytes in tabular figures; Sent is green, Declined amber. Someone asking to send you something is a card of strong glass at the bottom right, over the app: who, what (3 photos · 8.3 MB), the words themselves if it is words, Decline and Accept (the main action, ink on the room). What arrived is the Received tab: words on panel paper with Copy, files with Open and Show; pictures also become clips under Captures, from the device that sent them.`}>
+        <SendDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">

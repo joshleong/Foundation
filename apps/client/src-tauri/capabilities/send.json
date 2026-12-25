@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "send",
+  "description": "Send (crates/foundation-send-tauri, src/send.rs, docs/send.md): files, pictures and text to other devices. Foundation's own main window only.",
+  "windows": ["main"],
+  "permissions": ["core:event:default", "send:default", "allow-send-open"],
+  "remote": {
+    "urls": ["http://localhost:31440/*"]
+  }
+}

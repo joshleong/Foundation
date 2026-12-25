@@ -1,6 +1,7 @@
 /**
  * The phone's shell: Connect (which server), Sign in (an invitation), then the server's own page takes the
  * webview (src-tauri/src/lib.rs). The shell holds no session and no person: only the addresses it has used.
+ * Send is its own tab (Send.tsx, docs/send.md): photos, files and words to your other devices.
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { parseAddress } from "./address.ts";
@@ -8,6 +9,7 @@ import { joinLink, parseInvitation, type Invitation } from "./invitation.ts";
 import { native } from "./native.ts";
 import { KIND_WORDS, WHERE_WORDS, readAnswer, type ServerSays } from "./server.ts";
 import { forgetServer, rememberServer, usedServers } from "./servers.ts";
+import { Send } from "./Send.tsx";
 
 /** a server that has answered a check */
 interface Known {
@@ -21,7 +23,10 @@ type Check = { state: "idle" } | { state: "checking" } | { state: "refused"; say
 /** `start`: the address Connect opens with (and checks); `refused`: the server's words for a sign-in it turned down */
 type Stage = { at: "connect"; start: string } | { at: "sign-in"; server: Known; refused: string | null } | { at: "open"; server: Known };
 
-type Tab = "foundation" | "code";
+type Tab = "foundation" | "send" | "code";
+
+/** the native side brings the shell back on Send (#send) when another device asks to send this phone something */
+const startTab = (): Tab => (window.location.hash === "#send" ? "send" : "foundation");
 
 async function check(typed: string): Promise<Check> {
   const address = parseAddress(typed);
@@ -271,7 +276,7 @@ function Code() {
 }
 
 export function App() {
-  const [tab, setTab] = useState<Tab>("foundation");
+  const [tab, setTab] = useState<Tab>(startTab);
   /** null until the native side has said whether the webview just came back from a server */
   const [stage, setStage] = useState<Stage | null>(null);
   const [code, setCode] = useState<string | null>(null);
@@ -307,9 +312,11 @@ export function App() {
 
   return (
     <div className="shell" style={{ ["--keyboard" as string]: `${keyboard}px` }} data-keyboard={keyboard > 0 || undefined}>
-      <main className="stage" role="tabpanel" aria-label={tab === "code" ? "Code" : "Foundation"}>
+      <main className="stage" role="tabpanel" aria-label={tab === "code" ? "Code" : tab === "send" ? "Send" : "Foundation"}>
         {tab === "code" ? (
           <Code />
+        ) : tab === "send" ? (
+          <Send />
         ) : stage.at === "connect" ? (
           <Connect
             start={stage.start}
@@ -327,6 +334,9 @@ export function App() {
       <nav className="tabs" role="tablist" aria-label="Foundation on this phone">
         <button type="button" role="tab" className="tab" aria-selected={tab === "foundation"} onClick={() => setTab("foundation")}>
           Foundation
+        </button>
+        <button type="button" role="tab" className="tab" aria-selected={tab === "send"} onClick={() => setTab("send")}>
+          Send
         </button>
         <button type="button" role="tab" className="tab" aria-selected={tab === "code"} onClick={() => setTab("code")}>
           Code

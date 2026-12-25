@@ -28,6 +28,10 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 # a clip dragged out of the capture clipboard into another app (src/capture.rs); CrabNebula, MIT or Apache-2.0. Pinned: 2.2 needs a newer GTK binding, which would pull Tauri itself up a version
 drag = "=2.1.1"
+# Send (src/send.rs, docs/send.md): the LocalSend-protocol engine, this repository's own crate
+foundation-send = { path = "../../../crates/foundation-send" }
+foundation-send-tauri = { path = "../../../crates/foundation-send-tauri" }
+gethostname = "0.5"
 
 # the Job Object that ends the app's server with the app (src/server.rs)
 [target.'cfg(windows)'.dependencies]

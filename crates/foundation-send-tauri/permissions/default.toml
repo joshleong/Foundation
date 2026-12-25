@@ -1,0 +1,17 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Everything Send does for the app's own page: its state, the Receive switch, looking for devices, staging and sending what a person picked, answering an incoming transfer, and reading back a file that arrived."
+permissions = [
+  "allow-state",
+  "allow-receive",
+  "allow-rename",
+  "allow-look-around",
+  "allow-add",
+  "allow-tailnet",
+  "allow-stage",
+  "allow-items",
+  "allow-answer",
+  "allow-cancel",
+  "allow-read",
+]

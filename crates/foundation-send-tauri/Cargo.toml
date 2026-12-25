@@ -1,0 +1,18 @@
+[package]
+name = "foundation-send-tauri"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Send (docs/send.md) as a Tauri plugin: the foundation-send engine's commands and events, shared by Foundation's desktop and iPhone shells."
+links = "tauri-plugin-send"
+
+[dependencies]
+foundation-send = { path = "../foundation-send" }
+tauri = { version = "2" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "sync"] }
+if-addrs = "0.16"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

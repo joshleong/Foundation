@@ -41,7 +41,10 @@ export interface FrameInfo {
 
 /** where a clip came from: kept with it, written into its notes file, shown under it */
 export interface ClipSource {
-  mode: PickMode;
+  /** picked from a screen, or `sent`: it arrived from another device (Send, docs/send.md) */
+  mode: PickMode | "sent";
+  /** for `sent`, the device it came from, as it named itself or the team's list names it */
+  from?: string;
   /** the window it shows, or the one that had the keyboard */
   title?: string;
   app?: string;
@@ -224,7 +227,7 @@ export function clipTitle(clip: Clip): string {
 /** one line under a clip: what it shows and how big */
 export function clipLine(clip: Clip): string {
   if (clip.kind === "audio") return `${dayTime(clip.at)} · ${clock(clip.ms ?? 0)}`;
-  const what = clip.source.title || (clip.source.mode === "screen" ? "Whole screen" : clip.source.mode === "window" ? "A window" : "A region");
+  const what = clip.source.mode === "sent" ? `From ${clip.source.from || "another device"}` : clip.source.title || (clip.source.mode === "screen" ? "Whole screen" : clip.source.mode === "window" ? "A window" : "A region");
   return clip.kind === "video" ? `${what}${clip.camera ? " + camera" : ""} · ${clock(clip.ms ?? 0)}` : `${what} · ${clip.width} × ${clip.height}`;
 }
 
@@ -280,7 +283,9 @@ export function notesMarkdown(clip: Clip): string {
     `- File: ${clip.name}`,
     `- Taken: ${stamp}`,
     `- ${clip.kind === "video" ? "Video" : "Picture"}: ${clip.width} × ${clip.height} px${clip.kind === "video" ? `, ${clock(clip.ms ?? 0)}` : ""}`,
-    `- Picked: ${s.mode === "screen" ? "the whole screen" : s.mode === "window" ? "a window" : "a region"} at ${s.rect.x}, ${s.rect.y} on a ${s.screen.w} × ${s.screen.h} screen (scale ${s.scale})`,
+    s.mode === "sent"
+      ? `- Sent from: ${s.from || "another device"}`
+      : `- Picked: ${s.mode === "screen" ? "the whole screen" : s.mode === "window" ? "a window" : "a region"} at ${s.rect.x}, ${s.rect.y} on a ${s.screen.w} × ${s.screen.h} screen (scale ${s.scale})`,
     ...(clip.camera ? [`- Camera: ${positions[clip.camera]}`] : []),
     ...(s.title ? [`- Window: ${s.title}`] : []),
     ...(s.app ? [`- App: ${s.app}`] : []),
@@ -344,7 +349,7 @@ export function parseClip(v: unknown): Clip | null {
   const moments = Array.isArray(c.moments) ? c.moments.flatMap(readMoment) : [];
   const lines = Array.isArray(c.lines) ? c.lines.flatMap(readLine) : [];
   const grid = readGrid(c.grid);
-  if (!s || !isRect(s.rect) || !isRect(s.screen) || !["region", "window", "screen"].includes(s.mode)) return null;
+  if (!s || !isRect(s.rect) || !isRect(s.screen) || !["region", "window", "screen", "sent"].includes(s.mode)) return null;
   return {
     id: c.id,
     kind: c.kind,
@@ -352,7 +357,7 @@ export function parseClip(v: unknown): Clip | null {
     width: c.width,
     height: c.height,
     name: c.name,
-    source: { mode: s.mode, ...(typeof s.title === "string" ? { title: s.title } : {}), ...(typeof s.app === "string" ? { app: s.app } : {}), rect: s.rect, screen: s.screen, scale: typeof s.scale === "number" ? s.scale : 1 },
+    source: { mode: s.mode, ...(s.mode === "sent" && typeof s.from === "string" ? { from: text(s.from, 120) } : {}), ...(typeof s.title === "string" ? { title: s.title } : {}), ...(typeof s.app === "string" ? { app: s.app } : {}), rect: s.rect, screen: s.screen, scale: typeof s.scale === "number" ? s.scale : 1 },
     note: typeof c.note === "string" ? c.note : "",
     marks: Array.isArray(c.marks) ? c.marks.filter(isMark) : [],
     ...(c.voice && typeof c.voice.ms === "number" ? { voice: { ms: c.voice.ms, mime: String(c.voice.mime ?? "audio/webm") } } : {}),
