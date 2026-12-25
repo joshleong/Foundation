@@ -225,8 +225,17 @@ test("retired legacy token aliases stay gone (plan #374)", () => {
   for (const file of [...css, ...scripts]) {
     const src = file.endsWith(".css") ? stripCss(read(join(SRC, file))) : stripScript(read(join(SRC, file)));
     for (const m of src.matchAll(/var\(\s*(--[\w-]+)/g)) {
-      if (RETIRED_ALIASES.has(m[1]!)) found.push(`${file}:${lineOf(src, m.index!)} ${m[1]}`);
+      if (RETIRED_ALIASES.has(m[1]!)) found.push(`${file}:${lineOf(src, m.index!)} read ${m[1]}`);
     }
+    if (file.endsWith(".css")) {
+      for (const m of src.matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)) {
+        if (RETIRED_ALIASES.has(m[1]!)) found.push(`${file}:${lineOf(src, m.index!)} write ${m[1]}`);
+      }
+    }
+  }
+  const tokensSrc = stripCss(read(TOKENS));
+  for (const m of tokensSrc.matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)) {
+    if (RETIRED_ALIASES.has(m[1]!)) found.push(`tokens.css:${lineOf(tokensSrc, m.index!)} write ${m[1]}`);
   }
   assert.deepEqual(found, [], "use canonical --color-*/--font-*/--shadow-* tokens instead of retired aliases");
 });

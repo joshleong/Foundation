@@ -70,24 +70,15 @@ import { ToBeImplemented, ToBeImplementedPane } from "../backend/ToBeImplemented
 import { RoomState } from "../backend/RoomState";
 import { FLOWFORM } from "../backend/line";
 
-const loadToday = () => import("../today/Today");
-const loadChatForm = () => import("../chat/ChatForm");
-const loadSettingsSpace = () => import("../settings/SettingsSpace");
-const loadSheetPage = () => import("../sheets/SheetPage");
-const loadNotePage = () => import("../notes/NotePage");
-const loadNeuron = () => import("../neuron/NeuronView");
-const loadTrailGrid = () => import("../trail/TrailGrid");
-const loadPresent = () => import("./Present");
-
-const Today = lazy(() => loadToday().then((m) => ({ default: m.Today })));
-const ChatForm = lazy(() => loadChatForm().then((m) => ({ default: m.ChatForm })));
-const SettingsSpace = lazy(() => loadSettingsSpace().then((m) => ({ default: m.SettingsSpace })));
-const SheetPage = lazy(() => loadSheetPage().then((m) => ({ default: m.SheetPage })));
-const NotePage = lazy(() => loadNotePage().then((m) => ({ default: m.NotePage })));
-const GridNoteFull = lazy(() => loadNotePage().then((m) => ({ default: m.GridNoteFull })));
-const NeuronLayer = lazy(() => loadNeuron().then((m) => ({ default: m.NeuronLayer })));
-const TrailGrid = lazy(() => loadTrailGrid().then((m) => ({ default: m.TrailGrid })));
-const Present = lazy(() => loadPresent().then((m) => ({ default: m.Present })));
+const Today = lazy(() => import("../today/Today").then((m) => ({ default: m.Today })));
+const ChatForm = lazy(() => import("../chat/ChatForm").then((m) => ({ default: m.ChatForm })));
+const SettingsSpace = lazy(() => import("../settings/SettingsSpace").then((m) => ({ default: m.SettingsSpace })));
+const SheetPage = lazy(() => import("../sheets/SheetPage").then((m) => ({ default: m.SheetPage })));
+const NotePage = lazy(() => import("../notes/NotePage").then((m) => ({ default: m.NotePage })));
+const GridNoteFull = lazy(() => import("../notes/NotePage").then((m) => ({ default: m.GridNoteFull })));
+const NeuronLayer = lazy(() => import("../neuron/NeuronView").then((m) => ({ default: m.NeuronLayer })));
+const TrailGrid = lazy(() => import("../trail/TrailGrid").then((m) => ({ default: m.TrailGrid })));
+const Present = lazy(() => import("./Present").then((m) => ({ default: m.Present })));
 
 const SETTINGS_GRIDS: Partial<Record<SettingsTab, "plan" | "design">> = FLOWFORM ? {} : { plan: "plan", design: "design" };
 
@@ -397,29 +388,6 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
     else if (place.kind === "settings") document.title = "Foundation — Settings";
     else document.title = space?.name ? `Foundation — ${space.name}` : "Foundation";
   }, [titleActive, place.kind, space?.name]);
-
-  // Warm secondary place chunks sequentially during idle time after first paint (#316)
-  useEffect(() => {
-    const queue = [loadChatForm, loadToday, loadSettingsSpace, loadSheetPage, loadNotePage, loadNeuron, loadTrailGrid];
-    let cancelled = false;
-    let handle: number | undefined;
-    const step = (idx: number) => {
-      if (cancelled || idx >= queue.length) return;
-      const run = () => {
-        if (cancelled) return;
-        void queue[idx]!().finally(() => step(idx + 1));
-      };
-      handle = typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 4000 }) : window.setTimeout(run, 800);
-    };
-    step(0);
-    return () => {
-      cancelled = true;
-      if (handle !== undefined) {
-        if (typeof cancelIdleCallback === "function") cancelIdleCallback(handle);
-        else clearTimeout(handle);
-      }
-    };
-  }, []);
 
   // Today renders its own <main className="today-words"> landmark; avoid nested <main>
   const MainWrap = place.kind === "today" ? "div" : "main";

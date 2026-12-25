@@ -7,6 +7,7 @@ import { Login } from "./login/Login";
 import { restoreMeeting } from "./login/meetingReturn";
 import { CalendarConnect } from "./settings/CalendarConnect";
 import { MeetingDoor } from "./panels/MeetingDoor";
+import { Shell } from "./shell/Shell";
 import { Tip } from "./shell/Tip";
 import { WindowControls } from "./shell/WindowControls";
 import { ServerSwitch } from "./backend/switch";
@@ -28,8 +29,6 @@ import "./settings/settings.css";
 import "./shell/phone.css";
 import { installKeyboardFit } from "./lib/touch";
 
-const loadShell = () => import("./shell/Shell");
-const Shell = lazy(() => loadShell().then((m) => ({ default: m.Shell })));
 const DesignPage = lazy(() => import("./design/DesignPage").then((m) => ({ default: m.DesignPage })));
 const Privacy = lazy(() => import("./privacy/Privacy").then((m) => ({ default: m.Privacy })));
 
@@ -110,16 +109,6 @@ function App() {
     else if (signedOut) document.title = "Foundation — Sign in";
   }, [isDesign, isPrivacy, preview, user, signedOut]);
 
-  // Warm the shell chunk during idle time on the sign-in screen so entering feels instant
-  useEffect(() => {
-    if (isDesign || isPrivacy || user) return;
-    const id = typeof requestIdleCallback === "function" ? requestIdleCallback(() => void loadShell()) : window.setTimeout(() => void loadShell(), 400);
-    return () => {
-      if (typeof cancelIdleCallback === "function") cancelIdleCallback(id);
-      else clearTimeout(id);
-    };
-  }, [isDesign, isPrivacy, user]);
-
   const content = isDesign ? (
     <>
       <Suspense fallback={<div className="boot" />}>
@@ -144,11 +133,7 @@ function App() {
     </>
   ) : (
     <>
-      {user && (
-        <Suspense fallback={<div className="boot" />}>
-          <Shell user={user} route={preview ? "#/board" : route} titleActive={!signedOut} />
-        </Suspense>
-      )}
+      {user && <Shell user={user} route={preview ? "#/board" : route} titleActive={!signedOut} />}
       {!FLOWFORM && user && !signedOut && askCalendar && <CalendarConnect key={user.id} onDismiss={() => setAskCalendar(false)} />}
       {!FLOWFORM && user && !signedOut && <MeetingDoor />}
       {(preview || !user || veil) && (

@@ -1196,8 +1196,6 @@ a.today-chip:not(:disabled):active {
 .design-today-talk {
   --color-frost: var(--color-over-room);
   --color-mist: color-mix(in srgb, var(--color-over-room) 84%, transparent);
-  --ink: var(--color-over-room);
-  --ink-soft: color-mix(in srgb, var(--color-over-room) 84%, transparent);
   color: var(--color-over-room);
 }
 

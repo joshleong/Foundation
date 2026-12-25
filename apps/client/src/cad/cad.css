@@ -15,7 +15,7 @@
   --cad-print: var(--card-on-yellow);
 }
 .frame-anchor[data-cad-paper] > .frame-card {
-  --shadow-card: var(--shadow-cad);
+  --shadow-sheet: var(--shadow-cad);
   --shadow-picked: var(--shadow-cad-lift);
   background: var(--cad-paper) url("./paper.svg");
 }
@@ -27,7 +27,7 @@
 }
 /* The model follows its paper. Floating controls keep the room’s ink and glass. */
 .frame-anchor[data-cad-paper]:not([data-cad-paper="grey"]) > .frame-card {
-  --carrier: color-mix(in srgb, var(--cad-paper) 94%, var(--color-room-shade));
+  --color-carrier: color-mix(in srgb, var(--cad-paper) 94%, var(--color-room-shade));
 }
 [data-cad-paper]:not([data-cad-paper="grey"]) :is(.frame-header, .cad-gizmo-tools, .cad-details) {
   --color-frost: var(--cad-print);
@@ -36,9 +36,6 @@
   --color-face-line: color-mix(in srgb, var(--cad-print) 22%, transparent);
   --color-raise: color-mix(in srgb, var(--cad-print) 15%, var(--cad-paper));
   --color-line: var(--color-face-line);
-  --ink-faint: var(--color-mist);
-  --ink-soft: var(--cad-print);
-  --ink: var(--cad-print);
   --color-pulse: var(--cad-print);
   --focus-ring: var(--focus-w) solid var(--focus-ink, var(--color-pulse));
   color: var(--cad-print);
