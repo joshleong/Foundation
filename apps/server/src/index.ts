@@ -664,6 +664,7 @@ networkRoutes(r);
 // ---------- ChatForm (chat.ts) ----------
 
 chatRoutes(r);
+(await import("./chatemoji.ts")).emojiRoutes(r); // the company's own emoji: a person adds one, removing archives it
 const reach = await import("./reach.ts"); // someone who isn't looking: their devices and their email (docs/reach.md)
 reach.reachRoutes(r);
 reach.startReach();

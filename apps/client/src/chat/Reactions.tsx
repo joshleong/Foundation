@@ -10,6 +10,7 @@ import { motion } from "motion/react";
 import type { ChatReaction } from "@foundation/protocol";
 import { emojiName } from "./emoji";
 import { nameOfEmoji, useEmojiSet } from "./emojiUse";
+import { EmojiMark } from "./EmojiMark";
 import { useAway, usePlaced } from "./placed";
 import { IconReact } from "./Icons";
 
@@ -69,7 +70,7 @@ export function ReactionPills({ reactions, me, onToggle, onAdd }: { reactions: C
             aria-pressed={on}
             data-reaction={r.emoji}
           >
-            <span className="chat-reaction-emoji" aria-hidden>{r.emoji}</span>
+            <span className="chat-reaction-emoji" aria-hidden><EmojiMark emoji={r.emoji} /></span>
             <span className="chat-reaction-n">{r.by.length}</span>
           </button>
         );
@@ -87,7 +88,7 @@ export function ReactionPills({ reactions, me, onToggle, onAdd }: { reactions: C
 /** everyone who reacted with one emoji, for a finger */
 function WhoCard({ reaction: r, me, anchor, onClose }: { reaction: ChatReaction; me?: string; anchor: HTMLElement; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null);
-  const at = usePlaced(box, anchor);
+  usePlaced(box, anchor);
   useAway(box, onClose);
   return createPortal(
     <motion.div
@@ -95,14 +96,13 @@ function WhoCard({ reaction: r, me, anchor, onClose }: { reaction: ChatReaction;
       className="chat-who"
       role="dialog"
       aria-label={`Who reacted with ${nameOfEmoji(r.emoji)}`}
-      style={{ left: at?.left ?? 0, top: at?.top ?? 0, visibility: at ? undefined : "hidden" }}
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ type: "spring", stiffness: 520, damping: 38 }}
       data-reaction-who={r.emoji}
     >
       <div className="chat-who-head">
-        <span className="chat-emoji-big" aria-hidden>{r.emoji}</span>
+        <span className="chat-emoji-big" aria-hidden><EmojiMark emoji={r.emoji} /></span>
         <span>{nameOfEmoji(r.emoji)}</span>
       </div>
       <ul>

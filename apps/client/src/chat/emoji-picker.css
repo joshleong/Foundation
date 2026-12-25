@@ -14,6 +14,9 @@
   overflow: hidden;
 }
 /* a message's picker is on the page, over the timeline and the composer, held inside the conversation's column */
+.chat-emoji-picker.is-on-page:not([data-placed]) {
+  visibility: hidden;
+}
 .chat-emoji-picker.is-on-page {
   position: fixed;
   z-index: var(--z-drawer);
@@ -109,6 +112,7 @@
    emoji is dear to paint (a wheel's scroll: 54 frames, p95 266 ms without this, 186 frames, p95 17.6 ms with it) */
 .chat-emoji-scroll.is-tall {
   background: var(--color-raise);
+  height: 288px;
   max-height: 46vh;
   position: relative;
   border-block: 1px solid var(--color-line);
@@ -116,24 +120,53 @@
 .chat-emoji-scroll.is-tall:focus {
   outline: none;
 }
+/* only the rows near the view are in it, pushed down by what is above them (EmojiPicker.tsx) */
 .chat-emoji-rows {
-  position: relative;
+  box-sizing: border-box;
 }
 .chat-emoji-rows h4 {
-  position: absolute;
-  inset-inline: 0;
+  box-sizing: border-box;
+  height: 28px;
   margin: 0;
   padding: var(--space-4) var(--space-1) 0;
 }
+.chat-emoji-ours {
+  float: right;
+  min-height: 24px;
+  margin-top: calc(-1 * var(--space-3));
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--color-pulse);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+.chat-emoji-ours:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
 .chat-emoji-row {
-  position: absolute;
-  inset-inline: 0;
+  height: 36px;
   display: grid;
+  grid-template-columns: repeat(9, 1fr);
+}
+/* a finger's */
+@media (pointer: coarse) {
+  .chat-emoji-scroll.is-tall {
+    height: 336px;
+  }
+  .chat-emoji-row {
+    height: 42px;
+    grid-template-columns: repeat(8, 1fr);
+  }
 }
 .chat-emoji-row .chat-emoji-cell {
   height: 100%;
   padding: 0;
-  font-size: 22px;
+  font-size: var(--text-24);
   transition: none;
 }
 .chat-emoji-row .chat-emoji-cell:hover {
@@ -172,7 +205,7 @@
   font-weight: 600;
   font-size: var(--text-12);
 }
-.chat-emoji-name b::first-letter {
+.chat-emoji-name b:not(.is-own)::first-letter {
   text-transform: uppercase;
 }
 .chat-emoji-name.is-hint {

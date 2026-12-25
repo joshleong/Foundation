@@ -10,14 +10,20 @@
  * small curated set in its groups, as it was.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import { FLOWFORM } from "../backend/line";
 import { EMOJI_GROUPS, loadRecents, matchEmoji, saveRecent, type Emoji } from "./emoji";
 import { emojiUses, noteUse, oftenUsed, setEmojiTone, useEmojiSet, useEmojiTone } from "./emojiUse";
+import { getUi } from "../state/ui";
+import { companyEmojiHere, loadCompanyEmoji, offered, useCompanyEmoji } from "./companyEmoji";
+import { searchCompanyEmoji } from "./companyEmojiText";
+import { CompanyEmojiDialog } from "./CompanyEmojiDialog";
+import { EmojiMark } from "./EmojiMark";
 import { useAway, usePlaced } from "./placed";
 import "./emoji-picker.css";
+import "./media.css";
 
 export interface EmojiPickerProps {
   onPick(char: string): void;
@@ -28,11 +34,20 @@ export interface EmojiPickerProps {
   anchor?: HTMLElement | null;
   /** the emoji a server takes: the picker offers just those, any the curated set lacks under "More" */
   only?: readonly string[];
+  /** where the company's own emoji are drawn (chat): they are offered, and can be added and removed from here */
+  company?: boolean;
   /** the design page: it doesn't take the caret */
   still?: boolean;
 }
 
-export function EmojiPicker({ onPick, onClose, className = "", anchor, only, still }: EmojiPickerProps) {
+export function EmojiPicker({ company, ...p }: EmojiPickerProps) {
+  /** the company's emoji, being added to, in the picker's place: it comes back after it */
+  const [ours, setOurs] = useState(false);
+  if (ours) return <CompanyEmojiDialog onClose={() => setOurs(false)} />;
+  return <Picker {...p} onOurs={company && companyEmojiHere() ? () => setOurs(true) : undefined} />;
+}
+
+function Picker({ onPick, onClose, className = "", anchor, only, still, onOurs }: Omit<EmojiPickerProps, "company"> & { onOurs?(): void }) {
   const box = useRef<HTMLDivElement>(null);
   const at = usePlaced(box, anchor);
   /** the skin tones, open at the foot: Esc closes them first */
@@ -41,7 +56,7 @@ export function EmojiPicker({ onPick, onClose, className = "", anchor, only, sti
   useAway(box, onClose, anchor, inner);
   const small = !!only || FLOWFORM;
   // the caret goes to its field once it has its place: until then a hung one is hidden, and can't be given it
-  const placed = !anchor || !!at;
+  const placed = !anchor || at;
   useEffect(() => {
     if (placed && !small && !still) box.current?.querySelector("input")?.focus({ preventScroll: true });
   }, [placed, small, still]);
@@ -49,7 +64,6 @@ export function EmojiPicker({ onPick, onClose, className = "", anchor, only, sti
     <motion.div
       ref={box}
       className={`chat-emoji-picker${small ? "" : " is-full"}${anchor ? " is-on-page" : ""} ${className}`}
-      style={anchor ? { left: at?.left ?? 0, top: at?.top ?? 0, visibility: at ? undefined : "hidden" } : undefined}
       initial={{ opacity: 0, y: 4, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: "spring", stiffness: 520, damping: 38 }}
@@ -57,7 +71,7 @@ export function EmojiPicker({ onPick, onClose, className = "", anchor, only, sti
       role="dialog"
       aria-label="Pick an emoji"
     >
-      {small ? <Curated only={only} onPick={onPick} onClose={onClose} /> : <Full onPick={onPick} tones={tones} setTones={setTones} />}
+      {small ? <Curated only={only} onPick={onPick} onClose={onClose} /> : <Full onPick={onPick} tones={tones} setTones={setTones} onOurs={onOurs} />}
     </motion.div>
   );
   return anchor ? createPortal(picker, document.body) : picker;
@@ -74,6 +88,7 @@ interface Cell {
 }
 type Row = { head: string; group: string; y: number; h: number } | { cells: Cell[]; first: number; group: string; y: number; h: number };
 
+// the stylesheet sizes them (emoji-picker.css): the same numbers, there and here
 const HEAD_H = 28;
 /** a finger's cells are bigger, and one fewer to a row */
 const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -84,7 +99,7 @@ const OVER = ROW_H * 8; // rows kept ready above and below the view
 const HANDS = ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"];
 const TONE_NAMES = ["No skin tone", "Light", "Medium light", "Medium", "Medium dark", "Dark"];
 
-function Full({ onPick, tones, setTones }: { onPick(char: string): void; tones: boolean; setTones(on: boolean): void }) {
+function Full({ onPick, tones, setTones, onOurs }: { onPick(char: string): void; tones: boolean; setTones(on: boolean): void; /** opens the company's own; absent where they aren't drawn */ onOurs?(): void }) {
   const [q, setQ] = useState("");
   const [failed, setFailed] = useState(false);
   const set = useEmojiSet(true);
@@ -103,6 +118,14 @@ function Full({ onPick, tones, setTones }: { onPick(char: string): void; tones: 
     return () => clearTimeout(t);
   }, [set]);
 
+  const known = useCompanyEmoji();
+  const own = useMemo(() => (onOurs ? offered(known) : []), [known, onOurs]);
+  useEffect(() => {
+    if (onOurs) void loadCompanyEmoji().catch(() => {});
+    // once, as it opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const words = q.trim();
   const groups = useMemo((): Array<{ id: string; name: string; cells: Cell[] }> => {
     if (!set) {
@@ -113,13 +136,18 @@ function Full({ onPick, tones, setTones }: { onPick(char: string): void; tones: 
     }
     const cell = (e: (typeof all)[number], from = ""): Cell => ({ id: `${from}${e.char}`, char: set.withTone(e, tone), name: `:${e.names[0]}:`, label: e.label });
     const { groups: here, all } = set.drawnHere();
-    if (words) return [{ id: "found", name: "", cells: set.searchEmoji(words, { uses: used.uses, from: all, limit: 90 }).map((e) => cell(e)) }];
+    const ownCell = (e: { name: string; by: { name: string } }, from = "own"): Cell => ({ id: `${from} ${e.name}`, char: `:${e.name}:`, name: `added by ${e.by.name}`, label: `:${e.name}:` });
+    if (words) return [{ id: "found", name: "", cells: [...searchCompanyEmoji(words, own).map((e) => ownCell(e)), ...set.searchEmoji(words, { uses: used.uses, from: all, limit: 90 }).map((e) => cell(e))] }];
     const often = used.often
-      .filter((c) => set.emojiOf(c) && set.drawn(c))
-      .slice(0, COLS * 2)
-      .map((c): Cell => ({ id: `often ${c}`, char: c, name: set.nameOf(c)!, label: set.emojiOf(c)!.label }));
-    return [...(often.length ? [{ id: "often", name: "Frequently used", cells: often }] : []), ...here.map((g) => ({ id: g.id, name: g.name, cells: g.emoji.map((e) => cell(e)) }))];
-  }, [set, words, tone, used, failed]);
+      .flatMap((c): Cell[] => {
+        const mine = c.startsWith(":") && own.find((e) => `:${e.name}:` === c);
+        if (mine) return [ownCell(mine, "often")];
+        const e = set.emojiOf(c);
+        return e && set.drawn(c) ? [{ id: `often ${c}`, char: c, name: `:${e.names[0]}:`, label: e.label }] : [];
+      })
+      .slice(0, COLS * 2);
+    return [...(often.length ? [{ id: "often", name: "Frequently used", cells: often }] : []), ...(onOurs ? [{ id: "company", name: "Company", cells: own.map((e) => ownCell(e)) }] : []), ...here.map((g) => ({ id: g.id, name: g.name, cells: g.emoji.map((e) => cell(e)) }))];
+  }, [set, words, tone, used, failed, own, onOurs]);
 
   const { rows, flat, height } = useMemo(() => {
     const rows: Row[] = [];
@@ -177,6 +205,14 @@ function Full({ onPick, tones, setTones }: { onPick(char: string): void; tones: 
   };
 
   const seen = rows.filter((r) => r.y + r.h > top - OVER && r.y < top + VIEW_H + OVER);
+  // the rows in the page stand where they would if all of them were
+  const list = useRef<HTMLDivElement>(null);
+  const above = seen[0]?.y ?? 0;
+  useLayoutEffect(() => {
+    if (!list.current) return;
+    list.current.style.height = `${height}px`;
+    list.current.style.paddingTop = `${above}px`;
+  }, [height, above]);
   const now = [...rows].reverse().find((r) => r.y <= top + 4)?.group;
   const marked = flat[mark];
 
@@ -228,15 +264,20 @@ function Full({ onPick, tones, setTones }: { onPick(char: string): void; tones: 
           ))}
         </div>
       )}
-      <div ref={scroll} className="chat-emoji-scroll is-tall" style={{ height: VIEW_H }} onScroll={(e) => setTop(e.currentTarget.scrollTop)} onPointerLeave={() => !words && setMark(-1)} tabIndex={-1}>
-        <div id="chat-emoji-cells" role="listbox" aria-label="Emoji" className="chat-emoji-rows" style={{ height }}>
+      <div ref={scroll} className="chat-emoji-scroll is-tall" onScroll={(e) => setTop(e.currentTarget.scrollTop)} onPointerLeave={() => !words && setMark(-1)} tabIndex={-1}>
+        <div id="chat-emoji-cells" role="listbox" aria-label="Emoji" className="chat-emoji-rows" ref={list}>
           {seen.map((r) =>
             "head" in r ? (
-              <h4 key={`h ${r.group}`} style={{ top: r.y, height: r.h }}>
+              <h4 key={`h ${r.group}`}>
                 {r.head}
+                {r.group === "company" && onOurs && (
+                  <button type="button" className="chat-emoji-ours" onClick={onOurs} data-emoji-ours>
+                    {getUi().role === "viewer" ? "See all" : own.length ? "Add or remove" : "Add one"}
+                  </button>
+                )}
               </h4>
             ) : (
-              <div key={`${r.group} ${r.first}`} role="presentation" className="chat-emoji-row" style={{ top: r.y, height: r.h, gridTemplateColumns: `repeat(${COLS}, 1fr)` }}>
+              <div key={`${r.group} ${r.first}`} role="presentation" className="chat-emoji-row">
                 {r.cells.map((c, i) => (
                   <button
                     key={c.id}
@@ -251,7 +292,7 @@ function Full({ onPick, tones, setTones }: { onPick(char: string): void; tones: 
                     onClick={() => pick(c)}
                     data-emoji={c.char}
                   >
-                    {c.char}
+                    <EmojiMark emoji={c.char} />
                   </button>
                 ))}
               </div>
@@ -300,9 +341,9 @@ function Foot({ marked, tone, tones, setTones, back }: { marked?: Cell; tone: nu
     <div className="chat-emoji-foot">
       {marked ? (
         <>
-          <span className="chat-emoji-big" aria-hidden>{marked.char}</span>
+          <span className="chat-emoji-big" aria-hidden><EmojiMark emoji={marked.char} /></span>
           <span className="chat-emoji-name">
-            <b>{marked.label ?? marked.name}</b>
+            <b className={marked.char.startsWith(":") ? "is-own" : undefined}>{marked.label ?? marked.name}</b>
             {marked.label && <span>{marked.name}</span>}
           </span>
         </>
@@ -318,6 +359,7 @@ function Foot({ marked, tone, tones, setTones, back }: { marked?: Cell; tone: nu
 
 const GLYPHS: Record<string, string> = {
   often: "M8 4.5V8l2.3 1.6M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z",
+  company: "M2.5 13.5h11M4 13.5v-9l4-2v11M8 5.5h4v8M5.8 6.5v.1M5.8 9v.1M10 8v.1M10 10.5v.1",
   smileys: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0ZM5.6 9.4c.5 1 1.4 1.5 2.4 1.5s1.9-.5 2.4-1.5M6 6.3v.2M10 6.3v.2",
   people: "M10.5 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM3.5 13.5c0-2.4 2-4 4.5-4s4.5 1.6 4.5 4",
   nature: "M3 13C2.6 7 6 3 13 3c.3 6.6-3.2 10.3-8.6 9.4M3 13c1.5-3 3.5-5 6.5-6.5",

@@ -1,7 +1,121 @@
 /* Emoji, GIFs and media in ChatForm (2026-12-24): what the picker's own sheet (emoji-picker.css) and chat.css don't hold. */
 
+/* one of the company's own emoji, as big as a character beside it (EmojiMark.tsx, companyEmojiText.ts) */
+.chat-own-emoji {
+  width: 1.35em;
+  height: 1.35em;
+  object-fit: cover;
+  vertical-align: -0.3em;
+}
+.chat-reaction-emoji .chat-own-emoji,
+.chat-hoverbar .chat-own-emoji,
+.chat-emoji-cell .chat-own-emoji,
+.chat-emoji-big .chat-own-emoji,
+.chat-ac-emoji .chat-own-emoji {
+  display: block;
+  width: 1.15em;
+  height: 1.15em;
+}
+
+/* the company's own emoji: add one, and all there are (CompanyEmojiDialog.tsx) */
+.chat-ours-add {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-3) var(--space-4);
+}
+.chat-ours-add input {
+  min-width: 0;
+}
+.chat-ours-pic {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 0;
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  color: var(--color-mist);
+  font-size: var(--text-20);
+  cursor: pointer;
+}
+.chat-ours-pic:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
+}
+.chat-ours-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.chat-ours-said,
+.chat-ours-add > .chat-modal-why {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.chat-ours-said {
+  color: var(--color-dim);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.chat-ours-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-ours-list > li {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+.chat-ours-mark {
+  flex: none;
+  font-size: 24px;
+}
+.chat-ours-mark .chat-own-emoji {
+  display: block;
+}
+.chat-ours-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-dim);
+  font: 400 var(--text-12) / 1.2 var(--font-sans);
+}
+.chat-ours-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-frost);
+  font-weight: 600;
+  font-size: var(--text-13);
+}
+.chat-ours-ask {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  color: var(--color-frost);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.chat-ours-ask > span {
+  flex: 1 1 160px;
+}
+.chat-ours-gone summary {
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 2 var(--font-sans);
+  cursor: pointer;
+}
+
 .chat-media-demo {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
 .chat-media-demo-row {
@@ -9,6 +123,9 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-6);
+}
+.chat-media-demo-wide {
+  width: min(480px, 100%);
 }
 .chat-media-demo-pop > .chat-emoji-picker {
   max-width: 100%;

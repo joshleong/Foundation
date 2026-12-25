@@ -28,6 +28,9 @@ import { ChatFiles, LinkPreviews } from "./Files";
 import { EmojiPicker } from "./EmojiPicker";
 import { loadEmojiSet, nameOfEmoji, noteUse, QUICK_FIRST, useQuickEmoji } from "./emojiUse";
 import { ReactionPills } from "./Reactions";
+import { EmojiMark } from "./EmojiMark";
+import { quickHere, useCompanyEmoji } from "./companyEmoji";
+import { drawCompanyEmoji } from "./companyEmojiText";
 import { FLOWFORM } from "../backend/line";
 import { markMentions, type PendingMessage } from "./logic";
 import { HuddleCard } from "./HuddleCard";
@@ -108,7 +111,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
   const mine = !!me && m.author.id === me.id && m.author.kind === "person";
   const removed = !!m.deletedAt;
   // the quick three are this person's own most used; the Flowform line's server takes only its own set, so it keeps the first three
-  const often = useQuickEmoji();
+  const often = quickHere(useQuickEmoji(), useCompanyEmoji());
   const quick = FLOWFORM || actions?.reactions ? QUICK_FIRST : often;
   const did = (e: string) => !!me && !!m.reactions.find((r) => r.emoji === e)?.by.includes(me.name);
   const reactWith = (e: string, on: boolean) => {
@@ -138,7 +141,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
     : [];
   return (
     <div
-      className={`chat-msg${continued ? " is-continued" : ""}${flash ? " is-flash" : ""}${m.author.kind === "agent" ? " is-agent" : ""}${m.author.kind === "ghost" ? " is-ghost" : ""}${editing ? " is-editing" : ""}${m.pinned ? " is-pinned" : ""}${menu || picker || confirm ? " is-held" : ""}`}
+      className={`chat-msg${continued ? " is-continued" : ""}${flash ? " is-flash" : ""}${m.author.kind === "agent" ? " is-agent" : ""}${m.author.kind === "ghost" ? " is-ghost" : ""}${editing ? " is-editing" : ""}${m.pinned ? " is-pinned" : ""}${menu || picker || confirm ? " is-open" : ""}`}
       data-message={m.id}
       data-seq={m.seq}
       data-author={m.author.name}
@@ -262,7 +265,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
               data-tip={`React ${nameOfEmoji(e)}`}
               aria-label={`React with ${nameOfEmoji(e)}`}
             >
-              {e}
+              <EmojiMark emoji={e} />
             </button>
           ))}
           {actions.react && <span className="chat-hoverbar-rule" />}
@@ -310,6 +313,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
       {picker && actions?.react && (
         <EmojiPicker
           anchor={picker}
+          company
           only={actions.reactions}
           onClose={() => setPicker(null)}
           onPick={(e) => {
@@ -412,7 +416,7 @@ function InviteAnswer({ m, me, react, only }: { m: ChatMessage; me: string; reac
 
 /** markdown, with mentions marked; links open beside Foundation */
 export function Words({ text, mine, edited }: { text: string; mine?: string; edited?: boolean }) {
-  let html = markMentions(renderMarkdown(text), mine);
+  let html = drawCompanyEmoji(markMentions(renderMarkdown(text), mine), useCompanyEmoji(text));
   // edited: said at the end of the last line, not on a line of its own
   if (edited) html = /<\/p>\s*$/.test(html) ? html.replace(/<\/p>\s*$/, ' <span class="chat-edited">(edited)</span></p>') : `${html}<span class="chat-edited">(edited)</span>`;
   return (

@@ -2,6 +2,8 @@
  * A popover that lives on the page, held to the button it came from: under it, or over it when there is no room below,
  * inside the conversation's own column (the thread, or the channel with its composer), following as things scroll. In
  * the message itself the timeline's scroll would clip it and the composer would cover it.
+ *
+ * Its place is written on the element itself, with `data-placed` once it has one: the stylesheet hides it until then.
  */
 
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
@@ -9,8 +11,8 @@ import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 const GAP = 6; // between it and the button that opened it
 const EDGE = 8; // kept from the column's edges
 
-export function usePlaced(box: RefObject<HTMLElement | null>, anchor?: HTMLElement | null): { left: number; top: number } | null {
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+export function usePlaced(box: RefObject<HTMLElement | null>, anchor?: HTMLElement | null): boolean {
+  const [placed, setPlaced] = useState(false);
   useLayoutEffect(() => {
     if (!anchor) return;
     const place = () => {
@@ -29,7 +31,10 @@ export function usePlaced(box: RefObject<HTMLElement | null>, anchor?: HTMLEleme
       // its right edge on the button's, or its left edge when the button sits near the column's left
       const want = a.right - w >= f.left + EDGE ? a.right - w : a.left;
       const left = Math.max(f.left + EDGE, Math.min(want, f.right - EDGE - w));
-      setAt((p) => (p && p.left === left && p.top === top ? p : { left, top }));
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+      el.dataset.placed = "";
+      setPlaced(true);
     };
     place();
     let raf = 0;
@@ -48,7 +53,7 @@ export function usePlaced(box: RefObject<HTMLElement | null>, anchor?: HTMLEleme
       ro.disconnect();
     };
   }, [anchor, box]);
-  return at;
+  return placed;
 }
 
 /** put away by Esc ("key") or a press outside it ("away"); the button that opened it toggles it itself */

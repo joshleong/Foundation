@@ -25,6 +25,9 @@ import { EmojiPicker } from "./EmojiPicker";
 import { AttachFrom } from "./AttachFrom";
 import { emojiByName, matchEmoji, shortcodeAt } from "./emoji";
 import { emojiSetNow, emojiTone, emojiUses, loadEmojiSet, noteUse, useEmojiSet } from "./emojiUse";
+import { companyEmojiNow, loadCompanyEmoji, offered, useCompanyEmoji } from "./companyEmoji";
+import { searchCompanyEmoji } from "./companyEmojiText";
+import { EmojiMark } from "./EmojiMark";
 import { FLOWFORM } from "../backend/line";
 import { applyCompletion, applyFormat, bytes, findTrigger, matchChannels, matchMentions, readDraft, writeDraft, type Format, type MentionOption, type Trigger } from "./logic";
 import { CHAT_DROP, type ChatDropItem, type ChatPlace } from "./chatDrop";
@@ -210,7 +213,12 @@ export function Composer(p: ComposerProps) {
   }, []);
 
   // every emoji, once a `:` asks for one (the Flowform line keeps its small set)
-  const set = useEmojiSet(!FLOWFORM && trigger?.kind === ":");
+  const naming = trigger?.kind === ":";
+  const set = useEmojiSet(!FLOWFORM && naming);
+  const own = useCompanyEmoji();
+  useEffect(() => {
+    if (naming) void loadCompanyEmoji().catch(() => {});
+  }, [naming]);
   const options = useMemo((): Array<{ key: string; label: string; detail?: string; insert: string; lead: React.ReactNode }> => {
     if (!trigger) return [];
     if (trigger.kind === "@")
@@ -223,13 +231,15 @@ export function Composer(p: ComposerProps) {
       }));
     if (trigger.kind === "#")
       return matchChannels(trigger.query, p.channels).map((c) => ({ key: c.id, label: c.name, detail: c.purpose || undefined, insert: `#${c.name}`, lead: <span className="chat-ac-glyph">{c.kind === "private" ? <IconLock /> : <IconHash />}</span> }));
-    if (set)
-      return set.searchEmoji(trigger.query, { uses: emojiUses(), from: set.drawnHere().all, limit: 8 }).map((e) => {
-        const char = set.withTone(e, emojiTone());
-        return { key: e.char, label: `:${e.names[0]}:`, insert: char, lead: <span className="chat-ac-emoji">{char}</span> };
-      });
+    if (set) {
+      const marks = set.searchEmoji(trigger.query, { uses: emojiUses(), from: set.drawnHere().all, limit: 8 }).map((e) => ({ name: `:${e.names[0]}:`, insert: set.withTone(e, emojiTone()) }));
+      // the company's own first, but for a character named exactly that
+      const ours = searchCompanyEmoji(trigger.query, offered(own), 4).map((e) => ({ name: `:${e.name}:`, insert: `:${e.name}:` }));
+      const exact = marks[0]?.name === `:${trigger.query.toLowerCase()}:` ? marks.splice(0, 1) : [];
+      return [...exact, ...ours, ...marks].slice(0, 8).map((x) => ({ key: x.insert, label: x.name, insert: x.insert, lead: <span className="chat-ac-emoji"><EmojiMark emoji={x.insert} /></span> }));
+    }
     return matchEmoji(trigger.query).map((e) => ({ key: e.char, label: `:${e.names[0]}:`, insert: e.char, lead: <span className="chat-ac-emoji">{e.char}</span> }));
-  }, [trigger, p.people, p.agents, p.channels, p.meId, set]);
+  }, [trigger, p.people, p.agents, p.channels, p.meId, set, own]);
   // another question: its first answer is the marked one
   useEffect(() => setPick(0), [trigger?.kind, trigger?.query, set]);
 
@@ -257,6 +267,8 @@ export function Composer(p: ComposerProps) {
   const closeName = (t: HTMLTextAreaElement): boolean => {
     const caret = t.selectionStart;
     const m = shortcodeAt(t.value.slice(0, caret), (name) => {
+      // the company's own stays its name: the message draws it
+      if (companyEmojiNow().get(name)?.archivedAt === null) return null;
       const s = emojiSetNow();
       const e = s?.byName(name);
       return e ? s!.withTone(e, emojiTone()) : (emojiByName(name)?.char ?? null);
@@ -560,13 +572,16 @@ export function Composer(p: ComposerProps) {
             <EmojiPicker
               className={FLOWFORM ? "is-over-composer" : ""}
               anchor={FLOWFORM ? undefined : emoji}
+              company
               onClose={(how) => {
                 setEmoji(null);
                 if (how === "key") field.current?.focus();
               }}
               onPick={(c) => {
                 setEmoji(null);
-                insert(c);
+                // the company's own is a word: it stands by itself, or it would stay text
+                const before = field.current?.value.slice(0, field.current.selectionStart) ?? "";
+                insert(c.startsWith(":") ? `${/\S$/.test(before) ? " " : ""}${c} ` : c);
               }}
             />
           )}

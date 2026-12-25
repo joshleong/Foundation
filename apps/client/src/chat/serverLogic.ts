@@ -103,6 +103,8 @@ export function rememberedChatServers(known: KnownChatServer[], used: string[], 
  */
 export type ChatFeature =
   | "files"
+  /** the company's own emoji (docs in packages/protocol/src/chatmedia.ts) */
+  | "company-emoji"
   | "pins"
   | "topics"
   | "members"
@@ -144,6 +146,8 @@ export function chatLimited(chatRemote: boolean, grids: "all" | "sync"): boolean
 const FOUNDATION_ONLY: ChatFeature[] = ["huddles", "agents"];
 /** on a chat server: only when it lists them */
 const ONLY_WHEN_SAID: ChatFeature[] = ["files", "mentions", "share", "saved", "files-list", "reach"];
+/** the same, for pictures (packages/protocol/src/chatmedia.ts) */
+const PICTURES: ChatFeature[] = ["company-emoji"];
 /** a server that lists its features without "exact" has these whether it lists them or not (apps/chatserver does) */
 const NAMED_LATER: ChatFeature[] = ["edit", "delete", "search", "typing", "unread-from", "write"];
 
@@ -154,7 +158,7 @@ const NAMED_LATER: ChatFeature[] = ["edit", "delete", "search", "typing", "unrea
 export function chatCan(remote: boolean, features: string[] | null, what: ChatFeature): boolean {
   if (!remote) return true;
   if (FOUNDATION_ONLY.includes(what)) return false;
-  if (ONLY_WHEN_SAID.includes(what)) return !!features?.includes(what);
+  if (ONLY_WHEN_SAID.includes(what) || PICTURES.includes(what)) return !!features?.includes(what);
   if (!features) return true;
   if (NAMED_LATER.includes(what) && !features.includes("exact")) return true;
   return features.includes(what);

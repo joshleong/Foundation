@@ -34,6 +34,7 @@ export * from "./tracks.ts";
 export * from "./marginnotes.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
+export * from "./chatmedia.ts";
 export * from "./reach.ts";
 export * from "./replay.ts";
 export * from "./timeline.ts";
