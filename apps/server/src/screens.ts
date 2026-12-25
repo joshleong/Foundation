@@ -10,13 +10,16 @@
  *   a grid needs the person to see it. Forgetting needs confirm.
  * - A pairing code is random, hashed, single-use and lasts 10 minutes; a display asks for one only
  *   from this computer or a private-network peer, and wrong codes are rate-limited.
- * - When what a screen shows changes, its sockets are closed: it never keeps a grid it was taken off.
+ * - When the grid a screen shows changes, its sockets are closed: it never keeps a grid it was taken off.
+ * - A screen can follow a person's view of that grid: the one window (its presence) of the person who
+ *   pressed Follow me, which their own sync socket must hold. It moves the screen's view and nothing else.
  */
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import type { UserInfo } from "@foundation/protocol";
 import { audit } from "./audit.ts";
 import { fromLoopback, isPerson, requireUser, setScreenResolver } from "./auth.ts";
+import { holdsPresence } from "./boards.ts";
 import { all, db, one, run } from "./db.ts";
 import { HttpError, parseCookies, readJson, type Req, type Router } from "./http.ts";
 import { canSeeBoard } from "./members.ts";
@@ -26,7 +29,7 @@ db.exec(`
   create table if not exists screens (
     id text primary key, token_hash text not null unique, name text, kind text not null default 'browser',
     code_hash text, code_expires integer, paired_by text, paired_at integer,
-    showing_board text, showing_section text, showing_by text, showing_at integer,
+    showing_board text, showing_section text, showing_follow integer, showing_by text, showing_at integer,
     last_seen integer, created_at integer not null
   );
 `);
@@ -56,6 +59,7 @@ interface Row {
   paired_at: number | null;
   showing_board: string | null;
   showing_section: string | null;
+  showing_follow: number | null;
   showing_by: string | null;
   showing_at: number | null;
   last_seen: number | null;
@@ -66,6 +70,8 @@ export interface Showing {
   board: string;
   boardName: string;
   section: string | null;
+  /** the presence (one window of whoever put it there) whose view the screen follows, while that window has the grid open */
+  follow: number | null;
   by: string;
   at: number;
 }
@@ -101,6 +107,11 @@ function personName(id: string | null): string {
   return (id && one<{ name: string }>("select name from users where id = ?", id)?.name) || "Someone";
 }
 
+/** the window followed, read from who is on the grid now: closed or gone elsewhere, nobody is followed */
+function followed(r: Row): number | null {
+  return r.showing_board && r.showing_by && r.showing_follow !== null && holdsPresence(r.showing_board, r.showing_by, r.showing_follow) ? r.showing_follow : null;
+}
+
 function view(r: Row): ScreenView {
   return {
     id: r.id,
@@ -110,7 +121,7 @@ function view(r: Row): ScreenView {
     pairedAt: r.paired_at ?? 0,
     online: !!r.last_seen && screenClock.now() - r.last_seen < ONLINE_MS,
     lastSeen: r.last_seen,
-    showing: r.showing_board ? { board: r.showing_board, boardName: boardName(r.showing_board), section: r.showing_section, by: personName(r.showing_by), at: r.showing_at ?? 0 } : null,
+    showing: r.showing_board ? { board: r.showing_board, boardName: boardName(r.showing_board), section: r.showing_section, follow: followed(r), by: personName(r.showing_by), at: r.showing_at ?? 0 } : null,
   };
 }
 
@@ -280,8 +291,11 @@ export function show(req: Req, id: string, body: Record<string, unknown>): Scree
   const board = typeof body.board === "string" ? body.board : "";
   if (!board || !one("select 1 from boards where id = ? and archived_at is null", board) || !canSeeBoard(u, board)) throw new HttpError(404, "no such board");
   const section = typeof body.section === "string" && body.section ? body.section.slice(0, 128) : null;
-  run("update screens set showing_board = ?, showing_section = ?, showing_by = ?, showing_at = ? where id = ?", board, section, u.id, screenClock.now(), r.id);
-  dropSockets(r.id);
+  const follow = body.follow === undefined || body.follow === null ? null : Number(body.follow);
+  if (follow !== null && !holdsPresence(board, u.id, follow)) throw new HttpError(409, "Open that grid here first: a screen follows a window of yours that has it open.");
+  run("update screens set showing_board = ?, showing_section = ?, showing_follow = ?, showing_by = ?, showing_at = ? where id = ?", board, section, follow, u.id, screenClock.now(), r.id);
+  // the same grid framed another way keeps its socket; another grid, or none, never does
+  if (r.showing_board !== board) dropSockets(r.id);
   audit({ actor_kind: "person", actor_id: u.id, actor_name: u.name, board_id: board, door: "route", action: "screen.show", target: r.id, decision: "allowed", result: "ok" });
   return view(pairedScreen(r.id));
 }
@@ -289,7 +303,7 @@ export function show(req: Req, id: string, body: Record<string, unknown>): Scree
 export function stop(req: Req, id: string): ScreenView {
   const u = teamPerson(req, "Stopping a screen");
   const r = pairedScreen(id);
-  run("update screens set showing_board = null, showing_section = null, showing_by = ?, showing_at = ? where id = ?", u.id, screenClock.now(), r.id);
+  run("update screens set showing_board = null, showing_section = null, showing_follow = null, showing_by = ?, showing_at = ? where id = ?", u.id, screenClock.now(), r.id);
   dropSockets(r.id);
   return view(pairedScreen(r.id));
 }

@@ -455,6 +455,12 @@ export function whoIsOn(boardId: string): {
   return { people, agents };
 }
 
+/** Is this presence (an open window of a grid) one of this person's own? By the account its sync socket signed in as. */
+export function holdsPresence(boardId: string, userId: string, clientId: number): boolean {
+  for (const [ws, ids] of boards.get(boardId)?.conns ?? []) if (ids.has(clientId) && socketUser.get(ws) === userId) return true;
+  return false;
+}
+
 /** Run an edit against a board as an agent or service (origin tags the change). */
 export function editBoard<T>(boardId: string, origin: string, fn: (doc: Y.Doc) => T): T {
   const board = getBoard(boardId);

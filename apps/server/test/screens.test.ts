@@ -5,11 +5,14 @@
  * else, refused everything outside a few reads, its sockets closed when the grid changes. Only a
  * person (never an agent, never a viewer) pairs, shows, stops, renames and forgets, with confirm.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as Y from "yjs";
+import * as encoding from "lib0/encoding";
+import { Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
 import type { UserInfo } from "@foundation/protocol";
 
 process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-test-"));
@@ -17,7 +20,8 @@ process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-test-")
 const screens = await import("../src/screens.ts");
 const auth = await import("../src/auth.ts");
 const { run } = await import("../src/db.ts");
-const { ensureBoardRow } = await import("../src/boards.ts");
+const { ensureBoardRow, attachConnection, closeBoards, getBoard } = await import("../src/boards.ts");
+after(() => closeBoards());
 const { canSeeBoard } = await import("../src/members.ts");
 const { canWrite } = await import("../src/roles.ts");
 import type { Req } from "../src/http.ts";
@@ -186,4 +190,51 @@ test("the team sees its screens; renaming and forgetting are a person's, forgett
   // its cookie is nobody now; the display says hello again and gets a new code
   assert.equal(auth.userFromRequest(req({ cookie: s.cookie })), null);
   assert.throws(() => screens.me(req({ cookie: s.cookie })), /say hello/);
+});
+
+test("a screen follows only a window of the person who pressed, on the grid it shows, while that window is there", () => {
+  const s = paired();
+  /** a window of this person's on a grid: its socket, and the presence that socket announces */
+  const open = (who: UserInfo, board: string) => {
+    let onClose = () => {};
+    let onMessage = (_: Buffer) => {};
+    const ws = { readyState: 1, binaryType: "", send() {}, close() {}, on: (ev: string, fn: never) => void (ev === "close" ? (onClose = fn) : (onMessage = fn)) };
+    attachConnection(board, ws as never, false, who.id);
+    const aw = new Awareness(new Y.Doc());
+    aw.setLocalState({ user: { name: who.name } });
+    const enc = encoding.createEncoder();
+    encoding.writeVarUint(enc, 1);
+    encoding.writeVarUint8Array(enc, encodeAwarenessUpdate(aw, [aw.clientID]));
+    onMessage(Buffer.from(encoding.toUint8Array(enc)));
+    const client = aw.clientID;
+    aw.destroy();
+    return { client, close: () => onClose() };
+  };
+  assert.ok(getBoard("fan"));
+  const mine = open(kai, "fan");
+  const joshs = open(josh, "fan");
+  const elsewhere = open(josh, "payroll");
+  const following = () => screens.me(req({ cookie: s.cookie })).screen?.showing?.follow;
+
+  // somebody else's window, one on another grid, or one that isn't there: refused, and nothing changes
+  for (const follow of [joshs.client, elsewhere.client, 12345, "x"]) assert.throws(() => screens.show(person(kai), s.id, { board: "fan", follow }), /Open that grid here first/);
+  assert.equal(screens.me(req({ cookie: s.cookie })).screen?.showing, null);
+
+  screens.show(person(kai), s.id, { board: "fan" });
+  let closed = 0;
+  screens.holdScreenSocket(s.user, { close: () => void closed++, once: () => {} });
+  assert.equal(screens.show(person(kai), s.id, { board: "fan", follow: mine.client }).showing?.follow, mine.client);
+  assert.equal(following(), mine.client);
+  // following is the same grid framed another way: the screen keeps its socket
+  assert.equal(closed, 0);
+
+  // shown again without it, nobody is followed; and a window that closes stops being followed by itself
+  screens.show(person(kai), s.id, { board: "fan" });
+  assert.equal(following(), null);
+  screens.show(person(kai), s.id, { board: "fan", follow: mine.client });
+  mine.close();
+  assert.equal(following(), null);
+  assert.equal(screens.me(req({ cookie: s.cookie })).screen?.showing?.board, "fan");
+  joshs.close();
+  elsewhere.close();
 });
