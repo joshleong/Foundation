@@ -17,8 +17,11 @@ import { PortalSpecimen } from "./MeetingPortals";
 import { MeetingStackSpecimen } from "./MeetingStack";
 import { HuddleCard } from "../chat/HuddleCard";
 import { SharedHelperPicker } from "./SharedHelperPicker";
-import { CallStage, MicGlyph, CamGlyph, ScreenGlyph } from "./HuddleCall";
+import { CallStage } from "./HuddleCall";
+import { MicGlyph, CamGlyph, ScreenGlyph } from "./callGlyphs";
 import { DeviceRow, SettingsGear } from "./DeviceChip";
+import { CameraPill } from "./CameraAim";
+import { Standing } from "./Standing";
 
 const dev = (deviceId: string, label: string): MediaDeviceInfo => ({ deviceId, kind: "audioinput", label, groupId: "", toJSON: () => ({}) });
 import "./huddlecall.css";
@@ -180,13 +183,28 @@ export function HuddleDemo() {
           ))}
         </div>
         <div className="huddle-pop huddle-device-pop is-specimen f-glass" aria-label="Devices (design)">
-          <div className="huddle-pop-head">Device settings</div>
           <DeviceRow kind="mic" title="Microphone" state={{ state: "on", label: "Headset Microphone", deviceId: "a" }} list={[dev("a", "Headset Microphone"), dev("b", "Microphone Array (Realtek)")]} onPick={() => {}} onRetry={() => {}}>
             <span className="huddle-level">
               <span style={{ transform: "scaleX(0.45)" }} />
             </span>
           </DeviceRow>
           <DeviceRow kind="cam" title="Camera" state={{ state: "blocked", message: "The camera is blocked for Foundation. Allow it in the browser's site settings, then press Allow." }} list={[]} onPick={() => {}} onRetry={() => {}} />
+        </div>
+        <p className="chat-demo-cap">Device settings · a camera that can move</p>
+        <div className="huddle-pop huddle-device-pop is-specimen f-glass" aria-label="Devices, a camera that can move (design)">
+          <DeviceRow kind="cam" title="Camera" state={{ state: "on", label: "Insta360 Link", deviceId: "l" }} list={[dev("l", "Insta360 Link"), dev("c", "Integrated camera")]} onPick={() => {}} onRetry={() => {}}>
+            <CameraPill mover={SAMPLE_LINK} />
+          </DeviceRow>
+        </div>
+        <p className="chat-demo-cap">My own picture, pointed at, with a camera that can move · wide, in a card, small</p>
+        <div className="camera-pill-examples" data-design-camera-pill>
+          {[[SAMPLE_LINK, 480], [SAMPLE_CAMERA, 336], [SAMPLE_CAMERA, 240]].map(([mover, width]) => (
+            <div key={String(width)} className="huddle-tile is-self is-example" style={{ width: Number(width) }}>
+              <Standing name="Ada Lovelace" />
+              <span className="huddle-name">Ada Lovelace (you)</span>
+              <CameraPill mover={mover as CameraMover} />
+            </div>
+          ))}
         </div>
         <p className="chat-demo-cap">On a grid, for someone not in the private conversation</p>
         <div className="huddle-locked" style={{ minHeight: 120 }}>

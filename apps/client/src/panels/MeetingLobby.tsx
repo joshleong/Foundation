@@ -22,7 +22,7 @@ import { IconClose, IconDownload, IconLock, IconSearch } from "../chat/Icons";
 import { DeviceChip } from "./DeviceChip";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
-import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph } from "./HuddleCall";
+import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph } from "./callGlyphs";
 
 export function DesktopDownload() {
   if (FLOWFORM || inDesktopApp()) return null;

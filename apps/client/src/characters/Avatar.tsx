@@ -235,6 +235,23 @@ function keepMesh(key: string, kept: KeptMesh) {
   }
 }
 
+/**
+ * How much of a picture is empty under what it draws, 0 to 1: a portrait may stop short of its own foot, and whoever
+ * stands it on an edge (.meeting-avatar) lowers it by that much. 0 when it can't be read.
+ */
+export function emptyBelow(picture: HTMLCanvasElement | HTMLImageElement): number {
+  const c = document.createElement("canvas");
+  const [w, h] = [c.width, c.height] = [48, 160];
+  const g = c.getContext("2d", { willReadFrequently: true });
+  if (!g) return 0;
+  try {
+    g.drawImage(picture, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    for (let i = d.length - 1; i > 0; i -= 4) if (d[i] > 96) return 1 - (Math.floor(i / 4 / w) + 1) / h;
+  } catch { /* another origin's picture */ }
+  return 0;
+}
+
 function MeshAvatarView({ character, mood, bare = false, onState, voiceLevel }: { character: RosterCharacter; mood: Mood; voiceLevel?: () => number } & LiveProps) {
   const host = useRef<HTMLDivElement>(null);
   const avatar = useRef<import("mesh-avatar").MeshAvatar | null>(null);
@@ -261,6 +278,8 @@ function MeshAvatarView({ character, mood, bare = false, onState, voiceLevel }: 
         if (dt > 0 && !document.hidden) kept.avatar.advance(dt, 1 / dt);
       };
       kept.avatar.advance(0);
+      // read in the same task: a WebGL canvas is clear again after it
+      el.style.setProperty("--below", String(emptyBelow(kept.canvas)));
       raf = requestAnimationFrame(frame);
       setState("live");
     };

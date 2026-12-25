@@ -88,7 +88,8 @@
   width: auto;
   height: min(94cqh, 130cqw);
   aspect-ratio: 896 / 1200;
-  translate: -50% 0;
+  /* what is drawn meets the edge: a portrait may stop short of its own foot (characters/Avatar.tsx, emptyBelow) */
+  translate: -50% calc(var(--below, 0) * 100%);
 }
 .meeting-avatar > .avatar-still { object-fit: contain; object-position: 50% 100%; border-radius: 0; }
 .meeting-avatar > .avatar:is(.is-loading, .is-failed, .avatar-none) { visibility: hidden; }
@@ -426,65 +427,120 @@
   color: var(--color-pulse);
   background: var(--color-panel);
 }
+/* the devices menu: an icon, what it is and which one, the whole row opening the choice (DeviceChip.tsx) */
 .huddle-device-pop {
-  width: calc(7 * var(--h-bar));
+  width: calc(8 * var(--h-bar));
+  max-width: calc(100vw - 2 * var(--space-5));
   box-sizing: border-box;
+  gap: var(--space-2);
+  padding: var(--space-4);
   overflow-wrap: anywhere;
 }
-.huddle-device-pop .huddle-pop-head {
-  font: 600 var(--text-14) / 1.3 var(--font-sans);
-  color: var(--color-frost);
-  letter-spacing: normal;
-  text-transform: none;
-}
-.huddle-device-pop select:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-w);
-}
-.huddle-device {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.huddle-device + .huddle-device {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-line);
-}
-.huddle-device-title {
-  display: flex;
+.huddle-device { --beside: calc(var(--h-bar) + var(--space-5)); }
+.huddle-device-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--h-bar) minmax(0, 1fr) var(--h-control);
   align-items: center;
-  gap: var(--space-2);
-  font: 600 var(--text-12) / 1.2 var(--font-sans);
+  height: calc(var(--h-bar) + var(--space-5));
+}
+.huddle-device-row > * { pointer-events: none; }
+.huddle-device-icon {
+  grid-area: 1 / 1;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: calc(var(--h-control) + var(--space-3));
+  height: calc(var(--h-control) + var(--space-3));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-frost) 8%, transparent);
   color: var(--color-frost);
 }
-.huddle-device-title i {
-  margin-left: auto;
-  font-style: normal;
-  font-weight: 400;
-  color: var(--color-dim);
+.huddle-device-icon svg { width: 20px; height: 20px; }
+.huddle-device.is-bad .huddle-device-icon { background: color-mix(in srgb, var(--color-bad) 14%, transparent); color: var(--color-bad); }
+.huddle-device.is-warn .huddle-device-icon { background: color-mix(in srgb, var(--color-warn) 14%, transparent); color: var(--color-warn); }
+.huddle-device-title {
+  grid-area: 1 / 2;
+  padding-left: var(--space-5);
+  translate: 0 calc(-1 * var(--space-4));
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
+  color: var(--color-mist);
 }
-.huddle-device select {
-  height: var(--h-control);
-  max-width: 100%;
-  min-width: 0;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-paper);
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-raise);
+.huddle-device-open {
+  grid-area: 1 / 3;
+  display: grid;
+  place-items: center;
+  color: var(--color-mist);
+}
+.huddle-device-value ~ .huddle-device-open { display: none; }
+.huddle-device-row > select,
+.huddle-device-value {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: calc(var(--space-5) + var(--space-3)) var(--h-control) var(--space-3) var(--beside);
+  border: 0;
+  border-radius: var(--radius-pane);
+  background: transparent;
   color: var(--color-frost);
-  font: 400 var(--text-12) / 1 var(--font-sans);
+  font: 500 var(--text-14) / 1.3 var(--font-sans);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.huddle-device-why {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
+.huddle-device-value { display: flex; align-items: center; }
+.huddle-device-row > select {
+  appearance: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
+.huddle-device-row > select option { background: var(--color-raise); color: var(--color-frost); }
+.huddle-device-row > select:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) {
+  .huddle-device-row > select:hover { background: color-mix(in srgb, var(--color-frost) 6%, transparent); }
+}
+/* where the browser lets a page draw the list itself; elsewhere it is the system's own */
+@supports (appearance: base-select) {
+  .huddle-device-row > select,
+  .huddle-device-row > select::picker(select) { appearance: base-select; }
+  .huddle-device-row > select { display: flex; align-items: center; }
+  .huddle-device-row > select::picker-icon { display: none; }
+  .huddle-device-row > select::picker(select) {
+    margin-block: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-pane);
+    background: var(--color-raise);
+    box-shadow: var(--shadow-lift);
+  }
+  .huddle-device-row > select option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: calc(var(--h-control) + var(--space-3));
+    /* in line with the name it replaces */
+    padding: 0 var(--space-4) 0 calc(var(--beside) - var(--space-3) - 1px);
+    border-radius: var(--radius-card);
+    background: transparent;
+    font: 500 var(--text-14) / 1.3 var(--font-sans);
+    white-space: normal;
+  }
+  .huddle-device-row > select option::checkmark { order: 1; margin-left: auto; }
+  .huddle-device-row > select option:is(:hover, :focus-visible) { outline: 0; background: color-mix(in srgb, var(--color-frost) 8%, transparent); }
+}
+/* under the name, in line with it */
+.huddle-device > :is(.huddle-level, .huddle-pop-note, .f-pill) { margin: 0 var(--space-4) var(--space-4) var(--beside); }
+.huddle-device-pop > .huddle-pop-note { padding: var(--space-3) var(--space-4) var(--space-3) var(--beside); }
+/* heard: short bars filling along the row */
 .huddle-level {
   display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--color-line);
+  height: var(--space-3);
+  background: var(--color-line-strong);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 7px);
+  mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 7px);
   overflow: hidden;
 }
 .huddle-level > span {

@@ -137,6 +137,19 @@ test("a flat ground is cut away from the border inward and the figure is kept wh
   assert.equal(a(13, 11), 255, "its edge is far from the ground's colour: solid");
 });
 
+test("a pale shirt a little off the ground's grey stays, and the ground's own shading goes", () => {
+  const [w, h] = [40, 50];
+  // the sage shirt and the grey behind it, as they are in Yuki's portrait (Iris wears it: 2026-12-24)
+  const d = picture(w, h, [170, 170, 170], [160, 178, 160]);
+  // the ground, darker in one corner
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) d.set([158, 158, 158, 255], (y * w + x) * 4);
+  assert.equal(cutGround(d, w, h), true);
+  const a = (x: number, y: number) => d[(y * w + x) * 4 + 3];
+  assert.equal(a(3, 3), 0);
+  assert.equal(a(5, 25), 0);
+  assert.equal(a(20, 25), 255);
+});
+
 test("a picture with nothing to cut is left exactly as it was", () => {
   const w = 40;
   const h = 50;

@@ -1,16 +1,19 @@
 /**
  * Aiming a camera that can move itself (2026-12-22, Josh: "when it detects a camera that has the ability to control
- * itself offer those controls in the interface as well to move it around"). My picture is the control: drag it and
- * the camera follows; the arrows and the arrow keys nudge it, held they keep going; then zoom, Centre, and for an
- * Insta360 Link in the desktop app, Follow me. Drawn in the call tray (shell/HuddleTray.tsx) and in the device
- * chip's picker (DeviceChip.tsx), only while my camera is on and can move. DESIGN.md, "Call tray".
+ * itself offer those controls in the interface as well to move it around"; 2026-12-24: they "should show up as a pill
+ * overlay when I roll-over my camera view"). One pill, everywhere: turn, tilt, straight ahead, zoom and, for an Insta360
+ * Link in the desktop app, Follow me. It rises over my own picture while it is pointed at (HuddleCall.tsx, a tile;
+ * MeetingPortals.tsx, a portal out on the grid), stands on the picture in the call tray (shell/HuddleTray.tsx), where
+ * the picture itself can be dragged too, and is a line of the devices menu (DeviceChip.tsx). Only while my camera is on and can
+ * move. DESIGN.md, "The camera's pill".
  *
  * My picture is mirrored, as it is everywhere I see myself, so its left is the camera's right.
  */
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { isLink } from "../lib/cameraFollow";
-import type { CameraMover } from "../lib/cameraMove";
+import { moverOf, type CameraMover } from "../lib/cameraMove";
+import { CentreGlyph, FollowGlyph, svg } from "./callGlyphs";
 import "./cameraAim.css";
 
 export interface Aim {
@@ -33,31 +36,17 @@ export function CameraAim({ aim }: { aim: Aim }) {
   }, [picture]);
 
   const turns = Boolean(range.pan || range.tilt);
-  const zoom = range.zoom;
-  // as seen in the mirrored picture: left on screen is the camera's right
-  const look = (left: number, up: number) => void mover.nudge(left, up);
   const label = picture?.getVideoTracks()[0]?.label ?? "";
 
   return (
-    <div
-      className="camera-aim"
-      role="group"
-      aria-label="Aim the camera"
-      data-camera-aim
-      onKeyDown={(e) => {
-        const k = KEYS[e.key];
-        if (!k || !turns || e.target instanceof HTMLInputElement) return;
-        e.preventDefault();
-        e.stopPropagation();
-        look(-k[0], k[1]);
-      }}
-    >
-      <div className="camera-aim-row">
+    <div className="camera-aim" role="group" aria-label="Aim the camera" data-camera-aim>
+      <div className="camera-aim-view">
         <div
           className={"camera-aim-picture" + (turns ? " is-draggable" : "")}
           tabIndex={turns ? 0 : undefined}
           role={turns ? "application" : undefined}
           aria-label={turns ? "Your picture: drag it, or use the arrow keys, to aim the camera" : "Your picture"}
+          onKeyDown={(e) => turnByKey(e, range, mover)}
           onPointerDown={(e) => {
             if (!turns || e.button !== 0) return;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -73,51 +62,62 @@ export function CameraAim({ aim }: { aim: Aim }) {
         >
           <video ref={video} autoPlay muted playsInline />
         </div>
-        <div className="camera-aim-side">
-          {turns && (
-            <div className="camera-aim-pad">
-              {range.tilt && <Nudge way="up" label="Look up" go={() => look(0, 1)} />}
-              {range.pan && <Nudge way="left" label="Look left" go={() => look(1, 0)} />}
-              <button type="button" className="camera-aim-btn is-centre" aria-label="Centre the camera" data-tip="Centre: straight ahead, zoomed out" onClick={() => void mover.centre()}>
-                <span aria-hidden />
-              </button>
-              {range.pan && <Nudge way="right" label="Look right" go={() => look(-1, 0)} />}
-              {range.tilt && <Nudge way="down" label="Look down" go={() => look(0, -1)} />}
-            </div>
-          )}
-          {follow !== null && (
-            <button
-              type="button"
-              className={"f-pill camera-aim-follow" + (follow ? " is-primary" : "")}
-              aria-pressed={follow}
-              data-tip={follow ? "It turns to keep you in the picture. Press to hold it still" : "The camera turns to keep you in the picture"}
-              onClick={() => void mover.setFollow(!follow).catch(() => {})}
-            >
-              Follow me
-            </button>
-          )}
-        </div>
+        <CameraPill mover={mover} />
       </div>
-      {zoom && (
-        <label className="camera-aim-zoom">
-          <span>Zoom</span>
-          <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={at.zoom ?? zoom.min} onChange={(e) => void mover.move({ zoom: Number(e.target.value) })} />
-          <output>{mover.times === null ? "" : `${mover.times.toFixed(1)}×`}</output>
-        </label>
-      )}
-      {error ? (
-        <p className="camera-aim-note" role="alert">
-          {error}
-        </p>
-      ) : (
-        follow === null && isLink(label) && <p className="camera-aim-note">Still turning by itself? Its tracking is on: tap the key on the camera to stop it.</p>
-      )}
+      {!error && follow === null && isLink(label) && <p className="camera-aim-note">Still turning by itself? Its tracking is on: tap the key on the camera to stop it.</p>}
     </div>
   );
 }
 
-/** an arrow: one press is one nudge; held, it keeps going */
-function Nudge({ way, label, go }: { way: "up" | "down" | "left" | "right"; label: string; go(): void }) {
+function turnByKey(e: React.KeyboardEvent, range: { pan?: unknown; tilt?: unknown }, mover: Aim["mover"]) {
+  const k = KEYS[e.key];
+  if (!k || !(range.pan || range.tilt)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  // as seen in the mirrored picture: left on screen is the camera's right
+  void mover.nudge(-k[0], k[1]);
+}
+
+/** Every control of a camera that can move, in one line of glass over its picture. What the camera can't do isn't there,
+ * and the narrower the picture, the less of it is (cameraAim.css). */
+export function CameraPill({ mover }: { mover: Aim["mover"] }) {
+  const { range, follow, error } = useSyncExternalStore(mover.subscribe, mover.snapshot);
+  const turns = Boolean(range.pan || range.tilt);
+  const parts: ReactNode[] = [];
+  if (turns) parts.push(<div key="turn" className="camera-pill-part">
+    {range.pan && <Nudge icon="M9.5 4L5.5 8l4 4" label="Look left" go={() => void mover.nudge(1, 0)} />}
+    {range.tilt && <Nudge icon="M4 9.5L8 5.5l4 4" label="Look up" go={() => void mover.nudge(0, 1)} />}
+    <button type="button" className="camera-pill-btn" aria-label="Centre the camera" data-tip="Straight ahead, zoomed out" onClick={() => void mover.centre()}><CentreGlyph /></button>
+    {range.tilt && <Nudge icon="M4 6.5l4 4 4-4" label="Look down" go={() => void mover.nudge(0, -1)} />}
+    {range.pan && <Nudge icon="M6.5 4l4 4-4 4" label="Look right" go={() => void mover.nudge(-1, 0)} />}
+  </div>);
+  if (range.zoom) parts.push(<div key="zoom" className="camera-pill-part is-zoom">
+    <Nudge icon="M4 8h8" label="Zoom out" go={() => void mover.zoomBy(-1)} />
+    <output aria-label="Zoom">{mover.times === null ? "" : `${mover.times.toFixed(1)}×`}</output>
+    <Nudge icon="M4 8h8M8 4v8" label="Zoom in" go={() => void mover.zoomBy(1)} />
+  </div>);
+  if (follow !== null) parts.push(<div key="follow" className="camera-pill-part">
+    <button type="button" className="camera-pill-btn is-follow" aria-label="Follow me" aria-pressed={follow}
+      data-tip={follow ? "It turns to keep you in the picture. Press to hold it still" : "Follow me: it turns to keep you in the picture"}
+      onClick={() => void mover.setFollow(!follow).catch(() => {})}><FollowGlyph /></button>
+  </div>);
+  return (
+    // its presses are the camera's: they never pick up the card or the portal under it
+    <div className="camera-pill-over" data-touch-own onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {error && <p className="camera-pill-error" role="alert">{error}</p>}
+      <div className="camera-pill f-glass" role="toolbar" aria-label="Move the camera" data-camera-pill onKeyDown={(e) => turnByKey(e, range, mover)}>{parts}</div>
+    </div>
+  );
+}
+
+/** The pill for my own live picture; nothing for a camera that can't move */
+export function SelfCameraPill({ stream }: { stream?: MediaStream | null }) {
+  const mover = moverOf(stream?.getVideoTracks()[0]);
+  return mover && <CameraPill mover={mover} />;
+}
+
+/** an arrow, or a step of zoom: one press is one nudge; held, it keeps going */
+function Nudge({ icon, label, go }: { icon: string; label: string; go(): void }) {
   const latest = useRef(go);
   latest.current = go;
   const timer = useRef<number | undefined>(undefined);
@@ -126,7 +126,7 @@ function Nudge({ way, label, go }: { way: "up" | "down" | "left" | "right"; labe
   return (
     <button
       type="button"
-      className={`camera-aim-btn is-${way}`}
+      className="camera-pill-btn"
       aria-label={label}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -144,8 +144,8 @@ function Nudge({ way, label, go }: { way: "up" | "down" | "left" | "right"; labe
       // the keyboard's press (a pointer's was taken above)
       onClick={(e) => e.detail === 0 && go()}
     >
-      <svg width={12} height={12} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M3 7.5l3-3 3 3" />
+      <svg {...svg}>
+        <path d={icon} />
       </svg>
     </button>
   );
