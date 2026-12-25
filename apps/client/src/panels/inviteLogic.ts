@@ -4,7 +4,7 @@
  * here guesses: until they answer or walk in, they are invited.
  */
 
-import type { ChatMessage } from "@foundation/protocol";
+import type { ChatMessage, ReachTold } from "@foundation/protocol";
 import type { Standing } from "./Together";
 
 /** the two answers an invitation takes, as the reaction each is kept as */
@@ -18,6 +18,8 @@ export interface Invite {
   seq: number;
   at: number;
   answer?: Answer;
+  /** how it reached them, as the server says */
+  told?: ReachTold["state"];
 }
 
 /** an invitation is about now: after this it is neither asked nor shown */

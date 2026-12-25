@@ -134,6 +134,7 @@ All in `deploy/.env` (`deploy/foundation.env.example` lists them with what each 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Foundation's own Google client |
 | `ANTHROPIC_API_KEY` | Agent turns on the hosted server (there is no signed-in Claude Code on it). Each turn spends credits, and each starts from a person |
 | `FOUNDATION_ICE_SERVERS` | A TURN server for huddles across strict networks (huddles connect browsers directly; STUN only by default) |
+| `RESEND_API_KEY`, `REACH_MAIL_FROM` | ChatForm's email ([reach.md](reach.md)): a key at resend.com that may send, and an address on a domain verified there. A hosted server takes them here; Settings answers only at the server's own computer |
 | `FOUNDATION_SERVICE_TOKEN` | A bearer for other services (32+ characters) |
 | `FOUNDATION_MIN_CLIENT` | The oldest desktop release the server still works with, once that release is published |
 | `FOUNDATION_BACKUP_KEEP` | Nightly database copies kept (default 14) |

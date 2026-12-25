@@ -24,13 +24,14 @@ import { useChat } from "./model";
 import { openNotice, seeAllNotices, startNotices, useNotices, useTell } from "./notify";
 import { countWords, firstLine, isSeen, unseenCount, waitingRows, whereWords, whyWords, type Notice, type Seen, type WaitingRow } from "./notifyLogic";
 import { setListFolded } from "./pins";
+import { startReach } from "./reach";
 import "./chat.css";
 import "./bell.css";
 
 const PANEL_W = 380;
 
 export function NotificationBell() {
-  useEffect(() => startNotices(), []);
+  useEffect(() => (startNotices(), startReach()), []);
   const chat = useChat();
   const n = useNotices();
   const tell = useTell();

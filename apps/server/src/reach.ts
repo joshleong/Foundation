@@ -23,11 +23,12 @@ import { hashToken, isAllowed, requirePerson, tokenFrom } from "./auth.ts";
 import { secretStates, setSecret, storedSecret } from "./bridgesecrets.ts";
 import { sharedHttps } from "./calendar.ts";
 import { canSeeChannel, channelView, chatHref, getChannel, getMessage, onChatMessage, onlineUsers } from "./chat.ts";
+import { onChatAnswer } from "./chatagents.ts";
 import { config } from "./config.ts";
 import { all, db, one, run } from "./db.ts";
 import { guardEgress } from "./egressguard.ts";
 import { seal, unseal } from "./flowformlink.ts";
-import { HttpError, readJson, type Router } from "./http.ts";
+import { HttpError, readJson, type Req, type Router } from "./http.ts";
 import { meetingLink } from "./meetings.ts";
 import { canSeeBoard } from "./members.ts";
 
@@ -196,13 +197,13 @@ let nextDue = 0;
 
 const userOf = (id: string) => one<UserInfo>("select id, email, name, color, role from users where id = ?", id);
 const devicesOf = (userId: string) =>
-  all<{ id: string; address: string; label: string; created_at: number; told_at: number | null }>(
-    "select d.id, d.address, d.label, d.created_at, d.told_at from reach_devices d join sessions s on s.token = d.session and s.expires_at > ? where d.user_id = ? order by d.created_at", Date.now(), userId);
+  all<{ id: string; session: string; address: string; label: string; created_at: number; told_at: number | null }>(
+    "select d.id, d.session, d.address, d.label, d.created_at, d.told_at from reach_devices d join sessions s on s.token = d.session and s.expires_at > ? where d.user_id = ? order by d.created_at", Date.now(), userId);
 
 function put(m: ChatMessage, channel: ChatChannel) {
   if (m.author.kind === "system") return;
   const online = new Set(onlineUsers());
-  const ids = new Set([...m.mentions, ...(channel.members ?? []).filter((x) => x.kind === "person").map((x) => x.id)]);
+  const ids = new Set([...m.mentions, ...(m.turn ? [m.turn.by] : []), ...(m.ask ? [m.ask.of] : []), ...(channel.members ?? []).filter((x) => x.kind === "person").map((x) => x.id)]);
   const now = Date.now();
   for (const id of ids) {
     const user = userOf(id);
@@ -224,11 +225,14 @@ function put(m: ChatMessage, channel: ChatChannel) {
 }
 
 /** the message, if it still concerns them and they haven't read it */
-function unread(row: Pick<Row, "message_id" | "user_id" | "channel_id" | "seq">): { m: ChatMessage; channel: ChatChannel; user: UserInfo } | null {
+function unread(row: Pick<Row, "message_id" | "user_id" | "channel_id" | "seq" | "why">): { m: ChatMessage; channel: ChatChannel; user: UserInfo } | null {
   const m = getMessage(row.message_id), channel = getChannel(row.channel_id), user = userOf(row.user_id);
   if (!m || m.deletedAt || !channel || !user || !canSeeChannel(user, channel)) return null;
   const me = channelView(user, channel).me;
-  if (me && (me.readSeq >= row.seq || me.notify === "none")) return null;
+  if (me?.notify === "none") return null;
+  // an answer is news when it ends: someone who saw its first words and left hasn't read it
+  const left = row.why === "answer" && !onlineUsers().includes(user.id);
+  if (me && me.readSeq >= row.seq && !left) return null;
   return { m, channel, user };
 }
 
@@ -245,6 +249,7 @@ const lineOf = (x: { m: ChatMessage; channel: ChatChannel; user: UserInfo }, why
   who: x.m.author.name,
   where: whereOf(x.channel, x.user),
   why,
+  ...(x.m.ask ? { asks: true } : {}),
   ...(why === "huddle" && x.m.place ? { huddle: x.m.place.label } : {}),
   ...(words && x.m.text ? { words: x.m.text } : {}),
   url: linkOf(x.m, x.user, why),
@@ -361,6 +366,7 @@ export function startReach() {
 }
 
 onChatMessage(put);
+onChatAnswer(put);
 
 // ---------- how the people asked were told ----------
 
@@ -410,10 +416,13 @@ async function askByMail(user: UserInfo, body: Record<string, unknown>): Promise
 
 // ---------- routes ----------
 
-const deviceView = (d: ReturnType<typeof devicesOf>[number]): ReachDevice => ({ id: d.id, label: d.label, createdAt: d.created_at, toldAt: d.told_at });
+/** who pressed "Try it", and when: a device woken by that says so */
+const tried = new Map<string, number>();
+const sessionOf = (req: Req) => hashToken(tokenFrom(req)!);
+const deviceView = (d: ReturnType<typeof devicesOf>[number], session: string): ReachDevice => ({ id: d.id, label: d.label, createdAt: d.created_at, toldAt: d.told_at, ...(d.session === session ? { here: true } : {}) });
 
-function viewOf(user: UserInfo): ReachView & { keys?: ReturnType<typeof secretStates> } {
-  return { prefs: prefsOf(user.id), pushKey: pushKey().pub, devices: devicesOf(user.id).map(deviceView), mail: { state: mailState(), address: user.email }, ...(user.role === "admin" ? { keys: secretStates("mail") } : {}) };
+function viewOf(user: UserInfo, req: Req): ReachView & { keys?: ReturnType<typeof secretStates> } {
+  return { prefs: prefsOf(user.id), pushKey: pushKey().pub, devices: devicesOf(user.id).map((d) => deviceView(d, sessionOf(req))), mail: { state: mailState(), address: user.email }, ...(user.role === "admin" ? { keys: secretStates("mail") } : {}) };
 }
 
 function offPage(words: string, form: string): string {
@@ -421,12 +430,12 @@ function offPage(words: string, form: string): string {
 }
 
 export function reachRoutes(r: Router) {
-  r.get("/api/chat/reach", (req) => viewOf(requirePerson(req, "What reaches you")));
+  r.get("/api/chat/reach", (req) => viewOf(requirePerson(req, "What reaches you"), req));
 
   r.post("/api/chat/reach", async (req) => {
     const user = requirePerson(req, "What reaches you");
     setPrefs(user.id, (await readJson<{ prefs?: unknown }>(req)).prefs);
-    return viewOf(user);
+    return viewOf(user, req);
   });
 
   // this device, by the person's own press on it
@@ -438,23 +447,30 @@ export function reachRoutes(r: Router) {
     run(
       `insert into reach_devices (id, user_id, session, address, label, created_at) values (?, ?, ?, ?, ?, ?)
        on conflict(address) do update set user_id = excluded.user_id, session = excluded.session, label = excluded.label`,
-      `rd_${randomBytes(8).toString("hex")}`, user.id, hashToken(tokenFrom(req)!), body.address, label, Date.now(),
+      `rd_${randomBytes(8).toString("hex")}`, user.id, sessionOf(req), body.address, label, Date.now(),
     );
     for (const d of devicesOf(user.id).slice(0, -REACH_DEVICES_MAX)) run("delete from reach_devices where id = ?", d.id);
-    return viewOf(user);
+    return viewOf(user, req);
   });
 
   r.post("/api/chat/reach/devices/remove", async (req) => {
     const user = requirePerson(req, "Removing a device");
     const body = await readJson<{ id?: unknown; address?: unknown }>(req);
     run("delete from reach_devices where user_id = ? and (id = ? or address = ?)", user.id, typeof body.id === "string" ? body.id : "", typeof body.address === "string" ? body.address : "");
-    return viewOf(user);
+    return viewOf(user, req);
   });
 
   // "Try it": wakes the person's own devices with nothing waiting, and the device says so
-  r.post("/api/chat/reach/devices/test", async (req) => ({ told: await wake(requirePerson(req, "Trying a notification"), true) }));
+  r.post("/api/chat/reach/devices/test", async (req) => {
+    const user = requirePerson(req, "Trying a notification");
+    tried.set(user.id, Date.now());
+    return { told: await wake(user, true) };
+  });
 
-  r.get("/api/chat/reach/waiting", (req) => ({ notes: waitingFor(requirePerson(req, "What is waiting for you")) }));
+  r.get("/api/chat/reach/waiting", (req) => {
+    const user = requirePerson(req, "What is waiting for you");
+    return { notes: waitingFor(user), trying: (tried.get(user.id) ?? 0) > Date.now() - 60_000 };
+  });
 
   r.get("/api/chat/messages/:id/reach", (req) => ({ people: toldOf(requirePerson(req, "Who was told"), req.params.id) }));
 
@@ -468,7 +484,7 @@ export function reachRoutes(r: Router) {
     const entries = Object.entries(body.keys && typeof body.keys === "object" ? body.keys : {});
     if (!entries.length || entries.some(([k, v]) => typeof v !== "string" || !["RESEND_API_KEY", "REACH_MAIL_FROM"].includes(k))) throw new HttpError(400, "keys: { RESEND_API_KEY, REACH_MAIL_FROM }");
     for (const [k, v] of entries) setSecret(user, k, v as string);
-    return viewOf(user);
+    return viewOf(user, req);
   });
 
   // one email to the admin's own address, by their press: does the key work

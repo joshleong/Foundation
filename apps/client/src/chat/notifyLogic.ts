@@ -10,7 +10,7 @@
  * anything my read mark in its channel has passed (so reading the channel anywhere clears its notices here).
  */
 
-import type { ChatChannelKind, ChatMention, ChatMessage, NoticeWhy } from "@foundation/protocol";
+import type { ChatChannelKind, ChatChannelView, ChatMention, ChatMessage, NoticeWhy } from "@foundation/protocol";
 
 export { NOTICE_FRESH_MS, noticeFor, type NoticeWhy } from "@foundation/protocol";
 
@@ -26,6 +26,7 @@ const isDirectKind = (k: ChatChannelKind) => k === "dm" || k === "group";
 
 /** why a row of the server's list (`GET /api/chat/mentions`) is in it */
 export function whyOf(x: ChatMention, meId: string | undefined): NoticeWhy {
+  if (meId && (x.message.ask?.of === meId || x.message.turn?.by === meId)) return "answer";
   if (meId && x.message.mentions.includes(meId)) return "mention";
   return isDirectKind(x.channel.kind) ? "direct" : "everyone";
 }
@@ -131,7 +132,7 @@ export function asksToTell(o: { on: boolean; permission: TellPermission; asked: 
  * at it. @channel and @here stay quiet (they're for everyone), and a muted conversation never gets here.
  */
 export function sounds(why: NoticeWhy | null, o: { on: boolean; looking: boolean }): boolean {
-  return (why === "mention" || why === "direct") && o.on && !o.looking;
+  return (why === "mention" || why === "direct" || why === "answer") && o.on && !o.looking;
 }
 
 /** a message's first line as plain words (no markdown marks), for a list row or a notification's body */
@@ -154,12 +155,12 @@ export const whereWords = (c: { name: string; kind: ChatChannelKind }) => (c.kin
 /** a desktop notification's two lines: who (and where, for a channel), then what */
 export function tellWords(n: Notice): { title: string; body: string } {
   const who = n.message.author.name || "Someone";
-  const title = n.why === "direct" && n.channel.kind === "dm" ? who : `${who} in ${whereWords(n.channel)}`;
+  const title = (n.why === "direct" || n.why === "answer") && (n.channel.kind === "dm" || n.channel.kind === "agent") ? who : `${who} in ${whereWords(n.channel)}`;
   return { title, body: firstLine(n.message) };
 }
 
 /** what a row says about why it is here, beside who and where */
-export const whyWords = (why: NoticeWhy) => (why === "mention" ? "mentioned you" : why === "everyone" ? "to everyone" : "");
+export const whyWords = (why: NoticeWhy) => (why === "mention" ? "mentioned you" : why === "everyone" ? "to everyone" : why === "answer" ? "answered you" : "");
 
 // ---------------------------------------------------------------- without the server's list
 

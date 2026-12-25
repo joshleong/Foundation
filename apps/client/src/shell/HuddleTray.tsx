@@ -6,8 +6,11 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { durations, easings, springs } from "@foundation/ui";
+import type { ReachTold } from "@foundation/protocol";
 import { Together, TogetherSeat, type Standing } from "../panels/Together";
 import { rememberInvite, useInvites } from "../panels/invites";
+import { askIn, useReach } from "../chat/reach";
+import { InviteByMail } from "./InviteByMail";
 import { standingOf } from "../panels/inviteLogic";
 import { togetherLooks } from "../panels/togetherLooks";
 import { leaveHuddle, useJoinedRoom, useRoom, type HuddleRoom, type RoomView } from "../lib/huddle";
@@ -91,7 +94,11 @@ export interface TrayInvite {
   rows: InviteRow[];
   /** where each of them stands: to invite, on its way, invited, and what they answered */
   standing(id: string): Standing;
+  /** how their invitation reached them, once the server says */
+  told?(id: string): ReachTold["state"] | undefined;
   onInvite(r: PingRow): void;
+  /** someone who has never opened Foundation, by their address: only where this server can send email */
+  onMail?(email: string, once: string): Promise<unknown>;
 }
 
 export interface CallTrayProps {
@@ -205,6 +212,7 @@ export function CallTray(p: CallTrayProps) {
       {p.docked && (
         <div className="huddle-tray-people" data-huddle-tray-people>
           <HuddlePeople me={p.self} inCall={p.inCall.filter(who => !who.agent)} invite={p.invite} label="People in the huddle and to invite" size="min(72px, calc(100cqw / (var(--fig-n) * 0.74 + 0.52)))" />
+          {p.invite && typeof p.invite !== "string" && p.invite.onMail && <InviteByMail onAsk={p.invite.onMail} />}
         </div>
       )}
       </div>}
@@ -289,11 +297,12 @@ export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, w
         const standing = invite.standing(r.id);
         // someone who can't now may be asked again; anyone already asked is not asked twice
         const open = standing === "invite" || standing === "declined";
+        const told = standing === "invited" ? invite.told?.(r.id) : undefined;
         const detail = r.detail.replace(/^worked here /, "Here ") + (r.zone ? " · " + r.zone : "");
-        return <TogetherSeat key={r.id} name={r.name} look={looks[at++]} on={!open} standing={standing}
+        return <TogetherSeat key={r.id} name={r.name} look={looks[at++]} on={!open} standing={standing} word={told && told !== "waiting" && told !== "none" ? TOLD[told] : undefined}
           press={{
             label: SAID[standing](r.name),
-            tip: standing === "invited" ? "Invited: " + r.name + " has a ping that links here, and hasn't answered yet"
+            tip: standing === "invited" ? "Invited: " + r.name + " " + (told ? TOLD_TIP[told] : "has a ping that links here, and hasn't answered yet")
               : standing === "accepted" ? r.name + " said they're coming"
               : standing === "sending" ? "Inviting " + r.name
               : (standing === "declined" ? r.name + " can't now · Ask again" : "Invite " + r.name) + " via ChatForm" + (r.detail === "in ChatForm" ? "" : " · " + detail),
@@ -308,6 +317,17 @@ export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, w
     </Together>
   </>;
 }
+
+type Told = ReachTold["state"];
+const TOLD: Record<Told, string> = { seen: "Seen", window: "In ChatForm", device: "Told", mail: "Emailed", waiting: "Invited", none: "Invited" };
+const TOLD_TIP: Record<Told, string> = {
+  seen: "has seen it, and hasn't answered yet",
+  window: "has it in ChatForm, open now",
+  device: "was told on a device of theirs",
+  mail: "was sent an email that opens this huddle",
+  waiting: "is being told now",
+  none: "isn't here now. It waits in ChatForm: they have no device or email that can be told",
+};
 
 const SAID: Record<Standing, (name: string) => string> = {
   invite: n => "Invite " + n,
@@ -472,6 +492,7 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
   const s = useChat();
   const where = useWhereabouts();
   const invites = useInvites(grid, portal, s.me?.id);
+  const mails = useReach().view?.mail.state === "ready";
   const [pending, setPending] = useState<Set<string>>(() => new Set());
   const active = useActiveBoard();
   const board = active?.boardId;
@@ -502,10 +523,12 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
   if (!place) return "Back on its grid to invite people";
   if (!s.me || s.status === "signin" || s.status === "off") return "Sign in to ChatForm to invite people";
   if (s.status === "unavailable") return "ChatForm isn't on this server yet";
-  if (!rows.length) return "Nobody else to invite yet";
+  if (!rows.length && !mails) return "Nobody else to invite yet";
   return {
     rows,
     standing: (id) => standingOf(invites(id), pending.has(id)),
+    told: (id) => invites(id)?.told,
+    onMail: mails ? (email, once) => askIn({ email, board: grid, object: portal, name: card?.name || "a huddle", once }) : undefined,
     onInvite: (r) => {
       const now = standingOf(invites(r.id), pending.has(r.id));
       if (now !== "invite" && now !== "declined") return;

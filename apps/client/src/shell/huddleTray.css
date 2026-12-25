@@ -222,3 +222,16 @@
 @container hud (width < 475px) {
   .huddle-tray-list { width: min(320px, max(180px, var(--tool-room, 75cqw))); }
 }
+
+/* a colleague asked in by their address (shell/InviteByMail.tsx) */
+.huddle-mail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 0 var(--space-4) var(--space-4);
+}
+.huddle-mail > input { flex: 1 1 0; min-width: 0; }
+.huddle-mail-said { flex-basis: 100%; color: var(--color-mist); font: 500 var(--text-12) / 1.4 var(--font-sans); }
+.huddle-mail-said.is-bad { color: var(--color-bad); }

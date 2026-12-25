@@ -331,3 +331,52 @@ test("the wake-up is signed for its own push service, with the key a browser sub
   assert.ok(!JSON.stringify(one("select value from reach_server where key = 'push'")).includes('"d"'), "kept sealed");
   assert.equal(typeof really.push, "function");
 });
+
+test("a window that dropped off the network without a word stops counting as here", async () => {
+  const { attachChat, beat, chatOnline } = await import("../src/chatsock.ts");
+  const { EventEmitter } = await import("node:events");
+  class Ws extends EventEmitter {
+    OPEN = 1; readyState = 1; answers = true;
+    send() {}
+    ping() { if (this.answers) this.emit("pong"); }
+    terminate() { this.readyState = 3; this.emit("close"); }
+  }
+  const user = { id: "beat-user", email: "beat@formindustries.com", name: "Beat", color: "#888", role: "member" };
+  const ws = new Ws();
+  attachChat(ws as never, user as never);
+  beat();
+  beat();
+  assert.ok(chatOnline().includes(user.id), "a page asleep still answers: its browser does");
+  ws.answers = false;
+  beat();
+  beat();
+  assert.ok(!chatOnline().includes(user.id));
+});
+
+test("an agent's answer reaches the devices of whoever asked, once it is finished, and never their email", async () => {
+  await mailOn();
+  await device(C.ada);
+  const agents = await import("../src/chatagents.ts");
+  const c = await ok<{ channel: ChatChannelView }>(C.ada, "POST", "/api/chat/channels", { kind: "dm", members: [bob.id] }).then((b) => b.channel);
+  const asked = await post(C.ada, c.id, "@claude is it done?");
+  const turn = { id: "ct_reach", by: ada.id, asked: asked.id, startedAt: Date.now() };
+  const m = chat.postMessage(c.id, chat.agentParty("Claude", "claude", "Ada"), { text: "Looking", root: asked.id, turn: { ...turn, state: "working" } });
+  await later(3600_000);
+  assert.deepEqual([woken.length, mailed.filter((x) => x.to === ada.email).length], [0, 0], "its first words are not news");
+  const done = chat.updateMessage(m.id, { text: "It is done.", turn: { ...turn, state: "done", endedAt: Date.now() } });
+  agents.tellAnswer(done);
+  await later(3600_000);
+  assert.deepEqual([woken.length, mailed.filter((x) => x.to === ada.email).length], [1, 0]);
+  const [note] = await waiting(C.ada);
+  assert.equal(note.title, "Claude answered you");
+  assert.equal(note.body, "It is done.");
+  assert.equal((await waiting(C.bob)).length, 0);
+});
+
+test("a device woken by Try it can say so, and one woken for something already read can't be mistaken for it", async () => {
+  await device(C.cy);
+  const ask = () => ok<{ notes: ReachNote[]; trying: boolean }>(C.cy, "GET", "/api/chat/reach/waiting");
+  assert.deepEqual(await ask(), { notes: [], trying: false });
+  assert.deepEqual(await ok(C.cy, "POST", "/api/chat/reach/devices/test"), { told: 1 });
+  assert.deepEqual(await ask(), { notes: [], trying: true });
+});

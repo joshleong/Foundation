@@ -102,11 +102,12 @@ export function chatTranscript(messages: ChatMessage[], opts: { ids?: boolean; m
     const files = m.files.length ? ` (files: ${m.files.map((f) => f.name).join(", ")})` : "";
     const place = m.place ? ` (a link to ${m.place.label}${m.place.card ? `: a ${m.place.card.kind} card` : ""})` : "";
     const fwd = m.forwarded ? ` (passed on from ${chatWho(m.forwarded)} in ${m.forwarded.channelName}: “${m.forwarded.text.slice(0, 300)}”)` : "";
+    const asks = m.ask ? ` [asks: ${m.ask.choices.join(" / ")}${m.ask.answered ? `; ${m.ask.answered.name} chose ${m.ask.answered.choice}` : ""}]` : "";
     const acct = m.account ? ` [agent account proposal: ${m.account.name}, ${m.account.state}]` : "";
     const thread = m.replyCount ? ` [thread: ${m.replyCount} repl${m.replyCount === 1 ? "y" : "ies"}]` : "";
     const reacts = m.reactions.length ? ` [${m.reactions.map((r) => `${r.emoji}×${r.by.length}`).join(" ")}]` : "";
     const draft = m.type === "draft" ? ` [draft, ${m.outbound?.state ?? "not sent"}]` : "";
-    lines.push(`${opts.ids ? `(${m.id} #${m.seq}) ` : ""}[${stamp(m.createdAt)}] ${chatWho(m)}: ${text}${files}${place}${fwd}${acct}${thread}${reacts}${draft}`);
+    lines.push(`${opts.ids ? `(${m.id} #${m.seq}) ` : ""}[${stamp(m.createdAt)}] ${chatWho(m)}: ${text}${files}${place}${fwd}${asks}${acct}${thread}${reacts}${draft}`);
   }
   return lines.join("\n");
 }
@@ -215,6 +216,27 @@ export const CHAT_TOOLS: BoardTool[] = [
         request_id: `tool:${user.id}:${request_id ?? `${Date.now()}:${Math.random().toString(36).slice(2)}`}`,
       });
       return out.map((m) => ({ id: m.id, channel: m.channel, seq: m.seq, ...(m.place?.card ? { card: m.place.card.kind } : {}), author: chatWho(m) }));
+    },
+  }),
+  def({
+    name: "chat_ask",
+    description:
+      "Ask the person you work for to choose, in a ChatForm conversation: your question and 2 to 5 short answers they press. Their answer is posted as their own message and starts your next turn there, so end this one after asking. Use it when you can't go on without a decision, not to check in. Takes no board.",
+    schema: z.object({
+      channel: z.string().describe("a channel id (ch_…) or #name"),
+      question: z.string().min(1).max(2000),
+      choices: z.array(z.string().trim().min(1).max(80)).min(2).max(5),
+      thread: z.string().optional().describe("ask in this thread (its first message's id)"),
+      request_id: z.string().optional(),
+    }),
+    run: (ctx, { channel, question, choices, thread, request_id }) => {
+      const user = chatPersonOf(ctx);
+      const c = chatChannelFor(user, channel);
+      requireChatWritable(user, c);
+      if (c.kind === "portal") throw new HttpError(400, "ask in a conversation inside Foundation, not a portal");
+      const author = chatAuthorOf(ctx, user);
+      const m = postMessage(c.id, author, { text: question, root: thread ?? null, ask: { choices: [...new Set(choices)], of: user.id }, requestId: request_id ? `tool:${user.id}:${request_id}` : undefined });
+      return { id: m.id, channel: c.id, thread: m.root, asked: user.name };
     },
   }),
   def({

@@ -29,6 +29,7 @@ import { PeopleSection } from "./PeopleSection";
 import { ChatServerSetting } from "./ChatServerSetting";
 import { CalendarConnect } from "./CalendarConnect";
 import { SoundSetting, TellSetting } from "../chat/TellSetting";
+import { ReachSetting } from "../chat/ReachSetting";
 import { PlacesTab } from "./PlacesTab";
 import { RemoteSetupTab } from "./RemoteSetupTab";
 import { POSTS, ReleasesTab, ServicesTab } from "./SettingsPage";
@@ -278,9 +279,10 @@ function GeneralTab({ user }: { user: UserInfo }) {
         <ChatServerSetting />
       </Group>
 
-      <Group title="Notifications" note="What this device tells you about while you're elsewhere. It's kept on this device, and each conversation's own Tell me about still applies.">
+      <Group title="Notifications" note="How you hear when someone needs you. Each conversation's own Tell me about still applies.">
         <TellSetting />
         <SoundSetting />
+        <ReachSetting />
       </Group>
 
       <Group title="Agents on this computer" note="What agents may do beyond writing a grid. Nothing that runs code or spends money starts without a person.">

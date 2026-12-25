@@ -126,6 +126,16 @@ export function mergeMessages(list: ChatMessage[], more: ChatMessage[]): ChatMes
 }
 
 /**
+ * The newest page as it lands, with what the socket brought while it was on its way (oldest first): the page was
+ * read before those, so they win over its copies, and one newer than its last is added.
+ */
+export function newestPage(page: ChatMessage[], heard: ChatMessage[]): ChatMessage[] {
+  let list = page.filter((m) => !m.root);
+  for (const m of heard) if (!m.root && (m.seq > (list.at(-1)?.seq ?? 0) || list.some((x) => x.id === m.id))) list = upsertMessage(list, m);
+  return list;
+}
+
+/**
  * A message arrived (the socket's echo, or the POST's answer): the pending copy with the same request id
  * goes, and the message takes its place. Whichever comes first wins; the second changes nothing.
  */

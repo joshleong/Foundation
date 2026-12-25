@@ -36,7 +36,7 @@ import { readyCharacters, seats, useRoster, type RosterCharacter } from "../../c
 import { ProviderMark, type Provider } from "../../characters/providers";
 import { useStage } from "../../characters/stageBudget";
 import { NewAgentButton, openAgentProfile } from "../AgentProfile";
-import { answerProposal, loadAgentDirectory } from "../model";
+import { agentTurnActions, answerProposal, loadAgentDirectory } from "../model";
 import { openShare } from "../Share";
 import { openPlace } from "../../lib/openPlace";
 import "./agents.css";
@@ -358,6 +358,7 @@ function Conversation({ user, channelId, agent }: { user: UserInfo; channelId: s
       share: (m) => openShare({ kind: "message", message: m }),
       openPlace: (m) => m.place && openPlace(m.place),
       answerAccount: (m, create) => answerProposal(m, create),
+      ...agentTurnActions,
       agentProfile: (name, anchor) => openAgentProfile(name, anchor),
     }),
     [],

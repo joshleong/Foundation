@@ -264,8 +264,33 @@ export interface ChatMessage {
   forwarded?: ChatForwarded;
   /** type "account" */
   account?: ChatAccountProposal;
+  /** an agent's reply: the turn behind it, the server's to say */
+  turn?: ChatTurnMark;
+  /** an agent's question, with answers to press */
+  ask?: ChatAskMark;
   /** type "draft": where it stands (drafted by an agent · sent by a person · failed with why) */
   outbound?: { state: "draft" | "sending" | "sent" | "failed"; by?: string; at?: number; error?: string };
+}
+
+/** where the turn behind an agent's reply stands, on the message itself: everyone there can follow it and stop it, and whoever asked can ask again */
+export interface ChatTurnMark {
+  id: string;
+  /** the person who asked (a user id), and the message they asked in */
+  by: string;
+  asked: string;
+  state: "working" | "done" | "stopped" | "error";
+  startedAt: number;
+  endedAt?: number;
+  /** asked again since, by a press on this message */
+  again?: boolean;
+}
+
+/** an agent asks the person it works for to choose: a press posts the choice as that person's own message, which is what starts the agent's next turn */
+export interface ChatAskMark {
+  choices: string[];
+  /** whom it asks (a user id); anyone who can write there may answer */
+  of: string;
+  answered?: { by: string; name: string; choice: string; at: number };
 }
 
 /** a place on a grid a message points at; `card` is the server's copy of the card when it named one the poster could see */

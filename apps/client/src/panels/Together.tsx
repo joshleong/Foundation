@@ -107,12 +107,14 @@ export interface TogetherSeatProps {
   /** the name over the figure when it is not the first name ("You") */
   label?: string;
   standing?: Standing;
+  /** how an invitation reached them, in place of "Invited" ("Emailed", "Seen") */
+  word?: string;
   agent?: boolean;
   /** a press: without one the seat is someone standing here, not a control */
   press?: { label: string; tip: string; description?: string; disabled?: boolean; busy?: boolean; onPress(): void; data?: Record<string, string | undefined> };
 }
 
-export function TogetherSeat({ name, look, figure, on, label, standing, agent, press }: TogetherSeatProps) {
+export function TogetherSeat({ name, look, figure, on, label, standing, word, agent, press }: TogetherSeatProps) {
   const stand = useRef<HTMLSpanElement>(null);
   const was = useRef(standing);
   useEffect(() => {
@@ -132,7 +134,7 @@ export function TogetherSeat({ name, look, figure, on, label, standing, agent, p
   const style = (look ? { "--fig-drop": look.drop } : undefined) as CSSProperties | undefined;
   const body = <>
     <span className="together-tag">
-      {standing && <span key={standing} className={"together-word" + (kept ? " is-kept" : "")}><span>{STANDING[standing]}</span></span>}
+      {standing && <span key={standing + (word ?? "")} className={"together-word" + (kept ? " is-kept" : "")}><span>{word ?? STANDING[standing]}</span></span>}
       <span className="together-name">{label ?? firstName(name)}</span>
     </span>
     <span ref={stand} className="together-stand">{look ? <TogetherFigure look={look} /> : figure}</span>

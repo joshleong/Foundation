@@ -16,6 +16,7 @@
  */
 
 import { CHAT_MESSAGE_MIME, draggedOf } from "./chatDrop";
+import { AgentTurn, type AgentTurnActions } from "./AgentTurn";
 import { AccountProposalCard, CardCopy, ForwardedBlock } from "./CardCopy";
 import { ANSWERS, isInvitation, type Answer } from "../panels/inviteLogic";
 import { memo, useEffect, useRef, useState } from "react";
@@ -40,7 +41,7 @@ export interface MessageMe {
 }
 
 /** Optional actions are absent where the server doesn't have them (their buttons aren't offered). */
-export interface MessageActions {
+export interface MessageActions extends AgentTurnActions {
   /** answers the message as the server then has it; null when it was refused */
   react?(m: ChatMessage, emoji: string, on: boolean): void | Promise<ChatMessage | null>;
   /** the only emoji a reaction may be (flowform-server's 100); absent: any */
@@ -384,6 +385,7 @@ function Body({ m, me, srcOf, liveHuddle, actions }: { m: ChatMessage; me?: Mess
       )}
       {m.type === "account" && m.account && <AccountProposalCard by={m.author.name} account={m.account} onAnswer={actions?.answerAccount ? (create) => actions.answerAccount!(m, create) : undefined} />}
       {m.text && m.type !== "account" && !(m.type === "link" && m.place?.card) && <Words text={m.text} mine={me?.handle} edited={!!m.editedAt} />}
+      {(m.turn || m.ask) && <AgentTurn m={m} me={me?.id} actions={actions} />}
       {m.forwarded && (
         <ForwardedBlock
           fwd={m.forwarded}

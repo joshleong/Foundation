@@ -25,6 +25,7 @@ import { chatHandle, chatTitle, type UserInfo } from "@foundation/protocol";
 import { TOP_BAR, floorInsets, getUi, isCoarse, setUi, toast, useUi } from "../state/ui";
 import { CHAT_TABS, goChat, type ChatTab, type Place } from "../lib/place";
 import {
+  agentTurnActions,
   answerProposal,
   archiveChannel,
   changeMembers,
@@ -70,9 +71,9 @@ import type { ChatParty, ChatSaved } from "@foundation/protocol";
 import { chatApi, CHAT_SERVER, CHAT_SERVER_NAME } from "./server";
 import { pinRight } from "./pinRight";
 import { openPlace } from "../lib/openPlace";
-import { openNotice, refreshNotices, seeAllNotices, useNotices, useTell } from "./notify";
-import { asksToTell, unseenCount } from "./notifyLogic";
-import { TellNudge } from "./TellSetting";
+import { openNotice, refreshNotices, seeAllNotices, useNotices } from "./notify";
+import { unseenCount } from "./notifyLogic";
+import { TellNudge, useTellAsk } from "./TellSetting";
 import { layoutTimeline, parseRest, restOf, type ChatRest } from "./logic";
 import { Sidebar } from "./Sidebar";
 import { setListFolded, usePins } from "./pins";
@@ -111,7 +112,7 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
   const s = useChat();
   const [switcher, setSwitcher] = useState(false);
   // first run on this device: ask about desktop notifications before anything else in the corner
-  const askTell = asksToTell(useTell()) && !!s.me && place.tab === "chat";
+  const askTell = useTellAsk() && !!s.me && place.tab === "chat";
   const route = useMemo(() => parseRest(place.rest), [place.rest]);
   const [q, setQ] = useState(route.view === "search" ? route.q : "");
   useEffect(() => {
@@ -395,6 +396,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
       },
       openForwardedPlace: (m) => m.forwarded?.place && openPlace(m.forwarded.place),
       answerAccount: can("agents") ? (m, create) => answerProposal(m, create).then((x) => (create && toast(`${m.account?.name} is here: message it, or @mention it anywhere`, "agent"), x)) : undefined,
+      ...(can("agents") ? agentTurnActions : {}),
       agentProfile: can("agents") ? (name, anchor) => openAgentProfile(name, anchor) : undefined,
     }),
     [go, can, s.remote, s.features, savedIds],

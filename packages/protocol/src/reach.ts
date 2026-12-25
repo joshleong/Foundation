@@ -21,7 +21,8 @@
 
 import type { ChatChannelView, ChatMessage } from "./chat.ts";
 
-export type NoticeWhy = "mention" | "everyone" | "direct";
+/** answer: an agent finished what I asked it, or asks me something */
+export type NoticeWhy = "mention" | "everyone" | "direct" | "answer";
 export type ReachWhy = NoticeWhy | "huddle";
 
 /** a message older than this when it arrives is history being brought in, not something just said */
@@ -41,9 +42,12 @@ export function noticeFor(m: ChatMessage, channel: Pick<ChatChannelView, "kind" 
   if (m.author.kind === "person" && m.author.id === meId) return null;
   // brought in from elsewhere (Slack's history), or old when it lands: not news
   if (m.origin?.service === "slack") return null;
-  if (now - m.createdAt > NOTICE_FRESH_MS) return null;
+  // an agent's reply is news when it is finished, not at its first words
+  if (m.turn?.state === "working") return null;
+  if (now - (m.turn?.endedAt ?? m.createdAt) > NOTICE_FRESH_MS) return null;
   if (channel.archivedAt) return null;
   if (channel.me?.notify === "none") return null;
+  if (m.ask?.of === meId || (m.turn?.by === meId && m.turn.state !== "stopped")) return "answer";
   if (m.mentions.includes(meId)) return "mention";
   if (!channel.me) return null;
   if (channel.kind === "dm" || channel.kind === "group") return "direct";
@@ -156,6 +160,8 @@ export interface ReachDevice {
   createdAt: number;
   /** when it was last told something */
   toldAt: number | null;
+  /** the one asking: it was added from this session */
+  here?: boolean;
 }
 
 /**
@@ -220,6 +226,8 @@ export interface ReachLine {
   /** "#general", a group's name, or "" for a direct message */
   where: string;
   why: ReachWhy;
+  /** an agent's question, not its answer */
+  asks?: boolean;
   /** a huddle's name, when that is what they were asked into */
   huddle?: string;
   /** the message's first line, only when the person asked for the words */
@@ -233,10 +241,11 @@ const one = (s: string, max: number) => {
 };
 
 /** what happened, in a sentence: a notification's title and an email's line */
-export function reachSentence(l: Pick<ReachLine, "who" | "where" | "why" | "huddle">): string {
+export function reachSentence(l: Pick<ReachLine, "who" | "where" | "why" | "huddle" | "asks">): string {
   const who = one(l.who, 80) || "Someone", where = one(l.where, 80);
   if (l.why === "huddle") return `${who} is asking you into ${l.huddle ? one(l.huddle, 80) : "a huddle"}`;
   if (l.why === "mention") return `${who} mentioned you${where ? ` in ${where}` : ""}`;
+  if (l.why === "answer") return `${who} ${l.asks ? "asks you something" : "answered you"}${where ? ` in ${where}` : ""}`;
   if (l.why === "everyone") return `${who} wrote to everyone${where ? ` in ${where}` : ""}`;
   return `${who} wrote to you${where ? ` in ${where}` : ""}`;
 }

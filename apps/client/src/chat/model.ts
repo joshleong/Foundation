@@ -45,7 +45,7 @@ import { fetchCapabilities, onCapabilities } from "../lib/capabilities";
 import { CHAT_FLOWFORM, CHAT_REMOTE, CHAT_SERVER_NAME, chatApi as api, chatAuthHeaders as authHeaders, chatBearer, chatConfig, chatSignOut, claimChatSession, chatUrl as serverUrl, chatWho, forgetChatBearer, openChatSocket as openSocket, type ChatAccount } from "./server";
 import { loadWhereabouts, setChatWhereabouts, setWhereabouts } from "../lib/whereabouts";
 import { clearImageCache } from "../lib/imageCache";
-import { bumpRoot, failPending, mergeMessages, requestId, retryPending, settlePending, toggleReaction, upsertMessage, type PendingMessage } from "./logic";
+import { bumpRoot, failPending, mergeMessages, newestPage, requestId, retryPending, settlePending, toggleReaction, upsertMessage, type PendingMessage } from "./logic";
 
 export interface ChatTimeline {
   /** top-level messages, oldest first */
@@ -399,6 +399,7 @@ function withUnread(c: ChatChannelView): ChatChannelView {
 
 /** a message landed (an event, or a POST's answer): wherever this window keeps it */
 function land(m: ChatMessage, reqId?: string) {
+  hear(m);
   set((s) => {
     const out: Partial<ChatState> = { pending: settlePending(s.pending, reqId, m) };
     // the channel's list row
@@ -429,6 +430,7 @@ function land(m: ChatMessage, reqId?: string) {
 
 /** a message changed (edited, removed, reacted to, pinned, its thread moved on) */
 function changed(m: ChatMessage) {
+  hear(m);
   set((s) => {
     const out: Partial<ChatState> = {};
     const tl = s.timelines[m.channel];
@@ -689,17 +691,25 @@ function setTimeline(id: string, fn: (t: ChatTimeline) => ChatTimeline) {
   set((s) => ({ timelines: { ...s.timelines, [id]: fn(s.timelines[id] ?? { messages: [], before: false, after: false, loading: false }) } }));
 }
 
+/** per channel whose newest page is on its way: what the socket says meanwhile, which that page may not have */
+const arriving = new Map<string, ChatMessage[]>();
+const hear = (m: ChatMessage) => void arriving.get(m.channel)?.push(m);
+
 /** the newest page, unless this window already has the channel */
 export async function loadChannel(id: string, force = false) {
   const tl = state.timelines[id];
   if (tl && !force && !tl.after) return;
   setTimeline(id, (t) => ({ ...t, loading: true }));
+  const meanwhile: ChatMessage[] = [];
+  arriving.set(id, meanwhile);
   try {
     const page = await api<ChatPage>(`/api/chat/channels/${enc(id)}/messages?limit=${PAGE}`);
-    setTimeline(id, () => ({ messages: page.messages.filter((m) => !m.root), before: page.before, after: false, loading: false }));
+    setTimeline(id, () => ({ messages: newestPage(page.messages, meanwhile), before: page.before, after: false, loading: false }));
   } catch (e) {
     setTimeline(id, (t) => ({ ...t, loading: false }));
     throw e;
+  } finally {
+    if (arriving.get(id) === meanwhile) arriving.delete(id);
   }
 }
 
@@ -1055,6 +1065,13 @@ export async function answerProposal(m: ChatMessage, create: boolean) {
   }
   return message;
 }
+
+/** what a person does about an agent's reply, on the message itself (chat/AgentTurn.tsx) */
+export const agentTurnActions = {
+  stopTurn: (m: ChatMessage) => api(`/api/chat/agents/turns/${enc(m.id)}/stop`, { method: "POST" }),
+  askAgain: async (m: ChatMessage) => changed((await api<{ message: ChatMessage }>(`/api/chat/messages/${enc(m.id)}/again`, { method: "POST", json: {} })).message),
+  answerAsk: async (m: ChatMessage, choice: string) => changed((await api<{ message: ChatMessage }>(`/api/chat/messages/${enc(m.id)}/answer`, { method: "POST", json: { choice } })).message),
+};
 
 // ---------------------------------------------------------------- search
 

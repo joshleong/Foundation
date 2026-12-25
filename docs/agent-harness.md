@@ -43,6 +43,22 @@ ChatGPT, Gemini, Kimi and Amazon run as kinds of their own (above), on the vendo
 - `GET /api/agents/vendors/:vendor/models` → `{ models: string[], source: "live" | "builtin" }` (chat models only). `PUT …/model` `{ model }` (admin) sets the default; a seat may carry its own (`POST /api/boards/:id/agents` `{ model }`, one of that vendor's).
 - `FOUNDATION_VENDOR_BASE_<VENDOR>` (loopback only) points a vendor at a stand-in (tests).
 
+### Claude on the API, between asks (2026-12-24, `apihistory.ts`)
+
+- The default is **Claude Opus 5.6** (`claude-opus-5-6`). Anthropic serves it only to organizations that keep 30 days of data; one with zero data retention gets a 400 and picks Opus 5.5 in Settings → Agents.
+- A conversation is kept with what it was said under (the model, the mode, the system prompt). While that is the same it is sent back untouched, reasoning included. When any of it changes the reasoning is taken out first, since Anthropic refuses reasoning replayed under other words; what was said and what the tools answered stay.
+- A run that was stopped keeps what it had done, less a tool call nobody answered, so the next ask goes on from there. A refusal, or a request Anthropic calls malformed, puts the conversation back as it was before that ask, so one bad turn can't fail every turn after it.
+- The oldest whole turns go first past 40 messages. The conversation is marked for Anthropic's prompt cache, and the tokens read from it are in the count a run shows.
+
+### An agent in ChatForm (2026-12-24, `chatagents.ts`, `chat/AgentTurn.tsx`)
+
+A reply carries the turn behind it (`ChatMessage.turn`: who asked, what they asked, and whether it is working, done, stopped or failed), the server's to say. So on the message itself:
+
+- **Stop** while it works: whoever asked, or anyone in the conversation (`POST /api/chat/agents/turns/:id/stop`).
+- **Ask again** once it was stopped or failed: whoever asked, once (`POST /api/chat/messages/:id/again`). Nothing is said in their name; the same message is asked again.
+- **An answer to press.** `chat_ask` lets an agent ask with 2 to 5 choices. A person's press (`POST /api/chat/messages/:id/answer`) posts the choice as that person's own message, which is what starts the agent again. The first answer stands. An agent's token can press none of these.
+- A finished answer, or a question, is a notice for whoever asked: the bell, the window, their devices ([reach.md](reach.md)), never an email. A reply cut off by a restart says so when the server is back.
+
 ## 2. A run, as others see it
 
 A run is a crew member on the grid's awareness (`CrewState.crew`). Beside `doing`, it carries:

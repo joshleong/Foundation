@@ -62,6 +62,7 @@ export const READ_TOOLS = new Set([
   "chat_post",
   "chat_react",
   "chat_share", // a card or a message passed on: chat.ts shareTo checks the grid and every conversation
+  "chat_ask", // a question with answers to press: the person's press is their own message
   "chat_propose_account", // a proposal only: a person in the conversation makes the account
   // code mode (codemode.ts): finding tools reads only; a script's every call goes through runTool again,
   // so a viewer's script reads and each write inside it is refused here like any other
