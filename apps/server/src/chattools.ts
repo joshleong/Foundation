@@ -242,7 +242,7 @@ export const CHAT_TOOLS: BoardTool[] = [
   def({
     name: "chat_propose_account",
     description:
-      "Propose a new agent account in a ChatForm conversation: a named agent with its own purpose (about) that people can DM and @mention. It posts a card with Create and Decline; a person in the conversation decides, and the account exists only once they press Create. via: \"claude\" (the default), a connected vendor (\"api:openai\", \"api:gemini\", \"api:kimi\", \"api:amazon\") or one of this server's T3 agents (\"t3:<id>\"). Takes no board.",
+      "Propose a new agent account in a ChatForm conversation: a named agent with its own purpose (about) that people can DM and @mention. It posts a card with Create and Decline; a person in the conversation decides, and the account exists only once they press Create. via: \"claude\" (the default), a connected vendor (\"api:openai\", \"api:gemini\", \"api:kimi\", \"api:amazon\"), this computer's own model (\"local\") or one of this server's T3 agents (\"t3:<id>\"). Takes no board.",
     schema: z.object({
       channel: z.string().describe("a channel id (ch_…) or #name"),
       name: z.string().min(2).max(40),

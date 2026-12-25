@@ -43,6 +43,18 @@ ChatGPT, Gemini, Kimi and Amazon run as kinds of their own (above), on the vendo
 - `GET /api/agents/vendors/:vendor/models` → `{ models: string[], source: "live" | "builtin" }` (chat models only). `PUT …/model` `{ model }` (admin) sets the default; a seat may carry its own (`POST /api/boards/:id/agents` `{ model }`, one of that vendor's).
 - `FOUNDATION_VENDOR_BASE_<VENDOR>` (loopback only) points a vendor at a stand-in (tests).
 
+### A model on this computer (2026-12-24, `vendors.ts` `local`)
+
+Kind `local-openai`, agent key `local`: Ollama, LM Studio, llama.cpp or anything else that speaks Chat Completions, on the server's own computer or its private network. It runs through `runVendor` like the labs, with the same prompt, tools and gates; it has an address where they have a key, and it costs nothing. It is offered (grids, ChatForm's `@local`, agent accounts) only once an admin has connected it.
+
+- `GET /api/agents/local` → `{ local: { configured, model, address? }, models }` (`address` to an admin only).
+- `PUT /api/agents/local` `{ address }`: an admin, in person, at the server's computer (`network.ts` LOCAL_ONLY), and never on a hosted server. The address is `localhost` or a loopback or private number (`localAddress`): no other name, no link-local, no sign-in or query in it. It is asked for its models first, redirects are not followed, and what answered is told by its status alone. It is checked again each time it is used, and nothing in an ask can name another.
+- `PUT /api/agents/local/model` `{ model }` sets the default; `DELETE /api/agents/local` `{ confirm: true }` forgets it, and its seats stop.
+- It is given four times the usual silence (a model may have to be read off the disk first). `<think>` text a server leaves in an answer goes to the run's reasoning, never to the answer. A call that comes without an id, or with its arguments as an object, is taken.
+- A model needs to be able to call tools, and a context of 16,000 tokens or more: Ollama cuts a longer prompt short without saying so (`OLLAMA_CONTEXT_LENGTH`).
+
+A turn that breaks off on any of these APIs now costs only itself: what the seat remembers is written when a turn ends well.
+
 ### Claude on the API, between asks (2026-12-24, `apihistory.ts`)
 
 - The default is **Claude Opus 5.6** (`claude-opus-5-6`). Anthropic serves it only to organizations that keep 30 days of data; one with zero data retention gets a 400 and picks Opus 5.5 in Settings → Agents.

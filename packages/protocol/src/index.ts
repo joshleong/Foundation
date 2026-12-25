@@ -141,8 +141,8 @@ export interface PostedAgent {
 }
 
 /** what an agent is, as the server knows it (docs/agent-harness.md §1) */
-/** the server's three Claudes; models from other labs on their APIs (apps/server/src/vendors.ts); and T3, its own harness */
-export type AgentKind = "claude-account" | "claude-api" | "claude-federated" | "openai-api" | "gemini-api" | "kimi-api" | "amazon-api" | "t3";
+/** the server's three Claudes; models from other labs on their APIs, and a model on the server's own computer (apps/server/src/vendors.ts); and T3, its own harness */
+export type AgentKind = "claude-account" | "claude-api" | "claude-federated" | "openai-api" | "gemini-api" | "kimi-api" | "amazon-api" | "local-openai" | "t3";
 
 /** a run's plan as everyone on the grid sees it: carried on the crew's awareness (docs/agent-harness.md §2) */
 export interface CrewPlan {

@@ -577,6 +577,7 @@ const VENDOR_WORD: Record<string, string> = { openai: "OpenAI's API", gemini: "G
 /** what an agent runs on, from its `via`, as a person reads it */
 export function viaWord(via: string): string {
   if (via === "claude") return "Claude";
+  if (via === "local") return "a model on the server's computer";
   if (via.startsWith("t3:")) return `T3 · ${via.slice(3)}`;
   return (via.startsWith("api:") && VENDOR_WORD[via.slice(4)]) || via;
 }

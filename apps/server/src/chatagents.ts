@@ -62,7 +62,7 @@ import { accountAbout, accountByRequest, accountCharacter, accountName, archiveA
 import { followRun, sessionTurns, startRun, stopRun, titleOf } from "./agent.ts";
 import { availableAgents } from "./posted.ts";
 import { defaultKind, kindOfKey } from "./agentkinds.ts";
-import { VENDOR_LIST, VENDORS, vendorKey } from "./vendors.ts";
+import { MODEL_SOURCES, VENDORS, vendorOfKey, vendorReady } from "./vendors.ts";
 import { crewOn } from "./crew.ts";
 import { listBoards } from "./boards.ts";
 import { roster } from "./characters.ts";
@@ -87,7 +87,7 @@ create table if not exists chat_agent_threads (
 
 export interface ChatAgentInfo {
   name: string;
-  /** "claude" · "shiba" · "t3:<id>" · "api:<vendor>" (vendors.ts) · a crew member's own ("claude" or "t3:<id>") */
+  /** "claude" · "shiba" · "t3:<id>" · "api:<vendor>" and "local" (vendors.ts) · a crew member's own ("claude" or "t3:<id>") */
   via: string;
   kind: "claude" | "shiba" | "t3" | "vendor" | "crew" | "account";
   /** whose model it is, for the monogram (posted.ts providerOfT3) */
@@ -155,12 +155,12 @@ export function chatAgents(opts: { faces?: boolean } = {}): ChatAgentInfo[] {
       character: faces[name] ?? faces[a.name] ?? null, t3: id, tools: a.tools,
     });
   }
-  // another lab's model, once an admin has stored its key: Foundation's own runtime, on that vendor only
-  const vendors: ChatAgentInfo[] = VENDOR_LIST.filter((v) => vendorKey(v)).flatMap((v) => {
+  // another lab's model, once an admin has stored its key, and the one on this computer: Foundation's own runtime, on that one only
+  const vendors: ChatAgentInfo[] = MODEL_SOURCES.filter(vendorReady).flatMap((v) => {
     const a = agents.find((x) => x.key === VENDORS[v].key);
     if (!a) return [];
-    const name = out.some((x) => x.name.toLowerCase() === a.name.toLowerCase()) || getAccount(a.name) ? `${a.name} (API)` : a.name;
-    return [{ name, via: a.key, kind: "vendor" as const, provider: a.provider, where: "cloud" as const, host: "foundation" as const, service: a.service, state: a.ready ? ("ready" as const) : ("off" as const), ...(a.ready ? {} : { why: a.why }), character: faces[name] ?? faces[a.name] ?? null, tools: a.tools }];
+    const name = out.some((x) => x.name.toLowerCase() === a.name.toLowerCase()) || getAccount(a.name) ? `${a.name} (${v === "local" ? "this computer" : "API"})` : a.name;
+    return [{ name, via: a.key, kind: "vendor" as const, provider: a.provider, where: v === "local" ? ("this computer" as const) : ("cloud" as const), host: "foundation" as const, service: a.service, state: a.ready ? ("ready" as const) : ("off" as const), ...(a.ready ? {} : { why: a.why }), character: faces[name] ?? faces[a.name] ?? null, tools: a.tools }];
   });
   out.push(...vendors);
   // agent accounts (chataccounts.ts): each runs on its runtime (via), as ready as that runtime is
@@ -420,7 +420,7 @@ function runOwn(t: Turn, agent: ChatAgentInfo, asked: ChatMessage, folded: numbe
     user: t.user,
     prompt,
     // a vendor's agent (or an account on one) runs on that vendor and nothing else; Claude follows the server's default
-    ...(agent.via.startsWith("api:") ? { kind: kindOfKey(agent.via) ?? undefined } : {}),
+    ...(vendorOfKey(agent.via) ? { kind: kindOfKey(agent.via) ?? undefined } : {}),
     session: sessionFor(t.channel, agent.name),
     chat: { agent: agent.name, context: chatContext(c, t.root, asked.id, t.user, agent.name), system: chatSystem(agent, c, t.user, Boolean(t.root)) },
   });
@@ -899,7 +899,7 @@ export function accountRuntime(raw: unknown): string {
   const via = typeof raw === "string" && raw ? raw.trim() : "claude";
   if (via === "claude") return via;
   if (chatAgents({ faces: false }).some((a) => (a.kind === "t3" || a.kind === "vendor") && a.via === via)) return via;
-  throw new HttpError(400, `via: "claude", a vendor with a key ("api:<vendor>") or one of this server's T3 agents ("t3:<id>"), not “${via.slice(0, 60)}”`);
+  throw new HttpError(400, `via: "claude", a vendor with a key ("api:<vendor>"), the local model ("local") or one of this server's T3 agents ("t3:<id>"), not “${via.slice(0, 60)}”`);
 }
 
 /**

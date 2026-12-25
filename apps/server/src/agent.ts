@@ -23,7 +23,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { AgentGridView, AgentKind } from "@foundation/protocol";
 import { apiClient, apiKey, defaultKind, defaultModel, federationState, runtimeOfKind, scrub } from "./agentkinds.ts";
-import { VENDORS, vendorFailure, vendorFetch, vendorKey, vendorModel, vendorOfKind, type Vendor } from "./vendors.ts";
+import { LOCAL_PATIENCE, splitThinking, VENDORS, vendorFailure, vendorFetch, vendorModel, vendorOfKind, vendorReady, type Vendor } from "./vendors.ts";
 import { childOptions, execFileChild, execFileSyncChild, execFileText, spawnChild, type ChildOptions, type ChildProcess, type ExecFileOptions, type ExecFileSyncOptions, type SpawnOptions } from "./child.ts";
 import { randomBytes } from "node:crypto";
 import { writeFileSync, rmSync } from "node:fs";
@@ -252,7 +252,8 @@ export function runtimeFor(kind: AgentKind): { runtime: AgentRuntime } | { error
   if (runtime === "api") return apiKey().key ? { runtime } : { error: "This seat runs on Foundation's Anthropic API key, and none is set: an admin adds one in Settings → Agents. It never falls back to the Claude subscription." };
   if (runtime === "vendor") {
     const v = vendorOfKind(kind)!;
-    return vendorKey(v) ? { runtime } : { error: `This seat runs on ${VENDORS[v].company}'s API, and no key is set: an admin adds one in Settings → Agents. It never falls back to another model.` };
+    if (v === "local" && !vendorReady(v)) return { error: "This seat runs on a model on the server's own computer, and none is set up: an admin adds one in Settings → Agents. It never falls back to another model." };
+    return vendorReady(v) ? { runtime } : { error: `This seat runs on ${VENDORS[v].company}'s API, and no key is set: an admin adds one in Settings → Agents. It never falls back to another model.` };
   }
   const fed = federationState();
   return fed.configured ? { runtime } : { error: fed.why ?? "Federated identity isn't set up." };
@@ -831,7 +832,8 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
   const key = `${v}:${convKey(opts)}`;
   // A spoken answer is based only on this room's transcript. No shared grid files, memory or tools.
   const spoken = opts.chat?.spoken ? opts.chat : null;
-  const history: ChatMessage[] = spoken ? [] : vendorHistories.get(key) ?? [];
+  // a copy, kept only when the turn ends well: a turn that broke off costs itself, and the next one starts from the last good one
+  const history: ChatMessage[] = spoken ? [] : [...(vendorHistories.get(key) ?? [])];
   const pictures = spoken ? [] : askPictures(opts.boardId, opts.prompt);
   const said = `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}`;
   history.push({ role: "user", content: pictures.length ? [{ type: "text", text: said }, ...pictures.map((p) => ({ type: "image_url" as const, image_url: { url: `data:${p.mime};base64,${p.base64}` } }))] : said });
@@ -840,8 +842,8 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
   const tools = spoken ? {} : { tools: vendorTools(toolsMode), tool_choice: "auto" };
   const system = spoken ? spoken.system : SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : "");
   let usage = { input: 0, output: 0 };
-  const quiet = silenceMs();
-  const who = VENDORS[v].company;
+  const quiet = silenceMs() * (v === "local" ? LOCAL_PATIENCE : 1);
+  const who = v === "local" ? VENDORS[v].company : `${VENDORS[v].company}'s API`;
 
   for (let step = 0; step < 24; step++) {
     if (opts.signal.aborted) throw new Error("stopped");
@@ -851,31 +853,43 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
       res = await vendorFetch(v, "/chat/completions", { body: { model, messages: [{ role: "system", content: system }, ...history], ...tools, ...VENDORS[v].ask }, signal: opts.signal, timeoutMs: quiet });
     } catch (e) {
       if (opts.signal.aborted) throw new Error("stopped");
-      if ((e as Error)?.name === "AbortError") throw new Error(`${who}'s API sent nothing for ${Math.round(quiet / 1000)} s, so the run was stopped. Try again in a moment.`);
-      throw new Error(`Couldn't reach ${who}'s API: ${scrub((e as Error)?.message ?? String(e)).slice(0, 300)}`);
+      if ((e as Error)?.name === "AbortError") throw new Error(`${who} sent nothing for ${Math.round(quiet / 1000)} s, so the run was stopped. Try again in a moment.`);
+      throw new Error(v === "local" ? "The local model server didn't answer. Is it running on its computer?" : `Couldn't reach ${who}: ${scrub((e as Error)?.message ?? String(e)).slice(0, 300)}`);
     }
     if (!res.ok) throw new Error(await vendorFailure(v, res));
-    const json = (await res.json()) as {
-      choices?: Array<{ finish_reason?: string; message?: { content?: string | null; reasoning_content?: string | null; tool_calls?: Array<{ id: string; type?: string; function?: { name?: string; arguments?: string } }> } }>;
+    const json = (await res.json().catch(() => {
+      throw new Error(`${who} answered with something that isn't a reply. Ask again.`);
+    })) as {
+      choices?: Array<{ finish_reason?: string; message?: { content?: string | null; reasoning_content?: string | null; reasoning?: string | null; tool_calls?: Array<{ id?: string; type?: string; function?: { name?: string; arguments?: unknown } }> } }>;
       usage?: { prompt_tokens?: number; completion_tokens?: number };
-    };
-    usage = { input: usage.input + (json.usage?.prompt_tokens ?? 0), output: usage.output + (json.usage?.completion_tokens ?? 0) };
-    const choice = json.choices?.[0];
+    } | null;
+    usage = { input: usage.input + (json?.usage?.prompt_tokens ?? 0), output: usage.output + (json?.usage?.completion_tokens ?? 0) };
+    const choice = json?.choices?.[0];
     const msg = choice?.message;
-    if (!msg) throw new Error(`${who}'s API answered with no message.`);
+    if (!msg) throw new Error(`${who} answered with no message.`);
+    if (v === "local" && typeof msg.content === "string") {
+      const { thinking, text } = splitThinking(msg.content);
+      msg.content = text;
+      msg.reasoning_content ??= msg.reasoning || thinking || null;
+    }
     if (spoken && msg.tool_calls?.length) throw new Error("A spoken reply cannot use tools.");
     if (msg.reasoning_content) emit({ type: "thinking", text: msg.reasoning_content });
     if (msg.content) emit({ type: "text", text: msg.content });
-    const calls = (msg.tool_calls ?? []).filter((c) => c?.id && c.function?.name);
-    history.push({ role: "assistant", content: msg.content ?? null, ...(calls.length ? { tool_calls: calls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.function!.name!, arguments: c.function!.arguments ?? "{}" } })) } : {}) });
+    // some local servers leave a call without an id, or give its arguments as an object
+    const calls = (Array.isArray(msg.tool_calls) ? msg.tool_calls : []).filter((c) => c?.function?.name && (c.id || v === "local")).map((c, i) => ({
+      id: c.id || `call_${step}_${i}`,
+      type: "function" as const,
+      function: { name: String(c.function!.name), arguments: typeof c.function!.arguments === "string" ? c.function!.arguments : JSON.stringify(c.function!.arguments ?? {}) },
+    }));
+    history.push({ role: "assistant", content: msg.content ?? null, ...(calls.length ? { tool_calls: calls } : {}) });
     if (choice?.finish_reason === "content_filter") throw new Error("The model declined this request.");
     if (!calls.length) break;
     const results = await Promise.all(
       calls.map(async (c) => {
-        const name = c.function!.name!;
+        const name = c.function.name;
         let input: unknown = {};
         try {
-          input = JSON.parse(c.function!.arguments || "{}");
+          input = JSON.parse(c.function.arguments || "{}");
         } catch {
           emit({ type: "tool_result", name, ok: false, summary: "its arguments weren't JSON" });
           return { role: "tool" as const, tool_call_id: c.id, content: "Error: the arguments weren't valid JSON. Call the tool again with a JSON object." };

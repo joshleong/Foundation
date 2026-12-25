@@ -32,7 +32,7 @@ import { createAsk, listAsks, resolveAsk, startHermes } from "./hermes.ts";
 import { getJob, jobShown, listJobs, startJob } from "./jobs.ts";
 import { claudeAccount, followRun, listSessions, pickRuntime, runtimes, seatRuns, sessionTurns, settleOrphanRuns, startRun, stopAllRuns, stopEveryRun, stopRun } from "./agent.ts";
 import { apiState, claudeModels, clearApiKey, federationState, setApiKey, setDefaultModel, setFederation } from "./agentkinds.ts";
-import { clearVendorKey, parseVendor, setVendorKey, setVendorModel, vendorModels, vendorStates } from "./vendors.ts";
+import { clearLocalAddress, clearVendorKey, localState, parseVendor, setLocalAddress, setVendorKey, setVendorModel, vendorModels, vendorStates } from "./vendors.ts";
 import { t3Thread, t3Threads } from "./t3.ts";
 import { hostTerminals, requestHostTerminal } from "./hostterm.ts";
 import { cardPageOf, hostBrowserRunning, requestHostBrowser } from "./hostbrowser.ts";
@@ -1414,6 +1414,30 @@ r.on("PUT", "/api/agents/vendors/:vendor/model", async (req) => {
   const v = parseVendor(req.params.vendor);
   const { model } = await readJson<{ model?: unknown }>(req);
   return { vendor: await setVendorModel(u, v, model) };
+});
+// the model on this computer: an address and no key, set by an admin at this computer (network.ts LOCAL_ONLY)
+r.get("/api/agents/local", async (req) => {
+  const u = requirePerson(req, "Reading how the local model is set up");
+  const { models } = await vendorModels("local");
+  return { local: localState(u.role === "admin"), models };
+});
+r.on("PUT", "/api/agents/local", async (req) => {
+  const u = claudeAdmin(req, "Setting where the local model is");
+  requireLocalFeature("t3", "A model on the server's own computer");
+  const { address } = await readJson<{ address?: unknown }>(req);
+  return { local: await setLocalAddress(u, address) };
+});
+r.delete("/api/agents/local", async (req) => {
+  const u = claudeAdmin(req, "Forgetting the local model");
+  const { confirm } = await readJson<{ confirm?: unknown }>(req);
+  if (confirm !== true) throw new HttpError(400, "Forgetting the local model needs confirm: true. Seats that run on it stop until one is set again.");
+  return { local: clearLocalAddress(u) };
+});
+r.on("PUT", "/api/agents/local/model", async (req) => {
+  const u = claudeAdmin(req, "Choosing the local model");
+  const { model } = await readJson<{ model?: unknown }>(req);
+  await setVendorModel(u, "local", model);
+  return { local: localState(true) };
 });
 r.post("/api/boards/:id/agents", async (req) => {
   const u = requireUser(req);

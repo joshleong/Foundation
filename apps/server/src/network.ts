@@ -439,6 +439,8 @@ export const LOCAL_ONLY: Array<[string | null, RegExp, string]> = [
   [null, /^\/api\/boards\/[^/]+\/vision(\/|$)/, "Vision on this computer"],
   [null, /^\/api\/chat\/attach\/place$/, "Attaching from a folder on this computer"],
   [null, /^\/api\/server\/(network|invites|sessions|page)(\/|$)/, "This server's settings"],
+  ["PUT", /^\/api\/agents\/local$/, "Where the local model is"],
+  ["DELETE", /^\/api\/agents\/local$/, "Where the local model is"],
   ["POST", /^\/api\/chat\/reach\/mail$/, "The mail service's key"],
   ["POST", /^\/api\/chat\/bridges\/[^/]+$/, "A bridge's credentials"],
   ["POST", /^\/api\/chat\/bridges\/[^/]+\/(keys|check)$/, "A bridge's credentials"],
