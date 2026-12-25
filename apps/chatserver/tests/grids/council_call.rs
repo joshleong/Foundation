@@ -176,7 +176,10 @@ async fn a_posted_seat_takes_one_named_turn_writes_one_note_and_keeps_only_the_s
     assert_eq!(first["id"], kept["id"]);
     assert!(!first.to_string().contains("from Kai"));
     assert!(!first.to_string().contains("peerId"));
-    assert_eq!(first["lines"].as_array().unwrap().len(), 4);
+    // Ada's line that named nobody is hers, so it is kept; Rowan's refused answer to it was never a line.
+    assert!(first.to_string().contains("What should we check next?"));
+    assert!(!first.to_string().contains("The fixture."));
+    assert_eq!(first["lines"].as_array().unwrap().len(), 5);
 }
 
 #[tokio::test]
