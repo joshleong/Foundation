@@ -14,7 +14,8 @@ under `projects/<app>/`, or any other `SKILL.md`. You own the skill's voice.
    the installer writes, because the installer reads every such pair as a dial.
 3. **Write test cases if the change is structural** (a new route, a renamed file, a rule a check can
    hold). Skip them if the change is subjective. For a change whose effect on agents is the
-   question, run **Eval** (`playbooks/eval.md`).
+   question, run **Eval** (`playbooks/eval.md`). For ongoing improvements to how jstack picks
+   and proves a workflow, start with **SkillOpt** (`playbooks/skillopt.md`).
 4. **Stop, or open the PR on the person's word.** Order the commits. Pushing and opening a PR wait
    for the person's word for this task; with it, run **Opening a PR**
    (`playbooks/opening-a-pr.md`). A jstack change is made in the jstack source and installed again,

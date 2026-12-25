@@ -24,7 +24,8 @@ Group the mistakes into classes. A class counts once it has happened twice. Cite
 1. **Eliminate it with architecture.** Give each piece of state one owner and each task one supported way. Hide internals so the wrong import fails. Replace hand-synced lists with one source of truth. Delete old ways and dead code an agent would copy.
 2. **Enforce it with types so the bad state cannot be written.** If bad code still compiles, add a lint or CI check whose error names the file, type, or function to use instead. If the pattern is already common, fail only when a change adds more: a ratchet, a count with a baseline it may not rise above (**Ratchet, Do Not Remind**, `principles/ratchet-do-not-remind.md`).
 3. **Test the behaviour.** Fix or delete any test that still passes when the behaviour it checks breaks, or that fails when only the internals change (**Test Behaviour, Not Implementation**, `principles/test-behavior-not-implementation.md`).
-4. **Write docs or agent rules last, only for judgment calls.** Nothing fails when an agent skips them.
+4. **Write docs or agent rules last, only for judgment calls.** For a recurring decision in
+   jstack, use `playbooks/skillopt.md` to test whether a proposed rule transfers to other jobs.
 
 ## Fix and prove
 
