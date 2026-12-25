@@ -47,14 +47,18 @@ What differs:
    alphabet without look-alikes, valid for 10 minutes. It is asked for only from this computer or a
    private-network peer (as an invitation is), never through a proxy, and wrong codes are limited:
    10 a person and 50 in all in 15 minutes. The code is told once, to the display that said hello.
-5. **Forgetting a screen needs `confirm`.** Its token goes with it, and the display returns to
+5. **A screen follows only the person who pressed.** `follow` names one open window (its presence on
+   the grid), and the server takes it only if that person's own sync socket holds it there. It moves
+   the screen's view of a grid it already shows, and nothing else. Close the window and nobody is
+   followed.
+6. **Forgetting a screen needs `confirm`.** Its token goes with it, and the display returns to
    showing a code.
 
 ## The shape
 
 ```text
 Screen   { id, name, kind: vibe_board|tv|projector|browser, pairedBy, pairedAt,
-           showing: { board, boardName, section?, by, at } | null,
+           showing: { board, boardName, section?, follow?, by, at } | null,
            lastSeen }                                  online = seen in the last 15 s
 Pending  { code (shown), codeHash, expiresAt }          before a person pairs it
 ```
@@ -67,7 +71,7 @@ Server: `apps/server/src/screens.ts` (table `screens`); routes:
 | `GET /api/screens/me` | the display (its cookie) | `pending` (never the code again), or `paired` with its name and what it shows; marks it seen |
 | `POST /api/screens/pair` | a person, not a viewer | `{ code, name, kind }` pairs the display showing that code |
 | `GET /api/screens` | a person, not a viewer | the team's screens, whether each is online, and what each shows |
-| `POST /api/screens/:id/show` | a person who can see the grid, not a viewer | `{ board, section? }` |
+| `POST /api/screens/:id/show` | a person who can see the grid, not a viewer | `{ board, section?, follow? }`; the same grid framed another way keeps the screen's socket |
 | `POST /api/screens/:id/stop` | a person, not a viewer | it shows nothing |
 | `POST /api/screens/:id/rename` | a person, not a viewer | `{ name }` |
 | `DELETE /api/screens/:id` | a person, not a viewer, with `{ confirm: true }` | forgets it |
@@ -84,14 +88,27 @@ Server: `apps/server/src/screens.ts` (table `screens`); routes:
   for a minute. Touch can pan and zoom it. When what it shows changes, the page reloads onto it.
 - **In the Clipboard** (the top bar's tool and the tray's window): a **Screens** pane. Each screen
   shows its name, kind and state (Showing *grid*, Ready, Offline). Pick a grid and press **Show**;
-  **Stop** clears it. **Pair a screen** takes the code, a name and the kind.
+  **Stop** clears it. **Follow me** puts up the grid open in this window and keeps the screen on what
+  this window shows, as you move, zoom and **Present** (P). **Pair a screen** takes the code, a name and the kind.
+
+## Follow me
+
+The followed window publishes one rectangle, the part of the grid in its open paper, in its presence
+(`view`, ten times a second at most, and only while a screen follows it). The screen fits that
+rectangle to its own shape, so a laptop and a wall show the same part, the wall with more around it.
+Present moves the same view, so presenting steps the wall too. A pill over the grid says which screen
+follows you, with Stop. A touch on the screen holds its view for 8 seconds, then the presenter has it
+back. Code: `apps/client/src/screens/lead.ts`, `view.ts`, `ScreenLead.tsx`.
+
+It isn't in the tray's window, which has no grid open to follow.
 
 ## Not done here
 
 - **A section from the pane:** the route takes `section`, and the screen frames it; the pane offers
   only whole grids.
-- **Follow me:** the screen following a person's camera as they move (a presenter driving the room).
-- **Present** on a screen (stepping section by section).
+- **Following across grids:** opening another grid ends it; press Follow me there.
+- **What opens over the grid** (a picture or a pile full size, a card's editor) stays on the
+  presenter's own window: the screen follows the view, not the window.
 - **Casting** to a TV with no browser (Chromecast, AirPlay), and the Vibe Board's own screen
   mirroring. Both work today without Foundation for a window, but they send video, not the grid.
 - **HTTPS on the network:** On your network is plain http (SPEC §7).

@@ -1,6 +1,7 @@
 /**
  * Screens, in the Clipboard (docs/screens.md): the room's displays paired with this server. Pick a grid
- * and press Show to put it on one, live; Stop clears it. Pair a screen takes the code the display
+ * and press Show to put it on one, live; Stop clears it. Follow me puts up the grid open in this window
+ * and keeps the screen on what this window shows (lead.ts). Pair a screen takes the code the display
  * shows. `ScreensView` draws (and #/design feeds it a specimen); `ScreensPane` feeds it from the server.
  */
 import { useCallback, useEffect, useState } from "react";
@@ -9,6 +10,7 @@ import { isListedGrid, loadGrids, useGrids, type BoardRow } from "../lib/grids";
 import { CloseGlyph } from "../shell/glyphs";
 import { Select } from "../ui/Select";
 import { forgetScreen, listScreens, pairScreen, screenState, showOnScreen, SCREEN_KINDS, stopScreen, type Screen, type ScreenKind } from "./api";
+import { dropFollower, followMe, stopFollowing, useLead } from "./lead";
 import "./screens.css";
 
 export const ScreenGlyph = ({ size = 16, kind = "browser" }: { size?: number; kind?: ScreenKind }) => (
@@ -41,13 +43,22 @@ export interface ScreensViewProps {
   onPair(code: string, name: string, kind: ScreenKind): void;
   onShow(screen: string, board: string): void;
   onStop(screen: string): void;
+  /** the screens following this window; null where no grid is open to follow (the tray's window) */
+  leading: string[] | null;
+  onFollow(screen: string, on: boolean): void;
   onForget(screen: string): void;
   onDismiss(): void;
 }
 
-function ScreenRow({ s, grids, current, busy, onShow, onStop, onForget }: { s: Screen; grids: BoardRow[]; current: string } & Pick<ScreensViewProps, "busy" | "onShow" | "onStop" | "onForget">) {
+function ScreenRow({ s, grids, current, busy, leading, onShow, onStop, onFollow, onForget }: { s: Screen; grids: BoardRow[]; current: string } & Pick<ScreensViewProps, "busy" | "leading" | "onShow" | "onStop" | "onFollow" | "onForget">) {
   const [pick, setPick] = useState(s.showing?.board ?? (grids.some((g) => g.id === current) ? current : (grids[0]?.id ?? "")));
   const [forgetting, setForgetting] = useState(false);
+  const follows = !!leading?.includes(s.id);
+  // Follow me, or someone else's Show, moves the screen to another grid: the picker says the one that is up
+  const up = s.showing?.board;
+  useEffect(() => {
+    if (up) setPick(up);
+  }, [up]);
   const here = !!s.showing && s.showing.board === pick;
   return (
     <div role="listitem" className={`scr-row${s.online ? " is-online" : ""}${s.showing ? " is-showing" : ""}`} data-screen-id={s.id}>
@@ -59,7 +70,6 @@ function ScreenRow({ s, grids, current, busy, onShow, onStop, onForget }: { s: S
         <span>
           <i className="scr-dot" aria-hidden />
           {screenState(s)}
-          {s.showing && s.online ? ` · by ${s.showing.by}` : ""}
         </span>
       </span>
       <span className="scr-acts">
@@ -82,6 +92,11 @@ function ScreenRow({ s, grids, current, busy, onShow, onStop, onForget }: { s: S
             ) : (
               <button type="button" className="cb-act is-main" disabled={!pick || busy === s.id} onClick={() => onShow(s.id, pick)}>
                 Show
+              </button>
+            )}
+            {leading && (
+              <button type="button" className={`cb-act scr-follow${follows ? " is-on" : ""}`} aria-pressed={follows} disabled={busy === s.id} onClick={() => onFollow(s.id, !follows)} data-tip={follows ? "Go back to the whole grid" : "Show what this window shows, as you move and present"}>
+                Follow me
               </button>
             )}
             <button type="button" className="cb-x" aria-label={`Forget ${s.name}`} data-tip="Forget this screen" onClick={() => setForgetting(true)}>
@@ -153,7 +168,7 @@ export function ScreensView(p: ScreensViewProps) {
       ) : (
         <div className="scr-list" role="list" aria-label="The room's screens">
           {p.screens.map((s) => (
-            <ScreenRow key={s.id} s={s} grids={p.grids} current={p.current} busy={p.busy} onShow={p.onShow} onStop={p.onStop} onForget={p.onForget} />
+            <ScreenRow key={s.id} s={s} grids={p.grids} current={p.current} busy={p.busy} leading={p.leading} onShow={p.onShow} onStop={p.onStop} onFollow={p.onFollow} onForget={p.onForget} />
           ))}
         </div>
       )}
@@ -166,6 +181,7 @@ export function ScreensPane() {
   const all = useGrids();
   const grids = all.filter(isListedGrid);
   const [screens, setScreens] = useState<Screen[] | null>(null);
+  const lead = useLead();
   const [pairing, setPairing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -208,8 +224,10 @@ export function ScreensPane() {
       onPairStart={() => setPairing(true)}
       onPairCancel={() => setPairing(false)}
       onPair={(code, name, kind) => void run("pair", () => pairScreen(code, name, kind).then(() => setPairing(false)))}
-      onShow={(id, board) => void run(id, () => showOnScreen(id, board))}
-      onStop={(id) => void run(id, () => stopScreen(id))}
+      onShow={(id, board) => void run(id, () => (dropFollower(id), showOnScreen(id, board)))}
+      onStop={(id) => void run(id, () => (dropFollower(id), stopScreen(id)))}
+      leading={lead.window && grids.some((g) => g.id === lead.window!.board) ? lead.screens.map((s) => s.id) : null}
+      onFollow={(id, on) => void run(id, () => (on ? followMe(screens.find((s) => s.id === id)!) : stopFollowing(id)))}
       onForget={(id) => void run(id, () => forgetScreen(id))}
       onDismiss={() => setSaid(null)}
     />

@@ -5,8 +5,9 @@
  * Not paired: a code in large type and where to type it; a fresh code once it runs out. Paired and
  * given nothing: its name, at rest. Given a grid: the grid itself, live, with no chrome (the shell's
  * presenting floor, as a watched build uses), framed whole (or on the section it was given) and kept
- * framed as the grid grows; touch can still pan and zoom it. The display asks every few seconds what
- * it should show, and reloads onto a new grid, as Control's receiver page does.
+ * framed as the grid grows, or following the view of the person who pressed Follow me (lead.ts); touch
+ * can still pan and zoom it. The display asks every few seconds what it should show, and reloads onto
+ * a new grid, as Control's receiver page does.
  */
 import { useEffect, useRef, useState } from "react";
 import type { UserInfo } from "@foundation/protocol";
@@ -16,6 +17,7 @@ import { Shell } from "../shell/Shell";
 import { requestSnap } from "../state/store";
 import { setUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
+import { fitView, viewOf } from "./view";
 import { screenHello, screenMe, spacedCode, type Me, type Showing } from "./api";
 import "../timeline/watch.css";
 import "./screens.css";
@@ -24,10 +26,13 @@ const ASK_MS = 3000;
 /** a person who touched the grid keeps their view this long before it is framed again */
 const HANDS_OFF_MS = 60_000;
 const REFRAME_MS = 20_000;
+/** while it follows someone, a touch holds the view only this long: the presenter gets the wall back */
+const FOLLOW_HANDS_OFF_MS = 8_000;
 
 export type Phase = { at: "starting" } | { at: "pending"; code: string; expires: number } | { at: "rest"; name: string } | { at: "showing"; name: string; showing: Showing } | { at: "lost"; why: string };
 
-const showingKey = (s: Showing | null | undefined) => (s ? `${s.board}|${s.section ?? ""}` : "");
+/** the same grid framed another way (a section, someone's view) is not another thing to load */
+const framing = (s: Showing) => `${s.board}|${s.section ?? ""}|${s.follow ?? ""}`;
 
 /** the grid on the wall: the real shell, its chrome away, framed and kept framed */
 function ScreenGrid({ showing }: { showing: Showing }) {
@@ -43,25 +48,39 @@ function ScreenGrid({ showing }: { showing: Showing }) {
     if (!user) return;
     let touched = 0;
     const touch = () => (touched = Date.now());
-    const frame = () => requestSnap(showing.section ? { kind: "section", id: showing.section } : { kind: "all" });
+    const followed = () => (showing.follow === null ? null : viewOf((activeBoard()?.awareness.getStates().get(showing.follow) as { view?: unknown } | undefined)?.view));
+    const frame = () => {
+      const v = followed();
+      requestSnap(v ? { kind: "view", ...fitView(v, window.innerWidth, window.innerHeight) } : showing.section ? { kind: "section", id: showing.section } : { kind: "all" });
+    };
+    // following: each move of theirs, as it reaches this screen
+    let seen = "";
+    const follow = () => {
+      const key = JSON.stringify(followed());
+      if (key === seen || Date.now() - touched < FOLLOW_HANDS_OFF_MS) return;
+      seen = key;
+      frame();
+    };
+    const following = showing.follow === null ? undefined : setInterval(follow, 100);
     // the first frame once the grid has come in, then again while nobody is holding the view
     const first = setInterval(() => {
       if (activeBoard()?.status !== "live") return;
       clearInterval(first);
       frame();
     }, 200);
-    const again = setInterval(() => Date.now() - touched > HANDS_OFF_MS && frame(), REFRAME_MS);
+    const again = setInterval(() => Date.now() - touched > HANDS_OFF_MS && !followed() && frame(), REFRAME_MS);
     window.addEventListener("pointerdown", touch, true);
     window.addEventListener("wheel", touch, true);
     window.addEventListener("resize", frame);
     return () => {
       clearInterval(first);
       clearInterval(again);
+      clearInterval(following);
       window.removeEventListener("pointerdown", touch, true);
       window.removeEventListener("wheel", touch, true);
       window.removeEventListener("resize", frame);
     };
-  }, [user, showing.section]);
+  }, [user, showing.section, showing.follow]);
   if (!user) return <div className="screen-page" />;
   return (
     <>
@@ -100,7 +119,7 @@ export function ScreenPage() {
           return next();
         }
         const s = me.screen!;
-        const key = showingKey(s.showing);
+        const key = s.showing?.board ?? "";
         if (shown.current && key !== shown.current) return void window.location.reload();
         if (s.showing) {
           shown.current = key;
@@ -109,7 +128,7 @@ export function ScreenPage() {
             url.searchParams.set("board", s.showing.board);
             window.history.replaceState(null, "", url);
           }
-          setPhase((p) => (p.at === "showing" && showingKey(p.showing) === key ? p : { at: "showing", name: s.name, showing: s.showing! }));
+          setPhase((p) => (p.at === "showing" && framing(p.showing) === framing(s.showing!) ? p : { at: "showing", name: s.name, showing: s.showing! }));
         } else setPhase({ at: "rest", name: s.name });
         next();
       } catch (e) {
@@ -144,7 +163,7 @@ export function ScreenPage() {
     return () => clearInterval(t);
   }, [phase.at]);
 
-  if (phase.at === "showing") return <ScreenGrid key={showingKey(phase.showing)} showing={phase.showing} />;
+  if (phase.at === "showing") return <ScreenGrid key={phase.showing.board} showing={phase.showing} />;
   return <ScreenFace phase={phase} />;
 }
 

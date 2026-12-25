@@ -17,6 +17,8 @@ export interface Showing {
   board: string;
   boardName: string;
   section: string | null;
+  /** the presence whose view the screen follows (lead.ts), while that window has the grid open */
+  follow: number | null;
   by: string;
   at: number;
 }
@@ -42,7 +44,7 @@ export interface Me {
 // a person's Foundation
 export const listScreens = () => api<{ screens: Screen[] }>("/api/screens").then((r) => r.screens);
 export const pairScreen = (code: string, name: string, kind: ScreenKind) => api<{ screen: Screen }>("/api/screens/pair", { method: "POST", json: { code, name, kind } }).then((r) => r.screen);
-export const showOnScreen = (id: string, board: string, section?: string | null) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/show`, { method: "POST", json: { board, section: section ?? null } }).then((r) => r.screen);
+export const showOnScreen = (id: string, board: string, how: { section?: string; follow?: number } = {}) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/show`, { method: "POST", json: { board, ...how } }).then((r) => r.screen);
 export const stopScreen = (id: string) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/stop`, { method: "POST" }).then((r) => r.screen);
 export const renameScreen = (id: string, name: string) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/rename`, { method: "POST", json: { name } }).then((r) => r.screen);
 export const forgetScreen = (id: string) => api(`/api/screens/${encodeURIComponent(id)}`, { method: "DELETE", json: { confirm: true } });
@@ -54,8 +56,9 @@ export const screenMe = () => api<Me>("/api/screens/me");
 /** "K7P3QX" read across a room: two groups of three */
 export const spacedCode = (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`;
 
-/** what a screen's row says about it */
+/** what a screen's row says about it (the picker beside it names the grid) */
 export function screenState(s: Screen): string {
   if (!s.online) return s.lastSeen ? "Offline" : "Not seen yet";
-  return s.showing ? `Showing ${s.showing.boardName}` : "Ready";
+  if (!s.showing) return "Ready";
+  return s.showing.follow === null ? `Showing ${s.showing.boardName} · by ${s.showing.by}` : `Following ${s.showing.by}`;
 }

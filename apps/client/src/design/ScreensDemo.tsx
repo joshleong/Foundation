@@ -1,7 +1,7 @@
 /**
  * `#/design` → Cards → Screens in the room: the Clipboard's Screens pane fed a stand-in room (a
- * Vibe Board showing a grid, a TV at rest, a computer offline, the pairing form) at 560, 400 and
- * 260 px, and the display's own face before it has a grid (its code, then its name at rest). Nothing
+ * Vibe Board showing a grid, a TV at rest, a projector following this window, a computer offline, the
+ * pairing form as the tray draws it, without Follow me) at 560, 400 and 260 px, and the display's own face before it has a grid (its code, then its name at rest). Nothing
  * here asks the server.
  */
 import { useState } from "react";
@@ -20,12 +20,13 @@ const GRIDS = [
   { id: "rim", name: "Rim drive v3", role: "member" },
 ] as unknown as BoardRow[];
 const SCREENS: Screen[] = [
-  { id: "a", name: "Review wall", kind: "vibe_board", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: { board: "fan", boardName: "Fan programme", section: null, by: "Kai", at: NOW } },
+  { id: "a", name: "Review wall", kind: "vibe_board", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: { board: "fan", boardName: "Fan programme", section: null, follow: null, by: "Kai", at: NOW } },
   { id: "b", name: "Lobby TV", kind: "tv", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: null },
+  { id: "d", name: "Meeting room", kind: "projector", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: { board: "rim", boardName: "Rim drive v3", section: null, follow: 7, by: "Josh", at: NOW } },
   { id: "c", name: "Bench Pi", kind: "browser", pairedBy: "Kai", pairedAt: NOW, online: false, lastSeen: NOW - 86_400_000, showing: null },
 ];
 
-function Pane({ width, pairing = false, said = null }: { width: number; pairing?: boolean; said?: string | null }) {
+function Pane({ width, pairing = false, said = null, lead = true }: { width: number; pairing?: boolean; said?: string | null; lead?: boolean }) {
   const [p, setP] = useState(pairing);
   const [s, setS] = useState(said);
   return (
@@ -42,6 +43,8 @@ function Pane({ width, pairing = false, said = null }: { width: number; pairing?
         onPair={() => setP(false)}
         onShow={() => {}}
         onStop={() => {}}
+        leading={lead ? ["d"] : null}
+        onFollow={() => {}}
         onForget={() => {}}
         onDismiss={() => setS(null)}
       />
@@ -57,7 +60,7 @@ export function ScreensDemo() {
         <div className="cb-room" aria-hidden />
         <div className="send-demo-row">
           <Pane width={560} said="No screen is showing that code. Check the code on the screen; it changes every 10 minutes." />
-          <Pane width={400} pairing />
+          <Pane width={400} pairing lead={false} />
           <Pane width={260} />
         </div>
       </div>

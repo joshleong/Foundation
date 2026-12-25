@@ -142,6 +142,8 @@ body.is-room-screen .hud-room {
 }
 .scr-acts {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-2);
   margin-left: auto;
@@ -164,6 +166,15 @@ body.is-room-screen .hud-room {
 .scr-pick {
   min-width: 0;
   max-width: 180px;
+}
+/* pressed: this screen follows this window */
+.scr-follow.is-on {
+  border-color: var(--color-frost);
+  font-weight: 600;
+}
+/* over the grid of the window a screen follows (ScreenLead.tsx), in the slot of "Following an agent" */
+.scr-lead {
+  --crew: var(--color-ok);
 }
 .scr-pair {
   display: flex;

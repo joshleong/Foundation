@@ -30,5 +30,12 @@ wall was refused: 401 GET /api/screens/me ×2 (before its hello), 403 /api/capab
                   /api/characters, /api/prefs (decoration the grid draws without)
 ```
 
+## Follow me (`follow/`)
+
+From `e2e/screens.spec.ts` (Kai at 1440×900, the wall at 1920×1080): `01` Kai frames one card with a
+pill saying *Review wall follows your view*; `02` the wall has the same card in its middle; `03` Kai
+presents; `04` the wall steps with it, without the presenter's chrome. The wall never reloaded in
+between, and went back to the whole grid on Stop.
+
 Not run here: a real Vibe Board, TV or second computer on a LAN, and the desktop app's tray window
 (the same `ClipBoard` component as the top bar's tool).
