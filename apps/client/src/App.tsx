@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { MotionConfig } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { initNight } from "@foundation/ui";
@@ -7,9 +7,6 @@ import { Login } from "./login/Login";
 import { restoreMeeting } from "./login/meetingReturn";
 import { CalendarConnect } from "./settings/CalendarConnect";
 import { MeetingDoor } from "./panels/MeetingDoor";
-import { Shell } from "./shell/Shell";
-import { DesignPage } from "./design/DesignPage";
-import { Privacy } from "./privacy/Privacy";
 import { Tip } from "./shell/Tip";
 import { WindowControls } from "./shell/WindowControls";
 import { ServerSwitch } from "./backend/switch";
@@ -30,6 +27,11 @@ import "./settings/settings.css";
 // a phone's rules come last, over every surface's own (shell/phone.css)
 import "./shell/phone.css";
 import { installKeyboardFit } from "./lib/touch";
+
+const loadShell = () => import("./shell/Shell");
+const Shell = lazy(() => loadShell().then((m) => ({ default: m.Shell })));
+const DesignPage = lazy(() => import("./design/DesignPage").then((m) => ({ default: m.DesignPage })));
+const Privacy = lazy(() => import("./privacy/Privacy").then((m) => ({ default: m.Privacy })));
 
 initNight();
 initScrollbars();
@@ -108,15 +110,29 @@ function App() {
     else if (signedOut) document.title = "Foundation — Sign in";
   }, [isDesign, isPrivacy, preview, user, signedOut]);
 
+  // Warm the shell chunk during idle time on the sign-in screen so entering feels instant
+  useEffect(() => {
+    if (isDesign || isPrivacy || user) return;
+    const id = typeof requestIdleCallback === "function" ? requestIdleCallback(() => void loadShell()) : window.setTimeout(() => void loadShell(), 400);
+    return () => {
+      if (typeof cancelIdleCallback === "function") cancelIdleCallback(id);
+      else clearTimeout(id);
+    };
+  }, [isDesign, isPrivacy, user]);
+
   const content = isDesign ? (
     <>
-      <DesignPage />
+      <Suspense fallback={<div className="boot" />}>
+        <DesignPage />
+      </Suspense>
       <WindowControls />
       <Tip />
     </>
   ) : isPrivacy ? (
     <>
-      <Privacy />
+      <Suspense fallback={<div className="boot" />}>
+        <Privacy />
+      </Suspense>
       <Tip />
       <WindowControls />
     </>
@@ -128,7 +144,11 @@ function App() {
     </>
   ) : (
     <>
-      {user && <Shell user={user} route={preview ? "#/board" : route} titleActive={!signedOut} />}
+      {user && (
+        <Suspense fallback={<div className="boot" />}>
+          <Shell user={user} route={preview ? "#/board" : route} titleActive={!signedOut} />
+        </Suspense>
+      )}
       {!FLOWFORM && user && !signedOut && askCalendar && <CalendarConnect key={user.id} onDismiss={() => setAskCalendar(false)} />}
       {!FLOWFORM && user && !signedOut && <MeetingDoor />}
       {(preview || !user || veil) && (
