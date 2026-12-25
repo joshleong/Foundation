@@ -26,7 +26,9 @@ import { renderMarkdown } from "../utils/markdown";
 import { PartyAvatar, SERVICE_NAME } from "./Avatar";
 import { ChatFiles, LinkPreviews } from "./Files";
 import { EmojiPicker } from "./EmojiPicker";
-import { emojiName } from "./emoji";
+import { loadEmojiSet, nameOfEmoji, noteUse, QUICK_FIRST, useQuickEmoji } from "./emojiUse";
+import { ReactionPills } from "./Reactions";
+import { FLOWFORM } from "../backend/line";
 import { markMentions, type PendingMessage } from "./logic";
 import { HuddleCard } from "./HuddleCard";
 import { AgentFigure } from "./AgentFigure";
@@ -96,12 +98,23 @@ export function ago(at: number, now = Date.now()) {
   return new Date(at).toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
+/** the full emoji set is asked for as the pointer nears its button, so the picker opens on it */
+const warm = () => void (FLOWFORM || loadEmojiSet().catch(() => {}));
+
 export const MessageView = memo(function MessageView({ message: m, continued, me, inThread, flash, editing, actions, srcOf, liveHuddle }: MessageProps) {
   const [menu, setMenu] = useState(false);
   const [picker, setPicker] = useState<HTMLElement | null>(null);
   const [confirm, setConfirm] = useState(false);
   const mine = !!me && m.author.id === me.id && m.author.kind === "person";
   const removed = !!m.deletedAt;
+  // the quick three are this person's own most used; the Flowform line's server takes only its own set, so it keeps the first three
+  const often = useQuickEmoji();
+  const quick = FLOWFORM || actions?.reactions ? QUICK_FIRST : often;
+  const did = (e: string) => !!me && !!m.reactions.find((r) => r.emoji === e)?.by.includes(me.name);
+  const reactWith = (e: string, on: boolean) => {
+    if (on && !FLOWFORM) noteUse(e);
+    void actions?.react?.(m, e, on);
+  };
 
   if (m.type === "system") {
     return (
@@ -166,31 +179,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
           <Body m={m} me={me} srcOf={srcOf} liveHuddle={liveHuddle} actions={actions} />
         )}
         {!removed && m.reactions.length > 0 && (
-          <div className="chat-reactions">
-            {m.reactions.map((r) => {
-              const on = !!me && r.by.includes(me.name);
-              return (
-                <button
-                  key={r.emoji}
-                  type="button"
-                  className={`chat-reaction${on ? " is-mine" : ""}`}
-                  onClick={() => actions?.react?.(m, r.emoji, !on)}
-                  disabled={!actions?.react}
-                  data-tip={`${listNames(r.by, me?.name)} reacted with ${emojiName(r.emoji)}`}
-                  aria-label={`${emojiName(r.emoji)}, ${r.by.length} ${r.by.length === 1 ? "reaction" : "reactions"}`}
-                  aria-pressed={on}
-                >
-                  <span className="chat-reaction-emoji" aria-hidden>{r.emoji}</span>
-                  <span className="chat-reaction-n">{r.by.length}</span>
-                </button>
-              );
-            })}
-            {actions?.react && (
-              <button type="button" className="chat-reaction is-add" onClick={(e) => setPicker(e.currentTarget)} data-tip="Add a reaction" aria-label="Add a reaction">
-                <IconReact />
-              </button>
-            )}
-          </div>
+          <ReactionPills reactions={m.reactions} me={me?.name} onToggle={actions?.react ? reactWith : undefined} onAdd={actions?.react ? setPicker : undefined} />
         )}
         {!inThread && m.replyCount > 0 && (
           <button type="button" className="chat-thread-summary" onClick={() => actions?.reply(m)} data-thread-summary={m.id}>
@@ -264,14 +253,14 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
             </button>
           )}
           {(actions.share || actions.save) && actions.react && <span className="chat-hoverbar-rule" />}
-          {actions.react && ["👍", "✅", "👀"].map((e) => (
+          {actions.react && quick.map((e) => (
             <button
               key={e}
               type="button"
               className="chat-hoverbar-quick"
-              onClick={() => actions.react?.(m, e, !(me && m.reactions.find((r) => r.emoji === e)?.by.includes(me.name)))}
-              data-tip={`React ${emojiName(e)}`}
-              aria-label={`React with ${emojiName(e)}`}
+              onClick={() => reactWith(e, !did(e))}
+              data-tip={`React ${nameOfEmoji(e)}`}
+              aria-label={`React with ${nameOfEmoji(e)}`}
             >
               {e}
             </button>
@@ -283,6 +272,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
                 const b = e.currentTarget;
                 setPicker((p) => (p ? null : b));
               }}
+              onPointerEnter={warm}
               data-tip="Add a reaction"
               aria-label="Add a reaction"
             >
@@ -324,19 +314,13 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
           onClose={() => setPicker(null)}
           onPick={(e) => {
             setPicker(null);
-            actions.react?.(m, e, !(me && m.reactions.find((r) => r.emoji === e)?.by.includes(me.name)));
+            actions.react?.(m, e, !did(e));
           }}
         />
       )}
     </div>
   );
 });
-
-function listNames(names: string[], me?: string) {
-  const shown = names.map((n) => (n === me ? "You" : n));
-  if (shown.length <= 3) return shown.join(", ").replace(/, ([^,]*)$/, " and $1");
-  return `${shown.slice(0, 3).join(", ")} and ${shown.length - 3} more`;
-}
 
 function Author({ m, onAgent }: { m: ChatMessage; onAgent?(name: string, anchor: Element): void }) {
   const a = m.author;

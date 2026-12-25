@@ -1,0 +1,16 @@
+/* Emoji, GIFs and media in ChatForm (2026-12-24): what the picker's own sheet (emoji-picker.css) and chat.css don't hold. */
+
+.chat-media-demo {
+  display: grid;
+  gap: var(--space-6);
+}
+.chat-media-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+.chat-media-demo-pop > .chat-emoji-picker {
+  max-width: 100%;
+  position: relative;
+}

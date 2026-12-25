@@ -1060,6 +1060,46 @@
 .chat-reaction.is-add:focus-visible {
   opacity: 1;
 }
+@media (hover: none) {
+  .chat-reaction.is-add {
+    opacity: 1;
+  }
+  .chat-reaction {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+/* who reacted, for a finger's long press (Reactions.tsx) */
+.chat-who {
+  position: fixed;
+  z-index: var(--z-drawer);
+  min-width: 160px;
+  max-width: min(280px, 80vw);
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow:
+    0 0 0 1px var(--color-line),
+    var(--shadow-lift);
+}
+.chat-who-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-dim);
+  font: 400 var(--text-12) / 1 var(--font-sans);
+}
+.chat-who ul {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1.2 var(--font-sans);
+}
 
 /* a thread's summary under its first message */
 .chat-thread-summary {

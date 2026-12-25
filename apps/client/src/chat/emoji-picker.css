@@ -78,6 +78,138 @@
   outline: var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-w));
 }
+/* the whole set: the groups as tabs, only the rows in view in the page, and the marked one named at the foot */
+.chat-emoji-picker.is-full {
+  width: min(356px, calc(100vw - 2 * var(--space-4)));
+}
+.chat-emoji-picker.is-full .chat-emoji-search {
+  margin-bottom: var(--space-2);
+}
+.chat-emoji-tabs {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 var(--space-3) var(--space-1);
+}
+.chat-emoji-tab {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--color-dim);
+  cursor: pointer;
+}
+.chat-emoji-tab.is-on {
+  color: var(--color-pulse);
+  background: var(--color-pulse-dim);
+}
+/* its own opaque ground makes the list a layer of its own: the browser then moves it without painting it again, and an
+   emoji is dear to paint (a wheel's scroll: 54 frames, p95 266 ms without this, 186 frames, p95 17.6 ms with it) */
+.chat-emoji-scroll.is-tall {
+  background: var(--color-raise);
+  max-height: 46vh;
+  position: relative;
+  border-block: 1px solid var(--color-line);
+}
+.chat-emoji-scroll.is-tall:focus {
+  outline: none;
+}
+.chat-emoji-rows {
+  position: relative;
+}
+.chat-emoji-rows h4 {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  padding: var(--space-4) var(--space-1) 0;
+}
+.chat-emoji-row {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+}
+.chat-emoji-row .chat-emoji-cell {
+  height: 100%;
+  padding: 0;
+  font-size: 22px;
+  transition: none;
+}
+.chat-emoji-row .chat-emoji-cell:hover {
+  background: transparent;
+  transform: none;
+}
+.chat-emoji-row .chat-emoji-cell.is-marked {
+  background: color-mix(in srgb, var(--color-frost) 10%, transparent);
+}
+.chat-emoji-foot {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-4);
+}
+.chat-emoji-big {
+  font-size: 24px;
+  line-height: 1;
+}
+.chat-emoji-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-dim);
+  font: 400 var(--text-11) / 1.2 var(--font-sans);
+}
+.chat-emoji-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-emoji-name b {
+  color: var(--color-frost);
+  font-weight: 600;
+  font-size: var(--text-12);
+}
+.chat-emoji-name b::first-letter {
+  text-transform: uppercase;
+}
+.chat-emoji-name.is-hint {
+  font-size: var(--text-12);
+}
+.chat-emoji-foot.is-tones {
+  justify-content: space-between;
+}
+.chat-emoji-tone {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chat-emoji-tone.is-on {
+  background: var(--color-pulse-dim);
+}
+@media (hover: hover) {
+  .chat-emoji-tab:hover {
+    color: var(--color-frost);
+  }
+  .chat-emoji-tone:hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  }
+}
+.chat-emoji-tab:focus-visible,
+.chat-emoji-tone:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
 .chat-emoji-none {
   margin: var(--space-4) var(--space-2);
   color: var(--color-dim);

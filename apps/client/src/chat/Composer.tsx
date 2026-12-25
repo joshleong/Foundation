@@ -23,7 +23,9 @@ import { toast } from "../state/ui";
 import { PartyAvatar } from "./Avatar";
 import { EmojiPicker } from "./EmojiPicker";
 import { AttachFrom } from "./AttachFrom";
-import { matchEmoji } from "./emoji";
+import { emojiByName, matchEmoji, shortcodeAt } from "./emoji";
+import { emojiSetNow, emojiTone, emojiUses, loadEmojiSet, noteUse, useEmojiSet } from "./emojiUse";
+import { FLOWFORM } from "../backend/line";
 import { applyCompletion, applyFormat, bytes, findTrigger, matchChannels, matchMentions, readDraft, writeDraft, type Format, type MentionOption, type Trigger } from "./logic";
 import { CHAT_DROP, type ChatDropItem, type ChatPlace } from "./chatDrop";
 import { fetchFile } from "../lib/api";
@@ -112,7 +114,8 @@ export function Composer(p: ComposerProps) {
   const root = useRef<HTMLDivElement>(null);
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [pick, setPick] = useState(0);
-  const [emoji, setEmoji] = useState(false);
+  /** the button the emoji picker hangs from, while it is open */
+  const [emoji, setEmoji] = useState<HTMLElement | null>(null);
   const [drag, setDrag] = useState(false);
   const [from, setFrom] = useState(false);
   /** @channel or @here in a big channel: asked once before it goes */
@@ -206,6 +209,8 @@ export function Composer(p: ComposerProps) {
     return () => el.removeEventListener(CHAT_DROP, on);
   }, []);
 
+  // every emoji, once a `:` asks for one (the Flowform line keeps its small set)
+  const set = useEmojiSet(!FLOWFORM && trigger?.kind === ":");
   const options = useMemo((): Array<{ key: string; label: string; detail?: string; insert: string; lead: React.ReactNode }> => {
     if (!trigger) return [];
     if (trigger.kind === "@")
@@ -218,8 +223,15 @@ export function Composer(p: ComposerProps) {
       }));
     if (trigger.kind === "#")
       return matchChannels(trigger.query, p.channels).map((c) => ({ key: c.id, label: c.name, detail: c.purpose || undefined, insert: `#${c.name}`, lead: <span className="chat-ac-glyph">{c.kind === "private" ? <IconLock /> : <IconHash />}</span> }));
+    if (set)
+      return set.searchEmoji(trigger.query, { uses: emojiUses(), from: set.drawnHere().all, limit: 8 }).map((e) => {
+        const char = set.withTone(e, emojiTone());
+        return { key: e.char, label: `:${e.names[0]}:`, insert: char, lead: <span className="chat-ac-emoji">{char}</span> };
+      });
     return matchEmoji(trigger.query).map((e) => ({ key: e.char, label: `:${e.names[0]}:`, insert: e.char, lead: <span className="chat-ac-emoji">{e.char}</span> }));
-  }, [trigger, p.people, p.agents, p.channels, p.meId]);
+  }, [trigger, p.people, p.agents, p.channels, p.meId, set]);
+  // another question: its first answer is the marked one
+  useEffect(() => setPick(0), [trigger?.kind, trigger?.query, set]);
 
   const look = (t: HTMLTextAreaElement) => {
     const tr = t.selectionStart === t.selectionEnd ? findTrigger(t.value, t.selectionStart) : null;
@@ -232,12 +244,30 @@ export function Composer(p: ComposerProps) {
     const o = options[i];
     if (!t || !trigger || !o) return;
     const next = applyCompletion(t.value, trigger, o.insert, t.selectionStart);
+    if (trigger.kind === ":" && !FLOWFORM) noteUse(o.insert);
     setText(next.text);
     setTrigger(null);
     requestAnimationFrame(() => {
       t.focus();
       t.setSelectionRange(next.caret, next.caret);
     });
+  };
+
+  /** the `:name:` whose second colon was just typed, as its emoji (chat/emoji.ts `shortcodeAt` says which count) */
+  const closeName = (t: HTMLTextAreaElement): boolean => {
+    const caret = t.selectionStart;
+    const m = shortcodeAt(t.value.slice(0, caret), (name) => {
+      const s = emojiSetNow();
+      const e = s?.byName(name);
+      return e ? s!.withTone(e, emojiTone()) : (emojiByName(name)?.char ?? null);
+    });
+    if (!m) return false;
+    const at = caret - m.length;
+    noteUse(m.char);
+    setText(t.value.slice(0, at) + m.char + t.value.slice(caret));
+    setTrigger(null);
+    requestAnimationFrame(() => t.setSelectionRange(at + m.char.length, at + m.char.length));
+    return true;
   };
 
   const format = (f: Format) => {
@@ -421,8 +451,9 @@ export function Composer(p: ComposerProps) {
         aria-controls={trigger && options.length > 0 ? `chat-ac-${p.root ? "thread" : "channel"}` : undefined}
         aria-activedescendant={trigger && options[pick] ? `chat-ac-${p.root ? "thread" : "channel"}-${pick}` : undefined}
         onChange={(e) => {
-          setText(e.target.value);
           if (ask) setAsk(null);
+          if (!FLOWFORM && (e.nativeEvent as InputEvent).data === ":" && closeName(e.target)) return;
+          setText(e.target.value);
           look(e.target);
           if (e.target.value) p.onTyping?.();
         }}
@@ -522,15 +553,19 @@ export function Composer(p: ComposerProps) {
           </>
         )}
         <div className="chat-compose-emoji">
-          <ToolBtn tip="Emoji" onClick={() => setEmoji((x) => !x)} on={emoji} label="Emoji">
+          <ToolBtn tip="Emoji" onClick={(el) => setEmoji((x) => (x ? null : el))} onNear={() => FLOWFORM || void loadEmojiSet().catch(() => {})} on={!!emoji} label="Emoji">
             <IconReact />
           </ToolBtn>
           {emoji && (
             <EmojiPicker
-              className="is-over-composer"
-              onClose={() => setEmoji(false)}
+              className={FLOWFORM ? "is-over-composer" : ""}
+              anchor={FLOWFORM ? undefined : emoji}
+              onClose={(how) => {
+                setEmoji(null);
+                if (how === "key") field.current?.focus();
+              }}
               onPick={(c) => {
-                setEmoji(false);
+                setEmoji(null);
                 insert(c);
               }}
             />
@@ -556,9 +591,9 @@ export function Composer(p: ComposerProps) {
   );
 }
 
-function ToolBtn({ tip, kbd, onClick, children, on, label }: { tip: string; kbd?: string; onClick(): void; children: React.ReactNode; on?: boolean; label?: string }) {
+function ToolBtn({ tip, kbd, onClick, onNear, children, on, label }: { tip: string; kbd?: string; onClick(el: HTMLElement): void; onNear?(): void; children: React.ReactNode; on?: boolean; label?: string }) {
   return (
-    <button type="button" className={`chat-tool${on ? " is-on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={onClick} data-tip={tip} data-kbd={kbd} aria-label={label ?? tip}>
+    <button type="button" className={`chat-tool${on ? " is-on" : ""}`} onMouseDown={(e) => e.preventDefault()} onPointerEnter={onNear} onClick={(e) => onClick(e.currentTarget)} data-tip={tip} data-kbd={kbd} aria-label={label ?? tip}>
       {children}
     </button>
   );
