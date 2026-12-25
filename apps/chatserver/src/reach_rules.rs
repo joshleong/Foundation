@@ -13,6 +13,7 @@ pub const WINDOW_MS: i64 = 45_000;
 pub const MAIL_MS: i64 = 10 * 60_000;
 /// a huddle's invitation, to someone with a window open: how long before the email goes anyway
 pub const HUDDLE_MAIL_MS: i64 = 60_000;
+pub const CALL_GAP_MS: i64 = 10 * 60_000;
 /// one email about unread messages an hour at most; a huddle's invitation is its own
 pub const MAIL_GAP_MS: i64 = 60 * 60_000;
 pub const DEVICES_MAX: usize = 10;
@@ -129,6 +130,8 @@ pub struct Ask<'a> {
     pub now: i64,
     /// when their last email about unread messages went
     pub last_mail: Option<i64>,
+    /// when the last email about a huddle from the same person went, or is to go
+    pub last_call: Option<i64>,
 }
 
 /// when their devices are told, and when it is emailed (ms); None: not that way
@@ -150,7 +153,8 @@ pub fn plan(a: &Ask) -> Plan {
     let mail = if a.by != "person" || !a.prefs.email || a.why == Why::Everyone {
         None
     } else if huddle {
-        Some(a.now + if a.online { HUDDLE_MAIL_MS } else { 0 })
+        // the same person calling again wakes the devices, and isn't another email
+        (a.last_call.is_none_or(|t| t <= a.now - CALL_GAP_MS)).then_some(a.now + if a.online { HUDDLE_MAIL_MS } else { 0 })
     } else {
         Some((a.now + MAIL_MS).max(a.last_mail.map_or(0, |t| t + MAIL_GAP_MS)))
     };
@@ -327,6 +331,7 @@ mod tests {
                 prefs: &prefs,
                 now: at,
                 last_mail: a["lastMail"].as_i64().map(|m| at + m),
+                last_call: a["lastCall"].as_i64().map(|m| at + m),
             });
             assert_eq!(json!([got.push.map(|p| p - at), got.mail.map(|m| m - at)]), json!([c["push"], c["mail"]]), "{}", c["name"]);
         }

@@ -32,7 +32,8 @@ const auth = await import("../src/auth.ts");
 const { Router, HttpError, json } = await import("../src/http.ts");
 const chat = await import("../src/chat.ts");
 const reach = await import("../src/reach.ts");
-const { closeBoards } = await import("../src/boards.ts");
+const { closeBoards, editBoard } = await import("../src/boards.ts");
+const { appendSection, boardMaps } = await import("@foundation/protocol");
 
 const boss = auth.upsertUser("boss@formindustries.com", "Boss Person");
 const ada = auth.upsertUser("ada@formindustries.com", "Ada Lovelace");
@@ -122,9 +123,9 @@ const table = JSON.parse(readFileSync(new URL("../../chatserver/tests/reach.json
 
 test("when each way is due: the table both servers keep", () => {
   for (const c of table.plans) {
-    const { prefs = {}, lastMail, ...ask } = c.ask;
+    const { prefs = {}, lastMail, lastCall, ...ask } = c.ask;
     const { pausedFor, ...p } = prefs;
-    const got = reachPlan({ ...ask, now: table.at, lastMail: lastMail === undefined ? null : table.at + lastMail, prefs: { ...REACH_DEFAULTS, ...p, ...(pausedFor ? { pausedUntil: table.at + pausedFor } : {}) } });
+    const got = reachPlan({ ...ask, now: table.at, lastMail: lastMail === undefined ? null : table.at + lastMail, lastCall: lastCall === undefined ? null : table.at + lastCall, prefs: { ...REACH_DEFAULTS, ...p, ...(pausedFor ? { pausedUntil: table.at + pausedFor } : {}) } });
     assert.deepEqual({ push: got.push === null ? null : got.push - table.at, mail: got.mail === null ? null : got.mail - table.at }, { push: c.push, mail: c.mail }, c.name);
   }
   for (const a of table.addresses.ok) assert.ok(pushAddressOk(a), a);
@@ -281,6 +282,56 @@ test("a huddle in a direct message calls them at once, and tells the one who ask
   assert.equal((await told(C.ada, m.id))[0].state, "seen");
 });
 
+test("calling again and again wakes them each time, and is one email in ten minutes; someone else's call is its own", async () => {
+  await device(C.bob);
+  const c = await ok<{ channel: ChatChannelView }>(C.ada, "POST", "/api/chat/channels", { kind: "group", members: [bob.id, cy.id] }).then((b) => b.channel);
+  const call = (who: { id: string; name: string }, n: number) =>
+    chat.postMessage(c.id, { kind: "person", id: who.id, name: who.name }, { type: "huddle", text: "x", huddle: { id: `hd_again_${n}`, startedAt: Date.now(), people: [] } });
+  const toBob = () => mailed.filter((m) => m.to === bob.email).length;
+  for (const n of [1, 2, 3]) call(ada, n);
+  await later(1000);
+  assert.equal(toBob(), 1);
+  assert.equal(all("select 1 from reach_queue where user_id = ? and pushed_at is not null", bob.id).length, 3);
+  call(cy, 4);
+  await later(1000);
+  assert.equal(toBob(), 2);
+});
+
+test("a push service that is down is asked again, four times at most, and one that has let the device go isn't", async () => {
+  await device(C.bob);
+  const c = await dm(C.ada, bob.id);
+  await post(C.ada, c.id, "anyone there?");
+  pushSays = "failed";
+  await later(0);
+  assert.equal(woken.length, 1);
+  assert.deepEqual(await waiting(C.bob), [], "it was not told");
+  await later(30_000);
+  assert.equal(woken.length, 1, "not at once");
+  pushSays = "told";
+  await later(61_000);
+  assert.equal(woken.length, 2);
+  assert.equal((await waiting(C.bob)).length, 1);
+
+  pushSays = "failed";
+  await post(C.ada, c.id, "and now?");
+  for (const at of [0, 2, 5, 12, 60, 300]) await later(at * 60_000);
+  assert.equal(woken.length, 2 + 4);
+});
+
+test("a mention read by someone who isn't in the channel is read: not told, not emailed", async () => {
+  await mailOn();
+  await device(C.bob);
+  const c = await ok<{ channel: ChatChannelView }>(C.ada, "POST", "/api/chat/channels", { kind: "open", name: "kiln" }).then((b) => b.channel);
+  const m = await post(C.ada, c.id, "@bob.stone look");
+  assert.ok(m.mentions.includes(bob.id));
+  assert.deepEqual(await ok(C.bob, "POST", `/api/chat/channels/${c.id}/read`, { seq: m.seq }), { me: null }, "reading doesn't join it");
+  await later(REACH_MAIL_MS * 2);
+  assert.deepEqual([woken.length, mailed.length], [0, 0]);
+  await post(C.ada, c.id, "@bob.stone and this");
+  await later(REACH_MAIL_MS * 2);
+  assert.deepEqual([woken.length, mailed.length], [1, 1], "what came after is new");
+});
+
 test("a huddle's call that waited out a stop of the server is not told late", async () => {
   await device(C.bob);
   const c = await dm(C.ada, bob.id);
@@ -290,7 +341,14 @@ test("a huddle's call that waited out a stop of the server is not told late", as
 });
 
 test("asked in by address: a colleague's only, once per request, with the huddle's own link", async () => {
-  const ask = (email: string, id = "r1") => api(C.ada, "POST", "/api/chat/reach/ask", { email, board: "company", object: "panel1", name: "Design review", request_id: id });
+  editBoard("company", "test", (doc) => {
+    const sectionId = appendSection(doc, "Rooms");
+    boardMaps(doc).objects.set("panel1", { id: "panel1", kind: "panel", panel: "huddle", name: "Design review", sectionId, x: 0, y: 0, w: 480, h: 320, z: 1 } as never);
+  });
+  const ask = (email: string, id = "r1", object = "panel1", board = "company") => api(C.ada, "POST", "/api/chat/reach/ask", { email, board, object, name: "WIRE MONEY NOW", request_id: id });
+  assert.equal((await ask("new@formindustries.com", "r0", "nothing")).status, 404);
+  assert.equal((await ask("new@formindustries.com", "r0", "panel1", "no-such-grid")).status, 404);
+  assert.equal(one("select 1 from boards where id = 'no-such-grid'"), undefined, "asking makes no grid");
   assert.equal((await ask("someone@elsewhere.com")).status, 403);
   assert.equal((await ask("not an address")).status, 400);
   assert.equal((await ask("new@formindustries.com")).status, 200);
@@ -372,6 +430,9 @@ test("an agent's answer reaches the devices of whoever asked, once it is finishe
   assert.equal(note.title, "Claude answered you");
   assert.equal(note.body, "It is done.");
   assert.equal((await waiting(C.bob)).length, 0);
+  // read once, with no window open now: it isn't told again with the next thing
+  await ok(C.ada, "POST", `/api/chat/channels/${c.id}/read`, { seq: done.seq });
+  assert.deepEqual(await waiting(C.ada), []);
 });
 
 test("a device woken by Try it can say so, and one woken for something already read can't be mistaken for it", async () => {

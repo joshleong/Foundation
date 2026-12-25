@@ -1941,8 +1941,9 @@ const server = createServer(async (rawReq, res: ServerResponse) => {
   }
   try {
     // a change signed in by the cookie comes from one of our own pages (cross-site request forgery: origins.ts)
-    // (the desktop sign-in's press page posts from this server's own origin and uses no Foundation session: it checks its own origin and cookie)
-    const forged = url.pathname.startsWith("/auth/flowform/confirm/") ? null : cookieOriginRefusal(req);
+    // (the desktop sign-in's press page posts from this server's own origin and uses no Foundation session: it checks its own origin and cookie;
+    // the way out of the emails is opened by the key in its link and never by the cookie, and its page sends no origin)
+    const forged = url.pathname.startsWith("/auth/flowform/confirm/") || url.pathname === "/api/chat/reach/off" ? null : cookieOriginRefusal(req);
     if (forged) throw new HttpError(403, forged);
     if (url.pathname === "/mcp") {
       const user = userFromRequest(req);

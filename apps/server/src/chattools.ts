@@ -257,7 +257,7 @@ export const CHAT_TOOLS: BoardTool[] = [
       if (c.kind === "portal") throw new HttpError(400, "propose an agent in a conversation inside Foundation, not a portal");
       const clean = accountName(name);
       const runtime = via?.trim() || "claude";
-      if (runtime !== "claude" && !(/^(t3|api):/.test(runtime) && knownAgents().some((a) => a.via === runtime))) throw new HttpError(400, `via: "claude", a connected vendor or one of this server's T3 agents, not “${runtime}”`);
+      if (runtime !== "claude" && !((runtime === "local" || /^(t3|api):/.test(runtime)) && knownAgents().some((a) => a.via === runtime))) throw new HttpError(400, `via: "claude", a connected vendor, "local" once an admin has set one up, or one of this server's T3 agents, not “${runtime}”`);
       const taken = nameTaken(clean, knownAgents().map((a) => a.name));
       if (taken) throw new HttpError(409, taken);
       const author = chatAuthorOf(ctx, user);

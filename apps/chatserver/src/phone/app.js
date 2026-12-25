@@ -486,7 +486,7 @@ function talkView({ channel, seq, root }) {
   }
   async function mark() {
     const ch = c();
-    if (left || !ch?.me || !t.loaded || !looking()) return;
+    if (left || !ch || !t.loaded || !looking()) return;
     const last = t.messages.at(-1)?.seq ?? 0;
     let body;
     if (!root) {
@@ -496,14 +496,15 @@ function talkView({ channel, seq, root }) {
     } else {
       if (!stuck || last <= t.marked) return;
       // a thread read is a thread read: what else is new in the channel stays new
-      const here = t.messages.filter((m) => m.seq > ch.me.readSeq).length;
-      body = here === ch.lastSeq - ch.me.readSeq ? { seq: ch.lastSeq } : { seq: last, root };
+      const here = t.messages.filter((m) => m.seq > ch.me?.readSeq).length;
+      body = ch.me && here === ch.lastSeq - ch.me.readSeq ? { seq: ch.lastSeq } : { seq: last, root };
     }
-    if (body.seq <= ch.me.readSeq && !(body.seq >= ch.lastSeq && ch.me.mentions)) return;
-    t.marked = last;
+    // someone who isn't in this channel has no mark here: they say once how far they read, so nothing in it is told again
+    if (ch.me ? body.seq <= ch.me.readSeq && !(body.seq >= ch.lastSeq && ch.me.mentions) : body.seq <= t.marked) return;
+    t.marked = ch.me ? last : body.seq;
     try {
       const { me } = await api(channelApi(channel, "/read"), body);
-      Object.assign(ch, { me, unread: me.readSeq >= ch.lastSeq ? 0 : Math.min(ch.unread, ch.lastSeq - me.readSeq) });
+      if (me) Object.assign(ch, { me, unread: me.readSeq >= ch.lastSeq ? 0 : Math.min(ch.unread, ch.lastSeq - me.readSeq) });
     } catch {
       t.marked = 0;
     }

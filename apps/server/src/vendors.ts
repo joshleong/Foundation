@@ -31,6 +31,8 @@
  * FOUNDATION_VENDOR_CATALOG_<VENDOR> (loopback only).
  */
 
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import type { AgentKind, UserInfo } from "@foundation/protocol";
 import { audit } from "./audit.ts";
 import { scrub, store, stored } from "./agentkinds.ts";
@@ -276,6 +278,28 @@ export function vendorStates(): VendorState[] {
 }
 
 /** a request to a vendor: the key as a bearer, never in the URL; the base from vendorBase (or its model list's) only */
+/**
+ * Asking the model on this computer. Not `fetch`, which gives up by itself after 300 s without a header: a whole answer
+ * comes at once here, and a slow model can be longer than that. When to stop is the caller's (`signal`). A redirect is
+ * not followed: it could lead off this network.
+ */
+function localFetch(url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }): Promise<Response> {
+  return new Promise((ok, no) => {
+    const { method, headers, body, signal } = init;
+    const req = (url.startsWith("https:") ? httpsRequest : httpRequest)(url, { method, signal, headers: { ...headers, ...(body ? { "content-length": String(Buffer.byteLength(body)) } : {}) } }, (res) => {
+      const status = res.statusCode ?? 502;
+      if (status < 200 || (status >= 300 && status < 400)) {
+        res.destroy();
+        return no(new Error("the local model server sent this elsewhere"));
+      }
+      const parts: Buffer[] = [];
+      res.on("data", (b: Buffer) => parts.push(b)).on("error", no).on("end", () => ok(new Response(status === 204 || status === 205 ? null : Buffer.concat(parts), { status, headers: { "content-type": res.headers["content-type"] ?? "application/json" } })));
+    });
+    req.on("error", no);
+    req.end(body);
+  });
+}
+
 export async function vendorFetch(v: Vendor, path: string, init: { method?: string; body?: unknown; key?: string; signal?: AbortSignal; timeoutMs?: number; catalog?: boolean } = {}): Promise<Response> {
   const local = v === "local";
   const key = local ? "" : (init.key ?? vendorKey(v));
@@ -286,7 +310,7 @@ export async function vendorFetch(v: Vendor, path: string, init: { method?: stri
   init.signal?.addEventListener("abort", stop, { once: true });
   const t = init.timeoutMs ? setTimeout(stop, init.timeoutMs) : null;
   try {
-    return await fetch(`${init.catalog ? vendorCatalogBase(v) : vendorBase(v)}${path}`, {
+    return await (local ? localFetch : fetch)(`${init.catalog ? vendorCatalogBase(v) : vendorBase(v)}${path}`, {
       method: init.method ?? (init.body ? "POST" : "GET"),
       headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json", accept: "application/json" },
       body: init.body ? JSON.stringify(init.body) : undefined,

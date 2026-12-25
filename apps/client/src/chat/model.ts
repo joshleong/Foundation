@@ -855,20 +855,41 @@ export async function pin(m: ChatMessage, on: boolean) {
 // ---------------------------------------------------------------- reading
 
 const reading = new Map<string, number>();
+/** by channel, the newest thing for me that my mark can't say I read, as this window last told the server */
+const toldRead = new Map<string, number>();
+
+/**
+ * Things for me here that the read mark doesn't cover: an answer that ended after I had read its first words, and a
+ * mention in a channel I'm not in, where I have no mark. When the newest of them is; 0: none.
+ */
+function besideMark(c: ChatChannelView): number {
+  const me = state.me?.id;
+  const loaded = [...(state.timelines[c.id]?.messages ?? []), ...Object.values(state.threads).flatMap((t) => t.replies.filter((m) => m.channel === c.id))];
+  return Math.max(0, ...loaded.map((m) => (m.turn?.by === me && m.turn?.endedAt ? m.turn.endedAt : !c.me && me && m.mentions.includes(me) ? m.createdAt : 0)));
+}
+
+/** is there anything here to say I have read */
+export function toRead(c: ChatChannelView): boolean {
+  if (c.me && (c.me.readSeq < c.lastSeq || c.me.mentions > 0)) return true;
+  return besideMark(c) > (toldRead.get(c.id) ?? 0);
+}
 
 /** my mark moves to `seq` (the newest, when the channel is read); below the newest is "unread from here" */
 export async function markRead(channel: string, seq?: number) {
   const c = state.channels[channel];
-  if (!c?.me) return;
+  if (!c || (seq !== undefined && !c.me)) return;
+  const beside = besideMark(c), was = toldRead.get(channel) ?? 0;
   const to = seq ?? c.lastSeq;
-  if (seq === undefined && c.me.readSeq >= to && c.me.mentions === 0) return;
-  if (reading.get(channel) === to) return;
+  if (seq === undefined && !toRead(c)) return;
+  if (reading.get(channel) === to && beside <= was) return;
   reading.set(channel, to);
-  set((s) => ({ channels: { ...s.channels, [channel]: withUnread({ ...c, me: { ...c.me!, readSeq: to, mentions: seq === undefined ? 0 : c.me!.mentions } }) } }));
+  if (seq === undefined) toldRead.set(channel, beside);
+  if (c.me) set((s) => ({ channels: { ...s.channels, [channel]: withUnread({ ...c, me: { ...c.me!, readSeq: to, mentions: seq === undefined ? 0 : c.me!.mentions } }) } }));
   try {
     await api(`/api/chat/channels/${enc(channel)}/read`, { method: "POST", json: { seq: to, request_id: requestId() } });
-  } catch { /* the list says what the server has next time */ }
-  finally {
+  } catch {
+    toldRead.set(channel, was); // said again when it is next looked at; the list says what the server has
+  } finally {
     reading.delete(channel);
   }
 }

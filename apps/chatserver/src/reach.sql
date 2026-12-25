@@ -37,6 +37,7 @@ create table if not exists reach_queue (
   read_at bigint,
   primary key (message_id, user_id)
 );
+alter table reach_queue add column if not exists push_tries integer not null default 0;
 create index if not exists reach_queue_push on reach_queue(push_at) where pushed_at is null and read_at is null;
 create index if not exists reach_queue_unread on reach_queue(user_id, channel_id) where read_at is null;
 create index if not exists reach_queue_user on reach_queue(user_id, created_at);

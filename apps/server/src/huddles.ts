@@ -294,6 +294,13 @@ function huddlePanel(boardId: string, huddleId: string): PanelDoc | null {
   return o && o.kind === "panel" && o.panel === "huddle" && o.transcriptOf === undefined ? o : null;
 }
 
+/** a huddle's own name, as its card on that grid says it; null: no such huddle there */
+export function huddleNamed(boardId: string, huddleId: string): string | null {
+  // asked with an id from a request: opening a grid that isn't there would make it
+  const o = one("select 1 from boards where id = ?", boardId) ? huddlePanel(boardId, huddleId) : null;
+  return o ? o.name.trim() || "a huddle" : null;
+}
+
 /** The server observes the portal itself. Moving within a section is ordinary grid history.
  * Only a change of section splits the session's timeline span. */
 function followPortal(room: Room) {

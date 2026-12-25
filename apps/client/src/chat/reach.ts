@@ -121,8 +121,8 @@ export const removeDevice = (id: string) => post("/api/chat/reach/devices/remove
 export const tryDevices = () => chatApi<{ told: number }>("/api/chat/reach/devices/test", { method: "POST", json: {} }).then((r) => r.told);
 
 /** how the people I asked into a huddle were told (only of my own invitation) */
-export const askIn = (o: { email: string; board: string; object: string; name: string; once: string }) =>
-  chatApi("/api/chat/reach/ask", { method: "POST", json: { email: o.email, board: o.board, object: o.object, name: o.name, request_id: o.once } });
+export const askIn = (o: { email: string; board: string; object: string; once: string }) =>
+  chatApi("/api/chat/reach/ask", { method: "POST", json: { email: o.email, board: o.board, object: o.object, request_id: o.once } });
 export const toldOf = (message: string) => chatApi<{ people: ReachTold[] }>(`/api/chat/messages/${encodeURIComponent(message)}/reach`).then((r) => r.people);
 
 let started = false;

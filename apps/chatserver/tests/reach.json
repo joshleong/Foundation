@@ -15,6 +15,8 @@
     { "name": "one email an hour", "ask": { "why": "mention", "by": "person", "online": false, "lastMail": -600000 }, "push": 0, "mail": 3000000 },
     { "name": "an hour since the last", "ask": { "why": "mention", "by": "person", "online": false, "lastMail": -7200000 }, "push": 0, "mail": 600000 },
     { "name": "a huddle's email doesn't wait for the hour", "ask": { "why": "huddle", "by": "person", "online": false, "lastMail": -60000 }, "push": 0, "mail": 0 },
+    {"name": "the same person calling again within ten minutes: the devices, and no second email", "ask": {"why": "huddle", "by": "person", "online": false, "lastCall": -60000}, "push": 0, "mail": null},
+    {"name": "and after ten minutes it is a new call", "ask": {"why": "huddle", "by": "person", "online": false, "lastCall": -660000}, "push": 0, "mail": 0},
     { "name": "quiet hours over midnight, 22:00 to 07:00 in Honolulu; it is 10:00 there", "ask": { "why": "mention", "by": "person", "online": false, "prefs": { "quiet": { "from": 1320, "to": 420, "offset": -600 } } }, "push": 0, "mail": 600000 },
     { "name": "quiet hours over midnight in Berlin; it is 21:00 there and quiet began at 20:00", "ask": { "why": "mention", "by": "person", "online": false, "prefs": { "quiet": { "from": 1200, "to": 420, "offset": 60 } } }, "push": 36000000, "mail": 600000 },
     { "name": "quiet hours in one day", "ask": { "why": "direct", "by": "person", "online": false, "prefs": { "quiet": { "from": 540, "to": 660, "offset": -600 } } }, "push": 3600000, "mail": 600000 },

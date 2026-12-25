@@ -54,6 +54,7 @@ const HUDDLE_STALE_MS: i64 = 30 * 60_000;
 const WAITING_MS: i64 = 24 * 3_600_000;
 const KEEP_MS: i64 = 30 * 86_400_000;
 const MAIL_TRIES: i32 = 4;
+const PUSH_TRIES: i32 = 4;
 const ASKED_AN_HOUR: i64 = 20;
 /// after a write, work waits for what falls due this soon, and this long in all
 const SOON_MS: i64 = 60_000;
@@ -236,9 +237,9 @@ async fn push(st: &St, keys: &Keys, address: &str, urgent: bool) -> Woke {
     }
 }
 
-/// wake this person's devices; how many were told. One its push service has let go is dropped, and all of them when
+/// wake this person's devices; how many were told, and how many a push service was too busy or down to tell. One its push service has let go is dropped, and all of them when
 /// their address may no longer sign in
-async fn wake(st: &St, user: &str, urgent: bool) -> Result<usize> {
+async fn wake(st: &St, user: &str, urgent: bool) -> Result<(usize, usize)> {
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         "select d.id, d.address, u.email from reach_devices d join sessions s on s.token_hash = d.session and s.expires_at > $2 join users u on u.id = d.user_id where d.user_id = $1",
     )
@@ -246,10 +247,10 @@ async fn wake(st: &St, user: &str, urgent: bool) -> Result<usize> {
     .bind(now_ms())
     .fetch_all(&st.db)
     .await?;
-    let Some((_, _, email)) = rows.first() else { return Ok(0) };
+    let Some((_, _, email)) = rows.first() else { return Ok((0, 0)) };
     if !access::allowed(st, email).await {
         sqlx::query("delete from reach_devices where user_id = $1").bind(user).execute(&st.db).await?;
-        return Ok(0);
+        return Ok((0, 0));
     }
     let keys = keys(st).await?;
     let said = join_all(rows.iter().map(|(_, address, _)| push(st, keys, address, urgent))).await;
@@ -261,7 +262,7 @@ async fn wake(st: &St, user: &str, urgent: bool) -> Result<usize> {
     if !told.is_empty() {
         sqlx::query("update reach_devices set told_at = $2 where id = any($1)").bind(&told).bind(now_ms()).execute(&st.db).await?;
     }
-    Ok(told.len())
+    Ok((told.len(), which(Woke::Failed).len()))
 }
 
 enum Handed {
@@ -368,6 +369,7 @@ struct Reader {
     device: bool,
     online: bool,
     last_mail: Option<i64>,
+    last_call: Option<i64>,
 }
 
 async fn list(st: &St, c: &ChannelRow, m: Posted<'_>) -> Result<()> {
@@ -380,7 +382,9 @@ async fn list(st: &St, c: &ChannelRow, m: Posted<'_>) -> Result<()> {
         "select u.id, u.email, u.name, u.color, u.role, x.notify, coalesce(p.prefs, '{}') as prefs,
                 exists (select 1 from reach_devices d join sessions s on s.token_hash = d.session and s.expires_at > $5 where d.user_id = u.id) as device,
                 exists (select 1 from chat_online o where o.user_id = u.id and o.seen_at > $5 - $6) as online,
-                (select max(r.send_at) from reach_mails r where r.user_id = u.id and not r.huddle and r.provider_id is not null and r.cancelled_at is null and r.send_at <= $5) as last_mail
+                (select max(r.send_at) from reach_mails r where r.user_id = u.id and not r.huddle and r.provider_id is not null and r.cancelled_at is null and r.send_at <= $5) as last_mail,
+                (select max(q.mail_at) from reach_queue q join chat_messages y on y.id = q.message_id
+                  where q.user_id = u.id and q.why = 'huddle' and y.author_id = $2 and (q.read_at is null or q.mail_id is not null)) as last_call
            from users u
            left join chat_members x on x.channel_id = $1 and x.user_id = u.id
            left join reach_people p on p.user_id = u.id
@@ -405,7 +409,7 @@ async fn list(st: &St, c: &ChannelRow, m: Posted<'_>) -> Result<()> {
         let Some(noticed) = notice(m.kind, false, c.archived_at.is_some(), &c.kind, m.mentions, &r.user.id, r.notify.as_deref()) else { continue };
         // a huddle calls the people it was started for; in a channel, @channel is a notice, not a call
         let why = if call && noticed != Why::Everyone { Why::Huddle } else { noticed };
-        let p = plan(&Ask { why, by: "person", online: r.online, prefs: &read_prefs(&r.prefs, &Prefs::default()), now, last_mail: r.last_mail });
+        let p = plan(&Ask { why, by: "person", online: r.online, prefs: &read_prefs(&r.prefs, &Prefs::default()), now, last_mail: r.last_mail, last_call: r.last_call });
         let may_mail = p.mail.is_some() && mail_state(st) == "ready" && access::allowed(st, &r.user.email).await;
         ids.push(r.user.id);
         whys.push(why.word());
@@ -520,6 +524,7 @@ async fn line_of(st: &St, r: &Row, words: bool) -> Result<Line> {
     if let Some((board, object)) = place.and_then(|p| Some((p["board"].as_str()?, p["object"].as_str()?))) {
         let person: Option<User> = sqlx::query_as("select id, email, name, color, role from users where id = $1").bind(&r.user_id).fetch_optional(&st.db).await?;
         if let Some(person) = person
+            && crate::section_page::huddle_links(&st.cfg)
             && grids::huddles::ticket_path(&format!("/huddle/{board}/{object}"))
             && grids::sees(st, &person, board).await?
         {
@@ -579,22 +584,34 @@ async fn tell_devices(st: &St, now: i64) -> Result<()> {
     for r in &heard {
         *people.entry(r.user_id.clone()).or_default() |= r.why == Why::Huddle.word();
     }
-    let told: HashSet<String> = stream::iter(people)
+    let went: HashMap<String, (usize, usize)> = stream::iter(people)
         .map(|(user, urgent)| async move {
             let n = wake(st, &user, urgent).await.unwrap_or_else(|e| {
                 eprintln!("reach: {e}");
-                0
+                (0, 1)
             });
-            (n > 0).then_some(user)
+            (user, n)
         })
         .buffer_unordered(4)
-        .filter_map(|x| async move { x })
         .collect()
         .await;
-    // not theirs to hear after all, or no device took it: it was not told
-    let (messages, users): (Vec<&str>, Vec<&str>) = claimed.iter().map(|(m, u)| (m.as_str(), u.as_str())).filter(|x| !theirs.contains(x) || !told.contains(x.1)).unzip();
+    // not theirs to hear after all, or no device took it: it was not told. When a push service was busy or down it is
+    // tried again in a while, as an email is
+    let (mut messages, mut users, mut again) = (vec![], vec![], vec![]);
+    for (m, u) in &claimed {
+        let (told, failed) = went.get(u).copied().filter(|_| theirs.contains(&(m.as_str(), u.as_str()))).unwrap_or((0, 0));
+        if told == 0 {
+            messages.push(m.as_str());
+            users.push(u.as_str());
+            again.push(failed > 0);
+        }
+    }
     if !messages.is_empty() {
-        sqlx::query("update reach_queue q set push_at = null, pushed_at = null from unnest($1::text[], $2::text[]) x(m, u) where q.message_id = x.m and q.user_id = x.u").bind(&messages).bind(&users).execute(&st.db).await?;
+        sqlx::query(
+            "update reach_queue q set pushed_at = null, push_tries = q.push_tries + 1,
+                    push_at = case when x.again and q.push_tries + 1 < $5 then $4 + (60000::bigint << q.push_tries) end
+               from unnest($1::text[], $2::text[], $3::bool[]) x(m, u, again) where q.message_id = x.m and q.user_id = x.u",
+        ).bind(&messages).bind(&users).bind(&again).bind(now).bind(PUSH_TRIES).execute(&st.db).await?;
     }
     Ok(())
 }
@@ -838,7 +855,7 @@ pub async fn try_devices(State(st): State<St>, headers: HeaderMap) -> Result<Jso
     let user = require_user(&st, &headers).await?;
     // written down first: a device may ask before this has answered
     sqlx::query("insert into reach_people (user_id, tried_at) values ($1, $2) on conflict (user_id) do update set tried_at = excluded.tried_at").bind(&user.id).bind(now_ms()).execute(&st.db).await?;
-    Ok(Json(json!({ "told": wake(&st, &user.id, true).await? })))
+    Ok(Json(json!({ "told": wake(&st, &user.id, true).await?.0 })))
 }
 
 /// GET /api/chat/reach/waiting. `trying`: they pressed "Try it" in the last minute, so being woken for nothing is that
@@ -903,6 +920,10 @@ pub async fn ask(State(st): State<St>, headers: HeaderMap, Json(body): Json<Valu
     }
     // its name is the grid's to say, not the request's: the words of this email are the server's own
     let name = grids::huddles::named(&st, &user, &board, &object).await?.ok_or_else(|| not_found("no such huddle"))?;
+    // its button is the huddle's own page, which only answers at the address the app knows
+    if !crate::section_page::huddle_links(&st.cfg) {
+        return Err(http(StatusCode::CONFLICT, "This server's address has no huddle links, so an email can't bring them in. Ask them in ChatForm."));
+    }
     if !access::allowed(&st, &email).await {
         return Err(forbidden("Only an address that can sign in to Foundation can be asked in. An admin adds it first."));
     }

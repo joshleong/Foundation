@@ -699,7 +699,10 @@ pub async fn read(State(st): State<St>, headers: HeaderMap, Path(id): Path<Strin
     reach::seen(&st, &user.id, &c.id, seq, None).await?;
     let view = channel_view(&st, &user, &c).await?;
     let me = view["me"].clone();
-    hub::publish(&st, json!({ "t": "read", "channel": c.id, "user": user.id, "readSeq": me["readSeq"], "mentions": me["mentions"] })).await;
+    // someone who isn't a member has no mark to move
+    if !me.is_null() {
+        hub::publish(&st, json!({ "t": "read", "channel": c.id, "user": user.id, "readSeq": me["readSeq"], "mentions": me["mentions"] })).await;
+    }
     Ok(Json(json!({ "me": me })))
 }
 

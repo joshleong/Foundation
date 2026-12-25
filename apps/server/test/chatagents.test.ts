@@ -237,6 +237,11 @@ test("a reply says who asked and where it stands; the person who asked asks agai
   const again = `/api/chat/messages/${failed.id}/again`;
   assert.equal((await api({ bearer: adaAgent }, "POST", again)).status, 403, "an agent never starts a turn");
   assert.equal((await api(C.kai, "POST", again)).status, 403, "it was Ada's ask");
+  agents.setChatAgentLimits({ personConcurrent: 0 });
+  const not = await api(C.ada, "POST", again);
+  agents.setChatAgentLimits({ personConcurrent: 2 });
+  assert.equal(not.status, 409);
+  assert.equal(chat.getMessage(failed.id)?.turn?.again, undefined, "a press that couldn't start is still there to press");
   await Promise.all([ok(C.ada, "POST", again), ok(C.ada, "POST", again)]);
   await until("a second reply", () => agentReplies(general, asked.id).length === 2);
   await quiet();

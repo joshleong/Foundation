@@ -697,6 +697,9 @@ export function askAgain(user: UserInfo, id: string): ChatMessage {
   if (!asked || asked.deletedAt) throw new HttpError(409, "what you asked was removed: write it again");
   const agent = findAgent(reply.author.name);
   if (!agent) throw new HttpError(404, `${reply.author.name} isn't here any more`);
+  // one that can't start now says so to the person who pressed, and the press stays theirs to try again
+  const not = capWhy(user.id, c.id) ?? (agent.state === "ready" ? null : (agent.why ?? `${agent.name} isn't set up on this server`));
+  if (not) throw new HttpError(409, `Not now: ${not}.`);
   const marked = updateMessage(id, { turn: { ...reply.turn, again: true } });
   setImmediate(() => ask(asked, c.id, user, agent, reply.root));
   return marked;

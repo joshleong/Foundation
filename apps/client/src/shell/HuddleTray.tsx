@@ -530,7 +530,7 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
     rows,
     standing: (id) => standingOf(invites(id), pending.has(id)),
     told: (id) => invites(id)?.told,
-    onMail: mails ? (email, once) => askIn({ email, board: grid, object: portal, name: card?.name || "a huddle", once }) : undefined,
+    onMail: mails ? (email, once) => askIn({ email, board: grid, object: portal, once }) : undefined,
     onInvite: (r) => {
       const now = standingOf(invites(r.id), pending.has(r.id));
       if (now !== "invite" && now !== "declined") return;

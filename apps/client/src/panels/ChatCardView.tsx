@@ -47,6 +47,7 @@ import {
   loadOlder,
   loadThread,
   markRead,
+  toRead,
   markUnreadFrom,
   pin,
   react,
@@ -341,8 +342,8 @@ export function ChatConversation({
   }, [inUse]);
   useEffect(() => {
     if (!inUse || !channel.me || !atFoot || !focused || held.current || !tl || tl.after || tl.loading) return;
-    if (channel.me.readSeq < channel.lastSeq || channel.me.mentions > 0) void markRead(id);
-  }, [inUse, channel, atFoot, focused, tl, id]);
+    if (toRead(channel)) void markRead(id);
+  }, [inUse, channel, atFoot, focused, tl, id, s.threads]);
 
   // a thread opens over the timeline, in the card
   const [threadId, setThreadId] = useState<string | null>(null);

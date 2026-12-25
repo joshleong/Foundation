@@ -401,6 +401,13 @@ export function onChatMessage(fn: (message: ChatMessage, channel: ChatChannel) =
   return () => messageListeners.delete(fn);
 }
 
+const readListeners = new Set<(channelId: string, userId: string, seq: number) => void>();
+/** a person has read this far in a channel they can see, a member of it or not */
+export function onChatRead(fn: (channelId: string, userId: string, seq: number) => void): () => void {
+  readListeners.add(fn);
+  return () => readListeners.delete(fn);
+}
+
 // ---------- agents we know ----------
 
 const agentSources = new Set<() => ChatAgentRef[]>();
@@ -1077,8 +1084,10 @@ export function pageMessages(channelId: string, q: { before?: number; after?: nu
 export function setRead(channelId: string, userId: string, seq: number): ChatMembership | null {
   const ch = channelRow(channelId);
   const m = memberRow(channelId, { kind: "person", id: userId });
-  if (!ch || !m) return null;
+  if (!ch) return null;
   const readSeq = Math.max(0, Math.min(ch.last_seq, Math.floor(seq)));
+  for (const fn of readListeners) fn(channelId, userId, readSeq);
+  if (!m) return null;
   const mentions = recountMentions(channelId, { ...m, read_seq: readSeq });
   run("update chat_members set read_seq = ?, mentions = ? where channel_id = ? and party_kind = 'person' and party_id = ?", readSeq, mentions, channelId, userId);
   publish({ t: "read", channel: channelId, readSeq, mentions }, { users: [userId] });

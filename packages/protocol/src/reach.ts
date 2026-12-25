@@ -88,6 +88,8 @@ export const REACH_MAIL_MS = 10 * 60_000;
 export const REACH_HUDDLE_MAIL_MS = 60_000;
 /** one email about unread messages an hour at most; a huddle's invitation is its own */
 export const REACH_MAIL_GAP_MS = 60 * 60_000;
+/** the same person calling again this soon wakes the devices, and isn't another email */
+export const REACH_CALL_GAP_MS = 10 * 60_000;
 export const REACH_DEVICES_MAX = 10;
 const DAY = 1440;
 
@@ -113,6 +115,8 @@ export interface ReachAsk {
   now: number;
   /** when their last email about unread messages went */
   lastMail?: number | null;
+  /** when the last email about a huddle from the same person went, or is to go */
+  lastCall?: number | null;
 }
 
 /** when their devices are told, and when it is emailed (ms); null: not that way */
@@ -128,7 +132,7 @@ export function reachPlan(a: ReachAsk): ReachPlan {
   // a call is about now: one that lands in the quiet hours isn't told in the morning
   const push = a.why === "huddle" && held > soon ? null : held;
   if (a.by !== "person" || !a.prefs.email || a.why === "everyone") return { push, mail: null };
-  if (a.why === "huddle") return { push, mail: a.now + (a.online ? REACH_HUDDLE_MAIL_MS : 0) };
+  if (a.why === "huddle") return { push, mail: a.lastCall && a.lastCall > a.now - REACH_CALL_GAP_MS ? null : a.now + (a.online ? REACH_HUDDLE_MAIL_MS : 0) };
   return { push, mail: Math.max(a.now + REACH_MAIL_MS, a.lastMail ? a.lastMail + REACH_MAIL_GAP_MS : 0) };
 }
 

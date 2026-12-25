@@ -47,6 +47,7 @@ import {
   loadOlder,
   loadThread,
   markRead,
+  toRead,
   markUnreadFrom,
   openDirect,
   pin,
@@ -347,9 +348,9 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
   }, [channelId]);
   const tl = channelId ? s.timelines[channelId] : undefined;
   useEffect(() => {
-    if (!channel?.me || !atFoot || !focused || held.current === channel.id || !tl || tl.after || tl.loading) return;
-    if (channel.me.readSeq < channel.lastSeq || channel.me.mentions > 0) void markRead(channel.id);
-  }, [channel, atFoot, focused, tl]);
+    if (!channel || !atFoot || !focused || held.current === channel.id || !tl || tl.after || tl.loading) return;
+    if (toRead(channel)) void markRead(channel.id);
+  }, [channel, atFoot, focused, tl, s.threads]);
 
   // what I kept for later: read once, so every bookmark says whether it is
   const savedIds = s.saved;

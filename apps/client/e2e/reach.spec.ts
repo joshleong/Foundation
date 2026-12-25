@@ -152,6 +152,12 @@ test("a phone with Foundation closed is told, and a huddle's invitation says how
   await tray.getByRole("button", { name: "Leave" }).tap();
   await expect(tray).toHaveCount(0);
   await phone.close();
+
+  // the way out of the emails, from the email, in a browser that is signed in: its page says no origin, and it works
+  await letter.goto(await letter.getByRole("link", { name: "Stop these emails" }).getAttribute("href").then((x) => x!));
+  await letter.getByRole("button", { name: "Stop these emails" }).click();
+  await expect(letter.getByText("Done. ChatForm won't email you.")).toBeVisible();
+  expect((await (await bob.context.request.get(`${CLIENT}/api/chat/reach`)).json()).prefs.email).toBe(false);
   await ada.context.close();
   await bob.context.close();
 });

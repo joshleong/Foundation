@@ -22,13 +22,14 @@ import { audit } from "./audit.ts";
 import { hashToken, isAllowed, requirePerson, tokenFrom } from "./auth.ts";
 import { secretStates, setSecret, storedSecret } from "./bridgesecrets.ts";
 import { sharedHttps } from "./calendar.ts";
-import { canSeeChannel, channelView, chatHref, getChannel, getMessage, onChatMessage, onlineUsers, userOf } from "./chat.ts";
+import { canSeeChannel, channelView, chatHref, getChannel, getMessage, onChatMessage, onChatRead, onlineUsers, userOf } from "./chat.ts";
 import { onChatAnswer } from "./chatagents.ts";
 import { config } from "./config.ts";
 import { all, db, one, run } from "./db.ts";
 import { guardEgress } from "./egressguard.ts";
 import { seal, unseal } from "./flowformlink.ts";
 import { HttpError, readJson, type Req, type Router } from "./http.ts";
+import { huddleNamed } from "./huddles.ts";
 import { meetingLink } from "./meetings.ts";
 import { canSeeBoard } from "./members.ts";
 
@@ -57,6 +58,9 @@ create table if not exists reach_queue (
   pushed_at integer,
   mailed_at integer,
   tries integer not null default 0,
+  push_tries integer not null default 0,
+  -- they read it: said by their app, whether or not they are a member there
+  read_at integer,
   -- nothing more to do: read, told every way there was, or no longer theirs to hear
   done_at integer,
   primary key (message_id, user_id)
@@ -75,11 +79,12 @@ const WAITING_MS = 24 * 3600_000;
 const KEEP_MS = 30 * 864e5;
 const TICK_MS = 2_000;
 const MAIL_TRIES = 4;
+const PUSH_TRIES = 4;
 const ASKED_AN_HOUR = 20;
 
 type Row = {
   message_id: string; user_id: string; channel_id: string; seq: number; why: ReachWhy; created_at: number;
-  push_at: number | null; mail_at: number | null; pushed_at: number | null; mailed_at: number | null; tries: number; done_at: number | null;
+  push_at: number | null; mail_at: number | null; pushed_at: number | null; mailed_at: number | null; tries: number; push_tries: number; read_at: number | null; done_at: number | null;
 };
 
 // ---------- what a person chose ----------
@@ -212,7 +217,9 @@ function put(m: ChatMessage, channel: ChatChannel) {
     // a huddle calls the people it was started for; in a channel, @channel is a notice, not a call
     const why: ReachWhy = asksIntoHuddle(m) && notice !== "everyone" ? "huddle" : notice;
     const lastMail = one<{ at: number | null }>("select max(mailed_at) at from reach_queue where user_id = ? and why != 'huddle'", id)?.at;
-    const plan = reachPlan({ why, by: m.author.kind, online: online.has(id), prefs: prefsOf(id), now, lastMail });
+    const lastCall = why !== "huddle" ? null : one<{ at: number | null }>(
+      "select max(coalesce(q.mailed_at, q.mail_at)) at from reach_queue q join chat_messages c on c.id = q.message_id where q.user_id = ? and q.why = 'huddle' and (q.mailed_at is not null or q.done_at is null) and c.author_id = ?", id, m.author.id)?.at;
+    const plan = reachPlan({ why, by: m.author.kind, online: online.has(id), prefs: prefsOf(id), now, lastMail, lastCall });
     const pushAt = devicesOf(id).length ? plan.push : null;
     const mailAt = mailState() === "ready" && isAllowed(user.email) ? plan.mail : null;
     run(
@@ -223,13 +230,16 @@ function put(m: ChatMessage, channel: ChatChannel) {
   }
 }
 
+onChatRead((channel, user, seq) => run("update reach_queue set read_at = ? where user_id = ? and channel_id = ? and seq <= ? and read_at is null", Date.now(), user, channel, seq));
+
 /** the message, if it still concerns them and they haven't read it */
-function unread(row: Pick<Row, "message_id" | "user_id" | "channel_id" | "seq" | "why">): { m: ChatMessage; channel: ChatChannel; user: UserInfo } | null {
+function unread(row: Pick<Row, "message_id" | "user_id" | "channel_id" | "seq" | "why" | "read_at">): { m: ChatMessage; channel: ChatChannel; user: UserInfo } | null {
+  if (row.read_at) return null;
   const m = getMessage(row.message_id), channel = getChannel(row.channel_id), user = userOf(row.user_id);
   if (!m || m.deletedAt || !channel || !user || !canSeeChannel(user, channel)) return null;
   const me = channelView(user, channel).me;
   if (me?.notify === "none") return null;
-  // an answer is news when it ends: someone who saw its first words and left hasn't read it
+  // an answer is news when it ends: someone who saw its first words and left hasn't read it, until their app says so
   const left = row.why === "answer" && !onlineUsers().includes(user.id);
   if (me && me.readSeq >= row.seq && !left) return null;
   return { m, channel, user };
@@ -268,16 +278,17 @@ export function waitingFor(user: UserInfo): ReachNote[] {
   return out;
 }
 
-async function wake(user: Pick<UserInfo, "id">, urgent: boolean): Promise<number> {
-  let told = 0;
+async function wake(user: Pick<UserInfo, "id">, urgent: boolean): Promise<{ told: number; failed: number }> {
+  let told = 0, failed = 0;
   for (const d of devicesOf(user.id)) {
     const how = await wires.push(d.address, { ttl: urgent ? 600 : 24 * 3600, urgent }).catch((): PushSaid => "failed");
     if (how === "gone") run("delete from reach_devices where id = ?", d.id);
+    if (how === "failed") failed++;
     if (how !== "told") continue;
     told++;
     run("update reach_devices set told_at = ? where id = ?", Date.now(), d.id);
   }
-  return told;
+  return { told, failed };
 }
 
 let working: Promise<void> | null = null;
@@ -321,8 +332,9 @@ async function pass(now: number) {
   for (const w of wakes.values()) {
     // before the wake-up leaves: the device asks at once, and is told only what is marked
     for (const r of w.rows) run("update reach_queue set pushed_at = ? where message_id = ? and user_id = ?", now, r.message_id, r.user_id);
-    const told = await wake(w.user, w.urgent);
-    if (!told) for (const r of w.rows) run("update reach_queue set pushed_at = null, push_at = null where message_id = ? and user_id = ?", r.message_id, r.user_id);
+    const { told, failed } = await wake(w.user, w.urgent);
+    // no device took it: again in a while when a push service was busy or down, as an email is
+    if (!told) for (const r of w.rows) run("update reach_queue set pushed_at = null, push_at = ?, push_tries = push_tries + 1 where message_id = ? and user_id = ?", failed && r.push_tries + 1 < PUSH_TRIES ? now + 60_000 * 2 ** r.push_tries : null, r.message_id, r.user_id);
     said(w.user, "reach.push", told > 0, "push", `${told} device${told === 1 ? "" : "s"}`);
   }
 
@@ -380,7 +392,7 @@ export function toldOf(user: UserInfo, messageId: string): ReachTold[] {
     const them = userOf(row.user_id);
     if (!them) return [];
     const me = channelView(them, channel).me;
-    const state: ReachTold["state"] = me && me.readSeq >= row.seq ? "seen" : row.mailed_at ? "mail" : row.pushed_at ? "device" : online.has(them.id) ? "window" : !row.done_at ? "waiting" : "none";
+    const state: ReachTold["state"] = row.read_at || (me && me.readSeq >= row.seq) ? "seen" : row.mailed_at ? "mail" : row.pushed_at ? "device" : online.has(them.id) ? "window" : !row.done_at ? "waiting" : "none";
     return [{ id: them.id, name: them.name, state }];
   });
 }
@@ -388,11 +400,13 @@ export function toldOf(user: UserInfo, messageId: string): ReachTold[] {
 /** ask a colleague into a huddle by their address, before they have ever opened Foundation: only an address that may sign in here */
 async function askByMail(user: UserInfo, body: Record<string, unknown>): Promise<{ sent: boolean }> {
   const s = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-  const requestId = s(body.request_id, 100), email = s(body.email, 254).toLowerCase(), board = s(body.board, 64), object = s(body.object, 80), name = s(body.name, 80);
+  const requestId = s(body.request_id, 100), email = s(body.email, 254).toLowerCase(), board = s(body.board, 64), object = s(body.object, 80);
   if (!requestId) throw new HttpError(400, "an invitation needs a request_id");
   if (user.role === "viewer") throw new HttpError(403, "View only: your account can't invite people");
   if (!/^[^@\s<>"',;]{1,64}@[a-z0-9.-]{3,190}$/.test(email)) throw new HttpError(400, "That isn't an email address");
-  if (!board || !object || !canSeeBoard(user, board)) throw new HttpError(404, "no such huddle");
+  // its name is the grid's to say, not the request's: the words of this email are the server's own
+  const name = board && object && canSeeBoard(user, board) ? huddleNamed(board, object) : null;
+  if (!name) throw new HttpError(404, "no such huddle");
   if (!isAllowed(email)) throw new HttpError(403, "Only an address that can sign in to Foundation can be asked in. An admin adds it first.");
   if (mailState() !== "ready") throw new HttpError(409, "This server can't send email yet. An admin sets it up in Settings.");
   const had = one<{ sent_at: number | null }>("select sent_at from reach_asked where user_id = ? and request_id = ?", user.id, requestId);
@@ -405,7 +419,7 @@ async function askByMail(user: UserInfo, body: Record<string, unknown>): Promise
   const known = one<{ id: string }>("select id from users where lower(email) = ?", email);
   if (known && !prefsOf(known.id).email) throw new HttpError(409, "They've turned these emails off. Ask them in ChatForm.");
   const off = known ? offUrl(known.id) : "";
-  const mail = reachMail([{ who: user.name, where: "", why: "huddle", ...(name ? { huddle: name } : {}), url: meetingLink(board, object, user.id) }], { name: "Foundation", settingsUrl: page("/#/settings/general"), offUrl: off });
+  const mail = reachMail([{ who: user.name, where: "", why: "huddle", huddle: name, url: meetingLink(board, object, user.id) }], { name: "Foundation", settingsUrl: page("/#/settings/general"), offUrl: off });
   const how = await wires.mail(email, { ...mail, off }, `ask-${createHash("sha256").update(`${user.id}:${requestId}`).digest("hex").slice(0, 40)}`).catch(() => ({ ok: false, again: true }));
   audit({ actor_kind: "person", actor_id: user.id, actor_name: user.name, board_id: board, door: "http", action: "reach.ask", target: object, service: "mail", provenance: "external", decision: "allowed", result: how.ok ? "ok" : "error" });
   if (!how.ok) throw new HttpError(502, "The email didn't go. Try again in a moment.");
@@ -463,7 +477,7 @@ export function reachRoutes(r: Router) {
   r.post("/api/chat/reach/devices/test", async (req) => {
     const user = requirePerson(req, "Trying a notification");
     tried.set(user.id, Date.now());
-    return { told: await wake(user, true) };
+    return { told: (await wake(user, true)).told };
   });
 
   r.get("/api/chat/reach/waiting", (req) => {
