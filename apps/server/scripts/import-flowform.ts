@@ -30,7 +30,7 @@ if (!backup || flag("--help")) {
   process.exit(backup ? 0 : 2);
 }
 
-const { config } = await import("./config.ts");
+const { config } = await import("../src/config.ts");
 
 // the server must be down (it would compact its in-memory boards over the import)
 const up = await fetch(`http://127.0.0.1:${config.port}/api/me`, { signal: AbortSignal.timeout(800) }).then(
@@ -55,8 +55,8 @@ if (flag("--dry-run")) {
   process.env.FOUNDATION_DATA_DIR = dir;
 }
 
-const { importFlowform, openBackup, dirMedia, flowformMedia, describeReport } = await import("./flowform-import.ts");
-const { closeBoards } = await import("./boards.ts");
+const { importFlowform, openBackup, dirMedia, flowformMedia, describeReport } = await import("../src/flowform-import.ts");
+const { closeBoards } = await import("../src/boards.ts");
 
 let media;
 if (value("--media-dir")) media = dirMedia(resolve(value("--media-dir")!));

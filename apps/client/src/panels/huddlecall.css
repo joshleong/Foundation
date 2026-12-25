@@ -225,7 +225,7 @@
   position: absolute;
   right: var(--space-4);
   bottom: calc(100% + 8px);
-  z-index: var(--z-picker);
+  z-index: var(--z-hud);
   width: 300px;
   display: flex;
   flex-direction: column;
@@ -529,7 +529,10 @@
     white-space: normal;
   }
   .huddle-device-row > select option::checkmark { order: 1; margin-left: auto; }
-  .huddle-device-row > select option:is(:hover, :focus-visible) { outline: 0; background: color-mix(in srgb, var(--color-frost) 8%, transparent); }
+  .huddle-device-row > select option:focus-visible { outline: 0; background: color-mix(in srgb, var(--color-frost) 8%, transparent); }
+  @media (hover: hover) {
+    .huddle-device-row > select option:hover { background: color-mix(in srgb, var(--color-frost) 8%, transparent); }
+  }
 }
 /* under the name, in line with it */
 .huddle-device > :is(.huddle-level, .huddle-pop-note, .f-pill) { margin: 0 var(--space-4) var(--space-4) var(--beside); }

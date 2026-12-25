@@ -114,11 +114,11 @@ function DevicePop({ room, view, sample, id, trigger, onClose }: SettingsProps &
     };
   }, [onClose, trigger]);
 
-  function beforeJoin(kind: DeviceKind, title: string) {
+  function beforeJoin(kind: DeviceKind) {
     const items = lists[kind].filter(d => d.deviceId && d.deviceId !== "default");
     const selected = items.some(d => d.deviceId === choice[kind]) ? choice[kind] : "";
-    return <Device kind={kind} title={title}>
-      <select aria-label={title} value={selected} onChange={e => {
+    return <Device kind={kind}>
+      <select aria-label={NAMES[kind]} value={selected} onChange={e => {
         const picked = { [kind]: e.target.value };
         setChoice(current => ({ ...current, ...picked }));
         if (!sample) saveChoice(picked);
@@ -134,28 +134,28 @@ function DevicePop({ room, view, sample, id, trigger, onClose }: SettingsProps &
   return (
     <motion.div ref={box} id={id} className="huddle-pop huddle-device-pop f-glass wheel-own" role="dialog" aria-label="Devices" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
       {room && view ? <>
-        <DeviceRow kind="mic" title="Microphone" state={view.mic} list={lists.mic} onPick={(id) => void room.useDevice("mic", id)} onRetry={() => void room.retryDevice("mic")}>
+        <DeviceRow kind="mic" state={view.mic} list={lists.mic} onPick={(id) => void room.useDevice("mic", id)} onRetry={() => void room.retryDevice("mic")}>
           {micTrack && view.mic.state === "on" && <Level track={micTrack} muted={view.muted} />}
         </DeviceRow>
-        <DeviceRow kind="cam" title="Camera" state={view.cam} list={lists.cam} onPick={(id) => void room.useDevice("cam", id)} onRetry={() => void room.retryDevice("cam")}>
+        <DeviceRow kind="cam" state={view.cam} list={lists.cam} onPick={(id) => void room.useDevice("cam", id)} onRetry={() => void room.retryDevice("cam")}>
           {mover && <CameraPill mover={mover} />}
         </DeviceRow>
       </> : <>
-        {beforeJoin("mic", "Microphone")}
-        {beforeJoin("cam", "Camera")}
+        {beforeJoin("mic")}
+        {beforeJoin("cam")}
         <p className="huddle-pop-note">{lists.mic.some(d => d.deviceId) && lists.cam.some(d => d.deviceId)
           ? "These choices apply when you join."
           : "More choices appear after you allow camera and microphone access."}</p>
       </>}
       {view && canPickSpeaker && lists.out.length > 0 && (
-        <Device kind="out" title="Speaker">
+        <Device kind="out">
           <select
             value={lists.out.some((d) => d.deviceId === out) ? out : ""}
             onChange={(e) => {
               setOut(e.target.value);
               setSpeaker(e.target.value);
             }}
-            aria-label="Speaker"
+            aria-label={NAMES.out}
           >
             {!lists.out.some((d) => d.deviceId === "default") && <option value="">The system's speaker</option>}
             {lists.out.map((d, i) => (
@@ -170,12 +170,13 @@ function DevicePop({ room, view, sample, id, trigger, onClose }: SettingsProps &
   );
 }
 
+const NAMES = { mic: "Microphone", cam: "Camera", out: "Speaker" };
 const ICONS = { mic: [MicGlyph, MicOffGlyph], cam: [CamGlyph, CamOffGlyph], out: [SpeakerGlyph, SpeakerGlyph] };
 
 /** One device: its icon, what it is and which one it is, the whole row opening the choice. What it can do, or what is
  * wrong with it, stands under its name. */
-function Device({ kind, title, state = "on", tone, children, under }: {
-  kind: DeviceKind | "out"; title: string; state?: DeviceState["state"]; tone?: "bad" | "warn"; children: React.ReactNode; under?: React.ReactNode;
+function Device({ kind, state = "on", tone, children, under }: {
+  kind: DeviceKind | "out"; state?: DeviceState["state"]; tone?: "bad" | "warn"; children: React.ReactNode; under?: React.ReactNode;
 }) {
   const Icon = ICONS[kind][state === "on" ? 0 : 1];
   return (
@@ -183,7 +184,7 @@ function Device({ kind, title, state = "on", tone, children, under }: {
       <div className="huddle-device-row">
         {children}
         <span className="huddle-device-icon"><Icon /></span>
-        <span className="huddle-device-title">{title}</span>
+        <span className="huddle-device-title">{NAMES[kind]}</span>
         <span className="huddle-device-open"><ChevronGlyph /></span>
       </div>
       {under}
@@ -193,12 +194,12 @@ function Device({ kind, title, state = "on", tone, children, under }: {
 
 const SAYS: Record<Exclude<DeviceState["state"], "on">, string> = { off: "Off", blocked: "Blocked", none: "None found", busy: "In use by another app", unavailable: "Unavailable", error: "Not working" };
 
-export function DeviceRow({ kind, title, state, list, onPick, onRetry, children }: { kind: DeviceKind; title: string; state: DeviceState; list: Input[]; onPick(id: string): void; onRetry(): void; children?: React.ReactNode }) {
+export function DeviceRow({ kind, state, list, onPick, onRetry, children }: { kind: DeviceKind; state: DeviceState; list: Input[]; onPick(id: string): void; onRetry(): void; children?: React.ReactNode }) {
   const what = kind === "mic" ? "microphone" : "camera";
   const usable = list.filter((d) => d.deviceId);
   const current = state.state === "on" && usable.some((d) => d.deviceId === state.deviceId) ? state.deviceId : "";
   return (
-    <Device kind={kind} title={title} state={state.state} tone={!trouble(state) ? undefined : kind === "mic" ? "bad" : "warn"} under={<>
+    <Device kind={kind} state={state.state} tone={!trouble(state) ? undefined : kind === "mic" ? "bad" : "warn"} under={<>
       {children}
       {state.message && <p className="huddle-pop-note" role={state.state === "on" ? "status" : undefined}>{state.message}</p>}
       {state.state !== "on" && state.state !== "unavailable" && (
@@ -208,7 +209,7 @@ export function DeviceRow({ kind, title, state, list, onPick, onRetry, children 
       )}
     </>}>
       {usable.length > 0 ? (
-        <select value={current} onChange={(e) => e.target.value && onPick(e.target.value)} aria-label={title}>
+        <select value={current} onChange={(e) => e.target.value && onPick(e.target.value)} aria-label={NAMES[kind]}>
           {!current && <option value="">{state.state === "on" ? state.label || `This ${what}` : `${SAYS[state.state]} · choose another`}</option>}
           {usable.map((d, i) => (
             <option key={d.deviceId} value={d.deviceId}>

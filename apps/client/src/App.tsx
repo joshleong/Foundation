@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { MotionConfig } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { initNight } from "@foundation/ui";
@@ -8,8 +8,6 @@ import { restoreMeeting } from "./login/meetingReturn";
 import { CalendarConnect } from "./settings/CalendarConnect";
 import { MeetingDoor } from "./panels/MeetingDoor";
 import { Shell } from "./shell/Shell";
-import { DesignPage } from "./design/DesignPage";
-import { Privacy } from "./privacy/Privacy";
 import { Tip } from "./shell/Tip";
 import { WindowControls } from "./shell/WindowControls";
 import { ServerSwitch } from "./backend/switch";
@@ -30,6 +28,9 @@ import "./settings/settings.css";
 // a phone's rules come last, over every surface's own (shell/phone.css)
 import "./shell/phone.css";
 import { installKeyboardFit } from "./lib/touch";
+
+const DesignPage = lazy(() => import("./design/DesignPage").then((m) => ({ default: m.DesignPage })));
+const Privacy = lazy(() => import("./privacy/Privacy").then((m) => ({ default: m.Privacy })));
 
 initNight();
 initScrollbars();
@@ -110,13 +111,17 @@ function App() {
 
   const content = isDesign ? (
     <>
-      <DesignPage />
+      <Suspense fallback={<div className="boot" />}>
+        <DesignPage />
+      </Suspense>
       <WindowControls />
       <Tip />
     </>
   ) : isPrivacy ? (
     <>
-      <Privacy />
+      <Suspense fallback={<div className="boot" />}>
+        <Privacy />
+      </Suspense>
       <Tip />
       <WindowControls />
     </>

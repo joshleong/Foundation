@@ -355,7 +355,7 @@
   position: fixed;
   right: var(--space-5);
   bottom: calc(var(--space-6) + var(--h-bar));
-  z-index: var(--z-floating-call);
+  z-index: var(--z-float);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);

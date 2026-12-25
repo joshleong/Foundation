@@ -1,4 +1,4 @@
-/* A camera that can move (panels/CameraAim.tsx; DESIGN.md "The camera's pill"): one pill of glass on the picture it
+/* A camera that can move (panels/CameraAim.tsx; docs/design-log.md "The camera's pill"): one pill of glass on the picture it
    moves. The layer it stands in is the picture's own size and lets everything through but the pill. */
 .camera-pill-over {
   position: absolute;
@@ -89,16 +89,13 @@
   translate: -50% 0;
   padding: 0;
 }
-:is(.huddle-tile, .meeting-flight) > .camera-pill-over > .camera-pill {
-  opacity: 0;
-  translate: 0 var(--space-3);
-  pointer-events: none;
-}
-:is(.huddle-tile, .meeting-flight):is(:hover, :focus-within) > .camera-pill-over > .camera-pill,
-.is-example > .camera-pill-over > .camera-pill {
-  opacity: 1;
-  translate: 0 0;
-  pointer-events: auto;
+/* a finger can't hover, so on a touch screen it is simply there */
+@media (hover: hover) {
+  :is(.huddle-tile, .meeting-flight):not(:hover):not(:focus-within):not(.is-example) > .camera-pill-over > .camera-pill {
+    opacity: 0;
+    translate: 0 var(--space-3);
+    pointer-events: none;
+  }
 }
 .meeting-flight[data-held] > .camera-pill-over { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
@@ -163,4 +160,6 @@
 
 /* the design page */
 .camera-pill-examples { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
-.camera-pill-examples > .huddle-tile { aspect-ratio: 3 / 2; max-width: 100%; }
+.camera-pill-examples > .huddle-tile { width: 480px; aspect-ratio: 3 / 2; max-width: 100%; }
+.camera-pill-examples > :nth-child(2) { width: 336px; }
+.camera-pill-examples > :nth-child(3) { width: 240px; }

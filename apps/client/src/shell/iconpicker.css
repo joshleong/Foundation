@@ -12,7 +12,7 @@ html[data-theme="room"] :is(.top-bar, .floor-pane) :is(svg, .space-tinted)[data-
 
 .icon-picker {
   position: fixed;
-  z-index: var(--z-pane-menu);
+  z-index: var(--z-float);
   width: 320px;
   max-height: min(460px, calc(100vh - 2 * var(--space-4)));
   display: flex;
@@ -33,8 +33,8 @@ html[data-theme="room"] :is(.top-bar, .floor-pane) :is(svg, .space-tinted)[data-
 .icon-tint { width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-pill); background: radial-gradient(circle, var(--mark) 0 7px, transparent 7.5px); cursor: pointer; }
 .icon-tint.is-none { background: radial-gradient(circle, transparent 0 6px, var(--color-mist) 6.5px 7px, transparent 7.5px); }
 .icon-tint[aria-pressed="true"] { box-shadow: var(--pick-ring); }
-.icon-find { flex: none; height: var(--h-control); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-card); background: var(--color-panel); color: var(--color-frost); font: 400 var(--text-13) / 1 var(--font-sans); box-shadow: inset 0 0 0 1px var(--color-line); }
-.icon-find:focus { outline: none; box-shadow: var(--field-line), var(--field-halo); }
+.icon-find { flex: none; height: var(--h-control); padding: 0 var(--space-3); border: 1px solid var(--color-line); border-radius: var(--radius-card); background: var(--color-panel); color: var(--color-frost); font: 400 var(--text-13) / 1 var(--font-sans); }
+.icon-find:focus { outline: none; border-color: var(--color-pulse); box-shadow: var(--field-halo); }
 .icon-groups { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: var(--space-3); padding: var(--space-1); margin: 0 calc(-1 * var(--space-1)); }
 .icon-group-name { padding: 0 0 var(--space-1) var(--space-2); color: var(--color-mist); font: 600 var(--text-11) / 1.4 var(--font-sans); }
 .icon-cells { display: grid; grid-template-columns: repeat(8, 1fr); }

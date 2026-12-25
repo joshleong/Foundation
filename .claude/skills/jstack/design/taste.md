@@ -16,7 +16,8 @@ interface is a **twin** of the thing, not a form about it. So:
    Chrome is what you hold the object by.
 2. **Physical, not decorative.** Things have weight, edges, a place they rest and a place they go.
    A drag has inertia, a drop has a landing, a deletion has somewhere it went. Physicality is
-   behaviour and structure; it is never gloss, glass, glow or a gradient.
+   behaviour and structure; it is never gloss or glass for its own sake. Light is allowed where it
+   behaves like light: a living grain field that breathes and follows the hand (`atmosphere.md`).
 3. **A factory, not a diagram.** A flow is a floor where work moves: bays, lanes, carriers,
    queues. "More like playing a factory game than doing a creative flow system."
 4. **Quiet at rest, alive in use.** Nothing moves until something happens. Then what moves is the
@@ -77,19 +78,19 @@ the owner's work draws most often.
 | Labels and values in one size and weight | Value dark and large, label small and muted, unit beside |
 | An icon in a tinted circle on every row | The icon alone, in ink or muted, at text size |
 | Shadows stacked for depth | One tone step and a hairline; one shadow on what is lifted |
-| Gradients, glows, glass on work surfaces | Solid tokens; glass only over imagery, a canvas or video |
+| Gradients, glows, glass on work surfaces | Solid tokens; glass only over imagery, a canvas or video; a hero or empty state may carry a living grain field (`atmosphere.md`) |
 | A liquid, metaball or glow effect on one button and not its siblings | One treatment for every control of a kind, or none |
 | A thick, ringed bar for the line being dragged; a guide that stops at a card or hides behind one | One hairline, whole, dashed and lighter where it crosses a surface (`guides.md`) |
 | A line made bolder with `scale()` | A width: a scaled line grows past its ends |
 | Paddings of 6, 10, 14 or 18 mixed next to each other | The 4 px grid, equal insets |
 | A hover round tighter than its glyph | A round with room on every side, the same on every icon control |
 | Type under 10 px; half sizes (11.5, 13.5) | The scale's steps; 11 px is the floor for anything read |
-| Everything a pill | The corner scale: control, card face, carrier |
+| Everything a pill | The corner scale: control, card face, carrier; a pill is for a fact or a toggle, and then a generous one (`atmosphere.md`) |
 | A card inside a card, a box inside a box | One face; groups by nearness and a hairline (`panels.md`) |
 | A section title that is a sentence | A short noun phrase; the sentence goes in a lede under it |
 | Each kind of card with a chrome of its own (heights, buttons, icon colours) | The reference card's bar and tray on every kind |
 | Chrome that fades in; a menu that animates open where it should already be there | A slide from its own edge, or nothing |
-| Motion at rest (pulsing, shimmer, a loop that keeps going under reduced motion) | Motion only when work moves or a hand acts; a still mark under reduced motion |
+| Motion at rest (pulsing, shimmer, a loop that keeps going under reduced motion) | Motion only when work moves or a hand acts; a still mark under reduced motion. The one exception is an atmosphere’s slow breath, which holds still under reduced motion (`atmosphere.md`) |
 | A control under 24 px on screen (a 16 px close, an 8 px handle at a far zoom) | A hit pad to 24 px, on screen, at every zoom (`canvas.md`) |
 | Upright labels floating over an isometric scene | In floor mode everything lies on the scene's planes, with one matrix (`floor.md`) |
 | A decorative banner, reticle or stock picture | The person's work, a live preview, or an honest empty state (`panels.md`) |

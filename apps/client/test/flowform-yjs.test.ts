@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as Y from "yjs";
-import { clientIdsInUpdateV2, summariseRoots } from "../src/flowform/yjsSummary.ts";
+import { clientIdsInUpdateV2, summariseRoots } from "./helpers/yjsSummary.ts";
 
 test("summarises roots by live entries and length", () => {
   const a = new Y.Doc();

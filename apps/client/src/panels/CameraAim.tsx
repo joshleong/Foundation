@@ -5,7 +5,7 @@
  * Link in the desktop app, Follow me. It rises over my own picture while it is pointed at (HuddleCall.tsx, a tile;
  * MeetingPortals.tsx, a portal out on the grid), stands on the picture in the call tray (shell/HuddleTray.tsx), where
  * the picture itself can be dragged too, and is a line of the devices menu (DeviceChip.tsx). Only while my camera is on and can
- * move. DESIGN.md, "The camera's pill".
+ * move. docs/design-log.md, "The camera's pill".
  *
  * My picture is mirrored, as it is everywhere I see myself, so its left is the camera's right.
  */

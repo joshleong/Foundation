@@ -301,7 +301,7 @@ test("the bot token is stored sealed, never returned or kept in plain text, and 
 
 test("a wizard's keys for another bridge land sealed; its adapter reads them; Check asks the provider", async () => {
   process.env.WHATSAPP_API_BASE = `${slackBase}/nowhere`;
-  const { startStandin, standinEnv } = await import("../src/bridges/standin.ts");
+  const { startStandin, standinEnv } = await import("./bridges-standin.ts");
   const st = await startStandin();
   Object.assign(process.env, standinEnv(st.base));
   try {

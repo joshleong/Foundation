@@ -282,7 +282,7 @@
 }
 .cn-compose .cn-face,
 .cn-note .cn-face {
-  font-size: 10px;
+  font-size: var(--text-11);
 }
 .cn-input {
   box-sizing: border-box;

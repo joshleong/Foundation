@@ -243,7 +243,7 @@
     animation: mn-draw 420ms var(--ease-out-soft) backwards;
   }
   :is(.mn.is-new, body.is-watching .mn[data-build="in"], .rp-slot.is-entering .mn) .mn-note {
-    animation: mn-settle 420ms 160ms var(--ease-out-soft) backwards;
+    animation: mn-settle 420ms var(--dur-quick) var(--ease-out-soft) backwards;
   }
 }
 @keyframes mn-draw {

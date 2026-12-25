@@ -161,7 +161,7 @@
 /* where it stands. A section's: on the section's top edge, over what's above it. The grid's: on the window's bottom edge */
 .council-place {
   position: absolute;
-  z-index: var(--z-council);
+  z-index: var(--z-float);
   height: 170px;
   pointer-events: none;
 }
@@ -179,7 +179,7 @@
 .section-card[data-council] {
   /* over the section lines' grab strips (7) whatever else the section is doing: a card's tray in use sets the
      section's layer with a longer selector (App.css), and the council's buttons must still take the press */
-  z-index: var(--z-council-section) !important;
+  z-index: var(--z-top-bar) !important;
   overflow: visible;
 }
 /* 2026-11-17 (Josh): the agents stand at the right, beside the buttons that called them (a section's Council
@@ -1716,7 +1716,7 @@ button.thought-face:focus-visible,
 .thought-icon.is-end.is-stopped {
   background: var(--color-line);
   color: var(--color-mist);
-  font-size: 8px;
+  font-size: var(--text-11);
 }
 .thought-icon.is-end.is-error {
   background: color-mix(in srgb, var(--color-bad) 16%, transparent);

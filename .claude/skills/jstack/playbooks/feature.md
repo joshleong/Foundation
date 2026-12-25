@@ -10,7 +10,8 @@ behaviour that is wrong is **Bug fix** (`playbooks/bug-fix.md`).
    lives, where it is measured or served, where it is drawn, and the area's document
    (`project.md`, "Layers" and "Read first"). Read the plan card or backlog item if the feature is
    one, including how it says it will be proven. A new request in a tracker that gives items an id
-   gets its id there first.
+   gets its id there first. When joining tools or views, use `skills/workflow.md` to find the
+   first broken handoff. Trace the actual result into its next use before adding controls.
 2. **Check the rules it touches.** List the rules and invariants the feature crosses
    (`project.md`, "Rules that bind"): a person's press, a delete, a private record, a sealed key,
    a network boundary, an agent's run, a paid call. Each one becomes a constraint in the design and
@@ -47,8 +48,8 @@ behaviour that is wrong is **Bug fix** (`playbooks/bug-fix.md`).
    - **Smallest safe split.** If one builder is best, say why.
 7. **Drawn parts on the specimen first.** A new primitive, panel or card is built and shown where
    the project shows its components alone (`project.md`, "Design"), at every width and theme, and
-   only then used in a screen. Run **Design** for it. A part with geometry runs **Model**
-   (`playbooks/model.md`).
+   only then used in a screen. Run **Design** for it. Geometry, physical studies, simulations and
+   rendering use the matching path in **Model** (`playbooks/model.md`).
 8. **Delegate the code with a full brief.** When the work is more than a handful of edits, a jstack
    worker writes it, on the model `harness.md` gives the feature role, with the reasoning level the
    job needs. The brief names the files, the data shape and the structure that organizes it (chosen

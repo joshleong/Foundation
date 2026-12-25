@@ -41,10 +41,10 @@
   box-shadow: none;
 }
 .frame-anchor:is(.dragging, :focus-within) .frame-card.panel-card.kind-chat.is-bare {
-  border-color: var(--line-strong);
+  border-color: var(--color-line-strong);
 }
 .frame-anchor .frame-card.panel-card.kind-chat.is-bare:is(.ctx-active, [data-menu-for]) {
-  border-color: color-mix(in srgb, var(--ink) 62%, transparent);
+  border-color: color-mix(in srgb, var(--color-frost) 62%, transparent);
   box-shadow: none;
   translate: none;
 }
@@ -188,14 +188,14 @@
    of --carrier, on the cards' clock: a translate with a clip that ends at the edge, no fade, back after the linger.
    The clip is open above and to the sides while it is out, so the emoji picker and Attach from… hang over the card. */
 .chat-card-foot .chat-compose-foot {
-  background: var(--carrier);
+  background: var(--color-carrier);
   visibility: hidden;
   translate: 0 100%;
   clip-path: inset(0 0 100% 0);
   transition:
-    translate var(--dur-quick) var(--ease-out-soft) 140ms,
-    clip-path var(--dur-quick) var(--ease-out-soft) 140ms,
-    visibility 0s linear calc(140ms + var(--dur-quick));
+    translate var(--dur-quick) var(--ease-out-soft) var(--card-linger),
+    clip-path var(--dur-quick) var(--ease-out-soft) var(--card-linger),
+    visibility 0s linear calc(var(--card-linger) + var(--dur-quick));
 }
 .chat-card-foot .chat-compose:focus-within .chat-compose-foot {
   visibility: visible;

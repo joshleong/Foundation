@@ -183,26 +183,26 @@ export function HuddleDemo() {
           ))}
         </div>
         <div className="huddle-pop huddle-device-pop is-specimen f-glass" aria-label="Devices (design)">
-          <DeviceRow kind="mic" title="Microphone" state={{ state: "on", label: "Headset Microphone", deviceId: "a" }} list={[dev("a", "Headset Microphone"), dev("b", "Microphone Array (Realtek)")]} onPick={() => {}} onRetry={() => {}}>
+          <DeviceRow kind="mic" state={{ state: "on", label: "Headset Microphone", deviceId: "a" }} list={[dev("a", "Headset Microphone"), dev("b", "Microphone Array (Realtek)")]} onPick={() => {}} onRetry={() => {}}>
             <span className="huddle-level">
               <span style={{ transform: "scaleX(0.45)" }} />
             </span>
           </DeviceRow>
-          <DeviceRow kind="cam" title="Camera" state={{ state: "blocked", message: "The camera is blocked for Foundation. Allow it in the browser's site settings, then press Allow." }} list={[]} onPick={() => {}} onRetry={() => {}} />
+          <DeviceRow kind="cam" state={{ state: "blocked", message: "The camera is blocked for Foundation. Allow it in the browser's site settings, then press Allow." }} list={[]} onPick={() => {}} onRetry={() => {}} />
         </div>
         <p className="chat-demo-cap">Device settings · a camera that can move</p>
         <div className="huddle-pop huddle-device-pop is-specimen f-glass" aria-label="Devices, a camera that can move (design)">
-          <DeviceRow kind="cam" title="Camera" state={{ state: "on", label: "Insta360 Link", deviceId: "l" }} list={[dev("l", "Insta360 Link"), dev("c", "Integrated camera")]} onPick={() => {}} onRetry={() => {}}>
+          <DeviceRow kind="cam" state={{ state: "on", label: "Insta360 Link", deviceId: "l" }} list={[dev("l", "Insta360 Link"), dev("c", "Integrated camera")]} onPick={() => {}} onRetry={() => {}}>
             <CameraPill mover={SAMPLE_LINK} />
           </DeviceRow>
         </div>
         <p className="chat-demo-cap">My own picture, pointed at, with a camera that can move · wide, in a card, small</p>
         <div className="camera-pill-examples" data-design-camera-pill>
-          {[[SAMPLE_LINK, 480], [SAMPLE_CAMERA, 336], [SAMPLE_CAMERA, 240]].map(([mover, width]) => (
-            <div key={String(width)} className="huddle-tile is-self is-example" style={{ width: Number(width) }}>
+          {[SAMPLE_LINK, SAMPLE_CAMERA, SAMPLE_CAMERA].map((mover, i) => (
+            <div key={i} className="huddle-tile is-self is-example">
               <Standing name="Ada Lovelace" />
               <span className="huddle-name">Ada Lovelace (you)</span>
-              <CameraPill mover={mover as CameraMover} />
+              <CameraPill mover={mover} />
             </div>
           ))}
         </div>
