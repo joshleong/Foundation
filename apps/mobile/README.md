@@ -99,7 +99,7 @@ With those, `npx tauri ios build --export-method app-store-connect` makes the `.
 
 ## Not proven yet
 
-- The iOS build. No Mac has built this app; the workflow has not been run.
+- A signed build and a real iPhone. On 2026-12-24 `mobile.yml` ran for the first time and passed on GitHub's macOS runner (run 51692560940, commit 52b8fa13): the shell's and native side's checks, Send's engine tests on macOS, `tauri ios init` and an unsigned build for the iOS simulator, uploaded as `foundation-ios-simulator`. Nothing has been signed or put on a phone.
 - A real phone: safe areas, the keyboard, rubber-band scrolling and App Transport Security (`src-tauri/Info.ios.plist` allows plain http on the local network and under `ts.net` only).
 - An invitation redeemed from a second device. On Windows the app's desktop window redeemed a real invitation at this computer's own LAN address.
 - Send on an iPhone: the camera and photo pickers, the share sheet's Save Image, the Files app's folder, and a transfer to and from a computer on the same Wi-Fi. Without Apple's multicast networking entitlement the phone finds devices by scanning its network, at addresses it has met, and by a typed address; with it, set `multicast: true` in `src-tauri/src/lib.rs`. The phone receives only while the app is open. On Linux the shell's Send tab, run as a desktop window, sent and received photos and words with Foundation's desktop app (docs/evidence/2026-12-24_send/).
