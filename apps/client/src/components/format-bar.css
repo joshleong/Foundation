@@ -74,7 +74,7 @@
   font-size: var(--text-14);
   line-height: 1;
   padding-bottom: 2px;
-  border-bottom: 3px solid var(--fmt-ink, var(--ink));
+  border-bottom: 3px solid var(--fmt-ink, var(--color-frost));
   background: var(--fmt-fill-soft, transparent);
   border-radius: 2px;
   padding-inline: 3px;
@@ -101,7 +101,7 @@
   gap: var(--space-4);
 }
 .fmt-num-row .fmt-num-sample {
-  font: 500 var(--text-12) / 1.2 var(--mono);
+  font: 500 var(--text-12) / 1.2 var(--font-code);
   font-variant-numeric: tabular-nums;
   overflow: visible;
 }
@@ -121,14 +121,14 @@
 .fmt-swatches-label {
   width: 44px;
   font-size: var(--text-12);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .fmt-swatch {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  background: var(--paper-raised);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-raise);
   cursor: pointer;
   padding: 0;
   transition: transform var(--dur-press) var(--ease-out-soft);
@@ -141,15 +141,15 @@
   border-color: transparent;
 }
 .fmt-swatch.is-fill {
-  background: color-mix(in srgb, var(--fmt-tone) 22%, var(--paper-raised));
+  background: color-mix(in srgb, var(--fmt-tone) 22%, var(--color-raise));
 }
 /* none: the paper, struck through */
 .fmt-swatch.is-none {
-  background: linear-gradient(135deg, transparent 46%, var(--line-strong) 46%, var(--line-strong) 54%, transparent 54%), var(--paper-raised);
+  background: linear-gradient(135deg, transparent 46%, var(--color-line-strong) 46%, var(--color-line-strong) 54%, transparent 54%), var(--color-raise);
 }
 .fmt-swatch.is-on {
   box-shadow:
-    0 0 0 2px var(--paper-raised),
+    0 0 0 2px var(--color-raise),
     0 0 0 3.5px var(--color-frost);
 }
 
@@ -208,13 +208,13 @@
 }
 /* its words a shade toward ink, so they read on the paper by day and by night (as a mark's do) */
 :is(.cell, .sheet-cell)[data-ink] {
-  color: color-mix(in srgb, var(--fmt-ink) 72%, var(--ink));
+  color: color-mix(in srgb, var(--fmt-ink) 72%, var(--color-frost));
 }
 :is(.cell, .sheet-cell)[data-fill] {
-  background-color: color-mix(in srgb, var(--fmt-fill) 18%, var(--paper-raised));
+  background-color: color-mix(in srgb, var(--fmt-fill) 18%, var(--color-raise));
 }
 .cell[data-fill]:is(.sel, .in-pick) {
-  background: color-mix(in srgb, var(--fmt-fill) 26%, var(--paper-raised));
+  background: color-mix(in srgb, var(--fmt-fill) 26%, var(--color-raise));
 }
 :is(.cell, .sheet-cell)[data-align="left"] {
   justify-content: flex-start;
@@ -243,6 +243,6 @@
   content: "";
   position: absolute;
   inset: -1px 0 0 -1px;
-  border: 1px solid var(--ink-soft);
+  border: 1px solid var(--color-mist);
   pointer-events: none;
 }

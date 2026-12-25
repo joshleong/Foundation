@@ -16,8 +16,8 @@
   --card-rule: color-mix(in srgb, var(--card-print) 18%, transparent);
   --card-divider: color-mix(in srgb, var(--card-print) 36%, transparent);
   --card-well: color-mix(in srgb, var(--card-print) 7%, var(--card-face));
-  --plain-face: var(--paper-raised);
-  --plain-ink: var(--ink);
+  --plain-face: var(--color-raise);
+  --plain-ink: var(--color-frost);
   --plain-mist: var(--color-mist);
   --plain-pulse: var(--color-pulse);
   --face-line: var(--card-rule);

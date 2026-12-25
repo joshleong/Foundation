@@ -55,7 +55,7 @@ The interface wears **the theme of what is in focus**. The shell decides it from
 
 - **An app in its own tab is its own look.** Its frame is the app's; the chrome around it is paper. In a pane, a framed app follows the look around it where it can (`color-scheme` on the frame: dark in the room and at night, light by day).
 - **Each theme is also a class** (`.f-paper`, `.f-day`, `.f-night`, `.f-room`) for a surface that must wear one whatever is in focus: the sign-in is `.f-day`; a panel that opens out of a pane in the room and has paper of its own (the server panel) is `.f-paper`.
-- **The older names** (`--ink`, `--paper`, `--line`, `--select`…) and the glass mixes are declared wherever the tokens are re-declared, so a themed surface re-resolves them. Declared on the root alone they kept the root's ink: release notes were drawn dark over Today.
+- **Glass and adjust-line mixes** are re-declared on every theme scope so a themed surface re-resolves them. All 19 legacy token aliases (`--ink`, `--paper`, `--line`, `--select`, `--accent`, `--pulse`, etc.) have been migrated and retired (`apps/client/test/design.test.ts`).
 - **What resolves tokens by hand listens to `onLook`** (a terminal's sixteen colours, a canvas): it fires on any change of theme or of day and night, and the surface reads its tokens again then, at the fade's middle and at its end. A terminal opened on Today is white there and ink on a grid's paper, without being restarted.
 - A new theme is a row here, a block in `tokens.css` and an entry in `THEMES`; a component never asks which theme is on.
 
@@ -177,7 +177,7 @@ A port's card (what a port carries, where it's wired) is on the page's top layer
 - [ ] Says *offline / unknown / stub* when it is
 - [ ] Violet only if an agent is involved
 - [ ] No stripe on a card's edge: what stands out is filled whole in the accent, its words in `--color-on-fill` (§1.9)
-- [ ] Looked at in every theme it can be in (§2.1): on a grid by day and night, and in the room if it can open on Today; ink through the tokens only (the older `--ink` names follow), tokens read by hand read again on `onLook`
+- [ ] Looked at in every theme it can be in (§2.1): on a grid by day and night, and in the room if it can open on Today; ink through canonical `--color-*` tokens only, tokens read by hand read again on `onLook`
 - [ ] No per-element `background`/`color` transitions on tokened surfaces (they lag the night fade)
 - [ ] Nothing positioned with `transform` that an animation also drives (use margins/insets)
 - [ ] Selection controls remain reachable without hovering, including on narrow cards

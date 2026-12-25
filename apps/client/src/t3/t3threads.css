@@ -6,7 +6,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  color: var(--ink);
+  color: var(--color-frost);
   font: 400 var(--text-12) / 1.4 var(--font-sans);
 }
 .t3t-head {
@@ -24,7 +24,7 @@
   margin-left: auto;
 }
 .t3t-count {
-  color: var(--ink-faint);
+  color: var(--color-dim);
   font: 500 var(--text-11) / 1 var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
@@ -47,7 +47,7 @@
 }
 .t3t-group {
   padding: var(--space-3) var(--space-2) var(--space-1);
-  color: var(--ink-faint);
+  color: var(--color-dim);
   font: 600 var(--text-11) / 1 var(--font-sans);
   letter-spacing: var(--track-eyebrow);
   text-transform: uppercase;
@@ -55,7 +55,7 @@
 .t3t-empty {
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 
 /* a thread: [fold] [mark] title … [signs], and a second line only when it needs a person or failed */
@@ -80,7 +80,7 @@
   outline-offset: calc(-1 * var(--focus-w));
 }
 .t3t-row.is-open {
-  background: var(--select-soft);
+  background: var(--color-pulse-dim);
 }
 .t3t-fold {
   display: grid;
@@ -90,7 +90,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink-faint);
+  color: var(--color-dim);
   cursor: pointer;
 }
 .t3t-chev {
@@ -109,7 +109,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--ink-faint);
+  background: var(--color-dim);
 }
 .t3t-row[data-tone="agent"] .t3t-dot {
   background: var(--color-agent);
@@ -138,7 +138,7 @@
   font-weight: 500;
 }
 .t3t-row[data-state="idle"] .t3t-title {
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font-weight: 400;
 }
 .t3t-kind {
@@ -153,7 +153,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .t3t-where {
   display: inline-grid;
@@ -190,10 +190,10 @@
 }
 .t3t-pr[data-pr="draft"],
 .t3t-pr[data-pr="linked"] {
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .t3t-pr[data-pr="merged"] {
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .t3t-pr[data-pr="closed"] {
   color: var(--color-bad);
@@ -212,7 +212,7 @@
   background: var(--color-bad);
 }
 .t3t-pr[data-issue="pending"] .t3t-pr-issue {
-  background: var(--ink-faint);
+  background: var(--color-dim);
 }
 
 .t3t-older {
@@ -224,9 +224,9 @@
   margin-top: var(--space-2);
   padding: 0 var(--space-2);
   border: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--color-line);
   background: none;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: 600 var(--text-11) / 1 var(--font-sans);
   letter-spacing: var(--track-eyebrow);
   text-transform: uppercase;
@@ -258,13 +258,13 @@
 
 /* ---- the Grid look: a card on the paper, its head the carrier ---- */
 .t3t[data-look="grid"] {
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-paper);
-  background: var(--paper);
-  box-shadow: var(--shadow-card);
+  background: var(--color-void);
+  box-shadow: var(--shadow-sheet);
   overflow: hidden;
 }
 .t3t[data-look="grid"] .t3t-head {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-line);
   background: var(--color-panel);
 }

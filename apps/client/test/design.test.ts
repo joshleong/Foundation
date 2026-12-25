@@ -211,3 +211,22 @@ function unresolvedNames(): string[] {
 test("every var() names a token or a property something sets", () => {
   assert.deepEqual(unresolvedNames(), [], "no such property: use a token from packages/ui/src/tokens.css, or declare it");
 });
+
+const RETIRED_ALIASES = new Set([
+  "--paper", "--paper-raised", "--carrier", "--carrier-grab", "--face-line",
+  "--ink", "--ink-soft", "--ink-faint", "--line", "--line-strong",
+  "--accent", "--select", "--select-soft", "--pulse", "--danger",
+  "--shadow-card", "--shadow-card-lift", "--font", "--mono",
+]);
+
+test("retired legacy token aliases stay gone (plan #374)", () => {
+  const read = (f: string) => readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+  const found: string[] = [];
+  for (const file of [...css, ...scripts]) {
+    const src = file.endsWith(".css") ? stripCss(read(join(SRC, file))) : stripScript(read(join(SRC, file)));
+    for (const m of src.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      if (RETIRED_ALIASES.has(m[1]!)) found.push(`${file}:${lineOf(src, m.index!)} ${m[1]}`);
+    }
+  }
+  assert.deepEqual(found, [], "use canonical --color-*/--font-*/--shadow-* tokens instead of retired aliases");
+});

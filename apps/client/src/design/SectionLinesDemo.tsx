@@ -10,7 +10,7 @@ import { CardBar } from "../components/CardChrome";
 import { LineBead } from "../components/LineBead";
 import { FoldButton, useTableFold } from "../components/TableFold";
 
-const label: CSSProperties = { position: "absolute", left: "var(--space-4)", top: "var(--space-3)", fontSize: "var(--text-11)", color: "var(--ink-faint)" };
+const label: CSSProperties = { position: "absolute", left: "var(--space-4)", top: "var(--space-3)", fontSize: "var(--text-11)", color: "var(--color-dim)" };
 
 function Grid({ picked, caption }: { picked?: boolean; caption: string }) {
   const cls = (through: boolean) => `gutter-trace gutter-trace-row${through ? " is-through" : ""}${picked ? " is-picked" : ""}`;
@@ -28,7 +28,7 @@ function Grid({ picked, caption }: { picked?: boolean; caption: string }) {
         <div className={cls(false)} style={{ ...w, left: 0, top: 100, width: 200, animation: "none" }} />
         <div className={cls(true)} style={{ ...w, left: 200, top: 100, width: 200, animation: "none" }} />
       </div>
-      <figcaption style={{ marginTop: 8, fontSize: "var(--text-12)", color: "var(--ink-soft)" }}>{caption}</figcaption>
+      <figcaption style={{ marginTop: 8, fontSize: "var(--text-12)", color: "var(--color-mist)" }}>{caption}</figcaption>
     </figure>
   );
 }
@@ -51,7 +51,7 @@ function Bead({ road, caption }: { road: number; caption: string }) {
           <LineBead axis="row" at={60} zoom={1} road={road} here={{ from: 0, size: 200 - road }} across={{ from: 0, size: 400 - road }} kept={false} onAdd={() => {}} />
         </div>
       </div>
-      <figcaption style={{ marginTop: 8, fontSize: "var(--text-12)", color: "var(--ink-soft)" }}>{caption}</figcaption>
+      <figcaption style={{ marginTop: 8, fontSize: "var(--text-12)", color: "var(--color-mist)" }}>{caption}</figcaption>
     </figure>
   );
 }

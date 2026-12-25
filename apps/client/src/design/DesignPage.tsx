@@ -796,11 +796,11 @@ function DesignSections() {
       >
         <div className="controls-row" data-design-table-marks style={{ gap: 0 }}>
           {(["good", "warn", "bad", "info", "violet"] as const).map((tone) => (
-            <div key={tone} className="cell" data-mark={tone} style={{ width: 92, height: 36, borderTop: "1px solid var(--line)" }}>
+            <div key={tone} className="cell" data-mark={tone} style={{ width: 92, height: 36, borderTop: "1px solid var(--color-line)" }}>
               {tone === "good" ? "Green" : tone === "warn" ? "Amber" : tone === "bad" ? "Red" : tone === "info" ? "Blue" : "Violet"}
             </div>
           ))}
-          <div className="cell sel" style={{ width: 92, height: 36, borderTop: "1px solid var(--line)", boxShadow: "inset 0 0 0 2px var(--select)" }}>
+          <div className="cell sel" style={{ width: 92, height: 36, borderTop: "1px solid var(--color-line)", boxShadow: "inset 0 0 0 2px var(--color-pulse)" }}>
             Picked
           </div>
         </div>

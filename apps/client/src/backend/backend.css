@@ -6,9 +6,9 @@
   align-items: center;
   height: 22px;
   padding: 0 var(--space-2);
-  border: 1px dashed var(--line-strong);
+  border: 1px dashed var(--color-line-strong);
   border-radius: var(--radius-pill);
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: 600 var(--text-11) / 1 var(--font-sans);
   letter-spacing: var(--track-caps);
   text-transform: uppercase;
@@ -21,8 +21,8 @@
   display: grid;
   place-items: center;
   padding: var(--space-6);
-  background: var(--paper);
-  color: var(--ink-faint);
+  background: var(--color-void);
+  color: var(--color-dim);
 }
 .tbi-surface.is-inline {
   position: relative;
@@ -37,26 +37,26 @@
   gap: var(--space-3);
   max-width: 34em;
   padding: var(--space-6);
-  border: 1px dashed var(--line-strong);
+  border: 1px dashed var(--color-line-strong);
   border-radius: var(--radius-card);
-  background: var(--paper-raised);
+  background: var(--color-raise);
   filter: grayscale(1);
 }
 
 .tbi-title {
   margin: 0;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: 600 var(--text-20) / 1.25 var(--font-display);
 }
 
 .tbi-detail {
   margin: 0;
-  color: var(--ink-faint);
+  color: var(--color-dim);
   font: var(--text-14) / 1.5 var(--font-sans);
 }
 
 .tbi-milestone {
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 
 .tbi-actions {
@@ -77,7 +77,7 @@
   width: 320px;
   padding: var(--space-4);
   border-radius: var(--radius-pane);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .tbi-pane-head {
   display: flex;
@@ -88,7 +88,7 @@
 .tbi-close {
   border: 0;
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: var(--text-20) / 1 var(--font-sans);
   cursor: pointer;
 }
@@ -115,18 +115,18 @@
   display: grid;
   place-items: center;
   padding: var(--space-6);
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--color-void);
+  color: var(--color-frost);
 }
 .gate-card {
   display: grid;
   gap: var(--space-3);
   max-width: 30em;
   padding: var(--space-6);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
-  background: var(--paper-raised);
-  box-shadow: var(--shadow-card);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
 }
 .gate-card h1 {
   margin: 0;
@@ -134,7 +134,7 @@
 }
 .gate-card p {
   margin: 0;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: var(--text-14) / 1.5 var(--font-sans);
 }
 .gate-actions {
@@ -155,17 +155,17 @@
   align-items: center;
   gap: var(--space-1) var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
 }
 .ff-switch-target[data-current] {
-  border-color: var(--line-strong);
-  background: var(--select-soft);
+  border-color: var(--color-line-strong);
+  background: var(--color-pulse-dim);
 }
 .ff-switch-target code,
 .ff-switch-target small {
   grid-column: 1;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font-size: var(--text-12);
 }
 .ff-switch-target .f-pill {
@@ -205,7 +205,7 @@
   white-space: nowrap;
 }
 .ff-switch-who span {
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font-size: var(--text-12);
 }
 .ff-switch-custom {
@@ -233,7 +233,7 @@
   display: grid;
   place-items: center;
   padding: var(--space-6);
-  background: var(--paper);
+  background: var(--color-void);
 }
 .room-state-card {
   display: grid;
@@ -241,9 +241,9 @@
   gap: var(--space-3);
   max-width: 34em;
   padding: var(--space-6);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
-  background: var(--paper-raised);
+  background: var(--color-raise);
   box-shadow: var(--shadow-pane);
 }
 .room-state[data-room-tone="wait"] .room-state-card {
@@ -251,12 +251,12 @@
 }
 .room-state-title {
   margin: 0;
-  color: var(--ink);
+  color: var(--color-frost);
   font: 600 var(--text-20) / 1.25 var(--font-display);
 }
 .room-state-detail {
   margin: 0;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: var(--text-14) / 1.5 var(--font-sans);
 }
 
@@ -271,24 +271,24 @@
   height: 30px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: 500 var(--text-12) / 1 var(--font-sans);
   white-space: nowrap;
   transform: translateX(-50%);
   pointer-events: auto;
 }
 .room-pill-word {
-  color: var(--ink);
+  color: var(--color-frost);
 }
 .room-pill-sep {
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 
 /* schema 7: a card kept from Flowform that no client draws yet: a grayed-out note, "To be implemented" */
 .frame-card.note-card.is-tbi {
-  border: 1px dashed var(--line-strong);
-  background: var(--paper);
+  border: 1px dashed var(--color-line-strong);
+  background: var(--color-void);
   box-shadow: none;
   filter: grayscale(1);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }

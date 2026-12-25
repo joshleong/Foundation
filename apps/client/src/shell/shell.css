@@ -290,7 +290,7 @@ button.tab,
    the blur keeps the title legible; and it is drawn as a selection on the grid is: the selection's faint tint and the
    1 px ring every selected primitive wears (--ring-w, --ring-ink). */
 .tab.is-current {
-  background: var(--select-soft);
+  background: var(--color-pulse-dim);
   -webkit-backdrop-filter: var(--glass-blur-thin);
   backdrop-filter: var(--glass-blur-thin);
   color: var(--color-frost);
@@ -2630,7 +2630,7 @@ body.is-presenting .empty-cell {
   padding-inline: var(--space-3);
   font: 600 var(--text-12) / 1 var(--font-sans);
   letter-spacing: normal;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   white-space: nowrap;
 }
 .icon-btn.app-connection:is(.is-waiting, [data-save-app=trust]) {
@@ -4614,7 +4614,7 @@ body.is-connecting .port-in.is-snap {
 .keys-section {
   position: relative;
   background: color-mix(in srgb, var(--color-raise) 72%, transparent);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-pane);
 }
 .adapt-row {

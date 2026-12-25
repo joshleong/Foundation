@@ -91,8 +91,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--select);
-  color: var(--paper-raised);
+  background: var(--color-pulse);
+  color: var(--color-raise);
   opacity: 0;
   scale: 0.3;
   transition:
@@ -115,7 +115,7 @@
 .table-insert::after {
   content: "";
   position: absolute;
-  background: var(--select);
+  background: var(--color-pulse);
   opacity: 0;
   pointer-events: none;
   transition:
@@ -232,8 +232,8 @@
   place-items: center;
   padding: 0;
   border: 0;
-  background: var(--carrier);
-  color: var(--ink);
+  background: var(--color-carrier);
+  color: var(--color-frost);
   cursor: pointer;
   opacity: 0;
   box-sizing: border-box;
@@ -301,7 +301,7 @@
   pointer-events: none;
   border-radius: var(--radius-paper);
   overflow: hidden;
-  background: var(--paper-raised);
+  background: var(--color-raise);
   box-shadow: var(--shadow-picked);
   scale: 1;
   transition:

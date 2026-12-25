@@ -2251,7 +2251,7 @@ a.neuron-commit-sha:hover {
   padding: 0 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-pane);
-  background: color-mix(in srgb, var(--carrier) 50%, transparent);
+  background: color-mix(in srgb, var(--color-carrier) 50%, transparent);
   color: var(--color-frost);
   text-align: left;
   font: 400 var(--text-12) / 1.45 var(--font-sans);
@@ -2415,7 +2415,7 @@ a.neuron-commit-sha:hover {
 /* under the pointer it takes form: the carrier filled, the face paper, a lift */
 .neuron-could:not([aria-disabled]):is(:hover, :focus-visible) {
   translate: 0 -2px;
-  background: var(--carrier);
+  background: var(--color-carrier);
   box-shadow: var(--shadow-lift);
 }
 .neuron-could:not([aria-disabled]):is(:hover, :focus-visible) .neuron-could-face {

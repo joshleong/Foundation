@@ -50,7 +50,7 @@
   --color-raise: var(--color-over-room);
 }
 [data-cad-paper]:not([data-cad-paper="grey"]).is-folded .frame-header {
-  background: var(--carrier);
+  background: var(--color-carrier);
 }
 [data-cad-paper]:not([data-cad-paper="grey"]) .icon-btn.is-remove:hover {
   color: var(--color-on-fill);

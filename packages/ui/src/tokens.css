@@ -547,9 +547,7 @@ html[data-theme="room"] :is(.top-bar, .floor-pane, .today) :is(input, textarea):
   opacity: 1;
 }
 
-/* Foundation's older names for the tokens (the grid's CSS uses them). Declared wherever the tokens
-   are re-declared, so a themed surface re-resolves them too: declared on the root alone, they kept
-   the root's ink inside the room (release notes drawn dark over Today). */
+/* Theme-derived mixes that must re-resolve whenever a surface switches theme (paper, day, night, room). */
 :root,
 .f-day,
 .f-night,
@@ -557,29 +555,10 @@ html[data-theme="room"] :is(.top-bar, .floor-pane, .today) :is(input, textarea):
 .f-room,
 html[data-theme="room"] :is(.top-bar, .floor-pane),
 html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
-  --paper: var(--color-void);
-  --paper-raised: var(--color-raise);
-  --carrier: var(--color-carrier);
-  --carrier-grab: var(--color-carrier-grab);
-  --face-line: var(--color-face-line);
-  --ink: var(--color-frost);
-  --ink-soft: var(--color-mist);
-  --ink-faint: var(--color-dim);
-  --line: var(--color-line);
-  --line-strong: var(--color-line-strong);
-  --accent: var(--color-frost);
-  --select: var(--color-pulse);
-  --select-soft: var(--color-pulse-dim);
   /* a line being adjusted (a section line under the pointer or dragged): a hairline in the focus colour, lighter
      still where it runs across a surface. Both follow --color-pulse, so night needs no value of its own */
   --adjust-line: color-mix(in srgb, var(--color-pulse) 60%, transparent);
   --adjust-line-through: color-mix(in srgb, var(--color-pulse) 30%, transparent);
-  --pulse: color-mix(in srgb, var(--color-ok) 35%, transparent);
-  --danger: var(--color-bad);
-  --shadow-card: var(--shadow-sheet);
-  --shadow-card-lift: var(--shadow-lift);
-  --font: var(--font-sans);
-  --mono: var(--font-code);
   /* glass is mixed from the tokens, so it is mixed again wherever they change */
   --glass-fill: color-mix(in srgb, var(--color-abyss) 72%, transparent);
   --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);

@@ -12,7 +12,7 @@
   height: 100%;
   padding: var(--space-3) var(--space-4) var(--space-3);
   overflow: auto;
-  color: var(--ink);
+  color: var(--color-frost);
   font: var(--text-13) / 1.45 var(--font-sans);
   border-radius: var(--radius-card);
   box-shadow: inset 0 0 0 2px transparent;
@@ -32,12 +32,12 @@
   gap: var(--space-1);
   min-height: 20px;
   font-size: var(--text-11);
-  color: var(--ink-soft);
+  color: var(--color-mist);
   white-space: nowrap;
 }
 .pc-chip {
   padding: 0 var(--space-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
   line-height: 18px;
   overflow: hidden;
@@ -62,11 +62,11 @@
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
   line-height: 18px;
-  color: var(--ink);
+  color: var(--color-frost);
   background: color-mix(in srgb, var(--color-warn) 22%, transparent);
 }
 .pc-issue {
-  color: var(--accent);
+  color: var(--color-frost);
   font-family: var(--font-code);
   text-decoration: none;
 }
@@ -74,19 +74,19 @@
   text-decoration: underline;
 }
 .pc-issue.is-none {
-  color: var(--ink-faint);
+  color: var(--color-dim);
   font-family: var(--font-sans);
 }
 
 .pc-title {
   margin: 0;
   font: 600 var(--text-14) / 1.3 var(--font-sans);
-  color: var(--ink);
+  color: var(--color-frost);
 }
 
 .pc-body {
   margin: 0;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -112,14 +112,14 @@
   width: 64px;
   height: 40px;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
-  background: var(--paper-raised);
+  background: var(--color-raise);
   overflow: hidden;
   cursor: zoom-in;
   display: grid;
   place-items: center;
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-thumb img {
   width: 100%;
@@ -128,7 +128,7 @@
   display: block;
 }
 .pc-thumb:hover {
-  border-color: var(--line-strong);
+  border-color: var(--color-line-strong);
 }
 .pc-play {
   font-size: var(--text-12);
@@ -136,7 +136,7 @@
 .pc-more {
   align-self: center;
   font-size: var(--text-11);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 
 /* ---- feedback ---- */
@@ -149,15 +149,15 @@
 .pc-count {
   height: 22px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--ink);
+  color: var(--color-frost);
   font: var(--text-12) var(--font-sans);
   cursor: pointer;
 }
 .pc-count.is-none {
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 /* amber is a person's feedback that no agent has answered yet: colour means state */
 .pc-count.is-waiting {
@@ -165,7 +165,7 @@
   background: color-mix(in srgb, var(--color-warn) 18%, transparent);
 }
 .pc-wait-word {
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-refusal {
   font-size: var(--text-12);
@@ -187,7 +187,7 @@
 .pc-rows-empty {
   margin: 0;
   font-size: var(--text-12);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .pc-row {
   position: relative;
@@ -197,12 +197,12 @@
   padding: var(--space-1) var(--space-6) var(--space-1) var(--space-2);
 }
 .pc-row.is-person {
-  color: var(--ink);
+  color: var(--color-frost);
 }
 /* violet is an agent's, always and only */
 .pc-row.is-agent {
   border-left-color: var(--color-agent);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-row.is-resolved {
   opacity: 0.6;
@@ -215,7 +215,7 @@
 }
 .pc-row-who time {
   font-weight: 400;
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .pc-agent-mark {
   width: 8px;
@@ -240,10 +240,10 @@
   height: 22px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font-size: var(--text-12);
 }
 .pc-tick {
@@ -270,15 +270,15 @@
   min-width: 0;
   height: 28px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--color-void);
+  color: var(--color-frost);
   font: var(--text-13) var(--font-sans);
 }
 .pc-say-text:focus {
   outline: none;
-  border-color: var(--select);
+  border-color: var(--color-pulse);
 }
 .pc-mic,
 .pc-clip {
@@ -288,10 +288,10 @@
   display: grid;
   place-items: center;
   padding: 0 var(--space-1);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: var(--text-12) var(--font-sans);
   cursor: pointer;
 }
@@ -322,8 +322,8 @@
   padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--color-frost);
+  color: var(--color-void);
   font: 600 var(--text-12) var(--font-sans);
   cursor: pointer;
 }
@@ -361,7 +361,7 @@
   justify-content: center;
   align-items: center;
   text-align: center;
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-gone {
   margin: 0;
@@ -370,7 +370,7 @@
 .pc-gone-id {
   margin: 0;
   font: var(--text-12) var(--font-code);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 
 /* ---- Done, in sum ---- */
@@ -380,7 +380,7 @@
 }
 .pc-big span {
   font: 400 var(--text-14) var(--font-sans);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-cols {
   list-style: none;
@@ -390,13 +390,13 @@
   grid-template-columns: 1fr auto;
   gap: 2px var(--space-3);
   font-size: var(--text-12);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-cols li {
   display: contents;
 }
 .pc-cols b {
-  color: var(--ink);
+  color: var(--color-frost);
   font-weight: 600;
   text-align: right;
 }
@@ -404,10 +404,10 @@
 .pc-said {
   margin: 0;
   font-size: var(--text-12);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-waiting-sync {
-  color: var(--ink);
+  color: var(--color-frost);
   font-weight: 600;
 }
 .pc-summary-acts {
@@ -461,7 +461,7 @@
   backdrop-filter: blur(var(--glass-blur));
   -webkit-backdrop-filter: blur(var(--glass-blur));
   box-shadow: var(--shadow-glass), inset 0 0 0 1px var(--glass-edge);
-  color: var(--ink);
+  color: var(--color-frost);
   font: var(--text-13) var(--font-sans);
 }
 .pc-tell.is-specimen {
@@ -494,12 +494,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-12);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-tell-close {
   border: 0;
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font-size: var(--text-16);
   cursor: pointer;
 }
@@ -520,7 +520,7 @@
   font: 600 var(--text-11) var(--font-sans);
   letter-spacing: var(--track-caps);
   text-transform: uppercase;
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-demo-cards {
   display: flex;
@@ -536,13 +536,13 @@
 }
 .pc-demo-fig figcaption {
   font-size: var(--text-11);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .pc-demo-card {
   height: 330px;
   border-radius: var(--radius-card);
-  background: var(--paper-raised);
-  box-shadow: var(--shadow-card);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
   overflow: hidden;
 }
 .pc-demo .pc-tell {
@@ -557,7 +557,7 @@
   display: grid;
   place-items: center;
   padding: var(--space-7);
-  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  background: color-mix(in srgb, var(--color-void) 86%, transparent);
   backdrop-filter: blur(var(--glass-blur));
   -webkit-backdrop-filter: blur(var(--glass-blur));
 }
@@ -576,14 +576,14 @@
   object-fit: contain;
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-sheet);
-  background: var(--paper-raised);
+  background: var(--color-raise);
 }
 .pc-full figcaption {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   font-size: var(--text-12);
-  color: var(--ink-soft);
+  color: var(--color-mist);
 }
 .pc-full-at {
   margin-left: auto;

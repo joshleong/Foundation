@@ -497,14 +497,14 @@
   overflow: hidden;
   border-radius: var(--radius-card);
   /* the live card's paper (App.css .frame-card), so the past reads as the same grid */
-  border: 1px solid var(--line-strong);
-  background: var(--paper-raised);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-raise);
   color: var(--color-mist);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sheet);
 }
 .rp-card.is-note {
   align-items: stretch;

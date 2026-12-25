@@ -929,7 +929,7 @@
 }
 /* A machine in use keeps its own focus ring. */
 .frame-card.ctx-active:has(.machine-term-wrap.has-keys, .machine-desk-ring) {
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-sheet);
 }
 /* a desktop's ring goes round the machine's screen itself, which sits letterboxed in its well (centred, as noVNC draws it) */
 .machine-desk {

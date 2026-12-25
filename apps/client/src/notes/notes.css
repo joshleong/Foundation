@@ -12,7 +12,7 @@
   min-width: 0;
   padding: var(--space-3) var(--space-3) var(--space-2);
   box-sizing: border-box;
-  font-family: var(--font);
+  font-family: var(--font-sans);
 }
 .voice-row {
   display: flex;
@@ -96,7 +96,7 @@
   border: 1px solid var(--color-line);
   background: transparent;
   color: var(--color-mist);
-  font: 600 var(--text-11) / 1 var(--font);
+  font: 600 var(--text-11) / 1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -199,9 +199,9 @@
   background: var(--color-raise);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-pane);
-  box-shadow: var(--shadow-card-lift);
+  box-shadow: var(--shadow-lift);
   color: var(--color-frost);
-  font: 400 var(--text-13) / 1.45 var(--font);
+  font: 400 var(--text-13) / 1.45 var(--font-sans);
   animation: note-rec-in var(--dur-quick) var(--ease-out-soft);
 }
 @keyframes note-rec-in {
@@ -236,7 +236,7 @@
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-mist);
-  font: 600 var(--text-12) / 1 var(--font);
+  font: 600 var(--text-12) / 1 var(--font-sans);
   cursor: pointer;
 }
 .note-rec-kind.is-on {
@@ -291,7 +291,7 @@
   border: 1px solid var(--color-line-strong);
   background: var(--color-raise);
   color: var(--color-frost);
-  font: 600 var(--text-13) / 1 var(--font);
+  font: 600 var(--text-13) / 1 var(--font-sans);
   cursor: pointer;
   transition: transform var(--dur-press) var(--ease-out-soft);
 }

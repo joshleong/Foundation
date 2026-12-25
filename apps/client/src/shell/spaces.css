@@ -53,7 +53,7 @@
   outline: none;
   border-radius: 0;
   background: transparent;
-  box-shadow: inset 0 -1px 0 var(--line-strong);
+  box-shadow: inset 0 -1px 0 var(--color-line-strong);
   color: inherit;
   font: inherit;
 }
@@ -68,7 +68,7 @@
   outline: none;
   border-radius: 0;
   background: transparent;
-  box-shadow: inset 0 -1px 0 var(--line-strong);
+  box-shadow: inset 0 -1px 0 var(--color-line-strong);
   color: inherit;
   font: inherit;
 }
@@ -1726,7 +1726,7 @@ html[data-theme="room"] .pane-more-menu {
 }
 .grid-find button:hover {
   color: var(--color-frost);
-  background: var(--select-soft);
+  background: var(--color-pulse-dim);
 }
 .grid-find-count {
   margin: var(--space-3) var(--space-5);

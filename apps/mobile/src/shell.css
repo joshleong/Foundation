@@ -19,7 +19,7 @@ body,
   margin: 0;
 }
 html {
-  background: var(--paper);
+  background: var(--color-void);
   /* no rubber-band: the page never scrolls, only a screen's own column does */
   overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
@@ -29,7 +29,7 @@ body {
   inset: 0;
   overflow: hidden;
   font: 400 var(--text-16) / 1.5 var(--font-sans);
-  color: var(--ink);
+  color: var(--color-frost);
   -webkit-tap-highlight-color: transparent;
 }
 #root {
@@ -42,7 +42,7 @@ body {
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: var(--paper);
+  background: var(--color-void);
   /* the simulator sets --safe-*; a phone gives env() */
   padding: var(--safe-top, env(safe-area-inset-top, 0px)) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
 }
@@ -80,14 +80,14 @@ body {
 }
 .lead {
   margin: var(--space-3) 0 0;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   text-wrap: pretty;
 }
 .label {
   display: block;
   margin: 0 0 var(--space-3);
   font: 400 var(--text-13) / 1.2 var(--font-sans);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .label.is-next {
   margin-top: var(--space-4);
@@ -108,7 +108,7 @@ body {
 }
 .hint,
 .empty {
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .empty {
   margin-top: 0;
@@ -129,10 +129,10 @@ body {
   width: 100%;
   height: var(--touch);
   padding: 0 var(--space-4);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-card);
-  background: var(--paper-raised);
-  color: var(--ink);
+  background: var(--color-raise);
+  color: var(--color-frost);
   font: 400 var(--text-16) / 1 var(--font-sans);
   appearance: none;
 }
@@ -140,11 +140,11 @@ body {
   font-family: var(--font-code);
 }
 .input::placeholder {
-  color: var(--ink-faint);
+  color: var(--color-dim);
   opacity: 0.7;
 }
 .input:focus-visible {
-  outline: 2px solid var(--select);
+  outline: 2px solid var(--color-pulse);
   outline-offset: -1px;
 }
 
@@ -153,9 +153,9 @@ body {
   width: 100%;
   height: var(--touch);
   padding: 0 var(--space-5);
-  border: 1px solid var(--select);
+  border: 1px solid var(--color-pulse);
   border-radius: var(--radius-card);
-  background: var(--select);
+  background: var(--color-pulse);
   color: var(--color-on-fill);
   font: 600 var(--text-16) / 1 var(--font-sans);
   cursor: pointer;
@@ -163,9 +163,9 @@ body {
   transition: transform var(--dur-press) var(--ease-out-soft);
 }
 .action.is-quiet {
-  border-color: var(--line-strong);
-  background: var(--paper-raised);
-  color: var(--ink);
+  border-color: var(--color-line-strong);
+  background: var(--color-raise);
+  color: var(--color-frost);
   font-weight: 400;
 }
 .action:not(:disabled):active {
@@ -183,7 +183,7 @@ body {
   padding: 0 var(--space-3);
   border: 0;
   background: none;
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: 600 var(--text-13) / 1 var(--font-sans);
   cursor: pointer;
 }
@@ -193,9 +193,9 @@ body {
 .face {
   /* the hairline is part of the inset: the face's words start 16 px inside its outer edge */
   padding: calc(var(--space-5) - 1px);
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-pane);
-  background: var(--paper-raised);
+  background: var(--color-raise);
 }
 .face-head {
   display: flex;
@@ -208,7 +208,7 @@ body {
 .face-version {
   flex: 1;
   font: 400 var(--text-13) / 1.25 var(--font-code);
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 /* Change sits in the face's corner: its 44 px target reaches into the inset, its word ends on the face's edge */
 .face-head .text-button {
@@ -218,7 +218,7 @@ body {
 .face-address {
   margin-top: var(--space-2);
   font: 400 var(--text-13) / 1.4 var(--font-code);
-  color: var(--ink-soft);
+  color: var(--color-mist);
   overflow-wrap: anywhere;
 }
 .facts {
@@ -227,11 +227,11 @@ body {
   gap: var(--space-3) var(--space-4);
   margin: var(--space-5) 0 0;
   padding-top: var(--space-5);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--color-line);
   font: 400 var(--text-13) / 1.4 var(--font-sans);
 }
 .facts dt {
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .facts dd {
   margin: 0;
@@ -243,13 +243,13 @@ body {
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--color-line);
 }
 .used li {
   display: flex;
   align-items: center;
   min-height: var(--touch);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-line);
 }
 .used-address {
   flex: 1;
@@ -258,7 +258,7 @@ body {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink);
+  color: var(--color-frost);
   font: 400 var(--text-16) / 1 var(--font-code);
   text-align: left;
   white-space: nowrap;
@@ -275,7 +275,7 @@ body {
 .tabs {
   flex: none;
   display: flex;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--color-line);
   padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
 }
 .tab {
@@ -283,12 +283,12 @@ body {
   height: var(--h-bar);
   border: 0;
   background: none;
-  color: var(--ink-faint);
+  color: var(--color-dim);
   font: 400 var(--text-13) / 1 var(--font-sans);
   cursor: pointer;
 }
 .tab[aria-selected="true"] {
-  color: var(--ink);
+  color: var(--color-frost);
   font-weight: 600;
 }
 
@@ -315,7 +315,7 @@ body {
   align-items: center;
   gap: var(--space-3);
   min-height: var(--touch);
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font: 400 var(--text-16) / 1 var(--font-sans);
 }
 .send-switch input {
@@ -328,7 +328,7 @@ body {
   width: 44px;
   height: 26px;
   border-radius: var(--radius-pill);
-  background: var(--line-strong);
+  background: var(--color-line-strong);
 }
 .send-switch span::after {
   content: "";
@@ -338,7 +338,7 @@ body {
   width: 20px;
   height: 20px;
   border-radius: var(--radius-pill);
-  background: var(--paper-raised);
+  background: var(--color-raise);
   box-shadow: var(--shadow-pill);
   transition: translate var(--dur-quick) var(--ease-spring);
 }
@@ -349,10 +349,10 @@ body {
   translate: 18px 0;
 }
 .send-switch:has(input:checked) {
-  color: var(--ink);
+  color: var(--color-frost);
 }
 .send-switch input:focus-visible + span {
-  outline: 2px solid var(--select);
+  outline: 2px solid var(--color-pulse);
   outline-offset: 2px;
 }
 .send-picks {
@@ -375,7 +375,7 @@ body {
   justify-content: space-between;
   gap: var(--space-3);
   min-height: var(--touch);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-line);
   font-size: var(--text-13);
 }
 .send-picked li span {
@@ -396,23 +396,23 @@ body {
   padding: var(--space-2) 0;
   border: 0;
   background: none;
-  color: var(--ink);
+  color: var(--color-frost);
   text-align: left;
   cursor: pointer;
 }
 .send-device:disabled {
-  color: var(--ink-faint);
+  color: var(--color-dim);
   cursor: default;
 }
 .send-device-name {
   font: 600 var(--text-16) / 1.3 var(--font-sans);
 }
 .send-device-note {
-  color: var(--ink-faint);
+  color: var(--color-dim);
   font: 400 var(--text-13) / 1.3 var(--font-sans);
 }
 .send-ask {
-  border-color: var(--select);
+  border-color: var(--color-pulse);
 }
 .send-ask-who {
   margin: 0;
@@ -437,19 +437,19 @@ body {
 }
 .send-got {
   padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--color-line);
 }
 .send-got-head {
   margin: 0 0 var(--space-2);
-  color: var(--ink-soft);
+  color: var(--color-mist);
   font-size: var(--text-13);
 }
 .send-got-head b {
-  color: var(--ink);
+  color: var(--color-frost);
   font-weight: 600;
 }
 .send-state {
-  color: var(--ink-faint);
+  color: var(--color-dim);
 }
 .send-file {
   display: flex;
@@ -476,11 +476,11 @@ body {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink);
+  color: var(--color-frost);
   font: inherit;
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--line-strong);
+  text-decoration-color: var(--color-line-strong);
   text-underline-offset: 3px;
   cursor: pointer;
 }
