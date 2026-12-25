@@ -211,8 +211,8 @@ export function CallTray(p: CallTrayProps) {
 
       {p.docked && (
         <div className="huddle-tray-people" data-huddle-tray-people>
-          <HuddlePeople me={p.self} inCall={p.inCall.filter(who => !who.agent)} invite={p.invite} label="People in the huddle and to invite" size="min(72px, calc(100cqw / (var(--fig-n) * 0.74 + 0.52)))" />
           {p.invite && typeof p.invite !== "string" && p.invite.onMail && <InviteByMail onAsk={p.invite.onMail} />}
+          <HuddlePeople me={p.self} inCall={p.inCall.filter(who => !who.agent)} invite={p.invite} label="People in the huddle and to invite" size="min(72px, calc(100cqw / (var(--fig-n) * 0.74 + 0.52)))" />
         </div>
       )}
       </div>}
@@ -222,6 +222,7 @@ export function CallTray(p: CallTrayProps) {
       </div>}
 
       <div className="huddle-tray-foot" role="toolbar" aria-label="Devices">
+        <div className="huddle-tray-devices">
         {p.docked && <>
           <button type="button" className="huddle-faces" data-tip={p.name + " · " + p.status + " · Return to huddle"}
             aria-label={"Go to " + p.name} onClick={p.on.back}>
@@ -262,6 +263,7 @@ export function CallTray(p: CallTrayProps) {
           onPress={p.on.sound}
           id="sound"
         />
+        </div>
         <button type="button" className="f-pill huddle-leave" onClick={p.on.leave} aria-label="Leave" data-tip="Leave huddle">
           <LeaveGlyph />
         </button>

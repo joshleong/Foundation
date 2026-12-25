@@ -141,8 +141,16 @@ test("a phone with Foundation closed is told, and a huddle's invitation says how
   await shot(pocket, "phone-huddle-day");
   await join.tap();
   await expect(pocket.getByRole("button", { name: /Leave/ }).first()).toBeInViewport({ timeout: 30_000 });
+  // and out of it again, from the bar under the thumb
+  const tray = pocket.locator("[data-huddle-tray]");
+  await expect(tray.getByRole("button", { name: "Leave" })).toBeInViewport({ ratio: 1 });
+  await expect(tray.getByRole("button", { name: /^(Mic|Mute|Unmute)/ })).toBeInViewport({ ratio: 1 });
+  await expect(tray.getByRole("button", { name: /^Camera/ })).toBeInViewport({ ratio: 1 });
+  await expect(pocket.locator("[data-hud-right] > :last-child")).toBeInViewport({ ratio: 1 }); // nothing pushed off the edge
   await settle(pocket);
   await shot(pocket, "phone-in-the-huddle-day");
+  await tray.getByRole("button", { name: "Leave" }).tap();
+  await expect(tray).toHaveCount(0);
   await phone.close();
   await ada.context.close();
   await bob.context.close();
