@@ -35,6 +35,8 @@ interface Conn {
   user: UserInfo;
   party: ChatParty;
   rev: number;
+  /** it answered the last beat (or has just come) */
+  here: boolean;
 }
 
 const conns = new Set<Conn>();
@@ -116,7 +118,7 @@ export function chatSocketIsPerson(req: IncomingMessage, url: URL): boolean {
 
 export function attachChat(ws: WebSocket, user: UserInfo, person = true) {
   const party = person && user.id !== "agent" ? personParty(user) : agentParty(user.id === "agent" ? "Foundation Agent" : "Agent", undefined, user.id === "agent" ? undefined : user.name);
-  const conn: Conn = { id: `cc_${randomBytes(5).toString("hex")}`, ws, user, party, rev: 0 };
+  const conn: Conn = { id: `cc_${randomBytes(5).toString("hex")}`, ws, user, party, rev: 0, here: true };
   send(conn, { t: "hello", you: user.id, at: Date.now() }, false);
   conns.add(conn);
   send(conn, { t: "presence", online: chatOnline() });
@@ -141,11 +143,30 @@ export function attachChat(ws: WebSocket, user: UserInfo, person = true) {
     deliver({ t: "typing", channel: ch.id, root, party: conn.party }, { channel: ch.id }, (c) => c.user.id === user.id);
   });
 
+  ws.on("pong", () => (conn.here = true));
   ws.on("close", () => {
     conns.delete(conn);
     presenceChanged();
   });
 }
+
+const BEAT_MS = 20_000;
+/**
+ * Ask every window whether it is still there; the browser itself answers, however asleep its page is. A phone that
+ * lost its signal or a laptop that was shut never says it left: without this its person would count as online for
+ * good, and what is meant for their other devices (reach.ts) would wait for a window that isn't there.
+ */
+export function beat() {
+  for (const c of [...conns]) {
+    if (!c.here) {
+      c.ws.terminate();
+      continue;
+    }
+    c.here = false;
+    c.ws.ping();
+  }
+}
+setInterval(beat, BEAT_MS).unref();
 
 /** tests: how many chat sockets are open */
 export const chatSocketCount = () => conns.size;

@@ -9,6 +9,8 @@ import { BellButton, BellPanel } from "./Bell";
 import { Composer } from "./Composer";
 import { LinkPreviews } from "./Files";
 import { TellNudgeCard, TellSettingView } from "./TellSetting";
+import { ReachSettingView } from "./ReachSetting";
+import type { ReachSettings } from "./reach";
 import { uploadFailure } from "./serverLogic";
 import type { Notice, Seen } from "./notifyLogic";
 import "./chat.css";
@@ -39,6 +41,16 @@ const PREVIEWS: ChatLinkPreview[] = [
 const GIF: ChatLinkPreview[] = [{ url: "https://media.example.com/ship-it.gif", image: "https://media.example.com/ship-it.gif" }];
 
 const noop = () => {};
+const REACH = { now: NOW, onHere: noop, onTry: noop, onRemove: noop, onPrefs: noop, onMail: noop, onTryMail: noop };
+const REACH_ON: ReachSettings = {
+  prefs: { email: true, words: false, quiet: { from: 1320, to: 420, offset: 0 }, pausedUntil: null }, pushKey: "",
+  devices: [{ id: "d1", label: "Safari on iPhone", createdAt: NOW - 90 * MIN, toldAt: NOW - 12 * MIN }, { id: "d2", label: "Chrome on Windows", createdAt: NOW - 30 * MIN, toldAt: null }],
+  mail: { state: "ready", address: "ada@example.com" },
+};
+const REACH_ADMIN: ReachSettings = {
+  prefs: { email: true, words: false, quiet: null, pausedUntil: null }, pushKey: "", devices: [], mail: { state: "needs-setup", address: "ada@example.com" },
+  keys: [{ key: "RESEND_API_KEY", set: true, tail: "9f3c" }, { key: "REACH_MAIL_FROM", set: false }],
+};
 
 export function BellDemo() {
   const tooBig = uploadFailure({ name: "walkthrough.mov", size: 6.4 * 1024 * 1024 }, 413, { error: "file too large", limit: 4 * 1024 * 1024 }, "chat.example.app");
@@ -108,6 +120,15 @@ export function BellDemo() {
           <TellSettingView on={false} permission="default" onChange={noop} />
           <TellSettingView on permission="granted" onChange={noop} />
           <TellSettingView on={false} permission="denied" onChange={noop} />
+        </div>
+      </div>
+      <div>
+        <p className="chat-demo-cap">What follows you · this phone on, quiet hours, email; then an admin before the server can email</p>
+        <div className="chat-server-demo-card is-rows set-rows">
+          <ReachSettingView {...REACH} view={REACH_ON} can="yes" here />
+        </div>
+        <div className="chat-server-demo-card is-rows set-rows">
+          <ReachSettingView {...REACH} view={REACH_ADMIN} can="install" here={false} />
         </div>
       </div>
       <div>

@@ -19,6 +19,7 @@ import { renderMarkdown } from "../utils/markdown";
 import { ChatImage, useChatFileSrc } from "./chatFiles";
 import { FileRow } from "./Files";
 import { PartyAvatar } from "./Avatar";
+import { viaWord } from "./logic";
 import "./share.css";
 
 const KIND: Record<ChatCardShare["kind"], string> = { note: "Note", table: "Table", image: "Picture", video: "Video", audio: "Sound", file: "File", map: "Map", panel: "Card" };
@@ -171,7 +172,7 @@ export function AccountProposalCard({ by, account, onAnswer }: { by: string; acc
       .catch((e: Error) => setWhy(e.message))
       .finally(() => setBusy(null));
   };
-  const runtime = account.via === "claude" ? "Claude" : account.via.startsWith("t3:") ? `T3 · ${account.via.slice(3)}` : account.via;
+  const runtime = viaWord(account.via);
   return (
     <div className={`chat-proposal is-${account.state}`} data-proposal={account.state} data-proposal-name={account.name}>
       <div className="chat-proposal-eyebrow">{by} proposes an agent account</div>

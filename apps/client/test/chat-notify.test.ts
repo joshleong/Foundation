@@ -67,6 +67,18 @@ test("a notice: named anywhere I can read; @channel and @here only where I'm a m
   assert.equal(noticeFor(msg(WREN, "@me done", { mentions: [ME] }), ch("open"), ME, NOW), "mention");
 });
 
+test("an agent's answer is news to whoever asked, when it is finished; so is its question", () => {
+  const turn = { id: "ct_1", by: ME, asked: "m_1", state: "working" as const, startedAt: NOW - 60 * 60_000 };
+  const reply = (t: object, more = {}) => msg(WREN, "Here it is", { createdAt: NOW - NOTICE_FRESH_MS - 1, turn: { ...turn, ...t }, ...more });
+  assert.equal(noticeFor(reply({}), ch("agent"), ME, NOW), null, "still writing");
+  assert.equal(noticeFor(reply({ state: "done", endedAt: NOW }), ch("agent"), ME, NOW), "answer", "a long job is new when it ends, not when it began");
+  assert.equal(noticeFor(reply({ state: "error", endedAt: NOW }), ch("open"), ME, NOW), "answer");
+  assert.equal(noticeFor(reply({ state: "stopped", endedAt: NOW }), ch("open"), ME, NOW), null, "somebody stopped it: nothing arrived");
+  assert.equal(noticeFor(reply({ state: "done", endedAt: NOW, by: "u_bob" }), ch("open"), ME, NOW), null, "it was Bob's ask");
+  assert.equal(noticeFor(reply({ state: "done", endedAt: NOW }), ch("agent", member("none")), ME, NOW), null);
+  assert.equal(noticeFor(msg(WREN, "Which finish?", { ask: { choices: ["Raw", "Anodised"], of: ME } }), ch("open"), ME, NOW), "answer");
+});
+
 test("never my own, a removed one, a system line, an agent's unsent draft, brought-in history, a muted or archived conversation", () => {
   assert.equal(noticeFor(msg(MYSELF, "@me a note to self", { mentions: [ME] }), ch("open"), ME, NOW), null);
   assert.equal(noticeFor(msg(MYSELF, "mine"), ch("dm"), ME, NOW), null);

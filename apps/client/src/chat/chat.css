@@ -781,7 +781,7 @@
   padding-bottom: 2px;
 }
 .chat-msg:hover,
-.chat-msg.is-held,
+.chat-msg.is-open,
 .chat-msg:focus-within {
   background: color-mix(in srgb, var(--color-frost) 4%, transparent);
 }
@@ -833,7 +833,7 @@
   transition: opacity var(--dur-press) var(--ease-out-soft);
 }
 .chat-msg:hover .chat-msg-gutter-time,
-.chat-msg.is-held .chat-msg-gutter-time,
+.chat-msg.is-open .chat-msg-gutter-time,
 .chat-msg:focus-within .chat-msg-gutter-time {
   opacity: 1;
 }
@@ -1060,6 +1060,48 @@
 .chat-reaction.is-add:focus-visible {
   opacity: 1;
 }
+@media (hover: none) {
+  .chat-reaction.is-add {
+    opacity: 1;
+  }
+  .chat-reaction {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+/* who reacted, for a finger's long press (Reactions.tsx) */
+.chat-who {
+  position: fixed;
+  z-index: var(--z-drawer);
+  min-width: 160px;
+  max-width: min(280px, 80vw);
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-pane);
+  border: 1px solid var(--color-line);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+}
+.chat-who:not([data-placed]) {
+  visibility: hidden;
+}
+.chat-who-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-dim);
+  font: 400 var(--text-12) / 1 var(--font-sans);
+}
+.chat-who ul {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1.2 var(--font-sans);
+}
 
 /* a thread's summary under its first message */
 .chat-thread-summary {
@@ -1160,7 +1202,7 @@
     translate var(--dur-quick) var(--ease-out-soft);
 }
 .chat-msg:hover .chat-hoverbar,
-.chat-msg.is-held .chat-hoverbar,
+.chat-msg.is-open .chat-hoverbar,
 .chat-msg:focus-within .chat-hoverbar {
   opacity: 1;
   pointer-events: auto;
@@ -1802,6 +1844,7 @@
 }
 .chat-lightbox figcaption {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
   font: 600 var(--text-13) / 1 var(--font-sans);
@@ -2691,6 +2734,12 @@
   }
   .chat-main-foot {
     padding: var(--space-1) var(--space-4) 0;
+  }
+}
+/* a phone's composer leaves list and quote to be typed (`- `, `> `) */
+@container (max-width: 400px) {
+  .chat-compose-tools .chat-tool:nth-child(n + 6) {
+    display: none;
   }
 }
 /* a narrow composer keeps bold, italic and strike, then nothing but attach, emoji and send */

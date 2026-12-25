@@ -1,4 +1,4 @@
-//! Parse only the two Foundation destinations. Never forward the operating
+//! Parse only the three Foundation destinations. Never forward the operating
 //! system's URL, other arguments or working directory to the page.
 
 use std::ffi::OsStr;
@@ -6,11 +6,14 @@ use std::sync::Mutex;
 
 const MEETINGS: &str = "foundation://grid/company/meetings";
 const HUDDLE: &str = "foundation://huddle/";
+const CHAT: &str = "foundation://chat/";
 
 #[derive(Debug, PartialEq)]
 pub enum Destination {
     Meetings,
     Huddle { board: String, portal: String },
+    /// ChatForm at one message: its channel, and its number there
+    Chat { channel: String, seq: u64 },
 }
 
 fn valid_id(id: &str) -> bool {
@@ -18,6 +21,14 @@ fn valid_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+}
+
+/// a message's number, written one way: digits, no sign, no leading zero, never past what a page's number holds
+fn valid_seq(seq: &str) -> Option<u64> {
+    let plain = (1..=15).contains(&seq.len())
+        && !seq.starts_with('0')
+        && seq.bytes().all(|c| c.is_ascii_digit());
+    seq.parse().ok().filter(|_| plain)
 }
 
 /// The caller removes the executable name for CLI deliveries. macOS sends
@@ -30,6 +41,11 @@ pub fn destination<T: AsRef<OsStr>>(mut args: impl Iterator<Item = T>) -> Option
     let link = first.as_ref().to_str()?;
     if link == MEETINGS {
         return Some(Destination::Meetings);
+    }
+    if let Some(rest) = link.strip_prefix(CHAT) {
+        let (channel, seq) = rest.split_once('/')?;
+        let seq = valid_seq(seq).filter(|_| valid_id(channel))?;
+        return Some(Destination::Chat { channel: channel.to_owned(), seq });
     }
     let (board, portal) = link.strip_prefix(HUDDLE)?.split_once('/')?;
     (valid_id(board) && valid_id(portal)).then(|| Destination::Huddle {
@@ -128,6 +144,46 @@ mod tests {
             &format!("{HUDDLE}a/{}", "b".repeat(81)),
         ] {
             assert_eq!(destination([bad].into_iter()), None);
+        }
+    }
+
+    #[test]
+    fn chat_links_are_one_channel_one_number_and_no_other_input() {
+        let url = "foundation://chat/ch_9-Z/12";
+        assert_eq!(
+            destination([url].into_iter()),
+            Some(Destination::Chat { channel: "ch_9-Z".into(), seq: 12 })
+        );
+        assert!(destination([format!("{CHAT}{}/999999999999999", "a".repeat(80))].into_iter()).is_some());
+        assert_eq!(destination([url, "--other"].into_iter()), None);
+        assert_eq!(destination(["--other", url].into_iter()), None);
+        for bad in [
+            "https://chat/a/1",
+            "foundation://user@chat/a/1",
+            "foundation://chat:80/a/1",
+            "foundation://chat",
+            "foundation://chat/a",
+            "foundation://chat/a/",
+            "foundation://chat//1",
+            "foundation://chat/a/1/",
+            "foundation://chat/a/1/2",
+            "foundation://chat/a/t/b",
+            "foundation://chat/a/0",
+            "foundation://chat/a/01",
+            "foundation://chat/a/+1",
+            "foundation://chat/a/-1",
+            "foundation://chat/a/1.5",
+            "foundation://chat/a/1?token=x",
+            "foundation://chat/a/1#x",
+            "foundation://chat/a/1\n",
+            "foundation://chat/../a/1",
+            "foundation://chat/%61/1",
+            "foundation://chat/\u{df}/1",
+            "foundation://chat/a/\u{661}",
+            "foundation://chat/a/1234567890123456",
+            &format!("{CHAT}{}/1", "a".repeat(81)),
+        ] {
+            assert_eq!(destination([bad].into_iter()), None, "{bad}");
         }
     }
 }

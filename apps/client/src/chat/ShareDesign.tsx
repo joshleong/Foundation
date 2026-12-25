@@ -71,7 +71,20 @@ export const SHARED: ChatMessage[] = [
   m(WREN, 4, "Wren proposes an agent account: **Hype**", { type: "account", account: { name: "Hype", via: "claude", about: "Posts encouragement every hour.", state: "declined", by: "Kai Moreno", at: NOW - 3 * MIN } }),
 ];
 
+/** an agent at work in a conversation: stopped by a press, asked again, asking back (chat/AgentTurn.tsx) */
+const turn = (state: "working" | "done" | "stopped" | "error", by = ME.id) => ({ id: `ct_${state}`, by, asked: "s_100", state, startedAt: NOW - 3 * MIN });
+export const TURNS: ChatMessage[] = [
+  m(WREN, 14, "Reading the flow report against rev B.\n\n_⋯ reading the grid_", { turn: turn("working") }),
+  m(WREN, 12, "The pressure drop is **down 6 %** against rev B.\n\n_Stopped by Kai Moreno before I finished._", { turn: turn("stopped") }),
+  m(WREN, 9, "I couldn't finish: the supplier sheet didn't open.", { turn: turn("error") }),
+  m(WREN, 6, "Both finishes fit the budget. Which should I put on the order?", { ask: { choices: ["Anodised, 4 days longer", "Raw", "Ask the supplier first"], of: ME.id } }),
+  m(WREN, 3, "Shall I sort the queue by due date?", { ask: { choices: ["Yes", "Leave it"], of: ME.id, answered: { by: "u_kai", name: "Kai Moreno", choice: "Yes", at: NOW - 2 * MIN } } }),
+];
+
 const NOOP: MessageActions = {
+  stopTurn: () => new Promise(() => {}),
+  askAgain: () => new Promise(() => {}),
+  answerAsk: () => new Promise(() => {}),
   react: () => {},
   reply: () => {},
   copyLink: () => {},
@@ -121,8 +134,15 @@ const never = () => new Promise<never>(() => {});
 
 export function ShareDemo() {
   const items = useMemo(() => layoutTimeline(SHARED, { meId: ME.id }), []);
+  const turns = useMemo(() => layoutTimeline(TURNS, { meId: ME.id }), []);
   return (
     <div className="chat-share-demo" data-share-demo>
+      <p className="chat-demo-cap">An agent in a conversation: at work, stopped, failed, asking, and answered</p>
+      <div className="chat-demo-frame chat-share-demo-timeline" data-turns-demo>
+        <div className="chat-main">
+          <Timeline still items={turns} me={ME} actions={NOOP} srcOf={srcOf} />
+        </div>
+      </div>
       <p className="chat-demo-cap">A card shared into chat: its copy, of each kind · a forwarded message · an agent's account proposal, waiting, created and not now</p>
       <div className="chat-demo-frame chat-share-demo-timeline">
         <div className="chat-main">

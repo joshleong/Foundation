@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foldedChips, type ChipBox } from "../src/lib/chipPile.ts";
+import { coveredChips, foldedChips, type ChipBox } from "../src/lib/chipPile.ts";
 
 const box = (id: string, x: number, y: number, rank = 0, w = 120, h = 20): ChipBox => ({ id, x, y, w, h, rank });
 
@@ -36,4 +36,15 @@ test("the choice is the same wherever the grid is panned, and in any order the c
 test("a gap keeps kept words a little apart", () => {
   assert.deepEqual([...foldedChips([box("a", 0, 0), box("b", 124, 0)], 0)], []);
   assert.deepEqual([...foldedChips([box("a", 0, 0), box("b", 124, 0)], 6)], ["b"]);
+});
+
+test("a chip whose words would lie on a card folds; one in the gap between cards keeps them", () => {
+  const cards = [{ x: 0, y: 0, w: 300, h: 200 }, { x: 400, y: 0, w: 300, h: 200 }];
+  const covered = coveredChips([box("on", 100, 50), box("gap", 310, 50, 0, 80), box("edge", 250, 190)], cards);
+  assert.deepEqual([...covered].sort(), ["edge", "on"]);
+});
+
+test("a chip with news, or under the pointer, keeps its words on a card", () => {
+  const cards = [{ x: 0, y: 0, w: 300, h: 200 }];
+  assert.deepEqual([...coveredChips([box("working", 100, 50, 2), box("hot", 100, 90, 3), box("quiet", 100, 130, 1)], cards)], ["quiet"]);
 });

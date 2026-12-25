@@ -1,0 +1,240 @@
+/* GIFs: one that can hold still (Gif.tsx), and the shelf (GifShelf.tsx) */
+
+.chat-gif-image {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.chat-gif-image > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  visibility: hidden;
+}
+.chat-gif-image > canvas.is-contain {
+  object-fit: contain;
+}
+.chat-gif-image.is-still > canvas {
+  visibility: visible;
+}
+.chat-gif-image.is-still .f-prog-img {
+  visibility: hidden;
+}
+
+/* in a message: what it can be told, in its corner */
+.chat-gif {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+}
+.chat-gif-bar {
+  position: absolute;
+  left: var(--space-3);
+  bottom: var(--space-3);
+  display: flex;
+  gap: var(--space-2);
+}
+.chat-gif-bar button {
+  min-width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.chat-gif:focus-within .chat-gif-bar button,
+.chat-gif.is-stopped [data-gif-toggle] {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .chat-gif:hover .chat-gif-bar button {
+    opacity: 1;
+  }
+}
+.chat-gif-bar button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
+}
+/* a finger has no roll-over: what it can press is there to see */
+@media (hover: none) {
+  .chat-gif-bar button {
+    min-width: 36px;
+    height: 36px;
+    opacity: 1;
+  }
+}
+
+/* the shelf */
+.chat-gifs {
+  width: min(372px, calc(100vw - 2 * var(--space-3)));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+}
+.chat-gifs.is-on-page {
+  position: fixed;
+  z-index: var(--z-drawer);
+}
+.chat-gifs.is-on-page:not([data-placed]) {
+  visibility: hidden;
+}
+.chat-gifs-search {
+  flex: none;
+  height: 32px;
+  margin: var(--space-3);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1 var(--font-sans);
+}
+.chat-gifs-search:focus-visible {
+  border-color: var(--color-pulse);
+  outline: var(--focus-ring);
+  outline-offset: -1px;
+}
+.chat-gifs-scroll {
+  height: 288px;
+  max-height: 46vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--color-line);
+  background: var(--color-raise);
+}
+.chat-gifs-scroll:focus {
+  outline: none;
+}
+.chat-gifs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.chat-gifs-cell {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: var(--color-panel);
+  cursor: pointer;
+}
+.chat-gifs-cell.is-marked {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+.chat-gifs-cell .f-prog-img {
+  width: 100%;
+  height: 100%;
+}
+.chat-gifs-kept {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  color: var(--color-frost);
+}
+.chat-gifs-none {
+  margin: 0;
+  padding: var(--space-6);
+  color: var(--color-mist);
+  font: 400 var(--text-13) / 1.5 var(--font-sans);
+  text-align: center;
+  text-wrap: balance;
+}
+.chat-gifs-foot {
+  flex: none;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+}
+.chat-gifs-said {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-dim);
+  font: 400 var(--text-12) / 1.35 var(--font-sans);
+}
+.chat-gifs-said b {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+.chat-gifs-said b,
+.chat-gifs-said b + span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chat-gifs-said.is-bad {
+  color: var(--color-bad);
+}
+.chat-gifs-keep {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-mist);
+  cursor: pointer;
+}
+.chat-gifs-keep[aria-pressed="true"] {
+  color: var(--color-frost);
+}
+.chat-gifs-keep:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+@media (pointer: coarse) {
+  .chat-gifs-keep {
+    width: 36px;
+    height: 36px;
+  }
+}
+/* open, over the page: as big as it is, held to the window like any picture there */
+.chat-gif.is-large .chat-gif-image {
+  width: auto;
+  height: auto;
+}
+.chat-gif.is-large .chat-gif-image > canvas {
+  object-fit: contain;
+}
+.chat-gif.is-large .chat-gif-bar button {
+  opacity: 1;
+}
+/* the composer's button says what it is */
+.chat-tool-gif {
+  font: 700 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: 0.02em;
+}

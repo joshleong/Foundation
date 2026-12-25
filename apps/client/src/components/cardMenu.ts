@@ -6,7 +6,7 @@
  *   the card's name
  *   [undo redo | copy cut paste]   one line of icons
  *   its notes · Add a note…
- *   Ping · Share to chat… · Neuron view · Full screen · Minimize / Restore
+ *   Ping · Share to chat… · Where it was said (a file's card) · Neuron view · Full screen · Minimize / Restore
  *   [Grid | Free float]   where it lies: in the flow, or over the other cards (store.setObjectPlace)
  *   [pin / fill · dock left right]   one line of icons, where it is shown pressed
  *   Inputs and outputs… (anything wired, or with ports: opens them in the right pane)
@@ -30,6 +30,7 @@ import { activeBoard } from "../sync/board";
 import { openContextMenu, type MenuItem } from "./ContextMenu";
 import { pingAboutCard } from "../chat/ping";
 import { shareCard } from "../chat/Share";
+import { fileOnCard, filePlacesHere, openSaid } from "../chat/filePlaces";
 import { chatCan } from "../chat/serverLogic";
 import { getChat } from "../chat/model";
 import { placedBy, placedWords } from "../lib/placedBy";
@@ -93,6 +94,12 @@ export function kindWord(o: AnyObject): string {
   if ("text" in o) return o.line ? "text" : "note";
   if (o.note) return o.media === "audio" ? "voice note" : "video note";
   return o.media === "audio" ? "sound" : o.media === "video" ? "video" : "image";
+}
+
+/** for what shows a file (a card, or one picture of a pile): the way back to the message in ChatForm that carried it */
+export function saidItems(o: object): MenuItem[] {
+  const file = filePlacesHere ? fileOnCard(o) : null;
+  return file ? [{ icon: "↩", label: "Where it was said", hint: "The message in ChatForm that carried this file", action: () => void openSaid(file) }] : [];
 }
 
 /** a word at the head of a label: "note" → "Note" */
@@ -222,6 +229,7 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   // more conversations at once, with words of my own (chat/Share.tsx). A viewer shares too: it writes chat, not the grid
   const chat = getChat();
   if (chatCan(chat.remote, chat.features, "share")) items.push({ icon: "↗", label: "Share to chat…", hint: "A copy of it in one or more ChatForm conversations", action: () => shareCard(id) });
+  items.push(...saidItems(o));
   items.push(...viewItems(o, viewer, false));
 
   const more: MenuItem[] = [];

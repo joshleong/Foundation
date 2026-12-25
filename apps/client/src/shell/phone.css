@@ -136,6 +136,15 @@ html[data-floor] .top-left .top-today-pair {
   align-items: center;
   gap: var(--touch-gap);
 }
+/* a person's face carries its presence dot past its own edge: the name stands clear of it */
+html[data-floor="compact"] .chat-head-mark {
+  margin-right: var(--space-1);
+}
+/* the bell is a finger's height here, as tall as the bar: its count sits inside it, not over the screen's edge */
+html[data-floor] .top-bell .pane-badge {
+  top: var(--space-1);
+  right: var(--space-1);
+}
 /* its line lands on the first tab's own edge, as it does at a desk */
 html[data-floor] .top-left::after {
   right: calc(-1 * var(--touch-gap));

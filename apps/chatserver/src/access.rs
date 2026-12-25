@@ -200,6 +200,11 @@ pub async fn change(
         ).bind(&email).fetch_all(&mut *tx).await?;
     }
     tx.commit().await?;
+    if !approve {
+        // their devices went with their sessions; an email scheduled for them is taken back too
+        let them = sqlx::query_scalar::<_, String>("select id from users where email=$1").bind(&email).fetch_all(&st.db).await?;
+        crate::reach::look(&st, &them).await?;
+    }
     for hash in ended {
         hub::publish(&st, json!({ "t":"session-ended", "s":hash })).await;
     }

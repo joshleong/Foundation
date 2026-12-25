@@ -185,6 +185,8 @@
   gap: 0;
   padding: 3px;
   font-size: 0;
+  /* the dot sits on its wire, not where its words were: there it lay on the words of the chip that kept them */
+  bottom: -7px;
 }
 /* a value just arrived: the dot rings once */
 .flow-chip.is-fresh > span::before {

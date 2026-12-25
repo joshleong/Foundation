@@ -25,7 +25,7 @@ import { chatHandle, chatTitle, type ChatChannelView, type ChatMessage, type Cha
 import { api } from "../../lib/api";
 import { goChat } from "../../lib/place";
 import { toast } from "../../state/ui";
-import { discard, editMessage, loadChannel, markRead, react, removeMessage, retry, sayTyping, send, setOpen, useChat } from "../model";
+import { discard, editMessage, loadChannel, markRead, react, removeMessage, retry, sayTyping, send, setOpen, toRead, useChat } from "../model";
 import { layoutTimeline, restOf } from "../logic";
 import { Timeline } from "../Timeline";
 import { Composer } from "../Composer";
@@ -36,7 +36,7 @@ import { readyCharacters, seats, useRoster, type RosterCharacter } from "../../c
 import { ProviderMark, type Provider } from "../../characters/providers";
 import { useStage } from "../../characters/stageBudget";
 import { NewAgentButton, openAgentProfile } from "../AgentProfile";
-import { answerProposal, loadAgentDirectory } from "../model";
+import { agentTurnActions, answerProposal, loadAgentDirectory } from "../model";
 import { openShare } from "../Share";
 import { openPlace } from "../../lib/openPlace";
 import "./agents.css";
@@ -46,7 +46,7 @@ import "./agents.css";
 interface AgentInfo {
   name: string;
   via: string;
-  kind: "claude" | "shiba" | "t3" | "crew" | "account";
+  kind: "claude" | "shiba" | "t3" | "vendor" | "crew" | "account";
   provider: string;
   where: "cloud" | "this computer";
   host: "foundation" | "t3";
@@ -336,7 +336,7 @@ function Conversation({ user, channelId, agent }: { user: UserInfo; channelId: s
 
   const tl = s.timelines[channelId];
   useEffect(() => {
-    if (channel?.me && tl && !tl.loading && (channel.me.readSeq < channel.lastSeq || channel.me.mentions > 0) && document.hasFocus()) void markRead(channelId);
+    if (channel?.me && tl && !tl.loading && toRead(channel) && document.hasFocus()) void markRead(channelId);
   }, [channel, tl, channelId]);
 
   const items = useMemo(() => (tl ? layoutTimeline(tl.messages, { meId, pending: s.pending.filter((p) => p.channel === channelId && !p.root) }) : []), [tl, meId, s.pending, channelId]);
@@ -358,6 +358,7 @@ function Conversation({ user, channelId, agent }: { user: UserInfo; channelId: s
       share: (m) => openShare({ kind: "message", message: m }),
       openPlace: (m) => m.place && openPlace(m.place),
       answerAccount: (m, create) => answerProposal(m, create),
+      ...agentTurnActions,
       agentProfile: (name, anchor) => openAgentProfile(name, anchor),
     }),
     [],

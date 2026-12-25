@@ -185,7 +185,7 @@ test("no key: the built-in model list, a claude-api seat says what's missing, an
   assert.equal(kinds.apiState().configured, false);
   const list = await kinds.claudeModels();
   assert.equal(list.source, "builtin");
-  assert.equal(list.models[0].id, "claude-opus-5-5");
+  assert.equal(list.models[0].id, "claude-opus-5-6");
   const events: Ev[] = [];
   await runAgent({ boardId: "k4", user: ada, prompt: "hello", kind: "claude-api", emit: (e) => events.push(e as Ev), signal: new AbortController().signal });
   assert.equal(events.length, 1);
@@ -198,7 +198,7 @@ test("the API key: checked, sealed at rest, never said back, never in Claude Cod
   await assert.rejects(kinds.setApiKey(boss, `sk-ant-api03-${"x".repeat(40)}`), /didn't accept that key/);
   await assert.rejects(kinds.setApiKey(boss, "not a key"), /doesn't look like an Anthropic API key/);
   const st = await kinds.setApiKey(boss, GOOD_KEY);
-  assert.deepEqual(st, { configured: true, source: "stored", last4: GOOD_KEY.slice(-4), model: "claude-opus-5-5" });
+  assert.deepEqual(st, { configured: true, source: "stored", last4: GOOD_KEY.slice(-4), model: "claude-opus-5-6" });
   assert.ok(!JSON.stringify(st).includes(GOOD_KEY.slice(0, 20)));
   const db = new DatabaseSync(join(dir, "data", "foundation.db"), { readOnly: true });
   const rows = db.prepare("select * from agent_settings").all() as Array<Record<string, unknown>>;
@@ -225,10 +225,10 @@ test("the API key: checked, sealed at rest, never said back, never in Claude Cod
 test("models: live from Anthropic with a key, newest first; a model not on the list is refused", async () => {
   const list = await kinds.claudeModels();
   assert.equal(list.source, "live");
-  assert.deepEqual(list.models.map((m) => m.id), ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
-  assert.equal(list.models[0].name, "Claude Opus 5.5");
+  assert.deepEqual(list.models.map((m) => m.id), ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]);
+  assert.equal(list.models[0].name, "Claude Opus 5.6");
   await assert.rejects(kinds.setDefaultModel(boss, "claude-imaginary-9"), /isn't one of the models/);
-  assert.equal((await kinds.setDefaultModel(boss, "claude-sonnet-5-5")).model, "claude-sonnet-5-5");
+  assert.equal((await kinds.setDefaultModel(boss, "claude-sonnet-5-6")).model, "claude-sonnet-5-6");
 });
 
 test("a claude-api run: Foundation's loop on the stored key, reasoning shown and streamed, never the subscription", async () => {
@@ -243,7 +243,7 @@ test("a claude-api run: Foundation's loop on the stored key, reasoning shown and
   const call = anthropic.seen.find((s) => s.path === "/v1/messages")!;
   assert.ok(call.headers["x-api-key"] === GOOD_KEY || call.headers.authorization === `Bearer ${GOOD_KEY}`, "on the stored key");
   const body = call.body as { model: string; thinking: unknown; output_config: unknown; stream: boolean; fallbacks?: string };
-  assert.equal(body.model, "claude-sonnet-5-5", "the default model an admin chose");
+  assert.equal(body.model, "claude-sonnet-5-6", "the default model an admin chose");
   assert.deepEqual(body.thinking, { type: "adaptive", display: "summarized" });
   assert.deepEqual(body.output_config, { effort: "medium" });
   assert.equal(body.stream, true);

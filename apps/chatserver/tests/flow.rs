@@ -113,6 +113,7 @@ fn config(db: &str) -> Config {
         trusted_client_ids: vec![],
         previews: true,
         preview_loopback: false,
+        reach: Default::default(),
         database_url: db.into(),
         listen_url: db.into(),
         public_url: "http://localhost:4420".into(),
@@ -435,6 +436,74 @@ async fn press(base: &str, answer: &str, cookie: Option<&str>, origin: Option<&s
     }
     let res = r.send().await.unwrap();
     (res.status().as_u16(), res.text().await.unwrap())
+}
+
+// ---------------------------------------------------------------- ChatForm on a phone (phone.rs)
+
+#[tokio::test]
+async fn a_phone_signs_in_and_comes_back_to_the_message_it_was_for_and_nowhere_else() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance_with_google(&db).await;
+    let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    let header = |r: &reqwest::Response, name: &str| r.headers().get(name).map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
+    for (to, back) in [
+        ("/m/c/general/12", "/m/c/general/12"),
+        ("/m", "/m"),
+        ("//evil.example", "/"),
+        ("https://evil.example/m", "/"),
+        ("/m/../admin/access", "/"),
+        ("/m/c/a?next=//evil.example", "/"),
+        ("", "/"),
+    ] {
+        let begun = client.get(format!("{base}/auth/google/start")).query(&[("to", to)]).send().await.unwrap();
+        let google = url::Url::parse(&header(&begun, "location")).unwrap();
+        assert!(!google.as_str().contains("evil"), "nothing of it travels");
+        let state = google.query_pairs().find(|(k, _)| k == "state").unwrap().1.into_owned();
+        let cookie = header(&begun, "set-cookie").split(';').next().unwrap().to_string();
+        let again = || client.get(format!("{base}/auth/google/callback")).query(&[("state", state.as_str()), ("code", "ada@formindustries.co")]).header("cookie", &cookie).send();
+        let done = again().await.unwrap();
+        assert!(done.status().is_redirection(), "{to}: {}", done.status());
+        assert_eq!(header(&done, "location"), back, "{to}");
+        assert_eq!(again().await.unwrap().status().as_u16(), 403, "used once: the second time is a page that says so");
+    }
+}
+
+#[tokio::test]
+async fn the_phone_page_is_the_same_for_everyone_and_runs_only_what_is_its_own() {
+    let base = instance_without_a_database(config("unused")).await;
+    let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+    let get = async |path: &str| client.get(format!("{base}{path}")).send().await.unwrap();
+    let mut pages = std::collections::HashSet::new();
+    for path in ["/m", "/m/new", "/m/settings", "/m/c/general", "/m/c/general/12", "/m/c/general/t/m_1"] {
+        let page = get(path).await;
+        assert_eq!(page.status().as_u16(), 200, "{path}");
+        let policy = page.headers()["content-security-policy"].to_str().unwrap().to_string();
+        assert!(policy.starts_with("default-src 'none'; script-src 'self'; style-src 'self';") && policy.contains("frame-ancestors 'none'") && !policy.contains("unsafe"), "{policy}");
+        pages.insert(page.text().await.unwrap());
+    }
+    assert!(pages.len() == 1 && pages.iter().all(|p| p.contains("/m/assets/app.js")), "one page, whatever its address");
+    for path in ["/m/elsewhere", "/m/c/general/0", "/m/c/a%2fb"] {
+        let res = get(path).await;
+        assert_eq!((res.status().as_u16(), res.headers()["location"].to_str().unwrap()), (303, "/m"), "{path}");
+    }
+    for (path, mime) in [
+        ("/m/assets/app.js", "text/javascript"),
+        ("/m/assets/words.js", "text/javascript"),
+        ("/m/assets/style.css", "text/css"),
+        ("/m/foundation.webmanifest", "application/manifest+json"),
+        ("/sw.js", "text/javascript"),
+        ("/icons/foundation-192.png", "image/png"),
+        ("/icons/apple-touch-180.png", "image/png"),
+    ] {
+        let res = get(path).await;
+        assert_eq!(res.status().as_u16(), 200, "{path}");
+        assert!(res.headers()["content-type"].to_str().unwrap().starts_with(mime), "{path}");
+        let same = client.get(format!("{base}{path}")).header("if-none-match", &res.headers()["etag"]).send().await.unwrap();
+        assert_eq!(same.status().as_u16(), 304, "{path}");
+    }
+    for path in ["/m/assets/phone.rs", "/icons/x.png"] {
+        assert_eq!(get(path).await.status().as_u16(), 404, "{path}");
+    }
 }
 
 #[tokio::test]
@@ -1109,7 +1178,7 @@ async fn the_new_routes_are_there_and_answer_only_the_signed_in() {
     let base = instance_without_a_database(config("unused")).await;
     let conf: Value = reqwest::get(format!("{base}/auth/config")).await.unwrap().json().await.unwrap();
     assert_eq!(conf["exchange"], false, "no Google client trusted: no exchange");
-    assert_eq!(conf["features"], json!(["channels", "direct", "threads", "reactions", "search", "files", "pins", "previews", "mentions", "where"]));
+    assert_eq!(conf["features"], json!(["channels", "direct", "threads", "reactions", "search", "files", "pins", "previews", "mentions", "where", "reach"]));
     let c = reqwest::Client::new();
     for path in ["/files/f_0123456789abcdef", "/files/f_0123456789abcdef?w=64", "/api/chat/mentions", "/api/chat/mentions?limit=5&before=1", "/api/whereabouts"] {
         let res = c.get(format!("{base}{path}")).send().await.unwrap();

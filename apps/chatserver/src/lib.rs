@@ -18,6 +18,8 @@
 //!   that carries it, and is archived, never deleted. **Link previews** (`preview.rs`) never fetch a private,
 //!   loopback or link-local address. **Who is where** (`whereabouts.rs`) is what each window says of itself, named by
 //!   its account. **The sign-in exchange** (`exchange.rs`) takes a Google ID token made for a trusted client.
+//! - **Reaching people** (`reach.rs`): a message that concerns someone who isn't looking wakes their devices (Web Push)
+//!   and is emailed if it stays unread.
 //! - **An app signs in like a device** (`app_signin.rs`): Google in the system browser, a code shown on both screens,
 //!   and a person's press on this server's own page before the app's poll gets a bearer, once.
 
@@ -37,6 +39,9 @@ pub mod hub;
 pub mod meet;
 mod section_page;
 pub mod preview;
+pub mod phone;
+pub mod reach;
+pub mod reach_rules;
 pub mod section;
 pub mod util;
 pub mod whereabouts;
@@ -63,6 +68,7 @@ pub struct AppState {
     pub exchange_limit: std::sync::Mutex<exchange::Limiter>,
     /// pictures being scaled at once (files.rs): two, so a burst of thumbnails can't take the instance's memory
     pub decodes: tokio::sync::Semaphore,
+    pub reach: reach::Reach,
 }
 pub type St = Arc<AppState>;
 
@@ -90,6 +96,7 @@ pub fn state_with(cfg: Config, db: sqlx::PgPool) -> Result<St, error::Error> {
         jwks: Default::default(),
         exchange_limit: Default::default(),
         decodes: tokio::sync::Semaphore::new(2),
+        reach: reach::Reach::new()?,
         db,
         cfg,
     }))
@@ -136,6 +143,14 @@ pub fn app(st: St) -> Router {
         .route("/api/chat/messages/{id}", post(chat::edit_message).delete(chat::remove_message))
         .route("/api/chat/messages/{id}/react", post(chat::react))
         .route("/api/chat/messages/{id}/pin", post(chat::pin))
+        .route("/api/chat/reach", get(reach::view).post(reach::choose))
+        .route("/api/chat/reach/devices", post(reach::add_device))
+        .route("/api/chat/reach/devices/remove", post(reach::remove_device))
+        .route("/api/chat/reach/devices/test", post(reach::try_devices))
+        .route("/api/chat/reach/waiting", get(reach::waiting))
+        .route("/api/chat/reach/ask", post(reach::ask))
+        .route("/api/chat/reach/off", get(reach::off).post(reach::turn_off))
+        .route("/api/chat/messages/{id}/reach", get(reach::told))
         .route("/api/chat/search", get(chat::search))
         .route("/api/chat/mentions", get(chat::mentions))
         // the upload reads its own body, to its own limit (4 MB), so the 2 MB default isn't what refuses it
@@ -170,6 +185,13 @@ pub fn app(st: St) -> Router {
         .route("/sync/{board}", get(grids::upgrade))
         .route("/huddle/{board}/{id}", get(grids::huddles::upgrade))
         .route("/api/huddles/{id}", get(grids::huddles::details))
+        // ChatForm on a phone (phone.rs)
+        .route("/m", get(phone::page))
+        .route("/m/{*place}", get(phone::page))
+        .route("/m/assets/{name}", get(phone::file))
+        .route("/m/foundation.webmanifest", get(phone::manifest))
+        .route("/icons/{name}", get(phone::icon))
+        .route("/sw.js", get(phone::worker))
         .route("/meet/{host}/{room}", get(meet::landing))
         .route("/grid/company/meetings", get(section_page::landing))
         .route("/grid/huddle/{board}/{portal}", get(section_page::huddle))
@@ -187,6 +209,7 @@ pub fn app(st: St) -> Router {
         .route("/api/sections/{room}/profiles", post(section::profiles))
         .route("/api/sections/{room}/presence", post(section::presence))
         .route("/api/sections/{room}/notes", post(section::notes))
+        .layer(middleware::from_fn_with_state(st.clone(), reach::after_writes))
         .layer(middleware::from_fn_with_state(st.clone(), auth::cookie_origin_guard))
         .layer(cors)
         .with_state(st)

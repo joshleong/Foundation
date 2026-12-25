@@ -104,6 +104,12 @@ export const IconPlus = () => (
     <path d="M8 3v10M3 8h10" />
   </Svg>
 );
+/** back to what this was opened from: a phone's one column (ChannelHead.tsx) */
+export const IconBack = () => (
+  <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9.75 3.5 5.25 8l4.5 4.5" />
+  </svg>
+);
 export const IconChevron = ({ open = true }: { open?: boolean }) => (
   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform var(--dur-quick) var(--ease-out-soft)" }}>
     <path d="M3.5 2l3 3-3 3" />

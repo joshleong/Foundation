@@ -209,6 +209,7 @@ POST /api/chat/agents/:name/profile     {about?, via?, character?}   its maker o
 POST /api/chat/agents/:name/archive     {confirm: true}              its maker or an admin; its conversations stay
 POST /api/chat/messages/:id/account     {create, request_id}         a person in that conversation; 409 when the name was taken meanwhile
 tools: chat_share (a card or a message, as the agent, within what its person sees), chat_propose_account
+       chat_ask (a question to the person it works for, with up to a few answers to press; agent-harness.md)
 ```
 
 The card copy is `chatcards.ts` (`cardShare`, `cardFromBoard`, table cells as their computed values); `placeFrom` in `chat.ts` reads a place field by field. A card's picture or clip is kept only when it is a file of that same grid (or of none), recorded in `chat_card_files`; `GET /files/:id` opens it for a reader of a message that carries it (`canSeeCardFile`), for reading only: archiving a grid's file still needs the grid. Account names are unique across archived ones too, never a person's first name and never `here` or `channel`. Accounts are `chataccounts.ts` and list in `chatAgents()` as kind `account`; their `about` reaches the turn through `accountBrief`.

@@ -35,7 +35,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { chatTitle, type AgentEvent, type ChatAgentRef, type ChatChannel, type ChatChannelView, type ChatMessage, type ChatParty, type UserInfo } from "@foundation/protocol";
+import { chatHandle, chatTitle, type AgentEvent, type ChatAgentRef, type ChatChannel, type ChatChannelView, type ChatMessage, type ChatParty, type ChatTurnMark, type UserInfo } from "@foundation/protocol";
 import { config } from "./config.ts";
 import { all, db, one, run } from "./db.ts";
 import { HttpError, readJson, type Router } from "./http.ts";
@@ -57,10 +57,12 @@ import {
   requireChannel,
   updateMessage,
 } from "./chat.ts";
-import { chatTranscript } from "./chattools.ts";
+import { chatTranscript, requireChatWritable } from "./chattools.ts";
 import { accountAbout, accountByRequest, accountCharacter, accountName, archiveAccount, getAccount, insertAccount, liveAccounts, nameTaken, updateAccount } from "./chataccounts.ts";
 import { followRun, sessionTurns, startRun, stopRun, titleOf } from "./agent.ts";
 import { availableAgents } from "./posted.ts";
+import { defaultKind, kindOfKey } from "./agentkinds.ts";
+import { MODEL_SOURCES, VENDORS, vendorOfKey, vendorReady } from "./vendors.ts";
 import { crewOn } from "./crew.ts";
 import { listBoards } from "./boards.ts";
 import { roster } from "./characters.ts";
@@ -85,9 +87,9 @@ create table if not exists chat_agent_threads (
 
 export interface ChatAgentInfo {
   name: string;
-  /** "claude" · "shiba" · "t3:<id>" · a crew member's own ("claude" or "t3:<id>") */
+  /** "claude" · "shiba" · "t3:<id>" · "api:<vendor>" and "local" (vendors.ts) · a crew member's own ("claude" or "t3:<id>") */
   via: string;
-  kind: "claude" | "shiba" | "t3" | "crew" | "account";
+  kind: "claude" | "shiba" | "t3" | "vendor" | "crew" | "account";
   /** whose model it is, for the monogram (posted.ts providerOfT3) */
   provider: string;
   /** where the model runs */
@@ -124,7 +126,10 @@ export function chatAgents(opts: { faces?: boolean } = {}): ChatAgentInfo[] {
   const { agents, t3 } = availableAgents();
   const faces: Record<string, string> = opts.faces === false ? {} : avatars();
   const out: ChatAgentInfo[] = [];
-  const own = agents.find((a) => a.key === "claude");
+  // Foundation's own Claude answers on whichever of its three ways this server would run it (a hosted one has only a key)
+  const signedIn = agents.find((a) => a.key === "claude");
+  const fallback = defaultKind(Boolean(signedIn?.ready));
+  const own = agents.find((a) => a.kind === fallback) ?? signedIn;
   const ownState: ChatAgentInfo["state"] = own?.ready ? "ready" : "off";
   out.push({
     name: "Claude", via: "claude", kind: "claude", provider: "claude", where: "cloud", host: "foundation",
@@ -150,10 +155,18 @@ export function chatAgents(opts: { faces?: boolean } = {}): ChatAgentInfo[] {
       character: faces[name] ?? faces[a.name] ?? null, t3: id, tools: a.tools,
     });
   }
+  // another lab's model, once an admin has stored its key, and the one on this computer: Foundation's own runtime, on that one only
+  const vendors: ChatAgentInfo[] = MODEL_SOURCES.filter(vendorReady).flatMap((v) => {
+    const a = agents.find((x) => x.key === VENDORS[v].key);
+    if (!a) return [];
+    const name = out.some((x) => x.name.toLowerCase() === a.name.toLowerCase()) || getAccount(a.name) ? `${a.name} (${v === "local" ? "this computer" : "API"})` : a.name;
+    return [{ name, via: a.key, kind: "vendor" as const, provider: a.provider, where: v === "local" ? ("this computer" as const) : ("cloud" as const), host: "foundation" as const, service: a.service, state: a.ready ? ("ready" as const) : ("off" as const), ...(a.ready ? {} : { why: a.why }), character: faces[name] ?? faces[a.name] ?? null, tools: a.tools }];
+  });
+  out.push(...vendors);
   // agent accounts (chataccounts.ts): each runs on its runtime (via), as ready as that runtime is
   for (const acc of liveAccounts()) {
     if (out.some((x) => x.name.toLowerCase() === acc.name.toLowerCase())) continue;
-    const runtime = acc.via === "claude" ? out[0] : out.find((x) => x.kind === "t3" && x.via === acc.via);
+    const runtime = acc.via === "claude" ? out[0] : out.find((x) => (x.kind === "t3" || x.kind === "vendor") && x.via === acc.via);
     const state: ChatAgentInfo["state"] = runtime ? runtime.state : "off";
     out.push({
       name: acc.name, via: acc.via, kind: "account", provider: runtime?.provider ?? "claude", where: runtime?.where ?? "cloud", host: acc.via.startsWith("t3:") ? "t3" : "foundation",
@@ -394,6 +407,7 @@ You're speaking as ${agent.name} in ChatForm, Foundation's company chat, in ${wh
 - Answer briefly in markdown: a few sentences, a short list when it helps, no headings, no preamble.
 - What was said is in <chat>: who said what and when, and the files they shared.
 - Read more of the chat with chat_read, chat_search and chat_channels (only what ${user.name} can see). Don't use chat_post to answer: use it only when asked to post somewhere else.
+- When you can't go on without a decision, ask with chat_ask (this channel_id, and the thread if there is one): 2 to 5 short answers ${user.name} can press. Then stop: their answer starts you again.
 - Your board tools act on the company board; when you make or change something there, say where it is.${shiba}${account}`;
 }
 
@@ -405,6 +419,8 @@ function runOwn(t: Turn, agent: ChatAgentInfo, asked: ChatMessage, folded: numbe
     boardId: COMPANY_BOARD,
     user: t.user,
     prompt,
+    // a vendor's agent (or an account on one) runs on that vendor and nothing else; Claude follows the server's default
+    ...(vendorOfKey(agent.via) ? { kind: kindOfKey(agent.via) ?? undefined } : {}),
     session: sessionFor(t.channel, agent.name),
     chat: { agent: agent.name, context: chatContext(c, t.root, asked.id, t.user, agent.name), system: chatSystem(agent, c, t.user, Boolean(t.root)) },
   });
@@ -456,6 +472,28 @@ function stepsLine(steps: string[]): string {
   return [...counts].map(([w, n]) => (n > 1 ? `${w} ×${n}` : w)).join(" · ");
 }
 
+const markOf = (t: Turn): ChatTurnMark => ({ id: t.id, by: t.by, asked: t.asked, state: t.ended ? (t.status === "stopped" || t.status === "error" ? t.status : "done") : "working", startedAt: t.startedAt, ...(t.ended ? { endedAt: Date.now() } : {}) });
+
+const answerListeners = new Set<(message: ChatMessage, channel: ChatChannel) => void>();
+/** after an agent's reply is finished (reach.ts tells whoever asked) */
+export function onChatAnswer(fn: (message: ChatMessage, channel: ChatChannel) => void): () => void {
+  answerListeners.add(fn);
+  return () => answerListeners.delete(fn);
+}
+
+/** an agent's reply is finished: whoever listens hears of it */
+export function tellAnswer(answer: ChatMessage | undefined) {
+  const where = answer && getChannel(answer.channel);
+  if (!where) return;
+  for (const fn of answerListeners) {
+    try {
+      fn(answer, where);
+    } catch (e) {
+      console.error("chat agents: an answer listener failed", e);
+    }
+  }
+}
+
 /** the reply as it stands: the words so far, then one quiet line for the steps (while working: what it's doing) */
 function render(t: Turn, final: boolean): string {
   const body = t.text.trim();
@@ -476,13 +514,15 @@ function flush(t: Turn, final = false) {
   if (t.flushTimer) clearTimeout(t.flushTimer);
   t.flushTimer = null;
   t.lastFlush = Date.now();
+  // it asked its person something and had nothing else to say: the question is its answer
+  if (final && t.status === "done" && !t.messageId && !t.text.trim() && t.steps.includes("chat_ask")) return;
   const text = render(t, final);
   if (!text.trim()) return;
   try {
     if (!t.messageId) {
-      const m = postMessage(t.channel, t.party, { text, root: t.root, requestId: t.id });
+      const m = postMessage(t.channel, t.party, { text, root: t.root, requestId: t.id, turn: markOf(t) });
       t.messageId = m.id;
-    } else if (getMessage(t.messageId)?.text !== text) updateMessage(t.messageId, { text });
+    } else if (final || getMessage(t.messageId)?.text !== text) updateMessage(t.messageId, { text, turn: markOf(t) });
   } catch (e) {
     console.error("chat agents: posting a reply failed", e);
   }
@@ -507,6 +547,7 @@ function finish(t: Turn, status: "done" | "stopped" | "error", error?: string) {
   t.detach?.();
   flush(t, true);
   settleLastText(t);
+  tellAnswer(t.messageId ? getMessage(t.messageId) : undefined);
   if (byKey.get(t.key) === t) byKey.delete(t.key);
   setTimeout(() => turns.delete(t.id), 60_000).unref?.();
   // the follow-up it owes: the newest ask, with what was said meanwhile in its transcript
@@ -640,6 +681,57 @@ export async function stopTurn(user: UserInfo, ref: string): Promise<ChatTurnVie
     }
   }
   return view(t);
+}
+
+/** the same ask again, after a reply that was stopped or failed: by the person who asked it, from their own press */
+export function askAgain(user: UserInfo, id: string): ChatMessage {
+  const reply = getMessage(id);
+  if (!reply?.turn || reply.author.kind !== "agent" || reply.deletedAt) throw new HttpError(404, "no such reply");
+  const c = requireChannel(user, reply.channel);
+  if (reply.turn.by !== user.id) throw new HttpError(403, "only the person who asked asks again");
+  if (c.archivedAt) throw new HttpError(409, "this channel is archived");
+  if (isViewer(user) && channelView(user, c).me === null) throw new HttpError(403, "View only: your account can't ask here");
+  if (reply.turn.state !== "stopped" && reply.turn.state !== "error") throw new HttpError(409, "that reply is finished; write what you want next");
+  if (reply.turn.again) return reply;
+  const asked = getMessage(reply.turn.asked);
+  if (!asked || asked.deletedAt) throw new HttpError(409, "what you asked was removed: write it again");
+  const agent = findAgent(reply.author.name);
+  if (!agent) throw new HttpError(404, `${reply.author.name} isn't here any more`);
+  // one that can't start now says so to the person who pressed, and the press stays theirs to try again
+  const not = capWhy(user.id, c.id) ?? (agent.state === "ready" ? null : (agent.why ?? `${agent.name} isn't set up on this server`));
+  if (not) throw new HttpError(409, `Not now: ${not}.`);
+  const marked = updateMessage(id, { turn: { ...reply.turn, again: true } });
+  setImmediate(() => ask(asked, c.id, user, agent, reply.root));
+  return marked;
+}
+
+/** a person presses one of an agent's answers: it is posted as their own message, which asks that agent to go on */
+export function answerAsk(user: UserInfo, id: string, choice: unknown): ChatMessage {
+  const m = getMessage(id);
+  if (!m?.ask || m.deletedAt) throw new HttpError(404, "no such question");
+  const c = requireChannel(user, m.channel);
+  requireChatWritable(user, c);
+  if (m.ask.answered) return m;
+  if (typeof choice !== "string" || !m.ask.choices.includes(choice)) throw new HttpError(400, "pick one of its answers");
+  const answered = updateMessage(id, { ask: { ...m.ask, answered: { by: user.id, name: user.name, choice, at: Date.now() } } });
+  // in the agent's own conversation it hears every message; anywhere else it is named, if it is one that can be asked
+  const own = (c.kind === "agent" && c.agent?.name === m.author.name) || (c.kind === "dm" && (c.members ?? []).some((p) => p.kind === "agent" && p.name === m.author.name));
+  postMessage(c.id, personParty(user), { text: own || !findAgent(m.author.name) ? choice : `@${chatHandle(m.author.name)} ${choice}`, root: m.root, requestId: `answer:${id}` });
+  return answered;
+}
+
+/** replies that were being written when the server went down say so, instead of working for ever */
+export function settleStrays(): number {
+  const rows = all<{ id: string }>("select id from chat_messages where author_kind = 'agent' and json_extract(extra_json, '$.turn.state') = 'working'");
+  let n = 0;
+  for (const { id } of rows) {
+    const m = getMessage(id);
+    if (!m?.turn || turns.get(m.turn.id)?.ended === false) continue;
+    const said = m.text.replace(/(^|\n\n)_⋯ [^\n]*_$/, "").trim();
+    updateMessage(id, { text: [said, "_The server restarted before I finished._"].filter(Boolean).join("\n\n"), turn: { ...m.turn, state: "error", endedAt: Date.now() } });
+    n++;
+  }
+  return n;
 }
 
 const view = (t: Turn): ChatTurnView => ({
@@ -805,12 +897,12 @@ const nameParam = (s: string) => decodeURIComponent(s).replace(/[\u0000-\u001f\u
 
 // ---------- agent accounts (chataccounts.ts): made, changed and archived by people ----------
 
-/** a runtime an account may run on: Foundation's own Claude, or one of this computer's T3 agents that is here now */
+/** a runtime an account may run on: Foundation's own Claude, a vendor with a key, or one of this computer's T3 agents that is here now */
 export function accountRuntime(raw: unknown): string {
   const via = typeof raw === "string" && raw ? raw.trim() : "claude";
   if (via === "claude") return via;
-  if (via.startsWith("t3:") && chatAgents({ faces: false }).some((a) => a.kind === "t3" && a.via === via)) return via;
-  throw new HttpError(400, `via: "claude" or one of this server's T3 agents ("t3:<id>"), not “${via.slice(0, 60)}”`);
+  if (chatAgents({ faces: false }).some((a) => (a.kind === "t3" || a.kind === "vendor") && a.via === via)) return via;
+  throw new HttpError(400, `via: "claude", a vendor with a key ("api:<vendor>"), the local model ("local") or one of this server's T3 agents ("t3:<id>"), not “${via.slice(0, 60)}”`);
 }
 
 /**
@@ -846,6 +938,7 @@ const accountOut = (name: string) => {
 };
 
 export function chatAgentRoutes(r: Router) {
+  settleStrays();
   /** who can be talked to, the person's conversations, their Foundation sessions and T3's threads */
   r.get("/api/chat/agents", async (req) => {
     const user = requireUser(req);
@@ -949,6 +1042,13 @@ export function chatAgentRoutes(r: Router) {
   r.post("/api/chat/agents/turns/:id/stop", async (req) => {
     const user = requireUser(req);
     return { turn: await stopTurn(user, req.params.id) };
+  });
+
+  r.post("/api/chat/messages/:id/again", (req) => ({ message: askAgain(requirePerson(req, "Asking an agent again"), req.params.id) }));
+
+  r.post("/api/chat/messages/:id/answer", async (req) => {
+    const user = requirePerson(req, "Answering an agent");
+    return { message: answerAsk(user, req.params.id, (await readJson<{ choice?: unknown }>(req)).choice) };
   });
 
   /** a Foundation session, read-only, as messages */

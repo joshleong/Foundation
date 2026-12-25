@@ -27,6 +27,9 @@ const MESHY_PORT = process.env.E2E_MESHY_PORT ?? "4445";
 const ANTHROPIC_PORT = process.env.E2E_ANTHROPIC_PORT ?? String(Number(SERVER_PORT) + 7);
 process.env.E2E_ANTHROPIC_PORT = ANTHROPIC_PORT;
 process.env.E2E_MESHY_PORT = MESHY_PORT;
+// what would leave to wake a device or as an email goes here instead (reach.spec.ts listens; nothing else ever does)
+const REACH_PORT = process.env.E2E_REACH_PORT ?? String(Number(SERVER_PORT) + 8);
+process.env.E2E_REACH_PORT = REACH_PORT;
 process.env.E2E_CLIENT_PORT = CLIENT_PORT;
 // the stand-in Slack also serves the stand-in live app (helpers.ts FRAME): on its own origin, not Foundation's
 process.env.E2E_SLACK_PORT = SLACK_PORT;
@@ -59,7 +62,7 @@ export default defineConfig({
       cwd: ".",
       url: `http://127.0.0.1:${SLACK_PORT}/auth.test`,
       reuseExistingServer: false,
-      timeout: 20_000,
+      timeout: 180_000,
       ignoreHTTPSErrors: true,
     },
     {
@@ -68,7 +71,7 @@ export default defineConfig({
       cwd: ".",
       url: `http://127.0.0.1:${APP_PORT}/.well-known/foundation.json`,
       reuseExistingServer: false,
-      timeout: 20_000,
+      timeout: 180_000,
     },
     {
       // a stand-in Meshy (e2e/meshy-standin.mjs): the character pipeline runs end to end and nothing is charged
@@ -76,14 +79,14 @@ export default defineConfig({
       cwd: ".",
       url: `http://127.0.0.1:${MESHY_PORT}/_sent`,
       reuseExistingServer: false,
-      timeout: 20_000,
+      timeout: 180_000,
     },
     {
       command: `npx tsx e2e/anthropic-standin-serve.ts ${ANTHROPIC_PORT}`,
       cwd: "..",
       url: `http://127.0.0.1:${ANTHROPIC_PORT}/_seen`,
       reuseExistingServer: false,
-      timeout: 30_000,
+      timeout: 180_000,
     },
     {
       command: `npx tsx src/index.ts`,
@@ -106,6 +109,9 @@ export default defineConfig({
         // DeployForm here is a stand-in page (slack-standin.mjs): a check never opens the real one (pages.spec.ts)
         DEPLOYFORM_URL: `http://127.0.0.1:${SLACK_PORT}/e2e/page.html`,
         // a stand-in Slack (e2e/slack-standin.mjs); no agent runtime, so a check never spends an agent turn
+        FOUNDATION_TEST_REACH_URL: `http://127.0.0.1:${REACH_PORT}`,
+        RESEND_API_KEY: "re_e2e_standin_0000",
+        REACH_MAIL_FROM: "chat@example.com",
         SLACK_API_BASE: `http://127.0.0.1:${SLACK_PORT}`,
         SLACK_USER_TOKEN: "xoxp-standin",
         SLACK_BOT_TOKEN: "xoxb-standin",
@@ -143,7 +149,7 @@ export default defineConfig({
       },
       url: `http://127.0.0.1:${SERVER_PORT}/api/me`,
       reuseExistingServer: false,
-      timeout: 60_000,
+      timeout: 180_000,
     },
     {
       // E2E_BUILD=1: the production build (what the packaged app ships), with the test page beside it
@@ -154,7 +160,7 @@ export default defineConfig({
       env: { FOUNDATION_SERVER_URL: `http://127.0.0.1:${SERVER_PORT}`, ...(process.env.E2E_BUILD ? { VITE_E2E_HOOKS: "1" } : {}) },
       url: CLIENT,
       reuseExistingServer: false,
-      timeout: process.env.E2E_BUILD ? 240_000 : 60_000,
+      timeout: process.env.E2E_BUILD ? 240_000 : 180_000,
     },
   ],
 });

@@ -225,6 +225,79 @@ test("an error is said plainly", async () => {
   assert.match(agentReplies(general, asked.id)[0].text, /I couldn't finish: the scripted runtime was asked to fail/);
 });
 
+test("a reply says who asked and where it stands; the person who asked asks again, once, by their own press", async () => {
+  const asked = await say(C.ada, general, "@claude please fail again");
+  await until("the reply", () => agentReplies(general, asked.id).length === 1);
+  await quiet();
+  const failed = agentReplies(general, asked.id)[0];
+  assert.deepEqual({ by: failed.turn?.by, asked: failed.turn?.asked, state: failed.turn?.state }, { by: ada.id, asked: asked.id, state: "error" });
+  assert.ok(chat.mentionsFor(ada).some((x) => x.message.id === failed.id), "what came of it is news for whoever asked");
+  assert.ok(!chat.mentionsFor(kai).some((x) => x.message.id === failed.id), "and for nobody else");
+
+  const again = `/api/chat/messages/${failed.id}/again`;
+  assert.equal((await api({ bearer: adaAgent }, "POST", again)).status, 403, "an agent never starts a turn");
+  assert.equal((await api(C.kai, "POST", again)).status, 403, "it was Ada's ask");
+  agents.setChatAgentLimits({ personConcurrent: 0 });
+  const not = await api(C.ada, "POST", again);
+  agents.setChatAgentLimits({ personConcurrent: 2 });
+  assert.equal(not.status, 409);
+  assert.equal(chat.getMessage(failed.id)?.turn?.again, undefined, "a press that couldn't start is still there to press");
+  await Promise.all([ok(C.ada, "POST", again), ok(C.ada, "POST", again)]);
+  await until("a second reply", () => agentReplies(general, asked.id).length === 2);
+  await quiet();
+  await settle();
+  assert.equal(agentReplies(general, asked.id).length, 2, "two presses are one ask");
+  assert.equal(thread(general, asked.id).filter((m) => m.author.kind === "person" && m.id !== asked.id).length, 0, "nothing was said in Ada's name");
+
+  const fine = await say(C.ada, general, "@claude say hello");
+  await until("a reply", () => agentReplies(general, fine.id).length === 1);
+  assert.equal(chat.mentionsFor(ada).some((x) => x.message.id === agentReplies(general, fine.id)[0].id), false, "it isn't news while it is being written");
+  await quiet();
+  const done = agentReplies(general, fine.id)[0];
+  assert.equal(done.turn?.state, "done");
+  assert.ok(done.turn!.endedAt! >= done.turn!.startedAt);
+  assert.equal((await api(C.ada, "POST", `/api/chat/messages/${done.id}/again`)).status, 409, "a finished reply isn't asked again");
+});
+
+test("an agent asks with answers to press, and a person's press is their own message, which starts it again", async () => {
+  const ctx = { boardId: "", actor: "Claude", userId: ada.id };
+  const out = (await runTool(ctx, "chat_ask", { channel: general, question: "Which finish?", choices: ["Anodised", "Raw", "Raw"], request_id: "q1" })) as { id: string };
+  const same = (await runTool(ctx, "chat_ask", { channel: general, question: "Which finish?", choices: ["Anodised", "Raw"], request_id: "q1" })) as { id: string };
+  assert.equal(same.id, out.id);
+  const q = chat.getMessage(out.id)!;
+  assert.equal(q.author.kind, "agent");
+  assert.deepEqual(q.ask, { choices: ["Anodised", "Raw"], of: ada.id });
+  assert.ok(chat.mentionsFor(ada).some((x) => x.message.id === q.id));
+
+  const answer = `/api/chat/messages/${q.id}/answer`;
+  assert.equal((await api({ bearer: adaAgent }, "POST", answer, { choice: "Raw" })).status, 403, "an agent can't answer for a person");
+  assert.equal((await api(C.vic, "POST", answer, { choice: "Raw" })).status, 404, "a viewer who isn't in the channel can't see it, let alone answer");
+  assert.equal((await api(C.ada, "POST", answer, { choice: "Gold" })).status, 400, "only what was offered");
+  await Promise.all([ok(C.ada, "POST", answer, { choice: "Raw" }), ok(C.ada, "POST", answer, { choice: "Raw" })]);
+  assert.equal(chat.getMessage(q.id)?.ask?.answered?.name, "Ada Lovelace");
+  const said = chat.pageMessages(general, { limit: 200 }).messages.filter((m) => m.author.id === ada.id && m.seq > q.seq);
+  assert.deepEqual(said.map((m) => m.text), ["@claude Raw"], "said once, as Ada");
+  await until("Claude goes on", () => agentReplies(general, said[0].id).length === 1);
+  await quiet();
+  const late = await ok<{ message: ChatMessage }>(C.kai, "POST", answer, { choice: "Anodised" });
+  assert.equal(late.message.ask?.answered?.choice, "Raw", "the first answer stands");
+
+  // an agent of a person's own that can't be asked from chat: the answer is said, and names nobody
+  const mine = (await runTool({ ...ctx, actor: "Kai Moana" }, "chat_ask", { channel: general, question: "Go on?", choices: ["Yes", "No"] })) as { id: string };
+  await ok(C.ada, "POST", `/api/chat/messages/${mine.id}/answer`, { choice: "Yes" });
+  const plain = chat.pageMessages(general, { limit: 5 }).messages.at(-1)!;
+  assert.deepEqual([plain.text, plain.mentions], ["Yes", []]);
+});
+
+test("a reply the server left half written says so when it is back", async () => {
+  const m = chat.postMessage(general, chat.agentParty("Claude", "claude", "Ada Lovelace"), { text: "Two of the three are\n\n_⋯ reading the grid_", turn: { id: "gone", by: ada.id, asked: "m_x", state: "working", startedAt: Date.now() - 60_000 } });
+  assert.equal(agents.settleStrays(), 1);
+  const now = chat.getMessage(m.id)!;
+  assert.equal(now.turn?.state, "error");
+  assert.equal(now.text, "Two of the three are\n\n_The server restarted before I finished._");
+  assert.equal(agents.settleStrays(), 0);
+});
+
 test("caps: one person can't run more than their share; the agent says so once", async () => {
   agents._resetChatAgents();
   agents.setChatAgentLimits({ personConcurrent: 1 });

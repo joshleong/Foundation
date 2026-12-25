@@ -33,6 +33,7 @@ import { ChatServerSettingView } from "../settings/ChatServerSetting";
 import { chatServerName, FORM_CHAT_SERVER } from "./serverLogic";
 import { BellDemo } from "./BellDesign";
 import { ShareDemo } from "./ShareDesign";
+import { MediaDemo } from "./MediaDesign";
 
 const NOW = Date.now();
 const MIN = 60_000;
@@ -203,6 +204,7 @@ export function ChatFormDemo() {
         </div>
       </div>
       <ShareDemo />
+      <MediaDemo />
       <ChatServerDemo />
       <BellDemo />
       <SideMenuDemo />

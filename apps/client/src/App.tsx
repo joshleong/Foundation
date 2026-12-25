@@ -81,9 +81,10 @@ function App() {
     void whoAmI().then((r) => setUser(r.user));
     if (arrive && new URLSearchParams(window.location.search).has("arrive")) {
       const target = FLOWFORM ? "" : restoreMeeting();
-      const meeting = target === "#/chat" ? "" : target;
+      const chat = target.startsWith("#/chat");
+      const meeting = chat ? "" : target;
       window.history.replaceState(null, "", window.location.pathname + meeting + window.location.hash);
-      if (target === "#/chat" && !window.location.hash) window.location.replace(target);
+      if (chat && !window.location.hash) window.location.replace(target);
     }
   }, [arrive]);
   // flowform-server no longer knows the session (it expired, or was signed out elsewhere): the sign-in page

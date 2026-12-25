@@ -6,14 +6,15 @@
  * members-only: a person who isn't on it can't list it, sync it, run tools on
  * it, search it or fetch its files. Admins and the service token pass.
  *
- * Viewer write-dropping is §8 phase 1 (`attachConnection`); this gate is about
- * who can see a board at all.
+ * This gate is about who can see a board at all. A member who is a viewer can't
+ * write it either: roles.ts reads it.
  */
 
 import type { UserInfo } from "@foundation/protocol";
 import { all, one, run } from "./db.ts";
 import { HttpError } from "./http.ts";
 import { audit } from "./audit.ts";
+import { dropConnections } from "./boards.ts";
 
 export type BoardRole = "owner" | "editor" | "viewer";
 
@@ -47,6 +48,7 @@ export function hiddenBoards(user: UserInfo): Set<string> {
 }
 
 export function setMember(boardId: string, userId: string, role: BoardRole, source = "foundation") {
+  const was = boardRole(boardId, userId);
   run(
     `insert into board_members (board_id, user_id, role, source, added_at) values (?, ?, ?, ?, ?)
        on conflict (board_id, user_id) do update set role = excluded.role, source = excluded.source`,
@@ -54,6 +56,7 @@ export function setMember(boardId: string, userId: string, role: BoardRole, sour
   );
   // membership comes from an import (Flowform's rooms) or the server itself; it is recorded as that
   audit({ actor_kind: "service", actor_id: source, actor_name: source, board_id: boardId, door: "route", action: "board_member.set", target: `${userId}:${role}`, decision: "allowed", result: "ok" });
+  if (was && was !== role) dropConnections(boardId, userId); // an open board comes back under the new role
 }
 
 export function listMembers(boardId: string) {

@@ -139,7 +139,9 @@ export class ShaderBackground {
       antialias: false,
       depth: false,
       stencil: false,
-      alpha: false,
+      // opaque, the bar's blur of it came out black in Chromium when a full page covered the rest (2026-12-24); every
+      // pixel drawn is opaque anyway, and one not drawn yet shows the CSS paper under it
+      alpha: true,
       powerPreference: "high-performance",
     });
     if (!gl) return; // graceful fallback: CSS background remains

@@ -54,6 +54,8 @@ create table if not exists oauth_states (
   created_at bigint not null,
   expires_at bigint not null
 );
+-- 2026-12-24: the place on the phone page a sign-in goes back to (phone.rs is_place)
+alter table oauth_states add column if not exists to_place text;
 create table if not exists meeting_consents (
   actor text not null references users(id) on delete cascade,
   request_id text not null,
@@ -144,6 +146,13 @@ create index if not exists chat_messages_created on chat_messages (created_at de
 -- a window that was cut off asks for when it comes back (`?since=<ms>`). Null on rows from before: their
 -- created_at, edited_at and deleted_at stand in
 alter table chat_messages add column if not exists updated_at bigint;
+alter table chat_messages add column if not exists place jsonb;
+-- 2026-12-24: who has been put in #general, or has left it: once is enough
+create table if not exists chat_autojoin (
+  user_id text not null references users(id) on delete cascade,
+  channel_id text not null,
+  primary key (user_id, channel_id)
+);
 create index if not exists chat_messages_updated on chat_messages (channel_id, updated_at) where updated_at is not null;
 -- the bytes of an uploaded file live here (a function has no disk). Archived, never deleted
 create table if not exists chat_files (
@@ -301,7 +310,7 @@ create table if not exists grid_email_roles (
   role text not null,
   primary key (board_id, email)
 );
-"#, include_str!("grid_history.sql"), include_str!("grid_media.sql"));
+"#, include_str!("grid_history.sql"), include_str!("grid_media.sql"), include_str!("reach.sql"));
 
 pub async fn migrate(db: &PgPool) -> Result<(), sqlx::Error> {
     // two instances starting at once mustn't race on the same create

@@ -89,7 +89,7 @@ export const config = {
   },
   anthropic: {
     apiKey: env("ANTHROPIC_API_KEY"),
-    model: env("FOUNDATION_AGENT_MODEL", "claude-opus-5-5"),
+    model: env("FOUNDATION_AGENT_MODEL", "claude-opus-5-6"),
   },
   /** run agent turns through Claude Code on this machine (subscription) */
   claudeCli: env("FOUNDATION_CLAUDE_CLI", "claude"),

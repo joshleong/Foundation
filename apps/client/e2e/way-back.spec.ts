@@ -228,7 +228,19 @@ test("5 · by day: the same pill on the sheet, the neuron view and a note", asyn
   await pill.locator("[data-table-sheet]").click();
   await expect(day.locator("[data-way-back]")).toBeVisible();
   await settle(day, 500);
-  await day.screenshot({ path: `${SHOTS}/06_sheet-day.png` });
+  const shot = await day.screenshot({ path: `${SHOTS}/06_sheet-day.png` });
+  // the bar over a full page is the room's paper by day, not black (2026-12-24: its blur of the grid's canvas was)
+  const bar = await day.evaluate(async (src) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${src}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [img.width, img.height];
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    return Math.min(...g.getImageData(img.width / 2, img.height / 45, 1, 1).data.slice(0, 3));
+  }, shot.toString("base64"));
+  expect(bar, "the top bar is light by day").toBeGreaterThan(200);
   await day.keyboard.press("Escape");
   await expect(day.locator(".sheet-page")).toHaveCount(0);
 });

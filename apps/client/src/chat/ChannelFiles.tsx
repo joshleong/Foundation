@@ -9,11 +9,16 @@ import { useCallback, useEffect, useState } from "react";
 import type { ChatFile, ChatFileEntry } from "@foundation/protocol";
 import { ChatImage, chatFileLink } from "./chatFiles";
 import { Lightbox, fileSrcOf } from "./Files";
+import { FLOWFORM } from "../backend/line";
+import { GifImage } from "./Gif";
+import { isGif } from "./serverLogic";
+import { findFiles } from "./mediaLogic";
 import { bytes, fileKind } from "./logic";
 import { channelFiles } from "./model";
 import { IconDownload, IconFile } from "./Icons";
 import { ago } from "./Message";
 import "./share.css";
+import "./player.css";
 
 export interface FilesPanelProps {
   files: ChatFileEntry[] | null;
@@ -27,17 +32,26 @@ export interface FilesPanelProps {
 /** the panel's body (presentational; the design page draws it from fixtures) */
 export function FilesPanelView({ files, more, loading, why, onMore, srcOf = fileSrcOf }: FilesPanelProps) {
   const [big, setBig] = useState<ChatFile | null>(null);
-  const pictures = (files ?? []).filter((x) => fileKind(x.file) === "image");
-  const rest = (files ?? []).filter((x) => fileKind(x.file) !== "image");
+  const [q, setQ] = useState("");
+  const words = q.trim();
+  const found = findFiles(files ?? [], words);
+  const pictures = found.filter((x) => fileKind(x.file) === "image");
+  const rest = found.filter((x) => fileKind(x.file) !== "image");
+  // looking for one that isn't here yet: older ones are brought until it is, or there are no more
+  const looking = !!words && !found.length && !!more && !why;
+  useEffect(() => {
+    if (looking && !loading) onMore?.();
+  }, [looking, loading, onMore]);
   return (
     <div className="chat-files-panel" data-files-panel>
+      {!FLOWFORM && !!files?.length && <input className="chat-files-find" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find by name, who sent it, or a kind (pdf, video)" aria-label="Find a file" data-files-find />}
       {pictures.length > 0 && (
         <>
           <div className="chat-pop-head">Pictures · {pictures.length}</div>
           <div className="chat-files-grid">
             {pictures.map((x) => (
               <button key={`${x.message}:${x.file.id}`} type="button" className="chat-files-thumb" onClick={() => setBig(x.file)} aria-label={`Open ${x.file.name}`} data-tip={`${x.file.name} · ${x.author.name} · ${ago(x.createdAt)}`} data-files-thumb={x.file.name}>
-                <ChatImage src={srcOf(x.file)} alt={x.file.name} tier={256} fit="cover" />
+                {isGif(x.file) && !FLOWFORM ? <GifImage src={srcOf(x.file)} alt={x.file.name} runs={false} fit="cover" /> : <ChatImage src={srcOf(x.file)} alt={x.file.name} tier={256} fit="cover" />}
               </button>
             ))}
           </div>
@@ -68,6 +82,7 @@ export function FilesPanelView({ files, more, loading, why, onMore, srcOf = file
         </>
       )}
       {files && !files.length && !loading && !why && <p className="chat-pop-note">Nothing shared here yet. Files and pictures sent in this conversation are kept here.</p>}
+      {words && files && !found.length && !looking && !loading && <p className="chat-pop-note">No file here goes by “{words}”.</p>}
       {loading && <p className="chat-pop-note" role="status">Looking…</p>}
       {why && (
         <p className="chat-pop-note is-bad" role="alert">
@@ -79,7 +94,7 @@ export function FilesPanelView({ files, more, loading, why, onMore, srcOf = file
           Show older files
         </button>
       )}
-      <Lightbox file={big} src={big ? srcOf(big) : ""} onClose={() => setBig(null)} />
+      <Lightbox file={big} src={big ? srcOf(big) : ""} onClose={() => setBig(null)} among={pictures.map((x) => x.file)} onStep={setBig} />
     </div>
   );
 }
@@ -105,5 +120,6 @@ export function ChannelFilesPanel({ channel }: { channel: string }) {
     [channel],
   );
   useEffect(() => page(), [page]);
-  return <FilesPanelView files={files} more={more} loading={loading} why={why} onMore={() => files?.length && page(Math.min(...files.map((x) => x.seq)))} />;
+  const older = useCallback(() => void (files?.length && page(Math.min(...files.map((x) => x.seq)))), [files, page]);
+  return <FilesPanelView files={files} more={more} loading={loading} why={why} onMore={older} />;
 }

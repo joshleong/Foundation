@@ -18,7 +18,7 @@ import { goChat } from "../lib/place";
 import { toast } from "../state/ui";
 import { AgentFigure } from "./AgentFigure";
 import { Modal } from "./Dialogs";
-import { restOf } from "./logic";
+import { restOf, viaWord } from "./logic";
 import { archiveAgentAccount, createAgentAccount, editAgentAccount, getChat, loadAgentDirectory, openAgent, useAgentDirectory, type ChatAgentInfo } from "./model";
 import "./share.css";
 
@@ -141,7 +141,7 @@ function PlacedProfile({ at, children }: { at: ProfileAsk; children: React.React
 }
 
 export function runtimeWord(info: Pick<ChatAgentInfo, "via" | "kind" | "where" | "host">): string {
-  const on = info.via === "claude" ? "Claude" : info.via.startsWith("t3:") ? `T3 · ${info.via.slice(3)}` : info.via === "shiba" ? "the Shiba" : info.via;
+  const on = info.via === "shiba" ? "the Shiba" : viaWord(info.via);
   return `${on} · ${info.where === "this computer" ? "on this computer" : "in the cloud"}`;
 }
 
@@ -276,11 +276,12 @@ export function AgentProfileCard({ name, info, loading, mine, onMessage, onSave,
 
 // ---------------------------------------------------------------- New agent
 
-/** the runtimes a new account may run on: this server's Claude and its T3 agents that are here (an account is never one) */
+/** the runtimes a new account may run on: this server's Claude, the vendors it holds a key for, and its T3 agents that are here (an account is never one) */
 export function runtimesOf(list: ChatAgentInfo[]): Array<{ via: string; label: string; ready: boolean }> {
   const out: Array<{ via: string; label: string; ready: boolean }> = [];
   const claude = list.find((a) => a.kind === "claude");
   out.push({ via: "claude", label: "Claude", ready: !claude || claude.state === "ready" });
+  for (const a of list) if (a.kind === "vendor") out.push({ via: a.via, label: a.name, ready: a.state === "ready" });
   for (const a of list) if (a.kind === "t3") out.push({ via: a.via, label: `${a.name} (T3, on this computer)`, ready: a.state === "ready" });
   return out;
 }

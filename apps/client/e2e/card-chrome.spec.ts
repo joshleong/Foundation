@@ -58,6 +58,14 @@ async function frame(p: Page, id: string) {
   await p.mouse.move(4, 450); // off every card first, so nothing is hovered while the camera moves
   await p.evaluate((i) => (window as unknown as { __foundation: Store }).__foundation.setState({ snapRequest: { kind: "object", id: i, nonce: Math.random() } }), id);
   await settle(p, 1500);
+  // the camera has landed: on a busy machine its last pixel is still gliding here, and every box is measured to 0.02 px
+  let seen: string[] = [];
+  await expect
+    .poll(async () => {
+      seen = [...seen, await world(p)].slice(-3);
+      return seen.length === 3 && new Set(seen).size === 1;
+    }, { timeout: 15_000, intervals: [150] })
+    .toBe(true);
 }
 const slot = (p: Page, id: string) => p.locator(`.obj-slot[data-obj-id="${id}"]`);
 const world = (p: Page) => p.evaluate(() => document.querySelector<HTMLElement>(".world")!.style.transform);
@@ -919,10 +927,12 @@ for (const scheme of ["light", "dark"] as const) {
     // A resting note, a selected note, the file toolbar and a section.
     await frame(p, ids.Long);
     await p.screenshot({ path: `${CARRIER_SHOTS}/01_card-at-rest-${tone}.png` });
-    // (a note's bar comes with its selection, 2026-12-09: picked, then Esc for its bar alone, the pointer still on it)
+    // (a note's bar comes with its selection, 2026-12-09; Esc gives the caret back and the note stays picked, its
+    // formatting out below it, 2026-12-22, as in 2)
     await pick(p, ids.Long);
     await p.keyboard.press("Escape");
-    await expect(slot(p, ids.Long).locator(".rich-bar")).toHaveCount(0);
+    await expect(slot(p, ids.Long).locator(".note-rendered")).not.toHaveClass(/is-writing/);
+    await expect(slot(p, ids.Long).locator(".rich-bar")).toBeVisible();
     await settle(p, 500);
     await checkPill(p, ids.Long);
     await p.screenshot({ path: `${CARRIER_SHOTS}/02_selected-card-${tone}.png` });

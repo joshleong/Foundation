@@ -202,6 +202,22 @@ button.settings-strip-link {
   color: var(--color-frost);
   font: 500 var(--text-12) / 1 var(--font-sans);
 }
+/* what reaches me elsewhere (chat/ReachSetting.tsx): the quiet hours, and an admin's mail key */
+.reach-hours,
+.reach-mail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1 var(--font-sans);
+}
+.reach-hours .places-field {
+  flex: none;
+}
+.reach-mail {
+  flex-wrap: wrap;
+  max-width: 420px;
+}
 .set-empty {
   margin: 0;
   max-width: 68ch;

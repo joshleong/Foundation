@@ -43,6 +43,35 @@ ChatGPT, Gemini, Kimi and Amazon run as kinds of their own (above), on the vendo
 - `GET /api/agents/vendors/:vendor/models` → `{ models: string[], source: "live" | "builtin" }` (chat models only). `PUT …/model` `{ model }` (admin) sets the default; a seat may carry its own (`POST /api/boards/:id/agents` `{ model }`, one of that vendor's).
 - `FOUNDATION_VENDOR_BASE_<VENDOR>` (loopback only) points a vendor at a stand-in (tests).
 
+### A model on this computer (2026-12-24, `vendors.ts` `local`)
+
+Kind `local-openai`, agent key `local`: Ollama, LM Studio, llama.cpp or anything else that speaks Chat Completions, on the server's own computer or its private network. It runs through `runVendor` like the labs, with the same prompt, tools and gates; it has an address where they have a key, and it costs nothing. It is offered (grids, ChatForm's `@local`, agent accounts) only once an admin has connected it.
+
+- `GET /api/agents/local` → `{ local: { configured, model, address? }, models }` (`address` to an admin only).
+- `PUT /api/agents/local` `{ address }`: an admin, in person, at the server's computer (`network.ts` LOCAL_ONLY), and never on a hosted server. The address is `localhost` or a loopback or private number (`localAddress`): no other name, no link-local, no sign-in or query in it. It is asked for its models first, redirects are not followed, and what answered is told by its status alone. It is checked again each time it is used, and nothing in an ask can name another.
+- `PUT /api/agents/local/model` `{ model }` sets the default; `DELETE /api/agents/local` `{ confirm: true }` forgets it, and its seats stop.
+- It is given four times the usual silence (a model may have to be read off the disk first). `<think>` text a server leaves in an answer goes to the run's reasoning, never to the answer. A call that comes without an id, or with its arguments as an object, is taken.
+- A model needs to be able to call tools, and a context of 16,000 tokens or more: Ollama cuts a longer prompt short without saying so (`OLLAMA_CONTEXT_LENGTH`).
+
+A turn that breaks off on any of these APIs now costs only itself: what the seat remembers is written when a turn ends well.
+
+### Claude on the API, between asks (2026-12-24, `apihistory.ts`)
+
+- The default is **Claude Opus 5.6** (`claude-opus-5-6`). Anthropic serves it only to organizations that keep 30 days of data; one with zero data retention gets a 400 and picks Opus 5.5 in Settings → Agents.
+- A conversation is kept with what it was said under (the model, the mode, the system prompt). While that is the same it is sent back untouched, reasoning included. When any of it changes the reasoning is taken out first, since Anthropic refuses reasoning replayed under other words; what was said and what the tools answered stay.
+- A run that was stopped keeps what it had done, less a tool call nobody answered, so the next ask goes on from there. A refusal, or a request Anthropic calls malformed, puts the conversation back as it was before that ask, so one bad turn can't fail every turn after it.
+- The oldest whole turns go first past 40 messages. The conversation is marked for Anthropic's prompt cache, and the tokens read from it are in the count a run shows.
+
+### An agent in ChatForm (2026-12-24, `chatagents.ts`, `chat/AgentTurn.tsx`)
+
+A reply carries the turn behind it (`ChatMessage.turn`: who asked, what they asked, and whether it is working, done, stopped or failed), the server's to say. So on the message itself:
+
+- **Stop** while it works: whoever asked, or anyone in the conversation (`POST /api/chat/agents/turns/:id/stop`).
+- **Ask again** once it was stopped or failed: whoever asked, once (`POST /api/chat/messages/:id/again`). Nothing is said in their name; the same message is asked again.
+- **Every connected agent can be asked in chat.** ChatForm lists and mentions Foundation's Claude on whichever of its three ways this server runs it (a hosted server may have only a key), and each vendor an admin has stored a key for (`api:<vendor>`, kind `vendor`). A vendor's agent, and an account made on one, runs on that vendor only: with its key gone it says it can't answer, and never falls back to another model.
+- **An answer to press.** `chat_ask` lets an agent ask with 2 to 5 choices. A person's press (`POST /api/chat/messages/:id/answer`) posts the choice as that person's own message, which is what starts the agent again. The first answer stands. An agent's token can press none of these.
+- A finished answer, or a question, is a notice for whoever asked: the bell, the window, their devices ([reach.md](reach.md)), never an email. A reply cut off by a restart says so when the server is back.
+
 ## 2. A run, as others see it
 
 A run is a crew member on the grid's awareness (`CrewState.crew`). Beside `doing`, it carries:

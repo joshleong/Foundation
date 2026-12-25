@@ -17,6 +17,8 @@ import { IconBell } from "./Icons";
 import { toast } from "../state/ui";
 import "./tabs/slackguide.css";
 import { playPing, setSound, useSound } from "./pingSound";
+import { addThisDevice, loadReach, pushedHere, useReach } from "./reach";
+import type { PushHere } from "./reachLogic";
 
 export function tellDetail(on: boolean, permission: TellPermission, refused: boolean): string {
   if (permission === "unsupported") return "This window can't show desktop notifications. The bell in the top bar still counts what's said to you.";
@@ -50,7 +52,14 @@ export function TellSetting() {
 }
 
 /** ChatForm's first-run card (the same card as Slack's nudge, in the same corner) */
-export function TellNudgeCard({ onOn, onLater, still = false }: { onOn(): void; onLater(): void; still?: boolean }) {
+const NUDGE: Record<PushHere, string> = {
+  yes: "A notification when you're mentioned, written to or asked into a huddle, even while Foundation is closed. You can change this later in Settings → General.",
+  install: "On an iPhone or iPad, put Foundation on your Home Screen first: Share, then Add to Home Screen. Open it from there and turn this on.",
+  blocked: "",
+  no: "A desktop notification when you're mentioned or sent a direct message while you're elsewhere. You can change this later in Settings → General.",
+};
+
+export function TellNudgeCard({ onOn, onLater, still = false, can = "no" }: { onOn(): void; onLater(): void; still?: boolean; can?: PushHere }) {
   return (
     <aside className={`fx-nudge ${still ? "is-still" : ""}`} aria-label="Desktop notifications" data-tell-nudge>
       <span className="fx-mono" aria-hidden>
@@ -58,34 +67,42 @@ export function TellNudgeCard({ onOn, onLater, still = false }: { onOn(): void; 
       </span>
       <div className="fx-nudge-text">
         <b>Get told when someone needs you?</b>
-        <span>A desktop notification when you're mentioned or sent a direct message while you're elsewhere. You can change this later in Settings → General.</span>
+        <span>{NUDGE[can] || NUDGE.no}</span>
       </div>
       <div className="fx-nudge-acts">
-        <button type="button" className="f-pill is-accent" onClick={onOn} data-tell-on>
-          Turn on
-        </button>
+        {can !== "install" && (
+          <button type="button" className="f-pill is-accent" onClick={onOn} data-tell-on>
+            Turn on
+          </button>
+        )}
         <button type="button" className="f-pill" onClick={onLater} data-tell-later>
-          Not now
+          {can === "install" ? "Got it" : "Not now"}
         </button>
       </div>
     </aside>
   );
 }
 
+/** is there something to ask this device's person, once: may it tell them, or (an iPhone's browser) how it could */
+export function useTellAsk(): boolean {
+  const t = useTell();
+  const { can } = useReach();
+  return asksToTell(t) || (can === "install" && !t.asked);
+}
+
+/** one press, both ways of being told: an open window's own notifications, and the device's while none is open */
+async function turnOn() {
+  if ((await setTell(true)) !== "granted") return toast("This device said no. Allow notifications for Foundation in the system's settings, then turn them on in Settings → General.", "bad");
+  await loadReach();
+  const closed = pushedHere() && (await addThisDevice().then(() => true, () => false));
+  toast(closed ? "This device tells you now, even while Foundation is closed" : "Desktop notifications are on for this device");
+}
+
 /** the first-run question, live: shown until this device answers it (here or in Settings) */
 export function TellNudge() {
-  const t = useTell();
-  if (!asksToTell(t)) return null;
-  return (
-    <TellNudgeCard
-      onOn={() =>
-        void setTell(true).then((p) =>
-          p === "granted" ? toast("Desktop notifications are on for this device") : toast("This device said no. Allow notifications for Foundation in the system's settings, then turn them on in Settings → General.", "bad"),
-        )
-      }
-      onLater={() => (setTellAsked(), toast("Turn desktop notifications on any time in Settings → General"))}
-    />
-  );
+  const { can } = useReach();
+  if (!useTellAsk()) return null;
+  return <TellNudgeCard can={can} onOn={() => void turnOn()} onLater={() => (setTellAsked(), can !== "install" && toast("Turn notifications on any time in Settings → General"))} />;
 }
 
 /** the ping's sound (chat/pingSound.ts): on unless turned off here; choosing On plays it once */

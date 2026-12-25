@@ -516,7 +516,7 @@ export function chatBridgeRoutes(r: Router) {
     const user = requirePerson(req, "Setting a bridge's keys");
     if (user.role !== "admin") throw new HttpError(403, "Only an admin sets a bridge's keys.");
     const service = req.params.service;
-    if (!KEYS[service] || service === "slack") throw new HttpError(404, "no such bridge");
+    if (!KEYS[service] || !adapters.has(service as BridgeService)) throw new HttpError(404, "no such bridge");
     const body = await readJson<{ keys?: unknown }>(req);
     if (!body.keys || typeof body.keys !== "object" || Array.isArray(body.keys)) throw new HttpError(400, "keys: { NAME: value }");
     const entries = Object.entries(body.keys as Record<string, unknown>);

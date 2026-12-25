@@ -174,7 +174,8 @@ async fn tell_if_changed(st: &St) {
     }
 }
 
-/// for as long as this instance runs: keep its sockets' rows fresh, drop long-dead rows, and notice people who faded
+/// for as long as this instance runs: keep its sockets' rows fresh, drop long-dead rows, notice people who faded, and
+/// tell who is due to be told (reach.rs)
 pub fn start_heartbeat(st: St) {
     tokio::spawn(async move {
         loop {
@@ -187,6 +188,9 @@ pub fn start_heartbeat(st: St) {
             let _ = sqlx::query("update chat_where set seen_at = $2 where conn_id = any($1)").bind(&ids).bind(now).execute(&st.db).await;
             let _ = sqlx::query("delete from chat_where where seen_at < $1").bind(now - 10 * WHERE_MS).execute(&st.db).await;
             tell_if_changed(&st).await;
+            if let Err(e) = crate::reach::pass(&st, now_ms()).await {
+                eprintln!("reach: {e}");
+            }
         }
     });
 }

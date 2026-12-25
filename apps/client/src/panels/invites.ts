@@ -7,6 +7,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { ChatMessage } from "@foundation/protocol";
 import { chatApi } from "../chat/server";
 import { getChat, onChatEvent } from "../chat/model";
+import { toldOf } from "../chat/reach";
+import { chatCan } from "../chat/serverLogic";
 import { answerOf, INVITE_MS, type Invite } from "./inviteLogic";
 
 /** `<board>/<portal>/<person>` → their invitation */
@@ -52,9 +54,27 @@ function heard(m: ChatMessage) {
 }
 onChatEvent((ev) => { if (ev.t === "message-changed") heard(ev.message); });
 
+/** when to ask how it reached them: once their devices were told, and once the email a window's owner gets has gone */
+const ASK_AFTER = [2_500, 12_000, 70_000];
+
+function follow(key: string) {
+  const s = getChat();
+  if (!chatCan(s.remote, s.features, "reach")) return;
+  for (const ms of ASK_AFTER)
+    setTimeout(() => {
+      const mine = all[key];
+      if (!mine || mine.answer) return;
+      void toldOf(mine.message).then((people) => {
+        const told = people[0]?.state;
+        if (told && all[key]?.message === mine.message && all[key].told !== told) keep({ ...all, [key]: { ...all[key], told } });
+      }, () => {});
+    }, ms);
+}
+
 export function rememberInvite(board: string, portal: string, who: { id: string; name: string }, m: ChatMessage) {
   open(getChat().me?.id ?? "");
   keep({ ...all, [`${board}/${portal}/${who.id}`]: { name: who.name, message: m.id, channel: m.channel, seq: m.seq, at: m.createdAt } });
+  follow(`${board}/${portal}/${who.id}`);
 }
 
 /** my invitations into one huddle, by person */

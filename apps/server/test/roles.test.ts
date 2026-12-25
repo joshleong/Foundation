@@ -21,6 +21,7 @@ process.env.FOUNDATION_ADMIN_EMAILS = "boss@formindustries.com";
 const { run } = await import("../src/db.ts");
 const { upsertUser } = await import("../src/auth.ts");
 const { boardRole, canWrite, requireWriter, setBoardRole, boardPeople } = await import("../src/roles.ts");
+const { setMember } = await import("../src/members.ts");
 const { runTool } = await import("../src/tools.ts");
 const { attachConnection, getBoard, closeBoards } = await import("../src/boards.ts");
 const { boardMaps, appendSection } = await import("@foundation/protocol");
@@ -70,6 +71,28 @@ test("a viewer's tools: reads run, writes are refused (HTTP, MCP and the agent s
   assert.ok(made.id);
   // a viewer account can't create boards (no board named → the account decides)
   assert.throws(() => requireWriter(vic), /View only/);
+});
+
+test("a viewer of the Flowform room a grid came from can't write it, until an admin says so; a role that changes closes their socket", async () => {
+  const eve = upsertUser("eve@formindustries.com", "Eve");
+  editBoardSection("ff_room");
+  setMember("ff_room", ada.id, "editor", "flowform");
+  setMember("ff_room", eve.id, "editor", "flowform");
+  assert.equal(canWrite(eve.id, "ff_room"), true);
+  let closed = 0;
+  const ws = Object.assign(new EventEmitter(), { readyState: 1, send: () => {}, close: (code: number) => (closed = code), ping: () => {}, terminate: () => {} });
+  attachConnection("ff_room", ws as never, false, eve.id);
+  setMember("ff_room", eve.id, "viewer", "flowform");
+  assert.equal(closed, 4001);
+  assert.equal(boardRole(eve.id, "ff_room"), "viewer");
+  assert.equal(canWrite(ada.id, "ff_room"), true);
+  const ctx = { boardId: "ff_room", actor: "Eve", userId: eve.id };
+  assert.match(String(await runTool(ctx, "read_board", {})), /Section/);
+  await assert.rejects(() => runTool(ctx, "add_note", { title: "x", markdown: "y" }), /View only/);
+  assert.throws(() => requireWriter(eve, "ff_room"), /View only/);
+  assert.equal(canWrite(eve.id, "tb2"), true); // only that grid
+  setBoardRole(boss, "ff_room", eve.id, "member");
+  assert.equal(canWrite(eve.id, "ff_room"), true);
 });
 
 test("a viewer's sync socket gets the board but its updates are dropped", () => {

@@ -70,6 +70,7 @@ I can't sign in to Vercel, Google or Neon for you; these are the steps, about fi
    | `CHATFORM_CORS_ORIGINS` | `http://localhost:31440` (the Foundation app's window), plus any page that calls it. Without it the app says it can't reach the server |
    | `CHATFORM_TRUSTED_CLIENT_IDS` | optional: the Google client id(s) of Foundation's own sign-in, comma-separated, so being signed in to Foundation signs ChatForm in (see *The sign-in exchange*) |
    | `CHATFORM_PREVIEWS` | optional: `0` turns link previews off |
+   | `RESEND_API_KEY`, `REACH_MAIL_FROM` | optional, both or neither: the emails (see *Reaching people*). A Resend key with **full access** and an address on a domain verified there |
 
 5. **Deploy** using a server change on `main` or *Redeploy* on the active server build for environment changes. Open `https://<project>.vercel.app/api/health`: `"database": true`
    and `"listening": true` mean it's up. Then `https://<project>.vercel.app` → *Sign in with Google*.
@@ -115,7 +116,7 @@ As Foundation's own desktop sign-in does, like a device (`src/app_signin.rs`):
 
 `GET /auth/config` says `app` (an app can sign in), `exchange` (the sign-in exchange below is set up) and `features`
 (what of ChatForm this server has: `channels`, `direct`, `threads`, `reactions`, `search`, `files`, `pins`,
-`previews`, `mentions`, `where`); the app leaves the rest out.
+`previews`, `mentions`, `where`, `reach`); the app leaves the rest out.
 
 ## The sign-in exchange
 
@@ -184,6 +185,61 @@ People on different computers each run their own Foundation server, so this is w
 - A socket's row has a heartbeat from its instance (every 20 s) and stops counting after 60 s, so a dead instance's
   people fade within about a minute.
 
+## Reaching people
+
+Someone who isn't looking is told on the devices they turned on, then by email (`src/reach.rs`; the rules and the words
+are `src/reach_rules.rs`, held to the Node server's by `tests/reach.json`). The routes and JSON are the Node server's
+(`apps/server/src/reach.ts`), except that no route sets the mail key: here it is the environment's.
+
+- **What tells.** A mention, a direct message, `@channel` in a channel they are in, and a huddle they are asked into (a
+  message whose `place` is a huddle on a grid). With a window open they have 45 seconds first; a huddle tells at once.
+  Reading stops all of it, and so does muting the conversation. Quiet hours and a pause hold the devices, not the
+  email. `@channel` is never emailed.
+- **Named in #general** before they ever opened ChatForm, someone is put in it first, so the mention is unread when they
+  do (`seat_named`): only an address that may sign in. Everyone is put in #general once (`chat_autojoin`), so leaving
+  it lasts.
+- **A device** is added by its person's own press, belongs to the session it was added from and goes with it: signing
+  out, a session's 30 days or lost access take it off. Only the four browser makers' push services are ever called
+  (`push_address_ok`). A push carries no words: the device's service worker asks `/api/chat/reach/waiting`, whose
+  `trying` is true for a minute after its person pressed *Try it*.
+- **An email** goes for a huddle at once, and for a mention or a direct message still unread after ten minutes: one for
+  all of it, at most one an hour. It is handed to Resend when the message is posted, with `scheduled_at`, and
+  cancelled when they read it or it is removed, so nothing of this server needs to be running when it goes. A **key that
+  may only send can't cancel**: then what is scheduled goes out even though it was read, and the log says so.
+  Without the key and the address `mail.state` is `needs-setup` and nothing is emailed; devices are still told.
+- **When it runs.** There is no timer: one would keep the database awake. The list is worked after every write to
+  ChatForm (`after_writes`; on Vercel the request's instance is kept until that is done, 150 seconds at most) and every
+  20 seconds by any instance that holds a socket. Rows are claimed as they are taken, so two instances never tell the
+  same thing twice. What this leaves: a push held by quiet hours or a pause goes at the first of either after they
+  end, so on a morning when nobody has ChatForm open it waits for the first person who does.
+- **The server's two keys** are made on first use and kept in `reach_server`: the VAPID key that signs the wake-ups, and
+  the secret in the emails' way out. They are not sealed under an environment secret. Whoever can read that table can
+  already read every message; with the VAPID key they could only wake devices, without words, and with the other turn
+  someone's emails off. A sealing secret that was changed or lost would silently end every device's subscription.
+- Test it with `cargo test --test reach` (a stand-in push and mail service on loopback) and, from the repository root,
+  `node --test apps/chatserver/tests/reach-mail.test.mjs`. `FOUNDATION_TEST_REACH_URL` names such a stand-in for a
+  local run: loopback only, and only with dev login.
+
+## On a phone
+
+`/m` is ChatForm for a phone's browser, to put on its Home Screen (`src/phone.rs`, `src/phone/`): conversations,
+threads, reactions, mentions, pictures and files, a new direct message, and what reaches this phone. Links in notes and
+emails open `/m/c/<channel>/<seq>`; signed out, signing in with Google comes back to it (`to`, which can only name one of
+this page's own places). On a computer it offers *Open in Foundation* (`foundation://chat/<channel>/<seq>`).
+
+- The page is the same for everyone and holds nothing: it asks `/api/chat` with the browser's own session. Message
+  text is built as text nodes and checked addresses, under a CSP that allows only this server. So a link's preview
+  shows its words, not its picture, which would tell another server who is reading.
+- Hidden, it hangs up its socket, so its person counts as away and their devices are told at once. Shown again, it
+  catches up. A message is marked read after half a second in view, by someone looking.
+- A photo over 2048 px or 4 MB is made smaller on the phone before it is sent, which also leaves out where it was
+  taken. A smaller one goes as it is, with whatever the camera wrote in it.
+- Opened from a note or an email, a message has the list under it, so the phone's own Back leads there.
+- Two additions to the Node server's routes: `messages?seq=<n>` (the one message a link names, a reply too) and `root` on
+  a read mark (a thread read by itself; what else is new in the channel stays new).
+- Test it with `node --test apps/chatserver/tests/phone.test.mjs` and, against a local server, `tests/phone-browser.mjs`
+  (its first lines say how).
+
 ## Run it here
 
 ```sh
@@ -200,6 +256,7 @@ on Vercel.
 
 ## Not built yet
 
+- Joining a huddle in a phone's browser: `/grid/huddle/<board>/<huddle>` only opens the desktop app.
 - Starring and notify settings, channel topics after creation, archiving, exporting a channel, the threads list,
   agents (and their mentions), huddles, portals and bridges, the Slack import: Foundation's own server only.
 - Files: nothing over 4 MB (so most video is out until files move to object storage); no text is read out of

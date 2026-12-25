@@ -105,7 +105,7 @@ test("cad object - facts in the viewer and a single tool row at every width", as
   await frameCard(ada, step);
   // OpenCascade is a ~10 MB WebAssembly module: give the first read time
   await expect(card(ada, step).locator(".cad-stage img")).toHaveCount(1, { timeout: 60_000 });
-  for (const w of [560, 400, 260]) {
+  for (const w of [560, 464, 400, 260]) {
     await ada.evaluate(([id, width]) => {
       const st = (window as unknown as Win).__foundation;
       const p = st.getState().panels[id as string];
@@ -122,6 +122,8 @@ test("cad object - facts in the viewer and a single tool row at every width", as
     await expect(c.locator(".frame-tray [data-tray-fact]")).toHaveCount(0);
     await expect(c.locator(".frame-tray .tray-line")).toHaveCount(1);
     expect(await cutOff(c), `cut off at ${w}`).toEqual([]);
+    // a card at its own width (464) has every look out, one press each; only a narrow one folds them to one button
+    await expect(c.locator(".frame-tray .tray-looks"), `the four looks at ${w}`).toBeVisible({ visible: w >= 464 });
     const pill = (await c.locator(".card-pill").boundingBox())!;
     const tray = (await c.locator(".frame-tray").boundingBox())!;
     expect(Math.abs(tray.height - pill.height)).toBeLessThan(1.5);

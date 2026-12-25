@@ -17,8 +17,8 @@ export interface Seen {
 }
 
 export const MODELS = [
-  { type: "model", id: "claude-sonnet-5-5", display_name: "Claude Sonnet 5.5", created_at: "2026-09-01T00:00:00Z" },
-  { type: "model", id: "claude-opus-5-5", display_name: "Claude Opus 5.5", created_at: "2026-10-01T00:00:00Z" },
+  { type: "model", id: "claude-sonnet-5-6", display_name: "Claude Sonnet 5.6", created_at: "2026-09-01T00:00:00Z" },
+  { type: "model", id: "claude-opus-5-6", display_name: "Claude Opus 5.6", created_at: "2026-10-01T00:00:00Z" },
   { type: "model", id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5", created_at: "2026-08-01T00:00:00Z" },
 ];
 
@@ -52,7 +52,7 @@ export async function startAnthropicStandin(): Promise<{ base: string; seen: See
     if (!authed) return json(401, { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } });
     if (path === "/v1/models" && req.method === "GET") return json(200, { data: MODELS, has_more: false, first_id: MODELS[0].id, last_id: MODELS[MODELS.length - 1].id });
     if (path === "/v1/messages" && req.method === "POST") {
-      const model = (body as { model?: string })?.model ?? "claude-opus-5-5";
+      const model = (body as { model?: string })?.model ?? "claude-opus-5-6";
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", "request-id": "req_standin" });
       const ev = (type: string, data: Record<string, unknown>) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       ev("message_start", { message: { id: "msg_standin", type: "message", role: "assistant", model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 7, output_tokens: 0 } } });

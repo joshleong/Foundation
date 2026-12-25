@@ -46,7 +46,7 @@ Torn or undecodable records are skipped and counted, as Flowform does.
 | Flowform | Foundation | Notes |
 |---|---|---|
 | room | board `ff-<room_id>` (`meta.flowformRoom`) | Flowform's default room ("flowform") is everyone's, so it is imported as an **open** board |
-| `room_members` (owner / editor / viewer) | `board_members`, same roles | A board with members is **members-only**: list, sync, tools, MCP, files, search and asks. Admins and the service token pass. **Viewer writes are not dropped yet** (SPEC §8 phase 1) |
+| `room_members` (owner / editor / viewer) | `board_members`, same roles | A board with members is **members-only**: list, sync, tools, MCP, files, search and asks. Admins and the service token pass. A viewer reads and can't write (`roles.ts`), unless an admin sets Can edit for them on that grid |
 | users | users, linked by `flowform_user_id` (then email) | Deleted tombstones and system accounts are skipped. No sessions are created |
 | canvas (`board_id` + `canvas` on each card) | one section per canvas, one column each, named by the canvas node's title | Cards keep their Flowform positions: centre → top-left, `float: true`, 160 px in from the section edge |
 | `text` (plus sticky notes) | note | Blocks become markdown-ish text: lists, quotes, code, links. Bold, italic, colours and sticky colour are dropped |

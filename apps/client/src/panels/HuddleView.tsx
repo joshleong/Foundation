@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTapSize } from "../lib/tapSize";
 import { MODEL_EXT, type HuddleLine, type HuddleState } from "@foundation/protocol";
 import type { QuickAgent } from "./MeetingLobby";
 import { IconLock, IconSend } from "../chat/Icons";
@@ -236,6 +237,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const sharedLive = live.length > 0 || Boolean(panel.huddle?.liveSince && (!fromChat || !panel.huddle.lastEndedAt));
   const privateCall = privateRoom && inThis;
   const [tab, setTab] = useState<Tab>("room");
+  const joinTap = useTapSize();
   const [devices, setDevices] = useState<DeviceChoiceOnJoin>({ mic: true, cam: true });
   const latestDevices = useRef(devices);
   latestDevices.current = devices;
@@ -462,7 +464,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
           {grid && !review && !readOnly && <JoinControls devices={devices} change={setDevices}
             liveOnly={liveOnly} privateRoom={privateRoom}
             access={!liveOnly || sharedLink ? () => setTab("schedule") : undefined} />}
-          {!review && !readOnly && <button className="f-pill is-accent" onClick={() => void join()}>
+          {!review && !readOnly && <button ref={joinTap} className="f-pill is-accent huddle-join" onClick={() => void join()}>
             {isLive || privateRoom ? "Join" : "Start the huddle"}
           </button>}
           {watch && (review || view.agents.length > 0 || view.peers.some((p) => p.sending)) && (

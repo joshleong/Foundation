@@ -13,6 +13,7 @@ import { toast } from "../state/ui";
 import { openExternal } from "../utils/media";
 import { forgetVendorKey, refreshVendors, storeVendorKey, useVendors, vendorModels, type VendorId, type VendorState } from "../lib/vendorAgents";
 import { errorGuide, guideForKeyError, type KeyError } from "../lib/keyGuides";
+import { LocalModelSetup } from "./LocalModelSetup";
 import { ApiKeyForm, OlderCard, Readiness, type VoiceSetup } from "./AgentSetup";
 import { GuideCard } from "./GuideCard";
 
@@ -190,6 +191,7 @@ export function VendorModelPicker({ vendor, value, onPick }: { vendor: VendorSta
     };
   }, [vendor.vendor, vendor.configured]);
   if (list === "loading") return <p className="way-fine">Asking the server for {vendor.label}'s models…</p>;
+  if ((!list || !list.models.length) && vendor.vendor === "local") return <p className="way-fine">Its models show here once it is connected.</p>;
   if (!list || !list.models.length) return <p className="way-fine">{vendor.company} lists its models here once a key is stored.</p>;
   const on = value ?? vendor.model;
   return (
@@ -218,7 +220,13 @@ export function VendorConnect({ id, vendor, ready, admin, seatModel, onNext }: {
   useEffect(() => {
     void refreshVendors();
   }, [id]);
-  if (!vendor) return <VendorUnavailable loaded={loaded} older={older} />;
+  if (!vendor) return <VendorUnavailable loaded={loaded} older={older || id === "local"} />;
+  if (id === "local")
+    return (
+      <div className="add-vendor" data-add-vendor={id}>
+        <LocalModelSetup local={vendor} admin={admin} />
+      </div>
+    );
   return (
     <div className="add-vendor" data-add-vendor={id}>
       <Readiness ok={ready} warn={false} words={ready ? `Ready · ${vendor.company} API · ${seatModel ?? vendor.model}` : vendor.configured ? `Checking the ${vendor.company} connection…` : `No ${vendor.company} key yet`} attr={`vendor-${id}`} />

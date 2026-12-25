@@ -166,12 +166,13 @@ export function emojiByName(name: string): Emoji | null {
 
 /**
  * A `:name:` the words just closed, as a note turns it into its emoji when the second colon is typed: the text
- * up to the caret ends with it, it starts a word (so `10:30:` and `a:b:` are left alone), and it names one.
+ * up to the caret ends with it, it starts a word (so `10:30:` and `a:b:` are left alone), and it names one (`find`:
+ * the small set's names, or a caller's own: the composer's are the full set's).
  */
-export function shortcodeAt(before: string): { length: number; char: string } | null {
+export function shortcodeAt(before: string, find: (name: string) => string | null = (n) => emojiByName(n)?.char ?? null): { length: number; char: string } | null {
   const m = /(^|[\s([{"'])(:([a-z0-9_+-]{2,40}):)$/i.exec(before);
-  const em = m ? emojiByName(m[3]) : null;
-  return m && em ? { length: m[2].length, char: em.char } : null;
+  const char = m ? find(m[3]) : null;
+  return m && char ? { length: m[2].length, char } : null;
 }
 
 export const RECENTS_MAX = 16;

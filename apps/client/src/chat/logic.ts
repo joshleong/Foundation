@@ -126,6 +126,16 @@ export function mergeMessages(list: ChatMessage[], more: ChatMessage[]): ChatMes
 }
 
 /**
+ * The newest page as it lands, with what the socket brought while it was on its way (oldest first): the page was
+ * read before those, so they win over its copies, and one newer than its last is added.
+ */
+export function newestPage(page: ChatMessage[], heard: ChatMessage[]): ChatMessage[] {
+  let list = page.filter((m) => !m.root);
+  for (const m of heard) if (!m.root && (m.seq > (list.at(-1)?.seq ?? 0) || list.some((x) => x.id === m.id))) list = upsertMessage(list, m);
+  return list;
+}
+
+/**
  * A message arrived (the socket's echo, or the POST's answer): the pending copy with the same request id
  * goes, and the message takes its place. Whichever comes first wins; the second changes nothing.
  */
@@ -560,4 +570,14 @@ export function shareTargets(channels: ChatChannelView[], meId: string | undefin
     out.push({ c, score: q ? s * 1e13 + (c.me ? 1e12 : 0) + c.lastPostAt : (c.me ? 1e14 : 0) + c.lastPostAt });
   }
   return out.sort((a, b) => b.score - a.score).map((x) => x.c);
+}
+
+const VENDOR_WORD: Record<string, string> = { openai: "OpenAI's API", gemini: "Google's API", kimi: "Moonshot's API", amazon: "Amazon Bedrock" };
+
+/** what an agent runs on, from its `via`, as a person reads it */
+export function viaWord(via: string): string {
+  if (via === "claude") return "Claude";
+  if (via === "local") return "a model on the server's computer";
+  if (via.startsWith("t3:")) return `T3 · ${via.slice(3)}`;
+  return (via.startsWith("api:") && VENDOR_WORD[via.slice(4)]) || via;
 }

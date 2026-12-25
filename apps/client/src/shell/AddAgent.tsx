@@ -55,7 +55,7 @@ import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, OlderCard, Readin
 import { VendorConnect, VendorModelPicker } from "./VendorSetup";
 import { GuideCard } from "./GuideCard";
 import { AgentServers, COUNCIL_UPDATE, LOCAL_CLAUDE, MemberRoles, SharedAgentForm } from "./SharedAgentForm";
-import { refreshVendors, useVendors, type VendorId } from "../lib/vendorAgents";
+import { agentKeyOf, refreshVendors, useVendors, type VendorId } from "../lib/vendorAgents";
 import type { CouncilRole } from "@foundation/protocol";
 import { RolePicker } from "../characters/CouncilSession";
 
@@ -83,18 +83,19 @@ export const KINDS: Array<{ id: KindId; label: string; line: string; what: strin
   { id: "gemini", label: "Gemini", provider: "gemini", line: "Google's Gemini API", what: "Google's Gemini, run by Foundation on the Gemini API. A key an admin stores here pays." },
   { id: "kimi", label: "Kimi", provider: "kimi", line: "Moonshot's API", what: "Moonshot's Kimi, run by Foundation on Moonshot's API. A key an admin stores here pays." },
   { id: "amazon", label: "Amazon", provider: "amazon", line: "Bedrock's open models", what: "Ergo, Amazon's open-weight model, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
+  { id: "local", label: "Local model", provider: "local", line: "On this computer, no cost", what: "A model running on the server's own computer or network, such as one from Ollama, run by Foundation. It costs nothing, and what you ask stays there." },
   { id: "t3", label: "A T3 session", line: "A program on this computer", what: "A program on this computer (Claude Code, Codex, Antigravity or a local model), run by T3 Code in a session Foundation starts. Whatever that program is signed in to or keyed with pays." },
 ];
 
 /** a name and a role suggested when a kind is picked (Josh calls the ChatGPT seat Astra, his challenger, and the Gemini one Neon); both editable */
 const SUGGESTED: Partial<Record<KindId, { alias: string; role: CouncilRole }>> = { openai: { alias: "Astra", role: "challenger" }, gemini: { alias: "Neon", role: "builder" } };
 
-/** the vendor a kind is, if it is one (the server's agent key is `api:<vendor>`) */
-const VENDOR_KINDS: VendorId[] = ["openai", "gemini", "kimi", "amazon"];
+/** the vendor a kind is, if it is one (lib/vendorAgents.ts agentKeyOf) */
+const VENDOR_KINDS: VendorId[] = ["openai", "gemini", "kimi", "amazon", "local"];
 export const vendorOfKindId = (k: KindId | null): VendorId | null => (k && (VENDOR_KINDS as string[]).includes(k) ? (k as VendorId) : null);
 
 /** the agent T3 runs for a kind, where it has one (T3 runs no Amazon model) */
-const T3_FOR_KIND: Partial<Record<KindId, Provider>> = { claude: "claude", openai: "chatgpt", gemini: "gemini", kimi: "kimi" };
+const T3_FOR_KIND: Partial<Record<KindId, Provider>> = { claude: "claude", openai: "chatgpt", gemini: "gemini", kimi: "kimi", local: "local" };
 
 /** Claude's three ways (docs/agent-harness.md §1), with the server's agent key for each */
 export const CLAUDE_WAYS: Array<Way & { id: ClaudeWayId; key: string }> = [
@@ -580,10 +581,10 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
   const t3Way: T3WayId | null = tk ? (t3WayPick && tk.ways.some((w) => w.id === t3WayPick) ? t3WayPick : (tk.ways.find((w) => t3AgentFor(tk, w.id, agents)?.ready)?.id ?? tk.ways[0].id)) : null;
 
   const vendorId = vendorOfKindId(kind);
-  const vendor = vendorId ? vendors.list.find((v) => v.vendor === vendorId) : undefined;
+  const vendor = vendorId === "local" ? (vendors.local ?? undefined) : vendorId ? vendors.list.find((v) => v.vendor === vendorId) : undefined;
   const found: AvailableAgent | undefined = useMemo(() => {
     if (kind === "claude") return claudeAgentFor(claudeWay, agents, older);
-    if (vendorId) return agents.find((a) => a.key === `api:${vendorId}`);
+    if (vendorId) return agents.find((a) => a.key === agentKeyOf(vendorId));
     if (kind === "t3" && tk && t3Way) return t3AgentFor(tk, t3Way, agents);
     return undefined;
   }, [kind, vendorId, claudeWay, tk, t3Way, agents, older]);
@@ -639,7 +640,7 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
     setBusy("add");
     try {
       // a new seat with a name of its own: its character is chosen for that name, so a second Claude doesn't re-dress the first
-      const own = (found.key === "claude-api" || found.key === "claude-fed" || found.key.startsWith("api:")) && seatModelPick ? seatModelPick : undefined;
+      const own = (found.key === "claude-api" || found.key === "claude-fed" || vendorId) && seatModelPick ? seatModelPick : undefined;
       const seat = await postAgent(place, found.key, own, { role, alias });
       const who = seat?.alias ?? found.name;
       if (picked) await chooseAvatar(who, picked.id).catch(() => {});
@@ -701,7 +702,7 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
             ? vendors.older ? "The server is older than this app" : "Check the connection to Foundation"
             : vendor.configured
               ? (found?.why ?? `Checking the ${vendor.company} key…`)
-              : `Store your ${vendor.company} key first`
+              : vendorId === "local" ? "Connect the local model first" : `Store your ${vendor.company} key first`
         : !t3On
           ? "Start T3 first"
           : `${found?.name ?? tk?.label ?? "It"} isn't connected yet`;
@@ -955,7 +956,7 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
         id: "t3",
         glyph: <SessionGlyph />,
         name: "Run it as a T3 session instead",
-        line: k.program ? `${k.program} on this computer, on its own sign-in.` : `${k.label} in T3, on a key T3 keeps or a local model.`,
+        line: kind === "local" ? "T3 runs the model in a session of its own." : k.program ? `${k.program} on this computer, on its own sign-in.` : `${k.label} in T3, on a key T3 keeps or a local model.`,
         onPress: () => (pickKind("t3"), setT3Pick(p), setT3Way(null)),
       };
     };
@@ -970,7 +971,7 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
       // no T3 row here: nothing under Claude says T3 (Josh, 2026-11-24). A Claude in a T3 session is the T3 kind's own page
       rows.push({ id: "mcp", glyph: <PlugGlyph />, name: "Using Claude Code yourself?", line: "It connects as an MCP client and acts as you.", attr: "data-add-mcp-link", onPress: () => setMcpOpen(true) });
     } else if (vendorId) {
-      if (vendor && connected) rows.push(keyRow(vendor.keyPage));
+      if (vendor && connected && vendorId !== "local") rows.push(keyRow(vendor.keyPage));
       if (vendorId === "gemini") rows.push({ id: "gcp", glyph: <CloudGlyph />, name: "Use a Google Cloud project instead", line: "Vertex AI or workload identity. Not built in Foundation yet.", onPress: () => setGcpOpen(true) });
       rows.push(t3Row());
     }
@@ -1086,8 +1087,9 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
   const kindWords = (id: KindId): { ok: boolean; words: string } => {
     const v = vendorOfKindId(id);
     if (v) {
-      const a = agents.find((x) => x.key === `api:${v}`);
+      const a = agents.find((x) => x.key === agentKeyOf(v));
       if (a?.ready) return { ok: true, words: here.has(a.key) ? "ready · one here" : "ready" };
+      if (v === "local" && vendors.local) return { ok: false, words: "needs its address" };
       return { ok: false, words: !vendors.loaded ? "asking…" : vendors.older || !a ? "server too old" : "needs a key" };
     }
     return id === "claude"
@@ -1112,7 +1114,7 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
         if (unused(claudeAgentFor(way.id, agents, older))) return { id: "claude", name: "Claude", review: () => { setClaudeWay(way.id); review("claude"); } };
       }
       for (const id of VENDOR_KINDS) {
-        const a = agents.find((x) => x.key === `api:${id}`);
+        const a = agents.find((x) => x.key === agentKeyOf(id));
         if (a && unused(a)) return { id, name: a.name, review: () => review(id) };
       }
       if (t3On) for (const program of T3_KINDS) {
@@ -1130,7 +1132,7 @@ function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddP
   }
 
   const last = current === steps.length - 1;
-  const serverRuns = kind === "claude" || kind === "t3" ? undefined : runsOf(`api:${kind}`);
+  const serverRuns = vendorId ? runsOf(agentKeyOf(vendorId)) : undefined;
   return (
     <div className="add-agent" data-add-agent data-add-place={place} data-add-on={step.id}>
       <KindHead kind={kind} what={serverRuns} onChange={() => pickKind(null)} />

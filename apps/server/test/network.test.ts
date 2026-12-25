@@ -369,6 +369,7 @@ test("this computer only: every LOCAL_ONLY door refuses a signed-in admin over t
     ["POST", "/api/server/sessions/ns_x/sign-out"],
     ["POST", "/api/server/page/build"],
     ["POST", "/api/chat/bridges/whatsapp"],
+    ["PUT", "/api/agents/local"],
     ["POST", "/api/t3host/start"],
     ["POST", "/api/t3host/agents"],
     ["GET", "/api/t3host/local"],
