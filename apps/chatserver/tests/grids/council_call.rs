@@ -49,6 +49,15 @@ async fn a_visiting_member_writes_only_in_the_meeting_and_must_still_exist_to_re
         assert_ne!(target["sectionId"], "studio");
         assert_eq!(json!(objects.get(&tx, note).unwrap().to_json(&tx))["sectionId"], target["sectionId"]);
     }
+    // Ada is alone with Mira: a line needs no name to be answered, and without it writes nothing.
+    for text in ["Can you hear me?", "Create a note about the tape."] {
+        say(&mut host, json!({"t":"line","text":text})).await;
+        let line = event(&mut host, "line").await;
+        say(&mut host, reply(&line["line"]["id"])).await;
+        let answer = event(&mut host, "line").await["line"].clone();
+        assert_eq!(answer["replyTo"], line["line"]["id"], "{text}");
+        assert!(answer["cardId"].is_null(), "{text}");
+    }
     say(&mut host, ask).await;
     let next = event(&mut host, "line").await;
     let remove = json!({"place":"studio","agent":id,"confirm":true,"request_id":"remove"});
@@ -103,6 +112,10 @@ async fn a_posted_seat_takes_one_named_turn_writes_one_note_and_keeps_only_the_s
     assert_eq!(member["name"], "Rowan");
     assert_eq!(member["hostPeer"], host["you"]);
     assert_eq!(event(&mut b, "line").await["line"]["speaker"], "Rowan");
+    // With two people in the call, a line that names nobody is not Rowan's to answer.
+    say(&mut a, json!({"t":"line","text":"What should we check next?"})).await;
+    let open = event(&mut b, "line").await["line"]["id"].clone();
+    say(&mut a, json!({"t":"council-answer","board":"company","council":key,"invitation":"invite","request_id":open,"text":"The fixture."})).await;
     say(
         &mut b,
         json!({"t":"line","text":"Rowan, add a note from Kai."}),
