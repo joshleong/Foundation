@@ -339,6 +339,12 @@
 }
 @media (pointer: coarse) {
   .meeting-stack .meeting-pill button { min-width: var(--touch-min); min-height: var(--touch-min); }
+  /* the one button an invitation is opened for: a finger's size on the screen, however small the grid is drawn (lib/tapSize.ts) */
+  .meeting-stack .meeting-pill button.huddle-join {
+    min-height: calc(var(--touch-min) * var(--tap-grow, 1));
+    padding-inline: calc(var(--space-4) * var(--tap-grow, 1));
+    font-size: calc(var(--text-13) * var(--tap-grow, 1));
+  }
   .meeting-pill { border-radius: var(--radius-bubble); }
 }
 @container meeting (max-height: 340px) {

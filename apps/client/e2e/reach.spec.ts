@@ -123,6 +123,27 @@ test("a phone with Foundation closed is told, and a huddle's invitation says how
   await expect(back.locator(`[data-object-id="${made.result.id}"], [data-panel-id="${made.result.id}"]`).first()).toBeVisible({ timeout: 30_000 });
   await settle(back);
   await shot(back, "back-in-the-huddle-night");
+
+  // the same button on a phone that isn't signed in: signing in comes back to the huddle, and it can be joined there
+  const phone = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true, colorScheme: "light", permissions: ["microphone", "camera"] });
+  const pocket = await phone.newPage();
+  await pocket.goto(`${link!}&fakecam`);
+  await expect(pocket.locator("[data-panel-id], [data-obj-id]")).toHaveCount(0);
+  await settle(pocket);
+  await shot(pocket, "phone-signed-out");
+  expect((await phone.request.post(`${CLIENT}/auth/dev`, { headers: { origin: CLIENT }, data: { name: "Bob Reach", email: "bob-reach@normal.dev" } })).ok()).toBe(true);
+  await pocket.reload();
+  await waitLive(pocket);
+  const join = pocket.getByRole("button", { name: /^(Join|Start the huddle)$/ }).first();
+  await expect(join).toBeInViewport({ timeout: 30_000 });
+  await expect.poll(async () => (await join.boundingBox())!.height, { message: "a finger's height", timeout: 10_000 }).toBeGreaterThanOrEqual(43);
+  await settle(pocket);
+  await shot(pocket, "phone-huddle-day");
+  await join.tap();
+  await expect(pocket.getByRole("button", { name: /Leave/ }).first()).toBeInViewport({ timeout: 30_000 });
+  await settle(pocket);
+  await shot(pocket, "phone-in-the-huddle-day");
+  await phone.close();
   await ada.context.close();
   await bob.context.close();
 });
