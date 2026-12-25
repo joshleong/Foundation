@@ -36,7 +36,7 @@ import {
   type Fit,
 } from "../lib/mediaStack";
 import "./media-card.css";
-import { attributionItems, clipActs, placeItems, removeCard } from "./cardMenu";
+import { attributionItems, clipActs, placeItems, removeCard, saidItems } from "./cardMenu";
 import { noteMenuItems } from "../shell/CardNotes";
 import type { MenuItem } from "./menuLayout";
 import { usePictureCut } from "./PictureCut";
@@ -407,6 +407,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
             ]),
         { icon: "⧉", label: many ? "Copy the pile" : "Copy", action: () => clipActs.copy?.(item.id, false) },
         { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id: item.id }) },
+        ...saidItems(pic),
         { icon: "⤢", label: many ? "See them all" : "Full screen", action: () => void toggleFullscreen(item.id) },
         // where it lies, and where it is among the cards it lies over (cardMenu placeItems)
         ...placeItems(item),

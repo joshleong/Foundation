@@ -61,6 +61,12 @@ All need a person's own session (an agent's token gets 403), except the way out 
 | `POST /api/chat/reach/mail`, `…/mail/test` | The mail key and the from address (an admin) |
 | `GET`, `POST /api/chat/reach/off` | The email's own way out |
 
+## When it is tried again, and when it isn't
+
+- **A push** that no device took because its service was busy or down is tried again after 1, 2 and 4 minutes, then left. A device its service has let go is dropped.
+- **The same person calling into a huddle again** within ten minutes wakes the devices each time and is one email.
+- **Read is said by the app**, for a member or not: a mention in an open channel someone only looks at, and an agent's answer that ended after they had seen its first words, both stop there.
+
 ## Checked with
 
 `apps/server/test/reach.test.ts`, `apps/client/test/reach.test.ts`, and `apps/client/e2e/reach.spec.ts`, which runs a real browser's service worker against stand-in push and mail services on this computer. No check wakes a real device or sends a real email.

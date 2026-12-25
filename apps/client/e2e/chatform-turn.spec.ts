@@ -27,7 +27,7 @@ test("an agent's reply is stopped, asked again and answered where it stands", as
   const ada = await person(browser, "Ada Turn", "ada-turn@normal.dev", "company", { colorScheme: "light" });
   const kai = await person(browser, "Kai Turn", "kai-turn@normal.dev", "company", { colorScheme: "light" });
   const channel = await general(ada.page);
-  const post = (path: string, data: unknown) => ada.context.request.post(CLIENT + path, { data });
+  const post = (path: string, data: unknown, headers: Record<string, string> = {}) => ada.context.request.post(CLIENT + path, { data, headers });
   const { message } = (await (await post(`/api/chat/channels/${channel}/messages`, { text: "@claude slowly walk me through the queue" })).json()) as { message: { id: string } };
   for (const p of [ada.page, kai.page]) {
     if (p === kai.page) await general(p);
@@ -48,7 +48,9 @@ test("an agent's reply is stopped, asked again and answered where it stands", as
   await expect(ada.page.locator("[data-turn=working]")).toHaveCount(0, { timeout: 40_000 });
 
   // it asks, and a press is Ada's own answer
-  const asked = await post("/api/boards/company/tools/chat_ask?as=Claude", { channel, question: "Which finish goes on the order?", choices: ["Anodised", "Raw"], request_id: "turn-q" });
+  // asked with an agent's token: a person's own session can't go by another name
+  const { token } = (await (await post("/api/agent/token", {})).json()) as { token: string };
+  const asked = await post("/api/boards/company/tools/chat_ask?as=Claude", { channel, question: "Which finish goes on the order?", choices: ["Anodised", "Raw"], request_id: "turn-q" }, { authorization: `Bearer ${token}` });
   expect(asked.ok(), await asked.text()).toBe(true);
   await ada.page.goto(`/#/chat/chat/${channel}`);
   const ask = ada.page.locator("[data-ask=open]").last();

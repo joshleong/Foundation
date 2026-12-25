@@ -36,7 +36,7 @@ test("on a phone an address opens its message, and Back is the list", async ({ b
   await p.goto(`${CLIENT}/#/chat/chat/${g}/at/${first.message.seq}`);
   await expect(talk).toBeVisible();
   await expect(list).toHaveCount(0);
-  await expect(p.locator(".chat-timeline .chat-msg", { hasText: "came off the printer" })).toBeInViewport();
+  await expect(p.locator(`.chat-timeline [data-message="${first.message.id}"]`)).toBeInViewport();
   await shot("message");
   await p.goBack();
   await expect(list).toBeVisible();

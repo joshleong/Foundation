@@ -529,7 +529,7 @@ test("files: stopped, tried again and told why; an album stepped through; a vide
   await a.setViewportSize({ width: 390, height: 844 });
   await a.reload();
   await expect(a.locator(".chatform")).toBeVisible({ timeout: 30_000 });
-  await a.locator(".chat-side-row", { hasText: "general" }).first().click();
+  await expect(a.getByRole("heading", { name: "general", exact: true }).first()).toBeVisible(); // a reload on a phone stays in the conversation
   await album.scrollIntoViewIfNeeded();
   await settle(a, 900);
   await a.screenshot({ path: `${SHOTS}15_album-390-night.png` });
@@ -595,7 +595,7 @@ test("a file goes on a grid by a press, and it says first who will see it; the m
   await a.emulateMedia({ colorScheme: "dark" });
   await a.setViewportSize({ width: 390, height: 844 });
   await a.reload();
-  await a.locator(".chat-side-row", { hasText: "general" }).first().click();
+  await expect(a.getByRole("heading", { name: "general", exact: true }).first()).toBeVisible(); // a reload on a phone stays in the conversation
   await expect(m.locator('[data-went="jig.png"]')).toBeVisible();
   await m.locator("[data-put-on-grid]").click();
   const small = a.getByRole("dialog", { name: "Put jig notes.pdf on a grid" });
@@ -619,6 +619,11 @@ test("a file goes on a grid by a press, and it says first who will see it; the m
   await expect(a.locator(`[data-obj-id="${card}"]`).first()).toBeInViewport({ timeout: 20_000 });
   await settle(a, 1500);
   await a.screenshot({ path: `${SHOTS}20_on-the-grid-1440-night.png` });
+  // and back: from the card to the message that carried it
+  const edge = (await a.locator(`.obj-slot[data-obj-id="${card}"] .frame-card`).first().boundingBox())!;
+  await a.mouse.click(edge.x + edge.width - 1, edge.y + edge.height * 0.3, { button: "right" });
+  await a.locator(".context-menu").getByRole("button", { name: "Where it was said" }).click();
+  await expect(m).toBeInViewport({ timeout: 20_000 });
   await ada.context.close();
 });
 

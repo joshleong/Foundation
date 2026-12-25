@@ -5,9 +5,12 @@
  */
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { ChatFilePlace } from "@foundation/protocol";
+import type { ChatFilePlace, ChatFileSaid } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { api } from "../lib/api";
+import { goChat } from "../lib/place";
+import { toast } from "../state/ui";
+import { restOf } from "./logic";
 import { CHAT_REMOTE } from "./server";
 
 export const filePlacesHere = !FLOWFORM && !CHAT_REMOTE;
@@ -48,4 +51,21 @@ export function useFilePlaces(id: string | null): ChatFilePlace[] {
     if (id && filePlacesHere && !known.has(id)) askPlaces(id);
   }, [id]);
   return list;
+}
+
+/** the archived file a card on a grid shows, if it shows one */
+export function fileOnCard(o: object): string | null {
+  const { fileId, src } = o as { fileId?: unknown; src?: unknown };
+  return typeof fileId === "string" ? fileId : typeof src === "string" ? (/^\/files\/([\w-]+)/.exec(src)?.[1] ?? null) : null;
+}
+
+/** from a card back to the message that carried its file: the newest one I can read */
+export async function openSaid(file: string) {
+  try {
+    const [at] = (await api<{ said: ChatFileSaid[] }>(`/api/chat/files/${encodeURIComponent(file)}/said`)).said;
+    if (at) goChat("chat", restOf({ channel: at.channel.id, at: at.seq }));
+    else toast("It isn't in a conversation you can read");
+  } catch (e) {
+    toast((e as Error).message, "bad");
+  }
 }
