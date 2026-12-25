@@ -16,6 +16,7 @@
  */
 
 import { CHAT_MESSAGE_MIME, draggedOf } from "./chatDrop";
+import { AgentTurn, type AgentTurnActions } from "./AgentTurn";
 import { AccountProposalCard, CardCopy, ForwardedBlock } from "./CardCopy";
 import { ANSWERS, isInvitation, type Answer } from "../panels/inviteLogic";
 import { memo, useEffect, useRef, useState } from "react";
@@ -25,7 +26,12 @@ import { renderMarkdown } from "../utils/markdown";
 import { PartyAvatar, SERVICE_NAME } from "./Avatar";
 import { ChatFiles, LinkPreviews } from "./Files";
 import { EmojiPicker } from "./EmojiPicker";
-import { emojiName } from "./emoji";
+import { loadEmojiSet, nameOfEmoji, noteUse, QUICK_FIRST, useQuickEmoji } from "./emojiUse";
+import { ReactionPills } from "./Reactions";
+import { EmojiMark } from "./EmojiMark";
+import { quickHere, useCompanyEmoji } from "./companyEmoji";
+import { drawCompanyEmoji } from "./companyEmojiText";
+import { FLOWFORM } from "../backend/line";
 import { markMentions, type PendingMessage } from "./logic";
 import { HuddleCard } from "./HuddleCard";
 import { AgentFigure } from "./AgentFigure";
@@ -40,7 +46,7 @@ export interface MessageMe {
 }
 
 /** Optional actions are absent where the server doesn't have them (their buttons aren't offered). */
-export interface MessageActions {
+export interface MessageActions extends AgentTurnActions {
   /** answers the message as the server then has it; null when it was refused */
   react?(m: ChatMessage, emoji: string, on: boolean): void | Promise<ChatMessage | null>;
   /** the only emoji a reaction may be (flowform-server's 100); absent: any */
@@ -95,12 +101,23 @@ export function ago(at: number, now = Date.now()) {
   return new Date(at).toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
+/** the full emoji set is asked for as the pointer nears its button, so the picker opens on it */
+const warm = () => void (FLOWFORM || loadEmojiSet().catch(() => {}));
+
 export const MessageView = memo(function MessageView({ message: m, continued, me, inThread, flash, editing, actions, srcOf, liveHuddle }: MessageProps) {
   const [menu, setMenu] = useState(false);
   const [picker, setPicker] = useState<HTMLElement | null>(null);
   const [confirm, setConfirm] = useState(false);
   const mine = !!me && m.author.id === me.id && m.author.kind === "person";
   const removed = !!m.deletedAt;
+  // the quick three are this person's own most used; the Flowform line's server takes only its own set, so it keeps the first three
+  const often = quickHere(useQuickEmoji(), useCompanyEmoji());
+  const quick = FLOWFORM || actions?.reactions ? QUICK_FIRST : often;
+  const did = (e: string) => !!me && !!m.reactions.find((r) => r.emoji === e)?.by.includes(me.name);
+  const reactWith = (e: string, on: boolean) => {
+    if (on && !FLOWFORM) noteUse(e);
+    void actions?.react?.(m, e, on);
+  };
 
   if (m.type === "system") {
     return (
@@ -124,7 +141,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
     : [];
   return (
     <div
-      className={`chat-msg${continued ? " is-continued" : ""}${flash ? " is-flash" : ""}${m.author.kind === "agent" ? " is-agent" : ""}${m.author.kind === "ghost" ? " is-ghost" : ""}${editing ? " is-editing" : ""}${m.pinned ? " is-pinned" : ""}${menu || picker || confirm ? " is-held" : ""}`}
+      className={`chat-msg${continued ? " is-continued" : ""}${flash ? " is-flash" : ""}${m.author.kind === "agent" ? " is-agent" : ""}${m.author.kind === "ghost" ? " is-ghost" : ""}${editing ? " is-editing" : ""}${m.pinned ? " is-pinned" : ""}${menu || picker || confirm ? " is-open" : ""}`}
       data-message={m.id}
       data-seq={m.seq}
       data-author={m.author.name}
@@ -165,31 +182,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
           <Body m={m} me={me} srcOf={srcOf} liveHuddle={liveHuddle} actions={actions} />
         )}
         {!removed && m.reactions.length > 0 && (
-          <div className="chat-reactions">
-            {m.reactions.map((r) => {
-              const on = !!me && r.by.includes(me.name);
-              return (
-                <button
-                  key={r.emoji}
-                  type="button"
-                  className={`chat-reaction${on ? " is-mine" : ""}`}
-                  onClick={() => actions?.react?.(m, r.emoji, !on)}
-                  disabled={!actions?.react}
-                  data-tip={`${listNames(r.by, me?.name)} reacted with ${emojiName(r.emoji)}`}
-                  aria-label={`${emojiName(r.emoji)}, ${r.by.length} ${r.by.length === 1 ? "reaction" : "reactions"}`}
-                  aria-pressed={on}
-                >
-                  <span className="chat-reaction-emoji" aria-hidden>{r.emoji}</span>
-                  <span className="chat-reaction-n">{r.by.length}</span>
-                </button>
-              );
-            })}
-            {actions?.react && (
-              <button type="button" className="chat-reaction is-add" onClick={(e) => setPicker(e.currentTarget)} data-tip="Add a reaction" aria-label="Add a reaction">
-                <IconReact />
-              </button>
-            )}
-          </div>
+          <ReactionPills reactions={m.reactions} me={me?.name} onToggle={actions?.react ? reactWith : undefined} onAdd={actions?.react ? setPicker : undefined} />
         )}
         {!inThread && m.replyCount > 0 && (
           <button type="button" className="chat-thread-summary" onClick={() => actions?.reply(m)} data-thread-summary={m.id}>
@@ -263,16 +256,16 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
             </button>
           )}
           {(actions.share || actions.save) && actions.react && <span className="chat-hoverbar-rule" />}
-          {actions.react && ["👍", "✅", "👀"].map((e) => (
+          {actions.react && quick.map((e) => (
             <button
               key={e}
               type="button"
               className="chat-hoverbar-quick"
-              onClick={() => actions.react?.(m, e, !(me && m.reactions.find((r) => r.emoji === e)?.by.includes(me.name)))}
-              data-tip={`React ${emojiName(e)}`}
-              aria-label={`React with ${emojiName(e)}`}
+              onClick={() => reactWith(e, !did(e))}
+              data-tip={`React ${nameOfEmoji(e)}`}
+              aria-label={`React with ${nameOfEmoji(e)}`}
             >
-              {e}
+              <EmojiMark emoji={e} />
             </button>
           ))}
           {actions.react && <span className="chat-hoverbar-rule" />}
@@ -282,6 +275,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
                 const b = e.currentTarget;
                 setPicker((p) => (p ? null : b));
               }}
+              onPointerEnter={warm}
               data-tip="Add a reaction"
               aria-label="Add a reaction"
             >
@@ -319,23 +313,18 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
       {picker && actions?.react && (
         <EmojiPicker
           anchor={picker}
+          company
           only={actions.reactions}
           onClose={() => setPicker(null)}
           onPick={(e) => {
             setPicker(null);
-            actions.react?.(m, e, !(me && m.reactions.find((r) => r.emoji === e)?.by.includes(me.name)));
+            actions.react?.(m, e, !did(e));
           }}
         />
       )}
     </div>
   );
 });
-
-function listNames(names: string[], me?: string) {
-  const shown = names.map((n) => (n === me ? "You" : n));
-  if (shown.length <= 3) return shown.join(", ").replace(/, ([^,]*)$/, " and $1");
-  return `${shown.slice(0, 3).join(", ")} and ${shown.length - 3} more`;
-}
 
 function Author({ m, onAgent }: { m: ChatMessage; onAgent?(name: string, anchor: Element): void }) {
   const a = m.author;
@@ -384,6 +373,7 @@ function Body({ m, me, srcOf, liveHuddle, actions }: { m: ChatMessage; me?: Mess
       )}
       {m.type === "account" && m.account && <AccountProposalCard by={m.author.name} account={m.account} onAnswer={actions?.answerAccount ? (create) => actions.answerAccount!(m, create) : undefined} />}
       {m.text && m.type !== "account" && !(m.type === "link" && m.place?.card) && <Words text={m.text} mine={me?.handle} edited={!!m.editedAt} />}
+      {(m.turn || m.ask) && <AgentTurn m={m} me={me?.id} actions={actions} />}
       {m.forwarded && (
         <ForwardedBlock
           fwd={m.forwarded}
@@ -426,7 +416,7 @@ function InviteAnswer({ m, me, react, only }: { m: ChatMessage; me: string; reac
 
 /** markdown, with mentions marked; links open beside Foundation */
 export function Words({ text, mine, edited }: { text: string; mine?: string; edited?: boolean }) {
-  let html = markMentions(renderMarkdown(text), mine);
+  let html = drawCompanyEmoji(markMentions(renderMarkdown(text), mine), useCompanyEmoji(text));
   // edited: said at the end of the last line, not on a line of its own
   if (edited) html = /<\/p>\s*$/.test(html) ? html.replace(/<\/p>\s*$/, ' <span class="chat-edited">(edited)</span></p>') : `${html}<span class="chat-edited">(edited)</span>`;
   return (
@@ -536,7 +526,7 @@ export function PendingView({ p, continued, me, onRetry, onDiscard }: { p: Pendi
           </div>
         )}
         {p.text && <Words text={p.text} mine={me.handle} />}
-        {p.files.length > 0 && <ChatFiles files={p.files} />}
+        {p.files.length > 0 && <ChatFiles files={p.files} unsent />}
         <div className="chat-pending-state" role={p.state === "failed" ? "alert" : "status"}>
           {p.state === "sending" ? (
             "Sending…"

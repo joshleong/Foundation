@@ -13,7 +13,7 @@ import { channelMark } from "./Sidebar";
 import { PartyAvatar } from "./Avatar";
 import { Pop, PeoplePicker } from "./Pop";
 import { timeOf } from "./Message";
-import { IconBell, IconSideList, IconDownload, IconFiles, IconMore, IconPeople, IconPin, IconStar } from "./Icons";
+import { IconBack, IconBell, IconSideList, IconDownload, IconFiles, IconMore, IconPeople, IconPin, IconStar } from "./Icons";
 import { ChannelFilesPanel } from "./ChannelFiles";
 import { isDirect } from "./logic";
 import { ChannelHuddleButton, ChannelHuddleDock } from "./HuddleCard";
@@ -64,7 +64,7 @@ export function ChannelHead(p: ChannelHeadProps) {
     <header className="chat-head" data-channel-head={c.id}>
       {p.onUnfold && (
         <button type="button" className="chat-unfold" onClick={p.onUnfold} aria-label="Show the conversations" data-tip="Show the conversations" data-chat-unfold>
-          <IconSideList />
+          {p.compact ? <IconBack /> : <IconSideList />}
         </button>
       )}
       <span className="chat-head-mark">{channelMark(c, p.meId, p.online, 22)}</span>

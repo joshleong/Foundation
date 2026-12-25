@@ -57,6 +57,11 @@ export const KEYS: Record<string, Array<{ key: string; what: string; secret: boo
     { key: "WECOM_TOKEN", what: "The callback Token (Receive Messages → API receive)", secret: true },
     { key: "WECOM_AES_KEY", what: "The callback EncodingAESKey (43 characters)", secret: true, pattern: /^[A-Za-z0-9+/]{43}$/ },
   ],
+  /** the mail service ChatForm's own notices go through (reach.ts): a key, and the address they are from */
+  mail: [
+    { key: "RESEND_API_KEY", what: "A Resend API key that may send (re_…)", secret: true, pattern: /^re_[A-Za-z0-9_]{8,200}$/ },
+    { key: "REACH_MAIL_FROM", what: "The address ChatForm's emails come from, on a domain verified with Resend", secret: false, pattern: /^[^@\s<>"',;]{1,64}@[A-Za-z0-9.-]{3,190}$/ },
+  ],
   slack: [{ key: "SLACK_BOT_TOKEN", what: "The Foundation Slack app's Bot User OAuth Token (xoxb-…)", secret: true, pattern: /^xoxb-[A-Za-z0-9-]{10,250}$/ }],
 };
 

@@ -182,7 +182,10 @@ async function onMessage(m: ChatMessage) {
 function onEvent(ev: ChatEvent) {
   if (ev.t === "message") void onMessage(ev.message);
   else if (ev.t === "message-changed") {
-    const next = changeNotice(state.list, ev.message);
+    const m = ev.message;
+    // an agent finished what I asked it: that is when its reply arrives, not at its first words
+    if (m.turn && m.turn.state !== "working" && !state.list.some((n) => n.id === m.id)) return void onMessage(m);
+    const next = changeNotice(state.list, m);
     if (next !== state.list) set({ list: next });
   } else if (ev.t === "channel-gone") {
     const next = dropChannel(state.list, ev.channel);

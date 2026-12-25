@@ -45,7 +45,7 @@ import { fetchCapabilities, onCapabilities } from "../lib/capabilities";
 import { CHAT_FLOWFORM, CHAT_REMOTE, CHAT_SERVER_NAME, chatApi as api, chatAuthHeaders as authHeaders, chatBearer, chatConfig, chatSignOut, claimChatSession, chatUrl as serverUrl, chatWho, forgetChatBearer, openChatSocket as openSocket, type ChatAccount } from "./server";
 import { loadWhereabouts, setChatWhereabouts, setWhereabouts } from "../lib/whereabouts";
 import { clearImageCache } from "../lib/imageCache";
-import { bumpRoot, failPending, mergeMessages, requestId, retryPending, settlePending, toggleReaction, upsertMessage, type PendingMessage } from "./logic";
+import { bumpRoot, failPending, mergeMessages, newestPage, requestId, retryPending, settlePending, toggleReaction, upsertMessage, type PendingMessage } from "./logic";
 
 export interface ChatTimeline {
   /** top-level messages, oldest first */
@@ -399,6 +399,7 @@ function withUnread(c: ChatChannelView): ChatChannelView {
 
 /** a message landed (an event, or a POST's answer): wherever this window keeps it */
 function land(m: ChatMessage, reqId?: string) {
+  hear(m);
   set((s) => {
     const out: Partial<ChatState> = { pending: settlePending(s.pending, reqId, m) };
     // the channel's list row
@@ -429,6 +430,7 @@ function land(m: ChatMessage, reqId?: string) {
 
 /** a message changed (edited, removed, reacted to, pinned, its thread moved on) */
 function changed(m: ChatMessage) {
+  hear(m);
   set((s) => {
     const out: Partial<ChatState> = {};
     const tl = s.timelines[m.channel];
@@ -689,17 +691,25 @@ function setTimeline(id: string, fn: (t: ChatTimeline) => ChatTimeline) {
   set((s) => ({ timelines: { ...s.timelines, [id]: fn(s.timelines[id] ?? { messages: [], before: false, after: false, loading: false }) } }));
 }
 
+/** per channel whose newest page is on its way: what the socket says meanwhile, which that page may not have */
+const arriving = new Map<string, ChatMessage[]>();
+const hear = (m: ChatMessage) => void arriving.get(m.channel)?.push(m);
+
 /** the newest page, unless this window already has the channel */
 export async function loadChannel(id: string, force = false) {
   const tl = state.timelines[id];
   if (tl && !force && !tl.after) return;
   setTimeline(id, (t) => ({ ...t, loading: true }));
+  const meanwhile: ChatMessage[] = [];
+  arriving.set(id, meanwhile);
   try {
     const page = await api<ChatPage>(`/api/chat/channels/${enc(id)}/messages?limit=${PAGE}`);
-    setTimeline(id, () => ({ messages: page.messages.filter((m) => !m.root), before: page.before, after: false, loading: false }));
+    setTimeline(id, () => ({ messages: newestPage(page.messages, meanwhile), before: page.before, after: false, loading: false }));
   } catch (e) {
     setTimeline(id, (t) => ({ ...t, loading: false }));
     throw e;
+  } finally {
+    if (arriving.get(id) === meanwhile) arriving.delete(id);
   }
 }
 
@@ -845,20 +855,41 @@ export async function pin(m: ChatMessage, on: boolean) {
 // ---------------------------------------------------------------- reading
 
 const reading = new Map<string, number>();
+/** by channel, the newest thing for me that my mark can't say I read, as this window last told the server */
+const toldRead = new Map<string, number>();
+
+/**
+ * Things for me here that the read mark doesn't cover: an answer that ended after I had read its first words, and a
+ * mention in a channel I'm not in, where I have no mark. When the newest of them is; 0: none.
+ */
+function besideMark(c: ChatChannelView): number {
+  const me = state.me?.id;
+  const loaded = [...(state.timelines[c.id]?.messages ?? []), ...Object.values(state.threads).flatMap((t) => t.replies.filter((m) => m.channel === c.id))];
+  return Math.max(0, ...loaded.map((m) => (m.turn?.by === me && m.turn?.endedAt ? m.turn.endedAt : !c.me && me && m.mentions.includes(me) ? m.createdAt : 0)));
+}
+
+/** is there anything here to say I have read */
+export function toRead(c: ChatChannelView): boolean {
+  if (c.me && (c.me.readSeq < c.lastSeq || c.me.mentions > 0)) return true;
+  return besideMark(c) > (toldRead.get(c.id) ?? 0);
+}
 
 /** my mark moves to `seq` (the newest, when the channel is read); below the newest is "unread from here" */
 export async function markRead(channel: string, seq?: number) {
   const c = state.channels[channel];
-  if (!c?.me) return;
+  if (!c || (seq !== undefined && !c.me)) return;
+  const beside = besideMark(c), was = toldRead.get(channel) ?? 0;
   const to = seq ?? c.lastSeq;
-  if (seq === undefined && c.me.readSeq >= to && c.me.mentions === 0) return;
-  if (reading.get(channel) === to) return;
+  if (seq === undefined && !toRead(c)) return;
+  if (reading.get(channel) === to && beside <= was) return;
   reading.set(channel, to);
-  set((s) => ({ channels: { ...s.channels, [channel]: withUnread({ ...c, me: { ...c.me!, readSeq: to, mentions: seq === undefined ? 0 : c.me!.mentions } }) } }));
+  if (seq === undefined) toldRead.set(channel, beside);
+  if (c.me) set((s) => ({ channels: { ...s.channels, [channel]: withUnread({ ...c, me: { ...c.me!, readSeq: to, mentions: seq === undefined ? 0 : c.me!.mentions } }) } }));
   try {
     await api(`/api/chat/channels/${enc(channel)}/read`, { method: "POST", json: { seq: to, request_id: requestId() } });
-  } catch { /* the list says what the server has next time */ }
-  finally {
+  } catch {
+    toldRead.set(channel, was); // said again when it is next looked at; the list says what the server has
+  } finally {
     reading.delete(channel);
   }
 }
@@ -971,7 +1002,7 @@ export async function channelFiles(channel: string, before?: number): Promise<{ 
 export interface ChatAgentInfo {
   name: string;
   via: string;
-  kind: "claude" | "shiba" | "t3" | "crew" | "account";
+  kind: "claude" | "shiba" | "t3" | "vendor" | "crew" | "account";
   provider: string;
   where: "cloud" | "this computer";
   host: "foundation" | "t3";
@@ -1055,6 +1086,13 @@ export async function answerProposal(m: ChatMessage, create: boolean) {
   }
   return message;
 }
+
+/** what a person does about an agent's reply, on the message itself (chat/AgentTurn.tsx) */
+export const agentTurnActions = {
+  stopTurn: (m: ChatMessage) => api(`/api/chat/agents/turns/${enc(m.id)}/stop`, { method: "POST" }),
+  askAgain: async (m: ChatMessage) => changed((await api<{ message: ChatMessage }>(`/api/chat/messages/${enc(m.id)}/again`, { method: "POST", json: {} })).message),
+  answerAsk: async (m: ChatMessage, choice: string) => changed((await api<{ message: ChatMessage }>(`/api/chat/messages/${enc(m.id)}/answer`, { method: "POST", json: { choice } })).message),
+};
 
 // ---------------------------------------------------------------- search
 

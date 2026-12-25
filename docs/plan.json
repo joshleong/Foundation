@@ -3948,8 +3948,8 @@
       "kind": "plan",
       "milestone": "crew",
       "area": "agents",
-      "status": "next",
-      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nEvery real agent today spends on a plan or a key, so a council has never run on a real model (SPEC §3). This computer has a 24 GB GPU.\n\nAdd a kind `local-openai` in `vendors.ts` whose address is the server's setting (loopback or a private address only, no redirects, never from a request) and needs no key. The seat shows the model's name and that it runs here. Tool calls go through the same gated tools. Because it spends nothing, it is the kind a swarm stage and the browser checks can use for a real-model run; starting a session is still a person's press.\n\nCheck: server tests with a stand-in endpoint (tool calls, a malformed reply costs the turn and not the session, the address rule); one real run with a small model if Ollama is installed, filmed; otherwise say it was not run.",
+      "status": "review",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nEvery real agent today spends on a plan or a key, so a council has never run on a real model (SPEC §3). This computer has a 24 GB GPU.\n\nAdd a kind `local-openai` in `vendors.ts` whose address is the server's setting (loopback or a private address only, no redirects, never from a request) and needs no key. The seat shows the model's name and that it runs here. Tool calls go through the same gated tools. Because it spends nothing, it is the kind a swarm stage and the browser checks can use for a real-model run; starting a session is still a person's press.\n\nCheck: server tests with a stand-in endpoint (tool calls, a malformed reply costs the turn and not the session, the address rule); one real run with a small model if Ollama is installed, filmed; otherwise say it was not run.\n\nBuilt 2026-12-24: docs/agent-harness.md §1. Checked against a stand-in model server.\n\nWaiting on a person: a model server installed on a computer (none is on this one), and one real run on it, filmed.",
       "issue": 341
     },
     {
@@ -3990,6 +3990,24 @@
       "area": "chatform",
       "status": "review",
       "body": "Josh, 2026-12-12: \"Let's take another pass at chatform, allow the agents to create accounts and let you speak with them in there, see what other features from modern chat clients we are missing and add them, especially in the sharing of files and information, or being able to drop primitives into chat dialogs in the grid and for it to be shared and pushed to the channels.\"\n\nThe shape is in packages/protocol/src/chat.ts (ChatCardShare, ChatPlace, ChatForwarded, ChatAgentAccount, ChatAccountProposal, ChatShareRequest, ChatFileEntry, ChatSaved) and docs/chatform.md §7.\n\nCheck: test/chatshare.test.ts and test/chataccounts.test.ts with their negative cases; chat*.test.ts unchanged; a browser spec where a card goes from a grid to two channels and back, a person DMs an agent account, and an agent's proposed account is created by a person's press; #/design in day and night.\n\nBuilt 2026-12-12 (SPEC §0.75): server tests 17, client unit 6, e2e chatform-share 2 of 2, #/design day and night. Open: checked with the scripted runtime only; a T3-run account untested; the older Coming from Slack? nudge covers the timeline (SPEC §7)."
+    },
+    {
+      "id": "chatform-media",
+      "title": "Emoji, GIFs and files in ChatForm: the full set and the company's own, a GIF shelf, uploads that stop and try again, albums and clips, and a file's way to a grid and back",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-24: \"gif an emoji system isn't great, it's ability to upload media and link it to the rest of foundation\".\n\nBuilt: SPEC §3, docs/evidence/2026-12-24_chatform-media/.\n\nNot built: these on the team's server (apps/chatserver), and a search of a GIF service, whose terms forbid keeping a copy."
+    },
+    {
+      "id": "chatform-reach",
+      "title": "ChatForm reaches you: phone and desktop notifications, email, huddle invitations that lead back, and agents you can stop, ask again and answer",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-24: \"its ability to tag people create desktop and mobile notifications, it's mobile version, it's experience and features in parity with slack and actually beyond slack\", \"I'd like for the huddles to be part of that system and send emails for people to join and make sure it reaches them\".\n\nBuilt: docs/reach.md, docs/agent-harness.md. Checked against stand-ins.\n\nWaiting on a person: a Resend key and a verified from address; Foundation on a real iPhone's Home Screen, an Android phone and a Mac, told while closed."
     },
     {
       "id": "chatform-grid-pass",

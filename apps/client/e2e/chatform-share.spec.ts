@@ -84,7 +84,7 @@ test("the third pass on #/design: day and night", async ({ browser }) => {
     await expect(demo.locator("[data-proposal=proposed]")).toBeVisible();
     await expect(demo.locator("[data-forwarded]").first()).toBeVisible();
     await settle(p, 900);
-    await demo.locator(".chat-share-demo-timeline").screenshot({ path: `${SHOTS}design-01_timeline-${tag}.png` });
+    await demo.locator(".chat-share-demo-timeline:not([data-turns-demo])").screenshot({ path: `${SHOTS}design-01_timeline-${tag}.png` });
     const rows = demo.locator(":scope > .chat-share-demo-row");
     for (let i = 0; i < (await rows.count()); i++) await rows.nth(i).screenshot({ path: `${SHOTS}design-0${i + 2}_${["profile", "share-new-agent", "saved-files"][i]}-${tag}.png` });
     await c.close();

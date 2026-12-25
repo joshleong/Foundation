@@ -94,7 +94,8 @@ test.afterAll(async () => {
 test("the first choice is the kind; Claude has exactly three ways, none of them T3, each saying how it stands in one line", async () => {
   await openAdd();
   // 2026-12-09: the kinds are a two-column grid of tiles, each with one short line
-  await expect(add().locator("[data-add-kind]")).toHaveCount(6);
+  // 2026-12-24: seven, with a model on the server's own computer (local-model.spec.ts)
+  await expect(add().locator("[data-add-kind]")).toHaveCount(7);
   await expect(add().locator('[data-add-kind="claude"]')).toContainText("Account, API key or federation");
   await expect(add().locator('[data-add-kind="t3"]')).toContainText("A T3 session");
   await expect(add().locator('[data-add-kind="t3"]')).toContainText("A program on this computer");
@@ -170,7 +171,7 @@ test("the API key: refused in the server's own words, then stored and never seen
   // the model list: live from Anthropic, newest first, the newest marked Latest; never a typed model
   await expect(model().locator('[data-setup-models="live"]')).toBeVisible({ timeout: 10_000 });
   await expect(model().locator("[data-setup-models-source]")).toContainText("Live from Anthropic");
-  expect(await model().locator("[data-setup-model]").evaluateAll((ms) => ms.map((m) => (m as HTMLElement).dataset.setupModel))).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+  expect(await model().locator("[data-setup-model]").evaluateAll((ms) => ms.map((m) => (m as HTMLElement).dataset.setupModel))).toEqual(["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]);
   await expect(model().locator("[data-setup-model]").first()).toContainText("Latest");
   await expect(model().locator(".setup-latest")).toHaveCount(1);
   await expect(model().locator('input[type="text"]')).toHaveCount(0);
@@ -433,7 +434,7 @@ test("the real routes, end to end: status, a key checked with (stand-in) Anthrop
   expect(before.federated.why ?? "").toMatch(/Federated identity isn't set up/);
   const builtin = (await (await c.request.get(`${CLIENT}/api/agents/claude/models`)).json()) as { models: Array<{ id: string }>; source: string };
   expect(builtin.source).toBe("builtin");
-  expect(builtin.models[0].id).toBe("claude-opus-5-5");
+  expect(builtin.models[0].id).toBe("claude-opus-5-6");
   // a key that isn't one is refused before Anthropic is asked; a person who isn't an admin can't set one
   const bad = await c.request.put(`${CLIENT}/api/agents/claude/key`, { data: { key: "not-a-key" } });
   expect(bad.status()).toBe(400);
@@ -468,7 +469,7 @@ test("the real routes, end to end: status, a key checked with (stand-in) Anthrop
   await goStep("model", p);
   apiWay = model(p);
   await expect(apiWay.locator('[data-setup-models="live"]')).toBeVisible({ timeout: 10_000 });
-  expect(await apiWay.locator("[data-setup-model]").evaluateAll((ms) => ms.map((m) => (m as HTMLElement).dataset.setupModel))).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+  expect(await apiWay.locator("[data-setup-model]").evaluateAll((ms) => ms.map((m) => (m as HTMLElement).dataset.setupModel))).toEqual(["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]);
   // choosing one gives this seat its own model; the server's default is left as it was
   const defaultBefore = (await status(c)).api.model;
   await apiWay.locator('[data-setup-model="claude-haiku-5-5"]').click();

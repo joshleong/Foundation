@@ -21,17 +21,28 @@
  * ListInferenceProfiles (`bedrock.<region>.amazonaws.com`), asked with the same key, and a model is named by its
  * inference profile (`global.amazon.ergo-1.0`, `us.amazon.ergo-1.0`), never the base id.
  *
+ * **A model on this computer** (2026-12-24, card harness-local-model) is the fifth, `local`, kept apart from the four
+ * labs because it has an address and no key: Ollama, LM Studio, llama.cpp or anything else that speaks the same Chat
+ * Completions. It spends nothing. Its address is this server's setting, set by an admin at this computer (network.ts
+ * LOCAL_ONLY), never read from an ask: loopback or a private network's number only (localAddress), no redirects, and
+ * checked again each time it is used. A refusal from it is told by its status alone, never by what it said.
+ *
  * Tests point a vendor at a stand-in with FOUNDATION_VENDOR_BASE_<VENDOR>, and its model list with
  * FOUNDATION_VENDOR_CATALOG_<VENDOR> (loopback only).
  */
 
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import type { AgentKind, UserInfo } from "@foundation/protocol";
 import { audit } from "./audit.ts";
 import { scrub, store, stored } from "./agentkinds.ts";
 import { HttpError } from "./http.ts";
 
-export type Vendor = "openai" | "gemini" | "kimi" | "amazon";
+export type Vendor = "openai" | "gemini" | "kimi" | "amazon" | "local";
+/** the labs, each on a key an admin stores */
 export const VENDOR_LIST: Vendor[] = ["openai", "gemini", "kimi", "amazon"];
+/** every one a seat may run on: the labs, and the model on this computer */
+export const MODEL_SOURCES: Vendor[] = [...VENDOR_LIST, "local"];
 
 export interface VendorInfo {
   id: Vendor;
@@ -41,7 +52,7 @@ export interface VendorInfo {
   /** what a person calls it */
   label: string;
   /** the mark it wears (characters/providers.tsx) */
-  provider: "chatgpt" | "gemini" | "kimi" | "amazon";
+  provider: "chatgpt" | "gemini" | "kimi" | "amazon" | "local";
   /** whose API, in words */
   company: string;
   /** where a person makes a key */
@@ -134,16 +145,33 @@ export const VENDORS: Record<Vendor, VendorInfo> = {
     // Ergo always reasons, and its reasoning comes out of the output limit (Amazon asks for 8,192 at least)
     ask: { max_completion_tokens: 32768 },
   },
+  local: {
+    id: "local",
+    kind: "local-openai",
+    key: "local",
+    label: "Local",
+    provider: "local",
+    company: "The local model server",
+    keyPage: "https://ollama.com/download",
+    keyHint: "http://127.0.0.1:11434/v1",
+    // it has no key: nothing is one
+    keyShape: /^(?!)/,
+    builtin: [],
+    chatModel: /^(?!.*(embed|rerank|whisper|bge-|minilm))/i,
+  },
 };
+
+/** a model on this computer may have to be read off the disk before it says anything: this many times the usual silence */
+export const LOCAL_PATIENCE = 4;
 
 const REGION = /^[a-z]{2}(-gov)?-[a-z]+-\d$/;
 const DEFAULT_REGION = "us-east-1";
 
 export function vendorOfKind(kind: AgentKind | null | undefined): Vendor | null {
-  return VENDOR_LIST.find((v) => VENDORS[v].kind === kind) ?? null;
+  return MODEL_SOURCES.find((v) => VENDORS[v].kind === kind) ?? null;
 }
 export function vendorOfKey(key: string): Vendor | null {
-  return VENDOR_LIST.find((v) => VENDORS[v].key === key) ?? null;
+  return MODEL_SOURCES.find((v) => VENDORS[v].key === key) ?? null;
 }
 
 export function vendorRegion(v: Vendor): string {
@@ -169,7 +197,37 @@ export function vendorBase(v: Vendor): string {
       return "https://api.moonshot.ai/v1";
     case "amazon":
       return `https://bedrock-runtime.${vendorRegion(v)}.amazonaws.com/openai/v1`;
+    case "local":
+      return localAddress(stored("local_address"));
   }
+}
+
+const LOCAL_V4 = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+
+/**
+ * An address a local model may be asked at, tidied, or "": http or https, `localhost` or a number that is loopback or
+ * a private network's (never a name, which could come to mean another place; never link-local, where clouds keep
+ * their machines' credentials), with nothing in it but a path.
+ */
+export function localAddress(raw: unknown): string {
+  if (typeof raw !== "string" || raw.length > 200) return "";
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return "";
+  }
+  if ((u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password || u.search || u.hash) return "";
+  // URL has already written every spelling of a number (0x7f.1, 2130706433) the one way
+  const v4 = /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname) && LOCAL_V4.test(u.hostname);
+  const v6 = u.hostname === "[::1]" || /^\[f[cd][0-9a-f]{2}:/.test(u.hostname);
+  if (!(u.hostname === "localhost" || v4 || v6)) return "";
+  return `${u.origin}${u.pathname.replace(/\/+$/, "")}`;
+}
+
+/** can a seat run on it now: a lab by its key, the local one by its address and a model */
+export function vendorReady(v: Vendor): boolean {
+  return v === "local" ? Boolean(vendorBase(v) && vendorModel(v)) : Boolean(vendorKey(v));
 }
 
 /** where a vendor's model list is asked: its API, except Amazon's (Bedrock's own address, in the same region) */
@@ -220,17 +278,41 @@ export function vendorStates(): VendorState[] {
 }
 
 /** a request to a vendor: the key as a bearer, never in the URL; the base from vendorBase (or its model list's) only */
+/**
+ * Asking the model on this computer. Not `fetch`, which gives up by itself after 300 s without a header: a whole answer
+ * comes at once here, and a slow model can be longer than that. When to stop is the caller's (`signal`). A redirect is
+ * not followed: it could lead off this network.
+ */
+function localFetch(url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }): Promise<Response> {
+  return new Promise((ok, no) => {
+    const { method, headers, body, signal } = init;
+    const req = (url.startsWith("https:") ? httpsRequest : httpRequest)(url, { method, signal, headers: { ...headers, ...(body ? { "content-length": String(Buffer.byteLength(body)) } : {}) } }, (res) => {
+      const status = res.statusCode ?? 502;
+      if (status < 200 || (status >= 300 && status < 400)) {
+        res.destroy();
+        return no(new Error("the local model server sent this elsewhere"));
+      }
+      const parts: Buffer[] = [];
+      res.on("data", (b: Buffer) => parts.push(b)).on("error", no).on("end", () => ok(new Response(status === 204 || status === 205 ? null : Buffer.concat(parts), { status, headers: { "content-type": res.headers["content-type"] ?? "application/json" } })));
+    });
+    req.on("error", no);
+    req.end(body);
+  });
+}
+
 export async function vendorFetch(v: Vendor, path: string, init: { method?: string; body?: unknown; key?: string; signal?: AbortSignal; timeoutMs?: number; catalog?: boolean } = {}): Promise<Response> {
-  const key = init.key ?? vendorKey(v);
-  if (!key) throw new HttpError(409, `${VENDORS[v].label} has no API key here: an admin adds one in Settings → Agents.`);
+  const local = v === "local";
+  const key = local ? "" : (init.key ?? vendorKey(v));
+  if (local && !vendorBase(v)) throw new HttpError(409, "No local model is set up here: an admin adds one in Settings → Agents.");
+  if (!local && !key) throw new HttpError(409, `${VENDORS[v].label} has no API key here: an admin adds one in Settings → Agents.`);
   const ctrl = new AbortController();
   const stop = () => ctrl.abort();
   init.signal?.addEventListener("abort", stop, { once: true });
   const t = init.timeoutMs ? setTimeout(stop, init.timeoutMs) : null;
   try {
-    return await fetch(`${init.catalog ? vendorCatalogBase(v) : vendorBase(v)}${path}`, {
+    return await (local ? localFetch : fetch)(`${init.catalog ? vendorCatalogBase(v) : vendorBase(v)}${path}`, {
       method: init.method ?? (init.body ? "POST" : "GET"),
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "application/json" },
+      headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json", accept: "application/json" },
       body: init.body ? JSON.stringify(init.body) : undefined,
       signal: ctrl.signal,
       redirect: "error",
@@ -243,6 +325,10 @@ export async function vendorFetch(v: Vendor, path: string, init: { method?: stri
 
 /** a vendor's error, in words a person can act on (never the key) */
 export async function vendorFailure(v: Vendor, res: Response): Promise<string> {
+  if (v === "local") {
+    if (res.status === 404) return `The local model server doesn't have ${vendorModel(v) || "that model"} (404). An admin can pick another in Settings → Agents.`;
+    return `The local model server answered ${res.status}. Its own window or log says why.`;
+  }
   const body = scrub((await res.text().catch(() => "")).slice(0, 600));
   const who = VENDORS[v].company;
   if (res.status === 401) return `${who} didn't accept the API key an admin stored (401). An admin can put in a new one in Settings → Agents.`;
@@ -293,15 +379,20 @@ async function listModels(v: Vendor, key?: string): Promise<string[]> {
     (e as { why?: KeyRefusal | null }).why = why;
     throw e;
   }
-  const ids = catalog.ids(await res.json().catch(() => ({}))).filter(Boolean);
-  return ids.filter((id) => VENDORS[v].chatModel.test(id)).slice(0, 200);
+  return chatModels(v, await res.json().catch(() => ({})));
+}
+
+/** the models for chat in a vendor's list */
+function chatModels(v: Vendor, json: unknown): string[] {
+  const listed = (VENDORS[v].catalog ?? OPENAI_MODELS).ids(json);
+  return listed.filter((id) => id && VENDORS[v].chatModel.test(id)).slice(0, 200);
 }
 
 /** the vendor's chat models (live, cached 10 minutes), else the built-in ones */
 export async function vendorModels(v: Vendor): Promise<{ models: string[]; source: "live" | "builtin" }> {
   const c = modelsCache.get(v);
   if (c && Date.now() - c.at < 10 * 60_000) return { models: c.models, source: "live" };
-  if (!vendorKey(v)) return { models: VENDORS[v].builtin, source: "builtin" };
+  if (v === "local" ? !vendorBase(v) : !vendorKey(v)) return { models: VENDORS[v].builtin, source: "builtin" };
   try {
     const models = await listModels(v);
     if (!models.length) return { models: VENDORS[v].builtin, source: "builtin" };
@@ -365,7 +456,7 @@ export async function setVendorModel(user: Pick<UserInfo, "id" | "name">, v: Ven
   const model = typeof raw === "string" ? raw.trim() : "";
   if (!VENDOR_MODEL.test(model)) throw new HttpError(400, `Name a ${VENDORS[v].label} model id, as its model list gives it.`);
   const list = await vendorModels(v);
-  if (list.source === "live" && !list.models.includes(model)) throw new HttpError(400, `${model} isn't one of the models this key can use.`);
+  if (list.source === "live" && !list.models.includes(model)) throw new HttpError(400, `${model} isn't one of the models ${v === "local" ? "the local model server has" : "this key can use"}.`);
   store(user, `${v}_model`, model);
   audit({ actor_kind: "person", actor_id: user.id, actor_name: user.name, door: "http", action: "agent.model.set", target: model, service: v, decision: "allowed", result: "ok" });
   return vendorState(v);
@@ -377,8 +468,57 @@ export async function vendorSeatModel(v: Vendor, raw: unknown): Promise<string |
   const model = typeof raw === "string" ? raw.trim() : "";
   if (!VENDOR_MODEL.test(model)) throw new HttpError(400, `Name a ${VENDORS[v].label} model id, as its model list gives it.`);
   const list = await vendorModels(v);
-  if (list.source === "live" && !list.models.includes(model)) throw new HttpError(400, `${model} isn't one of the models this key can use.`);
+  if (list.source === "live" && !list.models.includes(model)) throw new HttpError(400, `${model} isn't one of the models ${v === "local" ? "the local model server has" : "this key can use"}.`);
   return model;
+}
+
+// ---------- the model on this computer ----------
+
+export interface LocalState {
+  configured: boolean;
+  /** where it is asked; for an admin only */
+  address?: string;
+  model: string;
+}
+
+export function localState(admin: boolean): LocalState {
+  const address = vendorBase("local");
+  return { configured: vendorReady("local"), ...(admin && address ? { address } : {}), model: vendorModel("local") };
+}
+
+/** an admin, at this computer, says where the local model is: asked for its models first, then kept */
+export async function setLocalAddress(user: Pick<UserInfo, "id" | "name">, raw: unknown): Promise<LocalState> {
+  const address = localAddress(raw);
+  if (!address) throw new HttpError(400, "Give the address as http://127.0.0.1:11434/v1: this computer, or a number on your own network.", "local-address");
+  let models: string[];
+  try {
+    const res = await fetch(`${address}/models`, { headers: { accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new HttpError(502, `Something answered there with ${res.status}, not a list of models. Ollama's address ends in /v1.`, "local-answer");
+    const json: unknown = await res.json().catch(() => null);
+    models = chatModels("local", json && typeof json === "object" ? json : {});
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(502, "Nothing answered there. Is the model server running?", "local-unreachable");
+  }
+  if (!models.length) throw new HttpError(409, "It answered, and has no chat model yet. Pull one (ollama pull qwen3:8b), then try again.", "local-empty");
+  store(user, "local_address", address);
+  modelsCache.set("local", { at: Date.now(), models });
+  if (!models.includes(stored("local_model"))) store(user, "local_model", models[0]);
+  audit({ actor_kind: "person", actor_id: user.id, actor_name: user.name, door: "http", action: "agent.local.set", target: "local", service: "local", decision: "allowed", result: "ok" });
+  return localState(true);
+}
+
+export function clearLocalAddress(user: Pick<UserInfo, "id" | "name">): LocalState {
+  store(user, "local_address", "");
+  modelsCache.delete("local");
+  audit({ actor_kind: "person", actor_id: user.id, actor_name: user.name, door: "http", action: "agent.local.clear", target: "local", service: "local", decision: "allowed", result: "ok" });
+  return localState(true);
+}
+
+/** a reasoning model's thinking, out of its answer: some local servers leave it in the words, between think tags */
+export function splitThinking(content: string): { thinking: string; text: string } {
+  const m = /^\s*<think(?:ing)?>([\s\S]*?)(?:<\/think(?:ing)?>|$)/i.exec(content);
+  return m ? { thinking: m[1].trim(), text: content.slice(m[0].length).trimStart() } : { thinking: "", text: content };
 }
 
 /** tests only */

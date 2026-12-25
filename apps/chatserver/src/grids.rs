@@ -56,6 +56,8 @@ use crate::{
 pub mod history;
 #[path = "huddles.rs"]
 pub mod huddles;
+#[path = "grid_card.rs"]
+pub mod card;
 #[path = "active_grids.rs"]
 pub mod active_grids;
 #[path = "council.rs"]

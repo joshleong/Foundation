@@ -23,7 +23,7 @@ import { CREW_NAMES } from "./crew.ts";
 import { editBoard, getBoard } from "./boards.ts";
 import { HttpError } from "./http.ts";
 import { t3Host, type T3Agent } from "./t3host.ts";
-import { VENDOR_LIST, VENDORS, vendorKey, vendorModel, vendorOfKey, vendorOfKind, vendorSeatModel } from "./vendors.ts";
+import { VENDOR_LIST, VENDORS, vendorKey, vendorModel, vendorReady, vendorOfKey, vendorOfKind, vendorSeatModel } from "./vendors.ts";
 import { recordEvent } from "./timeline.ts";
 
 export interface AvailableAgent extends Omit<PostedAgent, "by" | "byName" | "at"> {
@@ -132,6 +132,11 @@ export function availableAgents(): { agents: AvailableAgent[]; t3: "off" | "star
       ready: keyed || script,
       ...(keyed || script ? {} : { why: `No ${i.company} key yet: an admin adds one in Settings → Agents.` }),
     });
+  }
+  // a model on this computer, once an admin has said where it is
+  if (vendorReady("local")) {
+    const model = vendorModel("local");
+    agents.push({ key: VENDORS.local.key, kind: VENDORS.local.kind, name: VENDORS.local.label, provider: "local", where: "local", service: `${model}, on the server's own computer or network`, model, runs: runsSentence(VENDORS.local.kind), tools: true, ready: true });
   }
   const host = t3Host();
   for (const a of host.agents) {

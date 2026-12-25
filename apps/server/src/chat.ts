@@ -64,7 +64,7 @@ import {
 import { all, db, indexDoc, one, run, unindexDoc } from "./db.ts";
 import { setChatFileRule, storeFile } from "./files.ts";
 import { HttpError, readJson, type Req, type Router } from "./http.ts";
-import { isPerson, requirePerson, requireUser } from "./auth.ts";
+import { isAllowed, isPerson, requirePerson, requireUser } from "./auth.ts";
 import { canSeeBoard } from "./members.ts";
 import { cardFileIds, cardFromBoard } from "./chatcards.ts";
 
@@ -271,6 +271,8 @@ interface MessageExtra {
   outbound?: ChatMessage["outbound"];
   forwarded?: ChatMessage["forwarded"];
   account?: ChatMessage["account"];
+  turn?: ChatMessage["turn"];
+  ask?: ChatMessage["ask"];
   originAccount?: string;
 }
 
@@ -397,6 +399,13 @@ const messageListeners = new Set<(message: ChatMessage, channel: ChatChannel) =>
 export function onChatMessage(fn: (message: ChatMessage, channel: ChatChannel) => void): () => void {
   messageListeners.add(fn);
   return () => messageListeners.delete(fn);
+}
+
+const readListeners = new Set<(channelId: string, userId: string, seq: number) => void>();
+/** a person has read this far in a channel they can see, a member of it or not */
+export function onChatRead(fn: (channelId: string, userId: string, seq: number) => void): () => void {
+  readListeners.add(fn);
+  return () => readListeners.delete(fn);
 }
 
 // ---------- agents we know ----------
@@ -685,6 +694,8 @@ function toMessage(row: MessageRow, reactions?: Map<string, ChatReaction[]>): Ch
   if (extra.outbound) m.outbound = extra.outbound;
   if (extra.forwarded && !gone) m.forwarded = extra.forwarded;
   if (extra.account) m.account = extra.account;
+  if (extra.turn) m.turn = extra.turn;
+  if (extra.ask && !gone) m.ask = extra.ask;
   return m;
 }
 
@@ -718,6 +729,7 @@ function fileRefs(ids: string[]): ChatFile[] {
   return out;
 }
 
+export const userOf = (id: string) => one<UserInfo>("select id, email, name, color, role from users where id = ?", id);
 function usersForMentions() {
   return all<{ id: string; name: string; email: string }>("select id, name, email from users");
 }
@@ -826,6 +838,9 @@ export interface PostInput {
   forwarded?: ChatForwarded;
   /** type "account": an agent's proposal (chattools.ts chat_propose_account) */
   account?: ChatAccountProposal;
+  /** an agent's reply and its question (chatagents.ts, chattools.ts chat_ask): the server's, never a request's */
+  turn?: ChatMessage["turn"];
+  ask?: ChatMessage["ask"];
   reactions?: ChatReaction[];
   pinned?: boolean;
   editedAt?: number;
@@ -875,6 +890,8 @@ export function postMessage(channelId: string, author: ChatParty, m: PostInput, 
   if (!silent && ch.kind === "open" && (author.kind === "person" || author.kind === "agent") && !memberRow(channelId, author)) addMember(channelId, author);
 
   const mentions = type === "system" ? [] : resolveMentions(text);
+  // named in #general before ever opening ChatForm: seated first, so what was said to them is unread when they do
+  if (!silent && mentions.length && ensureGeneral().id === channelId) for (const u of mentions.flatMap((x) => userOf(x) ?? [])) if (isAllowed(u.email)) autoJoinGeneral(u);
   const id = newId("m");
   const createdAt = m.createdAt ?? Date.now();
   const extra: MessageExtra = {};
@@ -883,6 +900,8 @@ export function postMessage(channelId: string, author: ChatParty, m: PostInput, 
   if (m.outbound) extra.outbound = m.outbound;
   if (m.forwarded) extra.forwarded = m.forwarded;
   if (m.account) extra.account = m.account;
+  if (m.turn) extra.turn = m.turn;
+  if (m.ask) extra.ask = m.ask;
   const cardFiles = [...new Set([...cardFileIds(extra.place?.card), ...cardFileIds(extra.forwarded?.place?.card)])];
   if (m.origin?.account) extra.originAccount = m.origin.account;
   const online = new Set(onlineUsers());
@@ -946,13 +965,15 @@ export function postMessage(channelId: string, author: ChatParty, m: PostInput, 
 }
 
 /** change a message (text, a huddle card, a draft's state, its previews); `edited` marks it edited */
-export function updateMessage(id: string, patch: Partial<Pick<ChatMessage, "text" | "huddle" | "outbound" | "previews" | "account">>, opts: { edited?: boolean } = {}): ChatMessage {
+export function updateMessage(id: string, patch: Partial<Pick<ChatMessage, "text" | "huddle" | "outbound" | "previews" | "account" | "turn" | "ask">>, opts: { edited?: boolean } = {}): ChatMessage {
   const row = messageRow(id);
   if (!row) throw new HttpError(404, "no such message");
   const extra = parse<MessageExtra>(row.extra_json, {});
   if (patch.huddle !== undefined) extra.huddle = patch.huddle;
   if (patch.outbound !== undefined) extra.outbound = patch.outbound;
   if (patch.account !== undefined) extra.account = patch.account;
+  if (patch.turn !== undefined) extra.turn = patch.turn;
+  if (patch.ask !== undefined) extra.ask = patch.ask;
   const text = patch.text !== undefined ? patch.text.slice(0, CHAT_TEXT_MAX) : row.text;
   const mentions = patch.text !== undefined && row.type !== "system" ? resolveMentions(text) : parse<string[]>(row.mentions_json, []);
   const previews = patch.previews !== undefined ? JSON.stringify(patch.previews) : patch.text !== undefined && patch.text !== row.text ? null : row.previews_json;
@@ -1063,8 +1084,10 @@ export function pageMessages(channelId: string, q: { before?: number; after?: nu
 export function setRead(channelId: string, userId: string, seq: number): ChatMembership | null {
   const ch = channelRow(channelId);
   const m = memberRow(channelId, { kind: "person", id: userId });
-  if (!ch || !m) return null;
+  if (!ch) return null;
   const readSeq = Math.max(0, Math.min(ch.last_seq, Math.floor(seq)));
+  for (const fn of readListeners) fn(channelId, userId, readSeq);
+  if (!m) return null;
   const mentions = recountMentions(channelId, { ...m, read_seq: readSeq });
   run("update chat_members set read_seq = ?, mentions = ? where channel_id = ? and party_kind = 'person' and party_id = ?", readSeq, mentions, channelId, userId);
   publish({ t: "read", channel: channelId, readSeq, mentions }, { users: [userId] });
@@ -1567,9 +1590,9 @@ export function mentionsFor(user: UserInfo, opts: { limit?: number; before?: num
       `select m.* from chat_messages m join chat_channels c on c.id = m.channel_id
         where m.deleted_at is null and m.type not in ('system', 'draft') and c.archived_at is null and m.created_at < ?
           and not (m.author_kind = 'person' and m.author_id = ?)
-          and (c.kind in ('dm', 'group') or m.mentions_json like ? escape '!' or m.mentions_json like '%"channel"%' or m.mentions_json like '%"here"%')
+          and (c.kind in ('dm', 'group') or (m.author_kind = 'agent' and (json_extract(m.extra_json, '$.turn.by') = ? or json_extract(m.extra_json, '$.ask.of') = ?)) or m.mentions_json like ? escape '!' or m.mentions_json like '%"channel"%' or m.mentions_json like '%"here"%')
         order by m.created_at desc, m.rowid desc limit ? offset ?`,
-      before, user.id, `%"${user.id.replace(/[!%_]/g, (x) => `!${x}`)}"%`, STEP, skip,
+      before, user.id, user.id, user.id, `%"${user.id.replace(/[!%_]/g, (x) => `!${x}`)}"%`, STEP, skip,
     );
     for (const r of rows) {
       if (out.length >= limit) break;
@@ -1579,9 +1602,13 @@ export function mentionsFor(user: UserInfo, opts: { limit?: number; before?: num
       const mentions = parse<string[]>(r.mentions_json, []);
       const named = mentions.includes(user.id);
       const everyone = mentions.includes("channel") || mentions.includes("here");
-      if (!(named || ((direct || everyone) && isIn(ch.id)))) continue;
+      const message = toMessage(r);
+      // an agent's reply is mine once it is finished; while it is written, or when it was somebody else's ask, it isn't news
+      if (message.turn?.state === "working") continue;
+      const answer = message.ask?.of === user.id || (message.turn?.by === user.id && message.turn.state !== "stopped");
+      if (!(answer || named || ((direct || everyone) && isIn(ch.id)))) continue;
       out.push({
-        message: toMessage(r),
+        message,
         channel: { id: ch.id, name: ch.kind === "open" || ch.kind === "private" ? ch.name : chatTitle(toChannel(ch), user.id) || "Direct message", kind: ch.kind },
       });
     }

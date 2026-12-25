@@ -10,9 +10,9 @@
  * anything my read mark in its channel has passed (so reading the channel anywhere clears its notices here).
  */
 
-import type { ChatChannelKind, ChatChannelView, ChatMention, ChatMessage } from "@foundation/protocol";
+import type { ChatChannelKind, ChatChannelView, ChatMention, ChatMessage, NoticeWhy } from "@foundation/protocol";
 
-export type NoticeWhy = "mention" | "everyone" | "direct";
+export { NOTICE_FRESH_MS, noticeFor, type NoticeWhy } from "@foundation/protocol";
 
 export interface Notice {
   /** the message's id */
@@ -22,38 +22,11 @@ export interface Notice {
   why: NoticeWhy;
 }
 
-type ChannelLike = Pick<ChatChannelView, "kind" | "me" | "archivedAt">;
-
-/** a message older than this when it arrives is history being brought in, not something just said */
-export const NOTICE_FRESH_MS = 5 * 60_000;
-
 const isDirectKind = (k: ChatChannelKind) => k === "dm" || k === "group";
-
-/**
- * Does a message that just arrived concern me, and how. `channel` is my view of where it was said (my membership
- * and how I asked to hear about it); without it nothing is told.
- */
-export function noticeFor(m: ChatMessage, channel: ChannelLike | null | undefined, meId: string | undefined, now = Date.now()): NoticeWhy | null {
-  if (!meId || !channel) return null;
-  if (m.deletedAt || m.type === "system" || m.type === "draft") return null;
-  // an agent's words for a bridged conversation are a draft until a person sends them
-  if (m.outbound && m.outbound.state !== "sent") return null;
-  if (m.author.kind === "system") return null;
-  if (m.author.kind === "person" && m.author.id === meId) return null;
-  // brought in from elsewhere (Slack's history), or old when it lands: not news
-  if (m.origin?.service === "slack") return null;
-  if (now - m.createdAt > NOTICE_FRESH_MS) return null;
-  if (channel.archivedAt) return null;
-  if (channel.me?.notify === "none") return null;
-  if (m.mentions.includes(meId)) return "mention";
-  if (!channel.me) return null;
-  if (isDirectKind(channel.kind)) return "direct";
-  if (m.mentions.includes("channel") || m.mentions.includes("here")) return "everyone";
-  return null;
-}
 
 /** why a row of the server's list (`GET /api/chat/mentions`) is in it */
 export function whyOf(x: ChatMention, meId: string | undefined): NoticeWhy {
+  if (meId && (x.message.ask?.of === meId || x.message.turn?.by === meId)) return "answer";
   if (meId && x.message.mentions.includes(meId)) return "mention";
   return isDirectKind(x.channel.kind) ? "direct" : "everyone";
 }
@@ -159,7 +132,7 @@ export function asksToTell(o: { on: boolean; permission: TellPermission; asked: 
  * at it. @channel and @here stay quiet (they're for everyone), and a muted conversation never gets here.
  */
 export function sounds(why: NoticeWhy | null, o: { on: boolean; looking: boolean }): boolean {
-  return (why === "mention" || why === "direct") && o.on && !o.looking;
+  return (why === "mention" || why === "direct" || why === "answer") && o.on && !o.looking;
 }
 
 /** a message's first line as plain words (no markdown marks), for a list row or a notification's body */
@@ -182,12 +155,12 @@ export const whereWords = (c: { name: string; kind: ChatChannelKind }) => (c.kin
 /** a desktop notification's two lines: who (and where, for a channel), then what */
 export function tellWords(n: Notice): { title: string; body: string } {
   const who = n.message.author.name || "Someone";
-  const title = n.why === "direct" && n.channel.kind === "dm" ? who : `${who} in ${whereWords(n.channel)}`;
+  const title = (n.why === "direct" || n.why === "answer") && (n.channel.kind === "dm" || n.channel.kind === "agent") ? who : `${who} in ${whereWords(n.channel)}`;
   return { title, body: firstLine(n.message) };
 }
 
 /** what a row says about why it is here, beside who and where */
-export const whyWords = (why: NoticeWhy) => (why === "mention" ? "mentioned you" : why === "everyone" ? "to everyone" : "");
+export const whyWords = (why: NoticeWhy) => (why === "mention" ? "mentioned you" : why === "everyone" ? "to everyone" : why === "answer" ? "answered you" : "");
 
 // ---------------------------------------------------------------- without the server's list
 

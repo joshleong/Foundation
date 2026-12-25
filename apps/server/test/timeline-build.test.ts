@@ -91,6 +91,7 @@ test("the history in finer steps: asked for by `steps`, capped, the same end, an
   const id = createBoardRow("A long build");
   const sec = editBoard(id, "system", (doc) => appendSection(doc, "Brief"));
   timeline.flushTimeline();
+  await sleep(5); // a change in the very millisecond keeping began is part of its start, not a step after it
   for (let i = 0; i < 450; i++) {
     editBoard(id, "agent", (doc) => boardMaps(doc).sections.set(sec.id, { ...boardMaps(doc).sections.get(sec.id)!, name: `Brief ${i}` }));
     timeline.flushTimeline();

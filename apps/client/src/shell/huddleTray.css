@@ -196,7 +196,9 @@
   align-items: center;
   gap: var(--space-3);
 }
-.huddle-tray-foot > button {
+/* one row with Leave, except on a phone, where these scroll beside it */
+.huddle-tray-devices { display: contents; }
+.huddle-tray-foot button {
   flex: none;
   scroll-snap-align: center;
   white-space: nowrap;
@@ -210,7 +212,7 @@
 }
 .huddle-tray-device.is-off { color: var(--color-mist); }
 /* aiming belongs to the camera: it stands closer to it than the other tools do to each other */
-.huddle-tray-foot > .huddle-tray-aim { margin-left: calc(-1 * var(--space-2)); color: var(--color-mist); }
+.huddle-tray-foot .huddle-tray-aim { margin-left: calc(-1 * var(--space-2)); color: var(--color-mist); }
 .huddle-tray-aim[aria-expanded="true"] { color: var(--color-pulse); }
 .huddle-tray-foot .huddle-leave {
   background: var(--color-bad);
@@ -221,4 +223,35 @@
 
 @container hud (width < 475px) {
   .huddle-tray-list { width: min(320px, max(180px, var(--tool-room, 75cqw))); }
+  /* a phone has room for two or three of these: the microphone first, Leave always in sight, the rest a swipe away */
+  /* in a call the microphone is the call's: the grid's own waits (Voice control is in the menu beside it), and its room
+     is the camera's */
+  .hud:has(.huddle-tray.is-docked) .hud-right > :is(.hud-talk, .hud-voice) { display: none; }
+  .huddle-tray.is-docked { max-width: max(calc(2 * var(--touch-min) + var(--space-2)), calc(var(--tool-room, 100cqw) - 56px)); }
+  .huddle-tray.is-docked .huddle-tray-foot { padding-inline: 0; gap: var(--space-1); }
+  .huddle-tray.is-docked .huddle-tray-foot::before { display: none; }
+  .huddle-tray.is-docked .huddle-tray-foot :is(.huddle-tray-device, .huddle-leave) { width: var(--touch-min); height: var(--touch-min); }
+  .huddle-tray.is-docked .huddle-tray-devices {
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    border-radius: var(--radius-pill);
+  }
+  .huddle-tray.is-docked .huddle-tray-devices > :is(.huddle-faces, .huddle-tray-toggle) { order: 1; }
 }
+
+/* a colleague asked in by their address (shell/InviteByMail.tsx) */
+.huddle-mail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+}
+.huddle-mail > input { flex: 1 1 0; min-width: 0; }
+.huddle-mail-said { flex-basis: 100%; color: var(--color-mist); font: 500 var(--text-12) / 1.4 var(--font-sans); }
+.huddle-mail-said.is-bad { color: var(--color-bad); }

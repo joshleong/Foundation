@@ -1,0 +1,71 @@
+# The Rust in this repository, built and tested when it changes: the team's chat server (apps/chatserver), whose
+# end-to-end tests need a Postgres, and the desktop shell (apps/client/src-tauri). A push to main deploys the one and
+# releases the other, and ci.yml builds neither.
+
+name: Rust
+
+on:
+  pull_request:
+    paths:
+      - "apps/chatserver/**"
+      - "apps/client/src-tauri/**"
+      - ".github/workflows/rust.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/chatserver/**"
+      - "apps/client/src-tauri/**"
+      - ".github/workflows/rust.yml"
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  chatserver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/chatserver
+    steps:
+      - uses: actions/checkout@v5
+      # the toolchain is the one rust-toolchain.toml names, as on Vercel
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/chatserver -> target
+      - name: Tests, against a Postgres
+        env:
+          CHATSERVER_TEST_REQUIRE_DB: "1"
+        run: cargo test --locked --no-fail-fast
+
+  shell:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/client/src-tauri
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/client/src-tauri -> target
+      # the page the shell carries is built by the release; here an empty one is enough to compile against
+      - run: mkdir -p ../dist server && echo '<!doctype html>' > ../dist/index.html
+      - name: Tests
+        run: cargo test --locked --no-fail-fast

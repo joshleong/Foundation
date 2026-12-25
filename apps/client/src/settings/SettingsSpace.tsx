@@ -29,6 +29,7 @@ import { PeopleSection } from "./PeopleSection";
 import { ChatServerSetting } from "./ChatServerSetting";
 import { CalendarConnect } from "./CalendarConnect";
 import { SoundSetting, TellSetting } from "../chat/TellSetting";
+import { ReachSetting } from "../chat/ReachSetting";
 import { PlacesTab } from "./PlacesTab";
 import { RemoteSetupTab } from "./RemoteSetupTab";
 import { POSTS, ReleasesTab, ServicesTab } from "./SettingsPage";
@@ -39,6 +40,7 @@ import { useClaude } from "../lib/claudeAgents";
 import { CLAUDE_WAYS, claudeAgentFor } from "../shell/AddAgent";
 import { AgentServers, COUNCIL_UPDATE, LOCAL_CLAUDE } from "../shell/SharedAgentForm";
 import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, Readiness, wayState } from "../shell/AgentSetup";
+import { LocalModelSetup } from "../shell/LocalModelSetup";
 import { VendorKey, VendorModelPicker } from "../shell/VendorSetup";
 import { Connection, DecisionSetup, SetupHeading } from "../shell/SetupChoices";
 import { setVendorModel, useVendors } from "../lib/vendorAgents";
@@ -278,9 +280,10 @@ function GeneralTab({ user }: { user: UserInfo }) {
         <ChatServerSetting />
       </Group>
 
-      <Group title="Notifications" note="What this device tells you about while you're elsewhere. It's kept on this device, and each conversation's own Tell me about still applies.">
+      <Group title="Notifications" note="How you hear when someone needs you. Each conversation's own Tell me about still applies.">
         <TellSetting />
         <SoundSetting />
+        <ReachSetting />
       </Group>
 
       <Group title="Agents on this computer" note="What agents may do beyond writing a grid. Nothing that runs code or spends money starts without a person.">
@@ -445,18 +448,22 @@ function AgentsTab({ user, t3 }: { user: UserInfo; t3: boolean }) {
   );
 }
 
-/** models from other labs, run by Foundation on their APIs (2026-12-02, server vendors.ts): a key and a default model each */
+/** models from other labs, run by Foundation on their APIs (2026-12-02, server vendors.ts): a key and a default model each; then the one on this computer, an address and a model */
 function VendorsGroup({ admin }: { admin: boolean }) {
   const vendors = useVendors();
   const toastErr = (e: Error) => toast(e.message, "bad");
   if (vendors.older) return null;
   return (
     <div className="set-rows" data-settings-vendors>
-      {vendors.list.map((v) => (
+      {[...vendors.list, ...(vendors.local ? [vendors.local] : [])].map((v) => (
         <div key={v.vendor} className="setup-way" data-settings-vendor={v.vendor}>
-          <Connection title={v.label} provider={v.vendor === "openai" ? "chatgpt" : v.vendor} ready={v.configured} status={v.configured ? "Key saved" : admin ? "Set up" : "No key"}>
-            {v.configured && <Readiness ok warn={false} words={`${v.company} · ${v.model || "Default model"}`} attr={`vendor-${v.vendor}`} />}
-            <VendorKey vendor={v} admin={admin} />
+          <Connection title={v.vendor === "local" ? "Local model" : v.label} provider={v.vendor === "openai" ? "chatgpt" : v.vendor} ready={v.configured} status={v.configured ? (v.vendor === "local" ? "Ready" : "Key saved") : admin ? "Set up" : v.vendor === "local" ? "Not connected" : "No key"}>
+            {v.vendor === "local" ? <LocalModelSetup local={v} admin={admin} /> : (
+              <>
+                {v.configured && <Readiness ok warn={false} words={`${v.company} · ${v.model || "Default model"}`} attr={`vendor-${v.vendor}`} />}
+                <VendorKey vendor={v} admin={admin} />
+              </>
+            )}
             {v.configured && admin && <VendorModelPicker vendor={v} value={null} onPick={(m) => void setVendorModel(v.vendor, m).catch(toastErr)} />}
           </Connection>
         </div>

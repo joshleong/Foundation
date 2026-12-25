@@ -25,6 +25,7 @@ import { chatHandle, chatTitle, type UserInfo } from "@foundation/protocol";
 import { TOP_BAR, floorInsets, getUi, isCoarse, setUi, toast, useUi } from "../state/ui";
 import { CHAT_TABS, goChat, type ChatTab, type Place } from "../lib/place";
 import {
+  agentTurnActions,
   answerProposal,
   archiveChannel,
   changeMembers,
@@ -46,6 +47,7 @@ import {
   loadOlder,
   loadThread,
   markRead,
+  toRead,
   markUnreadFrom,
   openDirect,
   pin,
@@ -70,9 +72,9 @@ import type { ChatParty, ChatSaved } from "@foundation/protocol";
 import { chatApi, CHAT_SERVER, CHAT_SERVER_NAME } from "./server";
 import { pinRight } from "./pinRight";
 import { openPlace } from "../lib/openPlace";
-import { openNotice, refreshNotices, seeAllNotices, useNotices, useTell } from "./notify";
-import { asksToTell, unseenCount } from "./notifyLogic";
-import { TellNudge } from "./TellSetting";
+import { openNotice, refreshNotices, seeAllNotices, useNotices } from "./notify";
+import { unseenCount } from "./notifyLogic";
+import { TellNudge, useTellAsk } from "./TellSetting";
 import { layoutTimeline, parseRest, restOf, type ChatRest } from "./logic";
 import { Sidebar } from "./Sidebar";
 import { setListFolded, usePins } from "./pins";
@@ -82,7 +84,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { ThreadPane } from "./Thread";
 import { NewChannelDialog, NewDirectDialog, QuickSwitcher } from "./Dialogs";
 import { BrowseView, ChannelIntro, MentionsView, SavedView, SearchView, ThreadsView, type ThreadRow } from "./Views";
-import { ChatMark, IconClose, IconSearch, IconSideList } from "./Icons";
+import { ChatMark, IconBack, IconClose, IconSearch } from "./Icons";
 import type { MessageActions } from "./Message";
 import { SlackNudge } from "./tabs/SlackGuide";
 import { ServerNote } from "../server/ServerAbout";
@@ -111,8 +113,10 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
   const s = useChat();
   const [switcher, setSwitcher] = useState(false);
   // first run on this device: ask about desktop notifications before anything else in the corner
-  const askTell = asksToTell(useTell()) && !!s.me && place.tab === "chat";
+  const askTell = useTellAsk() && !!s.me && place.tab === "chat";
   const route = useMemo(() => parseRest(place.rest), [place.rest]);
+  // a corner card is a row under the strip on a phone: over the list, and never in the way of a conversation
+  const reading = ui.size === "compact" && place.tab === "chat" && !!(route.channel || route.view);
   const [q, setQ] = useState(route.view === "search" ? route.q : "");
   useEffect(() => {
     if (route.view === "search") setQ(route.q);
@@ -208,7 +212,7 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
           </Suspense>
         )}
       </div>
-      {askTell ? <TellNudge /> : !s.remote && <SlackNudge user={user} tab={place.tab} />}
+      {!reading && (askTell ? <TellNudge /> : !s.remote && <SlackNudge user={user} tab={place.tab} />)}
       <AnimatePresence>
         {switcher && (
           <QuickSwitcher
@@ -270,9 +274,13 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
     const joined = channels.filter((c) => c.me && !c.archivedAt);
     return (joined.find((c) => c.name === "general") ?? channels.find((c) => c.name === "general" && c.kind === "open") ?? joined.sort((a, b) => b.lastPostAt - a.lastPostAt)[0])?.id ?? null;
   }, [channels, s.channels]);
+  // on a phone ChatForm is one column at a time (state/ui.ts, compact), and the address says which: nothing named is
+  // the list, anything named is that, so a tapped notification lands on its message and the phone's own Back returns
+  const compact = useUi().size === "compact";
+  const listOnly = compact && !route.channel && !route.view;
   useEffect(() => {
-    if (!route.channel && !route.view && s.loaded && fallback) go({ channel: fallback }, true);
-  }, [route.channel, route.view, s.loaded, fallback, go]);
+    if (!compact && !route.channel && !route.view && s.loaded && fallback) go({ channel: fallback }, true);
+  }, [compact, route.channel, route.view, s.loaded, fallback, go]);
 
   const channelId = route.view ? null : route.channel;
   const channel = channelId ? s.channels[channelId] : undefined;
@@ -340,9 +348,9 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
   }, [channelId]);
   const tl = channelId ? s.timelines[channelId] : undefined;
   useEffect(() => {
-    if (!channel?.me || !atFoot || !focused || held.current === channel.id || !tl || tl.after || tl.loading) return;
-    if (channel.me.readSeq < channel.lastSeq || channel.me.mentions > 0) void markRead(channel.id);
-  }, [channel, atFoot, focused, tl]);
+    if (!channel || !atFoot || !focused || held.current === channel.id || !tl || tl.after || tl.loading) return;
+    if (toRead(channel)) void markRead(channel.id);
+  }, [channel, atFoot, focused, tl, s.threads]);
 
   // what I kept for later: read once, so every bookmark says whether it is
   const savedIds = s.saved;
@@ -395,6 +403,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
       },
       openForwardedPlace: (m) => m.forwarded?.place && openPlace(m.forwarded.place),
       answerAccount: can("agents") ? (m, create) => answerProposal(m, create).then((x) => (create && toast(`${m.account?.name} is here: message it, or @mention it anywhere`, "agent"), x)) : undefined,
+      ...(can("agents") ? agentTurnActions : {}),
       agentProfile: can("agents") ? (name, anchor) => openAgentProfile(name, anchor) : undefined,
     }),
     [go, can, s.remote, s.features, savedIds],
@@ -522,12 +531,9 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
 
   const pinned = useMemo(() => (tl?.messages ?? []).filter((m) => m.pinned && !m.deletedAt), [tl]);
   // opened from the side menu: the conversation takes the whole area and the channel list folds away (chat/pins.ts)
-  // on a phone ChatForm is one column at a time (state/ui.ts, compact): the list, or what was opened from it (the
-  // same fold, so the head's own control is the way back), and a thread over that
-  const compact = useUi().size === "compact";
   const listFolded = usePins().listFolded;
-  const folded = compact ? listFolded : listFolded && !!channel && !route.view;
-  const listOnly = compact && !folded;
+  const folded = compact ? !listOnly : listFolded && !!channel && !route.view;
+  const unfold = () => (compact ? go({}) : setListFolded(false));
   const fail = (x: Error) => toast(x.message, "bad");
 
   // a chat server nobody is signed in to on this device: the whole tab is its sign-in
@@ -625,7 +631,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
           onLeave={writes ? () => void leaveChannel(channel.id).catch(fail) : undefined}
           onArchive={can("archive") ? () => void archiveChannel(channel.id).then(() => toast(`#${channel.name} is archived`), fail) : undefined}
           onJoin={!viewer && writes ? () => void joinChannel(channel.id).catch(fail) : undefined}
-          onUnfold={folded ? () => setListFolded(false) : undefined}
+          onUnfold={folded ? unfold : undefined}
           compact={compact}
           onPinRight={compact && !s.remote ? () => pinRight(channel.id, CHAT_SERVER) : undefined}
         />
@@ -697,11 +703,11 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
 
   return (
     <div className={`chat-tab-chat${route.thread && channel && !listOnly ? " has-thread" : ""}${folded ? " is-list-folded" : ""}${listOnly ? " is-list-only" : ""}`}>
-      {!folded && <Sidebar channels={channels} meId={meId} online={s.online} current={listOnly ? null : channelId} view={listOnly ? undefined : route.view} onOpen={(id) => (compact && setListFolded(true), go({ channel: id }))} onView={(v) => (compact && setListFolded(true), go({ view: v }))} onNew={writes ? setDialog : undefined} typing={typingIn} carry={!s.remote} noThreads={!can("threads-list")} mentions={hasMentions ? { unseen } : undefined} saved={can("saved")} />}
+      {!folded && <Sidebar channels={channels} meId={meId} online={s.online} current={listOnly ? null : channelId} view={listOnly ? undefined : route.view} onOpen={(id) => go({ channel: id })} onView={(v) => go({ view: v })} onNew={writes ? setDialog : undefined} typing={typingIn} carry={!s.remote} noThreads={!can("threads-list")} mentions={hasMentions ? { unseen } : undefined} saved={can("saved")} />}
       {/* a view or a notice has no head of its own to hold the way back to the list */}
       {compact && folded && !(channel && s.status !== "unavailable" && !route.view) && (
-        <button type="button" className="chat-unfold chat-view-back" onClick={() => setListFolded(false)} aria-label="Show the conversations" data-chat-unfold>
-          <IconSideList />
+        <button type="button" className="chat-unfold chat-view-back" onClick={unfold} aria-label="Show the conversations" data-chat-unfold>
+          <IconBack />
         </button>
       )}
       {!listOnly && main}

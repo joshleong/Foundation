@@ -5,9 +5,11 @@
  * run yourself (default and code mode). At 260, 400 and 560 px (DESIGN principle 7).
  */
 
+import type { ReactNode } from "react";
 import { AssistantStart, CLAUDE_WAYS, CloudGlyph, KindHead, KindList, OtherWays, SessionGlyph, StepFoot, StepIndex, WayCard, kindSteps, type KindId } from "../shell/AddAgent";
 import { ApiKeyForm, ClaudeKeyView, ClaudeModelPickerView, FederationView, McpConnectView, OLDER_WORDS, OlderCard, Readiness, wayState } from "../shell/AgentSetup";
 import { GuideCard } from "../shell/GuideCard";
+import { LocalModelView } from "../shell/LocalModelSetup";
 import { Connection, DecisionChoices, SetupHeading } from "../shell/SetupChoices";
 import { SharedAgentForm } from "../shell/SharedAgentForm";
 import { SharedCouncilView } from "../shell/SharedCouncil";
@@ -17,19 +19,19 @@ import type { ClaudeModels, ClaudeStatus, FederationState } from "../lib/claudeA
 const FED_WHY = "Federated identity isn't set up. An admin gives Foundation the organization's id, the federation rule (fdrl_…) made for this server in the Claude Console (Settings → Workload identity), optionally its service account and workspace, and the file this server's identity provider keeps its token in.";
 const STATUS: ClaudeStatus = {
   account: { installed: true, version: "2.1.4", signedIn: false, why: "run `claude` once in a terminal here" },
-  api: { configured: true, source: "stored", last4: "x7Qa", model: "claude-opus-5-5" },
+  api: { configured: true, source: "stored", last4: "x7Qa", model: "claude-opus-5-6" },
   federated: { configured: false, why: FED_WHY },
 };
 const AGENTS = {
   account: { ready: false, service: "Claude Code isn't set up on the server" },
-  api: { ready: true, service: "the Anthropic API, on Foundation's key (claude-opus-5-5)" },
+  api: { ready: true, service: "the Anthropic API, on Foundation's key (claude-opus-5-6)" },
   federated: { ready: false, service: "the Anthropic API, once federated identity is set up", why: FED_WHY },
 };
 const MODELS: ClaudeModels = {
   source: "live",
   models: [
-    { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
-    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+    { id: "claude-opus-5-6", name: "Claude Opus 5.6" },
+    { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
     { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
   ],
 };
@@ -77,29 +79,51 @@ function Guided({ kind, width }: { kind: KindId; width: number }) {
   );
 }
 
+/** a panel of the add flow, at a width */
+function Pane({ width, children, ...hook }: { width: number; children: ReactNode; "data-design-guides"?: true }) {
+  return (
+    <div className="agents-pane-specimen is-tall" style={{ width }}>
+      <div className="agents-scroll add-agent" {...hook}>{children}</div>
+    </div>
+  );
+}
+
 function GuideTones() {
   return (
-    <div className="agents-pane-specimen is-tall" style={{ width: 400 }}>
-      <div className="agents-scroll add-agent" data-design-guides>
-        <GuideCard guide={guideForKeyError(GEMINI, { message: "The key is real, but its Google Cloud project hasn't turned the Gemini API on. Make the key in AI Studio (it turns the API on), or enable the Generative Language API for that project.", code: "key-no-api", status: 400 }, { open: noop })} onDismiss={noop} />
-        <OlderCard />
-        <GuideCard guide={{ tone: "next", code: "t3-off", title: "T3 isn't running yet", body: "T3 is a program on this computer that runs these agents and keeps their sign-ins and keys. Foundation starts and stops it.", action: { label: "Start T3", onPress: noop } }} />
-        <GuideCard guide={{ tone: "ok", code: "key-stored", title: "The Google key is stored", body: "Every Gemini seat on this server runs on it. Next: pick the model this seat runs.", action: { label: "Pick the model", onPress: noop } }} onDismiss={noop} />
-      </div>
-    </div>
+    <Pane width={400} data-design-guides>
+      <GuideCard guide={guideForKeyError(GEMINI, { message: "The key is real, but its Google Cloud project hasn't turned the Gemini API on. Make the key in AI Studio (it turns the API on), or enable the Generative Language API for that project.", code: "key-no-api", status: 400 }, { open: noop })} onDismiss={noop} />
+      <OlderCard />
+      <GuideCard guide={{ tone: "next", code: "t3-off", title: "T3 isn't running yet", body: "T3 is a program on this computer that runs these agents and keeps their sign-ins and keys. Foundation starts and stops it.", action: { label: "Start T3", onPress: noop } }} />
+      <GuideCard guide={{ tone: "ok", code: "key-stored", title: "The Google key is stored", body: "Every Gemini seat on this server runs on it. Next: pick the model this seat runs.", action: { label: "Pick the model", onPress: noop } }} onDismiss={noop} />
+    </Pane>
   );
 }
 
 function GuideArts() {
   const err = (code: string, message: string) => <GuideCard key={code} guide={guideForKeyError(GEMINI, { message, code }, { open: noop, retry: noop })} onDismiss={noop} />;
   return (
-    <div className="agents-pane-specimen is-tall" style={{ width: 400 }}>
-      <div className="agents-scroll add-agent" data-design-guide-arts>
-        {err("key-restricted", "The key is real, but it is restricted (to a website, an app, an address or other APIs), so this server can't use it.")}
-        {err("key-no-billing", "Google knows the key, but its account can't be charged or is over its quota. Check billing on Google's site, then try again.")}
-        {err("vendor-unreachable", "Couldn't reach Google to check the key, so it wasn't saved. Is this computer online?")}
-        <GuideCard guide={{ tone: "next", art: "key-in", title: "Paste the key", body: "The server checks it with Google before keeping it, encrypted." }} />
-      </div>
+    <Pane width={400}>
+      {err("key-restricted", "The key is real, but it is restricted (to a website, an app, an address or other APIs), so this server can't use it.")}
+      {err("key-no-billing", "Google knows the key, but its account can't be charged or is over its quota. Check billing on Google's site, then try again.")}
+      {err("vendor-unreachable", "Couldn't reach Google to check the key, so it wasn't saved. Is this computer online?")}
+      <GuideCard guide={{ tone: "next", art: "key-in", title: "Paste the key", body: "The server checks it with Google before keeping it, encrypted." }} />
+    </Pane>
+  );
+}
+
+// a model on the server's own computer (2026-12-24): to connect, connected, and an address nothing answers at
+const LOCAL = { vendor: "local" as const, label: "Local", company: "this computer", configured: false, model: "", keyPage: "https://ollama.com/download", keyHint: "http://127.0.0.1:11434/v1" };
+const LOCAL_ON = { ...LOCAL, configured: true, model: "qwen3:8b", address: "http://127.0.0.1:11434/v1" };
+function LocalModel() {
+  return (
+    <div className="adapt-row" data-design-local-model>
+      {[260, 400].map((width) => (
+        <Pane key={width} width={width}>
+          <LocalModelView local={LOCAL} admin fault={width === 400 ? { title: "That address wasn't kept", message: "Nothing answered there. Is the model server running?", code: "local-unreachable" } : null} onFaultGone={noop} />
+          <LocalModelView local={LOCAL_ON} admin />
+          <LocalModelView local={{ ...LOCAL_ON, address: undefined }} admin={false} />
+        </Pane>
+      ))}
     </div>
   );
 }
@@ -115,7 +139,7 @@ function Flow({ open }: { open: "api" | "federated" }) {
             <WayCard key={w.id} id={w.id} title={w.title} what={w.what} ok={st.ok} state={st.short} on={w.id === open}>
               <Readiness {...st} />
               {w.id === "api" ? <ClaudeKeyView api={STATUS.api} admin /> : <FederationView fed={{ configured: false, source: null, why: FED_WHY }} admin />}
-              <ClaudeModelPickerView list={MODELS} value="claude-opus-5-5" />
+              <ClaudeModelPickerView list={MODELS} value="claude-opus-5-6" />
             </WayCard>
           );
         })}
@@ -197,10 +221,10 @@ export function AgentSetupDemo() {
             {CLAUDE_WAYS.map((w) => (
               <Readiness key={w.id} {...wayState(w.id, AGENTS[w.id], STATUS)} />
             ))}
-            <ClaudeKeyView api={{ configured: false, source: null, model: "claude-opus-5-5" }} admin error="Anthropic didn't accept that key (401 invalid x-api-key)." />
+            <ClaudeKeyView api={{ configured: false, source: null, model: "claude-opus-5-6" }} admin error="Anthropic didn't accept that key (401 invalid x-api-key)." />
             <ClaudeKeyView api={STATUS.api} admin askingForget />
-            <ClaudeKeyView api={{ configured: true, source: "env", last4: "b21F", model: "claude-opus-5-5" }} admin={false} />
-            <ClaudeModelPickerView list={{ ...MODELS, source: "builtin" }} value="claude-sonnet-5-5" disabled />
+            <ClaudeKeyView api={{ configured: true, source: "env", last4: "b21F", model: "claude-opus-5-6" }} admin={false} />
+            <ClaudeModelPickerView list={{ ...MODELS, source: "builtin" }} value="claude-sonnet-5-6" disabled />
           </div>
         </div>
         <div className="agents-pane-specimen is-tall" style={{ width: 400 }}>
@@ -219,6 +243,7 @@ export function AgentSetupDemo() {
           </div>
         </div>
       </div>
+      <LocalModel />
     </div>
   );
 }

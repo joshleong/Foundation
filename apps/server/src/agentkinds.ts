@@ -9,6 +9,7 @@
  * | claude-api        | `claude-api` | api            | the API key an admin stored (or the env one) |
  * | claude-federated  | `claude-fed` | federated      | the organization's workspace, by a short-lived token from its identity provider |
  * | openai-api …      | `api:<vendor>` | vendor       | the vendor's API key an admin stored (vendors.ts: OpenAI, Gemini, Kimi, Amazon) |
+ * | local-openai      | `local`      | vendor         | nobody: a model on this computer or its own network, at the address an admin set (vendors.ts) |
  * | t3                | `t3:<id>`    | (T3 runs it)   | whatever that T3 agent is signed in to       |
  *
  * There is no fall-through between kinds: a `claude` seat never spends API credits, a `claude-api` seat
@@ -63,12 +64,13 @@ export function kindOfKey(key: string | undefined | null): AgentKind | null {
   if (key === "api:gemini") return "gemini-api";
   if (key === "api:kimi") return "kimi-api";
   if (key === "api:amazon") return "amazon-api";
+  if (key === "local") return "local-openai";
   return null;
 }
 
 /** how a kind runs here (t3 runs in T3, never through agent.ts) */
 export function runtimeOfKind(kind: AgentKind): AgentRuntime | null {
-  if (kind === "openai-api" || kind === "gemini-api" || kind === "kimi-api" || kind === "amazon-api") return "vendor";
+  if (kind === "openai-api" || kind === "gemini-api" || kind === "kimi-api" || kind === "amazon-api" || kind === "local-openai") return "vendor";
   return kind === "claude-account" ? "subscription" : kind === "claude-api" ? "api" : kind === "claude-federated" ? "federated" : null;
 }
 
@@ -89,6 +91,8 @@ export function runsSentence(kind: AgentKind, t3?: { service: string }): string 
       return "Foundation's own agent on Moonshot's Kimi API, paid by the Moonshot key an admin stored.";
     case "amazon-api":
       return "Foundation's own agent on Amazon Bedrock (Ergo, Amazon's open-weight model), paid by the Bedrock key an admin stored.";
+    case "local-openai":
+      return "Foundation's own agent on a model running on the server's own computer or network. It costs nothing, and what you ask stays there.";
     case "t3":
       return `A T3 session on this computer, through ${t3?.service ?? "the agent T3 runs"}.`;
   }
@@ -182,9 +186,11 @@ export interface ClaudeModel {
 
 /**
  * When the list can't be asked for (no key, or Anthropic didn't answer): the current models, newest first, as
- * the claude-api skill lists them (cached 2026-11-03). Claude Mythos is left out (verified organizations only).
+ * the claude-api skill lists them (cached 2026-12-10). Claude Mythos is left out (verified organizations only).
  */
 export const BUILTIN_MODELS: ClaudeModel[] = [
+  { id: "claude-opus-5-6", name: "Claude Opus 5.6" },
+  { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" },
   { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
   { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },

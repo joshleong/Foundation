@@ -32,7 +32,7 @@ import { createAsk, listAsks, resolveAsk, startHermes } from "./hermes.ts";
 import { getJob, jobShown, listJobs, startJob } from "./jobs.ts";
 import { claudeAccount, followRun, listSessions, pickRuntime, runtimes, seatRuns, sessionTurns, settleOrphanRuns, startRun, stopAllRuns, stopEveryRun, stopRun } from "./agent.ts";
 import { apiState, claudeModels, clearApiKey, federationState, setApiKey, setDefaultModel, setFederation } from "./agentkinds.ts";
-import { clearVendorKey, parseVendor, setVendorKey, setVendorModel, vendorModels, vendorStates } from "./vendors.ts";
+import { clearLocalAddress, clearVendorKey, localState, parseVendor, setLocalAddress, setVendorKey, setVendorModel, vendorModels, vendorStates } from "./vendors.ts";
 import { t3Thread, t3Threads } from "./t3.ts";
 import { hostTerminals, requestHostTerminal } from "./hostterm.ts";
 import { cardPageOf, hostBrowserRunning, requestHostBrowser } from "./hostbrowser.ts";
@@ -664,6 +664,13 @@ networkRoutes(r);
 // ---------- ChatForm (chat.ts) ----------
 
 chatRoutes(r);
+(await import("./chatemoji.ts")).emojiRoutes(r); // the company's own emoji: a person adds one, removing archives it
+// the GIFs a person can already open, found by the words around them, and the ones they keep (chatgifs.ts)
+(await import("./chatgifs.ts")).gifRoutes(r);
+(await import("./chatplaces.ts")).placeRoutes(r); // which grids a chat file is on, and where a grid's file was said
+const reach = await import("./reach.ts"); // someone who isn't looking: their devices and their email (docs/reach.md)
+reach.reachRoutes(r);
+reach.startReach();
 (await import("./chatimport.ts")).chatImportRoutes(r); // history: Slack export zip and API pull in, ChatForm export out
 (await import("./chatbridges.ts")).chatBridgeRoutes(r); // bridges: mail, WhatsApp, Instagram, WeChat portals, their webhooks, a person's send
 (await import("./bridges/slack.ts")).chatSlackRoutes(r); // the live Slack bridge: linked channels in step both ways, the token, the transition guide
@@ -1409,6 +1416,30 @@ r.on("PUT", "/api/agents/vendors/:vendor/model", async (req) => {
   const { model } = await readJson<{ model?: unknown }>(req);
   return { vendor: await setVendorModel(u, v, model) };
 });
+// the model on this computer: an address and no key, set by an admin at this computer (network.ts LOCAL_ONLY)
+r.get("/api/agents/local", async (req) => {
+  const u = requirePerson(req, "Reading how the local model is set up");
+  const { models } = await vendorModels("local");
+  return { local: localState(u.role === "admin"), models };
+});
+r.on("PUT", "/api/agents/local", async (req) => {
+  const u = claudeAdmin(req, "Setting where the local model is");
+  requireLocalFeature("t3", "A model on the server's own computer");
+  const { address } = await readJson<{ address?: unknown }>(req);
+  return { local: await setLocalAddress(u, address) };
+});
+r.delete("/api/agents/local", async (req) => {
+  const u = claudeAdmin(req, "Forgetting the local model");
+  const { confirm } = await readJson<{ confirm?: unknown }>(req);
+  if (confirm !== true) throw new HttpError(400, "Forgetting the local model needs confirm: true. Seats that run on it stop until one is set again.");
+  return { local: clearLocalAddress(u) };
+});
+r.on("PUT", "/api/agents/local/model", async (req) => {
+  const u = claudeAdmin(req, "Choosing the local model");
+  const { model } = await readJson<{ model?: unknown }>(req);
+  await setVendorModel(u, "local", model);
+  return { local: localState(true) };
+});
 r.post("/api/boards/:id/agents", async (req) => {
   const u = requireUser(req);
   requireBoard(u, req.params.id);
@@ -1911,8 +1942,9 @@ const server = createServer(async (rawReq, res: ServerResponse) => {
   }
   try {
     // a change signed in by the cookie comes from one of our own pages (cross-site request forgery: origins.ts)
-    // (the desktop sign-in's press page posts from this server's own origin and uses no Foundation session: it checks its own origin and cookie)
-    const forged = url.pathname.startsWith("/auth/flowform/confirm/") ? null : cookieOriginRefusal(req);
+    // (the desktop sign-in's press page posts from this server's own origin and uses no Foundation session: it checks its own origin and cookie;
+    // the way out of the emails is opened by the key in its link and never by the cookie, and its page sends no origin)
+    const forged = url.pathname.startsWith("/auth/flowform/confirm/") || url.pathname === "/api/chat/reach/off" ? null : cookieOriginRefusal(req);
     if (forged) throw new HttpError(403, forged);
     if (url.pathname === "/mcp") {
       const user = userFromRequest(req);

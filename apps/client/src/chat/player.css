@@ -1,0 +1,307 @@
+/* a clip in a message (Player.tsx), several pictures as an album, and stepping through them large (Files.tsx) */
+
+.chat-clip {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+}
+.chat-clip-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--color-frost);
+  cursor: pointer;
+}
+.chat-clip-play:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+.chat-clip-mark {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+}
+.chat-clip-mark svg {
+  width: 16px;
+  height: 16px;
+}
+.chat-clip-length {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  font: 600 var(--text-11) / 1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.chat-clip-bad {
+  margin: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.chat-clip > .chat-clip-bad {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  text-align: center;
+}
+
+.chat-voice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 48px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+}
+.chat-voice-play {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+  cursor: pointer;
+}
+.chat-voice-play:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.chat-voice-play:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
+}
+.chat-voice input[type="range"] {
+  flex: 1;
+  min-width: 60px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-pulse);
+}
+.chat-voice-time {
+  flex: none;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+/* several pictures: one block, cut to its corners */
+.chat-pictures.is-album {
+  width: min(420px, 100%);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+}
+.chat-pictures.is-album > * {
+  grid-column: span 2;
+  min-width: 0;
+}
+.chat-pictures.is-album.is-2 > *,
+.chat-pictures.is-album.is-4 > *,
+.chat-pictures.is-album.is-5 > :nth-child(-n + 2) {
+  grid-column: span 3;
+}
+.chat-pictures.is-album.is-3 > :first-child {
+  grid-column: span 4;
+  grid-row: span 2;
+}
+.chat-pictures.is-many.is-album .chat-picture {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 1;
+  border-radius: 0;
+  box-shadow: none;
+}
+.chat-pictures.is-many.is-album.is-4 .chat-picture {
+  aspect-ratio: 4 / 3;
+}
+.chat-pictures.is-many.is-album .chat-picture img {
+  max-height: none;
+  border-radius: 0;
+}
+.chat-pictures.is-many.is-album .chat-picture:focus-visible {
+  outline-offset: calc(-1 * var(--focus-w));
+}
+.chat-pictures.is-album .chat-gif {
+  width: 100%;
+}
+.chat-picture-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--color-void) 72%, transparent);
+  color: var(--color-frost);
+  font: 600 var(--text-20) / 1 var(--font-sans);
+}
+
+/* stepping through them. The large picture is as big as it is, up to the window less the room its buttons take */
+.chat-lightbox:focus {
+  outline: none;
+}
+.chat-lightbox.is-fit .f-prog {
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  background: transparent;
+}
+.chat-lightbox.is-fit .f-prog .f-prog-img {
+  width: auto;
+  height: auto;
+  max-width: min(1400px, calc(100vw - 144px));
+}
+.chat-lightbox.is-fit figcaption > span:first-child {
+  line-height: 1.3;
+}
+.chat-lightbox.is-fit figcaption > a {
+  text-decoration: none;
+}
+.chat-lightbox-step {
+  width: 44px;
+  height: 44px;
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  cursor: pointer;
+  translate: 0 -50%;
+}
+.chat-lightbox-step.is-before {
+  left: var(--space-5);
+}
+.chat-lightbox-step.is-after {
+  right: var(--space-5);
+}
+.chat-lightbox-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.chat-lightbox-step:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
+}
+@media (max-width: 640px) {
+  .chat-lightbox.is-fit .f-prog .f-prog-img {
+    max-width: calc(100vw - 2 * var(--space-5));
+    max-height: calc(100dvh - 220px);
+  }
+  .chat-lightbox.is-fit {
+    padding: var(--space-5);
+  }
+  /* its name and which it is on one line, what can be done with it on the next */
+  .chat-lightbox.is-fit figcaption > span:first-child {
+    max-width: 35%;
+  }
+  .chat-lightbox.is-fit figcaption .chat-file-meta {
+    flex: 1 0 60%;
+    white-space: nowrap;
+  }
+}
+/* on a phone they stand at the foot, clear of the picture and near the thumb */
+@media (max-width: 640px) {
+  .chat-lightbox-step {
+    top: auto;
+    bottom: var(--space-5);
+    translate: none;
+  }
+}
+
+/* an upload that didn't land says why, whole, and offers another try */
+.chat-chip.is-bad.is-told {
+  flex: 1 1 100%;
+  height: auto;
+  min-height: 48px;
+  padding-block: var(--space-3);
+}
+.chat-chip.is-bad.is-told .chat-chip-meta {
+  white-space: normal;
+  font-size: var(--text-12);
+  line-height: 1.4;
+}
+
+/* finding one among a conversation's files */
+.chat-files-find {
+  width: calc(100% - 2 * var(--space-3));
+  height: 32px;
+  margin: 0 var(--space-3) var(--space-3);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1 var(--font-sans);
+}
+.chat-files-find:focus-visible {
+  border-color: var(--color-pulse);
+  outline: var(--focus-ring);
+  outline-offset: -1px;
+}
+
+/* one picture is never wider than the conversation, on a phone */
+.chat-pictures.is-fit {
+  max-width: 100%;
+}
+.chat-file-put {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* the grids a file is on, under it; and the picker that puts it on one, in a dialog */
+.chat-went {
+  margin: 0;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.5 var(--font-sans);
+}
+.chat-went-to {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-frost);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.chat-went-to:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
+}
+.chat-put {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}

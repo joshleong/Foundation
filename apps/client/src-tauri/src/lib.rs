@@ -77,6 +77,7 @@ fn take_team_link(state: tauri::State<'_, TeamLink>) -> serde_json::Value {
     match state.take() {
         Some(Destination::Meetings) => serde_json::json!(true),
         Some(Destination::Huddle { board, portal }) => serde_json::json!({ "board": board, "portal": portal }),
+        Some(Destination::Chat { channel, seq }) => serde_json::json!({ "channel": channel, "seq": seq }),
         None => serde_json::json!(false),
     }
 }

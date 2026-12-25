@@ -14,7 +14,7 @@ import { getObject } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { CardCopy } from "./CardCopy";
 import { cardCopyOf } from "./cardPreview";
-import type { UploadedFile } from "../lib/api";
+import type { ApiError, UploadedFile } from "../lib/api";
 import { chatUpload } from "./chatFiles";
 import { everyoneAsk } from "./notifyLogic";
 import "./bell.css";
@@ -23,7 +23,17 @@ import { toast } from "../state/ui";
 import { PartyAvatar } from "./Avatar";
 import { EmojiPicker } from "./EmojiPicker";
 import { AttachFrom } from "./AttachFrom";
-import { matchEmoji } from "./emoji";
+import { emojiByName, matchEmoji, shortcodeAt } from "./emoji";
+import { emojiSetNow, emojiTone, emojiUses, loadEmojiSet, noteUse, useEmojiSet } from "./emojiUse";
+import { companyEmojiNow, loadCompanyEmoji, offered, useCompanyEmoji } from "./companyEmoji";
+import { searchCompanyEmoji } from "./companyEmojiText";
+import { EmojiMark } from "./EmojiMark";
+import { ChatImage } from "./chatFiles";
+import { GifImage } from "./Gif";
+import { GifShelf } from "./GifShelf";
+import { gifsHere } from "./gifs";
+import { isGif } from "./serverLogic";
+import { FLOWFORM } from "../backend/line";
 import { applyCompletion, applyFormat, bytes, findTrigger, matchChannels, matchMentions, readDraft, writeDraft, type Format, type MentionOption, type Trigger } from "./logic";
 import { CHAT_DROP, type ChatDropItem, type ChatPlace } from "./chatDrop";
 import { fetchFile } from "../lib/api";
@@ -55,7 +65,7 @@ export interface ComposerProps {
   onTyping?(): void;
   /** ↑ in an empty field: edit my last message (true when there was one) */
   onEditLast?(): boolean;
-  upload?: (file: File, onProgress: (f: number) => void) => Promise<UploadedFile>;
+  upload?: (file: File, onProgress: (f: number) => void, stop?: AbortSignal) => Promise<UploadedFile>;
   /** files can't be sent here (a chat server that doesn't take them): the attach buttons are left out, and a drop or a paste says this */
   noFiles?: string;
   /** no attaching from Vision or this computer's approved folders (those land in Foundation's archive, which a chat server of its own can't read) */
@@ -84,6 +94,10 @@ export interface Chip {
   id?: string;
   error?: string;
   thumb?: string;
+  /** cuts the upload off, while there is one */
+  stop?: AbortController;
+  /** what to send again, when it failed for a reason another try may not meet */
+  again?: File;
 }
 
 const storage = () => {
@@ -112,7 +126,10 @@ export function Composer(p: ComposerProps) {
   const root = useRef<HTMLDivElement>(null);
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [pick, setPick] = useState(0);
-  const [emoji, setEmoji] = useState(false);
+  /** the button the emoji picker hangs from, while it is open */
+  const [emoji, setEmoji] = useState<HTMLElement | null>(null);
+  /** the button the GIF shelf hangs from, while it is open */
+  const [gifs, setGifs] = useState<HTMLElement | null>(null);
   const [drag, setDrag] = useState(false);
   const [from, setFrom] = useState(false);
   /** @channel or @here in a big channel: asked once before it goes */
@@ -161,11 +178,18 @@ export function Composer(p: ComposerProps) {
       const key = `c${++chipN}`;
       const thumb = f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined;
       setChips((cs) => [...cs, { key, name: f.name || "pasted", size: f.size, mime: f.type || "application/octet-stream", progress: 0, thumb }]);
-      up(f, (x) => setChips((cs) => cs.map((c) => (c.key === key ? { ...c, progress: x } : c))))
-        .then((u) => setChips((cs) => cs.map((c) => (c.key === key ? { ...c, id: u.id, progress: 1, mime: u.mime || c.mime, size: u.size || c.size, name: u.name || c.name } : c))))
-        .catch((e: Error) => setChips((cs) => cs.map((c) => (c.key === key ? { ...c, error: e.message } : c))));
+      send(key, f, up);
     }
     field.current?.focus();
+  };
+  const send = (key: string, f: File, up: NonNullable<ComposerProps["upload"]>) => {
+    const stop = new AbortController();
+    const change = (to: (c: Chip) => Chip) => setChips((cs) => cs.map((c) => (c.key === key ? to(c) : c)));
+    change((c) => ({ ...c, stop, progress: 0, error: undefined, again: undefined }));
+    up(f, (x) => change((c) => ({ ...c, progress: x })), stop.signal)
+      .then((u) => change((c) => ({ ...c, id: u.id, progress: 1, mime: u.mime || c.mime, size: u.size || c.size, name: u.name || c.name, stop: undefined })))
+      // a file that is too big stays too big: another try is offered only for the rest
+      .catch((e: Error) => change((c) => ({ ...c, error: e.message, stop: undefined, again: !FLOWFORM && (e as ApiError).status !== 413 ? f : undefined })));
   };
 
   // a file already in the archive (from Vision, from an approved place): a chip that's ready
@@ -206,6 +230,13 @@ export function Composer(p: ComposerProps) {
     return () => el.removeEventListener(CHAT_DROP, on);
   }, []);
 
+  // every emoji, once a `:` asks for one (the Flowform line keeps its small set)
+  const naming = trigger?.kind === ":";
+  const set = useEmojiSet(!FLOWFORM && naming);
+  const own = useCompanyEmoji();
+  useEffect(() => {
+    if (naming) void loadCompanyEmoji().catch(() => {});
+  }, [naming]);
   const options = useMemo((): Array<{ key: string; label: string; detail?: string; insert: string; lead: React.ReactNode }> => {
     if (!trigger) return [];
     if (trigger.kind === "@")
@@ -218,8 +249,17 @@ export function Composer(p: ComposerProps) {
       }));
     if (trigger.kind === "#")
       return matchChannels(trigger.query, p.channels).map((c) => ({ key: c.id, label: c.name, detail: c.purpose || undefined, insert: `#${c.name}`, lead: <span className="chat-ac-glyph">{c.kind === "private" ? <IconLock /> : <IconHash />}</span> }));
+    if (set) {
+      const marks = set.searchEmoji(trigger.query, { uses: emojiUses(), from: set.drawnHere().all, limit: 8 }).map((e) => ({ name: `:${e.names[0]}:`, insert: set.withTone(e, emojiTone()) }));
+      // the company's own first, but for a character named exactly that
+      const ours = searchCompanyEmoji(trigger.query, offered(own), 4).map((e) => ({ name: `:${e.name}:`, insert: `:${e.name}:` }));
+      const exact = marks[0]?.name === `:${trigger.query.toLowerCase()}:` ? marks.splice(0, 1) : [];
+      return [...exact, ...ours, ...marks].slice(0, 8).map((x) => ({ key: x.insert, label: x.name, insert: x.insert, lead: <span className="chat-ac-emoji"><EmojiMark emoji={x.insert} /></span> }));
+    }
     return matchEmoji(trigger.query).map((e) => ({ key: e.char, label: `:${e.names[0]}:`, insert: e.char, lead: <span className="chat-ac-emoji">{e.char}</span> }));
-  }, [trigger, p.people, p.agents, p.channels, p.meId]);
+  }, [trigger, p.people, p.agents, p.channels, p.meId, set, own]);
+  // another question: its first answer is the marked one
+  useEffect(() => setPick(0), [trigger?.kind, trigger?.query, set]);
 
   const look = (t: HTMLTextAreaElement) => {
     const tr = t.selectionStart === t.selectionEnd ? findTrigger(t.value, t.selectionStart) : null;
@@ -232,12 +272,32 @@ export function Composer(p: ComposerProps) {
     const o = options[i];
     if (!t || !trigger || !o) return;
     const next = applyCompletion(t.value, trigger, o.insert, t.selectionStart);
+    if (trigger.kind === ":" && !FLOWFORM) noteUse(o.insert);
     setText(next.text);
     setTrigger(null);
     requestAnimationFrame(() => {
       t.focus();
       t.setSelectionRange(next.caret, next.caret);
     });
+  };
+
+  /** the `:name:` whose second colon was just typed, as its emoji (chat/emoji.ts `shortcodeAt` says which count) */
+  const closeName = (t: HTMLTextAreaElement): boolean => {
+    const caret = t.selectionStart;
+    const m = shortcodeAt(t.value.slice(0, caret), (name) => {
+      // the company's own stays its name: the message draws it
+      if (companyEmojiNow().get(name)?.archivedAt === null) return null;
+      const s = emojiSetNow();
+      const e = s?.byName(name);
+      return e ? s!.withTone(e, emojiTone()) : (emojiByName(name)?.char ?? null);
+    });
+    if (!m) return false;
+    const at = caret - m.length;
+    noteUse(m.char);
+    setText(t.value.slice(0, at) + m.char + t.value.slice(caret));
+    setTrigger(null);
+    requestAnimationFrame(() => t.setSelectionRange(at + m.char.length, at + m.char.length));
+    return true;
   };
 
   const format = (f: Format) => {
@@ -384,23 +444,33 @@ export function Composer(p: ComposerProps) {
       {chips.length > 0 && (
         <div className="chat-chips">
           {chips.map((c) => (
-            <div key={c.key} className={`chat-chip${c.error ? " is-bad" : ""}${c.id ? " is-done" : ""}`} data-chip={c.name}>
-              {c.thumb ? <img className="chat-chip-thumb" src={c.thumb} alt="" /> : <span className="chat-chip-thumb is-file">{c.name.split(".").pop()?.toUpperCase().slice(0, 4)}</span>}
+            <div key={c.key} className={`chat-chip${c.error ? ` is-bad${FLOWFORM ? "" : " is-told"}` : ""}${c.id ? " is-done" : ""}`} data-chip={c.name}>
+              {c.thumb ? (
+                <img className="chat-chip-thumb" src={c.thumb} alt="" />
+              ) : c.id && c.mime.startsWith("image/") && !FLOWFORM ? (
+                <span className="chat-chip-thumb">{isGif(c) ? <GifImage src={`/files/${c.id}`} alt="" runs={false} fit="cover" /> : <ChatImage src={`/files/${c.id}`} alt="" tier={256} fit="cover" />}</span>
+              ) : <span className="chat-chip-thumb is-file">{c.name.split(".").pop()?.toUpperCase().slice(0, 4)}</span>}
               <span className="chat-chip-text">
                 <span className="chat-chip-name" title={c.name}>{c.name}</span>
                 <span className="chat-chip-meta" role={c.error ? "alert" : undefined} title={c.error || undefined}>
                   {c.error ? c.error : c.id ? bytes(c.size) : `${Math.round(c.progress * 100)} %`}
                 </span>
               </span>
+              {c.again && (
+                <button type="button" className="f-pill" onClick={() => send(c.key, c.again!, p.upload ?? chatUpload)} aria-label={`Try ${c.name} again`} data-chip-again>
+                  Try again
+                </button>
+              )}
               <button
                 type="button"
                 className="chat-chip-x"
                 onClick={() => {
+                  c.stop?.abort();
                   if (c.thumb) URL.revokeObjectURL(c.thumb);
                   setChips((cs) => cs.filter((x) => x.key !== c.key));
                 }}
-                aria-label={`Remove ${c.name}`}
-                data-tip="Remove"
+                aria-label={`${c.stop ? "Stop sending" : "Remove"} ${c.name}`}
+                data-tip={c.stop ? "Stop" : "Remove"}
               >
                 ✕
               </button>
@@ -421,8 +491,9 @@ export function Composer(p: ComposerProps) {
         aria-controls={trigger && options.length > 0 ? `chat-ac-${p.root ? "thread" : "channel"}` : undefined}
         aria-activedescendant={trigger && options[pick] ? `chat-ac-${p.root ? "thread" : "channel"}-${pick}` : undefined}
         onChange={(e) => {
-          setText(e.target.value);
           if (ask) setAsk(null);
+          if (!FLOWFORM && (e.nativeEvent as InputEvent).data === ":" && closeName(e.target)) return;
+          setText(e.target.value);
           look(e.target);
           if (e.target.value) p.onTyping?.();
         }}
@@ -521,17 +592,42 @@ export function Composer(p: ComposerProps) {
             )}
           </>
         )}
+        {!p.noFiles && gifsHere() && (
+          <ToolBtn tip="GIFs" onClick={(el) => setGifs((x) => (x ? null : el))} on={!!gifs} label="GIFs">
+            <span className="chat-tool-gif" aria-hidden>GIF</span>
+          </ToolBtn>
+        )}
+        {gifs && (
+          <GifShelf
+            anchor={gifs}
+            onClose={(how) => {
+              setGifs(null);
+              if (how === "key") field.current?.focus();
+            }}
+            onPick={(f) => {
+              setGifs(null);
+              addUploaded({ ...f, url: `/files/${f.id}` });
+            }}
+          />
+        )}
         <div className="chat-compose-emoji">
-          <ToolBtn tip="Emoji" onClick={() => setEmoji((x) => !x)} on={emoji} label="Emoji">
+          <ToolBtn tip="Emoji" onClick={(el) => setEmoji((x) => (x ? null : el))} onNear={() => FLOWFORM || void loadEmojiSet().catch(() => {})} on={!!emoji} label="Emoji">
             <IconReact />
           </ToolBtn>
           {emoji && (
             <EmojiPicker
-              className="is-over-composer"
-              onClose={() => setEmoji(false)}
+              className={FLOWFORM ? "is-over-composer" : ""}
+              anchor={FLOWFORM ? undefined : emoji}
+              company
+              onClose={(how) => {
+                setEmoji(null);
+                if (how === "key") field.current?.focus();
+              }}
               onPick={(c) => {
-                setEmoji(false);
-                insert(c);
+                setEmoji(null);
+                // the company's own is a word: it stands by itself, or it would stay text
+                const before = field.current?.value.slice(0, field.current.selectionStart) ?? "";
+                insert(c.startsWith(":") ? `${/\S$/.test(before) ? " " : ""}${c} ` : c);
               }}
             />
           )}
@@ -556,9 +652,9 @@ export function Composer(p: ComposerProps) {
   );
 }
 
-function ToolBtn({ tip, kbd, onClick, children, on, label }: { tip: string; kbd?: string; onClick(): void; children: React.ReactNode; on?: boolean; label?: string }) {
+function ToolBtn({ tip, kbd, onClick, onNear, children, on, label }: { tip: string; kbd?: string; onClick(el: HTMLElement): void; onNear?(): void; children: React.ReactNode; on?: boolean; label?: string }) {
   return (
-    <button type="button" className={`chat-tool${on ? " is-on" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={onClick} data-tip={tip} data-kbd={kbd} aria-label={label ?? tip}>
+    <button type="button" className={`chat-tool${on ? " is-on" : ""}`} onMouseDown={(e) => e.preventDefault()} onPointerEnter={onNear} onClick={(e) => onClick(e.currentTarget)} data-tip={tip} data-kbd={kbd} aria-label={label ?? tip}>
       {children}
     </button>
   );
