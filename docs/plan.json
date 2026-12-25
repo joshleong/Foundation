@@ -427,7 +427,7 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
+      "status": "review",
       "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nColour has had a failing test since 2026-11-07 and held (8 raw colours left). The families without one drifted: 450 off-scale spacings, 78 off-scale type sizes, 36 radii, 359 shadows, 151 durations, 51 easings.\n\nNeeds Josh first: whether 6 px (134 uses) and a 15 or 18 px type size become steps of the scale or are ruled out. Done when each family has a ceiling at today's count in `npm test`, and `App.css`, `live.css` and `shell.css` are cleaned first.",
       "issue": 368
     },
@@ -437,7 +437,7 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
+      "status": "review",
       "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md is 269 KB with 148 component rows, most a dated record of one review, one line 15,579 characters long. A rule Josh gives about one surface stays in that surface's row, and the next surface is built without it.\n\nDone when DESIGN.md states each rule once and points at the token or test that holds it, and the dated rows are a design log in which each entry names the rule it became. Nothing he said is lost.",
       "issue": 369
     },
@@ -487,7 +487,7 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "doing",
+      "status": "review",
       "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\n`var(--font-mono)` is not a token, and three uses with no fallback leave their text in the parent's font. 17 alias names are used 576 times; `--accent` is ink and `--pulse` is green.\n\nDone when a test proves every `var()` names a token or a local property, the three fonts are fixed, and the aliases are migrated and removed.\n\n2026-12-22. `test/design.test.ts` proves every `var()` names a token or a property something sets; it found 13 uses that did not (six fonts, a paper colour, two text sizes, an easing and a huddle height nothing sets any more), all fixed. Left: the 17 aliases.",
       "issue": 374
     },
@@ -497,7 +497,7 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
+      "status": "review",
       "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md §9 states rules nothing checks: `title=` where `data-tip` is the rule, hover not gated on `(hover: hover)`, a native `<select>` in chrome, inline numeric styles.\n\nDone when one lint holds each with a ceiling at today's count.",
       "issue": 375
     },
@@ -507,7 +507,7 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
+      "status": "review",
       "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nForty browser specs read computed styles and twelve hit-test, each written after one of Josh's corrections, and no workflow runs them.\n\nDone when the look specs (chrome, carrier, lines, table, way back, and the geometry and pick checks when they exist) run in a workflow, on their own server and data, spending nothing.",
       "issue": 376
     },
