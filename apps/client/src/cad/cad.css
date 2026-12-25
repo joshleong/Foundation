@@ -182,6 +182,15 @@
     display: flex;
   }
 }
+/* beside the four looks, the papers stay one button until there is room for both */
+@container tray (max-width: 401px) {
+  .tray-tools:has(.tray-looks) .cad-papers {
+    display: none;
+  }
+  .tray-tools:has(.tray-looks) .cad-paper-compact {
+    display: flex;
+  }
+}
 
 .cad-view {
   align-self: stretch;

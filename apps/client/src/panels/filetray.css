@@ -293,11 +293,20 @@
     display: none;
   }
 }
-@container tray (max-width: 424px) {
+/* the four looks need 320 px of the line, and a count of notes 22 more (a card's own width leaves 329) */
+@container tray (max-width: 319px) {
   .tray-looks {
     display: none;
   }
   .tray-tool.is-look-next {
+    display: inline-flex;
+  }
+}
+@container tray (max-width: 341px) {
+  .tray-tools:has(.tray-count) .tray-looks {
+    display: none;
+  }
+  .tray-tools:has(.tray-count) .is-look-next {
     display: inline-flex;
   }
 }

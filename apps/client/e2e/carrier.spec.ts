@@ -30,7 +30,7 @@ for (const scheme of ["light", "dark"] as const) {
   const when = scheme === "light" ? "day" : "night";
   test(`card faces, table selection, the section carrier and a blank section's neuron view (${when})`, async ({ browser }) => {
     mkdirSync(SHOTS, { recursive: true });
-    const { page: ada, context } = await person(browser, "Ada Test", "ada@normal.dev", "company", { colorScheme: scheme });
+    const { page: ada, context } = await person(browser, "Ada Test", "ada@normal.dev", "company", { colorScheme: scheme, viewport: { width: 1920, height: 1080 } });
     const made = await context.request.post(`${CLIENT}/api/boards`, { data: { name: `Carrier ${Date.now().toString(36)}` } });
     const board = ((await made.json()) as { id: string }).id;
     const tool = (name: string, data: object) => context.request.post(`${CLIENT}/api/boards/${board}/tools/${name}`, { data });
