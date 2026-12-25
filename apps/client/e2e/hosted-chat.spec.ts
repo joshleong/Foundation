@@ -373,7 +373,8 @@ test("1. Hosted sign-in: Ada in browser (cookie admin), outsider refused, Kai in
   kaiPage = await kaiCtx.newPage();
   await kaiPage.goto(`${desktopOrigin}/?rafshim`);
   await expect(kaiPage.locator("button.login-btn").first()).toBeVisible({ timeout: 30_000 });
-  await expect(kaiPage.locator("body")).toContainText(`Server · foundation.localhost:${hostedPort}`);
+  // a server is said by name, and *.localhost is this computer (src/server/servers.ts)
+  await expect(kaiPage.locator("body")).toContainText("Server · This computer");
 
   const [confirmTab] = await Promise.all([
     kaiCtx.waitForEvent("page"),

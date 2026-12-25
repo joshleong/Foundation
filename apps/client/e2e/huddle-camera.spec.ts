@@ -2,18 +2,20 @@
  * Aiming a camera that can move, in a huddle, in a real browser (2026-12-22). Chromium's fake camera turns, tilts
  * and zooms as a gimbal webcam does, and what is read here is what that camera then says (`track.getSettings()`),
  * not what the page asked for.
- *  - Ada's camera can move: Aim stands beside Camera in the call tray; the arrows, the keyboard, a drag of her
- *    picture, zoom and Centre each move it, the way her mirrored picture says; the device chip has the same;
+ *  - Ada's camera can move: pointing at her own picture on the card brings up the camera's pill, and leaving it puts
+ *    it away (2026-12-24); the keyboard reaches it too;
+ *  - Aim stands beside Camera in the call tray; the arrows, the keyboard, a drag of her picture, zoom and Centre each
+ *    move it, the way her mirrored picture says; the devices menu has the same;
  *  - the people in the tray's invite menu stand on its bottom edge;
  *  - with the camera off, and for Kai, whose camera can't move, there is no Aim.
- * Evidence: docs/evidence/2026-12-22_huddle-camera/ (night for Ada, day for Kai).
+ * Evidence: docs/evidence/2026-12-24_huddle-abstract/ (night for Ada, day for Kai).
  */
 
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { CLIENT, settle, waitLive } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-12-22_huddle-camera";
+const SHOTS = "../../docs/evidence/2026-12-24_huddle-abstract";
 
 test.use({
   launchOptions: {
@@ -114,6 +116,38 @@ test("the people in the invite menu stand on its bottom edge", async () => {
   for (const p of [ada.page, kai.page]) await p.keyboard.press("Escape");
 });
 
+test("my own picture, pointed at, brings up the camera's pill", async () => {
+  const p = ada.page;
+  const own = p.locator(`[data-obj-id="${huddle}"] [data-huddle-tile="self"]`);
+  const pill = own.locator("[data-camera-pill]");
+  await expect(own.locator("video")).toBeVisible();
+  await p.mouse.move(2, 2);
+  await expect(pill).toHaveCSS("opacity", "0");
+  await own.hover({ position: { x: 20, y: 20 } });
+  await expect(pill).toHaveCSS("opacity", "1");
+  await settle(p, 500);
+  await own.screenshot({ path: `${SHOTS}/02_my-picture-pointed-at-night.png` });
+  // all of it inside the picture
+  const [frame, line] = [(await own.boundingBox())!, (await pill.boundingBox())!];
+  expect(line.x).toBeGreaterThanOrEqual(frame.x);
+  expect(line.x + line.width).toBeLessThanOrEqual(frame.x + frame.width);
+  // in a call of two there is room for zoom as well
+  await expect(pill.getByRole("button", { name: "Zoom in" })).toBeVisible();
+  const before = await at(p);
+  await pill.getByRole("button", { name: "Look left" }).click();
+  await expect.poll(async () => (await at(p)).pan!).toBeGreaterThan(before.pan!);
+  await pill.getByRole("button", { name: "Centre the camera" }).click();
+  await p.mouse.move(2, 2);
+  await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect(pill).toHaveCSS("opacity", "0");
+  await pill.getByRole("button", { name: "Look up" }).focus();
+  await expect(pill).toHaveCSS("opacity", "1");
+  await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // a camera that can't move has none
+  await expect(kai.page.locator(`[data-obj-id="${huddle}"] [data-huddle-tile="self"] video`)).toBeVisible();
+  await expect(kai.page.locator("[data-camera-pill]")).toHaveCount(0);
+});
+
 test("a camera that can move is aimed from the tray", async () => {
   const p = ada.page;
   const start = await at(p);
@@ -122,8 +156,8 @@ test("a camera that can move is aimed from the tray", async () => {
   const aim = tray(p).locator("[data-camera-aim]");
   await expect(aim).toBeVisible();
   await settle(p, 600);
-  await close(p, "02_aiming-night");
-  await p.screenshot({ path: `${SHOTS}/02_aiming-on-the-grid-night.png` });
+  await close(p, "03_aiming-night");
+  await p.screenshot({ path: `${SHOTS}/03_aiming-on-the-grid-night.png` });
 
   await aim.getByRole("button", { name: "Centre the camera" }).click();
   await settle(p, 300);
@@ -164,25 +198,32 @@ test("a camera that can move is aimed from the tray", async () => {
   await p.mouse.up();
   await expect.poll(async () => (await at(p)).pan!).toBeGreaterThan(mid.pan!);
 
-  await aim.getByRole("slider").fill(String(mid.zoom! + 100));
-  await expect.poll(async () => (await at(p)).zoom!).toBe(mid.zoom! + 100);
+  for (let i = 0; i < 4; i++) await aim.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(async () => (await at(p)).zoom!).toBeGreaterThan(mid.zoom!);
   await settle(p, 300);
-  await close(p, "03_aimed-and-zoomed-night");
+  await close(p, "04_aimed-and-zoomed-night");
 });
 
-test("the device chip aims it too, and says the same", async () => {
+test("the devices menu aims it too, and says the same", async () => {
   const p = ada.page;
-  const zoomed = await tray(p).getByRole("slider").inputValue();
+  const zoomed = await tray(p).getByLabel("Zoom", { exact: true }).textContent();
   // folded away, the tray leaves the card's own controls clear
   await tray(p).locator("[data-huddle-aim]").click();
   await expect(tray(p).locator("[data-camera-aim]")).toHaveCount(0);
   await settle(p, 400);
   await p.locator(`[data-obj-id="${huddle}"] [data-huddle-devices]`).click();
   const pop = p.getByRole("dialog", { name: "Devices" });
-  await expect(pop.locator("[data-camera-aim]")).toBeVisible();
-  expect(await pop.getByRole("slider").inputValue()).toBe(zoomed);
+  await expect(pop.locator("[data-camera-pill]")).toBeVisible();
+  // every row in sight, nothing to scroll for
+  expect(await pop.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  expect(await pop.getByLabel("Zoom", { exact: true }).textContent()).toBe(zoomed);
   await settle(p, 400);
-  await pop.screenshot({ path: `${SHOTS}/04_device-chip-night.png` });
+  await pop.screenshot({ path: `${SHOTS}/05_devices-night.png` });
+  await pop.getByRole("combobox", { name: "Microphone" }).click();
+  await settle(p, 400);
+  await p.screenshot({ path: `${SHOTS}/05_devices-choosing-night.png` });
+  await p.keyboard.press("Escape");
+  await expect(pop).toBeVisible(); // Escape closes the list first
   await p.keyboard.press("Escape");
 });
 
@@ -193,7 +234,7 @@ test("off the grid, the corner tray aims it still", async () => {
   await expect(tray(p)).toHaveClass(/is-floating/);
   await tray(p).locator("[data-huddle-aim]").click();
   await settle(p, 600);
-  await close(p, "05_off-the-grid-night");
+  await close(p, "06_off-the-grid-night");
   await p.evaluate(() => (window.location.hash = "#/"));
   await expect(tray(p)).toHaveCount(1);
   await expect(tray(p)).toHaveClass(/is-docked/);

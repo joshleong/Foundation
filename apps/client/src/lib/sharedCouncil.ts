@@ -15,36 +15,82 @@ export async function localCouncilName() {
   return typeof info.model === "string" ? info.model : undefined;
 }
 
-const address = (line: HuddleLine) => line.text.trim().replace(/^@|^hey /i, "").toLowerCase();
-const startsWithName = (text: string, name: string) =>
-  text.startsWith(name) && /^[^\p{L}\p{N}]/u.test(text.slice(name.length));
+/** Read the model in ahead of the first question: from a person's invitation, never from showing the list */
+export const warmCouncil = () => void request({ probe: true, warm: true }, AbortSignal.timeout(2500)).catch(() => {});
 
-/** Whisper may punctuate a spoken salutation. Only normalize a direct address to a present Council seat.
- * Both the inviting client and the server verify this same line before accepting any reply or Grid edit. */
-export function spokenAddress(text: string, seats: MeetingSeat[]) {
-  const greeting = /^\s*(hey|hi|hello)[,!.?\s]+/i.exec(text);
-  const rest = text.slice(greeting?.[0].length ?? 0).trim();
-  const lower = rest.toLowerCase();
-  const seat = seats.find(({ name, council }) => council &&
-    (lower === name.toLowerCase() || startsWithName(lower, name.toLowerCase())));
-  if (!seat) return text;
-  // A name on its own is a call for attention. The shared server requires a word boundary after it.
-  const question = lower === seat.name.toLowerCase() ? rest + "?" : rest;
-  return greeting?.[1].toLowerCase() === "hey" ? greeting[1] + " " + question : question;
+const HELLO = /^(?:(?:hey|hi|hello|okay|ok)[^\p{L}\p{N}@]+)+/u;
+
+/** What a line asks of the agent it calls by name: first ("Hey Owen, …") or last ("…, Owen?"); undefined when it doesn't
+ * call them. The shared server holds the same rule (apps/chatserver huddle_council.rs, addressed_task) and checks every
+ * answer against it; apps/chatserver/tests/addressed.json keeps the two alike. */
+export function addressedTask(text: string, name: string): string | undefined {
+  const line = text.trim().toLowerCase();
+  name = name.toLowerCase();
+  const start = line.replace(HELLO, "").replace(/^@+/, "");
+  if (start.startsWith(name) && !/^[\p{L}\p{N}]/u.test(start.slice(name.length)))
+    return start.slice(name.length).replace(/^[^\p{L}\p{N}]+/u, "");
+  const said = line.replace(/[\s.!?…]+$/u, "");
+  if (!said.endsWith(name)) return;
+  const before = said.slice(0, -name.length).replace(/@+$/, "").trimEnd();
+  return before.endsWith(",") && before.length > 1 ? before.slice(0, -1).trim() : undefined;
 }
 
-/** Only a deliberate invitation on this client may run inference. Never react to another agent or replay. */
-export function addressedMember(line: HuddleLine, seats: MeetingSeat[], peer: string | undefined,
-  invitations: Set<string>) {
-  if (!peer || !["typed", "speech"].includes(line.source)) return;
-  const text = address(line);
-  return seats.find(s => {
-    if (!s.council || s.hostPeer !== peer || !s.invitation || !invitations.has(s.invitation)) return false;
-    return startsWithName(text, s.name.toLowerCase());
+const words = (text: string) => text.toLowerCase().replace(/['’]/g, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** A recogniser writes these down for a breath, a cough or a hum: with nobody named, they ask nothing */
+const NOTHING = new Set(["", "thank you", "thanks", "thanks for watching", "you", "bye", "okay", "ok", "so", "um", "uh", "hmm", "mm", "mhm", "yeah"]);
+
+/** An agent's own voice, heard back by the microphone: the pairs of words in it are the agent's, in its order */
+function echoed(text: string, lines: HuddleLine[], speaking: boolean) {
+  const said = words(text);
+  if (said.length < 3) return speaking;
+  const pairs = said.slice(1).map((w, i) => said[i] + " " + w);
+  return lines.filter(l => l.source === "agent").slice(-2).some(({ text: own }) => {
+    const theirs = " " + words(own).join(" ") + " ";
+    return pairs.filter(p => theirs.includes(" " + p + " ")).length >= pairs.length * 0.7;
   });
 }
 
-export async function councilAnswer(member: MeetingSeat, line: HuddleLine, lines: HuddleLine[],
+export interface Asked { member: MeetingSeat; /** what is asked, without the name */ task: string; /** called by name: only then may it write */ named: boolean }
+
+/** Whom a person's line is for, among the agents invited from this client: the one it calls by name or, with one person and
+ * one agent in the call, that agent. Never another agent's line, a replay, or the agent's own voice coming back. */
+export function askedMember(line: HuddleLine, call: { agents: MeetingSeat[]; you?: string; alone: boolean; lines: HuddleLine[]; speaking: boolean },
+  invitations: Set<string>): Asked | undefined {
+  if (!call.you || !["typed", "speech"].includes(line.source)) return;
+  const mine = call.agents.filter(s => s.council && s.hostPeer === call.you && s.invitation && invitations.has(s.invitation));
+  for (const member of mine) {
+    const task = addressedTask(line.text, member.name);
+    if (task !== undefined) return { member, task, named: true };
+  }
+  if (!call.alone || call.agents.length !== 1 || mine.length !== 1) return;
+  if (line.source === "speech" && (NOTHING.has(words(line.text.replace(/\[[^\]]*\]|\([^)]*\)/g, "")).join(" ")) || echoed(line.text, call.lines, call.speaking))) return;
+  return { member: mine[0], task: line.text.trim(), named: false };
+}
+
+/** What needs no model: a hello, "can you hear me", thanks. Said at once, the way a person would. */
+export function smallTalk(task: string, name: string, line: Pick<HuddleLine, "source" | "speaker">): string | undefined {
+  const said = words(task).join(" ");
+  const is = (re: RegExp) => re.test(said);
+  const you = line.speaker.trim().split(/\s+/)[0];
+  if (!said) return "I’m here. What do you need?";
+  if (is(/^(?:(?:hello|hi|hey|okay|ok|so|testing|test|mic check|one two(?: three)?) )*(?:(?:can|do) you hear (?:me|us)|are you (?:there|here|listening|with me))(?: (?:now|okay|ok|alright|properly|at all))?$/) || is(/^(?:testing|test|mic check|one two(?: three)?)(?: (?:testing|test|one two(?: three)?))*$/))
+    return line.source === "speech" ? "Yes, I can hear you." : "Yes, I’m here.";
+  if (is(/^(?:hello|hi|hey|good (?:morning|afternoon|evening)|morning)(?: (?:there|again|hello|hi))*$/)) return `Hi${you ? " " + you : ""}. What are we working on?`;
+  if (is(/^(?:(?:hello|hi|hey) )?(?:how are you(?: doing)?|hows it going|whats up)(?: today)?$/)) return "Good, thanks. What are we working on?";
+  if (is(/^(?:(?:okay|ok|great|perfect|cool|nice|no) )?(?:thanks|thank you|cheers)(?: (?:so much|very much|a lot|for that|that helps|thats all))?$/)) return "Any time.";
+  if (is(/^(?:never ?mind|forget it|thats all|nothing|stop)(?: thanks| thank you)?$/)) return "Okay.";
+  if (is(/^(?:who are you|whats your name|what is your name|what (?:can|do) you do|how can you help(?: me| us)?|what can you help (?:me|us )?with)$/))
+    return `I’m ${name}. I can read this section’s notes and talk things through. Start with my name when you want a note, checklist or table on the grid.`;
+}
+
+const WRITES = /^(?:(?:please|can you|could you|would you|will you|lets|let us|id like you to|i need you to) )*(?:make|create|build|add|write|draft|put|capture|save|post) (?:\S+ ){0,6}(?:note|card|check ?list|table|spreadsheet)\b/;
+
+const MISSED = "Sorry, I didn’t get that one. Can you say it another way?";
+
+/** The agent always says something back: when its model can't, it says so. "Sorry, I" is how the shared server knows
+ * such words are no draft (declined_draft), so they never become a card. */
+export async function councilAnswer({ member, task, named }: Asked, line: HuddleLine, lines: HuddleLine[],
   boardId: string, portal: string, signal: AbortSignal): Promise<string> {
   const [{ activeBoard }, { liveCouncilSection, councilContext, councilReadback }] = await Promise.all([
     import("../sync/board"), import("./councilContext"),
@@ -53,14 +99,17 @@ export async function councilAnswer(member: MeetingSeat, line: HuddleLine, lines
   const section = active && liveCouncilSection(active, boardId, portal, member);
   if (!active || !section) throw new Error("Check your Grid connection and the Council seat before asking again.");
   signal.throwIfAborted();
-  const task = address(line).slice(member.name.toLowerCase().length).replace(/^[\s,:.?!-]+/, "");
-  const readback = councilReadback(active.doc, section, task);
-  const data = readback ? { text: readback } : await request({
+  const ready = smallTalk(task, member.name, line) ??
+    (!named && WRITES.test(words(task).join(" ")) ? "Start with my name and I’ll put that on the grid." : councilReadback(active.doc, section, task.toLowerCase()));
+  const data = ready ? { text: ready } : await request({
     name: member.name, role: member.role ?? "builder", ...councilContext(active.doc, section, line, lines),
     request: line.text.slice(0, 1000),
-  }, AbortSignal.any([signal, AbortSignal.timeout(90_000)]));
+  }, AbortSignal.any([signal, AbortSignal.timeout(90_000)])).catch((err: unknown) => {
+    signal.throwIfAborted();
+    // fetch's own failure: nothing is listening
+    return { text: err instanceof TypeError ? "Sorry, I can’t think right now. The model I use isn’t running on this computer." : MISSED };
+  });
   if (activeBoard() !== active || liveCouncilSection(active, boardId, portal, member) !== section)
     throw new Error("The meeting’s Grid or Council seat changed. Ask again in the live Huddle.");
-  if (typeof data.text !== "string" || !data.text.trim()) throw new Error("No answer from the local Council.");
-  return data.text.slice(0,1600);
+  return typeof data.text === "string" && data.text.trim() ? data.text.slice(0, 1600) : MISSED;
 }

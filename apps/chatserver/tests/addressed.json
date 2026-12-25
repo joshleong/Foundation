@@ -1,0 +1,25 @@
+{
+  "about": "Who a line in a shared call is for: read by the server's test (src/huddle_council.rs) and the client's (apps/client/test/shared-council.test.ts), so the two rules stay one.",
+  "name": "Owen",
+  "addressed": [
+    ["Owen, can you hear me?", "can you hear me?"],
+    ["Hey Owen, what should we try?", "what should we try?"],
+    ["Hi, Owen. Add a note.", "add a note."],
+    ["Okay, hey @Owen: read row 3", "read row 3"],
+    ["Owen", ""],
+    ["Hello Owen!", ""],
+    ["Hey, Owen", ""],
+    ["Hey, Owen, which part?", "which part?"],
+    ["Can you hear me, Owen?", "can you hear me"],
+    ["What do you think, @owen", "what do you think"]
+  ],
+  "not": [
+    "Can you hear me?",
+    "Owenberry, add a note",
+    "I asked Owen about it yesterday.",
+    "Did you ask Owen?",
+    "Hiowen, add a note",
+    ", Owen",
+    ""
+  ]
+}

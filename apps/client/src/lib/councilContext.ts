@@ -236,7 +236,7 @@ export function councilContext(doc: Y.Doc, section: string, line: HuddleLine, li
   const question = line.text.slice(0, 1000).toLowerCase();
   const words = new Set(tokens(question));
   const score = (text: string) => [...new Set(tokens(text))].filter(w => words.has(w)).length;
-  const prior = lines.filter(l => l.id !== line.id && (l.source !== "agent" || l.replyTo));
+  const prior = lines.filter(l => l.id !== line.id && (l.source !== "agent" || (l.replyTo && !l.text.startsWith("Sorry, I "))));
   const recent = prior.filter(l => l.source === "agent" && l.cardId).slice(-4).map(l => l.cardId);
   const historical = /\b(said|original|originally|earlier|previous|discussed|used to)\b/.test(question);
   const lookup = !historical && /\b(what|which|who|quote|read|find)\b/.test(question);

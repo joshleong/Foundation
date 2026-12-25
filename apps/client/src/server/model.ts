@@ -10,15 +10,13 @@ export const LOCAL_PORT = 4410;
 export const LOCAL_SERVER = `http://localhost:${LOCAL_PORT}`;
 /** where Josh's checkout lives; the switch remembers another once it's changed */
 export const FOLDER_DEFAULT = "C:\\Dev\\Foundation";
-/** the address the remote option starts with (Josh, 2026-11-13: "connect to the flowform server") */
-export const REMOTE_DEFAULT = "https://server.formresearch.ai";
 
 /**
  * The company's own Foundation servers, offered with one press each: the team's shared one on Vercel (below), then (Josh, 2026-12-04: "two servers that we can
  * connect to … My laptop should be on the same VPN. Please provide them as defaults so it's easy to switch").
  * the two of 2026-12-04. Those two are reached over the company tailnet (Tailscale, `formindustries.co`, MagicDNS `tailb45fad.ts.net`): each
  * server joins it as its own machine and Tailscale serves it over HTTPS at that name (deploy/compose.tailnet.yml).
- * A build may name others with `VITE_FOUNDATION_SERVERS` (JSON: `[{ "id", "name", "url", "about" }]`).
+ * A build may name others with `VITE_FOUNDATION_SERVERS` (JSON: `[{ "id", "name", "url", "about", "kind" }]`).
  */
 export interface CompanyServer {
   id: string;
@@ -26,18 +24,23 @@ export interface CompanyServer {
   url: string;
   /** one line: what and where it is */
   about: string;
+  /** what it is, for its icon; absent: told from its address (servers.ts) */
+  kind?: ServerKind;
 }
+/** what a server is: a person's computer, a machine in a rack, one in a cloud, or the team's shared one */
+export type ServerKind = "computer" | "rack" | "cloud" | "team";
+export const SERVER_KINDS: ServerKind[] = ["computer", "rack", "cloud", "team"];
 export const TAILNET = "tailb45fad.ts.net";
 /**
  * The team's shared server on Vercel (apps/chatserver; 2026-12-14): the one ChatForm is already on (chat/serverLogic.ts
  * FORM_CHAT_SERVER, the same address), now sharing grids too, so the team can work on one grid before the Office or
  * Cloud server is up. It needs no VPN. With it as the Foundation server, ChatForm rides the same sign-in.
  */
-export const TEAM_SERVER: CompanyServer = { id: "team", name: "Form Industries", url: "https://foundation-chatserver.vercel.app", about: "The team's shared server, on Vercel: grids and ChatForm" };
+export const TEAM_SERVER: CompanyServer = { id: "team", name: "Form Industries", url: "https://foundation-chatserver.vercel.app", about: "The team's shared server, on Vercel: grids and ChatForm", kind: "team" };
 export const COMPANY_SERVERS_DEFAULT: CompanyServer[] = [
   TEAM_SERVER,
-  { id: "office", name: "Office", url: `https://foundation-office.${TAILNET}`, about: "The office computer, over Tailscale" },
-  { id: "cloud", name: "Cloud", url: `https://foundation-cloud.${TAILNET}`, about: "A Google Cloud machine, over Tailscale" },
+  { id: "office", name: "Office", url: `https://foundation-office.${TAILNET}`, about: "The office computer, over Tailscale", kind: "computer" },
+  { id: "cloud", name: "Cloud", url: `https://foundation-cloud.${TAILNET}`, about: "A Google Cloud machine, over Tailscale", kind: "cloud" },
 ];
 
 /** the build's list when it names a good one, else the defaults; a bad entry is left out, never guessed at */
@@ -51,7 +54,7 @@ export function companyServers(raw: string | undefined | null): CompanyServer[] 
       if (!e || typeof e.name !== "string" || typeof e.url !== "string" || !e.name.trim()) continue;
       const o = serverOrigin(e.url);
       if (!o.ok || !o.origin.startsWith("https://")) continue;
-      out.push({ id: typeof e.id === "string" && e.id ? e.id : e.name.toLowerCase(), name: e.name.trim(), url: o.origin, about: typeof e.about === "string" ? e.about : "" });
+      out.push({ id: typeof e.id === "string" && e.id ? e.id : e.name.toLowerCase(), name: e.name.trim(), url: o.origin, about: typeof e.about === "string" ? e.about : "", ...(SERVER_KINDS.includes(e.kind) ? { kind: e.kind as ServerKind } : {}) });
     }
     return out.length ? out : COMPANY_SERVERS_DEFAULT;
   } catch {

@@ -41,7 +41,7 @@ import type { HuddleLine, HuddleWire, MeetingPortal, MeetingSeat } from "@founda
 import { toast } from "../state/ui";
 import { api, ApiError, openSocket, uploadFile } from "./api";
 import { playVoice } from "./meetingAudio";
-import { addressedMember, councilAnswer, spokenAddress } from "./sharedCouncil";
+import { askedMember, councilAnswer, warmCouncil } from "./sharedCouncil";
 import { playSharedVoice } from "./sharedVoice";
 import { startWhisper } from "./meetingSpeech";
 import { withWebmDuration } from "../utils/webmDuration";
@@ -732,6 +732,7 @@ export class HuddleRoom {
         }
         break;
       case "agent-hush":
+        this.waitingLine = undefined;
         this.thinking?.controller.abort();
         this.hush();
         break;
@@ -1076,20 +1077,30 @@ export class HuddleRoom {
   // ---------- agents ----------
 
   private invitations = new Set<string>();
-  private thinking?: { invitation: string; controller: AbortController };
+  private thinking?: { invitation: string; controller: AbortController; /** when a line that named nobody was asked */ overheard?: number };
+  /** said while an agent was thinking: it is asked next (the last such line) */
+  private waitingLine?: HuddleLine;
 
   private async consult(line: HuddleLine) {
-    const member = addressedMember(line, this.view.agents, this.view.you, this.invitations);
-    if (!member?.invitation || !this.sending) return;
-    if (this.thinking) return toast("The Council is still answering. Ask again in a moment.");
+    const { agents, you, lines, talking, userId, peers } = this.view;
+    const asked = askedMember(line, { agents, you, lines, speaking: Boolean(talking),
+      alone: peers.every(p => !p.sending || (p.userId && p.userId === userId)) }, this.invitations);
+    if (!asked?.member.invitation || !this.sending) return;
+    const { member, named } = asked;
+    if (this.thinking) {
+      this.waitingLine = line;
+      // they were still talking: what they said so far is in the notes, and the question is the whole of it
+      if (this.thinking.overheard && Date.now() - this.thinking.overheard < 8000) this.thinking.controller.abort();
+      return;
+    }
     const controller = new AbortController();
-    this.thinking = { invitation: member.invitation, controller };
+    this.thinking = { invitation: member.invitation!, controller, overheard: named ? undefined : Date.now() };
     const mood = (state: "thinking" | "listening") => this.emit({
       agents: this.view.agents.map(a => a.invitation === member.invitation ? { ...a, state } : a),
     });
     mood("thinking");
     try {
-      const text = await councilAnswer(member, line, this.view.lines, this.board, this.huddleId, controller.signal);
+      const text = await councilAnswer(asked, line, this.view.lines, this.board, this.huddleId, controller.signal);
       if (controller.signal.aborted || !this.sending || this.closed) return;
       if (this.ws?.readyState !== WebSocket.OPEN) throw new Error("Reconnecting. Ask again when the call resumes.");
       this.send({ t: "council-answer", board: this.board, council: member.council, text,
@@ -1100,6 +1111,9 @@ export class HuddleRoom {
       if (this.thinking?.controller === controller) {
         this.thinking = undefined;
         if (!this.closed) mood("listening");
+        const next = this.waitingLine;
+        this.waitingLine = undefined;
+        if (next && !this.closed) void this.consult(next);
       }
     }
   }
@@ -1133,6 +1147,7 @@ export class HuddleRoom {
       const request_id = crypto.randomUUID();
       this.invitations.add(request_id);
       this.watchInvitation(name, request_id);
+      warmCouncil();
       this.send({ t: "invite-council", board: this.board, request_id, council: options.council });
       return Promise.resolve();
     }
@@ -1145,6 +1160,7 @@ export class HuddleRoom {
   }
   /** Stop: the agent's turn ends and everyone stops speaking it */
   stopAgents() {
+    this.waitingLine = undefined;
     this.thinking?.controller.abort();
     this.hush();
     this.send({ t: "agent-stop" });
@@ -1194,7 +1210,7 @@ export class HuddleRoom {
 
   private spokenLine(text: string) {
     if (this.closed || !this.sending || this.view.muted || this.view.speech !== "on") return;
-    this.send({ t: "line", source: "speech", text: this.meta.sharedHelpers ? spokenAddress(text, this.view.agents) : text });
+    this.send({ t: "line", source: "speech", text });
   }
 
   private startSpeech() {

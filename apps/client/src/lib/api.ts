@@ -68,7 +68,8 @@ const serverOrigin = (() => {
 /** the server is another origin: sign in for a bearer and send it as a header (above) */
 export const BEARER = FLOWFORM || (typeof window !== "undefined" && serverOrigin !== window.location.origin);
 
-const BEARER_KEY = `foundation-bearer:${serverOrigin}`;
+const bearerKey = (origin: string) => `foundation-bearer:${origin}`;
+const BEARER_KEY = bearerKey(serverOrigin);
 
 /** this device's session with this server, when it holds a bearer (never in a URL) */
 export function bearerToken(): string | null {
@@ -76,6 +77,19 @@ export function bearerToken(): string | null {
   if (FLOWFORM) return null;
   try {
     return localStorage.getItem(BEARER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * This device's session with another Foundation server, if a person signed in there from here: for asking that
+ * server what grids it has for them (server/look.ts). It is only ever sent to the origin it is kept under.
+ */
+export function sessionAt(origin: string): string | null {
+  if (FLOWFORM) return null;
+  try {
+    return localStorage.getItem(bearerKey(new URL(origin).origin));
   } catch {
     return null;
   }

@@ -5,6 +5,7 @@
  * pointing at them wakes them: the press invites. Their name, and the word for where they stand, are over their head.
  */
 
+import { BODY, HEAD } from "../characters/PlainFigure";
 import { useEffect, useId, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { easings } from "@foundation/ui";
 import { firstName, togetherLooks, type FigureLook } from "./togetherLooks";
@@ -12,11 +13,11 @@ import "./together.css";
 
 /** hair in the one ink, and where the light catches it */
 const HAIR: { ink: ReactNode; gloss: string }[] = [
-  { ink: <path d="M23 40C18 4 82 4 77 40 72 27 62 25 50 25S28 27 23 40Z" />, gloss: "M32 21Q38 14 48 13" },
-  { ink: <><circle cx="29" cy="27" r="9" /><circle cx="38" cy="18" r="10" /><circle cx="51" cy="14" r="11" /><circle cx="64" cy="18" r="10" /><circle cx="72" cy="28" r="8" /></>, gloss: "M33 17Q36 13 41 12M47 9Q51 6 56 8" },
-  { ink: <><circle cx="50" cy="5" r="9" /><path d="M23 39C19 3 81 3 77 39 70 24 30 24 23 39Z" /></>, gloss: "M31 23Q37 16 47 14M46 2Q49 0 52 1" },
-  { ink: <path d="M44 17C40 8 46 3 52 4 49 7 51 9 53 10 57 5 63 6 64 9 59 10 59 14 58 18 53 15 48 15 44 17Z" />, gloss: "M47 11Q48 8 50 7" },
-  { ink: <path d="M23 43C15 8 60-2 78 27 66 21 52 23 42 27 33 30 27 34 23 43Z" />, gloss: "M30 23Q37 13 50 12" },
+  { ink: <path d="M29.5 34C26 1 74 1 70.5 34 62 22 38 22 29.5 34Z" />, gloss: "M37 17Q42 12 49 11" },
+  { ink: <><circle cx="33" cy="28" r="6.6" /><circle cx="36.5" cy="20" r="8.6" /><circle cx="48" cy="14" r="10" /><circle cx="59.5" cy="17" r="9" /><circle cx="67" cy="26" r="6.8" /></>, gloss: "M42 11Q46 7.5 51 8" },
+  { ink: <><circle cx="50" cy="6" r="7" /><path d="M29.5 34C26 3 74 3 70.5 34 62 24 38 24 29.5 34Z" /></>, gloss: "M37 18Q42 13 49 12" },
+  { ink: <path d="M41 14Q45 3 57 6 51 8 53 11 60 7 63 12 55 13 55 18 48 13 41 14Z" />, gloss: "M46 9.5Q48.5 7.5 51 7.5" },
+  { ink: <path d="M29.5 35C22 2 62-3 70.5 23 58 18 44 20 35 32Q31.5 30.5 29.5 35Z" />, gloss: "M37 16Q43 9 52 9" },
 ];
 
 /** where a body's light and shade fall, over whatever colour it is in */
@@ -32,19 +33,25 @@ function Clay({ id }: { id: string }) {
       <stop className="together-dark" offset="0.8" stopOpacity="0.16" />
       <stop className="together-dark" offset="1" stopOpacity="0.44" />
     </radialGradient>
+    <linearGradient id={id + "r"}>
+      <stop className="together-dark" offset="0" stopOpacity="0.16" />
+      <stop className="together-dark" offset="0.2" stopOpacity="0" />
+      <stop className="together-dark" offset="0.58" stopOpacity="0" />
+      <stop className="together-dark" offset="1" stopOpacity="0.4" />
+    </linearGradient>
   </defs>;
 }
-
-const BODY = "M2 900V104C2 76 22 64 50 64S98 76 98 104V900Z";
 
 /**
  * One person: a head on shoulders, and a body that runs on past the bottom of its box, so whatever it stands on cuts it.
  * The body, the head and the eyes are three layers: breathing, nodding and blinking move layers and redraw nothing.
+ * The face is lines and nothing else (2026-12-24, Josh): two for the eyes, one for the mouth.
  */
 export function TogetherFigure({ look }: { look: FigureLook }) {
   const id = "f" + useId().replace(/[^\w-]/g, "");
   const face = look.lean * 2.5;
   const hair = HAIR[look.hair];
+  const ear = look.lean < 0 ? 31.5 : 68.5;
   return (
     <span className="together-figure" data-hue={look.hue} aria-hidden
       style={{ "--fig-drop": look.drop, "--fig-tip": look.lean, "--fig-beat": (look.hue * 3 + look.hair * 5 + look.drop) % 11 } as CSSProperties}>
@@ -52,47 +59,31 @@ export function TogetherFigure({ look }: { look: FigureLook }) {
         <svg className="together-body" viewBox="0 0 100 150">
           <Clay id={id} />
           <path className="together-fill" d={BODY} />
-          <g transform="translate(0 64)"><path fill={`url(#${id}l)`} d="M2 86V40C2 12 22 0 50 0S98 12 98 40V86Z" /></g>
-          {/* round at the sides, all the way down: the shade is drawn as two soft edges */}
-          <path className="together-side" d="M98 900V104C98 88 91 78 80 71 88 84 90 96 90 112V900Z" />
-          <path className="together-side is-faint" d="M2 900V104C2 88 9 78 20 71 13 84 11 96 11 112V900Z" />
-          <path className="together-crease" d="M21 118Q19 142 20 900M79 118Q81 142 80 900" />
-          <ellipse className="together-cast" cx="51" cy="68" rx="21" ry="7.5" />
-          <path className="together-crease" d="M30 71Q50 84 70 71" />
+          {/* round at the sides, all the way down; the light only on the shoulders */}
+          <path fill={`url(#${id}r)`} d={BODY} />
+          <g opacity="0.55" transform="translate(0 64)"><path fill={`url(#${id}l)`} d="M4 86V32C4 9 20 3 39 0H61C80 3 96 9 96 32V86Z" /></g>
+          <path className="together-cast" d="M43 57H57C57 61 58 63 61 63.5Q51 72 41 64 43 62 43 57Z" />
         </svg>
         <span className="together-head">
           <svg viewBox="0 0 100 150">
             <Clay id={id + "h"} />
-            {look.hair === 4 && <path className="together-ink" d="M24 36C20 48 21 58 26 63L31 40Z" />}
-            {[24, 76].map((x) => <g key={x}>
-              <circle className="together-fill" cx={x} cy="44" r="6" />
-              <circle fill={`url(#${id}hd)`} cx={x} cy="44" r="6" />
-            </g>)}
-            <rect className="together-fill" x="24" y="14" width="52" height="53" rx="25" />
-            <rect fill={`url(#${id}hd)`} x="24" y="14" width="52" height="53" rx="25" />
-            <rect fill={`url(#${id}hl)`} x="24" y="14" width="52" height="53" rx="25" />
+            <circle className="together-fill" cx={ear} cy="37" r="4.6" />
+            <circle fill={`url(#${id}hd)`} cx={ear} cy="37" r="4.6" />
+            <rect className="together-fill" {...HEAD} />
+            <rect fill={`url(#${id}hd)`} {...HEAD} />
+            <rect fill={`url(#${id}hl)`} {...HEAD} />
             <g className="together-ink">{hair.ink}</g>
             <path className="together-gloss" d={hair.gloss} />
           </svg>
           <svg className="together-face" viewBox="0 0 100 150">
             <g transform={`translate(${face} 0)`}>
-              <ellipse className="together-cheek" cx="35" cy="53" rx="4.6" ry="2.8" />
-              <ellipse className="together-cheek" cx="65" cy="53" rx="4.6" ry="2.8" />
-              <ellipse className="together-cast" cx="50.6" cy="51.4" rx="3.2" ry="1.8" />
-              <circle className="together-fill" cx="50" cy="49.6" r="2.7" />
-              <circle className="together-shine" cx="49.2" cy="48.7" r="1" />
-              <path className="together-line together-smile" d="M44 56.5Q50 61.5 56 56.5" />
-              <path className="together-line together-hum" d="M47.5 57.5Q50 59 52.5 57.5" />
-              <path className="together-line together-shut" d="M36.5 44.5q4 3.6 8 0M55.5 44.5q4 3.6 8 0" />
+              <path className="together-line together-smile" d="M45.5 48.5Q50 51 54.5 48.5" />
+              <path className="together-line together-hum" d="M47.5 49H52.5" />
+              <path className="together-line together-shut" d="M40.5 38.5H46M54 38.5H59.5" />
             </g>
           </svg>
           <svg className="together-eyes" viewBox="0 0 100 150">
-            <g transform={`translate(${face} 0)`}>
-              {[41, 59].map((x) => <g key={x}>
-                <ellipse className="together-ink" cx={x} cy="44" rx="3.1" ry="4" />
-                <circle className="together-shine" cx={x - 0.9} cy="42.4" r="1.15" />
-              </g>)}
-            </g>
+            <path className="together-line" transform={`translate(${face} 0)`} d="M43.5 35V41M56.5 35V41" />
           </svg>
         </span>
       </span>

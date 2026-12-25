@@ -180,10 +180,11 @@ test("switching live transcription respects mute, explicit off, recognizer failu
   room.stop();
   engines[2].say("Mira, after leaving");
   assert.deepEqual(sockets[0].sent.filter(m => (m as { t: string }).t === "line"), [
-    { t: "line", source: "speech", text: "Hey Mira, which part?" },
-    { t: "line", source: "speech", text: "Mira?" },
-    { t: "line", source: "speech", text: "Hey Mira?" },
-    { t: "line", source: "speech", text: "Mira, can you hear me?" },
+    // as they were said: the shared server reads a name however Whisper punctuates it (chatserver/tests/addressed.json)
+    { t: "line", source: "speech", text: "Hey, Mira, which part?" },
+    { t: "line", source: "speech", text: "Mira" },
+    { t: "line", source: "speech", text: "Hey, Mira" },
+    { t: "line", source: "speech", text: "Hi Mira, can you hear me?" },
     { t: "line", source: "speech", text: "Hey, Mirabelle, can you ask Mira?" },
   ]);
 });

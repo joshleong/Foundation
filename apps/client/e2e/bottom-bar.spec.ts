@@ -275,7 +275,7 @@ test("the side menu's foot: the server a small pill right of Settings in its ban
   expect(Math.abs(p.y + p.height - band.y)).toBeLessThan(3);
   expect(await panel.evaluate((el) => el.classList.contains("f-glass"))).toBe(false);
   // its type is the menu's: the same colour as Settings
-  expect(await css(admin, ".side-pane .pane-server-slot .server-switch-option-head strong", "color")).toBe(await css(admin, '.side-pane [data-place="settings"] .pane-label', "color"));
+  expect(await css(admin, ".side-pane .pane-server-slot .server-title", "color")).toBe(await css(admin, '.side-pane [data-place="settings"] .pane-label', "color"));
   await admin.screenshot({ path: `${SHOTS}/06b_side-menu-server-open.png` });
   await admin.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);

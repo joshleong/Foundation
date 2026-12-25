@@ -1,17 +1,25 @@
 /**
  * Cutting a flat ground away from a picture's pixels (characters/cutout.ts says why). Pure: RGBA bytes in, the same
  * bytes with the ground's alpha cleared, so it runs the same in a worker (cutoutWorker.ts), on the page where there
- * is no worker, and in a test.
+ * is no worker, and in a test. Change how it cuts and raise CUTOUT_RULE.
  *
  * The ground's colour is read from the corners and flooded away from the border inward (what the mesh avatar's own
  * cut-out does); a pixel beside the cut that is close to the ground's colour is left half there, so no halo and no
  * stair.
  */
 
+/** how a picture is cut, as a number: a cut kept from an earlier launch under another one is made again */
+export const CUTOUT_RULE = 2;
 /** the longest side a still is cut at */
 export const CUTOUT_SIZE = 384;
-/** how far from the ground's colour still counts as ground (RGB distance) */
+/** how far from the ground's colour still counts as ground (RGB distance, a tint counting for more: TINT) */
 export const CUTOUT_TOL = 30;
+/**
+ * How much more a tint counts than a shade. A ground is lit unevenly but never coloured, so a grey a little lighter
+ * or darker is still ground; the same distance toward a colour is a pale shirt (2026-12-24: half of Yuki's sage
+ * shirt, which Iris wears, was cut away with the grey behind it).
+ */
+const TINT = 6;
 
 /** the size a picture is cut at: its longest side at most CUTOUT_SIZE, never enlarged */
 export function cutoutSize(naturalWidth: number, naturalHeight: number, size = CUTOUT_SIZE): [number, number] {
@@ -37,7 +45,9 @@ export function cutGround(d: Uint8ClampedArray, w: number, h: number, tol = CUTO
     const dr = d[i] - r;
     const dg = d[i + 1] - g;
     const db = d[i + 2] - b;
-    return dr * dr + dg * dg + db * db;
+    const shade = (dr + dg + db) / 3;
+    const [tr, tg, tb] = [dr - shade, dg - shade, db - shade];
+    return 3 * shade * shade + TINT * (tr * tr + tg * tg + tb * tb);
   };
   const tol2 = tol * tol;
   if (corners.some((i) => far2(i) > tol2)) return false;

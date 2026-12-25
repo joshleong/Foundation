@@ -181,7 +181,7 @@ const CEILINGS: Record<keyof typeof counts, number> = {
   importantDecls: 58,
   selectorCollisions: 148,
   ungatedHover: 382,
-  titleAttrs: 273,
+  titleAttrs: 269,
   nativeSelects: 54,
   extraRoleMenus: 11,
   inlineStyles: 740,

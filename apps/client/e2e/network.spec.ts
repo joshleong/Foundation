@@ -141,8 +141,10 @@ test("the server panel at this computer, and its chapter on #/design, day and ni
     await expect(pill).toBeVisible({ timeout: 20_000 });
     await pill.click();
     const panel = admin.page.locator("#server-switch-panel");
-    await expect(panel.locator(".server-about")).toBeVisible();
-    await expect(panel).toContainText(lanUrl ? "On your network" : "This computer");
+    await panel.locator('[data-server="here"] .server-item-open').click();
+    await expect(panel.locator("[data-server-network]")).toContainText(lanUrl ? "On" : "Off");
+    await panel.locator("[data-server-network]").click();
+    await expect(panel).toContainText("On your network");
     if (lanUrl) {
       await panel.locator('input[aria-label="Their name"]').fill("Lin");
       await panel.locator('input[aria-label="Their work email"]').fill("lin@normal.dev");
@@ -160,10 +162,12 @@ test("the server panel at this computer, and its chapter on #/design, day and ni
     const p = await c.newPage();
     await p.goto("/#/design");
     const demo = p.locator(".server-switch-demo:not([data-backend-demo])");
+    // the whole design page is a lot to draw without a GPU
+    await demo.waitFor({ timeout: 45_000 });
     await demo.scrollIntoViewIfNeeded();
     await expect(demo.locator("[data-server-demo]").first()).toBeVisible();
     // each state on its own (the page scrolls inside its own pane, so a picture of the whole chapter is clipped)
-    for (const i of [0, 1, 2, 4]) {
+    for (const i of [0, 1, 20, 21]) {
       const one = demo.locator(`[data-server-demo="${i}"]`);
       await one.scrollIntoViewIfNeeded();
       await settle(p, 500);

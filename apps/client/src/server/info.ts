@@ -60,7 +60,7 @@ export interface NetworkSession {
   seen: number | null;
 }
 
-export { WHERE_LABEL, WHERE_NOTE, peopleNow, servesLine, serverOlder, upSince, whereIs, type Where } from "./where";
+export { peopleNow, servesLine, serverOlder, upSince } from "./where";
 
 export const getServerInfo = () => api<ServerInfo>("/api/server");
 export const setNetwork = (on: boolean) => api<ServerInfo>("/api/server/network", { method: "POST", json: { on } });

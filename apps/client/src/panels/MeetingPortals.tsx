@@ -15,7 +15,9 @@ import { useActiveBoard } from "../shell/Presence";
 import { camera, onCamera, toWorld } from "../state/camera";
 import { isPanel, requestSnap, useSection, type PanelMeta } from "../state/store";
 import { floorInsets } from "../state/ui";
-import { CallVideo, meetingMood, MicOffGlyph } from "./HuddleCall";
+import { CallVideo, meetingMood } from "./HuddleCall";
+import { MicOffGlyph } from "./callGlyphs";
+import { SelfCameraPill } from "./CameraAim";
 import { MeetingAvatar } from "./MeetingAgents";
 import { Standing } from "./Standing";
 import "./meetingPortals.css";
@@ -436,6 +438,7 @@ function FloatingFace({ room, id, mode, face, canMove = face.self }: { room: Hud
         <PortalFace mode={mode} face={face} />
       </button>
       {movable && <ResizeGrips label={agent ?? "my portal"} handlers={handlers} />}
+      {movable && face.self && <SelfCameraPill stream={face.stream} />}
     </div>
   );
 }

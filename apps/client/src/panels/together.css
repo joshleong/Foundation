@@ -77,7 +77,7 @@ button.together-seat[aria-disabled="true"] { cursor: default; }
 .together-head {
   position: absolute;
   inset: 0;
-  transform-origin: 50% 46%;
+  transform-origin: 50% 40%;
   rotate: calc(var(--fig-tip, 0) * 4deg);
 }
 .together-fill { fill: var(--fig-fill); }
@@ -85,7 +85,7 @@ button.together-seat[aria-disabled="true"] { cursor: default; }
 .together-line {
   fill: none;
   stroke: var(--fig-ink);
-  stroke-width: 1.7;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -93,31 +93,20 @@ button.together-seat[aria-disabled="true"] { cursor: default; }
 .together-dark { stop-color: var(--color-people-shade); }
 .together-figure [fill^="url"] { opacity: var(--fig-light); }
 .together-gloss { opacity: calc(0.55 * var(--fig-light)); }
-.together-side { fill: var(--color-people-shade); opacity: calc(0.2 * var(--fig-light)); }
-.together-side.is-faint { opacity: calc(0.08 * var(--fig-light)); }
-.together-crease {
-  fill: none;
-  stroke: var(--color-people-shade);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  opacity: calc(0.3 * var(--fig-light));
-}
 .together-cast { fill: var(--color-people-shade); opacity: calc(0.26 * var(--fig-light)); }
-.together-shine { fill: var(--color-people-shine); }
 .together-gloss {
   fill: none;
   stroke: var(--color-people-shine);
   stroke-width: 2.6;
   stroke-linecap: round;
 }
-.together-cheek { fill: var(--color-people-blush); opacity: 0; }
 /* asleep until they are in, or woken by the pointer */
 .together-eyes, .together-smile { opacity: 0; }
 .together-hum, .together-shut { opacity: 1; }
 .together-fill, .together-ink, .together-line {
   transition: fill var(--dur-pane) var(--ease-out-soft), stroke var(--dur-pane) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft);
 }
-.together-eyes, .together-cheek { transition: opacity var(--dur-quick) var(--ease-out-soft); }
+.together-eyes { transition: opacity var(--dur-quick) var(--ease-out-soft); }
 
 /* ---------- over their head ---------- */
 .together-tag {
@@ -189,7 +178,6 @@ button.together-seat[aria-disabled="true"] { cursor: default; }
 .together-seat:is(.is-on, .is-invitable:focus-visible):has([data-hue="5"]) { --fig-fill: var(--color-people-5); }
 .together-seat:is(.is-on, .is-invitable:focus-visible) :is(.together-eyes, .together-smile) { opacity: 1; }
 .together-seat:is(.is-on, .is-invitable:focus-visible) :is(.together-hum, .together-shut) { opacity: 0; }
-.together-seat:is(.is-on, .is-invitable:focus-visible) .together-cheek { opacity: 0.34; }
 @media (hover: hover) {
   .together-seat.is-invitable:hover {
     --fig-ink: var(--color-people-ink);
@@ -204,7 +192,6 @@ button.together-seat[aria-disabled="true"] { cursor: default; }
   button.together-seat.is-invitable:hover:has([data-hue="5"]) { --fig-fill: var(--color-people-5); }
   .together-seat.is-invitable:hover :is(.together-eyes, .together-smile) { opacity: 1; }
   .together-seat.is-invitable:hover :is(.together-hum, .together-shut) { opacity: 0; }
-  .together-seat.is-invitable:hover .together-cheek { opacity: 0.34; }
 }
 button.together-seat:focus-visible { outline: none; }
 button.together-seat:focus-visible .together-name {
@@ -260,7 +247,7 @@ button.together-seat:focus-visible .together-name {
   .together-head > .together-face { translate: calc(var(--look-x, 0) * 3%) calc(var(--look-y, 0) * 1.2%); }
   .together-head > .together-eyes { translate: calc(var(--look-x, 0) * 4%) calc(var(--look-y, 0) * 1.8%); transition: translate var(--dur-pane) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft); }
   .together-head { animation: together-nod 5.2s ease-in-out infinite alternate; }
-  .together-eyes { transform-origin: 50% 29.3%; animation: together-blink 5.6s linear infinite; }
+  .together-eyes { transform-origin: 50% 25.3%; animation: together-blink 5.6s linear infinite; }
   .together-body, .together-head, .together-eyes { animation-delay: calc(var(--fig-beat, 0) * -0.83s); }
   /* asleep: slower, and the head hangs */
   .together-seat:not(.is-on) :is(.together-body, .together-head) { animation-duration: 7.5s; }

@@ -18,7 +18,7 @@
 
 import { useEffect, useState } from "react";
 import { derivedImageSrc, loadDerivedImage, peekExactImage, retainCachedImage, type CachedImageEntry, type DerivedImage } from "../lib/imageCache";
-import { CUTOUT_SIZE, cutGround, cutoutSize } from "./cutoutCore";
+import { CUTOUT_RULE, CUTOUT_SIZE, cutGround, cutoutSize } from "./cutoutCore";
 import type { CutReply, CutRequest } from "./cutoutWorker";
 
 // ---------- the worker ----------
@@ -90,7 +90,7 @@ async function cut(src: string): Promise<{ blob: Blob | null; width: number; hei
 // ---------- a still that names its file: kept in the image cache ----------
 
 /** the cache's name for `stable` cut out (the file's own address with its version: Avatar.tsx) */
-export const cutoutSrc = (stable: string) => derivedImageSrc("cutout", [stable, CUTOUT_SIZE]);
+export const cutoutSrc = (stable: string) => derivedImageSrc("cutout", [stable, CUTOUT_SIZE, CUTOUT_RULE]);
 
 async function makeKept(src: string): Promise<DerivedImage | null> {
   const made = await cut(src);

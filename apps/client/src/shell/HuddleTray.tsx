@@ -25,7 +25,8 @@ import { inviteRows, pingGroups, type PingRow } from "../chat/pingLogic";
 import { othersOn, useWhereabouts } from "../lib/whereabouts";
 import { CameraAim, AimGlyph, type Aim } from "../panels/CameraAim";
 import { moverOf } from "../lib/cameraMove";
-import { CallVideo, LeaveGlyph, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph } from "../panels/HuddleCall";
+import { CallVideo, Portrait } from "../panels/HuddleCall";
+import { LeaveGlyph, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, ScreenGlyph } from "../panels/callGlyphs";
 import "./huddleTray.css";
 
 // ---------------------------------------------------------------- the call's sound, here

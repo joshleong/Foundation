@@ -1,100 +1,45 @@
 /**
- * The server switch (SPEC §3 "The server switch"; Josh, 2026-11-13: "an option button at the bottom
- * right to start the local server or connect to the flowform server for local testing. have it expand
- * to show both options"). Collapsed, a glass pill bottom right: a dot for whether the server this app
- * uses answers, and its address. Pressed, it opens upward into both ways to have a server:
- *  - **This computer**: Start runs Foundation's server here (the desktop app does it,
- *    src-tauri/src/local_server.rs), either the one built into the app (its data in the app's own
- *    folder; a teammate with no checkout has this) or a checkout's; once it answers, the app uses it
- *    and reloads. One a person started and didn't stop starts again when the app next opens.
- *  - **Remote server**: an address (Flowform's server to begin with); Connect points the app there and
- *    reloads, to sign in on that server.
- * Shown where the app can point elsewhere (the desktop app, or a page on another site's server),
- * over everything, the sign-in page included. `ServerSwitchView` is presentational for `#/design`.
+ * The server switch (SPEC §3 "The server switch"): a pill that names the server this app uses, with a dot for whether
+ * it answers, and the selector it opens (ServerPanel.tsx): the servers as a map, then one server's own page.
+ * Signed in, it sits right of Settings in the side menu's foot and opens in the menu's own flow; before sign-in it
+ * keeps the bottom-right corner, over everything, since it can be what lets a person sign in.
  *
- * 2026-11-20 (Josh: "It's unclear to what server ChatForm is being connected to"): the panel first says which
- * server this is (ServerAbout.tsx: this computer, another on your network, or a hosted Foundation; its
- * address, version, what it serves, since when it's up, who's here, its data folder to an admin), then
- * **On your network** (the switch, the addresses, Invite someone, who's signed in from where), and folds
- * the two ways to change server under **Use another server** while the one in use answers.
+ * This file owns the calls: whether the server in use answers, what the others say (look.ts), starting and stopping
+ * this computer's (the desktop app, src-tauri/src/local_server.rs; one a person started and didn't stop starts again
+ * when the app next opens), and pointing the app at another (it reloads there, to sign in if need be).
+ * `ServerSwitchView` is presentational for `#/design`.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { springs } from "@foundation/ui";
-import { BEARER, SERVER, chooseServer } from "../lib/api";
+import { BEARER, SERVER, chooseServer, sessionAt } from "../lib/api";
+import { useConfirmedGrids } from "../lib/grids";
 import { inDesktop } from "../update/updater";
 import { useUi } from "../state/ui";
 import { RESTART_EVENT, answers, localStatus, startLocal, stopLocal } from "./desktop";
-import {
-  FOLDER_DEFAULT,
-  LOCAL_PORT,
-  LOCAL_SERVER,
-  REMOTE_DEFAULT,
-  TAILNET,
-  companyServers,
-  initialKind,
-  isAbsoluteFolder,
-  isLocalServer,
-  pillState,
-  serverOrigin,
-  shortAddress,
-  startHelp,
-  startsAtLaunch,
-  type CompanyServer,
-  type LocalKind,
-  type LocalPhase,
-  type CompanyReach,
-  companyReachOf,
-  type Reach,
-} from "./model";
-import { ErrorCard } from "../components/ErrorCard";
-import { NetworkSectionView, ServerAboutView, takeServerPanelWish, type NetworkSectionProps } from "./ServerAbout";
-import { OPEN_SERVER_PANEL, buildPage, copyText, listSessions, makeInvite, setNetwork, signOutSession, useServerInfo, type Invite, type NetworkSession, type ServerInfo } from "./info";
+import { FOLDER_DEFAULT, LOCAL_SERVER, initialKind, isAbsoluteFolder, isLocalServer, pillState, serverOrigin, startsAtLaunch, type LocalKind, type LocalPhase, type Reach } from "./model";
+import { takeServerPanelWish, type NetworkSectionProps } from "./ServerAbout";
+import { OPEN_SERVER_PANEL, buildPage, copyText, listSessions, makeInvite, setNetwork, signOutSession, useServerInfo, type Invite, type NetworkSession } from "./info";
+import { COMPANY_SERVERS } from "./company";
+import { forgetServer, knownServers, rememberServer } from "./known";
+import { lookAt } from "./look";
+import { ServerGlyph } from "./ServerMap";
+import { ServerPanelView, type ServerPage, type ServerPanelProps } from "./ServerPanel";
+import { computerName, originOf, readGrids, serverRows, type GridsSeen, type ServerLook } from "./servers";
 import "./server.css";
+import "./servers.css";
 
-const WINDOWS = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
 const FOLDER_KEY = "foundation-server-folder";
-const REMOTE_KEY = "foundation-server-remote";
 /** which kind "This computer" offers (the person's last pick) */
 const KIND_KEY = "foundation-server-kind";
 /** the kind a person started here and hasn't stopped: started again when the app opens */
 const LAST_KEY = "foundation-server-started";
 
-export interface ServerSwitchViewProps {
+export interface ServerSwitchViewProps extends ServerPanelProps {
   open: boolean;
-  /** the server this app uses now (an origin) */
-  current: string;
   reach: Reach;
-  /** the desktop app: it can start a server here */
-  desktop: boolean;
   local: LocalPhase;
-  /** something answers on this computer's port */
-  localListening: boolean;
-  /** this app started that server */
-  localOurs: boolean;
-  /** an earlier run of this app started it (the switch's way): it can be stopped and restarted from here */
-  localAdopted?: boolean;
-  /** which kind Start runs: the app's own server or a checkout's */
-  kind: LocalKind;
-  /** this build carries its own server (not `tauri dev`) */
-  builtIn: boolean;
-  /** the kind and folder of the one this app started */
-  runningKind?: LocalKind | null;
-  runningFolder?: string | null;
-  folder: string;
-  /** why starting failed, in the server's or the app's own words */
-  message?: string | null;
-  /** this computer runs Windows (the way out of a reserved port is Windows's); #/design pins it */
-  windows?: boolean;
-  onDismissError?: () => void;
-  remote: string;
-  remoteError?: string | null;
-  /** the company's own servers, one press each (model.ts `COMPANY_SERVERS_DEFAULT`) */
-  companies?: CompanyServer[];
-  /** how each answered when the panel opened, by id */
-  companyReach?: Record<string, CompanyReach>;
-  onUseCompany?: (url: string) => void;
   /** a still for #/design: no glass motion */
   still?: boolean;
   /** in the top bar: the panel drops down from the pill instead of rising from the corner */
@@ -105,216 +50,20 @@ export interface ServerSwitchViewProps {
   /** #/design: the side menu's open panel alone, drawn where it stands (its pill is drawn in the band) */
   panelOnly?: boolean;
   onToggle?: () => void;
-  onStart?: () => void;
-  onStop?: () => void;
-  onRestart?: () => void;
-  onUseLocal?: () => void;
-  onKind?: (k: LocalKind) => void;
-  onFolder?: (v: string) => void;
-  onRemote?: (v: string) => void;
-  onConnect?: () => void;
-  /** what the server says it is (GET /api/server); none: it isn't answering, or not asked yet */
-  info?: ServerInfo | null;
-  /** On your network, when the server says (signed in) */
-  network?: Omit<NetworkSectionProps, "info"> | null;
-  /** the two ways to change server are shown (else folded under "Use another server") */
-  optionsOpen?: boolean;
-  onOptions?: () => void;
-  now?: number;
 }
 
-const sameOrigin = (a: string, b: string) => {
-  try {
-    return new URL(a).origin === new URL(b).origin;
-  } catch {
-    return false;
-  }
-};
-
-/** the company's servers this build offers (VITE_FOUNDATION_SERVERS, else model.ts's defaults) */
-export const COMPANY_SERVERS = companyServers(import.meta.env.VITE_FOUNDATION_SERVERS as string | undefined);
-
 export function ServerSwitchView(p: ServerSwitchViewProps) {
-  const currentIsLocal = isLocalServer(p.current);
-  const pill = pillState(p.reach, p.local, currentIsLocal);
-  const starting = p.local === "starting";
-  const onCompany = !!p.companies?.some((c) => sameOrigin(c.url, p.current));
+  const now = p.rows.find((r) => r.inUse) ?? p.rows[0];
+  const pill = pillState(p.reach, p.local, now.id === "here");
   const panel = (
     <section
       className={`server-switch-panel${p.host !== undefined ? " is-inline" : " f-glass"}`}
       role={p.host === undefined && !p.still ? "dialog" : "region"}
       aria-modal={p.host === undefined && !p.still ? "true" : undefined}
-      aria-label="Server settings"
+      aria-label="Servers"
       id="server-switch-panel"
     >
-      <header className="server-switch-head">
-        <span className="f-eyebrow">Server</span>
-        <span className="server-switch-now">
-          <i className="server-switch-dot" data-tone={pill.tone} />
-          <code>{shortAddress(p.current)}</code>
-          <span>{pill.word}</span>
-        </span>
-      </header>
-
-      {p.info && <ServerAboutView info={p.info} current={p.current} now={p.now} onRestart={currentIsLocal && p.localListening && (p.localOurs || p.localAdopted) ? p.onRestart : undefined} />}
-      {p.info?.network && p.network && <NetworkSectionView info={p.info} {...p.network} now={p.now} />}
-      {/* the company's servers (2026-12-04): one press each, whatever else is folded */}
-      {!!p.companies?.length && (
-        <div className="server-switch-option server-switch-companies" data-companies>
-          <div className="server-switch-option-head">
-            <strong>Company servers</strong>
-            {p.companies.every((c) => c.url.endsWith(`.${TAILNET}`)) && <span className="server-switch-hint">over Tailscale</span>}
-          </div>
-          {p.companies.map((c) => {
-            const inUse = sameOrigin(c.url, p.current);
-            const reach = p.companyReach?.[c.id];
-            return (
-              <div key={c.id} className="server-switch-company" data-current={inUse || undefined} data-company={c.id}>
-                <i className="server-switch-dot" data-tone={reach === "up" ? "ok" : reach === "down" ? "bad" : "warn"} aria-hidden />
-                <span className="server-switch-company-name">
-                  <b>{c.name}</b>
-                  <span>
-                    <code>{shortAddress(c.url)}</code>
-                    {reach === "down" ? (c.url.endsWith(`.${TAILNET}`) ? " · can't reach (on Tailscale?)" : " · can't reach") : reach === "nogrids" ? " · ChatForm only: it doesn't share grids yet" : reach === "up" ? "" : reach === "checking" ? " · checking…" : ""}
-                  </span>
-                  {c.about && <span className="server-switch-company-about">{c.about}</span>}
-                </span>
-                {inUse ? (
-                  <span className="server-switch-tag">In use</span>
-                ) : (
-                  <button type="button" className="f-pill" disabled={reach === "nogrids"} onClick={() => p.onUseCompany?.(c.url)} aria-label={`Use the ${c.name} server`}>
-                    Use
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {p.info && !p.optionsOpen && (
-        <button type="button" className="server-switch-more" aria-expanded={false} onClick={p.onOptions}>
-          Use another server <span aria-hidden>›</span>
-        </button>
-      )}
-
-      {(!p.info || p.optionsOpen) && (
-      <>
-      <div className="server-switch-option" data-current={currentIsLocal || undefined}>
-        <div className="server-switch-option-head">
-          <strong>This computer</strong>
-          {currentIsLocal && <span className="server-switch-tag">In use</span>}
-        </div>
-        {p.desktop && p.builtIn && !p.localListening && (
-          <div className="server-switch-kinds" role="radiogroup" aria-label="Which server to start">
-            {(
-              [
-                ["builtIn", "Built in"],
-                ["checkout", "From a checkout"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={p.kind === k}
-                className="f-pill server-switch-kind"
-                disabled={starting}
-                onClick={() => p.onKind?.(k)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        <p className="server-switch-lede">
-          Foundation’s own server on <code>localhost:{LOCAL_PORT}</code>
-          {p.localOurs && p.runningKind === "builtIn"
-            ? ", built into this app. Its data is in "
-            : p.localOurs && p.runningFolder
-              ? ", from "
-              : !p.desktop
-                ? "."
-                : p.kind === "builtIn"
-                  ? ", built into this app: nothing else to install. Its data stays in this app’s folder."
-                  : ", started from this checkout:"}
-          {p.localOurs && p.runningFolder && <code>{p.runningFolder}</code>}
-          {p.localOurs && p.runningKind === "builtIn" && "."}
-        </p>
-        {p.desktop && p.kind === "checkout" && !p.localOurs && (
-          <input
-            className="f-input server-switch-field server-switch-folder"
-            value={p.folder}
-            spellCheck={false}
-            aria-label="Foundation checkout folder"
-            disabled={starting || p.localOurs}
-            onChange={(e) => p.onFolder?.(e.target.value)}
-          />
-        )}
-        {p.local === "failed" && p.message && <ErrorCard message={p.message} {...(startHelp(p.message, p.windows ?? WINDOWS) ?? {})} onDismiss={p.onDismissError} />}
-        <div className="server-switch-actions">
-          {p.localListening ? (
-            <>
-              <span className="server-switch-state">
-                <i className="server-switch-dot" data-tone="ok" />
-                {p.localOurs ? "Running · started here" : p.localAdopted ? "Running · started here earlier" : "Running"}
-              </span>
-              {!currentIsLocal && (
-                <button type="button" className="f-pill is-accent" onClick={p.onUseLocal}>
-                  Use this server
-                </button>
-              )}
-              {(p.localOurs || p.localAdopted) && (
-                <>
-                  <button type="button" className="f-pill" onClick={p.onRestart} data-tip="Stop it and start it again: it runs the code that's there now (after an update, say)">
-                    Restart
-                  </button>
-                  <button type="button" className="f-pill" onClick={p.onStop}>
-                    Stop
-                  </button>
-                </>
-              )}
-            </>
-          ) : p.desktop ? (
-            <button type="button" className="f-pill is-accent" onClick={p.onStart} disabled={starting} aria-busy={starting || undefined}>
-              {starting ? "Starting…" : p.local === "failed" ? "Try again" : "Start the server"}
-            </button>
-          ) : (
-            <span className="server-switch-hint">
-              Not running. Start it with <code>npm run dev</code>.
-            </span>
-          )}
-        </div>
-      </div>
-
-      <form
-        className="server-switch-option"
-        data-current={(!currentIsLocal && !onCompany) || undefined}
-        onSubmit={(e) => {
-          e.preventDefault();
-          p.onConnect?.();
-        }}
-      >
-        <div className="server-switch-option-head">
-          <strong>Remote server</strong>
-          {!currentIsLocal && !onCompany && <span className="server-switch-tag">In use</span>}
-        </div>
-        <div className="server-switch-row">
-          <input
-            className="f-input server-switch-field"
-            value={p.remote}
-            spellCheck={false}
-            inputMode="url"
-            aria-label="Remote server address"
-            onChange={(e) => p.onRemote?.(e.target.value)}
-          />
-          <button type="submit" className="f-pill">
-            Connect
-          </button>
-        </div>
-        {p.remoteError ? <p className="server-switch-error" role="alert">{p.remoteError}</p> : <p className="server-switch-hint">Foundation reloads and signs in on that server.</p>}
-      </form>
-      </>
-      )}
+      <ServerPanelView {...p} />
     </section>
   );
 
@@ -368,11 +117,15 @@ export function ServerSwitchView(p: ServerSwitchViewProps) {
         className={`server-switch-pill${p.drop ? "" : " f-glass"}`}
         aria-expanded={p.open}
         aria-controls="server-switch-panel"
-        data-tip={p.open ? undefined : "The server this app uses: start one here, or connect to another"}
+        aria-label={`Server: ${now.name}, ${pill.word.toLowerCase()}`}
+        data-tip={p.open ? undefined : `${pill.word} · see the servers`}
         onClick={p.onToggle}
       >
         <i className="server-switch-dot" data-tone={pill.tone} />
-        <span className="server-switch-addr">{shortAddress(p.current)}</span>
+        <span className="server-pill-glyph" aria-hidden>
+          <ServerGlyph kind={now.kind} size={14} />
+        </span>
+        <span className="server-switch-addr">{now.name}</span>
         <span className="server-switch-caret" aria-hidden>
           {p.open !== !!p.drop ? "▾" : "▴"}
         </span>
@@ -422,45 +175,22 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
   const [builtIn, setBuiltIn] = useState(false);
   const [kindPick, setKindPick] = useState<string | null>(() => read(KIND_KEY, "") || null);
   const kind = initialKind(kindPick, read(FOLDER_KEY, "") !== "", builtIn);
-  // the company's servers: whether each answers, asked each time the panel opens (an opaque answer is enough:
-  // it says the name resolved and something answered over HTTPS, which off the tailnet it doesn't)
-  const [companyReach, setCompanyReach] = useState<Record<string, CompanyReach>>({});
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    setCompanyReach(Object.fromEntries(COMPANY_SERVERS.map((c) => [c.id, "checking" as CompanyReach])));
-    for (const c of COMPANY_SERVERS) {
-      const stop = new AbortController();
-      const t = setTimeout(() => stop.abort(), 5000);
-      // its own word first, where this page may read it (model.ts companyReachOf); else, as before, whether
-      // anything answers there at all
-      const set = (now: CompanyReach) => live && setCompanyReach((r) => ({ ...r, [c.id]: now }));
-      fetch(`${c.url}/api/health`, { cache: "no-store", credentials: "omit", signal: stop.signal })
-        .then((res) => res.json())
-        .then(
-          (body) => set(companyReachOf(body, true)),
-          () =>
-            fetch(`${c.url}/api/health`, { mode: "no-cors", cache: "no-store", signal: stop.signal }).then(
-              () => set(companyReachOf(null, true)),
-              () => set(companyReachOf(null, false)),
-            ),
-        )
-        .finally(() => clearTimeout(t));
-    }
-    return () => {
-      live = false;
-    };
-  }, [open]);
+  const [page, setPage] = useState<ServerPage>({ at: "list" });
+  const [known, setKnown] = useState(knownServers);
   const [running, setRunning] = useState<{ kind: LocalKind | null; folder: string | null }>({ kind: null, folder: null });
-  const [remote, setRemote] = useState(() => read(REMOTE_KEY, isLocalServer(current) ? REMOTE_DEFAULT : current));
-  const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [add, setAdd] = useState({ url: "", name: "" });
+  const [addError, setAddError] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const startingRef = useRef(false);
   /** the failure a person put away: the app still reports that exit, and it isn't shown again */
   const dismissedRef = useRef<string | null>(null);
   // what the server says it is, and On your network (ServerAbout.tsx)
   const { info, setInfo, refresh: refreshInfo } = useServerInfo(shown && open && reach !== "down", 5000);
-  const [optionsOpen, setOptionsOpen] = useState(!bar);
+  // a computer that has said its name is known by it from then on
+  const said = isLocalServer(current) ? null : computerName(info);
+  useEffect(() => {
+    if (said && !COMPANY_SERVERS.some((c) => originOf(c.url) === originOf(current)) && !knownServers().find((k) => k.url === originOf(current))?.name) setKnown(rememberServer({ url: current, name: said }));
+  }, [said, current]);
   const [invite, setInvite] = useState<Invite | null>(null);
   const [sessions, setSessions] = useState<NetworkSession[]>([]);
   const [netBusy, setNetBusy] = useState<string | null>(null);
@@ -573,6 +303,34 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
       return null;
     }
   }, []);
+  // what the others say, asked as the selector opens, when one is added and on Try again (look.ts)
+  const [looks, setLooks] = useState<Record<string, ServerLook>>({});
+  const [asked, lookAgain] = useState(0);
+  const others = useMemo(() => {
+    const list = [...COMPANY_SERVERS, ...known].map((s) => originOf(s.url));
+    if (listening && !isLocalServer(current)) list.push(LOCAL_SERVER);
+    return [...new Set(list)].filter((o) => o !== originOf(current)).join(" ");
+  }, [known, listening, current]);
+  useEffect(() => {
+    if (!shown || !open || !others) return;
+    let live = true;
+    setLooks({});
+    for (const o of others.split(" ")) void lookAt(o, sessionAt(o)).then((look) => live && setLooks((l) => ({ ...l, [o]: look })));
+    return () => {
+      live = false;
+    };
+  }, [shown, open, others, asked]);
+  // the one in use: its grids are the app's own list; in the corner nobody is signed in
+  const mine = useConfirmedGrids();
+  const currentGrids: GridsSeen = useMemo(() => (!bar ? { say: "sign-in" } : mine ? { say: "list", grids: readGrids({ boards: mine }) ?? [] } : { say: "asking" }), [bar, mine]);
+  const rows = serverRows({ current, reach, currentGrids, local, listening, desktop: inDesktop, companies: COMPANY_SERVERS, known, looks });
+  // it opens on the choice, unless something is happening on a page of its own
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current && !startingRef.current) setPage({ at: "list" });
+    wasOpen.current = open;
+  }, [open]);
+
   useEffect(() => {
     if (!shown || !open) return;
     void refreshLocal();
@@ -587,6 +345,8 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
+      // one step at a time: a page goes back to the list, the list closes
+      if (page.at !== "list") return setPage(page.at === "network" ? { at: "server", id: isLocalServer(current) ? "here" : originOf(current) } : { at: "list" });
       setOpen(false);
       root.current?.querySelector<HTMLButtonElement>(".server-switch-pill")?.focus();
     };
@@ -600,19 +360,21 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("pointerdown", down, true);
     };
-  }, [open, host]);
+  }, [open, host, page, current]);
 
   const goLocal = () => (isLocalServer(current) ? window.location.reload() : chooseServer(LOCAL_SERVER));
 
   const start = async (k: LocalKind = kind) => {
     const f = folder.trim();
     if (k === "checkout" && !isAbsoluteFolder(f)) {
+      setPage({ at: "server", id: "here" });
       setLocal("failed");
       setMessage("Give the checkout's full path, like C:\\Dev\\Foundation.");
       return;
     }
     if (k === "checkout") keep(FOLDER_KEY, f);
     setMessage(null);
+    setPage({ at: "server", id: "here" });
     // a new try: the same failure, if it comes again, is shown again
     dismissedRef.current = null;
     setLocal("starting");
@@ -693,14 +455,13 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
     return () => window.removeEventListener(RESTART_EVENT, go);
   }, [shown]);
 
-  const connect = () => {
-    const r = serverOrigin(remote);
-    if (!r.ok) {
-      setRemoteError(r.reason);
-      return;
-    }
-    keep(REMOTE_KEY, r.origin);
-    chooseServer(r.origin);
+  /** a typed address goes on the list and opens on its own page, which says what is there before anyone goes */
+  const addServer = () => {
+    const r = serverOrigin(add.url);
+    if (!r.ok) return setAddError(r.reason);
+    if (!isLocalServer(r.origin)) setKnown(rememberServer({ url: r.origin, name: add.name }));
+    setAdd({ url: "", name: "" });
+    setPage({ at: "server", id: isLocalServer(r.origin) ? "here" : r.origin });
   };
 
   if (!shown || ui.presenting) return null;
@@ -712,25 +473,34 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
         drop={where === "bar"}
         host={where === "pane" ? (host ?? null) : undefined}
         open={open}
-        current={current}
+        page={page}
+        onPage={(to) => {
+          setPage(to);
+          setAddError(null);
+        }}
+        rows={rows}
         reach={reach}
-        desktop={inDesktop}
         local={local}
-        localListening={listening}
-        localOurs={ours}
-        localAdopted={Boolean(adopted)}
+        desktop={inDesktop}
+        localOurs={ours || Boolean(adopted)}
         kind={kind}
         builtIn={builtIn}
-        runningKind={running.kind}
-        runningFolder={running.folder}
+        runningKind={running.kind ?? adopted}
         folder={folder}
         message={message}
-        remote={remote}
-        remoteError={remoteError}
-        companies={COMPANY_SERVERS}
-        companyReach={companyReach}
-        onUseCompany={(url) => chooseServer(url)}
         onToggle={() => setOpen((o) => !o)}
+        onUse={(r) => {
+          if (r.id === "here") return goLocal();
+          chooseServer(r.url);
+        }}
+        onLookAgain={() => {
+          lookAgain((n) => n + 1);
+          void answers(current).then((ok) => setReach(ok ? "up" : "down"));
+        }}
+        onForget={(r) => {
+          setKnown(forgetServer(r.url));
+          setPage({ at: "list" });
+        }}
         onDismissError={() => {
           dismissedRef.current = message;
           setLocal("stopped");
@@ -739,7 +509,6 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
         onStart={() => void start()}
         onStop={() => void stop()}
         onRestart={() => void restart()}
-        onUseLocal={goLocal}
         onKind={(k) => {
           setKindPick(k);
           keep(KIND_KEY, k);
@@ -749,15 +518,15 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
           }
         }}
         onFolder={setFolder}
-        onRemote={(v) => {
-          setRemote(v);
-          setRemoteError(null);
+        add={add}
+        addError={addError}
+        onAdd={(d) => {
+          setAdd(d);
+          setAddError(null);
         }}
-        onConnect={connect}
+        onAdded={addServer}
         info={reach === "down" ? null : info}
         network={network}
-        optionsOpen={optionsOpen || reach === "down"}
-        onOptions={() => setOptionsOpen(true)}
       />
     </div>
   );

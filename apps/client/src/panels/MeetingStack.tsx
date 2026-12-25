@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { IconEdit, IconLink, IconLock, IconMore } from "../chat/Icons";
 import { getState, requestSnap } from "../state/store";
-import { CamGlyph, MicGlyph } from "./HuddleCall";
+import { CamGlyph, MicGlyph } from "./callGlyphs";
 import type { HuddleRoom, RoomView } from "../lib/huddle";
 import { api } from "../lib/api";
 import { toast } from "../state/ui";

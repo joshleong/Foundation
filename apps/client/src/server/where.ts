@@ -1,38 +1,9 @@
 /**
- * Which server this is, in words (the server panel and ChatForm's note; ServerAbout.tsx). Pure, so it's
+ * What a server says of itself, in words (a server's Details; ServerAbout.tsx). Pure, so it's
  * tested on its own (test/serverInfo.test.ts).
  */
-import { isLocalServer } from "./model";
-
-/** where the server is, as a person would say it */
-export type Where = "this-computer" | "network" | "hosted";
-
-const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/;
-
-/** this computer, another on the network, or a hosted one: from the address the app uses and what the server says */
-export function whereIs(current: string, info: { kind: "local" | "network" | "hosted" } | null): Where {
-  if (isLocalServer(current)) return "this-computer";
-  let host = "";
-  try {
-    host = new URL(current).hostname.toLowerCase();
-  } catch {
-    /* not an address */
-  }
-  if (PRIVATE.test(host) || host.endsWith(".local") || (host && !host.includes(".")) || info?.kind === "network") return "network";
-  return "hosted";
-}
-
-export const WHERE_LABEL: Record<Where, string> = {
-  "this-computer": "This computer",
-  network: "Another computer on your network",
-  hosted: "A hosted Foundation",
-};
-/** the dim line ChatForm's strip shows */
-export const WHERE_NOTE: Record<Where, string> = {
-  "this-computer": "on this computer",
-  network: "on a computer on your network",
-  hosted: "on a hosted server",
-};
+/** a private network's own addresses */
+export const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/;
 
 /** "since 09:14 · 3 h" */
 export function upSince(startedAt: number, now = Date.now()): string {

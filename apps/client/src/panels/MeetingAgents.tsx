@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { GRID_PLACE, meetingHelpers, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
-import { Avatar } from "../characters/Avatar";
+import { Avatar, emptyBelow } from "../characters/Avatar";
 import { CouncilSilhouette } from "../characters/Council";
 import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { playVoice } from "../lib/meetingAudio";
@@ -97,7 +97,8 @@ export function MeetingAvatar({ name, character, mood, still, voiceLevel }: {
   const face = character?.meetingRig && !still
     ? { ...character, files: { ...character.files, mavatar: character.meetingRig } } : character;
   const spare = useSpareFaces([name], !character)[name];
-  return <span className="meeting-avatar" data-meeting-avatar={name} data-mood={mood} aria-hidden="true">
+  return <span className="meeting-avatar" data-meeting-avatar={name} data-mood={mood} aria-hidden="true"
+    onLoadCapture={e => { if (e.target instanceof HTMLImageElement) e.target.style.setProperty("--below", String(emptyBelow(e.target))); }}>
     {face && <Avatar key={face.id} character={face} mood={mood} framing="bust" still={still} voiceLevel={voiceLevel} />}
     <CouncilSilhouette character={character ?? spare} />
   </span>;
@@ -193,7 +194,7 @@ function CouncilRows({ rows, ask, show, local }: { rows: Rows; local?: string | 
   const faces = meetingSeats(useRoster(), rows.map((row) => row.name));
   return <>
     <p className="huddle-pop-note">{local !== undefined ?
-      "Say a name to ask about a note, table or checklist. The local model uses recent discussion and excerpts from this section. Only you can ask it to add a card." :
+      "Say a name to ask about a note, table or checklist. With just the two of you, simply talk. The local model uses recent discussion and excerpts from this section. Only you can ask it to add a card." :
       "Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits."}</p>
     {rows.map((row) => {
       const { name, agent, place, placeName, seatId, status } = row;
