@@ -38,4 +38,6 @@ test("a chat server has them only when it says so", () => {
   assert.equal(chatCan(true, null, "company-emoji"), false);
   assert.equal(chatCan(true, ["files"], "company-emoji"), false);
   assert.equal(chatCan(true, ["company-emoji"], "company-emoji"), true);
+  // the GIF shelf is asked the same way
+  assert.deepEqual([chatCan(false, null, "gifs"), chatCan(true, ["files"], "gifs"), chatCan(true, ["gifs"], "gifs")], [true, false, true]);
 });

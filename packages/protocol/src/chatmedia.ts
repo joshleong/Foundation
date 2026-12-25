@@ -3,6 +3,8 @@
  * conversation was put on a grid. Rules of who may do what are the server's (apps/server/src/chatemoji.ts, chatgifs.ts).
  */
 
+import type { ChatFile } from "./chat.ts";
+
 // ---------------------------------------------------------------- company emoji
 
 /** a `:name:` picture someone here added. An archived one is offered to nobody, and still drawn where it was used */
@@ -35,3 +37,18 @@ export function companyEmojiName(raw: string): string {
 }
 
 export const companyEmojiSrc = (id: string, still = false): string => `/api/chat/emoji/${encodeURIComponent(id)}/picture${still ? "?still=1" : ""}`;
+
+/**
+ * A GIF on this person's shelf (apps/server/src/chatgifs.ts): one they kept, or one in a conversation they can read.
+ * The same picture sent five times is on it once, as it was last sent.
+ */
+export interface ChatGif {
+  file: ChatFile;
+  /** what was said with it, as much as a line holds; "" when nothing was */
+  words: string;
+  /** who sent it, and where; null when it is on no message they can read (they put it up themselves) */
+  from: { message: string; channel: { id: string; name: string }; by: string } | null;
+  at: number;
+  /** they kept it */
+  kept: boolean;
+}

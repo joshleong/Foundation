@@ -9,6 +9,9 @@ import { useCallback, useEffect, useState } from "react";
 import type { ChatFile, ChatFileEntry } from "@foundation/protocol";
 import { ChatImage, chatFileLink } from "./chatFiles";
 import { Lightbox, fileSrcOf } from "./Files";
+import { FLOWFORM } from "../backend/line";
+import { GifImage } from "./Gif";
+import { isGif } from "./serverLogic";
 import { bytes, fileKind } from "./logic";
 import { channelFiles } from "./model";
 import { IconDownload, IconFile } from "./Icons";
@@ -37,7 +40,7 @@ export function FilesPanelView({ files, more, loading, why, onMore, srcOf = file
           <div className="chat-files-grid">
             {pictures.map((x) => (
               <button key={`${x.message}:${x.file.id}`} type="button" className="chat-files-thumb" onClick={() => setBig(x.file)} aria-label={`Open ${x.file.name}`} data-tip={`${x.file.name} · ${x.author.name} · ${ago(x.createdAt)}`} data-files-thumb={x.file.name}>
-                <ChatImage src={srcOf(x.file)} alt={x.file.name} tier={256} fit="cover" />
+                {isGif(x.file) && !FLOWFORM ? <GifImage src={srcOf(x.file)} alt={x.file.name} runs={false} fit="cover" /> : <ChatImage src={srcOf(x.file)} alt={x.file.name} tier={256} fit="cover" />}
               </button>
             ))}
           </div>

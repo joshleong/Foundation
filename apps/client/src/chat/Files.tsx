@@ -21,8 +21,10 @@ import type { ChatFile, ChatLinkPreview } from "@foundation/protocol";
 import { CadAttachment } from "./CadAttachment";
 import { ChatImage, chatFileLink, useChatFileSrc } from "./chatFiles";
 import { CHAT_REMOTE } from "./server";
-import { chatPictureTier, pictureBox } from "./serverLogic";
+import { chatPictureTier, isGif, pictureBox } from "./serverLogic";
 import { bytes, fileKind, previewShape } from "./logic";
+import { FLOWFORM } from "../backend/line";
+import { GifPicture } from "./Gif";
 import { IconDownload, IconFile } from "./Icons";
 import "./bell.css";
 
@@ -38,9 +40,11 @@ export function ChatFiles({ files, srcOf = fileSrcOf }: { files: ChatFile[]; src
     <div className="chat-files">
       {pictures.length > 0 && (
         <div className={`chat-pictures${pictures.length > 1 ? " is-many" : ""}`}>
-          {pictures.map((f) => (
-            <Picture key={f.id} file={f} src={srcOf(f)} many={pictures.length > 1} onOpen={() => setBig(f)} />
-          ))}
+          {pictures.map((f) => {
+            // a GIF can be held still, and stops off screen (the Flowform line draws it as it did)
+            const Draw = isGif(f) && !FLOWFORM ? GifPicture : Picture;
+            return <Draw key={f.id} file={f} src={srcOf(f)} many={pictures.length > 1} onOpen={() => setBig(f)} />;
+          })}
         </div>
       )}
       {rest.map((f) => (
@@ -144,7 +148,7 @@ export function Lightbox({ file, src, onClose }: { file: ChatFile | null; src: s
           aria-label={file.name}
         >
           <motion.figure initial={{ scale: 0.96, y: 8 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.98, y: 4 }} transition={{ type: "spring", stiffness: 420, damping: 36 }}>
-            <ChatImage src={src} alt={file.name} tier="orig" fit="contain" />
+            {isGif(file) && !FLOWFORM ? <GifPicture file={file} src={src} large /> : <ChatImage src={src} alt={file.name} tier="orig" fit="contain" />}
             <figcaption>
               <span title={file.name}>{file.name}</span>
               <span className="chat-file-meta">{bytes(file.size)}</span>

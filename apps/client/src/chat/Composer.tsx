@@ -28,6 +28,11 @@ import { emojiSetNow, emojiTone, emojiUses, loadEmojiSet, noteUse, useEmojiSet }
 import { companyEmojiNow, loadCompanyEmoji, offered, useCompanyEmoji } from "./companyEmoji";
 import { searchCompanyEmoji } from "./companyEmojiText";
 import { EmojiMark } from "./EmojiMark";
+import { ChatImage } from "./chatFiles";
+import { GifImage } from "./Gif";
+import { GifShelf } from "./GifShelf";
+import { gifsHere } from "./gifs";
+import { isGif } from "./serverLogic";
 import { FLOWFORM } from "../backend/line";
 import { applyCompletion, applyFormat, bytes, findTrigger, matchChannels, matchMentions, readDraft, writeDraft, type Format, type MentionOption, type Trigger } from "./logic";
 import { CHAT_DROP, type ChatDropItem, type ChatPlace } from "./chatDrop";
@@ -119,6 +124,8 @@ export function Composer(p: ComposerProps) {
   const [pick, setPick] = useState(0);
   /** the button the emoji picker hangs from, while it is open */
   const [emoji, setEmoji] = useState<HTMLElement | null>(null);
+  /** the button the GIF shelf hangs from, while it is open */
+  const [gifs, setGifs] = useState<HTMLElement | null>(null);
   const [drag, setDrag] = useState(false);
   const [from, setFrom] = useState(false);
   /** @channel or @here in a big channel: asked once before it goes */
@@ -427,7 +434,11 @@ export function Composer(p: ComposerProps) {
         <div className="chat-chips">
           {chips.map((c) => (
             <div key={c.key} className={`chat-chip${c.error ? " is-bad" : ""}${c.id ? " is-done" : ""}`} data-chip={c.name}>
-              {c.thumb ? <img className="chat-chip-thumb" src={c.thumb} alt="" /> : <span className="chat-chip-thumb is-file">{c.name.split(".").pop()?.toUpperCase().slice(0, 4)}</span>}
+              {c.thumb ? (
+                <img className="chat-chip-thumb" src={c.thumb} alt="" />
+              ) : c.id && c.mime.startsWith("image/") && !FLOWFORM ? (
+                <span className="chat-chip-thumb">{isGif(c) ? <GifImage src={`/files/${c.id}`} alt="" runs={false} fit="cover" /> : <ChatImage src={`/files/${c.id}`} alt="" tier={256} fit="cover" />}</span>
+              ) : <span className="chat-chip-thumb is-file">{c.name.split(".").pop()?.toUpperCase().slice(0, 4)}</span>}
               <span className="chat-chip-text">
                 <span className="chat-chip-name" title={c.name}>{c.name}</span>
                 <span className="chat-chip-meta" role={c.error ? "alert" : undefined} title={c.error || undefined}>
@@ -563,6 +574,24 @@ export function Composer(p: ComposerProps) {
               </ToolBtn>
             )}
           </>
+        )}
+        {!p.noFiles && gifsHere() && (
+          <ToolBtn tip="GIFs" onClick={(el) => setGifs((x) => (x ? null : el))} on={!!gifs} label="GIFs">
+            <span className="chat-tool-gif" aria-hidden>GIF</span>
+          </ToolBtn>
+        )}
+        {gifs && (
+          <GifShelf
+            anchor={gifs}
+            onClose={(how) => {
+              setGifs(null);
+              if (how === "key") field.current?.focus();
+            }}
+            onPick={(f) => {
+              setGifs(null);
+              addUploaded({ ...f, url: `/files/${f.id}` });
+            }}
+          />
         )}
         <div className="chat-compose-emoji">
           <ToolBtn tip="Emoji" onClick={(el) => setEmoji((x) => (x ? null : el))} onNear={() => FLOWFORM || void loadEmojiSet().catch(() => {})} on={!!emoji} label="Emoji">

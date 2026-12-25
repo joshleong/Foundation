@@ -105,6 +105,8 @@ export type ChatFeature =
   | "files"
   /** the company's own emoji (docs in packages/protocol/src/chatmedia.ts) */
   | "company-emoji"
+  /** the GIF shelf: a person's GIFs, searched and kept */
+  | "gifs"
   | "pins"
   | "topics"
   | "members"
@@ -147,7 +149,7 @@ const FOUNDATION_ONLY: ChatFeature[] = ["huddles", "agents"];
 /** on a chat server: only when it lists them */
 const ONLY_WHEN_SAID: ChatFeature[] = ["files", "mentions", "share", "saved", "files-list", "reach"];
 /** the same, for pictures (packages/protocol/src/chatmedia.ts) */
-const PICTURES: ChatFeature[] = ["company-emoji"];
+const PICTURES: ChatFeature[] = ["company-emoji", "gifs"];
 /** a server that lists its features without "exact" has these whether it lists them or not (apps/chatserver does) */
 const NAMED_LATER: ChatFeature[] = ["edit", "delete", "search", "typing", "unread-from", "write"];
 

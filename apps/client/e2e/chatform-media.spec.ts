@@ -7,6 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Browser, type Page } from "@playwright/test";
+import { movingGif } from "../src/chat/demoGif";
 import { CLIENT, person, settle } from "./helpers";
 
 const SHOTS = fileURLToPath(new URL("../../../docs/evidence/2026-12-24_chatform-media/", import.meta.url));
@@ -49,32 +50,7 @@ async function picture(p: Page, w: number, h: number, words = "rev C"): Promise<
   return Buffer.from(url.split(",")[1], "base64");
 }
 
-/** a moving GIF: a light bar walking across a dark ground, `frames` of 0.12 s (its codes left unpacked, 7 bits a dot) */
-function gif(w: number, h: number, frames: number): Buffer {
-  const word = (n: number) => [n & 255, n >> 8];
-  const out: number[] = [...Buffer.from("GIF89a"), ...word(w), ...word(h), 0xf6, 0, 0];
-  for (let i = 0; i < 128; i++) out.push(...(i === 1 ? [250, 160, 90] : [40, 60, 90]));
-  out.push(0x21, 0xff, 11, ...Buffer.from("NETSCAPE2.0"), 3, 1, 0, 0, 0);
-  for (let f = 0; f < frames; f++) {
-    out.push(0x21, 0xf9, 4, 0, 12, 0, 0, 0, 0x2c, 0, 0, 0, 0, ...word(w), ...word(h), 0, 7);
-    const data: number[] = [];
-    let bits = 0;
-    let held = 0;
-    const put = (code: number) => {
-      bits |= code << held;
-      for (held += 8; held >= 8; held -= 8, bits >>= 8) data.push(bits & 255);
-    };
-    for (let i = 0; i < w * h; i++) {
-      if (i % 120 === 0) put(128);
-      put(Math.floor(((i % w) * frames) / w) === f ? 1 : 0);
-    }
-    put(129);
-    if (held) data.push(bits & 255);
-    for (let i = 0; i < data.length; i += 255) out.push(Math.min(255, data.length - i), ...data.slice(i, i + 255));
-    out.push(0);
-  }
-  return Buffer.from([...out, 0x3b]);
-}
+const gif = (w: number, h: number, frames: number, bar?: [number, number, number]) => Buffer.from(movingGif(w, h, frames, bar));
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(() => void mkdirSync(SHOTS, { recursive: true }));
@@ -281,6 +257,112 @@ test("company emoji: a person adds one, both use it, a moving one holds still wh
   await a.reload();
   await expect(mine.locator('.chat-text img[alt=":rev_c:"]')).toBeVisible({ timeout: 30_000 });
   await expect(mine.locator('[data-reaction=":rev_c:"] img')).toBeVisible();
+  await ada.context.close();
+  await kai.context.close();
+});
+
+/** does what is drawn there change on its own? (two looks, a little apart, up to `for` ms) */
+async function moves(at: ReturnType<Page["locator"]>, forMs = 1500): Promise<boolean> {
+  const clip = (await at.boundingBox())!;
+  const look = () => at.page().screenshot({ clip });
+  const first = await look();
+  for (const end = Date.now() + forMs; Date.now() < end; ) {
+    await at.page().waitForTimeout(150);
+    if (!first.equals(await look())) return true;
+  }
+  return false;
+}
+
+test("GIFs: they move on screen, hold still when told or asked for less motion, and are found again on the shelf by what was said", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ada = await person(browser, "Ada Lovelace", "ada@normal.dev");
+  const kai = await person(browser, "Kai Moreno", "kai@normal.dev", "company", { colorScheme: "light", reducedMotion: "reduce" });
+  for (const x of [ada, kai]) await x.context.request.post(`${CLIENT}/api/chat/slack/nudge`, { data: { dismissed: true } });
+  const a = ada.page;
+  const k = kai.page;
+  await openChat(a);
+  await say(a, "The first bracket came off the printer whole");
+  const choose = (p: Page, files: Array<{ name: string; mimeType: string; buffer: Buffer }>) => p.locator('[data-chat-composer="channel"] input[type=file][multiple]').setInputFiles(files);
+  await choose(a, [{ name: "dance.gif", mimeType: "image/gif", buffer: gif(240, 160, 8) }]);
+  await expect(a.locator('[data-chip="dance.gif"].is-done')).toBeVisible();
+  await composer(a).press("Enter");
+  // and one where Kai can't read it
+  const ask = ada.context.request;
+  const secret = (await (await ask.post(`${CLIENT}/api/chat/channels`, { data: { name: "party-plans", kind: "private" } })).json()).channel.id as string;
+  const cake = (await (await ask.post(`${CLIENT}/api/files?board=chat&name=cake.gif`, { data: gif(200, 200, 5, [220, 120, 170]), headers: { "content-type": "image/gif" } })).json()).file.id as string;
+  expect((await ask.post(`${CLIENT}/api/chat/channels/${secret}/messages`, { data: { text: "for the birthday", files: [cake], request_id: "cake-1" } })).ok()).toBe(true);
+
+  // it moves for Ada; told to hold still, it does; and away from the screen it is stopped
+  const shown = a.locator(".chat-timeline .chat-gif", { has: a.locator('button[aria-label="Open dance.gif"]') }).last();
+  const picture = shown.locator(".chat-gif-image");
+  await expect(picture).toHaveAttribute("data-gif", "moving");
+  await a.mouse.move(5, 5);
+  expect(await moves(picture), "moving").toBe(true);
+  await shown.hover();
+  await shown.locator("[data-gif-toggle]").click();
+  await a.mouse.move(5, 5);
+  await settle(a, 400);
+  expect(await moves(picture), "held still").toBe(false);
+  await a.screenshot({ path: `${SHOTS}08_gif-held-1440-night.png` });
+  await shown.locator("[data-gif-toggle]").click();
+  await expect(picture).toHaveAttribute("data-gif", "moving");
+  for (let i = 0; i < 3; i++) {
+    await composer(a).fill(Array.from({ length: 14 }, (_, n) => `${i}.${n} of a long list`).join("\n"));
+    await composer(a).press("Enter");
+  }
+  await expect(picture).not.toBeInViewport();
+  await expect(picture).toHaveAttribute("data-gif", "still");
+
+  // Kai asked for less motion: still until Kai presses play
+  await openChat(k);
+  await k.locator('button[aria-label="Open dance.gif"]').last().scrollIntoViewIfNeeded();
+  const theirs = k.locator(".chat-timeline .chat-gif").last();
+  await settle(k, 500);
+  expect(await moves(theirs.locator(".chat-gif-image")), "still for less motion").toBe(false);
+  await theirs.locator("[data-gif-toggle]").click();
+  await expect(theirs.locator(".chat-gif-image")).toHaveAttribute("data-gif", "moving");
+  // kept from the message
+  await theirs.locator("[data-gif-keep]").click();
+  await expect(theirs.locator("[data-gif-keep]")).toHaveAttribute("aria-pressed", "true");
+
+  // Ada's shelf, by the keyboard: found by what was said before it; nothing typed goes to anyone else
+  const elsewhere: string[] = [];
+  a.on("request", (r) => /^https?:/.test(r.url()) && !["localhost", "127.0.0.1"].includes(new URL(r.url()).hostname) && elsewhere.push(r.url()));
+  await a.locator('[data-chat-composer="channel"] button[aria-label="GIFs"]').click();
+  const shelf = a.locator(".chat-gifs");
+  await expect(shelf.locator("[data-gif-name]")).toHaveCount(2);
+  await settle(a, 500);
+  await a.screenshot({ path: `${SHOTS}09_gif-shelf-1440-night.png` });
+  await a.keyboard.type("bracket prin", { delay: 25 });
+  await expect(shelf.locator("[data-gif-name]")).toHaveCount(1);
+  await expect(shelf.locator('[data-gif-name="dance.gif"]')).toHaveAttribute("aria-selected", "true");
+  await a.keyboard.press("Enter");
+  await expect(shelf).toHaveCount(0);
+  await expect(a.locator('[data-chip="dance.gif"].is-done')).toBeVisible();
+  await composer(a).fill("and again");
+  await composer(a).press("Enter");
+  await expect(message(a, "and again").locator(".chat-gif")).toBeVisible();
+  expect(elsewhere).toEqual([]);
+
+  // Kai's: the kept one first, not a word of #party-plans, and one of Kai's own added
+  await k.setViewportSize({ width: 390, height: 844 });
+  const row = k.locator(".chat-side-row", { hasText: "general" }).first();
+  if (await row.isVisible()) await row.click();
+  await k.locator('[data-chat-composer="channel"] button[aria-label="GIFs"]').click();
+  const his = k.locator(".chat-gifs");
+  await expect(his.locator("[data-gif-name]")).toHaveCount(1);
+  await expect(his.locator('[data-gif-name="dance.gif"] .chat-gifs-kept')).toBeVisible();
+  await his.locator("[data-gif-file]").setInputFiles({ name: "slow clap.gif", mimeType: "image/gif", buffer: gif(160, 160, 4, [120, 200, 140]) });
+  await expect(his.locator("[data-gif-name]")).toHaveCount(2);
+  await settle(k, 500);
+  await k.screenshot({ path: `${SHOTS}10_gif-shelf-390-day.png` });
+  const box = (await his.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  // the composer's own row fits too
+  expect(await k.locator(".chat-compose-foot").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await k.locator(".chat-gifs-search").fill("birthday");
+  await expect(his.locator(".chat-gifs-none")).toContainText("birthday");
   await ada.context.close();
   await kai.context.close();
 });

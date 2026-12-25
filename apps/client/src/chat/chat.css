@@ -2735,6 +2735,12 @@
     padding: var(--space-1) var(--space-4) 0;
   }
 }
+/* a phone's composer leaves list and quote to be typed (`- `, `> `) */
+@container (max-width: 400px) {
+  .chat-compose-tools .chat-tool:nth-child(n + 6) {
+    display: none;
+  }
+}
 /* a narrow composer keeps bold, italic and strike, then nothing but attach, emoji and send */
 @container (max-width: 340px) {
   .chat-compose-tools .chat-tool:nth-child(n + 4) {

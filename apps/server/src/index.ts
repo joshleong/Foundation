@@ -665,6 +665,8 @@ networkRoutes(r);
 
 chatRoutes(r);
 (await import("./chatemoji.ts")).emojiRoutes(r); // the company's own emoji: a person adds one, removing archives it
+// the GIFs a person can already open, found by the words around them, and the ones they keep (chatgifs.ts)
+(await import("./chatgifs.ts")).gifRoutes(r);
 const reach = await import("./reach.ts"); // someone who isn't looking: their devices and their email (docs/reach.md)
 reach.reachRoutes(r);
 reach.startReach();
