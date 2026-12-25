@@ -1,0 +1,217 @@
+/**
+ * Screens, in the Clipboard (docs/screens.md): the room's displays paired with this server. Pick a grid
+ * and press Show to put it on one, live; Stop clears it. Pair a screen takes the code the display
+ * shows. `ScreensView` draws (and #/design feeds it a specimen); `ScreensPane` feeds it from the server.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { FLOWFORM } from "../backend/line";
+import { isListedGrid, loadGrids, useGrids, type BoardRow } from "../lib/grids";
+import { CloseGlyph } from "../shell/glyphs";
+import { Select } from "../ui/Select";
+import { forgetScreen, listScreens, pairScreen, screenState, showOnScreen, SCREEN_KINDS, stopScreen, type Screen, type ScreenKind } from "./api";
+import "./screens.css";
+
+export const ScreenGlyph = ({ size = 16, kind = "browser" }: { size?: number; kind?: ScreenKind }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round">
+    {kind === "projector" ? (
+      <>
+        <rect x="1.8" y="5" width="12.4" height="6.4" rx="1.4" />
+        <circle cx="10.6" cy="8.2" r="1.6" />
+        <path d="M4 8.2h2.4M4 13l1-1.6M12 13l-1-1.6" />
+      </>
+    ) : (
+      <>
+        <rect x="1.6" y="2.6" width="12.8" height={kind === "vibe_board" ? 9.2 : 8.4} rx="1.2" />
+        {kind === "vibe_board" ? <path d="M4.5 13.6v-1.8M11.5 13.6v-1.8M3.6 13.6h8.8" /> : <path d="M6 13.6h4M8 11v2.6" />}
+      </>
+    )}
+  </svg>
+);
+
+export interface ScreensViewProps {
+  screens: Screen[];
+  grids: BoardRow[];
+  /** the grid each screen's picker starts on: the one open here */
+  current: string;
+  pairing: boolean;
+  busy: string | null;
+  said: string | null;
+  onPairStart(): void;
+  onPairCancel(): void;
+  onPair(code: string, name: string, kind: ScreenKind): void;
+  onShow(screen: string, board: string): void;
+  onStop(screen: string): void;
+  onForget(screen: string): void;
+  onDismiss(): void;
+}
+
+function ScreenRow({ s, grids, current, busy, onShow, onStop, onForget }: { s: Screen; grids: BoardRow[]; current: string } & Pick<ScreensViewProps, "busy" | "onShow" | "onStop" | "onForget">) {
+  const [pick, setPick] = useState(s.showing?.board ?? (grids.some((g) => g.id === current) ? current : (grids[0]?.id ?? "")));
+  const [forgetting, setForgetting] = useState(false);
+  const here = !!s.showing && s.showing.board === pick;
+  return (
+    <div role="listitem" className={`scr-row${s.online ? " is-online" : ""}${s.showing ? " is-showing" : ""}`} data-screen-id={s.id}>
+      <span className="scr-glyph">
+        <ScreenGlyph kind={s.kind} />
+      </span>
+      <span className="scr-words">
+        <b>{s.name}</b>
+        <span>
+          <i className="scr-dot" aria-hidden />
+          {screenState(s)}
+          {s.showing && s.online ? ` · by ${s.showing.by}` : ""}
+        </span>
+      </span>
+      <span className="scr-acts">
+        {forgetting ? (
+          <>
+            <button type="button" className="cb-act" onClick={() => setForgetting(false)}>
+              Keep
+            </button>
+            <button type="button" className="cb-act is-live" onClick={() => onForget(s.id)}>
+              Forget
+            </button>
+          </>
+        ) : (
+          <>
+            <Select className="scr-pick" value={pick} options={grids.map((g) => ({ value: g.id, label: g.name }))} onChange={setPick} label={`The grid to show on ${s.name}`} />
+            {s.showing && here ? (
+              <button type="button" className="cb-act" disabled={busy === s.id} onClick={() => onStop(s.id)}>
+                Stop
+              </button>
+            ) : (
+              <button type="button" className="cb-act is-main" disabled={!pick || busy === s.id} onClick={() => onShow(s.id, pick)}>
+                Show
+              </button>
+            )}
+            <button type="button" className="cb-x" aria-label={`Forget ${s.name}`} data-tip="Forget this screen" onClick={() => setForgetting(true)}>
+              <CloseGlyph size={12} />
+            </button>
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function PairForm({ busy, onPair, onCancel }: { busy: boolean; onPair: ScreensViewProps["onPair"]; onCancel(): void }) {
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<ScreenKind>("vibe_board");
+  const ready = code.replace(/[\s-]/g, "").length === 6 && name.trim().length > 0;
+  return (
+    <form
+      className="scr-pair"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready) onPair(code, name, kind);
+      }}
+    >
+      <p className="scr-hint">On the display, open this server's address with <code>#/screen</code> at the end. It shows a code: type it here.</p>
+      <div className="scr-fields">
+        <input className="scr-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="K7P 3QX" maxLength={8} autoFocus spellCheck={false} autoComplete="off" aria-label="The code on the screen" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Review wall" maxLength={60} aria-label="What to call this screen" />
+        <Select value={kind} options={SCREEN_KINDS} onChange={setKind} label="What kind of display it is" />
+      </div>
+      <div className="scr-pair-acts">
+        <button type="button" className="cb-act" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="cb-act is-main" disabled={!ready || busy}>
+          Pair
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function ScreensView(p: ScreensViewProps) {
+  return (
+    <section className="cb-send scr" aria-label="Screens">
+      <header className="send-head">
+        <span className="send-title">
+          <ScreenGlyph size={14} />
+          <b>Screens</b>
+        </span>
+        {!p.pairing && (
+          <button type="button" className="send-link" onClick={p.onPairStart}>
+            Pair a screen
+          </button>
+        )}
+      </header>
+      {p.said && (
+        <p className="send-said" role="alert">
+          <span>{p.said}</span>
+          <button type="button" className="cb-x" aria-label="Dismiss" onClick={p.onDismiss}>
+            <CloseGlyph size={12} />
+          </button>
+        </p>
+      )}
+      {p.pairing && <PairForm busy={p.busy === "pair"} onPair={p.onPair} onCancel={p.onPairCancel} />}
+      {p.screens.length === 0 && !p.pairing ? (
+        <p className="send-empty">No screens yet. Pair the Vibe Board, a TV or any computer's browser, then put a grid on it from here.</p>
+      ) : (
+        <div className="scr-list" role="list" aria-label="The room's screens">
+          {p.screens.map((s) => (
+            <ScreenRow key={s.id} s={s} grids={p.grids} current={p.current} busy={p.busy} onShow={p.onShow} onStop={p.onStop} onForget={p.onForget} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** the pane, fed by this server; on the Beta line and for a viewer, nothing */
+export function ScreensPane() {
+  const all = useGrids();
+  const grids = all.filter(isListedGrid);
+  const [screens, setScreens] = useState<Screen[] | null>(null);
+  const [pairing, setPairing] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const refresh = useCallback(() => void listScreens().then(setScreens, () => setScreens(null)), []);
+  useEffect(() => {
+    if (FLOWFORM) return;
+    if (!all.length) void loadGrids().catch(() => {});
+    refresh();
+    // online and what each shows change on the screens' side: asked again while the pane is open
+    const t = setInterval(refresh, 5000);
+    return () => clearInterval(t);
+  }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (FLOWFORM || screens === null) return null;
+  const run = async (key: string, f: () => Promise<unknown>) => {
+    setBusy(key);
+    setSaid(null);
+    try {
+      await f();
+      refresh();
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  let current = "";
+  try {
+    current = new URLSearchParams(window.location.search).get("board") || localStorage.getItem("foundation-board") || "";
+  } catch {
+    /* a private window */
+  }
+  return (
+    <ScreensView
+      screens={screens}
+      grids={grids}
+      current={current}
+      pairing={pairing}
+      busy={busy}
+      said={said}
+      onPairStart={() => setPairing(true)}
+      onPairCancel={() => setPairing(false)}
+      onPair={(code, name, kind) => void run("pair", () => pairScreen(code, name, kind).then(() => setPairing(false)))}
+      onShow={(id, board) => void run(id, () => showOnScreen(id, board))}
+      onStop={(id) => void run(id, () => stopScreen(id))}
+      onForget={(id) => void run(id, () => forgetScreen(id))}
+      onDismiss={() => setSaid(null)}
+    />
+  );
+}

@@ -4,6 +4,7 @@
  * from the real tokens so it can't drift. New UI behaviour lands here first.
  */
 
+import { ScreensDemo } from "./ScreensDemo";
 import { SendDemo } from "./SendDemo";
 import { CodeSessionsDemo } from "./CodeSessionsDemo";
 import { MenuArrangeDemo, MenuMarksDemo } from "./MenuArrangeDemo";
@@ -387,7 +388,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Screens in the room", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -2024,6 +2025,10 @@ function DesignSections() {
 
       <Section title="Send to a device" note={`2026-12-24, Josh: "the features of LocalSend, using our Rust engine ... the ability to send files around easily built into Foundation ... see the devices on the network, add Tailscale clients and reach out to devices we know Foundation is installed on." Send lives in the Clipboard, under the deck, on the same glass. One pane: Send and this device's name, Look for devices (the radar; it fades while looking), and Receive, a switch that is the one green thing because receiving is a state, like Live; off, nothing on this device listens. Devices are chips in a grid of 148 px minimum, grouped Yours, Your team's, Nearby and On your tailnet: a glyph tile (phone or computer), the name, and under it in 11 px mist the owner's colour dot and name (only from the team's list, never from the network), then how it was found or when it was last seen. A chip that can take a send is at full ink; one seen but not encrypted, or not here now, steps back. Drop files on a chip, pull a clip onto it, or press it for Files… and The clipboard's words; a chip that is taking a drop gets the blue ring. A send in flight is a 3 px blue bar and its bytes in tabular figures; Sent is green, Declined amber. Someone asking to send you something is a card of strong glass at the bottom right, over the app: who, what (3 photos · 8.3 MB), the words themselves if it is words, Decline and Accept (the main action, ink on the room). What arrived is the Received tab: words on panel paper with Copy, files with Open and Show; pictures also become clips under Captures, from the device that sent them.`}>
         <SendDemo />
+      </Section>
+
+      <Section title="Screens in the room" note={`2026-12-25, Josh: "stream foundation to the vibe board, perhaps we can put that in the clipboard app that's in the taskbar as well, push and present to screens, and allow us to select the board we want to stream." A screen is a display in the room (the Vibe Board's browser, a TV, any computer) paired with this server. In the Clipboard, under Send, on the same glass: Screens, and Pair a screen. Each screen is a row: a glyph tile by kind (a board on its feet for a Vibe Board, a screen on a stand for a TV or computer), its name, then in 11 px mist a dot (green when it checked in within 15 s, breathing while it shows a grid) and its state (Showing the grid · by whoever put it there, Ready, Offline); then the grid to show (a picker, starting on the grid open here) and Show (the main action) or Stop when it already shows that grid; ✕ asks Keep or Forget. Pairing takes the code the display shows (mono, in caps, spaces and dashes ignored), a name and the kind. On the display itself, before it has a grid, the room's dark: Foundation · Screen, then the code as the largest thing Foundation draws, read across a room, and where to type it; once paired, its name at rest. Given a grid, it draws the grid live with no chrome, framed whole and framed again while nobody touches it, and the grid's name in a glass pill in the corner.`}>
+        <ScreensDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">

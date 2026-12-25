@@ -1,0 +1,61 @@
+/**
+ * Screens (docs/screens.md): the shapes the server answers with (apps/server/src/screens.ts) and the
+ * calls a person's Foundation and a display make. The server is the one source of a screen's state;
+ * the page only asks.
+ */
+import { api } from "../lib/api";
+
+export type ScreenKind = "vibe_board" | "tv" | "projector" | "browser";
+export const SCREEN_KINDS: Array<{ value: ScreenKind; label: string }> = [
+  { value: "vibe_board", label: "Vibe Board" },
+  { value: "tv", label: "TV" },
+  { value: "projector", label: "Projector" },
+  { value: "browser", label: "Computer" },
+];
+
+export interface Showing {
+  board: string;
+  boardName: string;
+  section: string | null;
+  by: string;
+  at: number;
+}
+
+export interface Screen {
+  id: string;
+  name: string;
+  kind: ScreenKind;
+  pairedBy: string;
+  pairedAt: number;
+  online: boolean;
+  lastSeen: number | null;
+  showing: Showing | null;
+}
+
+export interface Me {
+  state: "pending" | "paired";
+  code?: string;
+  codeExpires?: number;
+  screen?: Screen;
+}
+
+// a person's Foundation
+export const listScreens = () => api<{ screens: Screen[] }>("/api/screens").then((r) => r.screens);
+export const pairScreen = (code: string, name: string, kind: ScreenKind) => api<{ screen: Screen }>("/api/screens/pair", { method: "POST", json: { code, name, kind } }).then((r) => r.screen);
+export const showOnScreen = (id: string, board: string, section?: string | null) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/show`, { method: "POST", json: { board, section: section ?? null } }).then((r) => r.screen);
+export const stopScreen = (id: string) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/stop`, { method: "POST" }).then((r) => r.screen);
+export const renameScreen = (id: string, name: string) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/rename`, { method: "POST", json: { name } }).then((r) => r.screen);
+export const forgetScreen = (id: string) => api(`/api/screens/${encodeURIComponent(id)}`, { method: "DELETE", json: { confirm: true } });
+
+// the display itself
+export const screenHello = () => api<Me>("/api/screens/hello", { method: "POST" });
+export const screenMe = () => api<Me>("/api/screens/me");
+
+/** "K7P3QX" read across a room: two groups of three */
+export const spacedCode = (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`;
+
+/** what a screen's row says about it */
+export function screenState(s: Screen): string {
+  if (!s.online) return s.lastSeen ? "Offline" : "Not seen yet";
+  return s.showing ? `Showing ${s.showing.boardName}` : "Ready";
+}
