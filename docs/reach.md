@@ -43,6 +43,10 @@ An email says who and where, with one button; a person may choose to have the wo
 
 **A colleague who has never opened Foundation** is asked in by address, under the people to invite in the call's tray. Only an address that may sign in here is taken, 20 an hour a person, and pressing twice sends once.
 
+## The team's server
+
+`apps/chatserver` keeps the same table, routes and words. What differs there (its README, *Reaching people*): both mail settings are in its environment, never in Settings; the Resend key needs **full access**, because an email is handed over at once with the time to send it and taken back when its message is read; and a push held by quiet hours goes at the next activity after they end, since nothing runs there between requests.
+
 ## Routes
 
 All need a person's own session (an agent's token gets 403), except the way out of the emails.

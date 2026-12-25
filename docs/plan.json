@@ -3992,6 +3992,15 @@
       "body": "Josh, 2026-12-12: \"Let's take another pass at chatform, allow the agents to create accounts and let you speak with them in there, see what other features from modern chat clients we are missing and add them, especially in the sharing of files and information, or being able to drop primitives into chat dialogs in the grid and for it to be shared and pushed to the channels.\"\n\nThe shape is in packages/protocol/src/chat.ts (ChatCardShare, ChatPlace, ChatForwarded, ChatAgentAccount, ChatAccountProposal, ChatShareRequest, ChatFileEntry, ChatSaved) and docs/chatform.md §7.\n\nCheck: test/chatshare.test.ts and test/chataccounts.test.ts with their negative cases; chat*.test.ts unchanged; a browser spec where a card goes from a grid to two channels and back, a person DMs an agent account, and an agent's proposed account is created by a person's press; #/design in day and night.\n\nBuilt 2026-12-12 (SPEC §0.75): server tests 17, client unit 6, e2e chatform-share 2 of 2, #/design day and night. Open: checked with the scripted runtime only; a T3-run account untested; the older Coming from Slack? nudge covers the timeline (SPEC §7)."
     },
     {
+      "id": "chatform-media",
+      "title": "Emoji, GIFs and files in ChatForm: the full set and the company's own, a GIF shelf, uploads that stop and try again, albums and clips",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-24: \"gif an emoji system isn't great, it's ability to upload media and link it to the rest of foundation\".\n\nBuilt: SPEC §3, docs/evidence/2026-12-24_chatform-media/.\n\nNot built: these on the team's server (apps/chatserver), and a search of a GIF service, whose terms forbid keeping a copy."
+    },
+    {
       "id": "chatform-reach",
       "title": "ChatForm reaches you: phone and desktop notifications, email, huddle invitations that lead back, and agents you can stop, ask again and answer",
       "kind": "plan",
