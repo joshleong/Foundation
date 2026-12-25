@@ -31,6 +31,8 @@ const FLEET: Rows = [["State", "Units"], ["Running", 118], ["On a van", 26], ["I
 const CLASSES: Rows = [["Class", "Weight"], ["Frame", 412], ["Coil", 268], ["Compressor", 221], ["Cabinet", 180], ["Fan", 96], ["Boards", 64], ["Pipes", 58], ["Insulation", 41], ["Screws", 22], ["Labels", 6]];
 const UNITS: Rows = [["Month", "Units"], ...MONTHS.map((m, i) => [m, Math.round(40 + i * 22 + 60 * bell(i, 7, 4))])];
 
+const LINE: Rows = [["Step", "Minutes", "Asked for"], ["Cut", 3.1, 4], ["Bend", 3.4, 4], ["Weld", 5.2, 4], ["Paint", 3.8, 4], ["Fit", 4.4, 4], ["Test", 2.6, 4]];
+
 type Ask = Omit<ChartDoc, "table" | "series"> & { series: string[]; status?: "projected" | "simulated" };
 const ASKS: [title: string, rows: Rows, ask: Ask][] = [
   ["Hardware grows sixteenfold in four years", PLAN, { type: "area", x: "Year", series: ["Hardware"], headline: "last" }],
@@ -60,6 +62,7 @@ const ASKS: [title: string, rows: Rows, ask: Ask][] = [
   ["Weekends start later", WEEK, { type: "heat", x: "Hour", series: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], unit: "kW" }],
   ["The day on a clock", DAY, { type: "radial", x: "Hour", series: ["Load", "With solar"] }],
   ["Two thirds of what is built goes to homes", FLOW, { type: "sankey", x: "From", to: "To", series: ["Units"], unit: "units", focus: "Homes" }],
+  ["Welding holds the whole line up", LINE, { type: "process", x: "Step", series: ["Minutes"], target: "Asked for", unit: "min" }],
   ["Nearly half the energy is heat", SHARE, { type: "ring", x: "Where it goes", series: ["Energy"] }],
   ["Three quarters of the fleet is running", FLEET, { type: "waffle", x: "State", series: ["Units"], unit: "units" }],
   ["Frame and coil are half the weight", CLASSES, { type: "treemap", x: "Class", series: ["Weight"], unit: "kg" }],

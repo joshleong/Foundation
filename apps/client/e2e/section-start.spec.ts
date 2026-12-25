@@ -144,8 +144,7 @@ test("the side menu's Notes: a gutter, a section's name with its own caret and r
   const { page } = await person(browser, "Admin", "admin@normal.dev");
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.locator(".pane-fold").click();
-  await page.locator(".side-pane [data-pane-more]").click();
-  await page.locator('.side-pane [data-pane-pick="notes"]').click();
+  await page.locator('.side-pane [data-pane-seg="notes"]').click();
   await settle(page, 800);
   const pane = page.locator(".side-pane");
   // the company grid's notes sit under their sections, each section a header that folds

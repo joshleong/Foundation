@@ -92,13 +92,13 @@ fn listening(port: u16) -> bool {
 }
 
 #[cfg(windows)]
-fn hidden(cmd: &mut Command) -> &mut Command {
+pub fn hidden(cmd: &mut Command) -> &mut Command {
     use std::os::windows::process::CommandExt;
     // CREATE_NO_WINDOW: no console flashes up behind the app
     cmd.creation_flags(0x0800_0000)
 }
 #[cfg(not(windows))]
-fn hidden(cmd: &mut Command) -> &mut Command {
+pub fn hidden(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
