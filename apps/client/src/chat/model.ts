@@ -399,6 +399,7 @@ function withUnread(c: ChatChannelView): ChatChannelView {
 
 /** a message landed (an event, or a POST's answer): wherever this window keeps it */
 function land(m: ChatMessage, reqId?: string) {
+  noteLanded(m);
   set((s) => {
     const out: Partial<ChatState> = { pending: settlePending(s.pending, reqId, m) };
     // the channel's list row
@@ -429,6 +430,7 @@ function land(m: ChatMessage, reqId?: string) {
 
 /** a message changed (edited, removed, reacted to, pinned, its thread moved on) */
 function changed(m: ChatMessage) {
+  noteLanded(m);
   set((s) => {
     const out: Partial<ChatState> = {};
     const tl = s.timelines[m.channel];
@@ -569,7 +571,8 @@ async function catchUpOnce() {
           const tl = s.timelines[channel];
           return tl ? { timelines: { ...s.timelines, [channel]: { ...tl, messages: mergeCaught(tl, tops), loading: false } } } : {};
         });
-        for (const m of page.messages) if (m.root) land(m);
+        // a page asked for earlier may answer after this one: it must not undo what this brought
+        for (const m of page.messages) if (m.root) land(m); else noteLanded(m);
       }
     } else if (plan.reload) {
       await loadChannel(plan.reload, true);
@@ -689,57 +692,64 @@ function setTimeline(id: string, fn: (t: ChatTimeline) => ChatTimeline) {
   set((s) => ({ timelines: { ...s.timelines, [id]: fn(s.timelines[id] ?? { messages: [], before: false, after: false, loading: false }) } }));
 }
 
-/** the newest page, unless this window already has the channel */
-export async function loadChannel(id: string, force = false) {
-  const tl = state.timelines[id];
-  if (tl && !force && !tl.after) return;
+/**
+ * Pages on their way, each with what landed or changed in its channel since it was asked for. The page may have been
+ * read before that, so it goes in under it, never over it.
+ */
+const asking = new Set<{ channel: string; landed: ChatMessage[] }>();
+function noteLanded(m: ChatMessage) {
+  if (m.root) return;
+  for (const a of asking) if (a.channel === m.channel) a.landed = upsertMessage(a.landed, m);
+}
+
+/** fetch a page and make the timeline of it with `put`; what landed meanwhile goes in where it leaves no hole */
+async function fetchPage(id: string, query: string, put: (t: ChatTimeline, tops: ChatMessage[], page: ChatPage) => Omit<ChatTimeline, "loading">): Promise<ChatPage> {
   setTimeline(id, (t) => ({ ...t, loading: true }));
+  const mine = { channel: id, landed: [] as ChatMessage[] };
+  asking.add(mine);
   try {
-    const page = await api<ChatPage>(`/api/chat/channels/${enc(id)}/messages?limit=${PAGE}`);
-    setTimeline(id, () => ({ messages: page.messages.filter((m) => !m.root), before: page.before, after: false, loading: false }));
+    const page = await api<ChatPage>(`/api/chat/channels/${enc(id)}/messages?limit=${PAGE}${query}`);
+    setTimeline(id, (t) => {
+      const next = put(t, page.messages.filter((m) => !m.root), page);
+      return { ...next, messages: mergeCaught(next, mine.landed), loading: false };
+    });
+    return page;
   } catch (e) {
     setTimeline(id, (t) => ({ ...t, loading: false }));
     throw e;
+  } finally {
+    asking.delete(mine);
   }
+}
+
+/** the newest page, unless this window already has the channel; what was held before it is let go (there may be a gap between) */
+export async function loadChannel(id: string, force = false) {
+  const tl = state.timelines[id];
+  if (tl && !force && !tl.after) return;
+  await fetchPage(id, "", (_, messages, page) => ({ messages, before: page.before, after: false }));
 }
 
 export async function loadOlder(id: string) {
   const tl = state.timelines[id];
   if (!tl || tl.loading || !tl.before || !tl.messages.length) return;
-  setTimeline(id, (t) => ({ ...t, loading: true }));
-  try {
-    const page = await api<ChatPage>(`/api/chat/channels/${enc(id)}/messages?before=${tl.messages[0].seq}&limit=${PAGE}`);
-    setTimeline(id, (t) => ({ ...t, messages: mergeMessages(t.messages, page.messages.filter((m) => !m.root)), before: page.before, loading: false }));
-  } catch {
-    setTimeline(id, (t) => ({ ...t, loading: false }));
-  }
+  await fetchPage(id, `&before=${tl.messages[0].seq}`, (t, tops, page) => ({ ...t, messages: mergeMessages(t.messages, tops), before: page.before })).catch(() => undefined);
 }
 
 export async function loadNewer(id: string) {
   const tl = state.timelines[id];
   if (!tl || tl.loading || !tl.after || !tl.messages.length) return;
-  setTimeline(id, (t) => ({ ...t, loading: true }));
-  try {
-    const page = await api<ChatPage>(`/api/chat/channels/${enc(id)}/messages?after=${tl.messages[tl.messages.length - 1].seq}&limit=${PAGE}`);
-    setTimeline(id, (t) => ({ ...t, messages: mergeMessages(t.messages, page.messages.filter((m) => !m.root)), after: page.after, loading: false }));
-  } catch {
-    setTimeline(id, (t) => ({ ...t, loading: false }));
-  }
+  await fetchPage(id, `&after=${tl.messages[tl.messages.length - 1].seq}`, (t, tops, page) => ({ ...t, messages: mergeMessages(t.messages, tops), after: page.after })).catch(() => undefined);
 }
 
 /** a page around one message (a search result, a link), unless it's already here */
 export async function loadAround(id: string, seq: number): Promise<ChatMessage | null> {
   const have = state.timelines[id]?.messages.find((m) => m.seq === seq);
   if (have) return have;
-  setTimeline(id, (t) => ({ ...t, loading: true }));
   try {
-    const page = await api<ChatPage>(`/api/chat/channels/${enc(id)}/messages?around=${seq}&limit=${PAGE}`);
-    const tops = page.messages.filter((m) => !m.root);
-    setTimeline(id, () => ({ messages: tops, before: page.before, after: page.after, loading: false }));
+    const page = await fetchPage(id, `&around=${seq}`, (_, messages, p) => ({ messages, before: p.before, after: p.after }));
     // a reply: its thread opens beside it
     return page.messages.find((m) => m.seq === seq) ?? null;
   } catch {
-    setTimeline(id, (t) => ({ ...t, loading: false }));
     return null;
   }
 }
