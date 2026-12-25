@@ -85,7 +85,7 @@
 }
 .tab-new-menu {
   position: absolute;
-  z-index: var(--z-pane-menu);
+  z-index: var(--z-float);
   top: 36px;
   left: 0;
   width: 296px;
@@ -819,7 +819,7 @@
   place-items: center;
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-paper);
-  font-size: 10px;
+  font-size: var(--text-11);
 }
 .detail-plan li[data-status="done"] .detail-box {
   background: var(--color-agent);
@@ -910,7 +910,7 @@
    with its mark, and a chevron that turns while its menu is open (2026-12-05) */
 .side-pane .pane-pick {
   position: relative;
-  z-index: var(--z-pane-menu);
+  z-index: var(--z-float);
 }
 .pane-more {
   flex: 1 1 auto;
@@ -945,7 +945,7 @@
 }
 .pane-more-menu {
   position: absolute;
-  z-index: var(--z-pane-menu);
+  z-index: var(--z-float);
   top: calc(100% - var(--space-2));
   left: var(--space-4);
   right: var(--space-4);
@@ -1516,7 +1516,7 @@
 /* an agent: the ✦ on its crew colour, a rounded tile rather than a face (agents are never a disc in ChatForm either) */
 .here-face.is-agent {
   border-radius: 4px;
-  font-size: 9px;
+  font-size: var(--text-11);
 }
 .here-face.is-agent.is-working {
   animation: f-breathe 2.4s var(--ease-out-soft) infinite;

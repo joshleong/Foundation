@@ -176,7 +176,7 @@
 /* the slash menu: a sheet at the caret */
 .note-slash {
   position: fixed;
-  z-index: var(--z-pane-menu);
+  z-index: var(--z-float);
   width: 264px;
   max-height: min(360px, 60vh);
   overflow-y: auto;

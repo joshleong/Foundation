@@ -84,6 +84,19 @@ test("tokens.css declares all surface, foreground, accent, and on-fill tokens", 
   }
 });
 
+test("surface tone steps stay visibly distinct in Day and Night (void, panel, raise, carrier)", () => {
+  const rgbDist = (a: string, b: string) => {
+    const [r1, g1, b1] = hexToRgb(a);
+    const [r2, g2, b2] = hexToRgb(b);
+    return Math.hypot(r1 - r2, g1 - g2, b1 - b2);
+  };
+  for (const [mode, p] of [["day", day], ["night", night]] as const) {
+    assert.ok(rgbDist(p.void, p.raise) >= 15, `${mode}: void (${p.void}) and raise (${p.raise}) too close`);
+    assert.ok(rgbDist(p.panel, p.raise) >= 15, `${mode}: panel (${p.panel}) and raise (${p.raise}) too close`);
+    assert.ok(rgbDist(p.raise, p.carrier) >= 18, `${mode}: raise (${p.raise}) and carrier (${p.carrier}) too close`);
+  }
+});
+
 test("packages/ui/src/index.ts paper and night objects stay 1:1 with tokens.css", () => {
   const mismatches: string[] = [];
   for (const [k, v] of Object.entries(tsPaper)) {

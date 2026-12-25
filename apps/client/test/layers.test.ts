@@ -56,8 +56,11 @@ test("raw z-index counts only go down", () => {
   }
 });
 
-test("every named layer is defined and used", () => {
+test("every named layer is defined and used, and layer count stays bounded", () => {
   assert.deepEqual(references, new Set(layers.keys()));
+  const LAYER_CEILING = 63;
+  assert.ok(layers.size <= LAYER_CEILING, `${layers.size} --z-* tokens exceed ceiling ${LAYER_CEILING}; reuse an existing semantic layer instead of minting a per-component token`);
+  if (layers.size < LAYER_CEILING) console.log(`# Lower LAYER_CEILING in layers.test.ts to ${layers.size}`);
 });
 
 test("controls sit above their backing surfaces in each stacking context", () => {
@@ -67,11 +70,11 @@ test("controls sit above their backing surfaces in each stacking context", () =>
       assert.ok(values[i] > values[i - 1], roles[i] + " should sit above " + roles[i - 1]);
     }
   };
-  order("card-header", "card-edge", "card-grip", "card-tools", "card-menu");
+  order("header", "edge", "grip", "tray", "local-menu");
   order("free-active", "free-drag", "section-mode");
-  order("wire-lifted", "port-lifted", "peer-cursors", "crew-cursors");
-  order("hud", "crew-guide", "page", "pane", "top-bar", "search-pop", "repo-drawer", "presentation", "command", "toast");
-  order("phone-council", "sheet-scrim", "sheet-pane", "top-bar");
+  order("wire-lifted", "port-lifted", "float", "crew-cursors");
+  order("hud", "crew-guide", "page", "place", "pane", "top-bar", "search-pop", "drawer", "modal", "command", "toast");
+  order("pane", "sheet-scrim", "sheet-pane", "top-bar");
   order("menu-shade", "menu", "menu-detail", "login", "update", "window-controls");
   order("bell", "login", "gate", "gate-switch", "server-switch", "update");
   order("port-card", "text-effects", "tooltip", "skip-link");

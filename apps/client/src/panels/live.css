@@ -2613,7 +2613,7 @@ html.machine-page body {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: var(--z-picker);
+  z-index: var(--z-hud);
   width: min(460px, 86cqw);
   display: flex;
   flex-direction: column;

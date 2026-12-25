@@ -4,7 +4,7 @@
   /* a place in the shell: it fills the open paper (the shell sets left, top and right from the floor) */
   position: absolute;
   bottom: 0;
-  z-index: var(--z-today);
+  z-index: var(--z-page);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
   grid-template-rows: minmax(0, 1fr);

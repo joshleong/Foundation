@@ -798,7 +798,7 @@
   left: var(--space-3);
   right: var(--space-3);
   top: var(--space-2);
-  z-index: var(--z-floor);
+  z-index: var(--z-pane);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -857,7 +857,7 @@
   position: absolute;
   right: var(--space-3);
   bottom: var(--space-3);
-  z-index: var(--z-floor);
+  z-index: var(--z-pane);
   width: min(380px, 46%);
   display: flex;
   flex-direction: column;
@@ -960,7 +960,7 @@
 .rp-rewind-hud {
   position: fixed;
   inset: 0;
-  z-index: var(--z-pane-menu);
+  z-index: var(--z-float);
   pointer-events: none;
 }
 .rp-rewind-hud > * {

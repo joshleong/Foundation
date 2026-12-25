@@ -70,7 +70,7 @@
   position: fixed;
   top: calc(var(--h-bar) + var(--space-3));
   right: var(--space-3);
-  z-index: var(--z-floor);
+  z-index: var(--z-pane);
   display: grid;
   justify-items: start;
   gap: var(--space-3);
@@ -264,7 +264,7 @@
   position: absolute;
   top: calc(var(--h-bar) + var(--space-3));
   left: 50%;
-  z-index: var(--z-picker);
+  z-index: var(--z-hud);
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);

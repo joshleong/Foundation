@@ -94,7 +94,7 @@ body.resizing-v {
   height: 0;
   transform-origin: 0 0;
   will-change: transform;
-  z-index: var(--z-world);
+  z-index: var(--z-content);
 }
 
 /* ============ sections — cells of the outer Grid ============ */
@@ -137,7 +137,7 @@ body.resizing-v .section-card,
 }
 
 .section-card.section-dragging {
-  z-index: var(--z-section-drag);
+  z-index: var(--z-pane);
   box-shadow: var(--shadow-lift);
   opacity: 0.92;
   cursor: grabbing;
@@ -967,7 +967,7 @@ body.is-connecting .sec-face-tools,
   border-radius: var(--radius-card);
   background: var(--color-pulse-dim);
   color: var(--color-pulse);
-  font-size: 15px;
+  font-size: var(--text-14);
 }
 .empty-action.is-agent .empty-glyph {
   background: var(--color-agent-dim);
@@ -1264,7 +1264,7 @@ body.is-connecting .sec-face-tools,
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  font-size: 15px;
+  font-size: var(--text-14);
   font-weight: 700;
   letter-spacing: 0.14em;
   color: color-mix(in srgb, var(--color-frost) 30%, transparent);
@@ -1301,7 +1301,7 @@ body.is-connecting .sec-face-tools,
 }
 
 .empty-cell-label {
-  font-size: 15px;
+  font-size: var(--text-14);
   font-weight: 700;
   letter-spacing: 0.14em;
   color: color-mix(in srgb, var(--color-frost) 18%, transparent);
@@ -1309,7 +1309,7 @@ body.is-connecting .sec-face-tools,
 
 .empty-cell-add {
   font-family: var(--font-sans);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   font-weight: 600;
   padding: 7px 16px;
   border-radius: var(--radius-pill);
@@ -1349,7 +1349,7 @@ body.is-connecting .sec-face-tools,
   border-radius: var(--radius-pane);
   background: color-mix(in srgb, var(--color-pulse) 7%, transparent);
   pointer-events: none;
-  z-index: var(--z-drop);
+  z-index: var(--z-page);
   animation: drop-glow 1.1s ease-in-out infinite;
 }
 
@@ -2147,7 +2147,7 @@ body.rewiring {
 /* More: the buttons that didn't fit the line, on a sheet under its right end (over it, near the window's foot) */
 .rich-more-menu {
   position: absolute;
-  z-index: var(--z-card-menu);
+  z-index: var(--z-local-menu);
   top: calc(100% + var(--space-1));
   right: var(--space-1);
   display: flex;
@@ -2209,7 +2209,7 @@ body.rewiring {
 }
 .rich-kinds {
   position: fixed;
-  z-index: var(--z-page-menu); /* over the card and the floor, as the emoji picker and the context menu are */
+  z-index: var(--z-drawer); /* over the card and the floor, as the emoji picker and the context menu are */
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -2471,7 +2471,7 @@ body.rewiring {
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-lift);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   color: var(--color-mist);
   white-space: nowrap;
 }
@@ -2599,7 +2599,7 @@ body.is-viewer .sec-rest-open.is-make {
 .frame-header {
   position: absolute;
   inset: 0 0 auto;
-  z-index: var(--z-card-header);
+  z-index: var(--z-header);
   height: var(--card-bar-h);
   display: flex;
   align-items: center;
@@ -2626,7 +2626,7 @@ body.is-viewer .sec-rest-open.is-make {
 .frame-tray,
 .map-tray {
   position: absolute;
-  z-index: var(--z-card-tools);
+  z-index: var(--z-tray);
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -2707,7 +2707,7 @@ body.is-viewer .sec-rest-open.is-make {
    On narrow cards use a second line, without taking height from the content. */
 :is(.frame-card, .map-card, .table-card):not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
   position: absolute;
-  z-index: var(--z-card-tools);
+  z-index: var(--z-tray);
   inset: auto calc(var(--tools-inset, var(--space-6)) + var(--tools-end, 0px))
     calc(var(--space-3) - var(--card-tools-h)) calc(var(--space-2) + var(--tools-start, 0px));
   zoom: var(--tools-scale, 1);
@@ -2729,7 +2729,7 @@ body.is-viewer .sec-rest-open.is-make {
   border-radius: var(--radius-pane);
 }
 :is(.frame-anchor, .map-anchor, .table-anchor):is(.dragging, .is-confirming, .is-resizing, :has(> .ctx-active)) {
-  z-index: var(--z-card-active);
+  z-index: var(--z-header);
 }
 /* Stay in the visible part of the section, clear of the panes and bottom bar.
    A tray wider than the card can grow towards the middle of the paper. */
@@ -2756,7 +2756,7 @@ body.is-viewer .sec-rest-open.is-make {
   content: "";
   position: absolute;
   pointer-events: none;
-  z-index: var(--z-card-rim);
+  z-index: var(--z-header);
   inset: calc(-1 * var(--space-2) - 1px);
   padding: var(--space-2);
   border-radius: calc(var(--radius-card) + var(--space-2));
@@ -3133,7 +3133,7 @@ body.is-viewer .chrome-icons .frame-card {
 .note-cm .cm-editor .cm-scroller,
 .note-cm-waiting {
   font-family: var(--font-code);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   line-height: 1.6;
   font-variant-ligatures: none; /* markdown source: |---| stays dashes, -> stays two characters */
   scrollbar-gutter: stable;
@@ -3505,7 +3505,7 @@ body.is-viewer .chrome-icons .frame-card {
   display: flex;
   align-items: center;
   padding: 0 12px;
-  font-size: 13.5px;
+  font-size: var(--text-14);
   border-right: 1px solid var(--color-line);
   border-bottom: 1px solid var(--color-line);
   background: var(--color-raise);
@@ -3524,7 +3524,7 @@ body.is-viewer .chrome-icons .frame-card {
 
 .cell.err {
   color: var(--color-bad);
-  font-size: 11.5px;
+  font-size: var(--text-12);
   font-weight: 600;
   letter-spacing: 0.03em;
 }
@@ -3647,7 +3647,7 @@ body.is-viewer .chrome-icons .frame-card {
   border-radius: 2px;
   padding: 0 10px;
   font-family: var(--font-code);
-  font-size: 12.5px;
+  font-size: var(--text-13);
   background: var(--color-raise);
   color: var(--color-frost);
   outline: 2px solid transparent;
@@ -3666,7 +3666,7 @@ body.is-viewer .chrome-icons .frame-card {
   border: 1px solid var(--color-line-strong);
   background: var(--color-raise);
   color: var(--color-mist);
-  font-size: 15px;
+  font-size: var(--text-14);
   line-height: 1;
   cursor: pointer;
   user-select: none;
@@ -3895,7 +3895,7 @@ body.is-viewer .chrome-icons .frame-card {
 }
 
 .link-chip .link-ico {
-  font-size: 10px;
+  font-size: var(--text-11);
   line-height: 1;
   flex-shrink: 0;
 }
@@ -3908,7 +3908,7 @@ body.is-viewer .chrome-icons .frame-card {
   background: color-mix(in srgb, var(--color-pulse) 14%, transparent);
   color: var(--color-pulse);
   font-family: var(--font-code);
-  font-size: 9.5px;
+  font-size: var(--text-11);
   font-weight: 700;
   letter-spacing: 0.04em;
 }
@@ -3934,7 +3934,7 @@ body.is-viewer .chrome-icons .frame-card {
 .lightbox {
   position: fixed;
   inset: 0;
-  z-index: var(--z-lightbox);
+  z-index: var(--z-command);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4123,7 +4123,7 @@ body.is-viewer .chrome-icons .frame-card {
    and used without putting the map in use */
 .map-drawer {
   position: absolute;
-  z-index: var(--z-card-tools);
+  z-index: var(--z-tray);
   top: var(--space-3);
   left: var(--space-3);
   bottom: var(--space-3);
@@ -4329,7 +4329,7 @@ body.is-viewer .chrome-icons .frame-card {
 .map-shield {
   position: absolute;
   inset: 0;
-  z-index: var(--z-card-edge);
+  z-index: var(--z-edge);
   border: 0;
   padding: 0 0 14px;
   display: flex;
@@ -4349,7 +4349,7 @@ body.is-viewer .chrome-icons .frame-card {
 }
 
 .map-shield-hint {
-  font-size: 11.5px;
+  font-size: var(--text-12);
   font-weight: 550;
   color: var(--color-mist);
   background: color-mix(in srgb, var(--color-raise) 90%, transparent);
@@ -4374,7 +4374,7 @@ body.is-viewer .chrome-icons .frame-card {
   cursor: nwse-resize;
   touch-action: none;
   user-select: none;
-  z-index: var(--z-card-grip);
+  z-index: var(--z-grip);
 }
 /* the card's tools stand over its corner: the grip is whole above them */
 .card-pill ~ .map-resize {
@@ -4385,7 +4385,7 @@ body.is-viewer .chrome-icons .frame-card {
 }
 .frame-edge {
   position: absolute;
-  z-index: var(--z-card-edge);
+  z-index: var(--z-edge);
   user-select: none;
   touch-action: none;
 }
@@ -4416,7 +4416,7 @@ body.is-viewer .chrome-icons .frame-card {
   bottom: -2px;
   width: 18px;
   height: 18px;
-  z-index: var(--z-card-grip);
+  z-index: var(--z-grip);
   cursor: nesw-resize;
 }
 .carrier-demo-table {
@@ -4995,7 +4995,7 @@ body.is-file-drag :is(iframe, webview, embed, object) {
 .obj-slot[data-free] > :is(.frame-anchor, .table-anchor, .map-anchor) {
   /* among themselves, by where each is in the stack (ObjectBaseDoc.z, as a rank from SectionView): never by their
      order in the page, which stays as it is while one is carried */
-  z-index: calc(var(--z-free) + var(--rank, 0));
+  z-index: calc(var(--z-overlay) + var(--rank, 0));
 }
 /* Only an intentional selection or gesture changes the free stack order. */
 .obj-slot[data-free] > :is(.frame-anchor, .map-anchor, .table-anchor):is(:has(> .ctx-active), .is-confirming, .is-resizing) {

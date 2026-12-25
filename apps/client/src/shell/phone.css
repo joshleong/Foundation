@@ -68,7 +68,7 @@ html[data-floor] .floor-pane .floor-edge {
 }
 /* On a phone the pane is a sheet over the grid, including the council standing on it. */
 html[data-floor] .council-place.is-board {
-  z-index: var(--z-phone-council);
+  z-index: var(--z-pane);
 }
 /* the panes on the right arrive as the side menu does, mirrored: a short slide of their own region, and nothing
    else moves (transform and opacity only) */

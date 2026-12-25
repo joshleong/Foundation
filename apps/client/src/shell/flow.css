@@ -242,7 +242,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  z-index: var(--z-wire-bar);
+  z-index: var(--z-drawer-top);
   display: flex;
   flex-direction: column;
   gap: 6px;

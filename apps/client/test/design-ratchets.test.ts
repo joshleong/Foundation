@@ -173,7 +173,7 @@ const counts = measure();
 /** Non-increasing ceilings; lower in the same commit whenever a cleanup drops a count. */
 const CEILINGS: Record<keyof typeof counts, number> = {
   offScaleSpacing: 521,
-  offScaleFontSize: 22,
+  offScaleFontSize: 0,
   offScaleRadius: 36,
   rawBoxShadow: 388,
   rawDuration: 213,
@@ -185,7 +185,7 @@ const CEILINGS: Record<keyof typeof counts, number> = {
   nativeSelects: 54,
   extraRoleMenus: 11,
   inlineStyles: 740,
-  zLayerTokens: 91,
+  zLayerTokens: 63,
 };
 
 test("AGENTS.md and CLAUDE.md stay identical (one source for agent rules)", () => {
