@@ -144,6 +144,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a
       // grayed-out note that says "To be implemented"; its original data stays on the card (protocol schema7.ts)
       cardClass={"note-card" + (note.bare ? " is-bare" : "") + (note.ref ? " is-page" : "") + (placeholder ? " is-tbi" : "")}
+      farName={!note.bare}
     >
       <div style={{ ["--h" as string]: `${note.h}px`, ...(reading ? { ["--reading" as string]: `${readingPx(answer!, note.w, note.h)}px` } : {}) }} className="note-inner card-fill" data-reading={reading || undefined} data-size={note.size ?? "m"} data-tbi-kind={placeholder?.kind}>
         {!source && carets.length > 0 && (
