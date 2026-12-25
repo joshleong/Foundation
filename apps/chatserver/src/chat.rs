@@ -16,7 +16,7 @@ use crate::{
     St,
     auth::{User, require_user},
     error::{Result, bad, forbidden, http, not_found},
-    files, hub, preview,
+    files, grids, hub, preview, reach,
     util::{chat_handle, chat_slug, mention_handles, new_id, now_ms, snippet},
 };
 
@@ -68,10 +68,12 @@ pub struct MessageRow {
     pub files: Value,
     pub previews: Option<Value>,
     pub pinned: bool,
+    /// a place on a grid it points at, for type "link" (ChatPlace, as grid_card.rs made it)
+    pub place: Option<Value>,
 }
 
 const CHANNEL_COLS: &str = "id, kind, name, topic, purpose, created_by, created_at, archived_at, last_seq, last_post_at, last_text";
-const MESSAGE_COLS: &str = "id, channel_id, seq, author_id, author_name, author_color, type, text, root, created_at, edited_at, deleted_at, reactions, mentions, files, previews, pinned";
+const MESSAGE_COLS: &str = "id, channel_id, seq, author_id, author_name, author_color, type, text, root, created_at, edited_at, deleted_at, reactions, mentions, files, previews, pinned, place";
 
 /// only these are visible to everyone; every other kind reaches its members alone, admins included
 pub fn is_open(kind: &str) -> bool {
@@ -200,6 +202,9 @@ pub async fn messages_json(st: &St, rows: &[MessageRow]) -> Result<Vec<Value>> {
             if !gone && let Some(p) = m.previews.as_ref().filter(|p| p.as_array().is_some_and(|a| !a.is_empty())) {
                 v["previews"] = p.clone();
             }
+            if !gone && let Some(p) = &m.place {
+                v["place"] = p.clone();
+            }
             if m.author_id == "system" {
                 v["author"] = json!({ "kind": "system", "id": "system", "name": "ChatForm" });
             }
@@ -227,7 +232,40 @@ async fn add_member(st: &St, channel: &str, user: &str) -> Result<bool> {
     Ok(r.rows_affected() == 1)
 }
 
-/// #general: made on first use, and every person is in it
+/// puts a person in #general the first time and never again, so that leaving it lasts (Node: autoJoinGeneral). Both are
+/// one statement: nobody is written down as seated without being seated
+async fn seat_in_general(st: &St, user: &str) -> Result<bool> {
+    let r = sqlx::query(
+        "with first as (insert into chat_autojoin (user_id, channel_id) values ($1, $2) on conflict do nothing returning user_id)
+         insert into chat_members (channel_id, user_id, read_seq, joined_at) select $2, user_id, (select last_seq from chat_channels where id = $2), $3 from first on conflict do nothing",
+    )
+    .bind(user)
+    .bind(GENERAL)
+    .bind(now_ms())
+    .execute(&st.db)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+/// people named in #general before they ever opened ChatForm are seated first, so what was said to them is unread when
+/// they do: never a view-only account, or one that may no longer sign in
+async fn seat_named(st: &St, mentions: &[String]) -> Result<()> {
+    let away: Vec<(String, String)> = sqlx::query_as(
+        "select id, email from users u where id = any($1) and role in ('admin', 'member') and not exists (select 1 from chat_members m where m.channel_id = $2 and m.user_id = u.id)",
+    )
+    .bind(mentions)
+    .bind(GENERAL)
+    .fetch_all(&st.db)
+    .await?;
+    for (id, email) in away {
+        if crate::access::allowed(st, &email).await && seat_in_general(st, &id).await? {
+            hub::publish(st, json!({ "t": "member", "channel": GENERAL, "user": id, "joined": true })).await;
+        }
+    }
+    Ok(())
+}
+
+/// #general: made on first use, and every person is put in it once
 async fn ensure_general(st: &St, user: &User) -> Result<()> {
     let now = now_ms();
     let made = sqlx::query("insert into chat_channels (id, kind, name, topic, purpose, created_by, created_at, last_post_at) values ($1, 'open', 'general', '', 'The whole company, in one place.', $2, $3, $3) on conflict (id) do nothing")
@@ -236,7 +274,7 @@ async fn ensure_general(st: &St, user: &User) -> Result<()> {
         .bind(now)
         .execute(&st.db)
         .await?;
-    if add_member(st, GENERAL, &user.id).await? && made.rows_affected() == 0 {
+    if seat_in_general(st, &user.id).await? && made.rows_affected() == 0 {
         hub::publish(st, json!({ "t": "member", "channel": GENERAL, "user": user.id, "joined": true })).await;
     }
     Ok(())
@@ -263,10 +301,11 @@ async fn mentions_in(st: &St, text: &str) -> Result<Vec<String>> {
 
 /// what is being posted: words, the files it carries (ChatFile, already checked: files::attachable), where
 pub struct NewPost<'a> {
-    /// "text", or "system" for ChatForm's own lines ("Ada pinned a message.")
+    /// "text", "link" for one that points at a place, or "system" for ChatForm's own lines ("Ada pinned a message.")
     pub kind: &'a str,
     pub text: &'a str,
     pub files: Vec<Value>,
+    pub place: Option<Value>,
     pub root: Option<&'a str>,
     pub request_id: Option<&'a str>,
 }
@@ -287,7 +326,7 @@ impl<'a> From<&'a User> for Author<'a> {
 
 /// post a message: its place in the channel is the next seq, given in one statement so two at once never share one
 pub async fn post(st: &St, c: &ChannelRow, author: Author<'_>, p: NewPost<'_>) -> Result<Value> {
-    let NewPost { kind, text, files, root, request_id } = p;
+    let NewPost { kind, text, files, place, root, request_id } = p;
     if let Some(rid) = request_id {
         let again: Option<(String,)> = sqlx::query_as("select id from chat_messages where author_id = $1 and request_id = $2").bind(author.id).bind(rid).fetch_optional(&st.db).await?;
         if let Some((id,)) = again {
@@ -301,11 +340,14 @@ pub async fn post(st: &St, c: &ChannelRow, author: Author<'_>, p: NewPost<'_>) -
         }
     }
     let mentions = if kind == "system" { vec![] } else { mentions_in(st, text).await? };
+    if c.id == GENERAL && !mentions.is_empty() {
+        seat_named(st, &mentions).await?;
+    }
     let now = now_ms();
     let id = new_id("m");
     // the list's few words: the message's own, or its first file's name; a reply or a system line leaves them be
-    let in_list = root.is_none() && kind != "system";
     let words = if text.trim().is_empty() { files.first().and_then(|f| f["name"].as_str()).unwrap_or("").to_string() } else { snippet(text, 120) };
+    let in_list = root.is_none() && kind != "system" && !words.is_empty();
     let mut tx = st.db.begin().await?;
     let (seq,): (i64,) = sqlx::query_as("update chat_channels set last_seq = last_seq + 1, last_post_at = $2, last_text = case when $3 then $4 else last_text end where id = $1 returning last_seq")
         .bind(&c.id)
@@ -314,7 +356,7 @@ pub async fn post(st: &St, c: &ChannelRow, author: Author<'_>, p: NewPost<'_>) -
         .bind(words)
         .fetch_one(&mut *tx)
         .await?;
-    sqlx::query("insert into chat_messages (id, channel_id, seq, author_id, author_name, author_color, type, text, root, created_at, mentions, request_id, files) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)")
+    sqlx::query("insert into chat_messages (id, channel_id, seq, author_id, author_name, author_color, type, text, root, created_at, mentions, request_id, files, place) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)")
         .bind(&id)
         .bind(&c.id)
         .bind(seq)
@@ -328,6 +370,7 @@ pub async fn post(st: &St, c: &ChannelRow, author: Author<'_>, p: NewPost<'_>) -
         .bind(json!(mentions))
         .bind(request_id)
         .bind(json!(files))
+        .bind(&place)
         .execute(&mut *tx)
         .await?;
     // who may open a file is whoever can read a message that carries it
@@ -338,6 +381,7 @@ pub async fn post(st: &St, c: &ChannelRow, author: Author<'_>, p: NewPost<'_>) -
     sqlx::query("update chat_members set read_seq = greatest(read_seq, $3) where channel_id = $1 and user_id = $2").bind(&c.id).bind(author.id).bind(seq).execute(&mut *tx).await?;
     tx.commit().await?;
     hub::publish(st, json!({ "t": "message", "id": id, "requestId": request_id })).await;
+    reach::put(st, c, reach::Posted { id: &id, seq, author: author.id, kind, place: place.as_ref(), mentions: &mentions }).await;
     let message = message_json(st, &id).await?.unwrap_or(Value::Null);
     // its links are read after this answers; the cards arrive as a change to the message
     if kind == "text" {
@@ -357,7 +401,7 @@ pub async fn home(State(st): State<St>, headers: HeaderMap) -> Result<Response> 
     let html = format!(
         r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Foundation server</title><link rel="stylesheet" href="/grid/assets/tokens.css"><link rel="stylesheet" href="/admin/access.css">
-        <main><h1>Foundation server</h1><p>Open Foundation and connect to <code>{}</code> to use this server's shared grids and conversations.</p>
+        <main><h1>Foundation server</h1><p>Open Foundation and connect to <code>{}</code> to use this server's shared grids and conversations. On a phone, <a href="/m">open ChatForm</a> here.</p>
         <p>{action} · <a href="/api/health">Server health</a></p></main></html>"#,
         crate::auth::html_escape(&st.cfg.public_url)
     );
@@ -372,7 +416,7 @@ pub async fn health(State(st): State<St>) -> Json<Value> {
 /// GET /api/chat: the channels this person can see, everyone, and who is online
 pub async fn list(State(st): State<St>, headers: HeaderMap) -> Result<Json<Value>> {
     let user = require_user(&st, &headers).await?;
-    // everyone is in #general except a view-only account, which is only where someone put it (as chat.ts on
+    // everyone is put in #general once, except a view-only account, which is only where someone put it (as chat.ts on
     // Foundation's own server): listing, or coming back, must not make it a member
     if !is_viewer(&user) {
         ensure_general(&st, &user).await?;
@@ -511,7 +555,12 @@ pub async fn leave(State(st): State<St>, headers: HeaderMap, Path(id): Path<Stri
     if c.kind == "dm" || c.kind == "group" {
         return Err(bad("a direct message can't be left"));
     }
+    if c.id == GENERAL {
+        // someone seated before leaving was remembered (2026-12-24) leaves for good too
+        sqlx::query("insert into chat_autojoin (user_id, channel_id) values ($1, $2) on conflict do nothing").bind(&user.id).bind(&c.id).execute(&st.db).await?;
+    }
     sqlx::query("delete from chat_members where channel_id = $1 and user_id = $2").bind(&c.id).bind(&user.id).execute(&st.db).await?;
+    reach::look(&st, std::slice::from_ref(&user.id)).await?;
     hub::publish(&st, json!({ "t": "member", "channel": c.id, "user": user.id, "joined": false })).await;
     let view = if can_see(&st, &user, &c).await? { channel_view(&st, &user, &c).await? } else { Value::Null };
     Ok(Json(json!({ "channel": view })))
@@ -521,6 +570,8 @@ pub async fn leave(State(st): State<St>, headers: HeaderMap, Path(id): Path<Stri
 pub struct PageQuery {
     before: Option<i64>,
     after: Option<i64>,
+    around: Option<i64>,
+    seq: Option<i64>,
     since: Option<i64>,
     root: Option<String>,
     limit: Option<i64>,
@@ -533,6 +584,10 @@ pub async fn page(State(st): State<St>, headers: HeaderMap, Path(id): Path<Strin
     let sel = format!("select {MESSAGE_COLS} from chat_messages");
     let (rows, before, after): (Vec<MessageRow>, bool, bool) = if let Some(root) = q.root.as_deref() {
         let rows = sqlx::query_as(&format!("{sel} where channel_id = $1 and (id = $2 or root = $2) order by seq")).bind(&c.id).bind(root).fetch_all(&st.db).await?;
+        (rows, false, false)
+    } else if let Some(seq) = q.seq {
+        // the one message a link names, a reply too, so that it can be opened in its thread
+        let rows = sqlx::query_as(&format!("{sel} where channel_id = $1 and seq = $2")).bind(&c.id).bind(seq).fetch_all(&st.db).await?;
         (rows, false, false)
     } else if let Some(since) = q.since {
         // catching up after a reconnect (the app's catchUp, as chat.ts pageMessages): `since` is a TIME in
@@ -559,6 +614,17 @@ pub async fn page(State(st): State<St>, headers: HeaderMap, Path(id): Path<Strin
         let more = rows.len() as i64 > limit;
         rows.truncate(limit as usize);
         (rows, true, more)
+    } else if let Some(seq) = q.around {
+        // a place in the conversation, with what was said before and after it (chat.ts pageMessages)
+        let half = limit / 2;
+        let mut older: Vec<MessageRow> = sqlx::query_as(&format!("{sel} where channel_id = $1 and root is null and seq < $2 order by seq desc limit $3")).bind(&c.id).bind(seq).bind(half + 1).fetch_all(&st.db).await?;
+        let mut newer: Vec<MessageRow> = sqlx::query_as(&format!("{sel} where channel_id = $1 and root is null and seq >= $2 order by seq limit $3")).bind(&c.id).bind(seq).bind(limit - half + 1).fetch_all(&st.db).await?;
+        let (before, after) = (older.len() as i64 > half, newer.len() as i64 > limit - half);
+        older.truncate(half as usize);
+        newer.truncate((limit - half) as usize);
+        older.reverse();
+        older.extend(newer);
+        (older, before, after)
     } else {
         let below = q.before.unwrap_or(i64::MAX);
         let mut rows: Vec<MessageRow> = sqlx::query_as(&format!("{sel} where channel_id = $1 and root is null and seq < $2 order by seq desc limit $3")).bind(&c.id).bind(below).bind(limit + 1).fetch_all(&st.db).await?;
@@ -576,6 +642,7 @@ pub struct NewMessage {
     root: Option<String>,
     request_id: Option<String>,
     files: Option<Value>,
+    place: Option<Value>,
 }
 
 pub async fn post_message(State(st): State<St>, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<NewMessage>) -> Result<Json<Value>> {
@@ -594,7 +661,11 @@ pub async fn post_message(State(st): State<St>, headers: HeaderMap, Path(id): Pa
     }
     // its own uploads, or files this person can already see; at most twelve
     let files = files::attachable(&st, &user, b.files.as_ref()).await?;
-    if text.trim().is_empty() && files.is_empty() {
+    let place = match b.place.filter(Value::is_object) {
+        Some(p) => Some(grids::card::place_from(&st, &user, &p).await?),
+        None => None,
+    };
+    if text.trim().is_empty() && files.is_empty() && place.is_none() {
         return Err(bad("say something"));
     }
     if membership(&st, &c.id, &user.id).await?.is_none() {
@@ -603,20 +674,29 @@ pub async fn post_message(State(st): State<St>, headers: HeaderMap, Path(id): Pa
         hub::publish(&st, json!({ "t": "member", "channel": c.id, "user": user.id, "joined": true })).await;
     }
     let request_id = b.request_id.map(|r| r.chars().take(120).collect::<String>());
-    let message = post(&st, &c, (&user).into(), NewPost { kind: "text", text: &text, files, root: b.root.as_deref(), request_id: request_id.as_deref() }).await?;
+    let message = post(&st, &c, (&user).into(), NewPost { kind: if place.is_some() { "link" } else { "text" }, text: &text, files, place, root: b.root.as_deref(), request_id: request_id.as_deref() }).await?;
+    // who writes here has read what is here
+    reach::seen(&st, &user.id, &c.id, message["seq"].as_i64().unwrap_or(0), None).await?;
     Ok(Json(json!({ "message": message })))
 }
 
 #[derive(Deserialize)]
 pub struct ReadMark {
     seq: Option<i64>,
+    root: Option<String>,
 }
 
 pub async fn read(State(st): State<St>, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<ReadMark>) -> Result<Json<Value>> {
     let user = require_user(&st, &headers).await?;
     let c = require_channel(&st, &user, &id).await?;
     let seq = b.seq.unwrap_or(c.last_seq).clamp(0, c.last_seq);
+    // a thread read by itself: nobody need be told of it any more, and what else is new in the channel stays new
+    if let Some(root) = b.root.as_deref() {
+        reach::seen(&st, &user.id, &c.id, seq, Some(root)).await?;
+        return Ok(Json(json!({ "me": channel_view(&st, &user, &c).await?["me"] })));
+    }
     sqlx::query("update chat_members set read_seq = greatest(read_seq, $3) where channel_id = $1 and user_id = $2").bind(&c.id).bind(&user.id).bind(seq).execute(&st.db).await?;
+    reach::seen(&st, &user.id, &c.id, seq, None).await?;
     let view = channel_view(&st, &user, &c).await?;
     let me = view["me"].clone();
     hub::publish(&st, json!({ "t": "read", "channel": c.id, "user": user.id, "readSeq": me["readSeq"], "mentions": me["mentions"] })).await;
@@ -657,6 +737,7 @@ pub async fn edit_message(State(st): State<St>, headers: HeaderMap, Path(id): Pa
     let mentions = mentions_in(&st, &text).await?;
     // new words: the old links' previews go, and the new links are read
     sqlx::query("update chat_messages set text = $2, edited_at = $3, updated_at = $3, mentions = $4, previews = null where id = $1").bind(&id).bind(&text).bind(now_ms()).bind(json!(mentions)).execute(&st.db).await?;
+    reach::changed(&st, &id).await?;
     hub::publish(&st, json!({ "t": "message-changed", "id": id })).await;
     let message = message_json(&st, &id).await?;
     if m.kind == "text" {
@@ -681,6 +762,7 @@ pub async fn remove_message(State(st): State<St>, headers: HeaderMap, Path(id): 
         return Err(forbidden("only who wrote a message, or an admin, removes it"));
     }
     sqlx::query("update chat_messages set deleted_at = coalesce(deleted_at, $2), text = '', reactions = '[]', previews = null, pinned = false where id = $1").bind(&id).bind(now_ms()).execute(&st.db).await?;
+    reach::changed(&st, &id).await?;
     hub::publish(&st, json!({ "t": "message-changed", "id": id })).await;
     if m.pinned {
         hub::publish(&st, json!({ "t": "channel", "channel": m.channel_id })).await;
@@ -711,7 +793,7 @@ pub async fn pin(State(st): State<St>, headers: HeaderMap, Path(id): Path<String
         sqlx::query("update chat_messages set pinned = $2, updated_at = $3 where id = $1").bind(&id).bind(on).bind(now_ms()).execute(&st.db).await?;
         if on {
             let line = format!("{} pinned a message.", user.name);
-            post(&st, &c, SYSTEM, NewPost { kind: "system", text: &line, files: vec![], root: None, request_id: None }).await?;
+            post(&st, &c, SYSTEM, NewPost { kind: "system", text: &line, files: vec![], place: None, root: None, request_id: None }).await?;
         }
         hub::publish(&st, json!({ "t": "channel", "channel": c.id })).await;
     }

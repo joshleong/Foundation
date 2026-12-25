@@ -44,6 +44,9 @@ pub struct Config {
     pub previews: bool,
     /// a test's stand-in page on loopback may be previewed: only with dev login (so never on Vercel) and CHATFORM_PREVIEWS_LOOPBACK=1
     pub preview_loopback: bool,
+    /// emailing people who aren't looking (reach.rs): RESEND_API_KEY, REACH_MAIL_FROM. Only with dev login (so never on
+    /// Vercel) may FOUNDATION_TEST_REACH_URL, on loopback, stand in for the mail and push services
+    pub reach: crate::reach::Settings,
 }
 
 impl Config {
@@ -81,7 +84,17 @@ impl Config {
             trusted_client_ids: env("CHATFORM_TRUSTED_CLIENT_IDS").map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
             previews: !matches!(env("CHATFORM_PREVIEWS").as_deref(), Some("0") | Some("off")),
             preview_loopback: dev_login && env("CHATFORM_PREVIEWS_LOOPBACK").as_deref() == Some("1"),
+            reach: crate::reach::Settings {
+                mail_key: env("RESEND_API_KEY"),
+                mail_from: env("REACH_MAIL_FROM"),
+                standin: env("FOUNDATION_TEST_REACH_URL").filter(|u| dev_login && Self::loopback(u)),
+            },
         }
+    }
+
+    /// a plain address on this computer, and nothing after its port
+    fn loopback(url: &str) -> bool {
+        ["http://localhost:", "http://127.0.0.1:"].iter().any(|b| url.strip_prefix(b).is_some_and(|port| port.parse::<u16>().is_ok()))
     }
 
     /// The query and LISTEN addresses. A database Vercel connects with a prefix (its Storage tab's "Prefix", say
@@ -205,6 +218,7 @@ mod tests {
             trusted_client_ids: vec!["foundation.apps.example".into()],
             previews: true,
             preview_loopback: false,
+            reach: Default::default(),
             database_url: String::new(),
             listen_url: String::new(),
             public_url: "https://chatform.example.app".into(),
@@ -227,6 +241,13 @@ mod tests {
         assert!(!c.allowed("other@gmail.com"));
         assert!(!c.allowed("x@notformindustries.com"));
         assert!(!c.allowed("x@formindustries.co.evil.com"));
+    }
+    #[test]
+    fn a_checks_own_services_are_on_this_computer_only() {
+        assert!(Config::loopback("http://127.0.0.1:16740") && Config::loopback("http://localhost:16740"));
+        for no in ["https://api.example.com", "http://127.0.0.1", "http://127.0.0.1:16740/x", "http://127.0.0.1:1@evil.example", "http://localhost.evil.example:80", ""] {
+            assert!(!Config::loopback(no), "{no}");
+        }
     }
     #[test]
     fn a_prefixed_database_is_read_when_the_prefix_is_named() {
