@@ -63,7 +63,7 @@ async function woken(answer: () => Promise<unknown>, up: string[] = []) {
   await done;
   return { shown, asked };
 }
-const says = (notes: unknown) => async () => ({ ok: true, json: async () => ({ notes }) });
+const says = (notes: unknown, trying = false) => async () => ({ ok: true, json: async () => ({ notes, trying }) });
 const note = (id: string, at: number, why = "direct") => ({ id, title: `t ${id}`, body: "", url: `https://f.example/#/chat/${id}`, why, at });
 
 test("woken, a device shows what its server says, newest on top, and never the same one twice", async () => {
@@ -73,9 +73,11 @@ test("woken, a device shows what its server says, newest on top, and never the s
   assert.deepEqual((await woken(says([note("b", 2), note("a", 1)]), ["chatform:a"])).shown.map((n) => n.tag), ["chatform:b"]);
 });
 
-test("woken, a device always shows something: signed out, out of reach, or tried", async () => {
+test("woken, a device always shows something: signed out, out of reach, tried, or already read", async () => {
   assert.match((await woken(async () => ({ ok: false }))).shown[0].body, /Someone is trying to reach you/);
   assert.equal((await woken(async () => Promise.reject(new Error("offline")))).shown.length, 1);
-  assert.match((await woken(says([]))).shown[0].title, /can reach you here/);
+  assert.match((await woken(says([], true))).shown[0].title, /can reach you here/);
+  // read somewhere else between the push and the asking: never taken for a trial
+  assert.match((await woken(says([]))).shown[0].body, /seen everything/);
   assert.equal((await woken(says([note("a", 1)]), ["chatform:a"])).shown.length, 1);
 });
