@@ -6,7 +6,7 @@
  * the clipboard then works with what a page can do by itself (the system's own screen picker, a
  * download, the browser's drag). Nothing is gated on "in the desktop app".
  */
-import type { ClipKind, FrameInfo } from "./clip";
+import type { FrameInfo } from "./clip";
 
 export interface ShellInfo {
   /** the shell grabs the screen itself and lays the stage over it */
@@ -33,26 +33,38 @@ export function captureShell(fresh = false): Promise<ShellInfo | null> {
 }
 
 /** grab the screen under the pointer and open the stage on it */
-export const startCapture = (kind: ClipKind) => invoke<void>("capture_start", { kind });
+export const startCapture = () => invoke<void>("capture_start");
 export const captureInfo = () => invoke<FrameInfo | null>("capture_info");
 /** the grabbed screen, a BMP */
 export const captureFrame = async () => new Blob([await invoke<ArrayBuffer>("capture_frame")], { type: "image/bmp" });
 export const captureReady = () => invoke<void>("capture_ready");
-export const capturePill = () => invoke<void>("capture_pill");
+/** while a recording runs: a strip over the desktop that says so and holds Stop, kept out of what is recorded */
+export const captureStrip = async (show: boolean, /** put away, a strip leaves its recording running */ recording = show) => (inShell ? invoke<void>("capture_strip", { show, recording }) : undefined);
 export const captureEnd = (showClipboard: boolean) => invoke<void>("capture_end", { showClipboard });
 export const setHotkey = (on: boolean) => invoke<void>("capture_set_hotkey", { on });
 export const showClipboardWindow = (show: boolean) => invoke<void>("clipboard_window", { show });
 export const openFoundation = () => invoke<void>("open_foundation");
 
-/** write a capture into the Screenshots folder; answers with where it is */
-export async function saveToScreenshots(name: string, blob: Blob): Promise<string> {
-  return invoke<string>("clip_save", new Uint8Array(await blob.arrayBuffer()), { "x-clip-part": "file", "x-clip-name": name });
+/** as much of a clip as goes over in one write; the shell takes no more than twice this */
+const SLICE = 16 * 1024 * 1024;
+
+/** a whole file, a slice at a time: an hour's recording is never in memory twice */
+async function save(blob: Blob, headers: Record<string, string>): Promise<string> {
+  let at = 0;
+  let path = "";
+  do {
+    const end = Math.min(blob.size, at + SLICE);
+    path = await invoke<string>("clip_save", new Uint8Array(await blob.slice(at, end).arrayBuffer()), { ...headers, "x-clip-at": String(at), "x-clip-more": end < blob.size ? "1" : "0" });
+    at = end;
+  } while (at < blob.size);
+  return path;
 }
 
+/** write a capture into the Screenshots folder; answers with where it is */
+export const saveToScreenshots = (name: string, blob: Blob) => save(blob, { "x-clip-part": "file", "x-clip-name": name });
+
 /** keep a clip's voice note, notes or small picture where a drag can pick it up */
-export async function saveClipPart(id: string, part: "voice" | "notes" | "thumb", blob: Blob): Promise<string> {
-  return invoke<string>("clip_save", new Uint8Array(await blob.arrayBuffer()), { "x-clip-part": part, "x-clip-id": id });
-}
+export const saveClipPart = (id: string, part: "voice" | "notes" | "thumb", blob: Blob) => save(blob, { "x-clip-part": part, "x-clip-id": id });
 
 /** the system's own drag of a clip's files out of this window; true if it was dropped somewhere */
 export const dragClipOut = (id: string, name: string) => invoke<boolean>("clip_drag", { id, name });

@@ -4,7 +4,7 @@
  */
 
 /** tools that only look: what they mention isn't something the session touched */
-export const READ_ONLY = new Set(["read_board", "search", "find_images", "company", "read_file", "read_repo", "find_repo", "app_tools", "pipeline_status", "set_plan", "huddle_transcript", "slack_read", "point_at"]);
+export const READ_ONLY = new Set(["read_board", "search", "find_images", "company", "read_file", "read_repo", "find_repo", "app_tools", "pipeline_status", "set_plan", "huddle_transcript", "slack_read", "point_at", "read_city"]);
 
 /** a tool call, in the words a person reads */
 export const TOOL_WORDS: Record<string, string> = {
@@ -22,7 +22,9 @@ export const TOOL_WORDS: Record<string, string> = {
   update_card: "Updated a card",
   delete_card: "Removed a card",
   copy_card: "Copied a card",
+  set_page_loop: "Gave a page its recording",
   swap_sections: "Reordered sections",
+  space_sections: "Set the room between sections",
   table_from_csv: "Connected a CSV to a table",
   pull_outlet: "Pulled a list into a table",
   card_outlets: "Looked at what a card gives",
@@ -46,4 +48,12 @@ export const TOOL_WORDS: Record<string, string> = {
   stage_settings: "Set up the stage",
   stage_request: "Handed off the stage",
   complete_stage: "Completed a stage",
+  found_city: "Founded a city",
+  read_city: "Walked round a city",
+  settle_in_city: "Settled in a city",
+  build_in_city: "Built in a city",
+  remember_in_city: "Kept a memory",
+  keep_custom: "Kept a custom",
+  link_cities: "Joined two cities",
+  remove_from_city: "Took something out of a city",
 };

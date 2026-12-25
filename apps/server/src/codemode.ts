@@ -42,7 +42,10 @@ function wired(): Surface {
 }
 
 export const CODE_LIMITS = {
+  /** the script's own time, from when it starts */
   ms: 20_000,
+  /** how long the sandbox may take to load, before the script's time begins */
+  startMs: 60_000,
   memoryBytes: 32 * 1024 * 1024,
   stackBytes: 256 * 1024,
   calls: 40,
@@ -311,7 +314,7 @@ async function runInWorker(
   const allowed = new Set(names);
   // inner request ids carry the script's hash: a different script under the same id never replays this one's calls
   const scope = input.request_id ? `${input.request_id}:${codeHash(input.code)}` : null;
-  const deadline = Date.now() + CODE_LIMITS.ms;
+  let deadline = Infinity; // set when the worker says the script has started
   let n = 0;
   let closed = false; // the script has ended (or run out of time): no new calls start
   const inflight = new Map<Promise<unknown>, string>();
@@ -319,7 +322,7 @@ async function runInWorker(
     workerData: {
       code: input.code,
       names,
-      deadline,
+      ms: CODE_LIMITS.ms,
       memoryBytes: CODE_LIMITS.memoryBytes,
       stackBytes: CODE_LIMITS.stackBytes,
       maxCalls: CODE_LIMITS.calls,
@@ -385,13 +388,19 @@ async function runInWorker(
 
   try {
     const done = await new Promise<{ ok: true; result: string | null } | { ok: false; error: { message: string; line?: number } }>((resolve) => {
-      const kill = setTimeout(() => resolve({ ok: false, error: { message: "the script ran past its time limit and was stopped" } }), CODE_LIMITS.ms + 1000);
+      const stopAfter = (ms: number, message: string) => setTimeout(() => resolve({ ok: false, error: { message } }), ms);
+      let kill = stopAfter(CODE_LIMITS.startMs, "the sandbox took too long to start, so the script didn't run; try again");
       const end = (v: Parameters<typeof resolve>[0]) => {
         clearTimeout(kill);
         resolve(v);
       };
       worker.on("message", (m: { t: string; [k: string]: unknown }) => {
-        if (m?.t === "call") {
+        if (m?.t === "ready") {
+          // the script starts now; a second past its time it is stopped from here
+          deadline = Number(m.deadline);
+          clearTimeout(kill);
+          kill = stopAfter(Math.max(0, deadline - Date.now()) + 1000, "the script ran past its time limit and was stopped");
+        } else if (m?.t === "call") {
           const p = onCall(Number(m.id), String(m.name), String(m.args));
           inflight.set(p, String(m.name).slice(0, 40));
           void p.finally(() => inflight.delete(p));

@@ -4,7 +4,9 @@
  * from the real tokens so it can't drift. New UI behaviour lands here first.
  */
 
-import { MenuArrangeDemo } from "./MenuArrangeDemo";
+import { SendDemo } from "./SendDemo";
+import { CodeSessionsDemo } from "./CodeSessionsDemo";
+import { MenuArrangeDemo, MenuMarksDemo } from "./MenuArrangeDemo";
 import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
@@ -19,6 +21,8 @@ import { RemoteKvmsView, RemoteSetupView } from "../settings/RemoteSetupTab";
 import { ProgressiveImageDemo, SPECIMEN_ART } from "./ProgressiveImageDemo";
 import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings/PeopleSection";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
+import { CrewMark } from "../shell/Crew";
+import { CrewFacesDemo, useDemoFaces } from "./CrewFacesDemo";
 import { AgentInfoBody } from "../characters/AgentInfo";
 import { RunCard } from "../characters/RunCard";
 import { ThoughtChain } from "../characters/ThoughtChain";
@@ -69,7 +73,9 @@ import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, 
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
 import { TOOLS } from "../shell/Tools";
+import { LinesSpecimen } from "./LinesSpecimen";
 import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
+import { PipeRest } from "../shell/PipeParts";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
 import { tunnelGeometry } from "../shell/wireGeometry";
 import { SENDING_MS } from "../shell/deliveries";
@@ -282,11 +288,14 @@ import { Stepper } from "../components/Stepper";
 import { WAY_WORDS, wayOf } from "../shell/wireWay";
 import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
+import { FlowReadDemo } from "./FlowReadDemo";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
 import { ChartDemo } from "./ChartDemo";
+import { ChartKindsDemo } from "./ChartKindsDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
+import { CityDemo } from "./CityDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { NeuronDemo } from "./NeuronDemo";
@@ -335,11 +344,14 @@ import { CardPaperPicker } from "../settings/CardPaperPicker";
 import type { CardPaper } from "../lib/cardPaper";
 import { CadLooksDemo } from "./CadLooksDemo";
 import { MediaStackDemo } from "./MediaStackDemo";
+import { PictureCutDemo } from "./PictureCutDemo";
+import { LoopDemo } from "./LoopDemo";
 import { SubGridDemo } from "./SubGridDemo";
 import { PointerDemo } from "./PointerDemo";
 import { CharacterStudioDemo } from "./CharacterStudioDemo";
 import { CollectionDemo } from "./CollectionDemo";
 import { TrailMarksDemo } from "./TrailMarksDemo";
+import { MarginNotesDemo } from "./MarginNotesDemo";
 import { LocalDemo } from "./LocalDemo";
 import { ChatFormDemo } from "../chat/ChatDesign";
 import { UploaderDemo } from "./UploaderDemo";
@@ -350,7 +362,7 @@ import { CaptureDemo } from "./CaptureDemo";
 import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
-import { SectionLinesDemo } from "./SectionLinesDemo";
+import { SectionLinesDemo, TableFoldDemo } from "./SectionLinesDemo";
 import { BackToGrid } from "../components/BackToGrid";
 
 const SURFACES = ["void", "abyss", "panel", "raise", "carrier", "carrier-faint", "carrier-grab", "face-line"];
@@ -373,7 +385,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together", "Chart"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -877,6 +889,10 @@ function DesignSections() {
         <NodeSpecimens />
       </Section>
 
+      <Section title="What a line brings, read" note="2026-12-24. A note a line fills with one short answer (a number with its unit, yes or no) is a figure: display type at 300, as large as its card has room for, from 24 to 72 px, at the foot under the note's name. Any longer words, or a note nothing is wired into, are a page. It stays a figure when the grid is drawn small. A logic node one cell high keeps its sign, Pause and its rule, whole. Picking a card lights the whole way its data came and where it goes on to, not only its own lines: each card further off is fainter (whole, 80, 60, 42 %), and the light that travels it sets off 0.3 s later. Nothing moves with reduced motion, or until a card is picked.">
+        <FlowReadDemo />
+      </Section>
+
       <Section title="Vision tools" note="One of Vision's design tools as a card a person runs: WoodForm's organiser with its CNC G-code, ShapeForm's surfboard, the PEO power stage, SystemForm's day, ComputeForm's node. A logic node's language a size up: the tool and what it does, its values as a compact form (a number with its unit, a choice, words; a field the params wire sets shows the wire's value, marked), one accent Run (only a person presses it, at the server's computer), the server's line (running with its seconds, then who ran it and how long it took, or the tool's own reason it failed), the tool's one sentence with its numbers, its figures in tabular type, and its files: a .nc or .dxf opens as text in the card, an .svg as a picture, a model goes on a CAD card. Changed values after a run say the results are for other values until the next. Open in Vision is a plain link. An agent that set one up is named in violet. Here: WoodForm idle, ShapeForm ok with its files, the PEO stage failed, SystemForm stale with a field from the wire, at 360, 260 and 560; then Vision missing, and a viewer's.">
         <ToolSpecimens />
       </Section>
@@ -899,7 +915,8 @@ function DesignSections() {
         <ReviewSpecimens />
       </Section>
 
-      <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one road system that rests under the sections, at 45 %, seen through their paper and in the gaps between them; the pointer on an input or output (a port's pill, or the nub where a channel meets a table, a map or a note) lifts the layer over the cards, lights that side's channels with their flow, and steps the rest back to 10 %.">
+      <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one system of lines that rests under the sections: about 1 px on the screen, there at its two ends and nearly gone between, with a small dot where it leaves and arrives. A line meets the side that faces the other card, runs in the gaps and never through a card; several into one card make one trunk that ends once; cards that touch get a short link. The pointer on a card lights its own lines and leaves the rest; on an input or output (a port's pill, or a line's dot) it also lifts the layer over the cards and steps the rest back to 10 %.">
+        <LinesSpecimen />
         <ChannelSpecimen />
         <SheetSpecimen />
       </Section>
@@ -936,7 +953,7 @@ function DesignSections() {
           </div>
           <div className="effect-card effect-wire">
             <WireStatesDemo />
-            <div className="effect-label">A wire says what it carries · empty, holding a value (lit, still), and a value arriving (packets for 2.4 s, then still)</div>
+            <div className="effect-label">At rest a wire is quiet, empty or holding a value (its tooltip says which); a value arriving lights it for 2.4 s</div>
           </div>
           <div className="effect-card effect-wire">
             <AppSectionsDemo />
@@ -1125,6 +1142,14 @@ function DesignSections() {
         {/* the bottom bar (2026-12-10): search bottom left, the tool pill in the middle, talk, ⋯ and the council bottom right */}
         <ToolbarSpecimens />
         <div className="floor-demo-caption">Search stays on the left. The tools in the middle follow the grid, section or card you’re using. Right-click a tool to change the bar or pick favourites. As the room narrows, More tools (+) holds what no longer fits. Voice, More and the council stay on the right.</div>
+      </Section>
+
+      <Section title="Side menu, marked and pinned" note="2026-12-24, Josh: “offer more icons for the left panel to help organize better … better ways to visualize and organize”. The lists stand as marks, one press each, and the one that shows says its name. A grid wears the icon its name suggests until you choose another, in one of six quiet colours (right-click, Icon and colour). Pinned grids stand first, in your order. What is inside a grid hangs from a line. The arrow keys walk the rows: right opens, left folds, F2 renames, Alt and an arrow moves.">
+        <MenuMarksDemo />
+      </Section>
+
+      <Section title="Sessions in the side menu" note="2026-12-24, Josh: “I do so much coding still in Claude Code, I'd like to move some of those sessions over to this panel … Codex, Claude, Antigravity and Devin in there as well, with the appropriate icons”. The tools stand first as marks; a press narrows the list to one. What is at work comes next, then the projects, newest first, each row with its tool's mark and when it last moved. A press opens the session in its own app. These are made up.">
+        <CodeSessionsDemo />
       </Section>
 
       <Section title="All Grids, arranged by hand and sorted" note="Search by grid, section or item name. Use a type filter to narrow the results. In the tree, the arrow reveals child grids and the list button shows notes and tables. Sort by name or recent changes, or drag a row to set a personal order.">
@@ -1493,6 +1518,8 @@ function DesignSections() {
         <CardChromeDemo />
         <CadLooksDemo />
         <MediaStackDemo />
+        <PictureCutDemo />
+        <LoopDemo />
         <PointerDemo />
       </Section>
 
@@ -1842,6 +1869,10 @@ function DesignSections() {
         </div>
       </Section>
 
+      <Section title="City" note="2026-12-23. A city its agents live in, seen from a plane. The picture is worked out from what its citizens built, never drawn by hand: their streets, districts and landmarks, with the houses filled in between. By day, low sun from the north west and long shadows; by night, the streets as points of light, lit windows and floodlit landmarks, the two cross-fading with the orb. What moves means something: a crane stands on a building under a day old, a train runs only on a city with a railway out, a plane only with an air route. The card names the city, its age, how many live there and what it makes. Full screen: drag and wheel to look closer, From above or In the city (three dimensions), a line of time to play it from its founding, and at the side who lives there, what they hold to, what they remember and whom they trade with. Here the three model cities, open ground, and one full screen as a viewer has it.">
+        <CityDemo />
+      </Section>
+
       <Section title="Checklist" note="2026-12-10. Rules and checks as a stack of cards, for what is more a checklist than a table (certification, compliance, a release's checks). Each item is a small raised card: RULE (must stay true) or CHECK (to verify) in small caps, what it applies to in mist, its state's word at the right; the sentence whole, never cut, and its detail under it; then who set the state and when (or its source page) and three presses, ✓ Passes, ✕ Fails, – Doesn't apply, a pressed one opening it again. The state is the card's left edge, its word and its pressed control (open the line, passes ok, fails bad, doesn't apply dim), never a fill behind words. Items sit under their group (a standard, a programme). The head: how many are done, rules and checks counted, failures in bad, a 3 px meter, where the list came from, and All · Open · Fails · Rules · Checks. At the foot, Rule/Check and a line to add one. Who set a state is the server's to say. A viewer sees it without presses. Here at 440, 320 and a viewer's.">
         <ChecklistDemo />
       </Section>
@@ -1850,8 +1881,12 @@ function DesignSections() {
         <ChecklistFlowDemo />
       </Section>
 
-      <Section title="Chart" note="2026-12-22. A table on the grid drawn as a graph: a bar, stacked bar, line or area card that reads the table live and holds no numbers of its own. The title is the finding, as a sentence. Up to five series in --chart-1 to --chart-5, never a state's colour and never violet; words stay ink. Lines are named at their ends when the ends stand apart, else a key names them. Projected is dashed, simulated is dotted, both lighter as bars, and both say the word. The y axis is a few round numbers in one style on hairlines, and starts at zero for a bar and an area. The pointer, or the arrow keys once it has focus, shows every series at that place. A cell that isn't a number is a gap and is named under the chart; what can't be drawn says why in a sentence. Type steps up with the card's width: 11 px under 360, 14 past 1000. Made-up numbers.">
+      <Section title="Chart" note="2026-12-23, docs/charts.md. A table on the grid drawn as a graph: the card reads the table live and holds no numbers of its own. The title is the finding, as a sentence. Ink on the card and one accent, for what the chart is about: the row or series in focus, else the highest. Solid is measured or booked, fine lines are projected, dots are simulated, and the key says the word. Guides are dotted, the foot is a ruler, nothing has a box round it. The pointer, or the arrow keys once it has focus, says what stands at a place. A cell that isn't a number is a gap and is named under the chart; what can't be drawn says why in a sentence. Type steps up with the card's width: 11 px under 360, 16 past 1400. Drawn in once, the first time it is seen. Made-up numbers.">
         <ChartDemo />
+      </Section>
+
+      <Section title="Every kind of chart" note="2026-12-23, docs/charts.md. Each kind on the question it answers: how much, over time, how things relate, parts of a whole, one number. A headline is worked out from the cells, and a pin is a few words standing on a point. A kind that counts in dots says what one dot is.">
+        <ChartKindsDemo />
       </Section>
 
       <Section title="A page going live, and a sign-in remembered" note="2026-12-10. A page card (PartForm, DeployForm) goes live on a click on its picture, not by being near. While it opens, a glass mark in its bottom right, sized by the card: a ring of three steps (the browser starting, the page loading, its first picture) filled in pulse, a short arc turning over the rest, and the step in words; it shows only once opening takes longer than a moment, counts seconds from four, and past fifteen says why it may be slow (a HyperForm app waking up). Just after a person signs in on a page, a glass sheet in its top right asks Remember this sign-in? with the site and the name (never the password): Not now, and Remember in the accent pill. The key pill in the page's bar lists what is remembered, each with Forget.">
@@ -1875,8 +1910,9 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="The crew" note="Agents you can see. Each ask gets an agent with a generated name and a colour of its own from the violet family (six, --color-crew-0…5), and a cursor that glides on a spring to what it's about to change, a beat before the change lands, saying what it's doing in a paper chip. A helper says who called it in. Done shows in green where it finished, then the cursor fades and leaves. When an agent brings you somewhere, a glass pill under the top bar says so with Back; if you were busy moving, it asks first (Go, in violet, because an agent will act). Hold Space and the voice sheet rises from the bottom: the mic's own level in violet bars, your words as heard, the crew at work below with Open and Stop; a tap of Space types instead.">
+      <Section title="The crew" note="Agents you can see. Each ask gets an agent with a generated name and a colour of its own from the violet family (six, --color-crew-0…5), and a cursor that glides on a spring to what it's about to change, a beat before the change lands, saying what it's doing in a paper chip. Its picture, the one the council shows for it, sits in its name pill, whose colour is the picture's ring; with none, the ✦ in its colour. A helper says who called it in. Done shows in green where it finished, then the cursor fades and leaves. When an agent brings you somewhere, a glass pill under the top bar says so with Back; if you were busy moving, it asks first (Go, in violet, because an agent will act). Hold Space and the voice sheet rises from the bottom: the mic's own level in violet bars, your words as heard, the crew at work below with Open and Stop; a tap of Space types instead.">
         <CrewDemo />
+        <CrewFacesDemo />
       </Section>
 
       <Section title="Voice control" note="Preview one spoken or typed step. Draw around a detail to limit the next action to that area. These examples stay on the page.">
@@ -1922,6 +1958,9 @@ function DesignSections() {
       </Section>
       <Section title="Trail on the grid" note="2026-12-05, Josh: “I don't see them visualize that they worked on something, even if it is visual that fades with time, or leave notes.” Every card an agent read, changed or made carries its mark: a 2 px trace along the card's left edge and, in the margin, a 24 px chip in that agent's crew colour with an eye (read, dashed ring), a pen (changed) or a spark (made, filled), told apart by shape. Marks fade in steps by age, set on a one-minute clock and never animated: under 5 min full, under an hour 70 %, under a day 40 %, under a week 15 %, then gone. Three agents on a card, then +n. Rolled over: who, what, when; your own run offers See the run. Pressed: that one run's steps, numbered in the order it took them along a dotted line in its colour, no arrows. Notes on a card (a person's from its menu, an agent's leave_note) are a glass pill of faces and a count, with no coloured edge anywhere: inside a picture, a pile, a video or any media card at its bottom right (yours is your photo; a dot for one you haven't opened), hung under any other card; pressed, a glass thread opens beside a media card or under any other, with a line to add the next. Far out only the trace shows; Agents' marks in the grid's ⓘ pane turns them off. On tokens only.">
         <TrailMarksDemo />
+      </Section>
+      <Section title="Margin notes" note="2026-12-23, the owner: “more notes from the agents should be on the page and around … lots of cad inspiration and notes from designers.” A note about a card can stand open beside it, as round an engineering drawing: its words on the page itself (15/21, at most 40 words, no box, no colour), who wrote it under them (face 16, name 13 in mist), and a 1 px line to the card's edge, or on to the place on it the note points at, ended by a small dot. On the left of a card the words are set towards it. It stands in free room only: it never covers a card or another note, never moves one in a Grid or a Free section, and waits in the card's pill where no side has room; a Flow section wraps the card and its notes as one. As the camera goes out the words are drawn 1.15 and 1.3 times larger in the room they already have, so they read at 60 %; under 50 % the note is a dot on the card's edge. Pressed, the card's thread opens in its place; carried to another side it stands there, let go on the card it goes back in the pill, and the arrow keys do the same. On tokens only.">
+        <MarginNotesDemo />
       </Section>
 
       <Section title="Collections" note="A collection gathers what the cards wired into it make: from the Character studio's flow, a stage's wire brings the pictures drawn there (sheets, expression sheets, portraits) and Output's brings the finished characters; another collection brings what it holds. ❖ in a section's right-click menu, and Character pipeline lays the whole flow into a section with one after Output. Folded (360 × 420) it is a stack of the five newest, fanned 9 px and 2.2° apart and opening wider on roll-over on the spring; Expand opens it to 920 × 700, a grid of tiles at least 140 wide, each on raised paper with a hairline (a character's tinted violet, as an agent's work is). A tile is pressed and pulled out as a copy, lifted as a carried card is; the tile stays, at 45 %, while its copy is out. Lay out in pipes it into a section, where each thing becomes a docked card the section arranges; its output dragged onto a section does the same. On tokens only.">
@@ -1973,8 +2012,12 @@ function DesignSections() {
         <MediaNotesDemo />
       </Section>
 
-      <Section title="The capture clipboard" note={`2026-12-17, Josh: "a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it". A press of the top bar's Clipboard tool, the tray's New capture, or Win+Shift+S once a person has made that Foundation's, holds the screen still under one dim sheet. A bar of glass at its top chooses Region (a reticle of two hairlines, then the pull), Window (the one under the pointer is lit and named) or Screen, and Picture or Video; the pick is at full light with a hairline and its size in tabular figures. Esc leaves with nothing taken. The capture lands on the board, newest first, and in the Screenshots folder: a picture at its own shape on panel paper, with what it shows and its size under it, and small tags for a video's length, a voice note and its marks. Pressed, it opens: a pen, an arrow, a box and words in six fixed inks that read on any screenshot, Undo, a note, and Talk over it (the microphone opens only on that press). Pulled off the board it goes faint where it was and travels as files: the picture with its marks drawn in, the voice note, and a notes file with the words and what the capture is.`}>
+      <Section title="The capture clipboard" note={`2026-12-17, Josh: "a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it". A press of the top bar's Clipboard tool, the tray's New capture, or Win+Shift+S once a person has made that Foundation's, holds the screen still under one dim sheet. A bar of glass at its top chooses Region (a reticle of two hairlines, then the pull), Window (the one under the pointer is lit and named) or Screen; the pick is at full light with a hairline and its size in tabular figures. Esc leaves with nothing taken. The capture lands on the board, newest first, and in the Screenshots folder: a picture at its own shape on panel paper, with what it shows and its size under it, and small tags for a video's length, a voice note and its marks. Pressed, it opens: a pen, an arrow, a box and words in six fixed inks that read on any screenshot, Undo, a note, and Talk over it (the microphone opens only on that press). Pulled off the board it goes faint where it was and travels as files: the picture with its marks drawn in, the voice note, and a notes file with the words and what the capture is. 2026-12-23: the board stands in Today's room on glass, with Capture, Record and Meeting pinned at its top and a tab for each. While it records the same place holds the time, the levels and Stop; closed, a pill does.`}>
         <CaptureDemo />
+      </Section>
+
+      <Section title="Send to a device" note={`2026-12-24, Josh: "the features of LocalSend, using our Rust engine ... the ability to send files around easily built into Foundation ... see the devices on the network, add Tailscale clients and reach out to devices we know Foundation is installed on." Send lives in the Clipboard, under the deck, on the same glass. One pane: Send and this device's name, Look for devices (the radar; it fades while looking), and Receive, a switch that is the one green thing because receiving is a state, like Live; off, nothing on this device listens. Devices are chips in a grid of 148 px minimum, grouped Yours, Your team's, Nearby and On your tailnet: a glyph tile (phone or computer), the name, and under it in 11 px mist the owner's colour dot and name (only from the team's list, never from the network), then how it was found or when it was last seen. A chip that can take a send is at full ink; one seen but not encrypted, or not here now, steps back. Drop files on a chip, pull a clip onto it, or press it for Files… and The clipboard's words; a chip that is taking a drop gets the blue ring. A send in flight is a 3 px blue bar and its bytes in tabular figures; Sent is green, Declined amber. Someone asking to send you something is a card of strong glass at the bottom right, over the app: who, what (3 photos · 8.3 MB), the words themselves if it is words, Decline and Accept (the main action, ink on the room). What arrived is the Received tab: words on panel paper with Copy, files with Open and Show; pictures also become clips under Captures, from the device that sent them.`}>
+        <SendDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">
@@ -2046,6 +2089,10 @@ function DesignSections() {
 
       <Section title="Section lines" note="2026-12-07, Josh: “a thinner blue line … very light and possibly dashed when showing over a section that is inbetween it, and it should be contiguous”. The line a resize moves is a guide, not an object: one hairline, 1.5 px on the screen at any zoom, from the boundary's first track to its last, over the sections and their cards and under its knob. Solid in the road between sections (--adjust-line, the focus colour at 60 %); across a section that spans it, dashed 4 on 4 off and lighter (--adjust-line-through, 30 %). No ring, no glow, no scaling, and nothing else lights with it. Picked to move with others it is the same hairline in --select with a soft 1.5 px edge. Night: the same line in the room's white.">
         <SectionLinesDemo />
+      </Section>
+
+      <Section title="A table, folded" note="A table's bar carries a chevron at its head, after the grip (2026-12-23, the owner: tables can be collapsed). Pressed, the sheet goes: its height and ink ease together over --dur-pane and the card narrows to 464 at most, five cells of the grid. Folded, the bar says the table's name and, at its right in mist 12, its size in words. Folding is the table's own, for everyone; a viewer opens one for themself and nothing is written. What reads it (a chart, a map, a formula) goes on reading. A section's menu folds or opens all of its tables. Reduced motion: at once.">
+        <TableFoldDemo />
       </Section>
 
       <Section title="A card's menu, pinned and minimized" note="Right-click any card: its name, then Frame it, Full screen and Minimize; Pin to the section or Unpin (a table), Let it fill the section or Show as a card (an app), Float or Dock; Inputs and outputs… (the right pane: every port with its type, what is on it now in full, and each card it is wired to); Open as a tab (an app); Copy a link; Remove in the bad colour, last. A viewer gets the ones that change nothing. A table's cells keep their own menu. Pinned, a table leaves the flow and spans its section on the section's own paper: no card under it, its rules only, at the section's exact width; the flow's cards lie over it. A section a person adds starts with one. Minimized, a card is its bar alone (40 tall), always showing, with ▢ to restore.">
@@ -2789,19 +2836,10 @@ function SectionCrewDemo() {
 }
 
 function CrewDemo() {
+  const faces = useDemoFaces();
   const cursor = (name: string, hue: number, doing: string, x: number, y: number, extra = "", lead?: string) => (
     <div className={`crew-cursor is-placed${extra}`} style={{ transform: `translate3d(${x}px, ${y}px, 0)`, ["--crew" as string]: `var(--color-crew-${hue})` }}>
-      <svg className="crew-arrow" width="20" height="22" viewBox="0 0 20 22">
-        <path d="M2 2 L17.5 10.5 L10.4 12.3 L7 19.5 Z" fill="var(--crew)" stroke="var(--color-raise)" strokeWidth="1.6" strokeLinejoin="round" />
-      </svg>
-      <span className="crew-spark" />
-      <div className="crew-tag">
-        <span className="crew-name">
-          ✦ {name}
-          {lead && <span className="crew-with"> · with {lead}</span>}
-        </span>
-        <span className="crew-doing">{doing}</span>
-      </div>
+      <CrewMark name={name} character={faces[name]} leadName={lead} doing={doing} />
     </div>
   );
   const row = (name: string, hue: number, doing: string, status = "working", mine = true, extra?: string) => (
@@ -2843,7 +2881,7 @@ function CrewDemo() {
           {cursor("Wren", 0, "making table “Parts”", 70, 50)}
           {cursor("Kestrel", 2, "writing “Suppliers to call”", 400, 52, "", "Wren")}
           {cursor("Basalt", 1, "✓ done", 260, 170, " is-done")}
-          {cursor("Vega", 4, "the total, 52.62", 150, 110, " is-pointing")}
+          {cursor("Vega", 4, "the total, 52.62", 232, 118, " is-pointing")}
         </div>
         <div className="effect-label">Cursors at 100 %: Wren aiming at the table it's filling, Kestrel (a helper Wren called in), Basalt done and leaving, Vega pointing at a cell (the laser)</div>
       </div>
@@ -3431,7 +3469,7 @@ function WireDemo() {
           <path d={t.cut} fill="black" />
         </mask>
       </defs>
-      <g className="pipe is-live is-under" style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
+      <g className="pipe is-live is-lit is-under" style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
         <path className="pipe-trace" d={polyline(forward)} />
         <g mask="url(#demo-tun)">
           <path className="pipe-lane" d={polyline(forward)} />
@@ -3440,7 +3478,7 @@ function WireDemo() {
         </g>
         <path className="pipe-terminal" d={t.terminals} />
       </g>
-      <g className="pipe is-live" style={{ ["--wire-tone" as string]: "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
+      <g className="pipe is-live is-lit" style={{ ["--wire-tone" as string]: "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
         <path className="pipe-lane" d={polyline(back)} />
         <path className="pipe-wire" d={polyline(back)} />
         <path className="pipe-pulse" pathLength={100} d={polyline(back)} />
@@ -3537,18 +3575,22 @@ function WireStatesDemo() {
     <div className="wire-states" data-wire-states>
       <svg viewBox="0 0 340 200" width="100%" height="200" className="wire-demo">
         {rows.map((r) => {
-          const d = polyline([
+          const pts = [
             { x: 62, y: r.y },
             { x: 278, y: r.y },
-          ]);
+          ];
+          const d = polyline(pts);
           return (
             <g key={r.y}>
               <rect x={14} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
               <rect x={278} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
-              <g className={`pipe${r.cls}`} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
-                <path className="pipe-lane" d={d} />
-                <path className="pipe-wire" d={d} />
-                <path className="pipe-pulse" pathLength={100} d={d} />
+              <g className={`pipe${r.cls}`} style={{ ["--wire-tone" as string]: "var(--viz-2)" }}>
+                <g className="pipe-body">
+                  <PipeRest id={`state-${r.y}`} own={{ pts, starts: true, ends: true }} d={d} />
+                  <path className="pipe-lane" d={d} />
+                  <path className="pipe-wire" d={d} />
+                  <path className="pipe-pulse" pathLength={100} d={d} />
+                </g>
               </g>
               <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
                 {r.label}
@@ -3586,7 +3628,7 @@ function AppSectionsDemo() {
         <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} rx={8} className="wire-demo-card" />
       ))}
       {[ab, ac].map((pts, i) => (
-        <g key={i} className="pipe is-live" style={{ ["--wire-tone" as string]: i ? "var(--viz-3)" : "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
+        <g key={i} className="pipe is-live is-lit" style={{ ["--wire-tone" as string]: i ? "var(--viz-3)" : "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
           <path className="pipe-lane" d={polyline(pts)} />
           <path className="pipe-wire" d={polyline(pts)} />
           <path className="pipe-pulse" pathLength={100} d={polyline(pts)} />

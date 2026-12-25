@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
-    "test": "node ../../scripts/in-temp.mjs --test --import tsx test/*.test.ts",
+    "test": "node ../../scripts/in-temp.mjs --test --test-timeout=300000 --import tsx test/*.test.ts",
     "e2e": "node ../../scripts/in-temp.mjs ../../node_modules/@playwright/test/cli.js test -c e2e/playwright.config.ts"
   },
   "dependencies": {

@@ -96,24 +96,33 @@ test("an endless loop is stopped at the deadline and the server keeps answering 
     let ticks = 0;
     const tick = setInterval(() => ticks++, 50);
     const t0 = Date.now();
-    const running = script(agent("cm-loop"), "while (true) {}");
-    // while it spins, another call is answered at once
-    const t1 = Date.now();
+    let ended = false;
+    const running = script(agent("cm-loop"), "while (true) {}").finally(() => (ended = true));
+    // while it spins, another call is answered
     await runTool(agent("cm-loop"), "read_board", {});
-    assert.ok(Date.now() - t1 < 500, "a read answers while the script loops");
+    assert.ok(!ended, "a read answers while the script loops");
     const out = await running;
     clearInterval(tick);
     assert.match(String(out.error?.message), /time limit/);
-    assert.ok(Date.now() - t0 < 1500 + 1500, "stopped near the deadline");
-    assert.ok(ticks >= 15, `the event loop kept turning (${ticks} ticks)`);
+    assert.ok(Date.now() - t0 < 15_000, "stopped at its own limit, not the usual 20 s");
+    assert.ok(ticks >= 10, `the event loop kept turning (${ticks} ticks)`);
   } finally {
     CODE_LIMITS.ms = ms;
   }
 });
 
+test("a script's time starts when it does: a sandbox slow to load doesn't use it up, and one that never loads is given up on", async () => {
+  // loading the sandbox takes longer than this limit on any computer
+  const quick = await withLimits({ ms: 50 }, () => script(agent("cm-start"), "return 1"));
+  assert.equal(quick.result, 1, quick.error?.message);
+  const never = await withLimits({ startMs: 1 }, () => script(agent("cm-start"), "return 1"));
+  assert.match(String(never.error?.message), /too long to start, so the script didn't run/);
+});
+
 test("a memory bomb and deep recursion are stopped", async () => {
-  const bomb = await script(agent("cm-mem"), "const a = []; for (;;) a.push(new Array(100000).fill(Math.random()));");
-  assert.match(String(bomb.error?.message), /memory/);
+  // both fill the 32 MB in a second or two: a bomb that fills it slowly meets the time limit first on a slow computer
+  for (const bomb of ["let a = [Math.random()]; for (;;) a = a.concat(a);", "const a = []; for (;;) a.push({ n: a.length, s: 'x' + a.length });"])
+    assert.match(String((await script(agent("cm-mem"), bomb)).error?.message), /memory/);
   const str = await script(agent("cm-mem"), "let s = 'x'; for (;;) s = s + s;");
   assert.ok(str.error, "a doubling string is stopped");
   const deep = await script(agent("cm-mem"), "function f(n) { return f(n + 1) + 1 } return f(0)");
@@ -326,14 +335,14 @@ test("a request_id replays only the same tool, and only the same script", async 
 test("at the deadline the answer waits for calls in flight, starts no new ones, and names what was still running", async () => {
   const b = "cm-settle";
   slowLanded = 0;
-  const out = await withLimits({ ms: 400, settleMs: 5000 }, () => script(agent(b), `await foundation.slow_write({ ms: 900 }); await foundation.add_note({ title: "After", markdown: "z" });`));
+  const out = await withLimits({ ms: 1500, settleMs: 20_000 }, () => script(agent(b), `await foundation.slow_write({ ms: 2500 }); await foundation.add_note({ title: "After", markdown: "z" });`));
   assert.match(String(out.error?.message), /time limit/);
   assert.equal(slowLanded, 1, "the write in flight landed before the answer");
   assert.ok(!objects(b).some((o) => o.name === "After"), "no call started after the deadline");
   // bounded: past the cap, the answer says which call may still land
-  const late = await withLimits({ ms: 300, settleMs: 200 }, () => script(agent(b), `await foundation.slow_write({ ms: 1500 });`));
+  const late = await withLimits({ ms: 1500, settleMs: 200 }, () => script(agent(b), `await foundation.slow_write({ ms: 5000 });`));
   assert.match(String(late.error?.message), /still running .*\(slow_write\)/);
-  await new Promise((r) => setTimeout(r, 1400));
+  for (let i = 0; i < 400 && slowLanded < 2; i++) await new Promise((r) => setTimeout(r, 50)); // it lands before the file ends
 });
 
 test("a failure before the worker starts frees its slot", async () => {

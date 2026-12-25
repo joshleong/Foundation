@@ -43,6 +43,7 @@ import { openNeuron } from "../neuron/open";
 import "../neuron/neuron.css";
 import { useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
+import type { OnPage } from "./RecordedPage";
 
 const LIVE_KEY = "foundation-pages-live";
 /** how often a card that isn't live asks whether there is a newer picture of it than it shows */
@@ -124,7 +125,8 @@ export function seenWords(at: number, now = Date.now()): string {
   return `seen ${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
 }
 
-export function HostPage({ panel, near }: { panel: PanelMeta; near: boolean }) {
+/** `onPage`: someone pressed to use a card that rests on its recording (RecordedPage.tsx): that press is the one that goes live */
+export function HostPage({ panel, near, onPage }: { panel: PanelMeta; near: boolean; onPage?: OnPage }) {
   const ui = useUi();
   const admin = ui.role === "admin";
   const engaged = ui.engaged === panel.id;
@@ -188,6 +190,14 @@ export function HostPage({ panel, near }: { panel: PanelMeta; near: boolean }) {
     allowPagesLive(panel.id);
     if (state === "closed") b.again();
   };
+
+  useEffect(() => {
+    if (onPage && admin) allowPagesLive(panel.id);
+  }, [onPage, admin, panel.id]);
+  const why = !admin ? "Only an admin opens this page live" : !url ? "This card has no address" : state === "closed" ? b.why || "The page closed" : null;
+  useEffect(() => {
+    onPage?.(why ? { state: "failed", why } : showPage ? { state: "live" } : { state: "opening" });
+  }, [onPage, why, showPage]);
 
   // not live: now and then, is there a newer picture than this one? (a HEAD: only when it was kept)
   useEffect(() => {

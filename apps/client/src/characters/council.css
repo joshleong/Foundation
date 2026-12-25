@@ -10,11 +10,18 @@
   min-width: 0;
   min-height: 0;
 }
+/* no picture, or not yet: a plain silhouette standing on the bottom edge */
 .avatar-none {
   display: grid;
-  place-items: center;
+  place-items: end center;
+  overflow: hidden;
   color: var(--crew, var(--color-dim));
-  font: 500 18px / 1 var(--font-sans);
+}
+.avatar-none > svg {
+  height: 86%;
+  max-width: 88%;
+  fill: currentColor;
+  opacity: 0.32;
 }
 .avatar-still {
   object-fit: cover;

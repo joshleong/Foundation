@@ -13,7 +13,7 @@
 
 import { CHARACTER_TYPE, SECTION_COLLECT_PORT, SECTION_PORT, type LinkDoc } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
-import { SECTION_HEADER, allObjects, getState, objectWorldRect, sectionBodyRect, sectionCardRect, sharedSection, type PanelMeta } from "../state/store";
+import { SECTION_HEADER, allObjects, getState, objectWorldRect, sectionBodyRect, sectionCardRect, sharedSection, type AnyObject, type PanelMeta } from "../state/store";
 import type { P, Rect, Side } from "./wireGeometry";
 import { anchorsOf } from "./portAnchors";
 import { pipeIntake, pipeMetrics, sideToward } from "./wireGeometry";
@@ -176,16 +176,6 @@ function cardPortPoint(panel: PanelMeta, portId: string, linkId?: string, links?
   return { x: layout.dir === "out" ? r.x + r.w : r.x, y: r.y + (layout.y + offset) * r.s };
 }
 
-/** every card's world rect this frame — what wires route around */
-export function cardRects(): Map<string, Rect> {
-  const out = new Map<string, Rect>();
-  for (const o of allObjects()) {
-    const r = objectWorldRect(o);
-    if (r) out.set(o.id, r);
-  }
-  return out;
-}
-
 /** what a wire treats as its own ends: a card, or for a hosted app its whole section (header included) */
 export function endRect(rects: Map<string, Rect>, panelId: string): Rect | undefined {
   const asSection = sectionEndRect(panelId);
@@ -196,6 +186,9 @@ export function endRect(rects: Map<string, Rect>, panelId: string): Rect | undef
   if (sec && sec.host === p.id) return sectionCardRect(st.grid, sec);
   return rects.get(panelId);
 }
+
+/** a picture or a video never turns a line inside its section: the line runs straight and rests under it (DESIGN §5.1 rule 10) */
+export const passedUnder = (o: AnyObject) => "media" in o && o.media !== "audio";
 
 /** In one section a wire stays inside its walls. Across sections it runs underneath the intervening cards. */
 export function obstaclesFor(rects: Map<string, Rect>, from: string, to: string): Rect[] {
@@ -217,7 +210,7 @@ export function obstaclesFor(rects: Map<string, Rect>, from: string, to: string)
       { x: body.x, y: body.y - T, w: body.w, h: T },
       { x: body.x, y: body.y + body.h, w: body.w, h: T },
     ].filter((wall) => !ends.some((r) => overlaps(r, wall)));
-    return [...objects.filter((o) => o.sectionId === home.id && o.id !== from && o.id !== to && rects.has(o.id)).map((o) => rects.get(o.id)!), ...walls];
+    return [...objects.filter((o) => o.sectionId === home.id && o.id !== from && o.id !== to && !passedUnder(o) && rects.has(o.id)).map((o) => rects.get(o.id)!), ...walls];
   }
   if (!FLOWFORM) return [];
   const out: Rect[] = [];

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-tailnet"
+description = "Enables the tailnet command without any pre-configured scope."
+commands.allow = ["tailnet"]
+
+[[permission]]
+identifier = "deny-tailnet"
+description = "Denies the tailnet command without any pre-configured scope."
+commands.deny = ["tailnet"]

@@ -1,0 +1,279 @@
+/**
+ * Agent cities (2026-12-23; cities.ts, cityday.ts, protocol cities.ts):
+ *  - a city is founded, settled and built in; who made what is the session's, a seat's citizen by its seat;
+ *  - a build is all or nothing, and what can't stand is refused with its reason;
+ *  - a memory is its citizen's own; a person keeps none; a run that read beyond the grid writes nothing in a city;
+ *  - a custom is the city's once two keep it; friends come from what was remembered and kept;
+ *  - ways need their stations and airfields, and carry what one makes and the other needs;
+ *  - taking something out needs confirm, and an agent takes out only its own;
+ *  - a viewer reads and writes nothing; request_id makes nothing twice; a socket can't write the `cities` map;
+ *  - a day is a person's press: one run a citizen, one day at a time, stoppable, and its memories come back next day.
+ */
+
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-cities-"));
+process.env.FOUNDATION_ADMIN_EMAILS = "boss@formindustries.com";
+process.env.FOUNDATION_STARTER_DIR = "";
+process.env.FOUNDATION_AGENT_SCRIPT = "1";
+process.env.FOUNDATION_SCRIPT_STEP_MS = "0";
+process.env.FOUNDATION_CREW_TRAVEL_MS = "0";
+
+const { createBoardRow, getBoard, closeBoards, editBoard, SERVER_MAPS } = await import("../src/boards.ts");
+const { upsertUser } = await import("../src/auth.ts");
+const { setBoardRole } = await import("../src/roles.ts");
+const { runTool } = await import("../src/tools.ts");
+const { postAgent } = await import("../src/posted.ts");
+const { stopFlows } = await import("../src/flows.ts");
+const Day = await import("../src/cityday.ts");
+const P = await import("@foundation/protocol");
+import type { City, CityBuilding, CityEntry, UserInfo } from "@foundation/protocol";
+
+after(() => {
+  stopFlows();
+  closeBoards();
+});
+
+const ada = upsertUser("ada@formindustries.com", "Ada Lovelace") as UserInfo;
+const boss = upsertUser("boss@formindustries.com", "Boss") as UserInfo;
+const vic = upsertUser("vic@formindustries.com", "Vic") as UserInfo;
+const person = (boardId: string, u = ada) => ({ boardId, actor: u.name, userId: u.id, person: true });
+const agent = (boardId: string, actor = "Tern") => ({ boardId, actor, userId: ada.id });
+type Ctx = ReturnType<typeof agent>;
+const run = <T = Record<string, never>>(ctx: Ctx, name: string, input: Record<string, unknown>) => runTool(ctx, name, input) as Promise<T>;
+
+let n = 0;
+function grid() {
+  const id = createBoardRow(`Cities ${++n}`);
+  editBoard(id, "test", (doc) => P.appendSection(doc, "Harbour"));
+  return id;
+}
+const cityOf = (b: string, card: string): City => P.readCity(P.boardMaps(getBoard(b).doc).cities, card)!;
+const found = async (b: string, name = "Harbour", ctx = agent(b)) => (await run<{ id: string }>(ctx, "found_city", { name, section: "Harbour" })).id;
+const build = (ctx: Ctx, card: string, items: unknown[], request_id?: string) => run<{ built: Array<{ id: string; name: string }>; age: string; plan: string }>(ctx, "build_in_city", { card, items, ...(request_id ? { request_id } : {}) });
+const shop = (name: string, at: [number, number], kind = "workshop") => ({ type: "building", kind, name, at });
+
+test("a city is founded and built in, and who did it is the session's", async () => {
+  const b = grid();
+  const card = await found(b);
+  let c = cityOf(b, card);
+  assert.equal(P.cityAge(c), "Open ground");
+  assert.deepEqual(c.citizens.map((x) => [x.id, x.name, x.claimed]), [[`as:${ada.id}:tern`, "Tern", true]], "a connected agent settles by the name it goes by, marked claimed");
+  const out = await build(agent(b), card, [
+    { type: "land", kind: "water", name: "The Sound", shape: [[0, 700], [1600, 640]], width: 90 },
+    { type: "street", kind: "avenue", name: "Long Walk", line: [[800, -20], [800, 1020]] },
+    { type: "district", name: "Old Quay", shape: [[100, 100], [700, 100], [700, 560], [100, 560]], use: "homes", angle: 8 },
+    { type: "building", kind: "library", name: "Reading Room", at: [1000, 300], parts: [{ shape: "box", w: 40, d: 40, h: 20 }, { shape: "dome", w: 30, d: 30, h: 14, z: 20 }], home: true },
+  ]);
+  assert.deepEqual(out.built.map((x) => x.name), ["The Sound", "Long Walk", "Old Quay", "Reading Room"]);
+  c = cityOf(b, card);
+  assert.equal(c.buildings[0].by.citizen, `as:${ada.id}:tern`);
+  assert.equal(c.citizens[0].home, c.buildings[0].id);
+  assert.match(out.plan, /~/);
+  assert.match(out.plan, /A Reading Room/);
+  // the district keeps its own planner's words; a person's own work is a person's, and makes no citizen
+  await build(person(b), card, [shop("Ada's bench", [1200, 200])]);
+  c = cityOf(b, card);
+  assert.deepEqual(c.buildings.at(-1)!.by, { name: "Ada Lovelace", kind: "person" });
+  assert.equal(c.citizens.length, 1);
+});
+
+test("what can't stand is refused with its reason, and nothing of that call lands", async () => {
+  const b = grid();
+  const card = await found(b);
+  await build(agent(b), card, [
+    { type: "land", kind: "water", name: "The Sound", shape: [[0, 700], [1600, 700]], width: 100 },
+    { type: "street", kind: "highway", name: "Ring", line: [[0, 300], [1600, 300]] },
+    shop("Forge", [500, 500]),
+  ]);
+  const before = JSON.stringify(cityOf(b, card));
+  await assert.rejects(build(agent(b), card, [shop("Fine", [200, 500]), shop("Wet", [200, 700])]), /“Wet” can't stand there: it stands in The Sound/);
+  await assert.rejects(build(agent(b), card, [shop("Kerb", [200, 310])]), /stands on Ring .*30 m wide/);
+  await assert.rejects(build(agent(b), card, [shop("Twin", [520, 505])]), /overlaps Forge/);
+  await assert.rejects(build(agent(b), card, [shop("Edge", [1590, 500])]), /runs off the city's ground/);
+  await assert.rejects(build(agent(b), card, [shop("One", [1000, 500]), shop("Two", [1010, 500])]), /“Two” can't stand there: it overlaps One/, "the call's own items count");
+  await assert.rejects(build(agent(b), card, [{ type: "street", kind: "avenue", name: "Cut", line: [[500, 320], [500, 640]] }]), /would run through Forge/);
+  await assert.rejects(build(agent(b), card, [{ type: "land", kind: "water", name: "Flood", shape: [[450, 450], [560, 450], [560, 560]] }]), /would flood Forge/);
+  await assert.rejects(build(agent(b), card, [{ type: "land", kind: "park", name: "Line", shape: [[10, 10], [60, 10]] }]), /three points/);
+  assert.equal(JSON.stringify(cityOf(b, card)), before, "a refused call leaves the city as it was");
+});
+
+test("a memory is its citizen's own, a person keeps none, and friends and customs come of them", async () => {
+  const b = grid();
+  const card = await found(b);
+  await build(agent(b, "Wren"), card, [shop("Wren's yard", [300, 300])]);
+  await run(agent(b), "remember_in_city", { card, kind: "friend", text: "Wren showed me the yard.", with: ["Wren"] });
+  await assert.rejects(run(agent(b), "remember_in_city", { card, kind: "friend", text: "Someone." }), /names who it is about/);
+  await assert.rejects(run(agent(b), "remember_in_city", { card, kind: "friend", text: "Who?", with: ["Nobody"] }), /no citizen “Nobody”/);
+  await assert.rejects(run(person(b), "remember_in_city", { card, kind: "thought", text: "I was here" }), /citizens' own/);
+  const { custom } = await run<{ custom: { id: string; standing: string } }>(agent(b), "keep_custom", { card, name: "Lamps before roofs", text: "Light a street before you build on it." });
+  assert.equal(custom.standing, "proposed");
+  const kept = await run<{ custom: { standing: string; keptBy: string[] } }>(agent(b, "Wren"), "keep_custom", { card, custom: custom.id });
+  assert.equal(kept.custom.standing, "the city's");
+  await run(agent(b, "Wren"), "keep_custom", { card, custom: custom.id });
+  const c = cityOf(b, card);
+  assert.deepEqual(c.customs[0].keptBy, [`as:${ada.id}:tern`, `as:${ada.id}:wren`], "kept once each");
+  assert.deepEqual(P.cityFriends(c), [{ a: `as:${ada.id}:tern`, b: `as:${ada.id}:wren`, ties: 2 }]);
+  assert.equal(c.memories[0].of, `as:${ada.id}:tern`);
+  const mine = await run<{ your_memories?: Array<{ text: string; of: string }> }>(agent(b), "read_city", { card });
+  assert.deepEqual(mine.your_memories?.map((m) => m.text), ["Wren showed me the yard."]);
+});
+
+test("a way needs what it runs from, and carries what one makes and the other needs", async () => {
+  const b = grid();
+  const a = await found(b, "Quarrytown");
+  const z = await found(b, "Lakeside");
+  await build(agent(b), a, [shop("Cut", [300, 300], "quarry")]);
+  await build(agent(b), z, [shop("Moot", [300, 300], "hall")]);
+  const road = await run<{ sends: string[]; receives: string[] }>(agent(b), "link_cities", { from: a, to: z });
+  assert.deepEqual(road.sends, ["stone"]);
+  assert.deepEqual(road.receives, []);
+  await assert.rejects(run(agent(b), "link_cities", { from: z, to: a }), /joined by that way already/, "a way runs both ways");
+  await assert.rejects(run(agent(b), "link_cities", { from: a, to: a }), /two different cities/);
+  await assert.rejects(run(agent(b), "link_cities", { from: a, to: z, way: "rail" }), /Quarrytown and Lakeside has no railway station yet/);
+  for (const c of [a, z]) await build(agent(b), c, [shop("Central", [800, 500], "station")]);
+  await run(agent(b), "link_cities", { from: a, to: z, way: "rail" });
+  const links = [...P.boardMaps(getBoard(b).doc).links.values()];
+  assert.deepEqual(links.map((l) => l.way), ["highway", "rail"]);
+  // a way whose station is gone is a road again, whatever the link says
+  const rail = links[1];
+  assert.equal(P.cityWay(rail, cityOf(b, a), cityOf(b, z)), "rail");
+  assert.equal(P.cityWay(rail, cityOf(b, a), null), "highway");
+  assert.equal(P.cityWay({ way: "teleport" }, null, null), "highway");
+});
+
+test("taking something out needs confirm, and an agent takes out only its own", async () => {
+  const b = grid();
+  const card = await found(b);
+  const { built } = await build(agent(b), card, [shop("Forge", [500, 500])]);
+  const id = built[0].id;
+  await assert.rejects(run(agent(b), "remove_from_city", { card, id }), /confirm: true/);
+  await assert.rejects(run(agent(b, "Wren"), "remove_from_city", { card, id, confirm: true }), /Someone else made that/);
+  assert.equal(cityOf(b, card).buildings.length, 1);
+  const other = { boardId: b, actor: "Tern", userId: boss.id };
+  await assert.rejects(run(other, "remove_from_city", { card, id, confirm: true }), /Someone else made that/, "another person's agent going by the same name is not it");
+  await run(agent(b), "remove_from_city", { card, id, confirm: true });
+  assert.equal(cityOf(b, card).buildings.length, 0);
+});
+
+test("a viewer reads and writes nothing; the same request_id builds nothing twice", async () => {
+  const b = grid();
+  const card = await found(b);
+  setBoardRole(boss, b, vic.id, "viewer");
+  assert.equal((await run<{ name: string }>(person(b, vic), "read_city", { card })).name, "Harbour");
+  for (const [tool, input] of [
+    ["found_city", { name: "Mine" }],
+    ["build_in_city", { card, items: [shop("Shed", [200, 200])] }],
+    ["settle_in_city", { card, seat: "x" }],
+    ["keep_custom", { card, name: "a", text: "b" }],
+    ["remember_in_city", { card, kind: "thought", text: "x" }],
+    ["link_cities", { from: card, to: card }],
+    ["remove_from_city", { card, id: "x", confirm: true }],
+  ] as const) await assert.rejects(run(person(b, vic), tool, input), /View only/, tool);
+  const one = await build(agent(b), card, [shop("Once", [200, 200])], "r1");
+  const two = await build(agent(b), card, [shop("Once", [200, 200])], "r1");
+  assert.deepEqual(one, two);
+  assert.equal(cityOf(b, card).buildings.length, 1);
+  assert.ok((SERVER_MAPS as readonly string[]).includes("cities"), "a socket's write to the map is put back (boards.ts)");
+});
+
+test("the shared grid server puts back a socket's write to the same maps as this one", () => {
+  const rust = readFileSync(new URL("../../chatserver/src/grids.rs", import.meta.url), "utf8");
+  const list = /const SERVER_MAPS: \[&str; (\d+)\] = \[([^\]]*)\]/.exec(rust);
+  assert.ok(list, "grids.rs keeps its list as SERVER_MAPS");
+  const names = [...list[2]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(names, [...SERVER_MAPS]);
+  assert.equal(Number(list[1]), names.length);
+});
+
+const ended = async (b: string, card: string) => {
+  for (let i = 0; i < 400; i++) {
+    const { day } = Day.cityDay(b, card);
+    if (day?.ended) return day;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error("the day didn't end");
+};
+
+test("a day: one run a citizen with a seat, their memories kept and given back, one day at a time", async () => {
+  const b = grid();
+  const card = await found(b, "Harbour", person(b));
+  assert.throws(() => Day.startDay(b, card, ada, { request_id: "d0" }), /Nobody lives here yet/);
+  const astra = postAgent(b, "*", "api:openai", ada, undefined, { alias: "Astra" }).seat;
+  const opus = postAgent(b, "*", "claude", ada, undefined, { alias: "Opus" }).seat;
+  for (const s of [astra, opus]) await run(person(b), "settle_in_city", { card, seat: s.id! });
+  await run(agent(b, "Passer"), "keep_custom", { card, name: "Leave a lamp", text: "The last one home leaves a lamp lit." });
+  const c0 = cityOf(b, card);
+  assert.deepEqual(c0.citizens.filter((x) => x.seat).map((x) => [x.name, x.seat, x.provider]).sort(), [["Astra", astra.id, "chatgpt"], ["Opus", opus.id, "claude"]]);
+  const { plan } = Day.cityDay(b, card);
+  assert.deepEqual(plan.goes.map((g) => g.name).sort(), ["Astra", "Opus"]);
+  assert.match(plan.rests[0].why, /connected agent/);
+  assert.throws(() => Day.startDay(b, card, ada, {}), /request_id/);
+  const d = Day.startDay(b, card, ada, { ask: "Go elsewhere first", request_id: "d1" });
+  assert.equal(Day.startDay(b, card, ada, { request_id: "d1" }).id, d.id, "the same press is the same day");
+  assert.throws(() => Day.startDay(b, card, ada, { request_id: "d2" }), /hasn't ended yet/);
+  const done = await ended(b, card);
+  assert.deepEqual(done.turns.map((t) => t.state), ["done", "done"]);
+  const c = cityOf(b, card);
+  assert.deepEqual(c.buildings.map((x: CityBuilding) => [x.name, x.by.citizen]).sort(), [["Astra's workshop", astra.id], ["Opus's workshop", opus.id]]);
+  assert.equal(P.cityFriends(c).find((f) => [f.a, f.b].includes(astra.id!) && [f.a, f.b].includes(opus.id!)) !== undefined, true);
+  assert.equal(c.customs[0].keptBy.length, 3);
+  // what each did elsewhere on the grid is in the city's memory, from the board's own record
+  const work = c.memories.filter((m) => m.kind === "work");
+  assert.deepEqual(work.map((m) => m.of).sort(), [astra.id, opus.id].sort());
+  assert.match(work[0].text, /errand” in “/);
+  // and the next morning it is what they are told
+  const told = await run<{ your_memories?: unknown[] }>(agent(b), "read_city", { card });
+  assert.equal(told.your_memories, undefined, "a passer-by has no memories of its own");
+});
+
+test("a run that read beyond the grid writes nothing in the city, and leaves only that it worked", async () => {
+  const b = grid();
+  const card = await found(b, "Harbour", person(b));
+  const s = postAgent(b, "*", "claude", ada, undefined, { alias: "Opus" }).seat;
+  await run(person(b), "settle_in_city", { card, seat: s.id! });
+  Day.startDay(b, card, ada, { ask: "Look privately, then go elsewhere", request_id: "p1" });
+  await ended(b, card);
+  const c = cityOf(b, card);
+  assert.equal(c.buildings.length, 0);
+  assert.deepEqual(c.memories.map((m) => [m.kind, m.text]), [["work", "Worked for someone away from the city; what it read stays with them."]]);
+  assert.equal(c.memories[0].card, undefined);
+});
+
+test("Stop ends a day, and only its starter's or an admin's", async () => {
+  const b = grid();
+  const card = await found(b, "Harbour", person(b));
+  const s = postAgent(b, "*", "claude", ada, undefined, { alias: "Opus" }).seat;
+  await run(person(b), "settle_in_city", { card, seat: s.id! });
+  Day.startDay(b, card, ada, { ask: "slowly", request_id: "s1" });
+  assert.throws(() => Day.stopDay(b, card, vic), /Only the person who started it/);
+  Day.stopDay(b, card, ada);
+  assert.equal((await ended(b, card)).turns[0].state, "stopped");
+  assert.equal(cityOf(b, card).buildings.length, 0);
+});
+
+test("the rules of the ground: shapes, distances, a city as it stood", () => {
+  assert.equal(P.convexOverlap(P.rectAt(0, 0, 10, 10, 0), P.rectAt(10, 0, 10, 10, 0)), false, "touching is not overlapping");
+  assert.equal(P.convexOverlap(P.rectAt(0, 0, 10, 10, 0), P.rectAt(9, 0, 10, 10, 45)), true);
+  assert.equal(Math.round(P.distToLine([5, 5], [[0, 0], [10, 0]])), 5);
+  const at = (t: number, id: string): CityEntry => ({ is: "street", id, kind: "avenue", name: id, line: [[0, 0], [1, 1]], by: { name: "T", kind: "agent" }, at: t });
+  const c = { id: "c", head: { is: "city", by: { name: "T", kind: "agent" }, at: 0 }, citizens: [], lands: [], streets: [at(1, "a"), at(5, "b")], districts: [], buildings: [], memories: [], customs: [] } as unknown as City;
+  assert.deepEqual(P.cityAt(c, 3).streets.map((s) => s.id), ["a"]);
+});
+
+test("every tool's schema is one a model API takes: no array-form items, which a tuple is written as", async () => {
+  const { TOOLS } = await import("../src/tools.ts");
+  const { zodToJsonSchema } = await import("zod-to-json-schema");
+  const tuples = (s: unknown): boolean => !!s && typeof s === "object" && ((!Array.isArray(s) && Array.isArray((s as { items?: unknown }).items)) || Object.values(s).some(tuples));
+  assert.deepEqual(TOOLS.filter((t) => tuples(zodToJsonSchema(t.schema, { $refStrategy: "none" }))).map((t) => t.name), []);
+});
+
+test("a point off the ground is refused, north to south as well as west to east", async () => {
+  const b = grid();
+  const card = await found(b);
+  for (const pos of [[800, 1200], [1700, 300], [800]] as unknown as Array<[number, number]>) await assert.rejects(build(agent(b), card, [shop("Too far", pos)]));
+});

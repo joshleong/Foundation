@@ -147,6 +147,7 @@ export function reconcileDoc(doc: Y.Doc, plan: Plan, now = Date.now()): { added:
   const need = tracksFor(counts);
   const have = m.grid.get("tracks") as GridTracks | undefined;
   const next: GridTracks = {
+    ...have,
     cols: need.cols.map((w, i) => Math.max(w, have?.cols[i] ?? 0)).concat(have?.cols.slice(need.cols.length) ?? []),
     rows: need.rows.map((h, i) => Math.max(h, have?.rows[i] ?? 0)).concat(have?.rows.slice(need.rows.length) ?? []),
   };

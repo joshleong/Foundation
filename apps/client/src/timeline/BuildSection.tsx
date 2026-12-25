@@ -8,7 +8,7 @@
  */
 
 import { boardMaps, type ObjectDoc } from "@foundation/protocol";
-import { drawing, OldCards } from "../panels/ReplayView";
+import { drawing, notesThen, OldCards } from "../panels/ReplayView";
 import { getState, sectionFlow, SECTION_HEADER } from "../state/store";
 import { stateAt, type CardState } from "./build";
 import { getWatch, useBuildKey, type Watch } from "./watch";
@@ -29,11 +29,13 @@ function liveOf(id: string): { section: string; host: boolean } | undefined {
 }
 
 /** what is drawn of the live grid now: looked up when the grid may have drawn something new, not at each change */
-let drawn: Array<{ el: Element; kind: "section" | "card" | "wire" | "edge"; id: string; to?: string }> = [];
+let drawn: Array<{ el: Element; kind: "section" | "card" | "wire" | "edge" | "note"; id: string; to?: string }> = [];
 function findDrawn() {
   drawn = [];
   for (const el of document.querySelectorAll<HTMLElement>(".section-card")) drawn.push({ el, kind: "section", id: el.dataset.sectionId ?? el.dataset.miniSectionId ?? "" });
   for (const el of document.querySelectorAll<HTMLElement>(".obj-slot[data-obj-id], .hosted-app[data-obj-id]")) drawn.push({ el, kind: "card", id: el.dataset.objId! });
+  // a note standing beside a card (shell/MarginNotes.tsx) comes when it was written, after its card
+  for (const el of document.querySelectorAll<HTMLElement>(".obj-slot .mn[data-margin-stand]")) drawn.push({ el, kind: "note", id: el.dataset.marginStand! });
   for (const el of document.querySelectorAll<SVGElement>("[data-wire]")) drawn.push({ el, kind: "wire", id: el.dataset.wire! });
   // a formula's or a map's wire is not a thing of its own: it is there with both its ends
   for (const el of document.querySelectorAll<SVGElement>(".wire-group[data-from][data-to]")) drawn.push({ el, kind: "edge", id: el.dataset.from!, to: el.dataset.to! });
@@ -53,7 +55,7 @@ export function paintBuild(look = false) {
   for (const { el, kind, id, to } of drawn) {
     const on =
       k >= script.n ||
-      (kind === "section" ? !!stateAt(script.sections.get(id), k)?.there : kind === "wire" ? !!stateAt(script.wires.get(id), k)?.there : cardIn(id) && (kind === "card" || cardIn(to!)));
+      (kind === "section" ? !!stateAt(script.sections.get(id), k)?.there : kind === "wire" ? !!stateAt(script.wires.get(id), k)?.there : kind === "note" ? !!stateAt(script.cards.get(id), k)?.section : cardIn(id) && (kind === "card" || cardIn(to!)));
     if ((el.getAttribute("data-build") === "in") === on) continue;
     // a card that was already up, drawn from the past, is swapped for the live one where it stands: it doesn't come in again
     if (kind === "card") el.toggleAttribute("data-build-swap", on && wasUp(script.cards.get(id), k));
@@ -80,10 +82,12 @@ export function BuildSection({ sectionId }: { sectionId: string }) {
   const doc = read.player.docAt(w.head.t);
   const objects = boardMaps(doc).objects;
   const flow = sectionFlow(sectionId);
+  // the notes on a card are drawn with it, live or from the past
+  const about = notesThen(doc, [...objects.values()]).byNote;
   const here: ObjectDoc[] = [];
   const gone: ObjectDoc[] = [];
   for (const id of read.touched.get(sectionId)?.cards ?? []) {
-    if (stateAt(read.script.cards.get(id), k)?.section !== sectionId || settled(w, id, k, liveOf(id))) continue;
+    if (stateAt(read.script.cards.get(id), k)?.section !== sectionId || about.has(id) || settled(w, id, k, liveOf(id))) continue;
     const o = objects.get(id);
     if (o) (flow.pos.has(id) ? here : gone).push(o);
   }

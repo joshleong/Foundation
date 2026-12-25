@@ -19,6 +19,8 @@ import { agentPortalId, leaveHuddle, type AgentSeat, type HuddleRoom, type RoomV
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { SharedHelperPicker } from "./SharedHelperPicker";
 import { DeviceChip } from "./DeviceChip";
+import { Standing } from "./Standing";
+import { togetherLooks } from "./togetherLooks";
 import { hearingStatus, LiveTranscription } from "./MeetingTranscription";
 import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
@@ -68,6 +70,8 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
     ...(inThis && view.local ? [{ id: "self", name: me, stream: view.local, self: true, muted: view.muted, camOff: view.camOff, noRec: view.noRec, state: "connected" as const }] : []),
     ...senders.map((p) => ({ id: p.id, userId: p.userId, name: p.name, color: p.color, stream: p.stream, self: false, muted: p.muted, camOff: p.camOff, noRec: p.noRec, state: p.state })),
   ];
+  // one row of people, as in the lobby: neighbours never share a colour
+  const looks = togetherLooks(tiles.map((t) => t.name));
   const sharer = view.sharing ? (view.sharing.id === view.you ? { name: me, stream: view.screen, self: true } : { name: view.sharing.by, stream: view.peers.find((p) => p.id === view.sharing!.id)?.screen ?? null, self: false }) : null;
 
   if (!tiles.length && !view.agents.length) {
@@ -96,18 +100,18 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
 
   const faces = (
     <>
-      {tiles.map((t) => {
+      {tiles.map((t, i) => {
         const name = t.self ? `${t.name} (you)` : inThis && view.userId && t.userId === view.userId ? `${t.name} (other device)` : t.name;
         const find = inThis && view.you && findPortal?.(t.self ? view.you : t.id);
         return (
           <div key={t.id} className={`huddle-tile${t.self ? " is-self" : ""}${t.camOff ? " is-cam-off" : ""}`} data-huddle-tile={t.self ? "self" : t.name}>
             {find ? <span className="meeting-silhouette">
-              <Portrait name={t.name} size="seat" />
+              <Standing name={t.name} look={looks[i]} />
               <FindOnGrid name={t.self ? "my portal" : name} find={find} />
-            </span> : t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />}
+            </span> : t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Standing name={t.name} look={looks[i]} />}
             {!find && !t.self && !t.camOff && t.state !== "connected" && (
               <div className="meeting-connecting" role="status">
-                <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />
+                <Standing name={t.name} look={looks[i]} asleep />
                 <span>{t.state === "failed" || t.state === "disconnected" ? "Video interrupted" : "Connecting video…"}</span>
               </div>
             )}
@@ -200,13 +204,10 @@ function AgentTile({ seat, character, mood, find, children, hearing, voiceLevel 
   );
 }
 
-/** a person's face when their camera is off: the character they wear, else their initials on their colour */
-export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number | "seat" }) {
+/** a person's face where there's only room for a face: the character they wear, else their initials on their colour */
+export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number }) {
   const roster = useRoster();
   const worn = roster.avatars[name] ? readyCharacters(roster).find((c) => c.id === roster.avatars[name]) : undefined;
-  if (size === "seat") return <span className="meeting-person-portrait" aria-hidden>
-    {worn ? <Avatar character={worn} mood="idle" framing="bust" still /> : <span>{initials(name) || "?"}</span>}
-  </span>;
   if (worn) {
     return (
       <span className="huddle-portrait is-character" style={{ width: size, height: size }} aria-label={name}>
@@ -457,14 +458,18 @@ export function PlacePicker({ huddleId, onClose }: { huddleId: string; onClose()
   useEffect(() => void loadGrids(), []);
   useEffect(() => {
     if (!board) return;
+    // an answer for a grid no longer picked is dropped: its sections would be offered under the new grid's name
+    let picked = true;
     setSections(null);
     setSection("");
     api<{ sections: OutlineSection[] }>(`/api/boards/${encodeURIComponent(board)}/outline`)
       .then((o) => {
+        if (!picked) return;
         setSections(o.sections);
         setSection(o.sections[0]?.id ?? "");
       })
-      .catch(() => setSections([]));
+      .catch(() => picked && setSections([]));
+    return () => void (picked = false);
   }, [board]);
   const take = async () => {
     setBusy(true);

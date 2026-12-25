@@ -598,7 +598,7 @@ function areaDownscale(src: Uint8Array, srcW: number, srcH: number, dstW: number
   return dst;
 }
 
-function downscaleRgba(src: Uint8Array, srcW: number, srcH: number, targetW: number, targetH: number, hasAlpha: boolean): Uint8Array {
+export function downscaleRgba(src: Uint8Array, srcW: number, srcH: number, targetW: number, targetH: number, hasAlpha: boolean): Uint8Array {
   let cur = src;
   let curW = srcW;
   let curH = srcH;
@@ -657,7 +657,7 @@ interface DecodedRgba {
   hasAlpha: boolean;
 }
 
-async function decodeSourceRgba(sourcePath: string, probe: ImageProbe): Promise<DecodedRgba | null> {
+export async function decodeSourceRgba(sourcePath: string, probe: ImageProbe): Promise<DecodedRgba | null> {
   const raw = await readFile(sourcePath);
   if (probe.format === "jpeg") {
     const decoded = jpeg.decode(raw, {

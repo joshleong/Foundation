@@ -50,6 +50,10 @@ Four zooms of each way to split it:
 
 None shortens it and keeps the 25 ms, so it stays as built.
 
+## After main's zoom fade (2026-12-24)
+
+Main's zoom fade and this were joined on 2026-12-24: a section is no longer marked in the repaint's own frame, since its words would jump there instead of fading. Zooming out and in then read p95 31 and 28 ms (main 31 and 31, limit 25), so the check misses again on both. With the marking put back it read 23 and 28: left out. The other two changes and the count of drawn frames stay.
+
 ## Held by
 
 `still.test.ts` (a stalled frame is not a rest), `nodes.spec.ts` (a chip hidden until its port is pointed at stands on

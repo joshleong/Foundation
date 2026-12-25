@@ -356,7 +356,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
 
   const actions: MessageActions = useMemo(
     () => ({
-      react: can("write") ? (m, e, on) => void react(m, e, on).catch((x: Error) => toast(x.message, "bad")) : undefined,
+      react: can("write") ? (m, e, on) => react(m, e, on).catch((x: Error) => (toast(x.message, "bad"), null)) : undefined,
       reply: (m) => go({ channel: m.channel, thread: m.id }),
       pin: can("pins") ? (m, on) => void pin(m, on).catch((x: Error) => toast(x.message, "bad")) : undefined,
       copyLink: (m) => {

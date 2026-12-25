@@ -1468,6 +1468,11 @@
   outline: var(--focus-ring);
   outline-offset: var(--focus-w);
 }
+.chat-invite {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
 .chat-place-glyph {
   flex: none;
   width: 32px;

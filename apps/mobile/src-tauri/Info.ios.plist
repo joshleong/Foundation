@@ -4,7 +4,22 @@
 <plist version="1.0">
 <dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Foundation connects to the Foundation server you name on your own network.</string>
+  <string>Foundation connects to the Foundation server you name on your own network, and finds your devices there to send them files.</string>
+  <!-- Send (docs/send.md): pictures and videos come from iOS's own pickers, by a person's press; nothing reads
+       the whole library. Saving one that arrived goes through the share sheet's Save Image. -->
+  <key>NSCameraUsageDescription</key>
+  <string>Take a photo or a video to send to one of your devices.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Record a video with its sound to send to one of your devices.</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>Pick photos and videos to send to one of your devices.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>Save a photo another device sent you to your library.</string>
+  <!-- what arrives is kept in the app's Documents/Received, shown in the Files app under On My iPhone -->
+  <key>UIFileSharingEnabled</key>
+  <true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
   <!-- A server on the office network is plain http (docs/server.md). Only local-network addresses and tailnet
        names may be loaded without TLS; everything else keeps App Transport Security. -->
   <key>NSAppTransportSecurity</key>

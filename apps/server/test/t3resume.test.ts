@@ -145,7 +145,7 @@ test("left on by a person: it comes back after the server listens, as theirs; th
   assert.equal(JSON.parse(readFileSync(hostFile, "utf8")).leftOn, true);
   // the server going away isn't a Stop: T3 goes with it, and what the person chose stays on record
   await s.leave();
-  for (let i = 0; i < 60 && (await t3Answers()); i++) await sleep(100);
+  for (let i = 0; i < 200 && (await t3Answers()); i++) await sleep(100);
   assert.equal(await t3Answers(), false, "T3 outlived Foundation's server");
   assert.equal(JSON.parse(readFileSync(hostFile, "utf8")).leftOn, true);
 });

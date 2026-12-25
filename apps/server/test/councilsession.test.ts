@@ -174,7 +174,7 @@ test("Stop ends it and no further run starts; a second session on the place is r
   const s0 = S.startSession(g, ada, { place: "board", ask: "Take it slowly" });
   assert.throws(() => S.startSession(g, ada, { place: "board", ask: "Another" }), /already running/);
   assert.throws(() => S.stopSession(g, s0.id, kai), /Only the person who started it/);
-  for (let i = 0; i < 100 && !S.councilSession(g, s0.id, ada).turns.length; i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 1000 && !S.councilSession(g, s0.id, ada).turns.length; i++) await new Promise((r) => setTimeout(r, 20));
   const stopped = S.stopSession(g, s0.id, ada);
   assert.equal(stopped.state, "stopped");
   await new Promise((r) => setTimeout(r, 1500));

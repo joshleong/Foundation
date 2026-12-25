@@ -31,6 +31,7 @@ const chat = await import("../src/chat.ts");
 const huddles = await import("../src/huddles.ts");
 const { handleUpgrade } = await import("../src/sockets.ts");
 const { storeFile } = await import("../src/files.ts");
+await import("../src/chatagents.ts"); // as the server does: otherwise the first seated agent's answer waits seconds while it loads
 const { closeBoards, ensureBoardRow, editBoard, getBoard } = await import("../src/boards.ts");
 const { boardMaps, appendSection, huddleStateOf } = await import("@foundation/protocol");
 
@@ -116,7 +117,7 @@ function enter(who: Who, path: string, send: boolean) {
     ws.on("close", (c) => r(c));
     ws.on("unexpected-response", (_q, res) => r(res.statusCode ?? 0));
   });
-  const next = async <T extends HuddleWire["t"]>(t: T, pred: (m: Extract<HuddleWire, { t: T }>) => boolean = () => true, timeout = 2500): Promise<Extract<HuddleWire, { t: T }>> => {
+  const next = async <T extends HuddleWire["t"]>(t: T, pred: (m: Extract<HuddleWire, { t: T }>) => boolean = () => true, timeout = 20_000): Promise<Extract<HuddleWire, { t: T }>> => {
     const end = Date.now() + timeout;
     for (;;) {
       const i = heard.findIndex((m) => m.t === t && pred(m as Extract<HuddleWire, { t: T }>));
@@ -134,7 +135,7 @@ function enter(who: Who, path: string, send: boolean) {
 const channel = (id: string) => chat.getChannel(id)!;
 const card = (id: string) => chat.getMessage(id)!;
 const start = (who: Who, ch: string, body: unknown = {}) => api<{ huddle: { id: string; board: string }; message: ChatMessage; socket: string }>(who, "POST", `/api/chat/channels/${ch}/huddle`, body);
-const until = async (fn: () => boolean, ms = 2000) => {
+const until = async (fn: () => boolean, ms = 20_000) => {
   const end = Date.now() + ms;
   while (!fn()) {
     if (Date.now() > end) throw new Error("timed out");

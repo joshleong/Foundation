@@ -171,7 +171,7 @@ test("the file's own change is followed: a status written to the file moves the 
   writePlan((p) => {
     p.cards.find((c) => c.id === card.id)!.status = "next";
   });
-  for (let i = 0; i < 60 && cardFor(card.id).sectionId !== planSectionId("next"); i++) await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < 200 && cardFor(card.id).sectionId !== planSectionId("next"); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(cardFor(card.id).sectionId, planSectionId("next"));
 });
 

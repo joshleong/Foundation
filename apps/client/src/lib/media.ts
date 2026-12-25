@@ -46,13 +46,16 @@ export function saveChoice(patch: DeviceChoice) {
   }
 }
 
+/** a camera that can move is asked for with its movement ("use and move your camera"); `true` moves nothing */
+const movement = { pan: true, tilt: true, zoom: true };
+
 export const mediaConstraints = {
-  cam: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } } as MediaTrackConstraints,
+  cam: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 }, ...movement } as MediaTrackConstraints,
   mic: { echoCancellation: true, noiseSuppression: true } as MediaTrackConstraints,
 };
 
-function constraint(kind: DeviceKind, deviceId: string | undefined, exact: boolean): MediaTrackConstraints {
-  const base = mediaConstraints[kind];
+function constraint(kind: DeviceKind, deviceId: string | undefined, exact: boolean, still = false): MediaTrackConstraints {
+  const base = { ...mediaConstraints[kind], ...(still && { pan: undefined, tilt: undefined, zoom: undefined }) };
   return deviceId ? { ...base, deviceId: exact ? { exact: deviceId } : { ideal: deviceId } } : base;
 }
 
@@ -98,16 +101,18 @@ function stateOf(t: MediaStreamTrack): DeviceState {
   return { state: "on", label: t.label, deviceId: t.getSettings().deviceId };
 }
 
-/** one device on its own: a track, or why not */
-export async function openOne(kind: DeviceKind, deviceId?: string, exact = false): Promise<{ track: MediaStreamTrack | null; state: DeviceState }> {
+/** one device on its own: a track, or why not. `still` asks for a camera without its movement */
+export async function openOne(kind: DeviceKind, deviceId?: string, exact = false, still = false): Promise<{ track: MediaStreamTrack | null; state: DeviceState }> {
   if (!canReachDevices()) return { track: null, state: { state: "unavailable", message: "This window can't reach a camera or microphone (it needs https or localhost; the desktop app always can)." } };
   try {
-    const s = await navigator.mediaDevices.getUserMedia(kind === "mic" ? { audio: constraint("mic", deviceId, exact) } : { video: constraint("cam", deviceId, exact) });
+    const s = await navigator.mediaDevices.getUserMedia(kind === "mic" ? { audio: constraint("mic", deviceId, exact) } : { video: constraint("cam", deviceId, exact, still) });
     const t = (kind === "mic" ? s.getAudioTracks() : s.getVideoTracks())[0] ?? null;
     return t ? { track: t, state: stateOf(t) } : { track: null, state: { state: "none" } };
   } catch (e) {
+    // moving it was refused where using it is allowed: the picture without the movement
+    if (kind === "cam" && !still && (e as DOMException)?.name === "NotAllowedError" && (await permissionOf("cam")) === "granted") return openOne(kind, deviceId, exact, true);
     // a remembered device that's gone: the default one instead
-    if (deviceId && !exact && ((e as DOMException)?.name === "OverconstrainedError" || (e as DOMException)?.name === "NotFoundError")) return openOne(kind);
+    if (deviceId && !exact && ((e as DOMException)?.name === "OverconstrainedError" || (e as DOMException)?.name === "NotFoundError")) return openOne(kind, undefined, false, still);
     return { track: null, state: deviceError(kind, e) };
   }
 }
@@ -138,7 +143,7 @@ export async function openLocal(want: { mic: boolean; cam: boolean }, choice: De
       if ((e as DOMException)?.name === "NotAllowedError") {
         const [pm, pc] = await Promise.all([permissionOf("mic"), permissionOf("cam")]);
         const m = pm === "granted" ? await openOne("mic", choice.mic) : { track: null, state: deviceError("mic", e) };
-        const c = pc === "granted" ? await openOne("cam", choice.cam) : { track: null, state: deviceError("cam", e) };
+        const c = pc === "granted" ? await openOne("cam", choice.cam, false, true) : { track: null, state: deviceError("cam", e) };
         return { tracks: [m.track, c.track].filter((t): t is MediaStreamTrack => Boolean(t)), mic: m.state, cam: c.state };
       }
     }

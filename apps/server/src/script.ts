@@ -117,6 +117,39 @@ export async function runScript(opts: { prompt: string; signal: AbortSignal; per
     return;
   }
 
+  // a day in a city (cityday.ts): read it, raise one small building on ground of its own, remember it, keep a custom
+  const day = /^A day in “([^”]+)” for ([^:]+): ([^\n]*)[\s\S]*?\(card ([^)\s]+)\)/.exec(opts.prompt);
+  if (day) {
+    const [, , me, asked, card] = day;
+    if (/\bslowly\b/i.test(asked)) for (let i = 0; i < 40; i++) {
+      if (opts.signal.aborted) throw new Error("stopped");
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    if (/\bprivately\b/i.test(asked)) await step("chat_channels", {});
+    const city = (await step("read_city", { card })) as { buildings: unknown[]; customs: Array<{ id: string }>; citizens: Array<{ name: string }> };
+    const lane = [...me].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 12;
+    try {
+      if (/\belsewhere\b/i.test(asked)) await step("add_note", { title: `${me}'s errand`, markdown: "Done." });
+      // another citizen may have taken the lot since it looked: the refusal says so, and it takes the next one
+      for (let i = 0; ; i++)
+        try {
+          await step("build_in_city", { card, items: [{ type: "building", kind: "workshop", name: `${me}'s workshop`, at: [80 + ((lane + i) % 12) * 120, 80 + city.buildings.length * 60], home: true }] });
+          break;
+        } catch (e) {
+          if (i === 11 || !/overlaps|stands in|stands on|runs off/.test((e as Error).message)) throw e;
+        }
+      const friend = city.citizens.find((c) => c.name !== me);
+      await step("remember_in_city", { card, kind: friend ? "friend" : "made", text: friend ? `Built beside ${friend.name} today.` : "Raised my workshop.", ...(friend ? { with: [friend.name] } : {}) });
+      if (city.customs[0]) await step("keep_custom", { card, custom: city.customs[0].id });
+      emit({ type: "text", text: `${me} raised a workshop and went home.` });
+    } catch (e) {
+      if (opts.signal.aborted) throw e;
+      emit({ type: "text", text: `refused: ${(e as Error).message}` });
+    }
+    emit({ type: "done", runtime: "script" });
+    return;
+  }
+
   // keeping a Slack section (slacklive.ts's brief): read the channel, rewrite the summary, name a picture, put things in order
   const slack = /^Keep the section “#([^”]+)” \(section id (\S+)\) on this board current with its Slack channel \(channel id (\S+)\)/.exec(opts.prompt);
   if (slack) {

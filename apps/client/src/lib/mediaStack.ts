@@ -9,7 +9,7 @@
  *
  * Nothing here touches the DOM or the store: components/MediaView.tsx draws it, state/store.ts writes it.
  */
-import type { MediaDoc, MediaStackItem } from "@foundation/protocol";
+import { readCutFrom, type MediaDoc, type MediaStackItem } from "@foundation/protocol";
 
 export type Fit = NonNullable<MediaDoc["fit"]>;
 export type Crop = NonNullable<MediaDoc["crop"]>;
@@ -17,7 +17,7 @@ export type { MediaStackItem };
 
 /** what a stack reads off a media card */
 export type StackCard = Pick<MediaDoc, "src" | "name" | "w" | "h" | "media"> &
-  Partial<Pick<MediaDoc, "fit" | "crop" | "invert" | "stack" | "stackAt" | "note" | "embed" | "createdBy">>;
+  Partial<Pick<MediaDoc, "fit" | "crop" | "invert" | "cutFrom" | "stack" | "stackAt" | "note" | "embed" | "createdBy">>;
 
 /** the most pictures one stack holds */
 export const MAX_STACK = 60;
@@ -50,6 +50,8 @@ function readItem(v: unknown): MediaStackItem | null {
   const crop = readCrop(o.crop);
   if (crop) item.crop = crop;
   if (o.invert === true) item.invert = true;
+  const cutFrom = readCutFrom(o.cutFrom);
+  if (cutFrom) item.cutFrom = cutFrom;
   if (typeof o.createdBy === "string") item.createdBy = o.createdBy;
   return item;
 }
@@ -61,6 +63,8 @@ function own(card: StackCard): MediaStackItem {
   const crop = readCrop(card.crop);
   if (crop) item.crop = crop;
   if (card.invert) item.invert = true;
+  const cutFrom = readCutFrom(card.cutFrom);
+  if (cutFrom) item.cutFrom = cutFrom;
   if (card.createdBy) item.createdBy = card.createdBy;
   return item;
 }
@@ -99,7 +103,7 @@ export function canStack(source: StackCard, target: StackCard): boolean {
 }
 
 /** the fields of a card a stack change writes (an `undefined` field goes from the card) */
-export type StackPatch = Partial<Pick<MediaDoc, "src" | "name" | "fit" | "crop" | "invert" | "createdBy" | "stack" | "stackAt">>;
+export type StackPatch = Partial<Pick<MediaDoc, "src" | "name" | "fit" | "crop" | "invert" | "cutFrom" | "createdBy" | "stack" | "stackAt">>;
 
 /** a card with a patch laid on it, the fields set to `undefined` taken away */
 export function applyPatch<T extends object>(card: T, patch: Partial<NoInfer<T>>): T {
@@ -139,7 +143,7 @@ export function takeOut(card: StackCard, index: number): { patch: StackPatch; ou
   const [first, ...rest] = left;
   const patch: StackPatch = {
     ...(index === 0
-      ? { src: first.src, name: first.name, fit: first.fit, crop: first.crop, invert: first.invert, createdBy: first.createdBy }
+      ? { src: first.src, name: first.name, fit: first.fit, crop: first.crop, invert: first.invert, cutFrom: first.cutFrom, createdBy: first.createdBy }
       : {}),
     ...stackPatch(rest, at),
   };

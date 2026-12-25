@@ -1,5 +1,6 @@
 import { useActiveBoard } from "../shell/Presence";
-import { meetingSeats, starterCharacters, useRoster, type RosterCharacter } from "../characters/roster";
+import { useSpareFaces } from "./useSpareFaces";
+import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { CouncilSilhouette } from "../characters/Council";
 import { GRID_PLACE, ROLES } from "@foundation/protocol";
 import { useCrew } from "../lib/crewWatch";
@@ -10,7 +11,7 @@ import { usePanel } from "../state/store";
 import { workSection } from "./meetingCouncil";
 import { useEffect, useId, useRef, useState } from "react";
 import { HuddlePeople, useInvite, type TrayInvite } from "../shell/HuddleTray";
-import { TogetherSeat } from "./Together";
+import { TogetherSeat, type Standing } from "./Together";
 import { usePaperColor } from "../lib/cardPaper";
 import { FLOWFORM } from "../backend/line";
 import { inDesktopApp } from "../backend/native";
@@ -97,26 +98,8 @@ function InviteLine({ me, invite, agents, start, local }: { me: string; invite?:
   const visiblePeople = term ? people.filter(matches) : expanded ? people : people.slice(0, preview);
   const visibleAgents = term ? agents.filter(matches) : expanded ? agents : agents.slice(0, 6 - preview);
   const count = visiblePeople.length + visibleAgents.length;
-  const [fallback, setFallback] = useState<RosterCharacter[]>([]);
-  const needsFaces = agents.some(a => !a.face);
-  useEffect(() => {
-    if (needsFaces) void starterCharacters().then(setFallback, () => {});
-  }, [needsFaces]);
-  const spares = meetingSeats({ characters: fallback, avatars: {}, loaded: true }, agents.map(a => a.name));
+  const spares = useSpareFaces(agents.map(a => a.name), agents.some(a => !a.face));
   return <div className="meeting-suggestions">
-    <HuddlePeople me={me} label="Suggested people" more={visibleAgents.length} wrap={expanded && !term}
-      invite={invite ? { ...invite, rows: visiblePeople } : null}>
-      {visibleAgents.map(({ council, name, detail, face, active, action, home }) =>
-        <TogetherSeat agent name={name} key={JSON.stringify([council?.place, council?.seatId, name])}
-          figure={<CouncilSilhouette character={face ?? spares[name]} />}
-          press={{
-            label: "Start muted to invite " + name,
-            tip: "Add " + name + " · " + (home || detail) + " · Join with mic and camera off" + (council ? " · " + effect : ""),
-            description: [detail, action].filter(Boolean).join(" · "),
-            onPress: () => start?.({ name, council }),
-            data: { "data-meeting-suggestion": name, "data-active": active ? "" : undefined },
-          }} />)}
-    </HuddlePeople>
     {total > 6 && <div className="meeting-suggestions-foot">
       {(expanded || term) && <div className="meeting-invite-search">
         <IconSearch />
@@ -131,6 +114,19 @@ function InviteLine({ me, invite, agents, start, local }: { me: string; invite?:
       {!term && <button type="button" className="huddle-link" aria-expanded={expanded}
         onClick={() => expand(!expanded)}>{expanded ? "Show fewer" : "Show all " + total}</button>}
     </div>}
+    <HuddlePeople me={me} label="Suggested people" more={visibleAgents.length} wrap={count > ONE_ROW}
+      invite={invite ? { ...invite, rows: visiblePeople } : null}>
+      {visibleAgents.map(({ council, name, detail, face, active, action, home }) =>
+        <TogetherSeat agent standing="invite" name={name} key={JSON.stringify([council?.place, council?.seatId, name])}
+          figure={<CouncilSilhouette character={face ?? spares[name]} />}
+          press={{
+            label: "Start muted to invite " + name,
+            tip: "Add " + name + " · " + (home || detail) + " · Join with mic and camera off" + (council ? " · " + effect : ""),
+            description: [detail, action].filter(Boolean).join(" · "),
+            onPress: () => start?.({ name, council }),
+            data: { "data-meeting-suggestion": name, "data-active": active ? "" : undefined },
+          }} />)}
+    </HuddlePeople>
   </div>;
 }
 
@@ -154,9 +150,6 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
       <strong className="meeting-title">{name}</strong>
       {invitation}
     </div>
-    {privateRoom || (!invite && !place) ? <InviteLine me={me} agents={[]} /> :
-      invite ? <InviteLine me={me} invite={invite} agents={[{ name: "Wren", detail: "Working on this Grid", active: true, action: "Reading the Grid" }, ...helpers]} /> :
-      place && <Suggestions {...place} me={me} start={start} liveOnly={liveOnly} />}
     <div className="meeting-quick" role="group" aria-label="Huddle options">
       {council && <button type="button" className="huddle-link is-agent" onClick={council}
         data-tip={liveOnly ? "Start with mic and camera off, then choose agents" : "Set up an agent review"}>
@@ -168,8 +161,14 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
       </label>}
       {!sample && <DesktopDownload />}
     </div>
+    {privateRoom || (!invite && !place) ? <InviteLine me={me} agents={[]} /> :
+      invite ? <InviteLine me={me} invite={invite} agents={[{ name: "Wren", detail: "Working on this Grid", active: true, action: "Reading the Grid" }, ...helpers]} /> :
+      place && <Suggestions {...place} me={me} start={start} liveOnly={liveOnly} />}
   </div>;
 }
+
+/** past this many they stand on more than one line */
+const ONE_ROW = 14;
 
 type Setup = {
   devices: DeviceChoiceOnJoin;
@@ -270,7 +269,7 @@ export function JoinControls({ devices, change, liveOnly, privateRoom, access, s
 export function LobbySpecimen() {
   const [media, setMedia] = useState(false);
   const [devices, change] = useState<DeviceChoiceOnJoin>({ mic: false, cam: true });
-  const [invited, setInvited] = useState(new Set(["1"]));
+  const [invited, setInvited] = useState<Record<string, Standing>>({ 1: "accepted" });
   const name = "Airform design review";
   return <div className="meeting-stack-sample meeting-example-lobby">
     <div className="huddle-body meeting-room meeting-stack">
@@ -279,7 +278,7 @@ export function LobbySpecimen() {
           rows: ["Kai Moreno", "Ivo Sato", "Lea Okafor"].map((name, i) =>
             ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "On this Grid"][i],
               active: i === 2, zone: i === 2 ? "UTC+2" : undefined })),
-          invited, onInvite: r => setInvited(new Set(invited).add(r.id)),
+          standing: id => invited[id] ?? "invite", onInvite: r => setInvited({ ...invited, [r.id]: "invited" }),
         }} />
       <MeetingDock name={name} page="room" open={() => {}} canEdit said={0} liveOnly
         status={<span className="huddle-status"><span className="f-dot" />Quiet</span>}>

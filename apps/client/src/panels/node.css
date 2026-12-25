@@ -146,6 +146,30 @@
   flex: none;
 }
 
+/* A low card (one cell high) keeps what it does and its rule, side by side; how it is and what it last did are in its
+   tooltip and in a taller card (2026-12-24: they were cut through the middle) */
+.node-room {
+  height: 100%;
+  container: node / size;
+}
+@container node (max-height: 90px) {
+  .node-card {
+    flex-direction: row;
+    align-items: center;
+  }
+  .node-card > .node-head { flex: 0 1 auto; }
+  .node-card > .node-params {
+    flex: 1 1 60%;
+    min-width: 0;
+  }
+  .node-card > .node-params > .node-param:not(:first-child),
+  .node-card :is(.node-param-label, .node-fired),
+  .node-card > .node-why { display: none; }
+}
+@container node (max-height: 90px) and (max-width: 260px) {
+  .node-card:has(> .node-params) .node-op { display: none; }
+}
+
 /* it fired: one light, once */
 .node-card.is-lit {
   animation: node-fire 520ms var(--ease-out-soft) 1;

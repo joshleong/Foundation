@@ -243,7 +243,7 @@ test("#/design: the Inbox, the wizard and the guide in the ChatForm chapter, day
   for (const [scheme, name] of [["light", "13_design-inbox-day"], ["dark", "14_design-inbox-night"]] as const) {
     const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme });
     const p = await c.newPage();
-    await p.goto("/#/design");
+    await p.goto("/#/design/chat");
     const demo = p.locator("[data-inbox-demo]");
     await demo.scrollIntoViewIfNeeded();
     await expect(demo.locator('[data-bridge="slack"]')).toBeVisible();

@@ -8,6 +8,9 @@
 //!   server sets its HttpOnly cookie for its own origin, and the page then moves to `/`.
 //! - `take_return`: why the webview came back (the edge control, or a refused sign-in in the server's words).
 //!
+//! - Send (docs/send.md): the `send` plugin (crates/foundation-send-tauri) for the shell's Send tab, and, once
+//!   Foundation has loaded signed in, register.js puts this phone on the team's list from the server's page.
+//!
 //! No command runs code a caller supplies, opens a shell, reads a file or fetches an address a caller picks
 //! beyond that one path. Commands answer only the app's own page: no capability names a remote origin, so a
 //! server's page has no commands at all (capabilities/default.json).
@@ -26,6 +29,7 @@ use tauri::{Manager, Runtime, State, Url, Webview};
 /// Runs at the start of every page; does nothing on the app's own (frame.js).
 const FRAME_JS: &str = include_str!("frame.js");
 const REDEEM_JS: &str = include_str!("redeem.js");
+const REGISTER_JS: &str = include_str!("register.js");
 /// A page asks to go back to Connect by navigating here. `.invalid` never resolves (RFC 6761), and the
 /// navigation is stopped before any request is made.
 const RETURN_HOST: &str = "connect.foundation-phone.invalid";
@@ -150,6 +154,10 @@ fn redeem_script(invitation: &Invitation) -> String {
     format!("({REDEEM_JS})({}, window);", serde_json::to_string(invitation).expect("an invitation is plain strings"))
 }
 
+fn register_script(device: &foundation_send_tauri::Registration) -> String {
+    format!("({REGISTER_JS})({});", serde_json::to_string(device).expect("a registration is plain data"))
+}
+
 fn same_origin(a: &Url, b: &Url) -> bool {
     a.origin() == b.origin()
 }
@@ -186,9 +194,49 @@ fn frame<R: Runtime>() -> TauriPlugin<R> {
             };
             if let Some(invitation) = pending {
                 let _ = webview.eval(redeem_script(&invitation));
+                return;
+            }
+            // Foundation itself has loaded on the chosen server, signed in or not: if Send is receiving, put this
+            // phone on the team's list (a refused request costs nothing; the server answers 401)
+            let on_server = shell.visit.lock().unwrap().as_ref().is_some_and(|v| same_origin(&v.origin, payload.url()));
+            if on_server && payload.url().path() == "/" {
+                let webview = webview.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(device) = foundation_send_tauri::registration(webview.app_handle()).await {
+                        let _ = webview.eval(register_script(&device));
+                    }
+                });
             }
         })
         .build()
+}
+
+/// Send, set up for a phone. Multicast waits for Apple's multicast entitlement, so the iPhone finds
+/// devices by scanning its network, at addresses it has met, and by address. What arrives is kept in the
+/// app's Documents, which the Files app shows. Someone asking to send something while the server's page has
+/// the webview brings the shell back, on its Send tab, as a call would.
+fn send<R: Runtime>() -> TauriPlugin<R> {
+    foundation_send_tauri::init(foundation_send_tauri::Options {
+        device_type: foundation_send::DeviceType::Mobile,
+        device_model: if cfg!(target_os = "ios") { "iPhone".into() } else { "Foundation phone".into() },
+        multicast: !cfg!(target_os = "ios"),
+        save_dir: Box::new(|app: &tauri::AppHandle<R>| {
+            let docs = if cfg!(target_os = "ios") { app.path().document_dir() } else { app.path().app_local_data_dir() };
+            Ok(docs.map_err(|e| e.to_string())?.join("Received"))
+        }),
+        on_ask: Some(Box::new(|app: &tauri::AppHandle<R>| {
+            let Some(webview) = app.get_webview_window("main") else { return };
+            let shell = app.state::<Shell>();
+            let home = match shell.visit.lock().unwrap().as_ref() {
+                Some(v) if webview.url().is_ok_and(|u| same_origin(&v.origin, &u)) => v.home.clone(),
+                _ => return,
+            };
+            let mut to = home;
+            to.set_fragment(Some("send"));
+            let _ = webview.navigate(to);
+        })),
+        default_alias: if cfg!(target_os = "ios") { "iPhone".into() } else { "Foundation phone".into() },
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -196,6 +244,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(Shell::default())
         .plugin(frame())
+        .plugin(send())
         .invoke_handler(tauri::generate_handler![check_server, open_foundation, take_return])
         .run(tauri::generate_context!())
         .expect("Foundation could not start");
@@ -232,6 +281,21 @@ mod tests {
         let script = redeem_script(&Invitation::Short { email: "a\"b@example.com".into(), short: "HQ7RT-M4KWA".into() });
         assert!(script.contains(r#"{"email":"a\"b@example.com","short":"HQ7RT-M4KWA"}, window);"#));
         assert!(script.contains("\"/auth/invite\""));
+    }
+
+    #[test]
+    fn the_register_script_carries_the_device_as_data() {
+        let script = register_script(&foundation_send_tauri::Registration {
+            fingerprint: "a".repeat(64),
+            alias: "Josh's \"iPhone\"</script>".into(),
+            device_type: foundation_send::DeviceType::Mobile,
+            port: 53317,
+            addresses: vec!["192.168.1.20".parse().unwrap()],
+        });
+        assert!(script.contains("\"/api/devices\""));
+        assert!(script.contains(r#""alias":"Josh's \"iPhone\"</script>""#));
+        assert!(script.contains(r#""deviceType":"mobile""#));
+        assert!(script.ends_with(");"));
     }
 
     #[test]

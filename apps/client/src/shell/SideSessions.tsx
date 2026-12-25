@@ -1,5 +1,6 @@
 /**
- * The side menu's Sessions (2026-12-09, Josh: "T3 Sessions should also be replicated in the left panel as well, and
+ * The side menu's Sessions. Since 2026-12-24 Foundation's own line lists every tool's sessions (CodeSessions.tsx) in
+ * place of *By project* below, which Foundation Beta keeps, and T3's threads stand under it. As it was (2026-12-09, Josh: "T3 Sessions should also be replicated in the left panel as well, and
  * start collapsed in T3 if the left panel was the place that opened up the T3 Client … I like its project based
  * hierarchy, I just need to bring in more of the sessions from other agents and clients").
  *
@@ -25,6 +26,8 @@ import { placeOf } from "../t3/look";
 import type { T3Work } from "../t3/threads";
 import { T3Glyph } from "./glyphs";
 import { LocalConnect, ago } from "../panels/LocalView";
+import { FLOWFORM } from "../backend/line";
+import { CodeSessions } from "./CodeSessions";
 import "./side-sessions.css";
 
 interface Sessions {
@@ -113,7 +116,7 @@ function ProjectGroup({ p, onOpenGrid }: { p: LocalProject; onOpenGrid(id: strin
 
 export function SideSessions({ live, onOpenGrid, canWrite }: { live: boolean; onOpenGrid(id: string): void; canWrite: boolean }) {
   const { t3, host } = useAvailable();
-  const [sessions, err] = useSessions(live);
+  const [sessions, err] = useSessions(live && FLOWFORM);
   useEffect(() => {
     if (!live) return;
     void refreshAvailable();
@@ -129,8 +132,9 @@ export function SideSessions({ live, onOpenGrid, canWrite }: { live: boolean; on
       .catch((e: Error) => toast(e.message, "bad"));
   return (
     <div className="side-sessions" data-side-sessions>
+      {!FLOWFORM && <CodeSessions live={live} onOpenGrid={onOpenGrid} />}
       <div className="pane-eyebrow ss-eyebrow">
-        <span>T3</span>
+        <span>{FLOWFORM ? "T3" : "T3 in Foundation"}</span>
         <button type="button" className="ss-open" onClick={() => openT3At()} data-tip={t3 === "running" ? "T3's page, its thread list folded" : "Open T3: start it there"}>
           {t3 === "running" ? "Open" : t3 === "starting" ? "Starting…" : "Start"}
         </button>
@@ -147,31 +151,35 @@ export function SideSessions({ live, onOpenGrid, canWrite }: { live: boolean; on
         <p className="pane-empty ss-empty">{t3 === "running" ? "No threads in T3 yet. Ask an agent from a section, or start one in T3." : t3 === "error" ? `T3 stopped: ${host?.detail ?? "no reason given"}` : "T3 is off. Its threads list here once a person starts it."}</p>
       )}
 
-      <div className="pane-eyebrow ss-eyebrow">
-        <span>By project</span>
-        {sessions?.connected && (
-          <button type="button" className="ss-open" onClick={() => onOpenGrid(LOCAL_GRID_ID)} data-tip="The This computer grid: each project a section, with its preview, sessions and changes">
-            Grid
-          </button>
-        )}
-      </div>
-      {err ? (
-        <p className="pane-empty ss-empty">{err}</p>
-      ) : !sessions ? (
-        <p className="pane-empty ss-empty">Looking…</p>
-      ) : !sessions.connected ? (
-        <div className="ss-connect">
-          <p className="pane-empty ss-empty">Claude Code's sessions, Vision Code's and T3's, gathered by the repository each works in, once an admin connects this computer.</p>
-          <LocalConnect onOpen={onOpenGrid} />
-        </div>
-      ) : sessions.projects.length === 0 ? (
-        <p className="pane-empty ss-empty">No sessions on this computer in the last few days.</p>
-      ) : (
-        <ul className="ss-projects">
-          {sessions.projects.map((p) => (
-            <ProjectGroup key={p.key} p={p} onOpenGrid={onOpenGrid} />
-          ))}
-        </ul>
+      {FLOWFORM && (
+        <>
+          <div className="pane-eyebrow ss-eyebrow">
+            <span>By project</span>
+            {sessions?.connected && (
+              <button type="button" className="ss-open" onClick={() => onOpenGrid(LOCAL_GRID_ID)} data-tip="The This computer grid: each project a section, with its preview, sessions and changes">
+                Grid
+              </button>
+            )}
+          </div>
+          {err ? (
+            <p className="pane-empty ss-empty">{err}</p>
+          ) : !sessions ? (
+            <p className="pane-empty ss-empty">Looking…</p>
+          ) : !sessions.connected ? (
+            <div className="ss-connect">
+              <p className="pane-empty ss-empty">Claude Code's sessions, Vision Code's and T3's, gathered by the repository each works in, once an admin connects this computer.</p>
+              <LocalConnect onOpen={onOpenGrid} />
+            </div>
+          ) : sessions.projects.length === 0 ? (
+            <p className="pane-empty ss-empty">No sessions on this computer in the last few days.</p>
+          ) : (
+            <ul className="ss-projects">
+              {sessions.projects.map((p) => (
+                <ProjectGroup key={p.key} p={p} onOpenGrid={onOpenGrid} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );

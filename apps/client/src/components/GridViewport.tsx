@@ -1,6 +1,5 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
 import { cardWheel, wheelPixels } from "../lib/cardScroll";
-import { farRepaint } from "../lib/farDetail";
 import { emptyCardIn } from "../lib/sectionStart";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
 import { installScrollHint, noteCardScroll } from "../lib/scrollHint";
@@ -10,7 +9,6 @@ import { motion } from "motion/react";
 import { ShaderBackground } from "../gl/background";
 import { Spring, Spring2D, presets } from "../physics/spring";
 import {
-  SECTION_INSET,
   SnapTarget,
   allObjects,
   createSectionAt,
@@ -37,6 +35,7 @@ import {
   sectionFit,
   MIN_FIT,
 } from "../state/store";
+import { sectionInset } from "@foundation/protocol";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
 import { camera as viewport, FAR_ZOOM, largeBoardStep, PAINTS_WHOLE, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
@@ -70,8 +69,6 @@ import { hitWorld } from "../rune/scene";
 import { RuneMark, RuneSurface } from "../rune/RuneSurface";
 import { RuneIslands } from "../rune/RuneIslands";
 
-/** a boundary's grab area runs the length of the section edge beside it: the sections sit this far in from their tracks */
-const GUTTER_INSET = SECTION_INSET;
 const MIN_SCALE = 0.12;
 /** a grid too large to be whole at MIN_SCALE zooms out as far as shows it whole, and no further than this */
 const WHOLE_MIN_SCALE = 0.03;
@@ -246,7 +243,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
 
   // ----- camera springs -----
   const camera = useMemo(() => new Spring2D(0, 0, presets.camera), []);
-  const zoom = useMemo(() => new Spring(0.5, presets.camera), []);
+  const zoom = useMemo(() => new Spring(0.5, presets.zoom), []);
   const holdCamera = useRef(false);
   /** the step the board is painted at (1 until it is drawn under 45 %) */
   const raster = useRef(1);
@@ -264,7 +261,6 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         if (q !== raster.current) {
           raster.current = q;
           el.style.zoom = q === 1 ? "" : String(q);
-          farRepaint(zoom.value);
         }
         el.style.transform = q === 1 ? `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})` : `translate3d(${camera.x.value / q}px, ${camera.y.value / q}px, 0) scale(${zoom.value / q})`;
         // zoomed in past what it's painted at, it sharpens once the camera rests; a large board takes its step then too
@@ -1176,6 +1172,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const xo = trackOffsets(state.grid.cols);
   const yo = trackOffsets(state.grid.rows);
   const sections = Object.values(state.sections);
+  // how far the sections stand in from their tracks (the grid's room): the grab areas and the empty cells keep it too
+  const inset = sectionInset(state.grid);
 
   return (
     <div
@@ -1238,10 +1236,10 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
               key={`empty${c},${r}`}
               className="empty-cell"
               style={{
-                left: rect.x + SECTION_INSET,
-                top: rect.y + SECTION_INSET,
-                width: rect.w - SECTION_INSET * 2,
-                height: rect.h - SECTION_INSET * 2,
+                left: rect.x + inset,
+                top: rect.y + inset,
+                width: rect.w - inset * 2,
+                height: rect.h - inset * 2,
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -1327,7 +1325,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         ))}
 
         {/* the section lines: grab areas, the whole line lit while it's used, lines picked to move together */}
-        <GridGutters grid={state.grid} sections={sections} xo={xo} yo={yo} inset={GUTTER_INSET} zoom={zoom} onPan={panBy} />
+        <GridGutters grid={state.grid} sections={sections} xo={xo} yo={yo} inset={inset} zoom={zoom} onPan={panBy} />
 
         </>)}
         {rune && (

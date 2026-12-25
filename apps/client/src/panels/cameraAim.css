@@ -1,0 +1,143 @@
+/* Aiming a camera that can move (panels/CameraAim.tsx; DESIGN.md "Call tray"): my picture, which is what is dragged,
+   an arrow pad beside it with Centre in its middle, zoom under both. In the call tray and the device chip's picker. */
+.camera-aim {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.camera-aim-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.camera-aim-picture {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* as tall as the pad with Follow me under it, so aiming covers little of the grid */
+  max-width: 208px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+}
+.camera-aim-picture.is-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+.camera-aim-picture.is-draggable:active {
+  cursor: grabbing;
+}
+.camera-aim-picture:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.camera-aim-picture video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  pointer-events: none;
+}
+.camera-aim-side {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.camera-aim-side:empty {
+  display: none;
+}
+.camera-aim-pad {
+  display: grid;
+  grid-template: repeat(3, var(--h-pill)) / repeat(3, var(--h-pill));
+  grid-template-areas: ". up ." "left centre right" ". down .";
+}
+.camera-aim-btn {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-mist);
+  cursor: pointer;
+  touch-action: none;
+}
+.camera-aim-btn.is-up {
+  grid-area: up;
+}
+.camera-aim-btn.is-down {
+  grid-area: down;
+}
+.camera-aim-btn.is-down svg {
+  rotate: 180deg;
+}
+.camera-aim-btn.is-left {
+  grid-area: left;
+}
+.camera-aim-btn.is-left svg {
+  rotate: -90deg;
+}
+.camera-aim-btn.is-right {
+  grid-area: right;
+}
+.camera-aim-btn.is-right svg {
+  rotate: 90deg;
+}
+.camera-aim-btn.is-centre {
+  grid-area: centre;
+}
+.camera-aim-btn.is-centre span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+.camera-aim-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.camera-aim-btn:active {
+  scale: 0.94;
+}
+@media (hover: hover) {
+  .camera-aim-btn:hover {
+    background: var(--color-raise);
+    color: var(--color-frost);
+  }
+}
+.camera-aim-follow {
+  padding: 0 var(--space-2);
+  font-size: var(--text-11);
+  white-space: nowrap;
+}
+.camera-aim-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-mist);
+  font: 400 var(--text-11) / 1 var(--font-sans);
+}
+.camera-aim-zoom input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-frost);
+  cursor: pointer;
+}
+.camera-aim-zoom output {
+  min-width: 28px;
+  text-align: right;
+  color: var(--color-frost);
+  font-variant-numeric: tabular-nums;
+}
+.camera-aim-note {
+  margin: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-11) / 1.4 var(--font-sans);
+  text-wrap: pretty;
+}

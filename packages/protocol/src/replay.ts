@@ -242,5 +242,5 @@ export interface ReplayTimeline {
   changes: Array<{ take: string; at: number }>;
 }
 
-/** a recorded session's clock card on a grid (`panel: "replay"`): small at rest */
-export const REPLAY_CARD = { w: 360, h: 120 } as const;
+/** a recorded session's clock card on a grid (`panel: "replay"`): two cells tall, as one (80 px) cuts off its transport */
+export const REPLAY_CARD = { w: 360, h: 176 } as const;

@@ -580,8 +580,42 @@
   color: var(--ink);
   font: 600 var(--text-12) / 1 var(--font-sans);
 }
-.design-channel-card .nub {
-  top: 14px;
+.design-lines-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+.design-lines {
+  margin: 0;
+  overflow-x: auto;
+}
+.design-lines figcaption {
+  margin-top: var(--space-2);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+}
+.design-lines-section {
+  position: relative;
+  isolation: isolate;
+  width: 894px;
+  height: 520px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pane);
+  background: color-mix(in srgb, var(--color-raise) 72%, transparent);
+}
+.design-lines-section > svg {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-edge);
+  pointer-events: none;
+}
+.design-lines-title {
+  position: absolute;
+  left: var(--space-3);
+  top: var(--space-2);
+  color: var(--color-mist);
+  font: 600 var(--text-11) / 1 var(--font-sans);
 }
 .design-sheet {
   border: 1px solid var(--color-line);

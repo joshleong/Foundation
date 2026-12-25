@@ -43,21 +43,25 @@ async function setup(page: Page, denyFirst = false) {
       },
     });
   }, denyFirst);
-  await page.goto("/?rafshim#/design");
+  // the camera is what is checked here: no microphone, no computer's sound, no countdown
+  await page.addInitScript(() => localStorage.setItem("foundation.record", JSON.stringify({ mic: false, sound: false, words: false, countdown: 0 })));
+  await page.goto("/?rafshim#/design/cards");
   const board = page.locator("[data-capture-demo-board]");
   await board.scrollIntoViewIfNeeded();
   const press = (name: string) => board.getByRole("button", { name, exact: true }).click();
+  const record = () => board.locator("[data-record]").click();
   const states = () => page.evaluate(() => (window as unknown as { captureTracks: MediaStreamTrack[] }).captureTracks.map((t) => t.readyState));
-  return { board, press, states };
+  return { board, press, record, states };
 }
 
 async function checkComposite(media: Locator, width: number, split = false) {
   const result = await media.evaluate(async (node, side) => {
     const el = node as HTMLVideoElement | HTMLImageElement;
     if (el instanceof HTMLVideoElement) {
-      el.muted = true;
-      await el.play();
-      el.pause();
+      // a seek ends on a painted frame; play() can answer before there is one
+      const seeked = new Promise((resolve) => el.addEventListener("seeked", resolve, { once: true }));
+      el.currentTime = 0.5;
+      await seeked;
     } else await el.decode();
     const c = document.createElement("canvas");
     c.width = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth;
@@ -75,9 +79,9 @@ async function checkComposite(media: Locator, width: number, split = false) {
 
 for (const split of [false, true]) {
   test(`a camera ${split ? "beside" : "over"} a still screen survives the saved video and thumbnail`, async ({ page }) => {
-    const { board, press, states } = await setup(page);
+    const { board, press, record, states } = await setup(page);
     expect(await states()).toEqual([]);
-    await press("Camera off");
+    await press("Your camera, in recordings");
     const device = board.getByRole("combobox", { name: "Camera device" });
     await expect(device).toContainText("room camera");
     if (split) {
@@ -85,49 +89,51 @@ for (const split of [false, true]) {
       await board.getByRole("combobox", { name: "Camera position" }).selectOption("beside");
       await expect.poll(states).toEqual(["ended", "live"]);
     }
-    await press("Video");
+    await record();
     await expect(board.getByRole("button", { name: "Stop and keep" })).toBeVisible();
     await expect.poll(states).toEqual(split ? ["ended", "live", "live"] : ["live", "live"]);
     await page.waitForTimeout(800);
-    await press("Pause recording");
+    await press("Pause");
     const paused = await board.locator("time").innerText();
     await page.waitForTimeout(1100);
     expect(await board.locator("time").innerText()).toBe(paused);
-    await press("Resume recording");
+    await press("Resume");
     await page.waitForTimeout(800);
     await press("Stop and keep");
-    await expect(board.locator('[data-clip-kind="video"]')).toHaveCount(1);
+    await expect(board.locator('[data-talk-kind="video"]')).toBeVisible();
     await expect.poll(states).not.toContain("live");
     await page.reload();
+    await board.getByRole("tab", { name: /Recordings/ }).click();
     await expect(board.locator(".clip-line")).toContainText("+ camera");
-    await checkComposite(board.locator(".clip-face img"), 320, split);
+    await checkComposite(board.locator(".clip-face img"), 640, split);
     await board.locator(".clip-face").click();
     await checkComposite(board.locator(".ce-video"), split ? 1280 : 640, split);
-    await expect(board.getByRole("link", { name: "Download video" })).toHaveAttribute("download", /\.webm$/);
+    await expect(board.getByRole("link", { name: "Download the video" })).toHaveAttribute("download", /\.webm$/);
   });
 }
 
 test("denied camera blocks the take until recovery and discard releases both sources", async ({ page }) => {
-  const { board, press, states } = await setup(page, true);
-  await press("Camera off");
+  const { board, press, record, states } = await setup(page, true);
+  await press("Your camera, in recordings");
   await expect(board.getByRole("alert")).toContainText("blocked");
-  await expect(board.getByRole("button", { name: "Video", exact: true })).toBeDisabled();
+  await expect(board.locator("[data-record]")).toBeDisabled();
   expect(await states()).toEqual([]);
   await press("Retry");
-  await expect(board.getByRole("button", { name: "Camera on", exact: true })).toBeVisible();
-  await press("Video");
-  await press("Discard recording");
+  await expect(board.getByLabel("Camera preview")).toBeVisible();
+  await record();
+  await press("Throw it away");
+  await press("Throw it away?");
   await expect.poll(states).toEqual(["ended", "ended"]);
-  await expect(board.getByRole("button", { name: "Video", exact: true })).toBeVisible();
+  await expect(board.locator("[data-record]")).toBeEnabled();
   await page.reload();
   await expect(board).toBeVisible();
   await expect(board.locator("[data-clip]")).toHaveCount(0);
 });
 
 test("unplugging the camera keeps the partial clip and stops the screen", async ({ page }) => {
-  const { board, press, states } = await setup(page);
-  await press("Camera off");
-  await press("Video");
+  const { board, press, record, states } = await setup(page);
+  await press("Your camera, in recordings");
+  await record();
   await expect(board.getByRole("button", { name: "Stop and keep" })).toBeVisible();
   await page.waitForTimeout(1000);
   await page.evaluate(() => {
@@ -135,7 +141,7 @@ test("unplugging the camera keeps the partial clip and stops the screen", async 
     camera.stop();
     camera.dispatchEvent(new Event("ended"));
   });
-  await expect(board.getByRole("status")).toContainText("Camera disconnected");
+  await expect(board.getByRole("alert")).toContainText("Camera disconnected");
   await expect.poll(states).toEqual(["ended", "ended"]);
-  await expect(board.locator('[data-clip-kind="video"]')).toHaveCount(1);
+  await expect(board.locator('[data-talk-kind="video"]')).toBeVisible();
 });

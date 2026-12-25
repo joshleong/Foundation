@@ -7,7 +7,8 @@
  * Positions are worked out here, from the target's place in this browser's
  * layout, and driven by springs that write `transform` directly: no React
  * render per frame. An agent you asked rises from the voice sheet; anyone
- * else's appears where it first works.
+ * else's appears where it first works. Its tag carries its picture, the one
+ * the council shows for it (CrewFace.tsx).
  *
  * `CrewGuide`: when an agent brings you somewhere (bring_view), your view
  * glides there, unless you were moving around in the last moments, in which
@@ -26,10 +27,16 @@ import { floorInsets } from "../state/ui";
 import { CELL_H, colLeft, colWidthOf, COLHEAD_H, getState, HEADER_H, objectsInSection, objectWorldRect, requestSnap, ROWNUM_W, sectionBodyRect, subscribe } from "../state/store";
 import { portPoint } from "./ports";
 import type { CrewPresence, PeerState } from "../sync/board";
+import { FLOWFORM } from "../backend/line";
+import type { RosterCharacter } from "../characters/roster";
+import { CREW_FACES, CrewFace, useCrewFaces } from "./CrewFace";
 import { useBoardTick } from "./Presence";
 
 /** a cursor's trip: quick, settles without wobble (ζ ≈ 0.93) */
 const TRAVEL: SpringConfig = { stiffness: 140, damping: 22, mass: 1, restDelta: 0.05, restSpeed: 0.05 };
+
+/** agents on one target stand 34 px apart; the next one a little higher, off the tag of the one before it */
+const SLOT_Y = FLOWFORM ? 10 : -10;
 
 export type CrewPeer = PeerState & { crew: CrewPresence };
 
@@ -64,7 +71,7 @@ export function aimPoint(target: CrewPresence["target"], slot = 0): { x: number;
       }
     }
     x += slot * 34;
-    y += slot * 10;
+    y += slot * SLOT_Y;
     return { x: Math.max(body.x + 12, Math.min(body.x + body.w - 120, x)), y: Math.max(body.y + 8, Math.min(body.y + body.h - 56, y)) };
   } else {
     const o = st.tables[target.id] ?? st.maps[target.id] ?? st.notes[target.id] ?? st.media[target.id] ?? st.panels[target.id];
@@ -78,7 +85,7 @@ export function aimPoint(target: CrewPresence["target"], slot = 0): { x: number;
   if (!r) return null;
   // two agents on one target stand apart
   let x = r.x + Math.min(48, r.w * 0.22) + slot * 34;
-  let y = r.y + Math.min(30, r.h * 0.22) + slot * 10;
+  let y = r.y + Math.min(30, r.h * 0.22) + slot * SLOT_Y;
   // a card scrolled out of its section's view: wait at the section's edge nearest it, never outside the section
   if (within) {
     x = Math.max(within.x + 12, Math.min(within.x + within.w - 120, x));
@@ -122,6 +129,7 @@ function sheetPoint() {
 
 export function CrewCursors() {
   const board = useBoardTick();
+  const faces = useCrewFaces();
   const layer = useRef<HTMLDivElement>(null);
   useEffect(
     () =>
@@ -144,13 +152,34 @@ export function CrewCursors() {
   return (
     <div ref={layer} className="crew-layer" aria-hidden>
       {crew.map((p) => (
-        <CrewCursor key={p.clientId} peer={p} mine={p.crew.asker === me} slot={slots.get(p.clientId) ?? 0} />
+        <CrewCursor key={p.clientId} peer={p} mine={p.crew.asker === me} slot={slots.get(p.clientId) ?? 0} face={faces.get(p.crew.id)} />
       ))}
     </div>
   );
 }
 
-function CrewCursor({ peer, mine, slot }: { peer: CrewPeer; mine: boolean; slot: number }) {
+/** the cursor itself, at 0,0 of whatever places it: the arrow, and the tag with its face, its name and what it is doing */
+export function CrewMark({ name, character, leadName, doing, said }: { name: string; character?: RosterCharacter; leadName?: string; doing: string; said?: boolean }) {
+  return (
+    <>
+      <svg className="crew-arrow" width="20" height="22" viewBox="0 0 20 22">
+        <path d="M2 2 L17.5 10.5 L10.4 12.3 L7 19.5 Z" fill="var(--crew)" stroke="var(--color-raise)" strokeWidth="1.6" strokeLinejoin="round" />
+      </svg>
+      <span className="crew-spark" />
+      <span className="crew-laser" aria-hidden />
+      <div className="crew-tag">
+        <span className={`crew-name${CREW_FACES ? " has-face" : ""}`}>
+          {CREW_FACES ? <CrewFace name={name} character={character} /> : "✦ "}
+          {name}
+          {leadName && <span className="crew-with"> · with {leadName}</span>}
+        </span>
+        <span className={`crew-doing${said ? " is-said" : ""}`}>{doing}</span>
+      </div>
+    </>
+  );
+}
+
+function CrewCursor({ peer, mine, slot, face }: { peer: CrewPeer; mine: boolean; slot: number; face?: RosterCharacter }) {
   const el = useRef<HTMLDivElement>(null);
   const spring = useRef<Spring2D | null>(null);
   const peerRef = useRef(peer);
@@ -199,7 +228,8 @@ function CrewCursor({ peer, mine, slot }: { peer: CrewPeer; mine: boolean; slot:
       // lean into the trip a little, upright at rest
       const target = Math.max(-14, Math.min(14, ((x - last.x) / dt) * 4 * camera.scale));
       lean += (target - lean) * 0.25;
-      if (Math.abs(lean) < 0.05) lean = 0;
+      // there (under reduced motion, in one step): upright, whatever the last step's speed was
+      if (Math.abs(lean) < 0.05 || (!FLOWFORM && x === s.x.goal && y === s.y.goal)) lean = 0;
       last = { x, y, t: now };
       node.style.transform = `translate3d(${x}px, ${y}px, 0) scale(var(--inv-scale, 1)) rotate(${lean.toFixed(2)}deg)`;
     };
@@ -235,24 +265,19 @@ function CrewCursor({ peer, mine, slot }: { peer: CrewPeer; mine: boolean; slot:
   return (
     <div
       ref={el}
-      className={`crew-cursor${placed ? " is-placed" : ""}${done ? ` is-${c.status}` : ""}${mine ? " is-mine" : ""}${!done && (c.target?.cell || c.target?.port) ? " is-pointing" : ""}`}
+      className={`crew-cursor${placed ? " is-placed" : ""}${done ? ` is-${c.status}` : ""}${mine ? " is-mine" : ""}${CREW_FACES && slot % 2 ? " is-above" : ""}${!done && (c.target?.cell || c.target?.port) ? " is-pointing" : ""}`}
       style={{ ["--crew" as string]: `var(--color-crew-${c.hue % 6})` }}
       data-crew={c.id}
       data-crew-name={peer.user.name}
       data-target={c.target?.id ?? ""}
     >
-      <svg className="crew-arrow" width="20" height="22" viewBox="0 0 20 22">
-        <path d="M2 2 L17.5 10.5 L10.4 12.3 L7 19.5 Z" fill="var(--crew)" stroke="var(--color-raise)" strokeWidth="1.6" strokeLinejoin="round" />
-      </svg>
-      <span className="crew-spark" />
-      <span className="crew-laser" aria-hidden />
-      <div className="crew-tag">
-        <span className="crew-name">
-          ✦ {peer.user.name}
-          {c.leadName && <span className="crew-with"> · with {c.leadName}</span>}
-        </span>
-        <span className={`crew-doing${!done && c.thought && c.thought === c.doing ? " is-said" : ""}`}>{done ? (c.status === "done" ? "✓ done" : c.status === "stopped" ? "stopped" : "hit a problem") : c.doing}</span>
-      </div>
+      <CrewMark
+        name={peer.user.name}
+        character={face}
+        leadName={c.leadName}
+        doing={done ? (c.status === "done" ? "✓ done" : c.status === "stopped" ? "stopped" : "hit a problem") : c.doing}
+        said={!done && !!c.thought && c.thought === c.doing}
+      />
     </div>
   );
 }

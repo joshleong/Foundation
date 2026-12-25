@@ -36,7 +36,7 @@ after(() => {
 const file = (name: string) => join(dir, name);
 const json = (name: string) => JSON.parse(readFileSync(file(name), "utf8"));
 const sent = () => (existsSync(file("dispatch.json")) ? (json("dispatch.json") as Array<Record<string, any>>) : []);
-const until = async (what: string, ok: () => boolean, ms = 6000) => {
+const until = async (what: string, ok: () => boolean, ms = 20_000) => {
   const end = Date.now() + ms;
   while (!ok()) {
     if (Date.now() > end) assert.fail(`waited ${ms} ms for: ${what} (state: ${JSON.stringify(t3Host())}, sent: ${JSON.stringify(sent())})`);

@@ -13,7 +13,7 @@
 import { useState } from "react";
 import { useFileSrc } from "../lib/fileSrc";
 import { stillRole } from "./Avatar";
-import { characterFilePath, readyCharacters, useRoster } from "./roster";
+import { characterFilePath, readyCharacters, useRoster, type RosterCharacter } from "./roster";
 
 /** the character an agent's name wears, if any */
 export function useWorn(name: string) {
@@ -22,16 +22,29 @@ export function useWorn(name: string) {
   return id ? readyCharacters(roster).find((c) => c.id === id) : undefined;
 }
 
-export function AgentIcon({ name, size = 18, className = "" }: { name: string; size?: number; className?: string }) {
-  const worn = useWorn(name);
+export interface AgentIconProps {
+  name: string;
+  size?: number;
+  className?: string;
+  /** the character it wears, where that is already known (its council seat's; null: none). Absent: found by its name */
+  character?: RosterCharacter | null;
+  /** what stands in for a picture there isn't; absent, its initial */
+  mark?: string;
+  /** ask the server for a still this wide, not the whole picture */
+  width?: number;
+}
+
+export function AgentIcon({ name, size = 18, className = "", character, mark, width }: AgentIconProps) {
+  const named = useWorn(name);
+  const worn = character === undefined ? named : (character ?? undefined);
   const role = worn ? stillRole(worn, "bust") : null;
   const path = worn && role ? characterFilePath(worn.id, role, worn.files[role as keyof typeof worn.files]) : null;
-  const src = useFileSrc(path);
+  const src = useFileSrc(path, true, width ? { width } : undefined);
   const [failed, setFailed] = useState<string | null>(null);
   const showPicture = Boolean(src) && failed !== src;
-  const initial = (name.trim()[0] ?? "✦").toUpperCase();
+  const initial = mark ?? (name.trim()[0] ?? "✦").toUpperCase();
   return (
-    <span className={`agent-icon${showPicture ? " has-picture" : ""} ${className}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }} aria-hidden data-agent-icon={name}>
+    <span className={`agent-icon${showPicture ? " has-picture" : ""} ${className}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }} aria-hidden data-agent-icon={name} data-worn={worn?.id} data-still={showPicture ? (role ?? undefined) : undefined}>
       {showPicture ? <img src={src} alt="" draggable={false} onError={() => setFailed(src ?? null)} /> : initial}
     </span>
   );

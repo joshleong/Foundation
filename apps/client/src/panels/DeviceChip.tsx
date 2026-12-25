@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { springs } from "@foundation/ui";
 import type { HuddleRoom, RoomView } from "../lib/huddle";
 import { canPickSpeaker, deviceName, listDevices, loadChoice, saveChoice, setSpeaker, speaker, type DeviceChoice, type DeviceKind, type DeviceState } from "../lib/media";
+import { moverOf } from "../lib/cameraMove";
+import { CameraAim } from "./CameraAim";
 
 type Input = Pick<MediaDeviceInfo, "deviceId" | "kind" | "label">;
 type Lists = Record<DeviceKind | "out", Input[]>;
@@ -127,6 +129,7 @@ function DevicePop({ room, view, sample, id, trigger, onClose }: SettingsProps &
   }
 
   const micTrack = view?.local?.getAudioTracks()[0] ?? null;
+  const mover = view && !view.camOff ? moverOf(view.local?.getVideoTracks()[0]) : null;
   return (
     <motion.div ref={box} id={id} className="huddle-pop huddle-device-pop f-glass wheel-own" role="dialog" aria-label="Devices" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
       <div className="huddle-pop-head">Device settings</div>
@@ -134,7 +137,9 @@ function DevicePop({ room, view, sample, id, trigger, onClose }: SettingsProps &
         <DeviceRow kind="mic" title="Microphone" state={view.mic} list={lists.mic} onPick={(id) => void room.useDevice("mic", id)} onRetry={() => void room.retryDevice("mic")}>
           {micTrack && view.mic.state === "on" && <Level track={micTrack} muted={view.muted} />}
         </DeviceRow>
-        <DeviceRow kind="cam" title="Camera" state={view.cam} list={lists.cam} onPick={(id) => void room.useDevice("cam", id)} onRetry={() => void room.retryDevice("cam")} />
+        <DeviceRow kind="cam" title="Camera" state={view.cam} list={lists.cam} onPick={(id) => void room.useDevice("cam", id)} onRetry={() => void room.retryDevice("cam")}>
+          {mover && view.local && <CameraAim aim={{ mover, picture: view.local }} />}
+        </DeviceRow>
       </> : <>
         {beforeJoin("mic", "Microphone")}
         {beforeJoin("cam", "Camera")}

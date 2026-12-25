@@ -8,7 +8,7 @@
 //   node scripts/desktop-server.mjs --bundle-to <folder>   only the bundle, for the hosted server's image
 //
 // Two parts:
-//   index.mjs, extract-worker.mjs   apps/server bundled by esbuild (its dependencies inside; no node_modules)
+//   index.mjs, extract-worker.mjs, cut-worker.mjs   apps/server bundled by esbuild (its dependencies inside; no node_modules)
 //   node(.exe)                      a pinned Node, because the server needs `node:sqlite` with FTS5 (22.16+)
 //                                   and the computer it's installed on may have an older Node or none
 //
@@ -91,12 +91,12 @@ async function pinnedNode() {
   return bin;
 }
 
-/** apps/server as three files: the server, the worker it starts to read documents, and the one that runs an agent's script (QuickJS, its WebAssembly inside the file) */
+/** apps/server as four files: the server, the worker it starts to read documents, the one that cuts a picture out of its background, and the one that runs an agent's script (QuickJS, its WebAssembly inside the file) */
 async function bundle() {
   const { build } = await import("esbuild");
   const r = await build({
     absWorkingDir: root,
-    entryPoints: { index: "apps/server/src/index.ts", "extract-worker": "apps/server/src/extract-worker.ts", "codemode-worker": "apps/server/src/codemode-worker.mjs" },
+    entryPoints: { index: "apps/server/src/index.ts", "extract-worker": "apps/server/src/extract-worker.ts", "cut-worker": "apps/server/src/cut-worker.ts", "codemode-worker": "apps/server/src/codemode-worker.mjs", "code-sessions": "apps/server/src/codesessions-cli.ts" },
     outdir: OUT,
     outExtension: { ".js": ".mjs" },
     bundle: true,

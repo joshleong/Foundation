@@ -13,7 +13,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { chatHandle } from "@foundation/protocol";
+import { chatHandle, type ChatMessage } from "@foundation/protocol";
 import { getObject, getState } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { boardName, placeOf, type ChatPlace } from "./chatDrop";
@@ -102,8 +102,8 @@ export function reachable(who: PingWho): boolean {
   return !s.remote && s.agents.some((a) => same(a.name, who.name));
 }
 
-/** send the ping; answers the conversation it went to */
-export async function sendPing(who: PingWho, place: ChatPlace): Promise<string> {
+/** send the ping; answers its message once the server has it */
+export async function sendPing(who: PingWho, place: ChatPlace): Promise<ChatMessage> {
   const s = getChat();
   if (!s.me || s.status === "signin") throw new Error("Sign in to ChatForm to ping someone");
   if (s.status === "unavailable") throw new Error("ChatForm isn't on this server yet");
@@ -119,7 +119,8 @@ export async function sendPing(who: PingWho, place: ChatPlace): Promise<string> 
     const have = Object.values(getChat().channels).find((c) => c.kind === "agent" && c.agent && same(c.agent.name, agent.name) && c.me && !c.archivedAt);
     channel = have?.id ?? (await createChannel({ kind: "agent", agent: { name: agent.name, ...(agent.via ? { via: agent.via } : {}) } })).id;
   }
-  send(channel, pingText(chatHandle(who.name), place.label), [], null, place);
+  const message = await send(channel, pingText(chatHandle(who.name), place.label), [], null, place).sent;
+  if (!message) throw new Error(`The message to ${who.name} didn't go. It's kept in ChatForm to send again`);
   remember(who);
-  return channel;
+  return message;
 }

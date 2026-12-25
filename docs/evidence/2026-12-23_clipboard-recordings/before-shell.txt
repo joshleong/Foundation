@@ -1,0 +1,19 @@
+Before (main at 9435275f, the debug shell, one 6016x3384 screen at scale 2). The Clipboard's Video, then a press on the stage.
+
+The capture window, folded to its strip before the share was asked for:
+window    2668,3112 680x128
+picker    2702,3120 768x505  'Choose what to share with http://localhost:15871'
+button    3134,3509 132x77  'Share' enabled=False
+button    3286,3509 147x77  'Cancel' enabled=True
+
+The same question asked from Foundation's main window:
+window    301,164 5440x2974
+picker    2292,173 1460x1284  'Choose what to share with http://localhost:15871'
+button    3518,1128 125x77  'Share with system audio' enabled=True
+button    3415,1342 132x77  'Share' enabled=False
+button    3566,1342 147x77  'Cancel' enabled=True
+
+What that means: folded first, the picker is drawn inside a 680 x 128 window at the foot of a 3384 px screen. Its
+Share and Cancel stand at y 3509, below the window and below the screen: neither can be seen or pressed, and all
+that shows is "Choose what to share with http://localhost:..." with no way out. Asked from a window of ordinary
+size, the same picker is whole. (The windows it lists are left out of this file.)

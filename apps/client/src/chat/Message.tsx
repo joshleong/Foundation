@@ -17,6 +17,7 @@
 
 import { CHAT_MESSAGE_MIME, draggedOf } from "./chatDrop";
 import { AccountProposalCard, CardCopy, ForwardedBlock } from "./CardCopy";
+import { ANSWERS, isInvitation, type Answer } from "../panels/inviteLogic";
 import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { ChatFile, ChatHuddleState, ChatMessage } from "@foundation/protocol";
@@ -40,7 +41,8 @@ export interface MessageMe {
 
 /** Optional actions are absent where the server doesn't have them (their buttons aren't offered). */
 export interface MessageActions {
-  react?(m: ChatMessage, emoji: string, on: boolean): void;
+  /** answers the message as the server then has it; null when it was refused */
+  react?(m: ChatMessage, emoji: string, on: boolean): void | Promise<ChatMessage | null>;
   /** the only emoji a reaction may be (flowform-server's 100); absent: any */
   reactions?: readonly string[];
   reply(m: ChatMessage): void;
@@ -368,6 +370,7 @@ function Body({ m, me, srcOf, liveHuddle, actions }: { m: ChatMessage; me?: Mess
       {m.type === "huddle" && <HuddleCard message={m} live={liveHuddle} onJoin={actions?.joinHuddle} />}
       {m.type === "link" && m.place?.card && m.text && <Words text={m.text} mine={me?.handle} edited={!!m.editedAt} />}
       {m.type === "link" && m.place?.card && <CardCopy card={m.place.card} place={m.place} onOpen={actions?.openPlace ? () => actions.openPlace!(m) : undefined} srcOf={srcOf ? (s) => srcOf({ id: s, name: "", mime: "image/png", size: 0 }) : undefined} />}
+      {actions?.react && isInvitation(m, me?.id, Date.now()) && <InviteAnswer m={m} me={me!.name} react={actions.react} only={actions.reactions} />}
       {m.type === "link" && m.place && !m.place.card && (
         <button type="button" className="chat-place" onClick={() => actions?.openPlace?.(m)} disabled={!actions?.openPlace}>
           <span className="chat-place-glyph" aria-hidden>
@@ -393,6 +396,31 @@ function Body({ m, me, srcOf, liveHuddle, actions }: { m: ChatMessage; me?: Mess
       <LinkPreviews previews={m.previews} />
       {m.outbound && <DraftBar message={m} live={!!actions} />}
     </>
+  );
+}
+
+/** an invitation to a huddle: my answer is my reaction on it, so the inviter sees it over my head (panels/inviteLogic.ts) */
+function InviteAnswer({ m, me, react, only }: { m: ChatMessage; me: string; react: NonNullable<MessageActions["react"]>; only?: readonly string[] }) {
+  if (only && !Object.values(ANSWERS).every((e) => only.includes(e))) return null;
+  const said = (a: Answer) => m.reactions.some((r) => r.emoji === ANSWERS[a] && r.by.includes(me));
+  const [busy, setBusy] = useState(false);
+  const press = (a: Answer, other: Answer) => async () => {
+    if (busy) return;
+    setBusy(true);
+    // one answer at a time: the old one is taken back first, and the new one starts from what that left
+    const now = said(other) ? await react(m, ANSWERS[other], false) : m;
+    if (now !== null) await react(now ?? m, ANSWERS[a], !said(a));
+    setBusy(false);
+  };
+  return (
+    <div className="chat-invite" role="group" aria-label={`Answer ${m.author.name}'s invitation`} data-invite-answer>
+      <button type="button" className={"f-pill" + (said("accepted") ? " is-primary" : "")} aria-pressed={said("accepted")} onClick={press("accepted", "declined")}>
+        I'm coming
+      </button>
+      <button type="button" className={"f-pill" + (said("declined") ? " is-primary" : "")} aria-pressed={said("declined")} onClick={press("declined", "accepted")}>
+        Can't now
+      </button>
+    </div>
   );
 }
 

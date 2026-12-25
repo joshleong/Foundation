@@ -1,5 +1,5 @@
 /**
- * One clip, opened: mark it up, write a note on it, talk over it.
+ * A picture, opened: mark it up, write a note on it, talk over it.
  *
  * Marks are drawn straight onto the capture (a pen, an arrow, a box, words), in inks that read on
  * any screenshot. They stay marks: Undo takes the last one back, and the picture that is saved
@@ -158,8 +158,7 @@ function VoiceNote({ clip }: { clip: Clip }) {
 }
 
 export function ClipEditor({ clip, onBack }: { clip: Clip; onBack: () => void }) {
-  const original = usePartUrl(clip.kind === "image" ? clip.id : null, "original");
-  const video = usePartUrl(clip.kind === "video" ? clip.id : null, "video");
+  const original = usePartUrl(clip.id, "original");
   const [tool, setTool] = useState<MarkTool>("pen");
   const [ink, setInk] = useState<MarkInk>("red");
   const [note, setNote] = useState(clip.note);
@@ -206,49 +205,33 @@ export function ClipEditor({ clip, onBack }: { clip: Clip; onBack: () => void })
           <b>{clip.name}</b>
           <i>{clipLine(clip)}</i>
         </span>
-        {clip.kind === "image" && (
-          <button type="button" className={`top-btn${copied ? " is-on" : ""}`} onClick={() => void copy()} aria-label="Copy the picture" data-tip={copied ? "Copied" : "Copy the picture, marks and all"}>
-            <CopyGlyph />
-          </button>
-        )}
+        <button type="button" className={`top-btn${copied ? " is-on" : ""}`} onClick={() => void copy()} aria-label="Copy the picture" data-tip={copied ? "Copied" : "Copy the picture, marks and all"}>
+          <CopyGlyph />
+        </button>
         <button type="button" className="top-btn" aria-label="Take it off the clipboard" data-tip="Take it off the clipboard (its file stays in Screenshots)" onClick={() => (onBack(), void removeClips([clip.id]))}>
           <TrashGlyph />
         </button>
       </div>
-      {clip.kind === "image" ? (
-        <>
-          <div className="ce-tools" role="toolbar" aria-label="Mark it up">
-            <div className="cap-seg" role="radiogroup" aria-label="Tool">
-              {MARK_TOOLS.map((t) => (
-                <button key={t} type="button" role="radio" aria-checked={tool === t} className={tool === t ? "is-on" : ""} onClick={() => setTool(t)} aria-label={TOOL[t].name} data-tip={TOOL[t].name}>
-                  {TOOL[t].glyph}
-                </button>
-              ))}
-            </div>
-            <div className="ce-inks" role="radiogroup" aria-label="Ink">
-              {MARK_INKS.map((i) => (
-                <button key={i} type="button" role="radio" aria-checked={ink === i} aria-label={i} className={ink === i ? "is-on" : ""} onClick={() => setInk(i)} style={{ color: `var(${INK_TOKEN[i]})` }} />
-              ))}
-            </div>
-            <button type="button" className="top-btn" disabled={!clip.marks.length} onClick={() => void setMarks(clip.marks.slice(0, -1))} aria-label="Undo the last mark" data-tip="Undo the last mark">
-              <UndoGlyph />
+      <div className="ce-tools" role="toolbar" aria-label="Mark it up">
+        <div className="cap-seg" role="radiogroup" aria-label="Tool">
+          {MARK_TOOLS.map((t) => (
+            <button key={t} type="button" role="radio" aria-checked={tool === t} className={tool === t ? "is-on" : ""} onClick={() => setTool(t)} aria-label={TOOL[t].name} data-tip={TOOL[t].name}>
+              {TOOL[t].glyph}
             </button>
-          </div>
-          {original && <MarkSurface clip={clip} src={original} tool={tool} ink={ink} onMarks={(m) => void setMarks(m)} />}
-        </>
-      ) : (
-        video && (
-          <>
-            <video className="ce-video" src={video} controls playsInline />
-            <div className="ce-export">
-              <span>{clip.width} × {clip.height} · WebM</span>
-              <a className="cb-act" href={video} download={clip.name}>Download video</a>
-            </div>
-          </>
-        )
-      )}
+          ))}
+        </div>
+        <div className="ce-inks" role="radiogroup" aria-label="Ink">
+          {MARK_INKS.map((i) => (
+            <button key={i} type="button" role="radio" aria-checked={ink === i} aria-label={i} className={ink === i ? "is-on" : ""} onClick={() => setInk(i)} style={{ color: `var(${INK_TOKEN[i]})` }} />
+          ))}
+        </div>
+        <button type="button" className="top-btn" disabled={!clip.marks.length} onClick={() => void setMarks(clip.marks.slice(0, -1))} aria-label="Undo the last mark" data-tip="Undo the last mark">
+          <UndoGlyph />
+        </button>
+      </div>
+      {original && <MarkSurface clip={clip} src={original} tool={tool} ink={ink} onMarks={(m) => void setMarks(m)} />}
       <textarea className="ce-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="A note that travels with it" rows={3} aria-label="Note" onKeyDown={(e) => e.stopPropagation()} />
-      {clip.kind === "image" && <VoiceNote clip={clip} />}
+      <VoiceNote clip={clip} />
     </div>
   );
 }

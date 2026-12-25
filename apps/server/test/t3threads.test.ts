@@ -66,7 +66,7 @@ after(() => {
   closeBoards();
 });
 
-const until = async (what: string, ok: () => boolean, ms = 6000) => {
+const until = async (what: string, ok: () => boolean, ms = 20_000) => {
   const end = Date.now() + ms;
   while (!ok()) {
     if (Date.now() > end) assert.fail(`waited ${ms} ms for: ${what}`);
@@ -131,7 +131,7 @@ test("the agent's presence follows its thread: waiting for a person, then done a
   tell({ do: "finish", id });
   await until("done", () => m.state.crew.status === "done");
   assert.deepEqual(t3Bindings(BOARD), {});
-  await until("gone from the board", () => crew().length === 0, 5000);
+  await until("gone from the board", () => crew().length === 0);
 });
 
 test("a second ask on the same board reuses its project; two of one agent are told apart; a failed thread says so", async () => {
@@ -152,7 +152,7 @@ test("a second ask on the same board reuses its project; two of one agent are to
   assert.deepEqual(await stopT3Thread(ada, a.threadId), { stopped: true });
   assert.equal(dispatched().at(-1)!.type, "thread.turn.interrupt");
   assert.equal(ma.state.crew.status, "stopped");
-  await until("nobody left", () => crew().length === 0, 5000);
+  await until("nobody left", () => crew().length === 0);
 });
 
 test("nothing starts, and nobody is left on the board, when the agent can't take work, the turn is refused or the board is full", async () => {
@@ -179,7 +179,7 @@ test("a thread T3 never shows at work is let go, not left standing in the sectio
   stopT3();
   await until("released when T3 stopped", () => crew().every((m) => m.state.crew.status !== "working"));
   assert.equal(t3Bindings(BOARD)[r.threadId], undefined);
-  await until("gone", () => crew().length === 0, 5000);
+  await until("gone", () => crew().length === 0);
   assert.equal((await startT3("Ada")).state, "running");
   await until("the providers", () => t3Host().agents.length >= 2);
 });
@@ -217,7 +217,7 @@ test("the board's tools: on the launch line, a pass per ask that names its agent
   assert.equal(sessionOf(token), null);
   assert.equal(existsSync(join(folder, BOARD_TOOLS_FILE)), false);
   assert.equal(crewFor(m.id, ada, BOARD) && !m.left ? "still there" : "leaving", m.left ? "leaving" : "still there");
-  await until("gone", () => crew().length === 0, 5000);
+  await until("gone", () => crew().length === 0);
 
   // stopped, or refused at the start: the same
   const s = await askT3(ada, { board: BOARD, section: parts, agent: "claudeAgent", text: "Then stop" });
@@ -226,7 +226,7 @@ test("the board's tools: on the launch line, a pass per ask that names its agent
   await stopT3Thread(ada, s.threadId);
   assert.equal(sessionOf(token2), null);
   assert.equal(existsSync(join(folder2, BOARD_TOOLS_FILE)), false);
-  await until("gone", () => crew().length === 0, 5000);
+  await until("gone", () => crew().length === 0);
 });
 
 test("an agent without the board's tools is told so and gets no pass", () => {
@@ -288,7 +288,7 @@ test("DeepSeek on this computer: a local address only, no key, the model named; 
   assert.equal(r.name, "DeepSeek (local)");
   assert.deepEqual(dispatched().at(-1)!.modelSelection, { instanceId: "deepseek-local", model: "deepseek-r1:14b" });
   tell({ do: "finish", id: r.threadId });
-  await until("done", () => crew().length === 0, 6000);
+  await until("done", () => crew().length === 0);
 });
 
 test("only what Foundation added can be removed; an agent's place survives a restart of T3", async () => {

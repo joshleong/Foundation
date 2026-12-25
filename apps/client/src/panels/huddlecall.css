@@ -63,58 +63,65 @@
 .huddle-tile.is-agent.is-talking {
   box-shadow: inset 0 0 0 2px var(--color-agent);
 }
+/* an agent in its seat (2026-12-23): on the bottom edge and cropped by it, its name over it; until its character is
+   ready it is its own silhouette in the same place, a light passing over it */
 .huddle-agent-figure {
   position: absolute;
-  inset: 6px 6px 30px;
-  display: grid;
-  place-items: center;
-}
-.huddle-agent-figure .avatar {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
 }
 .meeting-avatar {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
+  container-type: size;
+  overflow: hidden;
 }
 .meeting-example .meeting-avatar {
   position: relative;
   width: calc(2 * var(--h-pill));
   height: calc(2 * var(--h-pill));
 }
-.meeting-avatar > * {
-  grid-area: 1 / 1;
-  min-width: 0;
-  min-height: 0;
+.meeting-avatar > .avatar {
+  position: absolute;
+  inset: auto auto 0 50%;
+  width: auto;
+  height: min(94cqh, 130cqw);
+  aspect-ratio: 896 / 1200;
+  translate: -50% 0;
 }
-.meeting-avatar > .avatar:is(.is-loading, .is-failed, .avatar-none) {
-  visibility: hidden;
-}
-.meeting-avatar > .avatar:is(.is-live, .avatar-still) + .meeting-face {
-  display: none;
-}
+.meeting-avatar > .avatar-still { object-fit: contain; object-position: 50% 100%; border-radius: 0; }
+.meeting-avatar > .avatar:is(.is-loading, .is-failed, .avatar-none) { visibility: hidden; }
+.meeting-avatar > .avatar:is(.is-live, .avatar-still) + .meeting-agent-shadow { display: none; }
+.meeting-avatar > .meeting-agent-shadow { --i: 0; --fig-h: 100%; --ghost-k: 0.92; opacity: 0.36; }
 @media (prefers-reduced-motion: no-preference) {
-  .meeting-avatar .meeting-face {
-    animation: avatar-breathe calc(5 * var(--dur-rise)) var(--ease-out-soft) infinite alternate;
-  }
-  .meeting-avatar[data-mood="thinking"] .meeting-face {
-    animation: meeting-consider var(--dur-rise) var(--ease-out-soft) infinite alternate;
-  }
-  .meeting-avatar .meeting-face ellipse {
-    transform-origin: center;
-    transform-box: fill-box;
-    animation: meeting-speak var(--dur-quick) ease-in-out infinite alternate;
-  }
+  .meeting-avatar:has(> .avatar.is-loading) > .meeting-agent-shadow { animation: meeting-waking calc(2 * var(--dur-rise)) ease-in-out infinite alternate; }
 }
-@keyframes meeting-speak {
-  to { transform: scale(1.2, 0.3); }
+@keyframes meeting-waking {
+  from { opacity: 0.2; }
+  to { opacity: 0.46; }
 }
-@keyframes meeting-consider {
-  to { transform: rotate(-6deg); }
+
+/* a person with the camera off, or still connecting: standing where their picture would be */
+.together-alone {
+  position: absolute;
+  inset: 0;
+  display: block;
+  container-type: size;
+  overflow: hidden;
+  border-radius: inherit;
 }
+.together-alone > .together-seat {
+  --stand-w: min(74cqh, 78cqw);
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: var(--stand-w);
+  margin: 0;
+  translate: -50% 0;
+}
+.together-alone .together-stand { height: 88cqh; }
+.together-worn .avatar-still { object-fit: contain; object-position: 50% 100%; border-radius: 0; }
 .huddle-agent-mark {
   display: inline-flex;
   align-items: center;

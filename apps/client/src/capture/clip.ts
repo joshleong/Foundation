@@ -8,7 +8,8 @@
 
 import { positions, type Position } from "./videoLayout";
 
-export type ClipKind = "image" | "video";
+/** a picture, a recording of the screen, or a meeting: its sound (if it was kept), its notes and what was said */
+export type ClipKind = "image" | "video" | "audio";
 /** how the capture was picked: a pulled rectangle, a window, or the whole screen */
 export type PickMode = "region" | "window" | "screen";
 
@@ -40,7 +41,10 @@ export interface FrameInfo {
 
 /** where a clip came from: kept with it, written into its notes file, shown under it */
 export interface ClipSource {
-  mode: PickMode;
+  /** picked from a screen, or `sent`: it arrived from another device (Send, docs/send.md) */
+  mode: PickMode | "sent";
+  /** for `sent`, the device it came from, as it named itself or the team's list names it */
+  from?: string;
   /** the window it shows, or the one that had the keyboard */
   title?: string;
   app?: string;
@@ -65,6 +69,43 @@ export interface Mark {
   text?: string;
 }
 
+/** what a time-stamped note is: just a note, or something to pull out of the talk afterwards */
+export const MOMENT_TAGS = ["note", "action", "decision", "question"] as const;
+export type MomentTag = (typeof MOMENT_TAGS)[number];
+
+/** a note with its place in a recording, ms from the start */
+export interface Moment {
+  id: string;
+  at: number;
+  text: string;
+  tag: MomentTag;
+}
+
+/** who a line is from: the person at the microphone, the computer's sound, or (written down later, from one kept sound) nobody can say */
+export const VOICES = { me: "Me", others: "Others", all: "" } as const;
+
+/** something said, ms from the start */
+export interface Line {
+  at: number;
+  who: keyof typeof VOICES;
+  text: string;
+}
+
+/** the note a clip is kept in step with on a grid */
+export interface OnGrid {
+  board: string;
+  boardName: string;
+  section: string;
+  /** the note card's id there */
+  note: string;
+  /** whether what was said goes with the notes */
+  transcript: boolean;
+  /** the name and the words last written to it: if the card says anything else, someone changed it there */
+  name: string;
+  pushed: string;
+  at: number;
+}
+
 export interface Clip {
   id: string;
   kind: ClipKind;
@@ -81,8 +122,15 @@ export interface Clip {
   voice?: { ms: number; mime: string };
   /** Camera placement only. Device IDs and labels never leave the picker. */
   camera?: Position;
-  /** a video's length */
+  /** a recording's or a meeting's length */
   ms?: number;
+  /** what a person called it; until then it goes by when it was taken */
+  title?: string;
+  moments?: Moment[];
+  lines?: Line[];
+  /** phrases that were heard but could not be written down: a transcript with holes says so */
+  missed?: number;
+  grid?: OnGrid;
 }
 
 /** the parts of a clip the store keeps as bytes */
@@ -91,7 +139,8 @@ export type ClipPart = "original" | "image" | "thumb" | "voice" | "video";
 /** what a drag inside the page carries to name its clip (drop.ts) */
 export const CLIP_MIME = "application/x-foundation-clip";
 
-/** more than this and it stops being a clipboard: the oldest leave it (their files in Screenshots stay) */
+/** more pictures than this and it stops being a clipboard: the oldest leave it (their files in Screenshots stay).
+ * A recording or a meeting never falls off: it stays until a person removes it. */
 export const CLIP_MAX = 40;
 
 const p2 = (n: number) => String(n).padStart(2, "0");
@@ -107,7 +156,7 @@ export function clipId(at: number, salt: string): string {
 export function clipFileName(at: number, kind: ClipKind, taken: readonly string[] = []): string {
   const d = new Date(at);
   const stem = `Foundation ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
-  const ext = kind === "video" ? "webm" : "png";
+  const ext = kind === "image" ? "png" : "webm";
   let name = `${stem}.${ext}`;
   for (let n = 2; taken.includes(name); n++) name = `${stem} (${n}).${ext}`;
   return name;
@@ -149,16 +198,75 @@ export function sourceOf(info: FrameInfo, mode: PickMode, rect: Rect, win?: Scre
   };
 }
 
+/** what a browser calls a shared source, where that is a name and not its own number for it ("screen:0:0") */
+export const sharedName = (label: string): string => (/^(screen|web-contents[^:]*|window):/i.test(label) ? "" : label);
+
 /** "1:07" */
 export function clock(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(s / 60)}:${p2(s % 60)}`;
+  const h = Math.floor(s / 3600);
+  return h ? `${h}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}` : `${Math.floor(s / 60)}:${p2(s % 60)}`;
+}
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Tue 23 Dec, 14:05" */
+export function dayTime(at: number): string {
+  const d = new Date(at);
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+
+/** what a clip is called: the person's own name for it, else what it shows, else what it is */
+export function clipTitle(clip: Clip): string {
+  if (clip.title?.trim()) return clip.title.trim();
+  if (clip.kind === "audio") return `Meeting, ${dayTime(clip.at)}`;
+  if (clip.kind === "video") return `Recording, ${dayTime(clip.at)}`;
+  return clip.source.title || clip.name;
 }
 
 /** one line under a clip: what it shows and how big */
 export function clipLine(clip: Clip): string {
-  const what = clip.source.title || (clip.source.mode === "screen" ? "Whole screen" : clip.source.mode === "window" ? "A window" : "A region");
+  if (clip.kind === "audio") return `${dayTime(clip.at)} · ${clock(clip.ms ?? 0)}`;
+  const what = clip.source.mode === "sent" ? `From ${clip.source.from || "another device"}` : clip.source.title || (clip.source.mode === "screen" ? "Whole screen" : clip.source.mode === "window" ? "A window" : "A region");
   return clip.kind === "video" ? `${what}${clip.camera ? " + camera" : ""} · ${clock(clip.ms ?? 0)}` : `${what} · ${clip.width} × ${clip.height}`;
+}
+
+/** one note in the middle of a line of markdown: no line breaks to end it early */
+const oneLine = (t: string) => t.trim().replace(/\s*\n\s*/g, " ");
+
+const HEADINGS: Array<[MomentTag, string]> = [
+  ["decision", "Decisions"],
+  ["action", "Actions"],
+  ["question", "Open questions"],
+];
+
+/**
+ * What was written during a recording or a meeting, as markdown: the notes, then what was marked as a
+ * decision, an action or a question under its own heading, then the rest in the order it happened, then
+ * what was said. Nothing here is made up: every line is one the person wrote or the transcriber heard.
+ */
+export function talkMarkdown(clip: Clip, transcript = true): string[] {
+  const moments = [...(clip.moments ?? [])].sort((a, b) => a.at - b.at);
+  const out: string[] = [];
+  if (clip.note.trim()) out.push(clip.note.trim(), "");
+  for (const [tag, name] of HEADINGS) {
+    const these = moments.filter((m) => m.tag === tag);
+    if (these.length) out.push(`### ${name}`, ...these.map((m) => `- ${tag === "action" ? "[ ] " : ""}${oneLine(m.text)} (${clock(m.at)})`), "");
+  }
+  const rest = moments.filter((m) => m.tag === "note");
+  if (rest.length) out.push("### Moments", ...rest.map((m) => `- **${clock(m.at)}** ${oneLine(m.text)}`), "");
+  if (transcript && clip.lines?.length) {
+    out.push("### Transcript");
+    for (const l of [...clip.lines].sort((a, b) => a.at - b.at)) out.push(`- **${clock(l.at)}${VOICES[l.who] && ` ${VOICES[l.who]}`}:** ${oneLine(l.text)}`);
+    if (clip.missed) out.push("", `*${clip.missed} phrase${clip.missed === 1 ? "" : "s"} could not be transcribed.*`);
+    out.push("");
+  }
+  return out;
+}
+
+/** the whole of the note a clip keeps on a grid */
+export function gridMarkdown(clip: Clip, transcript: boolean): string {
+  return [`*${clip.kind === "audio" ? "Meeting" : "Recording"} · ${dayTime(clip.at)} · ${clock(clip.ms ?? 0)}*`, "", ...talkMarkdown(clip, transcript)].join("\n").trim();
 }
 
 /**
@@ -169,11 +277,15 @@ export function notesMarkdown(clip: Clip): string {
   const s = clip.source;
   const when = new Date(clip.at);
   const stamp = `${when.getFullYear()}-${p2(when.getMonth() + 1)}-${p2(when.getDate())} ${p2(when.getHours())}:${p2(when.getMinutes())}:${p2(when.getSeconds())}`;
+  if (clip.kind === "audio") return [`# ${clipTitle(clip)}`, "", ...talkMarkdown(clip), "## About this meeting", `- Started: ${stamp}`, `- Length: ${clock(clip.ms ?? 0)}`, clip.voice ? "- Sound: voice.webm" : "- Sound: not kept", ""].join("\n");
+  const talk = talkMarkdown({ ...clip, note: "" });
   const facts = [
     `- File: ${clip.name}`,
     `- Taken: ${stamp}`,
     `- ${clip.kind === "video" ? "Video" : "Picture"}: ${clip.width} × ${clip.height} px${clip.kind === "video" ? `, ${clock(clip.ms ?? 0)}` : ""}`,
-    `- Picked: ${s.mode === "screen" ? "the whole screen" : s.mode === "window" ? "a window" : "a region"} at ${s.rect.x}, ${s.rect.y} on a ${s.screen.w} × ${s.screen.h} screen (scale ${s.scale})`,
+    s.mode === "sent"
+      ? `- Sent from: ${s.from || "another device"}`
+      : `- Picked: ${s.mode === "screen" ? "the whole screen" : s.mode === "window" ? "a window" : "a region"} at ${s.rect.x}, ${s.rect.y} on a ${s.screen.w} × ${s.screen.h} screen (scale ${s.scale})`,
     ...(clip.camera ? [`- Camera: ${positions[clip.camera]}`] : []),
     ...(s.title ? [`- Window: ${s.title}`] : []),
     ...(s.app ? [`- App: ${s.app}`] : []),
@@ -182,10 +294,10 @@ export function notesMarkdown(clip: Clip): string {
   ];
   const texts = clip.marks.filter((m) => m.tool === "text" && m.text?.trim()).map((m) => `- "${m.text!.trim()}"`);
   return [
-    `# ${clip.name}`,
+    `# ${clip.title?.trim() || clip.name}`,
     ...(clip.note.trim() ? ["", clip.note.trim()] : []),
     ...(texts.length ? ["", "Written on it:", ...texts] : []),
-    "",
+    ...(talk.length ? ["", ...talk] : [""]),
     "## About this capture",
     ...facts,
     "",
@@ -208,15 +320,36 @@ const isMark = (v: unknown): v is Mark => {
   );
 };
 
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+const when = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+const readMoment = (v: unknown): Moment[] => {
+  const m = v as Moment | null;
+  if (!m || typeof m.id !== "string" || !when(m.at) || !text(m.text, 4000).trim()) return [];
+  return [{ id: m.id.slice(0, 40), at: m.at, text: text(m.text, 4000), tag: (MOMENT_TAGS as readonly string[]).includes(m.tag) ? m.tag : "note" }];
+};
+const readLine = (v: unknown): Line[] => {
+  const l = v as Line | null;
+  return l && when(l.at) && text(l.text, 4000).trim() ? [{ at: l.at, who: Object.prototype.hasOwnProperty.call(VOICES, l.who) ? l.who : "all", text: text(l.text, 4000) }] : [];
+};
+const readGrid = (v: unknown): OnGrid | null => {
+  const g = v as OnGrid | null;
+  if (!g || [g.board, g.note].some((x) => typeof x !== "string" || !x)) return null;
+  return { board: g.board, note: g.note, boardName: text(g.boardName, 200) || g.board, section: text(g.section, 200), transcript: g.transcript !== false, name: text(g.name, 300), pushed: typeof g.pushed === "string" ? g.pushed : "", at: when(g.at) ? g.at : 0 };
+};
+
 /** a stored clip read back as untrusted: a whole clip, or nothing */
 export function parseClip(v: unknown): Clip | null {
   const c = v as Clip | null;
   if (!c || typeof c !== "object") return null;
   if (typeof c.id !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(c.id)) return null;
-  if (c.kind !== "image" && c.kind !== "video") return null;
+  if (c.kind !== "image" && c.kind !== "video" && c.kind !== "audio") return null;
   if (typeof c.at !== "number" || typeof c.name !== "string" || typeof c.width !== "number" || typeof c.height !== "number") return null;
   const s = c.source;
-  if (!s || !isRect(s.rect) || !isRect(s.screen) || !["region", "window", "screen"].includes(s.mode)) return null;
+  const moments = Array.isArray(c.moments) ? c.moments.flatMap(readMoment) : [];
+  const lines = Array.isArray(c.lines) ? c.lines.flatMap(readLine) : [];
+  const grid = readGrid(c.grid);
+  if (!s || !isRect(s.rect) || !isRect(s.screen) || !["region", "window", "screen", "sent"].includes(s.mode)) return null;
   return {
     id: c.id,
     kind: c.kind,
@@ -224,17 +357,23 @@ export function parseClip(v: unknown): Clip | null {
     width: c.width,
     height: c.height,
     name: c.name,
-    source: { mode: s.mode, ...(typeof s.title === "string" ? { title: s.title } : {}), ...(typeof s.app === "string" ? { app: s.app } : {}), rect: s.rect, screen: s.screen, scale: typeof s.scale === "number" ? s.scale : 1 },
+    source: { mode: s.mode, ...(s.mode === "sent" && typeof s.from === "string" ? { from: text(s.from, 120) } : {}), ...(typeof s.title === "string" ? { title: s.title } : {}), ...(typeof s.app === "string" ? { app: s.app } : {}), rect: s.rect, screen: s.screen, scale: typeof s.scale === "number" ? s.scale : 1 },
     note: typeof c.note === "string" ? c.note : "",
     marks: Array.isArray(c.marks) ? c.marks.filter(isMark) : [],
     ...(c.voice && typeof c.voice.ms === "number" ? { voice: { ms: c.voice.ms, mime: String(c.voice.mime ?? "audio/webm") } } : {}),
     ...(c.kind === "video" && typeof c.camera === "string" && Object.prototype.hasOwnProperty.call(positions, c.camera) ? { camera: c.camera } : {}),
     ...(typeof c.ms === "number" ? { ms: c.ms } : {}),
+    ...(text(c.title, 200).trim() ? { title: text(c.title, 200) } : {}),
+    ...(moments.length ? { moments } : {}),
+    ...(lines.length ? { lines } : {}),
+    ...(when(c.missed) && c.missed > 0 ? { missed: c.missed } : {}),
+    ...(grid ? { grid } : {}),
   };
 }
 
-/** newest first, at most CLIP_MAX; the second list is what fell off the end */
+/** newest first, at most CLIP_MAX pictures and every recording and meeting; the second list is what fell off the end */
 export function heldClips(clips: readonly Clip[]): { kept: Clip[]; dropped: Clip[] } {
   const sorted = [...clips].sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1));
-  return { kept: sorted.slice(0, CLIP_MAX), dropped: sorted.slice(CLIP_MAX) };
+  const dropped = sorted.filter((c) => c.kind === "image").slice(CLIP_MAX);
+  return { kept: sorted.filter((c) => !dropped.includes(c)), dropped };
 }

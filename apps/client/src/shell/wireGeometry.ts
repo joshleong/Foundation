@@ -17,6 +17,8 @@
  *     port never tunnel; a wire's own lanes never cross themselves.
  */
 
+import { Floor, portDoor, shiftInner } from "./gutters";
+
 export type P = { x: number; y: number };
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -149,15 +151,18 @@ export function route(a: P, b: P, opts: RouteOpts = {}): P[] {
  * the next one (taking whatever the next can't use, at least half), and the
  * leads keep at least `keep` px straight — and as long as the diagonal stays
  * out of every card in `avoid` (the longest clear one, down to a CHAMFER step).
+ * `turn` is the most a corner may take, or says so corner by corner (its place
+ * in `corners`, which must then have no point twice).
  */
-export function road(corners: P[], avoid: Rect[] = [], keep: { start?: number; end?: number } = {}, max = TURN): P[] {
+export function road(corners: P[], avoid: Rect[] = [], keep: { start?: number; end?: number } = {}, turn: number | ((i: number) => number) = TURN): P[] {
+  const most = typeof turn === "number" ? () => turn : turn;
   const pts = dedupe(corners);
   if (pts.length < 3) return pts;
   const out: P[] = [pts[0]];
   const last = pts.length - 2;
   const run = (i: number) => Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
   // the most a corner could take of its runs, before cards and neighbours
-  const reach = (i: number) => Math.min(max, run(i - 1) - (i === 1 ? (keep.start ?? 0) : 0), run(i) - (i === last ? (keep.end ?? 0) : 0));
+  const reach = (i: number) => Math.min(most(i), run(i - 1) - (i === 1 ? (keep.start ?? 0) : 0), run(i) - (i === last ? (keep.end ?? 0) : 0));
   for (let i = 1; i <= last; i++) {
     const prev = out[out.length - 1];
     const b = pts[i];
@@ -177,7 +182,7 @@ export function road(corners: P[], avoid: Rect[] = [], keep: { start?: number; e
       for (const r of avoid) if (segmentOverlap(p, q, r) > 0.5) return false;
       return true;
     };
-    let k = Math.min(max, lin, lout);
+    let k = Math.min(most(i), lin, lout);
     if (k > CHAMFER && !clear(k)) {
       // the longest diagonal that stays out of every card, to within a pixel or two
       let lo = 0;
@@ -204,6 +209,10 @@ export function road(corners: P[], avoid: Rect[] = [], keep: { start?: number; e
 
 export type Crossing = P & { direction: P };
 
+const same = (p: P, q: P) => Math.abs(p.x - q.x) < 0.5 && Math.abs(p.y - q.y) < 0.5;
+/** two lines out of one point, or into one, are a trunk and its branches: where they part or meet is no crossing */
+const shareEnd = (a: P[], b: P[]) => a.length > 0 && b.length > 0 && (same(a[0], b[0]) || same(a[a.length - 1], b[b.length - 1]));
+
 /**
  * Where routes cross, and which one goes under. Stable order by id: the
  * earlier id tunnels under the later one. Crossings within 36 px of either
@@ -215,7 +224,7 @@ export function pipeCrossings(routes: { id: string; points: P[] }[]): Map<string
   for (let i = 0; i < sorted.length; i++) {
     const under = sorted[i];
     for (const over of sorted.slice(i + 1)) {
-      if (under.id === over.id) continue;
+      if (under.id === over.id || shareEnd(under.points, over.points)) continue;
       for (let a = 1; a < under.points.length; a++) {
         const p = under.points[a - 1];
         const q = under.points[a];
@@ -432,11 +441,8 @@ const memo = new Map<string, P[]>();
 
 /**
  * The road from an output to an input that runs round any card in its way.
- * The plain road wins when it's clear. Otherwise: the leads shorten when a
- * card sits right beside a port, and candidate roads through the channels
- * beside cards (narrow gaps included) and the corridors above and below them
- * are scored by length + turns; roads through a card are never chosen while
- * any other exists.
+ * The plain road wins when it's clear. Otherwise the leads shorten when a card
+ * sits right beside a port, and the road takes the gaps between the cards.
  */
 export function routeAvoiding(a: P, b: P, opts: AvoidOpts = {}): P[] {
   const base = route(a, b, opts);
@@ -458,53 +464,11 @@ export function routeAvoiding(a: P, b: P, opts: AvoidOpts = {}): P[] {
   const gapLeft = Math.min(...raw.filter((r) => r.x + r.w <= b.x + 1 && b.y >= r.y - AVOID_PAD && b.y <= r.y + r.h + AVOID_PAD).map((r) => b.x - (r.x + r.w)), Infinity);
   const lin = Math.max(6, Math.min(leadIn, gapRight / 2));
   const lout = Math.max(6, Math.min(leadOut, gapLeft / 2));
-  const x1 = a.x + lin;
-  const x2 = b.x - lout;
-  const off = lane * LANE;
-
-  const all = [...raw, ...ends];
-  const xs = new Set<number>([x1, x1 + 2 * CHAMFER, x2 - 2 * CHAMFER, x2, (x1 + x2) / 2]);
-  const ys = new Set<number>([(a.y + b.y) / 2]);
-  for (const r of all) {
-    xs.add(r.x - CLEAR / 2);
-    xs.add(r.x + r.w + CLEAR / 2);
-    ys.add(r.y - CLEAR / 2);
-    ys.add(r.y + r.h + CLEAR / 2);
-  }
-  // narrow gaps between neighbouring cards are channels too
-  for (const r of all)
-    for (const s2 of all) {
-      if (r === s2) continue;
-      const gx = s2.x - (r.x + r.w);
-      if (gx > 4 && gx < CLEAR * 2) xs.add(r.x + r.w + gx / 2);
-      const gy = s2.y - (r.y + r.h);
-      if (gy > 4 && gy < CLEAR * 2) ys.add(r.y + r.h + gy / 2);
-    }
-
-  const keep = { start: lin / 2, end: lout / 2 };
-  const candidates: P[][] = [base, route(a, b, { ...opts, leadIn: lin, leadOut: lout })];
-  for (const xm of xs) {
-    if (xm < x1 || xm > x2) continue;
-    candidates.push(road([a, { x: x1, y: a.y }, { x: xm + off, y: a.y }, { x: xm + off, y: b.y }, { x: x2, y: b.y }, b], all, keep));
-  }
-  // the four channels nearest each end keep the search small
-  const xas = [...xs].filter((x) => x >= x1).sort((p, q) => p - q).slice(0, 4);
-  const xbs = [...xs].filter((x) => x <= x2).sort((p, q) => q - p).slice(0, 4);
-  for (const yc of ys)
-    for (const xa of xas)
-      for (const xb of xbs)
-        candidates.push(road([a, { x: x1, y: a.y }, { x: xa + off, y: a.y }, { x: xa + off, y: yc + off }, { x: xb - off, y: yc + off }, { x: xb - off, y: b.y }, { x: x2, y: b.y }, b], all, keep));
-
-  let best = base;
-  const padded = raw.map(r => pad(r, AVOID_PAD));
-  let bestCost = Infinity;
-  for (const c of candidates) {
-    const k = cost(c, raw, padded, ends, bestCost);
-    if (k < bestCost) {
-      best = c;
-      bestCost = k;
-    }
-  }
+  // through the gaps between the cards (gutters.ts), its middle runs a lane over when it shares them
+  const out = portDoor("right", a, lin);
+  const into = portDoor("left", b, lout);
+  const way = new Floor([...raw, ...ends], [out, into]).findWay("", [out], [into], { pull: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } });
+  const best = way ? road(shiftInner(way.pts, lane * LANE), [...raw, ...ends], { start: lin / 2, end: lout / 2 }) : base;
   if (memo.size > 600) memo.clear();
   memo.set(key, best);
   return best;

@@ -232,17 +232,24 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* what can be done with one: quiet words that come with the pointer, in the head's own line (nothing moves) */
+/* what can be done with one: quiet words that come with the pointer, in the head's own line, over its day (nothing moves) */
+.cn-note-head {
+  position: relative;
+}
 .cn-acts {
+  position: absolute;
+  right: 0;
   display: inline-flex;
   gap: var(--space-3);
-  margin-left: auto;
   opacity: 0;
   transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
 .cn-note:hover .cn-acts,
 .cn-note:focus-within .cn-acts {
   opacity: 1;
+}
+.cn-note:has(.cn-acts):is(:hover, :focus-within) .cn-when {
+  visibility: hidden;
 }
 .cn-act {
   padding: 0;

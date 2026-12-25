@@ -1685,6 +1685,12 @@ export function huddleRoutes(r: Router) {
     if (req.headers["content-type"] !== "audio/pcm") throw new HttpError(415, "Expected microphone audio.");
     return recognizeSpeech(user.id, await readBody(req, 384000));
   });
+  // the clipboard's recordings and meetings (client capture/speech.ts): a person's own phrase, heard and let go
+  r.post("/api/speech", async (req) => {
+    const user = requirePerson(req);
+    if (req.headers["content-type"] !== "audio/pcm") throw new HttpError(415, "Expected microphone audio.");
+    return recognizeSpeech(user.id, await readBody(req, 384000));
+  });
   r.get("/api/meeting-voice", (req) => {
     requirePerson(req);
     return voiceOptions();

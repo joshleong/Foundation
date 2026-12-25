@@ -6,6 +6,7 @@
  */
 
 import { FLOWFORM } from "../backend/line";
+import { foundCity } from "../city/found";
 import { MeetingSetup } from "./MeetingSetup";
 import { openNeuron } from "../neuron/open";
 import { goChat, goSettings, goToday, placeOf } from "../lib/place";
@@ -194,6 +195,8 @@ export function CommandBar() {
     const st = getState();
     const sec = st.activeSectionId;
     const term = q.trim();
+    // "found a city called Millrace" names it Millrace; "found a city" leaves the name to it
+    const city = /^(?:(?:found|start|new|add)\s+)?(?:an?\s+|the\s+)?city(?:\s+(?:called|named))?\s+(\S.*)$/i.exec(term)?.[1];
     const list: Action[] = [];
     if (term && looksLikeUrl(term)) {
       list.push(
@@ -235,6 +238,7 @@ export function CommandBar() {
             { id: "video-note", glyph: "◉", label: "Video note", hint: "leave a short clip of yourself here", run: () => openNoteRecorder(sec, "video") },
           ]
         : []),
+      ...(sec && !FLOWFORM && getUi().role !== "viewer" ? [{ id: city ? "city-named" : "city", glyph: "◍", label: city ? `Found a city: “${city}”` : "Found a city", hint: "ground for this grid's agents to settle and build on, seen from above", run: () => void foundCity(sec, city) }] : []),
       { id: "table", glyph: "⊞", label: "Add a table", run: () => void createTable(sec) },
       // logic nodes (lib/logicNodes.ts): one per op, its about as the hint
       ...(sec && getUi().role !== "viewer" ? NODE_OP_LIST.map((op) => ({ id: `node-${op}`, glyph: NODE_OPS[op].glyph, label: `Add a ${NODE_OPS[op].label.toLowerCase()} node`, hint: NODE_OPS[op].about, run: () => void addNode(sec, op) })) : []),
@@ -271,7 +275,7 @@ export function CommandBar() {
     );
     if (!term || looksLikeUrl(term)) return list;
     const t = term.toLowerCase();
-    return list.filter((a) => a.id === "ask" || a.id === "section" || a.id === "pipeline-named" || a.label.toLowerCase().includes(t) || a.hint?.toLowerCase().includes(t));
+    return list.filter((a) => a.id === "ask" || a.id === "section" || a.id === "pipeline-named" || a.id === "city-named" || a.label.toLowerCase().includes(t) || a.hint?.toLowerCase().includes(t));
   }, [q, board, ui.command, ui.role, caps]);
 
   const rows: Array<{ kind: "action"; a: Action } | { kind: "hit"; h: SearchHit }> = [

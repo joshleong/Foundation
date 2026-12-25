@@ -10,6 +10,7 @@ import { boardMaps, NODE_OPS, nodeParams, type NodeDoc, type NodeParamSpec, type
 import { updatePanel, type PanelMeta } from "../state/store";
 import { useActiveBoard } from "../shell/Presence";
 import { useUi } from "../state/ui";
+import { FLOWFORM } from "../backend/line";
 import { Stepper } from "../components/Stepper";
 import { stepFor } from "../components/stepperMath";
 import "./node.css";
@@ -39,7 +40,9 @@ export function NodeBody({ panel }: { panel: PanelMeta }) {
   const state = useNodeState(panel.id);
   const viewer = useUi().role === "viewer";
   if (!panel.logic) return null;
-  return <NodeFace logic={panel.logic} state={state} readOnly={viewer} onLogic={(logic) => updatePanel(panel.id, { logic })} />;
+  const face = <NodeFace logic={panel.logic} state={state} readOnly={viewer} onLogic={(logic) => updatePanel(panel.id, { logic })} />;
+  // the room it stands in, so a low card says its one rule whole and nothing is cut
+  return FLOWFORM ? face : <div className="node-room">{face}</div>;
 }
 
 /** what a node shows, from its logic and its state (the design page draws it with made-up states) */

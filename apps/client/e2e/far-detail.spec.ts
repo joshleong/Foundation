@@ -29,6 +29,8 @@ for (const browserName of ["webkit", "chromium"] as const) {
         await settle(page, 1500);
         await frame(page, "all");
         await settle(page, 1500);
+        // the words fade out before the bars come: every section has turned, and is at rest
+        await expect(page.locator(".section-card[data-section-id]:not([data-far]), [data-far-turn]")).toHaveCount(0, { timeout: 15_000 });
         await page.screenshot({ path: `${SHOTS}/${tag}_1-all.png` });
         // far out: every section says so, its tables' words are cleared and struck as bars, and wire chips rest
         const far = await page.evaluate(() => {
@@ -63,7 +65,8 @@ for (const browserName of ["webkit", "chromium"] as const) {
         // a name is drawn at its section's step: the number reaches a table's name and a panel's
         const names = await page.evaluate(() =>
           [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")].flatMap((sec) => {
-            const k = Number(sec.dataset.farK ?? 1);
+            // the step's size (lib/farDetail.ts nameScale)
+            const k = Math.round(4 ** (Number(sec.dataset.farK ?? 0) / 12) * 100) / 100;
             const px = (el: Element, pseudo?: string) => parseFloat(getComputedStyle(el, pseudo).fontSize) / k;
             return [
               ...[...sec.querySelectorAll(".table-anchor:not(.is-pinned) .table-header[data-far-name]")].map((e) => ({ of: "table", k, px: px(e, "::after") })),
@@ -73,7 +76,7 @@ for (const browserName of ["webkit", "chromium"] as const) {
         );
         expect(new Set(names.map((n) => n.of)).size, "tables and panels both wear names").toBe(2);
         expect(names.some((n) => n.k > 1), "drawn larger than written").toBe(true);
-        for (const n of names) expect(n.px, `${n.of} at step ${n.k}`).toBeCloseTo(13, 1);
+        for (const n of names) expect(n.px, `${n.of}, ${n.k} times its size`).toBeCloseTo(13, 1);
         // the mark is paint only: with it taken off, nothing has moved or changed size
         const worst = await page.evaluate((before) => {
           const secs = [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")];
@@ -89,6 +92,7 @@ for (const browserName of ["webkit", "chromium"] as const) {
         const first = await page.evaluate(() => document.querySelector<HTMLElement>(".section-card")!.dataset.sectionId!);
         await frame(page, "section", first);
         await settle(page, 1200);
+        await expect(page.locator(`.section-card[data-section-id="${first}"]:not([data-far], [data-far-head], [data-far-turn])`)).toHaveCount(1, { timeout: 15_000 });
         await page.screenshot({ path: `${SHOTS}/${tag}_2-section.png` });
         const near = await page.evaluate((id) => {
           const sec = document.querySelector<HTMLElement>(`.section-card[data-section-id="${id}"]`)!;

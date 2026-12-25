@@ -20,7 +20,7 @@ test("three people and three agent silhouettes fit above the join controls in da
         }, [width, height]);
         await card.scrollIntoViewIfNeeded();
         const dock = card.locator(".meeting-footbar");
-        await expect(seats.locator("[data-huddle-invite] svg.together-figure:visible")).toHaveCount(3);
+        await expect(seats.locator("[data-huddle-invite] .together-figure:visible")).toHaveCount(3);
         await expect(seats.locator("span.together-seat.is-on")).toHaveText("You");
         await expect(card.locator(".meeting-invite-mark, .meeting-invite-label, .huddle-tray-badge, .meeting-lobby .f-pill")).toHaveCount(0);
         await expect(seats.locator('[data-meeting-suggestion="Wren"]')).toHaveAttribute("aria-description", /Reading the Grid/);
@@ -29,7 +29,16 @@ test("three people and three agent silhouettes fit above the join controls in da
             item.clientWidth >= 24 && item.clientHeight >= 44))).toBeTruthy();
         await expect(seats.locator('[data-meeting-suggestion] .council-ghost [data-ghost="picture"] .avatar-still:visible')).toHaveCount(3);
         await expect(seats.locator("[data-meeting-suggestion] [data-council-eye]")).toHaveCount(6);
-        // one row: every seat stands on the same line, whatever the width
+        // one row: every seat stands on the same line, whatever the width, and that line is the card's bottom edge
+        const floor = await card.evaluate(el => el.getBoundingClientRect().bottom);
+        for (const bottom of await seats.locator(".together-stand").evaluateAll(items => items.map(item => item.getBoundingClientRect().bottom)))
+          expect(Math.abs(bottom - floor)).toBeLessThan(2.5);
+        // and every face is clear of the bar in front of them
+        const bar = (await dock.locator(".meeting-pill").boundingBox())!.y;
+        for (const eye of await seats.locator(".together-eyes, [data-council-eye]").evaluateAll(items => items.map(item => {
+          const b = item.getBoundingClientRect();
+          return item.matches(".together-eyes") ? b.top + b.height * 0.35 : b.bottom;
+        }))) expect(eye).toBeLessThan(bar);
         expect(new Set(await seats.locator(".together-stand").evaluateAll(items => items.map(item => Math.round(item.getBoundingClientRect().bottom)))).size).toBe(1);
         for (const area of [lobby, dock]) {
           expect(await area.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
@@ -45,7 +54,7 @@ test("three people and three agent silhouettes fit above the join controls in da
         await page.keyboard.press("Escape");
         await expect(card.getByRole("dialog", { name: "Devices" })).toHaveCount(0);
       }
-      await expect(seats.locator(".is-invited .together-name")).toHaveText(["Ivo"]);
+      await expect(seats.locator(".is-accepted")).toHaveText(["AcceptedIvo"]);
       const kai = seats.getByRole("button", { name: "Invite Kai Moreno" });
       await card.scrollIntoViewIfNeeded();
       await kai.hover();
@@ -53,11 +62,14 @@ test("three people and three agent silhouettes fit above the join controls in da
       await expect(tip).toContainText("Kai Moreno");
       // pointed at, they are coloured in: no longer the quiet tone
       await expect.poll(() => kai.locator(".together-fill").first().evaluate(el => getComputedStyle(el).fill)).toBe("rgb(239, 200, 67)");
+      // the word for what a press does floats up over their head
+      await expect.poll(() => kai.locator(".together-word").evaluate(el => getComputedStyle(el).opacity)).toBe("1");
+      await expect(kai.locator(".together-word")).toHaveText("Invite");
       await kai.press("Enter");
       const sent = seats.getByRole("button", { name: "Kai Moreno: invited" });
       await expect(sent).toBeDisabled();
       await expect(sent).toHaveClass(/is-on/);
-      await expect(sent).toHaveText("Kai");
+      await expect(sent).toHaveText("InvitedKai");
     } finally { await page.close(); }
   }
 });
@@ -145,6 +157,30 @@ test("the lobby invites a recent person and adds one helper muted without openin
       const { messages } = await (await guest.context.request.get(CLIENT + "/api/chat/channels/" + dm.id + "/messages")).json();
       return messages.filter((m: unknown) => JSON.stringify(m).includes(result.id)).length;
     }).toBe(1);
+    // she says she can't, then that she's coming: each is over her head in the lobby as she says it, and after a reload
+    const { channels } = await (await guest.context.request.get(CLIENT + "/api/chat")).json();
+    const dm = channels.find((c: { kind: string; members: { id: string }[] }) => c.kind === "dm" && c.members.some(m => m.id === me.id));
+    await guest.page.goto(CLIENT + "/?rafshim#/chat/chat/" + dm.id);
+    const answer = guest.page.getByRole("group", { name: "Answer River Day's invitation" }).last();
+    await answer.getByRole("button", { name: "Can't now" }).click();
+    await expect(seats.getByRole("button", { name: "Zoe Grove can't now: ask again" })).toHaveText("Can't nowZoe");
+    await answer.getByRole("button", { name: "I'm coming" }).click();
+    const coming = seats.getByRole("button", { name: "Zoe Grove: accepted" });
+    await expect(coming).toHaveText("AcceptedZoe");
+    await expect(coming).toBeDisabled();
+    await expect(answer.getByRole("button", { name: "I'm coming" })).toHaveAttribute("aria-pressed", "true");
+    await expect(answer.getByRole("button", { name: "Can't now" })).toHaveAttribute("aria-pressed", "false");
+    // changing their mind leaves one answer, never both
+    for (const [say, not] of [["Can't now", "I'm coming"], ["I'm coming", "Can't now"]]) {
+      await answer.getByRole("button", { name: say }).click();
+      await expect(answer.getByRole("button", { name: say })).toHaveAttribute("aria-pressed", "true");
+      await expect(answer.getByRole("button", { name: not })).toHaveAttribute("aria-pressed", "false");
+    }
+    await expect(coming).toHaveText("AcceptedZoe");
+    if (process.env.LOBBY_SHOTS) {
+      await card.locator(".huddle-body").screenshot({ path: process.env.LOBBY_SHOTS + "/accepted-2x.png", animations: "disabled" });
+      await guest.page.screenshot({ path: process.env.LOBBY_SHOTS + "/answering.png" });
+    }
     await expect(page.locator("html")).not.toHaveAttribute("data-media-opened");
 
     let agentInvites = 0;
@@ -190,6 +226,12 @@ test("shared Grid suggestions follow the server’s Council and helper capabilit
     await expect(card.getByLabel("Find a suggestion")).toHaveCount(0);
     await card.getByRole("button", { name: /^Show all / }).click();
     await expect(card.locator(".meeting-agent-shadow")).toHaveCount(7);
+    // with everyone out they still stand on the frame, their eyes over the bar
+    const floor = await card.locator(".meeting-lobby").evaluate(el => el.getBoundingClientRect().bottom);
+    const bar = (await card.locator(".meeting-footbar .meeting-pill").boundingBox())!.y;
+    for (const bottom of await seats.locator(".together-stand").evaluateAll(all => all.map(el => el.getBoundingClientRect().bottom)))
+      expect(Math.abs(bottom - floor)).toBeLessThan(2.5);
+    await expect.poll(async () => Math.max(...await seats.locator("[data-council-eye]").evaluateAll(all => all.map(el => el.getBoundingClientRect().bottom)))).toBeLessThan(bar);
     // everyone is out: a line to find one by name
     const search = card.getByLabel("Find a suggestion");
     await search.fill("wren");
@@ -245,15 +287,19 @@ test("zoomed far out, a huddle's card wears its poster; back in, the lobby retur
         await page.keyboard.up("Control");
         await page.waitForTimeout(50);
       }
+      // the zoom glides on after the last step
+      await page.waitForTimeout(1000);
     };
-    await wheel(240, scale => scale < 0.3);
+    // it fits, so a wheel over it is the grid's
+    expect(await body.locator(".meeting-lobby").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await wheel(120, scale => scale < 0.4);
     const poster = body.locator('[data-huddle-poster="quiet"]');
     await expect(poster).toBeVisible();
     await expect(poster.locator(".together-poster-name")).toHaveText("Seen from afar");
-    await expect(poster.locator("svg.together-figure")).toHaveCount(3);
+    await expect(poster.locator(".together-figure")).toHaveCount(3);
     // read from afar: the name is drawn at 9 px or more on screen where the lobby's would be under 6
     expect(await poster.locator(".together-poster-name").evaluate(el => parseFloat(getComputedStyle(el).fontSize)) * await drawn()).toBeGreaterThanOrEqual(9);
-    await wheel(-240, scale => scale > 0.7);
+    await wheel(-120, scale => scale > 0.7);
     await expect(body.locator("[data-huddle-poster]")).toHaveCount(0);
     await expect(body.locator(".meeting-lobby")).toBeVisible();
   } finally { await host.context.close(); }

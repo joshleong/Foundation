@@ -32,7 +32,7 @@ test("neighbours stand at different heights and heads lean toward the middle", (
   assert.equal(togetherLooks(["solo"])[0].lean, 0);
 });
 
-test("the name under a figure is the first name", () => {
+test("the name over a figure is the first name", () => {
   assert.equal(firstName("Kai Moreno"), "Kai");
   assert.equal(firstName("  Wren "), "Wren");
 });

@@ -7,13 +7,13 @@
  *  - a video is recorded until Stop and lands as a clip.
  * The desktop shell's part (the tray, the grab, Win+Shift+S, the Screenshots folder, the system's drag) is
  * not reachable from a browser: docs/capture.md says how it was checked.
- * Evidence: docs/evidence/2026-12-17_capture-clipboard/.
+ * Evidence: docs/evidence/2026-12-23_clipboard-recordings/capture/ (first run: 2026-12-17_capture-clipboard/).
  */
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { frame, person, settle, waitLive } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-12-17_capture-clipboard";
+const SHOTS = "../../docs/evidence/2026-12-23_clipboard-recordings/capture";
 mkdirSync(SHOTS, { recursive: true });
 
 test.use({
@@ -58,7 +58,7 @@ for (const scheme of ["dark", "light"] as const) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme, deviceScaleFactor: 2 });
     await context.addInitScript((night) => localStorage.setItem("foundation-night", night), scheme === "dark" ? "1" : "0");
     const page = await context.newPage();
-    await page.goto("/?rafshim#/design");
+    await page.goto("/?rafshim#/design/cards");
     const demo = page.locator(".capture-demo");
     await demo.scrollIntoViewIfNeeded();
     const live = demo.locator("[data-capture-stage]").first();
@@ -152,7 +152,7 @@ test("in the app: capture from the top bar, talk over it, pull it onto the grid;
 
   // New capture: the browser's picker (answered by the stand-in), then the stage over the page
   await tool.locator("[data-capture-new]").click();
-  const stage = page.locator("body > [data-capture-stage]");
+  const stage = page.locator(".cap-over [data-capture-stage]");
   await expect(stage.locator(".cap-screen")).toBeVisible({ timeout: 15_000 });
   await stage.getByRole("radio", { name: /Screen/ }).click();
   await page.screenshot({ path: `${SHOTS}/11_stage-over-the-page.png` });
@@ -191,11 +191,14 @@ test("in the app: capture from the top bar, talk over it, pull it onto the grid;
   await page.screenshot({ path: `${SHOTS}/13_on-the-grid.png` });
 
   // a video, until Stop
-  await tool.getByRole("button", { name: "Video" }).click();
+  await tool.locator("[data-record]").click();
+  await tool.getByRole("button", { name: "Start now" }).click({ timeout: 15_000 });
   await expect(tool.getByRole("button", { name: "Stop and keep" })).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(2200);
   await tool.getByRole("button", { name: "Stop and keep" }).click();
-  await expect(tool.locator('[data-clip-kind="video"]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(tool.locator('[data-talk-kind="video"]')).toBeVisible({ timeout: 15_000 });
+  await tool.getByRole("button", { name: "Back to the clipboard" }).click();
+  await expect(tool.locator('[data-clip-kind="video"]')).toHaveCount(1);
   const s = await stored(page);
   const video = s.clips.find((c) => c.kind === "video")!;
   expect(video.name).toMatch(/\.webm$/);

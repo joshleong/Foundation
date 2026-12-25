@@ -4,7 +4,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CLIP_MAX, clipFileName, clipId, clipLine, heldClips, notesMarkdown, parseClip, rectOf, sourceOf, windowAt, windowOf, type Clip, type FrameInfo } from "../src/capture/clip";
+import { CLIP_MAX, clipFileName, clipId, clipLine, clipTitle, gridMarkdown, heldClips, sharedName, notesMarkdown, parseClip, rectOf, sourceOf, windowAt, windowOf, type Clip, type FrameInfo } from "../src/capture/clip";
+import { engineFor, type Choices } from "../src/capture/choices";
+import { phraseQueue } from "../src/capture/phrases";
 
 const at = new Date(2026, 11, 17, 14, 30, 22).getTime();
 const info: FrameInfo = {
@@ -103,4 +105,82 @@ test("only camera placement travels with a video", () => {
     assert.equal(parseClip({ ...movie, camera })?.camera, undefined);
   }
   assert.equal(parseClip({ ...movie, kind: "image" })?.camera, undefined);
+});
+
+const meeting = clip({
+  kind: "audio",
+  title: "Weekly",
+  note: "Bearings are late.",
+  ms: 3_725_000,
+  width: 0,
+  height: 0,
+  moments: [
+    { id: "b", at: 65_000, text: "Order\nthe seals", tag: "action" },
+    { id: "a", at: 9_000, text: "Ship on Friday", tag: "decision" },
+    { id: "c", at: 70_000, text: "Nice sketch", tag: "note" },
+  ],
+  lines: [{ at: 61_000, who: "others", text: "We could ship on Friday." }, { at: 2_000, who: "me", text: "Morning." }],
+  missed: 1,
+});
+
+test("a meeting's note on a grid holds what was written, by its tag, then what was said, and says what was missed", () => {
+  const md = gridMarkdown(meeting, true);
+  const order = ["*Meeting · Thu 17 Dec, 14:30 · 1:02:05*", "Bearings are late.", "### Decisions\n- Ship on Friday (0:09)", "### Actions\n- [ ] Order the seals (1:05)", "### Moments\n- **1:10** Nice sketch", "### Transcript\n- **0:02 Me:** Morning.\n- **1:01 Others:** We could ship on Friday.", "*1 phrase could not be transcribed.*"].map((x) => md.indexOf(x));
+  assert.ok(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1])), md);
+  // left out by choice, not a word of it goes
+  const without = gridMarkdown(meeting, false);
+  assert.ok(!without.includes("Transcript") && !without.includes("Morning"));
+  assert.equal(clipTitle(meeting), "Weekly");
+  assert.equal(clipTitle({ ...meeting, title: "  " }), "Meeting, Thu 17 Dec, 14:30");
+});
+
+test("a stored meeting is read as untrusted: a bad moment, line or grid costs only itself", () => {
+  const grid = { board: "b1", boardName: "Rim drive", section: "Weekly", note: "n1", transcript: true, name: "Weekly", pushed: "x", at };
+  assert.deepEqual(parseClip(JSON.parse(JSON.stringify({ ...meeting, grid }))), { ...meeting, grid });
+  const messy = parseClip({ ...meeting, moments: [meeting.moments![0], { id: 1, at: 2, text: "x" }, { id: "z", at: 5, text: "y", tag: "constructor" }], lines: [{ at: -1, who: "me", text: "x" }, { at: 1, who: "toString", text: "hm" }], grid: { board: "", note: "n" } })!;
+  assert.deepEqual(messy.moments!.map((m) => m.tag), ["action", "note"]);
+  assert.deepEqual(messy.lines, [{ at: 1, who: "all", text: "hm" }]);
+  assert.ok(!("grid" in messy));
+});
+
+test("a shared screen is never called by the browser's number for it", () => {
+  assert.deepEqual(["screen:-3:0", "web-contents-media-stream://1:2", "window:13:0", "Budget.xlsx"].map(sharedName), ["", "", "", "Budget.xlsx"]);
+});
+
+test("recordings and meetings never fall off the clipboard's end", () => {
+  const old = [{ ...meeting, id: "m", at: 1 }, clip({ id: "v", kind: "video", at: 2 })];
+  const { kept, dropped } = heldClips([...old, ...Array.from({ length: CLIP_MAX + 1 }, (_, i) => clip({ id: `p${i}`, at: at + i }))]);
+  assert.deepEqual(dropped.map((c) => c.id), ["p0"]);
+  assert.ok(kept.some((c) => c.id === "m") && kept.some((c) => c.id === "v"));
+});
+
+test("phrases are written down in order; a failing one is tried again, then counted, and stops nothing", async () => {
+  const lines: string[] = [];
+  let missed = 0;
+  const tries: Record<number, number> = {};
+  const queue = phraseQueue(
+    async (pcm) => {
+      const n = new Uint8Array(pcm)[0];
+      tries[n] = (tries[n] ?? 0) + 1;
+      if (n === 1 && tries[n] === 1) throw new Error("busy");
+      if (n === 2) throw new Error("no");
+      return n === 3 ? "" : `line ${n}`;
+    },
+    { onLine: (l) => lines.push(`${l.at} ${l.who} ${l.text}`), onMissed: () => missed++ },
+    [1, 1],
+  );
+  for (const n of [1, 2, 3, 4]) queue.push(n * 100, n === 4 ? "others" : "me", new Uint8Array([n]).buffer);
+  await queue.drained();
+  assert.deepEqual(lines, ["100 me line 1", "400 others line 4"]);
+  assert.equal(missed, 1);
+  assert.deepEqual(tries, { 1: 2, 2: 3, 3: 1, 4: 1 });
+  assert.equal(queue.waiting(), 0);
+});
+
+test("the browser's own recogniser writes nothing down until a person says yes to it", () => {
+  const c: Choices = { mic: true, sound: true, area: false, words: true, countdown: 3, keepSound: true, browserWords: false };
+  assert.equal(engineFor(c, ["browser"]), null);
+  assert.equal(engineFor({ ...c, browserWords: true }, ["browser"]), "browser");
+  assert.equal(engineFor({ ...c, browserWords: true }, ["server", "browser"]), "server");
+  assert.equal(engineFor({ ...c, words: false }, ["companion"]), null);
 });

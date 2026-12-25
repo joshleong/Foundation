@@ -3,8 +3,8 @@
  * you roll over one of the outputs or inputs, to show the data flowing through the grid").
  *
  * A table, a map and a note have no port pills, and their channels now rest under the sections. So where a
- * channel meets the card (level with its header: the left edge takes, the right edge gives) there is a nub,
- * only when something is connected on that side. The pointer on it (or keyboard focus) lights that side's
+ * channel meets the card (the side that faces the card at its other end: shell/wirePlan.ts says where) there is a
+ * nub: at rest a small dot, the line's own end. The pointer on it (or keyboard focus) lights that side's
  * channels on both wire layers, wherever on the grid they run, and says what flows: each card it reads or feeds
  * and how (a formula, a map's rows, a wire).
  */
@@ -14,6 +14,7 @@ import { workbook } from "../engine/workbook";
 import { dataChannels } from "../shell/channels";
 import { getState, subscribe } from "../state/store";
 import { cardHover, holdWhileInside, setCardHover } from "../shell/portHover";
+import { nubsOf, subscribeNubs, type NubAt } from "../shell/wirePlan";
 
 export interface Channel {
   /** the card at the other end (or a section, for a formula that reads one) */
@@ -70,6 +71,7 @@ export const ChannelNubs = memo(function ChannelNubs({ id }: { id: string }) {
     const say = (l: Channel[]) => l.map((x) => `${x.other}:${x.how}:${x.label ?? ""}:${nameOf(x.other)}`).join(",");
     return `${say(c.in)}|${say(c.out)}`;
   });
+  const where = useSyncExternalStore(subscribeNubs, () => nubsOf(id).map((n) => `${n.dir}:${n.side}:${n.at}`).join());
   if (sig === "|") return null;
   const c = channelsOf(id);
   return (
@@ -78,14 +80,17 @@ export const ChannelNubs = memo(function ChannelNubs({ id }: { id: string }) {
         const list = c[dir];
         if (!list.length) return null;
         const say = sayChannels(dir, list);
-        return (
+        // until the first plan (or drawn by another engine): in on the left, out on the right, level with the header
+        const ends = where ? nubsOf(id).filter((n) => n.dir === dir) : [{ dir, side: dir === "in" ? "left" : "right", at: 26 } satisfies NubAt];
+        return ends.map(({ side, at }) => (
           <button
-            key={dir}
+            key={`${dir}-${side}-${at}`}
             type="button"
             className={`nub nub-${dir}`}
             data-nub={dir}
+            data-side={side}
             data-card={id}
-            style={{ ["--wire-tone" as string]: toneOf(list) }}
+            style={{ ["--wire-tone" as string]: toneOf(list), ["--at" as string]: `${at}px` }}
             aria-label={say}
             data-tip={say}
             // held while the pointer is inside the nub: its lifted wire's end comes over it (portHover.tsx)
@@ -100,7 +105,7 @@ export const ChannelNubs = memo(function ChannelNubs({ id }: { id: string }) {
             // a nub is looked at, not pressed: a press on it must not pick the card up
             onPointerDown={(e) => e.stopPropagation()}
           />
-        );
+        ));
       })}
     </>
   );

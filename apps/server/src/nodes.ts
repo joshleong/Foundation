@@ -47,6 +47,12 @@ import { deliver, sourceValue } from "./machineio.ts";
 export const NODE_PASS_MAX = 500;
 export const NODE_PASS_MS = 250;
 
+let passMs = NODE_PASS_MS;
+/** the time a pass may take (a test's own: a pause of a busy computer isn't a slow pass) */
+export function setNodePassMs(ms: number | null) {
+  passMs = ms ?? NODE_PASS_MS;
+}
+
 run(`create table if not exists node_memory (
   board_id text not null, card_id text not null, op text not null, memory text not null, seen text not null,
   reset integer, at integer not null, primary key (board_id, card_id))`);
@@ -252,7 +258,7 @@ export function runNodes(doc: Y.Doc, boardId: string, now: number): { wrote: num
     if (!isNode(card)) continue;
     const prev = m.flows.get(card.id);
     const fired = prev?.fired ?? 0;
-    if (performance.now() - started > NODE_PASS_MS) {
+    if (performance.now() - started > passMs) {
       capped(card.id);
       continue;
     }

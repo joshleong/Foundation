@@ -94,7 +94,7 @@ test("#/design: the replay row of the ChatForm chapter, day and night", async ({
   for (const scheme of ["light", "dark"] as const) {
     const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme });
     const p = await c.newPage();
-    await p.goto("/#/design");
+    await p.goto("/#/design/chat");
     const row = p.locator("[data-rp-demo]");
     await row.scrollIntoViewIfNeeded();
     await expect(row.locator("[data-rp-clock]")).toHaveCount(2);
@@ -146,10 +146,19 @@ test("CAD in a channel, a recorded huddle on a grid with an agent, its replay, a
   await shot(ada.page, "01_cad-in-channel-night");
   await shot(kai.page, "02_cad-in-channel-day");
 
+  // the open grid's sections answer last, after she has picked another grid: they are dropped
+  await ada.page.route("**/api/boards/company/outline", async (r) => {
+    await new Promise((f) => setTimeout(f, 1500));
+    await r.continue();
+  });
+  const lateOutline = () => ada.page.waitForResponse("**/api/boards/company/outline");
+
   // 2. she opens the STL on the grid's section
   const adaStl = ada.page.locator('[data-cad-attachment="bracket.stl"]').last();
+  let late = lateOutline();
   await adaStl.locator("[data-cad-open-grid]").click();
   await ada.page.getByLabel("Grid", { exact: true }).selectOption(board);
+  await (await late).finished();
   await expect(ada.page.getByLabel("Section", { exact: true }).locator(`option[value="${sec}"]`)).toHaveCount(1, { timeout: 10_000 });
   await ada.page.getByLabel("Section", { exact: true }).selectOption(sec);
   await ada.page.locator("[data-place-take]").click();
@@ -173,8 +182,10 @@ test("CAD in a channel, a recorded huddle on a grid with an agent, its replay, a
   await expect.poll(async () => (await store(kai.page)).channels[general.id]?.huddle?.people.length, { timeout: 20_000 }).toBe(2);
 
   // 4. taken to the section, then recorded
+  late = lateOutline();
   await ada.page.locator("[data-huddle-place]").click();
   await ada.page.getByLabel("Grid", { exact: true }).selectOption(board);
+  await (await late).finished();
   await expect(ada.page.getByLabel("Section", { exact: true }).locator(`option[value="${sec}"]`)).toHaveCount(1, { timeout: 10_000 });
   await ada.page.getByLabel("Section", { exact: true }).selectOption(sec);
   await ada.page.locator("[data-huddle-take]").click();

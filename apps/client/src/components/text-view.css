@@ -55,6 +55,23 @@
   font-family: var(--font-code);
   letter-spacing: 0;
 }
+/* its voice: a headline large and light with its lines close, a sentence to read, a label beside a value */
+.text-inner[data-voice="display"] {
+  font-weight: 300;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+.text-inner:is([data-voice="body"], [data-voice="quiet"]):not([data-font]) {
+  font-family: var(--font-sans);
+}
+.text-inner:is([data-voice="body"], [data-voice="quiet"]) {
+  font-weight: 400;
+  line-height: 1.42;
+  letter-spacing: -0.005em;
+}
+.text-inner[data-voice="quiet"] {
+  --text-ink: var(--color-mist);
+}
 .text-inner[data-ink] {
   --text-ink: var(--fmt-ink);
 }

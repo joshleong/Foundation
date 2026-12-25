@@ -72,7 +72,7 @@ if (cmd === "keep") {
         console.error(`not kept: file ${id} (${res.status})`);
         continue;
       }
-      const card = grid.cards.find((c) => c.fileId === id || c.src === `/files/${id}`);
+      const card = grid.cards.find((c) => c.fileId === id || [c.src, c.still, c.loop?.file, c.loop?.still].includes(`/files/${id}`));
       index[id] = { name: card?.name ?? id, mime: res.headers.get("content-type") ?? "application/octet-stream" };
       writeFileSync(join(dir, id), Buffer.from(await res.arrayBuffer()));
     }

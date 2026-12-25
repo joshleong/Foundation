@@ -201,34 +201,7 @@
   color: var(--color-mist);
   pointer-events: none;
 }
-.meeting-person-portrait {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  container-type: size;
-  pointer-events: none;
-}
-.meeting-person-portrait > span {
-  display: grid;
-  place-items: center;
-  width: 65cqmin;
-  aspect-ratio: 1;
-  border: 1px solid var(--color-line);
-  border-radius: 50%;
-  background: var(--color-raise);
-  color: var(--color-frost);
-  box-shadow: var(--shadow-sheet);
-  font: 500 clamp(var(--text-11), 23cqmin, var(--text-24)) / 1 var(--font-sans);
-}
-.meeting-person-portrait .avatar-still {
-  object-fit: contain;
-  object-position: center bottom;
-  animation: none;
-}
-.meeting-silhouette .meeting-person-portrait {
-  opacity: .48;
-}
+.meeting-silhouette > .together-alone { opacity: 0.48; }
 /* Keep Find above the drag handle but below the open meeting menu. */
 .meeting-stack .huddle-stage { isolation: isolate; }
 /* The whole remote seat finds the face. On a movable seat leave its grip clear. */
@@ -319,9 +292,6 @@
   height: var(--h-control);
   justify-content: safe center;
 }
-.meeting-stack .huddle-stage .huddle-strip .huddle-agent-figure {
-  inset: 0;
-}
 .meeting-stack .huddle-strip .huddle-agent-mark,
 .meeting-stack .huddle-strip .huddle-name i {
   display: none;
@@ -331,9 +301,6 @@
     padding: var(--space-2);
   }
   .meeting-drag-hint > span { display: none; }
-}
-.meeting-portal .huddle-portrait {
-  margin-bottom: var(--space-5);
 }
 .meeting-portal-name {
   display: flex;

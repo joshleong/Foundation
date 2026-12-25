@@ -117,13 +117,17 @@ export function PlaceOnGrid({ fileId, name, onClose, to }: { fileId: string; nam
   }, [onClose]);
   useEffect(() => {
     if (!board) return;
+    // an answer for a grid no longer picked is dropped, as in the huddle's picker (panels/HuddleCall.tsx)
+    let picked = true;
     setSections(null);
     api<Outline>(`/api/boards/${encodeURIComponent(board)}/outline`)
       .then((o) => {
+        if (!picked) return;
         setSections(o.sections);
         setSection((s) => (s && o.sections.some((x) => x.id === s) ? s : (o.sections[0]?.id ?? "")));
       })
-      .catch(() => setSections([]));
+      .catch(() => picked && setSections([]));
+    return () => void (picked = false);
   }, [board]);
   const place = async () => {
     setBusy(true);

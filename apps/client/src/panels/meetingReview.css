@@ -15,7 +15,6 @@
   overflow: hidden;
   background: var(--color-raise);
 }
-.meeting-review-faces .meeting-face { width: 90%; height: 90%; }
 .meeting-review .meeting-heading p { margin-block-start: var(--space-1); }
 .meeting-review-turns, .meeting-receipt ul {
   list-style: none;

@@ -1388,14 +1388,16 @@ body.is-connecting .sec-face-tools,
    One system with the app wires (2026-12-03): the same road, the same rest, the same lift. */
 
 /* ---------- a card's input and output nubs (ChannelNubs.tsx) ---------- */
-/* Hover stays on the whole button when its wire rises over it (holdWhileInside). */
+/* Where a data line meets the card: at rest a small quiet dot, the line's own end; under the pointer it opens in the
+   line's tone. Its side and how far along it (--at) are the plan's (shell/wirePlan.ts), measured on the card's outer
+   edge, 1 px outside the box it is placed in. Hover stays on the whole
+   button when its wire rises over it (holdWhileInside). */
 .nub {
   --nub-target: calc(var(--space-6) + var(--space-1));
   position: absolute;
-  top: 26px;
   width: var(--nub-target);
   height: var(--nub-target);
-  translate: 0 -50%;
+  translate: -50% -50%;
   padding: 0;
   display: grid;
   place-items: center;
@@ -1404,32 +1406,41 @@ body.is-connecting .sec-face-tools,
   z-index: var(--z-tray);
   cursor: default;
 }
+.nub[data-side="left"],
+.nub[data-side="right"] {
+  top: calc(var(--at) - 1px);
+}
+.nub[data-side="top"],
+.nub[data-side="bottom"] {
+  left: calc(var(--at) - 1px);
+}
+.nub[data-side="left"] {
+  left: -1px;
+}
+.nub[data-side="right"] {
+  left: calc(100% + 1px);
+}
+.nub[data-side="top"] {
+  top: -1px;
+}
+.nub[data-side="bottom"] {
+  top: calc(100% + 1px);
+}
 .nub::before {
   content: "";
   box-sizing: border-box;
-  width: var(--space-4);
-  height: var(--space-4);
+  width: var(--space-3);
+  height: var(--space-3);
   border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in srgb, var(--wire-tone) 45%, var(--color-raise));
-  background: color-mix(in srgb, var(--wire-tone) 22%, var(--color-raise));
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--color-frost) 14%, transparent);
-  opacity: 0.75;
-  transition:
-    transform var(--dur-quick) var(--ease-spring),
-    opacity var(--dur-quick) var(--ease-out-soft);
-}
-.nub-in {
-  left: calc(var(--nub-target) / -2);
-}
-.nub-out {
-  right: calc(var(--nub-target) / -2);
+  border: 2px solid var(--color-raise);
+  background: color-mix(in srgb, var(--color-frost) 38%, var(--color-raise));
+  transition: transform var(--dur-quick) var(--ease-spring);
 }
 .nub:hover::before,
 .nub:focus-visible::before,
 .nub.is-lit::before {
-  opacity: 1;
-  transform: scale(1.3);
-  background: color-mix(in srgb, var(--wire-tone) 70%, var(--color-raise));
+  transform: scale(1.5);
+  background: color-mix(in srgb, var(--wire-tone) 80%, var(--color-raise));
 }
 @media (prefers-reduced-motion: reduce) {
   .nub::before {
@@ -1448,8 +1459,11 @@ body.is-connecting .sec-face-tools,
   transition: r 0.15s ease;
 }
 
-.port-grab:hover {
-  r: 9;
+.pipe:is(.is-hover, .is-selected, .is-picked, [data-over]) .port-grab {
+  r: 6px;
+}
+.pipe .port-grab.port-grab:hover {
+  r: 9px;
 }
 
 body.rewiring {
@@ -2963,6 +2977,20 @@ body.is-viewer .chrome-icons .frame-card {
   cursor: text;
   user-select: text;
 }
+
+/* one short answer a line brought it (noteReading.ts): a figure at the foot of its card, under its name. In it, the caret
+   writes as in any note */
+.note-inner[data-reading] .note-rendered {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-block: var(--space-2) var(--space-3);
+  overflow: hidden;
+  font: 300 var(--reading) / 1.05 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+.note-inner[data-reading] .note-rendered p { margin: 0; white-space: nowrap; }
 
 .note-rendered h1 { font-size: calc(20px * var(--note-scale, 1)); margin: 8px 0 6px; letter-spacing: -0.02em; text-wrap: balance; }
 .note-rendered h2 { font-size: calc(16.5px * var(--note-scale, 1)); margin: 8px 0 5px; letter-spacing: -0.01em; text-wrap: balance; }
@@ -4703,6 +4731,13 @@ body.is-viewer .chrome-icons .frame-card {
    mounted and is not drawn. */
 .frame-anchor.is-folded .frame-card {
   height: 40px;
+}
+/* its tools wait for the pointer, the keys or a pick: a bar put away hangs nothing off its corner (2026-12-24) */
+@media (hover: hover) {
+  .frame-anchor.is-folded.is-quiet:not(:hover, :focus-within) > .frame-card:not(.ctx-active, [data-menu-for]) > .card-pill {
+    opacity: 0;
+    animation: none;
+  }
 }
 .frame-anchor.is-folded .frame-body[hidden] {
   display: none;

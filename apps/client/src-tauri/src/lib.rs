@@ -12,10 +12,13 @@
 //! any other localhost port). The bundled client still opens when
 //! the server is down, so the device's board copies keep working offline.
 
+mod camera_follow;
 mod capture;
+mod code_sessions;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
+mod send;
 mod server;
 mod team_link;
 mod tucked;
@@ -114,14 +117,21 @@ pub fn run() {
         // the server switch, bottom right: a person can start Foundation's server from a checkout here
         .manage(local_server::LocalServer::default())
         .manage(local_server::MeetingModels::default())
+        .manage(code_sessions::CodeSessions::default())
         // the capture clipboard: the tray, the stage over a screen, Win+Shift+S (src/capture.rs)
         .manage(capture::Capture::default())
         // the window's size and place, kept between starts (src/window_size.rs)
         .manage(window_size::WindowSize::default())
+        // Send: files, pictures and text to other devices (src/send.rs, docs/send.md)
+        .plugin(send::plugin())
         .invoke_handler(tauri::generate_handler![
             take_team_link,
+            camera_follow::camera_follow,
+            camera_follow::set_camera_follow,
             local_server::local_server_status,
             local_server::start_meeting_models,
+            code_sessions::code_sessions,
+            code_sessions::open_code_session,
             local_server::start_local_server,
             local_server::stop_local_server,
             capture::capture_shell,
@@ -130,13 +140,14 @@ pub fn run() {
             capture::capture_info,
             capture::capture_frame,
             capture::capture_ready,
-            capture::capture_pill,
+            capture::capture_strip,
             capture::capture_end,
             capture::clip_save,
             capture::clip_drag,
             capture::clip_forget,
             capture::clipboard_window,
-            capture::open_foundation
+            capture::open_foundation,
+            send::send_open
         ])
         // Closing the window puts Foundation in the tray, where its clipboard and the capture
         // shortcut still answer; Quit is in the tray's menu. Without the tray (the port-taken

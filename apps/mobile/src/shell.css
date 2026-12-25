@@ -291,3 +291,196 @@ body {
   color: var(--ink);
   font-weight: 600;
 }
+
+/* ---------- Send (Send.tsx, docs/send.md) ---------- */
+
+.send-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.send-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.send-row .input {
+  flex: 1;
+}
+/* the switch: off is quiet, on is green (receiving is a state, like Live) */
+.send-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  color: var(--ink-soft);
+  font: 400 var(--text-16) / 1 var(--font-sans);
+}
+.send-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.send-switch span {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+}
+.send-switch span::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-pill);
+  transition: translate var(--dur-quick) var(--ease-spring);
+}
+.send-switch input:checked + span {
+  background: var(--color-ok);
+}
+.send-switch input:checked + span::after {
+  translate: 18px 0;
+}
+.send-switch:has(input:checked) {
+  color: var(--ink);
+}
+.send-switch input:focus-visible + span {
+  outline: 2px solid var(--select);
+  outline-offset: 2px;
+}
+.send-picks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+.group > .send-picks .action + .action {
+  margin-top: 0;
+}
+.send-picked,
+.send-gots {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.send-picked li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-13);
+}
+.send-picked li span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.send-devices li {
+  display: block;
+}
+.send-device {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: calc(var(--touch) + var(--space-3));
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.send-device:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+}
+.send-device-name {
+  font: 600 var(--text-16) / 1.3 var(--font-sans);
+}
+.send-device-note {
+  color: var(--ink-faint);
+  font: 400 var(--text-13) / 1.3 var(--font-sans);
+}
+.send-ask {
+  border-color: var(--select);
+}
+.send-ask-who {
+  margin: 0;
+  font: 600 var(--text-16) / 1.3 var(--font-sans);
+}
+.send-words {
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  font-size: var(--text-16);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.send-words-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.send-words-row .send-words {
+  flex: 1;
+}
+.send-got {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.send-got-head {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-13);
+}
+.send-got-head b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.send-state {
+  color: var(--ink-faint);
+}
+.send-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--touch);
+}
+.send-file-name {
+  overflow: hidden;
+  font-size: var(--text-13);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.send-thumb {
+  max-width: 60%;
+  max-height: 160px;
+  border-radius: var(--radius-card);
+  object-fit: cover;
+}
+/* the phone's name, pressed to rename it: in the sentence, not a row of its own */
+.send-name {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

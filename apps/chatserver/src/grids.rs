@@ -276,7 +276,7 @@ async fn load(st: &St, board: &str) -> Result<Option<Doc>> {
 /// card on the grid, and the rest). The Yjs wire has no per-map permissions, so a change to one that came from a
 /// socket is put back the way it was, and everyone, the sender included, gets the correction. The live roster
 /// (huddles.rs) is written through this same log, under the same board lock.
-const SERVER_MAPS: [&str; 16] = ["huddles", "machineAsks", "slack", "characters", "agents", "collections", "desktopLeave", "uploaders", "local", "localWatch", "flows", "workers", "toolRuns", "reviews", "checklists", "placed"];
+const SERVER_MAPS: [&str; 17] = ["huddles", "machineAsks", "slack", "characters", "agents", "collections", "desktopLeave", "uploaders", "local", "localWatch", "flows", "workers", "toolRuns", "reviews", "checklists", "cities", "placed"];
 
 /// Apply a socket's update to the grid as it stands and say what puts the server's maps (and the grid's epoch, which
 /// says which grid this is) back as they were: `None` when the update left them alone. The update's own bytes are

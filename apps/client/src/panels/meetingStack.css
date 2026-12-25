@@ -23,7 +23,7 @@
 }
 .shared-helpers { gap: var(--space-3); }
 .shared-helpers .meeting-agent-portrait { position: relative; }
-.shared-helpers .meeting-agent-portrait :is(.meeting-avatar, .meeting-face) {
+.shared-helpers .meeting-agent-portrait .meeting-avatar {
   width: 100%;
   height: 100%;
 }
@@ -68,13 +68,6 @@
   color: var(--color-over-room);
 }
 .meeting-stack .huddle-name :is(i, svg) { color: inherit; }
-@container face (max-height: 124px) {
-  .meeting-stack .huddle-portrait {
-    max-width: min(52cqh, var(--h-bar));
-    max-height: min(52cqh, var(--h-bar));
-    margin-bottom: var(--h-pill);
-  }
-}
 .meeting-stack .huddle-agent-mark {
   color: inherit;
   background: none;
@@ -95,9 +88,6 @@
 .meeting-stack .huddle-stage .meeting-drag-hint {
   top: var(--space-3);
   right: var(--space-3);
-}
-.meeting-stack .huddle-stage .huddle-agent-figure {
-  inset: var(--space-2) var(--space-2) var(--h-pill);
 }
 .meeting-stack .huddle-strip { height: min(32cqh, calc(3 * var(--h-pill))); }
 .meeting-stack .meeting-unavailable,

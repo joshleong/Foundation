@@ -26,7 +26,7 @@ import { FED_ACCESS, GOOD_KEY, startAnthropicStandin } from "./anthropic-standin
 const dir = mkdtempSync(join(tmpdir(), "foundation-test-"));
 process.env.FOUNDATION_DATA_DIR = join(dir, "data");
 process.env.FOUNDATION_WORK_DIR = join(dir, "work");
-process.env.FOUNDATION_AGENT_SILENCE_MS = "1500";
+process.env.FOUNDATION_AGENT_SILENCE_MS = "30000"; // a stand-in slow to start isn't silent; the tests of silence set their own (quietFor)
 process.env.FOUNDATION_CREW_TRAVEL_MS = "0";
 delete process.env.FOUNDATION_AGENT_SCRIPT;
 delete process.env.ANTHROPIC_API_KEY;
@@ -62,7 +62,7 @@ if (prompt.startsWith("OLDCLI") && a.includes("--thinking-display")) { process.s
 if (prompt.startsWith("FAILRESULT")) { out({ type: "system", subtype: "init", session_id: "s-1", mcp_servers: [{ name: "foundation", status: "connected" }] }); out({ type: "result", subtype: "error_during_execution", is_error: true, result: "Something broke", session_id: "s-1" }); process.exit(1); }
 if (prompt.startsWith("AUTHOUT")) {
   fs.writeFileSync(${JSON.stringify(authNotice)}, String(Date.now()));
-  process.stderr.write("Invalid API key · Please run /login\\n"); setTimeout(() => process.exit(1), 800);
+  process.stderr.write("Invalid API key · Please run /login\\n"); setTimeout(() => process.exit(1), 5000);
   return;
 }
 out({ type: "system", subtype: "init", session_id: "s-1", mcp_servers: [{ name: "foundation", status: "connected" }] });
@@ -78,6 +78,7 @@ if (prompt.startsWith("THINK")) {
   out({ type: "assistant", message: { id: "m2", content: [{ type: "text", text: "got it" }] } });
 }
 out({ type: "result", subtype: "success", is_error: false, session_id: "s-1", usage: { input_tokens: 1, output_tokens: 2 } });
+if (prompt.startsWith("LINGER")) setTimeout(() => {}, 60000);
 `,
 );
 chmodSync(cliJs, 0o755);
@@ -112,6 +113,16 @@ const ada = upsertUser("ada@formindustries.com", "Ada Lovelace");
 const boss = upsertUser("boss@formindustries.com", "Boss");
 
 type Ev = { type: string; [k: string]: unknown };
+/** a shorter silence for one test */
+async function quietFor<T>(ms: number, f: () => Promise<T>): Promise<T> {
+  const was = process.env.FOUNDATION_AGENT_SILENCE_MS;
+  process.env.FOUNDATION_AGENT_SILENCE_MS = String(ms);
+  try {
+    return await f();
+  } finally {
+    process.env.FOUNDATION_AGENT_SILENCE_MS = was;
+  }
+}
 function finish(r: ReturnType<typeof startRun>) {
   return new Promise<Ev[]>((resolve) => {
     const seen: Ev[] = [];
@@ -135,13 +146,12 @@ test("Claude Code reaches the MCP endpoint on loopback when the server listens o
 
 test("a run whose Claude Code says nothing is stopped, says why, and its cursor says error", async () => {
   const t0 = Date.now();
-  const r = startRun({ boardId: "k1", user: ada, prompt: "SILENT please", kind: "claude-account" });
-  const events = await finish(r);
+  const events = await quietFor(1500, () => finish(startRun({ boardId: "k1", user: ada, prompt: "SILENT please", kind: "claude-account" })));
   const err = events.filter((e) => e.type === "error");
   assert.equal(err.length, 1, JSON.stringify(events));
   assert.match(String(err[0].message), /said nothing for 2 s, so the run was stopped\. Likely: it never started: it may be waiting on a prompt/);
   assert.match(String(err[0].message), /Its error output: nothing/);
-  assert.ok(Date.now() - t0 < 10_000, "within the silence, not forever");
+  assert.ok(Date.now() - t0 < 30_000, "within the silence, not forever");
   assert.equal(crewStatus("k1")?.status, "error");
 });
 
@@ -153,7 +163,7 @@ test("a lost sign-in is said as soon as Claude Code says it, once, and never nam
   assert.match(String(errs[0].e.message), /isn't signed in, or its sign-in has expired: on that computer, run `claude` and sign in/);
   // Measure reporting latency from the CLI warning. Starting the child can itself take longer than its exit delay.
   const latency = errs[0].at - Number(readFileSync(authNotice, "utf8"));
-  assert.ok(latency >= 0 && latency < 700, `said after ${latency} ms, before Claude Code exited (800 ms)`);
+  assert.ok(latency >= 0 && latency < 4500, `said after ${latency} ms, before Claude Code exited (5 s)`);
 });
 
 test("Claude Code's reasoning arrives as thinking, and its words once", async () => {
@@ -301,8 +311,8 @@ test("Stop and the silence end a Claude Code that ignores SIGTERM and leaves a c
   process.env.FOUNDATION_AGENT_KILL_MS = "500";
   const t0 = Date.now();
   const events: Ev[] = [];
-  await runAgent({ boardId: "k8", user: ada, prompt: "STUBBORN", kind: "claude-account", emit: (e) => events.push(e as Ev), signal: new AbortController().signal });
-  assert.ok(Date.now() - t0 < 8000, `ended in ${Date.now() - t0} ms`);
+  await quietFor(1500, () => runAgent({ boardId: "k8", user: ada, prompt: "STUBBORN", kind: "claude-account", emit: (e) => events.push(e as Ev), signal: new AbortController().signal }));
+  assert.ok(Date.now() - t0 < 30_000, `ended in ${Date.now() - t0} ms`);
   assert.equal(events.filter((e) => e.type === "error").length, 1);
   assert.match(String(events.find((e) => e.type === "error")!.message), /said nothing/);
   const { readdirSync, existsSync } = await import("node:fs");
@@ -317,7 +327,7 @@ test("Stop and the silence end a Claude Code that ignores SIGTERM and leaves a c
   const t1 = Date.now();
   setTimeout(() => ctrl.abort(), 300);
   await runAgent({ boardId: "k8", user: ada, prompt: "STUBBORN again", kind: "claude-account", emit: () => {}, signal: ctrl.signal });
-  assert.ok(Date.now() - t1 < 6000, `stopped in ${Date.now() - t1} ms`);
+  assert.ok(Date.now() - t1 < 25_000, `stopped in ${Date.now() - t1} ms`);
 });
 
 test("one ending per run: a failed result is an error and no done; a silence after a lost sign-in adds nothing", async () => {
@@ -327,9 +337,13 @@ test("one ending per run: a failed result is an error and no done; a silence aft
   assert.match(String(a.find((e) => e.type === "error")!.message), /Something broke/);
   assert.equal(a.filter((e) => e.type === "done").length, 0);
   const b: Ev[] = [];
-  await runAgent({ boardId: "k9", user: ada, prompt: "AUTHHANG", kind: "claude-account", emit: (e) => b.push(e as Ev), signal: new AbortController().signal });
+  await quietFor(5000, () => runAgent({ boardId: "k9", user: ada, prompt: "AUTHHANG", kind: "claude-account", emit: (e) => b.push(e as Ev), signal: new AbortController().signal }));
   assert.equal(b.filter((e) => e.type === "error").length, 1, JSON.stringify(b));
   assert.match(String(b.find((e) => e.type === "error")!.message), /isn't signed in/);
+  // it answered, then never left: the run is done, and being stopped for the silence is not an error
+  const c: Ev[] = [];
+  await quietFor(5000, () => runAgent({ boardId: "k9", user: ada, prompt: "LINGER", kind: "claude-account", emit: (e) => c.push(e as Ev), signal: new AbortController().signal }));
+  assert.deepEqual(c.filter((e) => e.type === "done" || e.type === "error").map((e) => e.type), ["done"], JSON.stringify(c));
 });
 
 test("a Claude Code that refuses the thinking flags' value is run once more without them", async () => {

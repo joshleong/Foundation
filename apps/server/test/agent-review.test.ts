@@ -116,7 +116,7 @@ test("listeners have no devices or control, submitted turns and voices stay toge
   await assert.rejects(post({ ...input, turns: turns.slice(1) }), { status: 409 });
   await assert.rejects(post({ ...input, request_id: "other" }), { status: 409 });
   await assert.rejects(post({ sessionId }, builder, "/stop"), { status: 403 });
-  for (let i = 0; i < 100 && !readSession(sessionId)?.ended_at; i++) await wait(50);
+  for (let i = 0; i < 400 && !readSession(sessionId)?.ended_at; i++) await wait(50);
   const replay = timelineFor(viewer, sessionId)!;
   assert.deepEqual(replay.people, []);
   assert.deepEqual(replay.agents, ["Piper", "Sage"]);

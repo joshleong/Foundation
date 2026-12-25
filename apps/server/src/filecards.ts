@@ -8,7 +8,7 @@
  */
 
 import type * as Y from "yjs";
-import { boardMaps, type MediaDoc, type ObjectDoc, type PanelDoc } from "@foundation/protocol";
+import { boardMaps, type MediaDoc, type ObjectDoc, type PageLoop, type PanelDoc } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { imageSize } from "./construct.ts";
 import { fileBytesSync, isCad, type FileRow } from "./files.ts";
@@ -60,14 +60,22 @@ export function storedPictureSize(file: Pick<FileRow, "id" | "width" | "height">
   return got ? pictureSize(got.body) : null;
 }
 
+/** an uploaded video to lay as a silent loop (looptools.ts readLoop), and how its card is drawn */
+export type LoopCard = PageLoop & { width: number; height?: number; bare: boolean };
+
 type Base = Pick<PanelDoc, "id" | "sectionId" | "x" | "y" | "float" | "bornAt"> & { createdBy?: string };
 
 /**
  * The card a file lands as: a picture as an image card, `w` wide at its own shape; anything else as a file card.
  * `size` is the picture's when the caller has it already (it read the bytes).
  */
-export function cardForFile(base: Base, file: Pick<FileRow, "id" | "name" | "mime"> & Partial<Pick<FileRow, "width" | "height">>, opts: { size?: { w: number; h: number } | null; w?: number; name?: string } = {}): MediaDoc | PanelDoc {
+export function cardForFile(base: Base, file: Pick<FileRow, "id" | "name" | "mime"> & Partial<Pick<FileRow, "width" | "height">>, opts: { size?: { w: number; h: number } | null; w?: number; name?: string; loop?: LoopCard } = {}): MediaDoc | PanelDoc {
   const name = opts.name || file.name;
+  if (opts.loop) {
+    const l = opts.loop;
+    const h = Math.round(l.height ?? (l.width * l.h) / l.w);
+    return { ...base, kind: "media", name, w: Math.round(l.width), h, src: l.file, media: "video", autoplay: true, muted: true, loop: true, ...(l.still ? { still: l.still } : {}), ...(l.bare ? { bare: true } : {}), naturalW: l.w, naturalH: l.h };
+  }
   if (isPictureMime(file.mime)) {
     const size = opts.size ?? storedPictureSize({ id: file.id, width: file.width ?? null, height: file.height ?? null });
     const w = opts.w ?? 440;

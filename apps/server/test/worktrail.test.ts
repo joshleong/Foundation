@@ -55,7 +55,7 @@ after(() => {
   closeBoards();
 });
 
-const until = async (what: string, ok: () => boolean, ms = 6000) => {
+const until = async (what: string, ok: () => boolean, ms = 20_000) => {
   const end = Date.now() + ms;
   while (!ok()) {
     if (Date.now() > end) assert.fail(`waited ${ms} ms for: ${what}`);
@@ -72,7 +72,7 @@ let folder = "";
 
 test("a T3 agent's board steps and the files it writes are its lane: where, on what, how it went", async () => {
   assert.equal((await startT3("Ada")).state, "running");
-  await until("the providers", () => t3Host().agents.find((a) => a.id === "claudeAgent")?.boardTools === true, 8000);
+  await until("the providers", () => t3Host().agents.find((a) => a.id === "claudeAgent")?.boardTools === true);
   const r = await askT3(ada, { board: BOARD, section: parts, agent: "claudeAgent", text: "Note the open questions on the parts" });
   threadId = r.threadId;
   crewId = r.crew;

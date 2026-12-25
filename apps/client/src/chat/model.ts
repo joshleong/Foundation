@@ -768,11 +768,12 @@ export function send(channel: string, text: string, files: PendingMessage["files
   }
   const p: PendingMessage = { requestId: requestId(), channel, root, text, files, createdAt: Date.now(), state: "sending", ...(place ? { place } : {}) };
   set((s) => ({ pending: [...s.pending, p] }));
-  void post(p);
-  return p.requestId;
+  const sent = post(p);
+  return { requestId: p.requestId, sent };
 }
 
-async function post(p: PendingMessage) {
+/** the server's message once it has it, or null: it is then kept as one that failed, to retry or discard */
+async function post(p: PendingMessage): Promise<ChatMessage | null> {
   try {
     const { message } = await api<{ message: ChatMessage }>(`/api/chat/channels/${enc(p.channel)}/messages`, {
       method: "POST",
@@ -781,8 +782,10 @@ async function post(p: PendingMessage) {
     land(message, p.requestId);
     // posting to an open channel joins it: the list row needs my membership
     if (!state.channels[p.channel]?.me) void refreshChannel(p.channel);
+    return message;
   } catch (e) {
     set((s) => ({ pending: failPending(s.pending, p.requestId, (e as Error).message) }));
+    return null;
   }
 }
 
@@ -820,6 +823,7 @@ export async function react(m: ChatMessage, emoji: string, on: boolean) {
   try {
     const { message } = await api<{ message: ChatMessage }>(`/api/chat/messages/${enc(m.id)}/react`, { method: "POST", json: { emoji, on, request_id: requestId() } });
     changed(message);
+    return message;
   } catch (e) {
     changed(m);
     throw e;

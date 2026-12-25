@@ -1,11 +1,14 @@
 /**
  * `#/design` → Floor → The capture clipboard: the real stage and the real board, on a drawn
  * stand-in for a screen. Nothing here reads the screen: the "screen" is painted from the page's
- * own tokens, and a pick on it is kept like any capture, so the board beside it is the live one.
+ * own tokens, and a pick on it is kept like any capture, so the first board under it is the live one.
  */
 import { useEffect, useState } from "react";
 import type { FrameInfo, PickMode, Rect } from "../capture/clip";
 import { ClipBoard } from "../capture/ClipBoard";
+import { LiveControls, LiveNotes, LiveStrip } from "../capture/LiveTake";
+import { RecorderHost } from "../capture/RecorderHost";
+import type { LiveTake } from "../capture/session";
 import { Stage } from "../capture/Stage";
 import { keepPicture } from "../capture/take";
 import "../capture/capture.css";
@@ -46,6 +49,47 @@ function paintScreen(): HTMLCanvasElement {
   return c;
 }
 
+const LIVE: LiveTake = {
+  id: "demo", kind: "video", phase: "recording", ms: 84_000, count: 3, mic: true, sound: true, camera: false, me: 0.62, others: 0.2, engine: "server", said: null, missed: 0,
+  note: "Walkthrough of the new budget sheet for the board.",
+  moments: [
+    { id: "a", at: 12_000, text: "Totals row is wrong for March", tag: "note" },
+    { id: "b", at: 51_000, text: "Ask finance for the March invoice", tag: "action" },
+  ],
+  lines: [
+    { at: 2_000, who: "me", text: "So this is the sheet we send to the board." },
+    { at: 11_000, who: "me", text: "March doesn't add up, I'll mark that." },
+  ],
+};
+const RECORDING = LIVE;
+const MEETING: LiveTake = {
+  ...LIVE, kind: "audio", ms: 1_512_000, me: 0.1, others: 0.7, note: "Weekly with the workshop.",
+  moments: [
+    { id: "a", at: 340_000, text: "Ship the second frame on Friday", tag: "decision" },
+    { id: "b", at: 820_000, text: "Who books the van?", tag: "question" },
+  ],
+  lines: [
+    { at: 1_490_000, who: "others", text: "The second frame is ready to go out." },
+    { at: 1_497_000, who: "me", text: "Then let's ship it on Friday." },
+    { at: 1_503_000, who: "others", text: "Friday works, I'll tell the workshop." },
+  ],
+};
+
+/** a recording as it looks while it runs, from words made up here: nothing is recorded */
+function LiveState({ live, native }: { live: LiveTake; native?: boolean }) {
+  return (
+    <div className="clipboard-board f-room" inert>
+      <div className="cb-room" />
+      <div className="cb-top">
+        <LiveControls live={live} native={native} />
+      </div>
+      <div className="cb-scroll">
+        <LiveNotes live={live} />
+      </div>
+    </div>
+  );
+}
+
 function StageAt({ frame, canvas, mode, pull, at, live }: { frame: string; canvas: HTMLCanvasElement; mode: PickMode; pull?: Rect; at?: { x: number; y: number }; live?: boolean }) {
   return (
     <div className="capture-demo-stage">
@@ -54,7 +98,7 @@ function StageAt({ frame, canvas, mode, pull, at, live }: { frame: string; canva
         frame={frame}
         inPlace
         start={live ? undefined : { mode, pull, at }}
-        onPick={(p) => void (p.kind === "image" && keepPicture(INFO, canvas, p))}
+        onPick={(p) => void keepPicture(INFO, canvas, p)}
         onCancel={() => {}}
       />
     </div>
@@ -91,10 +135,29 @@ export function CaptureDemo() {
           <figcaption>Screen</figcaption>
         </figure>
       </div>
-      <figure className="capture-demo-board" data-capture-demo-board>
-        <ClipBoard />
-        <figcaption>Clipboard · Press Camera off to preview the room. Choose a position, then press Video to share a screen.</figcaption>
-      </figure>
+      <div className="capture-demo-boards">
+        <figure className="capture-demo-board" data-capture-demo-board>
+          <ClipBoard />
+          <figcaption>The clipboard, live: Capture, Record and Meeting work here. What opens is only what is switched on, and only on the press.</figcaption>
+        </figure>
+        <figure>
+          <LiveState live={RECORDING} native />
+          <figcaption>Recording the screen and a voice in the desktop app, with notes taken as it goes</figcaption>
+        </figure>
+        <figure>
+          <LiveState live={MEETING} />
+          <figcaption>A meeting: the person and the others, written down as they speak</figcaption>
+        </figure>
+      </div>
+      <div className="capture-demo-row" data-capture-demo-phases>
+        {(["choosing", "counting", "recording", "paused", "saving"] as const).map((phase) => (
+          <div key={phase} className="cb-pill f-room">
+            <LiveStrip live={{ ...RECORDING, phase }} />
+          </div>
+        ))}
+        <p className="capture-demo-words">The same recording, when the clipboard is closed: each state, and its way out.</p>
+      </div>
+      <RecorderHost />
     </div>
   );
 }

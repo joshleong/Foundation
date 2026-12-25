@@ -4,7 +4,8 @@
 import { randomBytes, createHash } from "node:crypto";
 import { existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
 import { join, delimiter, dirname } from "node:path";
-import { freemem, totalmem, availableParallelism } from "node:os";
+import { totalmem, availableParallelism } from "node:os";
+import { availableMemory } from "./hostmem.ts";
 import { createServer, connect, type Server, type Socket } from "node:net";
 import type { WebSocket } from "ws";
 import { boardMaps, logActivity, type LocalVmState, type PanelDoc, type UserInfo } from "@foundation/protocol";
@@ -139,7 +140,8 @@ async function reservePort() {
 }
 /** Host memory and loopback transports are supplied by the fixture in tests. */
 export const vmIo = {
-  freemem,
+  // what the computer could give, not the untouched pages alone (hostmem.ts: a Mac reports a few hundred MB free)
+  freemem: availableMemory,
   reservePort,
   makeServer: () => createServer(),
   connect: (port: number) => connect(port, "127.0.0.1"),

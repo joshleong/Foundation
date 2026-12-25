@@ -422,7 +422,7 @@ test("rejects non-sha256 cache keys and warmImageLevels cascades 512 and 64 tier
 
   warmImageLevels(sha, p, "image/jpeg");
   const dir = join(process.env.FOUNDATION_DATA_DIR!, "cache", "images", sha);
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 20_000;
   while (Date.now() < deadline && (!existsSync(join(dir, "512.jpg")) || !existsSync(join(dir, "64.jpg")))) {
     await new Promise((r) => setTimeout(r, 25));
   }

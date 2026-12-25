@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Roster, RosterCharacter } from "../src/characters/roster.ts";
-import { meetingSeats, seats, sharedAvatars } from "../src/characters/seats.ts";
+import { facesByRun, meetingSeats, seatNamed, seats, sharedAvatars } from "../src/characters/seats.ts";
 
 const model: RosterCharacter = {
   id: "model", name: "Ember", set: "abstract", form: "model", files: { clips: "ember-clips.glb" },
@@ -56,4 +56,22 @@ test("a meeting only substitutes a playable, approved mesh of the same character
     assert.equal(meetingSeats(roster, ["Sam"]).Sam, model);
   }
   assert.equal(meetingSeats({ ...starter, characters: [] }, ["Piper"]).Piper, undefined);
+});
+
+test("a cursor wears its council seat's character, from the first council that seats it", () => {
+  const grid = [{ crewId: "c1", character: tri }, { character: other }, { crewId: "c2" }];
+  const section = [{ crewId: "c1", character: other }, { crewId: "c2", character: mesh }];
+  const faces = facesByRun([grid, section]);
+  assert.equal(faces.get("c1"), tri);
+  assert.equal(faces.get("c2"), mesh);
+  assert.equal(faces.size, 2);
+});
+
+test("a pointer in the past finds its seat by name, a second run of the seat too, and nobody else's", () => {
+  const seated = [{ name: "Kit" }, { name: "Mira 2" }];
+  assert.equal(seatNamed(seated, "Kit"), seated[0]);
+  assert.equal(seatNamed(seated, "Kit 2"), seated[0]);
+  assert.equal(seatNamed(seated, "Mira 2"), seated[1]);
+  assert.equal(seatNamed(seated, "Mira"), undefined);
+  assert.equal(seatNamed(seated, "Kitt"), undefined);
 });

@@ -11,8 +11,8 @@
 import { ErrorCard } from "../components/ErrorCard";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import type { UserInfo } from "@foundation/protocol";
-import { requestSnap, restoreSection, useAppState } from "../state/store";
+import { GRID_ROOMS, roomOf, type GridRoom, type UserInfo } from "@foundation/protocol";
+import { requestSnap, restoreSection, setGridRoom, useAppState } from "../state/store";
 import { WIDTHS, setUi, useUi } from "../state/ui";
 import { api } from "../lib/api";
 import { initials, useBoardTick, usePeers } from "./Presence";
@@ -93,6 +93,7 @@ export function SpaceInfo({ user, space, boards, onUpdate }: Props) {
                     </dd>
                   </>
                 )}
+                {!isPageKind(kind) && <Room canEdit={canEdit} />}
                 {isPageKind(kind) && space.url && (
                   <>
                     <dt>Address</dt>
@@ -123,6 +124,27 @@ export function SpaceInfo({ user, space, boards, onUpdate }: Props) {
         </motion.aside>
       )}
     </AnimatePresence>
+  );
+}
+
+const ROOM_NAME: Record<GridRoom, string> = { close: "Close", open: "Open", wide: "Wide" };
+
+/** the room between its sections (protocol tracks.ts): each keeps its size, and the grid grows round them */
+function Room({ canEdit }: { canEdit: boolean }) {
+  const { grid } = useAppState();
+  return (
+    <>
+      <dt>Room</dt>
+      <dd>
+        <select className="info-pick" value={roomOf(grid)} disabled={!canEdit} aria-label="The room between its sections" data-grid-room onChange={(e) => setGridRoom(e.target.value as GridRoom)}>
+          {GRID_ROOMS.map((r) => (
+            <option key={r} value={r}>
+              {ROOM_NAME[r]}
+            </option>
+          ))}
+        </select>
+      </dd>
+    </>
   );
 }
 

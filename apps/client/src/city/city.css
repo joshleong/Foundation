@@ -1,0 +1,538 @@
+/* A city card (CityView.tsx, CityPlate.tsx). The picture is a canvas on the --city-* tokens; what stands over it is
+   glass and words on the room's own. */
+.panel-body.panel-city {
+  overflow: hidden;
+}
+.city-face,
+.city-within {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.city-none,
+.city-open {
+  margin: auto;
+  color: var(--color-mist);
+  font: 400 var(--text-14) / 1.5 var(--font-sans);
+}
+.city-plate {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--city-night-ground) calc(var(--night) * 100%), var(--city-day-ground));
+}
+/* a layer lies on the ground in metres; CityPlate moves and scales it to the view */
+.city-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+.city-layer canvas {
+  position: absolute;
+  display: block;
+}
+.city-layer canvas:not([data-baked]) {
+  display: none;
+}
+/* night comes over the day with the orb: the one picture fades in over the other */
+.city-layer canvas[data-light="night"] {
+  opacity: var(--night);
+}
+.city-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.city-title {
+  position: absolute;
+  left: var(--space-5);
+  bottom: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-pane);
+  background: color-mix(in srgb, var(--color-raise) 88%, transparent);
+  box-shadow: 0 0 0 1px var(--color-line);
+  color: var(--color-frost);
+  pointer-events: none;
+}
+.city-title b {
+  font: 600 var(--text-24) / 1.1 var(--font-display);
+}
+.city-title span {
+  color: var(--color-mist);
+  font: 400 var(--text-13) / 1.3 var(--font-sans);
+}
+.city-open {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: 34ch;
+  margin: 0;
+  translate: -50% -50%;
+  text-align: center;
+}
+/* over a card's own title, which stands at its foot */
+.city-face .city-open {
+  left: var(--space-5);
+  top: var(--space-5);
+  translate: none;
+  text-align: left;
+}
+/* not yet stood where its citizen is */
+[data-citizen]:not([style]) {
+  visibility: hidden;
+}
+/* drawn too small to read, its name stands over the card instead (components/far-detail.css) */
+[data-far] .panel-card:not(:fullscreen, .is-expanded-file) :is(.city-title, .city-enter, .city-open) {
+  display: none;
+}
+.city-enter {
+  position: absolute;
+  right: var(--space-5);
+  bottom: var(--space-5);
+}
+
+/* names beside the citizens as they walk */
+.city-tags,
+.city-names {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.city-tags span {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.city-tags b {
+  display: block;
+  translate: 10px -50%;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.4 var(--font-sans);
+  white-space: nowrap;
+}
+
+/* full screen: the city, and beside it who lives there */
+.city-within {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  background: var(--color-abyss);
+}
+.city-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.city-stage:active {
+  cursor: grabbing;
+}
+.city-hover {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.city-bar {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-6);
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  translate: -50% 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line), var(--shadow-lift);
+}
+.city-bar button {
+  height: 32px;
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-mist);
+  font: 500 var(--text-13) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.city-bar button.is-on {
+  background: var(--color-frost);
+  color: var(--color-void);
+}
+.city-time {
+  position: absolute;
+  left: var(--space-5);
+  bottom: var(--space-6);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line);
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.city-time input {
+  width: 130px;
+  accent-color: var(--color-frost);
+}
+.city-time span {
+  min-width: 3ch;
+}
+.city-mark {
+  position: absolute;
+  left: var(--space-5);
+  top: var(--space-5);
+  width: 280px;
+  padding: var(--space-5);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line), var(--shadow-lift);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.5 var(--font-sans);
+  cursor: default;
+  animation: city-in var(--dur-quick) var(--ease-out-soft);
+}
+.city-mark header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.city-mark b {
+  font: 600 var(--text-16) / 1.25 var(--font-sans);
+}
+.city-mark p {
+  margin: var(--space-3) 0 0;
+}
+@keyframes city-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.city-3d {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--dur-lift) var(--ease-out-soft);
+}
+.city-3d.is-here {
+  opacity: 1;
+}
+.city-3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.city-names button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.city-names span {
+  display: block;
+  translate: -50% -100%;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-raise) 90%, transparent);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.4 var(--font-sans);
+  white-space: nowrap;
+}
+
+.city-side {
+  overflow: auto;
+  padding: var(--space-6) var(--space-5);
+  border-left: 1px solid var(--color-line);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.5 var(--font-sans);
+}
+.city-side h2 {
+  margin: 0;
+  font: 600 var(--text-24) / 1.15 var(--font-display);
+}
+.city-side h3 {
+  margin: 0 0 var(--space-3);
+  font: 600 var(--text-14) / 1.3 var(--font-sans);
+}
+.city-side p {
+  margin: var(--space-2) 0 0;
+}
+.city-side section {
+  margin-top: var(--space-6);
+}
+.city-side small,
+.city-dim {
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+.city-do {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+.city-do h3,
+.city-do p {
+  margin: 0;
+}
+.city-do textarea {
+  width: 100%;
+  height: auto;
+  padding: var(--space-3);
+  resize: vertical;
+}
+.city-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.city-row select {
+  width: auto;
+  height: 32px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-13);
+}
+.city-citizen,
+.city-place,
+.city-link {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.city-citizen {
+  display: flex;
+  gap: var(--space-4);
+  width: 100%;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-pane);
+}
+.city-citizen.is-on {
+  background: var(--color-raise);
+}
+.city-citizen i,
+.city-turn i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--city-citizen);
+}
+.city-citizen b {
+  font-weight: 600;
+}
+.city-citizen em {
+  margin-left: var(--space-3);
+  color: var(--color-mist);
+  font-style: normal;
+}
+.city-citizen small {
+  display: block;
+}
+.city-turn i {
+  display: inline-block;
+  margin: 0 var(--space-2) 0 0;
+}
+.city-turn[data-state="working"] i {
+  animation: city-breathe 1.6s ease-in-out infinite alternate;
+}
+.city-turn[data-state="failed"] i {
+  background: var(--color-bad);
+}
+@keyframes city-breathe {
+  to {
+    opacity: 0.35;
+  }
+}
+.city-side section > .city-dim + .city-way {
+  margin-top: var(--space-4);
+}
+.city-custom,
+.city-memory,
+.city-way {
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--color-line);
+}
+.city-custom b,
+.city-way b {
+  display: block;
+  font-weight: 600;
+}
+.city-memory p,
+.city-custom p {
+  margin-top: var(--space-1);
+}
+.city-link {
+  padding: 0;
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.city-place {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-line);
+}
+@media (hover: hover) and (pointer: fine) {
+  .city-citizen:hover,
+  .city-place:hover span {
+    text-decoration: underline;
+    text-decoration-color: var(--color-line-strong);
+    text-underline-offset: 3px;
+  }
+  .city-bar button:not(.is-on):hover {
+    color: var(--color-frost);
+  }
+}
+.city-within :focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .city-within {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 58% minmax(0, 1fr);
+  }
+  .city-side {
+    border-left: 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .city-time {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .city-mark,
+  .city-turn i {
+    animation: none;
+  }
+  .city-3d {
+    transition: none;
+  }
+}
+
+/* ways between cities, drawn on the wire's route in the plate's own colours (ways.tsx) */
+.city-way-line {
+  --way-road: color-mix(in srgb, var(--city-night-highway) calc(var(--night) * 100%), var(--city-day-highway));
+  --way-mark: color-mix(in srgb, var(--city-night-mark) calc(var(--night) * 100%), var(--city-day-mark));
+  --way-iron: color-mix(in srgb, var(--city-night-mark) calc(var(--night) * 100%), var(--city-day-ink));
+  --way-bed: color-mix(in srgb, var(--city-night-plant) calc(var(--night) * 100%), var(--city-day-plant));
+}
+.city-way-line :is(.pipe-trace, .pipe-body, .pipe-terminal, .pipe-end, .pipe-label) {
+  display: none;
+}
+.city-way-line :is(.way-edge, .way-bed, .way-line) {
+  fill: none;
+  pointer-events: none;
+}
+.city-way-line .way-edge {
+  stroke: var(--way-mark);
+  stroke-width: 24;
+}
+.city-way-line .way-bed {
+  stroke: var(--way-road);
+  stroke-width: 20;
+}
+.city-way-line .way-line {
+  stroke: var(--way-mark);
+  stroke-width: 1.6;
+  stroke-dasharray: 10 10;
+}
+.city-way-line[data-city-way="rail"] .way-edge {
+  stroke: var(--way-bed);
+  stroke-width: 16;
+}
+.city-way-line[data-city-way="rail"] .way-bed {
+  stroke: var(--way-iron);
+  stroke-width: 10;
+  stroke-dasharray: 2.4 4;
+}
+.city-way-line[data-city-way="rail"] .way-line {
+  stroke: var(--way-iron);
+  stroke-width: 4.6;
+  stroke-dasharray: none;
+}
+.city-way-line[data-city-way="air"] :is(.way-edge, .way-bed) {
+  stroke: none;
+}
+.city-way-line[data-city-way="air"] .way-line {
+  stroke: var(--color-mist);
+  stroke-width: 2.2;
+  stroke-dasharray: 3 9;
+  stroke-linecap: round;
+}
+.city-way-line.is-hover .way-edge {
+  stroke: var(--color-frost);
+}
+.way-goes {
+  pointer-events: none;
+}
+.way-goes rect {
+  fill: var(--city-day-car);
+}
+.way-goes rect.is-dark {
+  fill: var(--city-day-car-2);
+}
+.way-goes rect.is-train {
+  fill: color-mix(in srgb, var(--city-window) calc(var(--night) * 100%), var(--city-day-mark-roof));
+  stroke: var(--city-day-glass);
+  stroke-width: 1.2;
+}
+.way-goes rect:not(.is-train) {
+  opacity: calc(1 - 0.8 * var(--night));
+}
+.way-goes circle {
+  opacity: var(--night);
+}
+.way-goes .is-head {
+  fill: var(--city-night-car);
+}
+.way-goes .is-tail {
+  fill: var(--city-night-car-2);
+}
+.way-goes .is-plane {
+  fill: var(--color-raise);
+  stroke: var(--color-frost);
+  stroke-width: 1.4;
+}
+.flow-chip.is-way {
+  --wire-tone: var(--color-mist);
+}
+.flow-chip.is-way > span {
+  max-width: 420px;
+}

@@ -56,7 +56,7 @@ test("ChatForm on #/design: the chapter, day and night, and narrow", async ({ br
   for (const [scheme, width, name] of [["light", 1440, "01_design-day"], ["dark", 1440, "01_design-night"], ["light", 900, "02_design-narrow-900-day"]] as const) {
     const c = await browser.newContext({ viewport: { width, height: 1000 }, colorScheme: scheme });
     const p = await c.newPage();
-    await p.goto("/#/design");
+    await p.goto("/#/design/chat");
     const section = p.locator("#design-chatform");
     await section.scrollIntoViewIfNeeded();
     await expect(section.locator(".chat-msg").first()).toBeVisible();

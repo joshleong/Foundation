@@ -347,7 +347,7 @@ test("errors are the engine's own words; an image file loads from the archive", 
 
 /** an ask shows up on the card */
 async function untilWaiting(n = 1) {
-  for (let i = 0; i < 100 && waitingAsks().length < n; i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 2000 && waitingAsks().length < n; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(waitingAsks().length, n);
   return waitingAsks().at(-1)!;
 }

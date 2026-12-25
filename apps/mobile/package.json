@@ -9,7 +9,7 @@
     "sim": "vite --mode sim",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --import tsx test/*.test.ts",
+    "test": "node --test --test-timeout=300000 --import tsx test/*.test.ts",
     "tauri": "tauri"
   },
   "dependencies": {

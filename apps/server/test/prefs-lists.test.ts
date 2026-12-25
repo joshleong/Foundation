@@ -20,7 +20,7 @@ const ada = upsertUser("ada@formindustries.com", "Ada Lovelace");
 const kai = upsertUser("kai@formindustries.com", "Kai");
 
 test("chat.pinned: empty until set, then the person's own order, each person their own", () => {
-  assert.deepEqual(listPrefsOf(ada.id), { "chat.pinned": [], "menu.kinds-folded": [], "menu.sort": [] });
+  assert.deepEqual(listPrefsOf(ada.id), { "chat.pinned": [], "menu.kinds-folded": [], "menu.pinned": [], "menu.sort": [] });
   setPref(ada.id, "chat.pinned", ["ch_general", "ch_design"]);
   assert.deepEqual(listPrefsOf(ada.id)["chat.pinned"], ["ch_general", "ch_design"]);
   setPref(ada.id, "chat.pinned", ["ch_design", "ch_general"]);
@@ -65,7 +65,7 @@ test("a stored value that no longer reads is an empty list, not an error", () =>
 // ---------- the side menu's own order and folds (2026-12-15: client lib/gridOrder.ts) ----------
 
 test("menu.grid-order: empty until set, then each person's own lists by name, repeats once", () => {
-  assert.deepEqual(mapPrefsOf(ada.id), { "menu.grid-order": {} });
+  assert.deepEqual(mapPrefsOf(ada.id), { "menu.grid-order": {}, "menu.grid-marks": {} });
   setPref(ada.id, "menu.grid-order", { "": ["charlie", "alpha", "charlie"], alpha: ["inner"], "notes:": ["n1"], empty: [] });
   assert.deepEqual(mapPrefsOf(ada.id)["menu.grid-order"], { "": ["charlie", "alpha"], alpha: ["inner"], "notes:": ["n1"] });
   assert.deepEqual(mapPrefsOf(kai.id)["menu.grid-order"], {});
@@ -103,4 +103,16 @@ test("menu.kinds-folded: a short list of kinds, each person their own", () => {
   assert.deepEqual(listPrefsOf(kai.id)["menu.kinds-folded"], ["deck", "page"]);
   assert.deepEqual(listPrefsOf(ada.id)["menu.kinds-folded"], []);
   assert.throws(() => setPref(kai.id, "menu.kinds-folded", Array.from({ length: 11 }, (_, i) => `k${i}`)), /at most 10/);
+});
+
+test("menu.pinned and menu.grid-marks: each person's own, bounded, and nobody else's menu", () => {
+  setPref(ada.id, "menu.pinned", ["roof", "plan", "roof"]);
+  assert.deepEqual(listPrefsOf(ada.id)["menu.pinned"], ["roof", "plan"]);
+  assert.deepEqual(listPrefsOf(kai.id)["menu.pinned"], []);
+  assert.throws(() => setPref(ada.id, "menu.pinned", Array.from({ length: 41 }, (_, i) => `g${i}`)), /at most 40/);
+  setPref(ada.id, "menu.grid-marks", { roof: ["sun", "amber"], plan: ["-", "teal"] });
+  assert.deepEqual(mapPrefsOf(ada.id)["menu.grid-marks"], { roof: ["sun", "amber"], plan: ["-", "teal"] });
+  assert.deepEqual(mapPrefsOf(kai.id)["menu.grid-marks"], {});
+  assert.throws(() => setPref(ada.id, "menu.grid-marks", { roof: ["sun", "amber", "extra"] }), /at most 2/);
+  assert.deepEqual(mapPrefsOf(ada.id)["menu.grid-marks"], { roof: ["sun", "amber"], plan: ["-", "teal"] });
 });

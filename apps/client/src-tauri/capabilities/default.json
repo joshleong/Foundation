@@ -19,9 +19,13 @@
     "core:window:allow-unminimize",
     "core:webview:allow-create-webview-window",
     "allow-take-team-link",
+    "allow-camera-follow",
+    "allow-set-camera-follow",
     "allow-local-server-status",
     "allow-start-local-server",
     "allow-start-meeting-models",
+    "allow-code-sessions",
+    "allow-open-code-session",
     "allow-stop-local-server"
   ],
   "remote": {

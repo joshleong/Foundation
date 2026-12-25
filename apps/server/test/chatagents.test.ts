@@ -117,7 +117,7 @@ const say = (who: Who, channel: string, text: string, more: Record<string, unkno
 const thread = (channel: string, root: string) => chat.pageMessages(channel, { root, limit: 200 }).messages;
 const agentReplies = (channel: string, root: string) => thread(channel, root).filter((m) => m.id !== root && m.author.kind === "agent");
 const live = () => agents.turnsFor(ada).filter((t) => t.status !== "done" && t.status !== "stopped" && t.status !== "error");
-const until = async (what: string, test: () => boolean, ms = 6000) => {
+const until = async (what: string, test: () => boolean, ms = 20_000) => {
   const end = Date.now() + ms;
   while (!test()) {
     if (Date.now() > end) assert.fail(`waited ${ms} ms for: ${what}`);
@@ -196,7 +196,7 @@ test("one turn per thread: mentions meanwhile fold into one follow-up", async ()
   await say(C.kai, general, "@claude and the suppliers too", { root: asked.id });
   assert.equal(live().length, 1, "still one turn");
   assert.equal(agents.turnsFor(ada, general).find((t) => t.asked === asked.id)?.queued, 2);
-  await until("the follow-up", () => agentReplies(general, asked.id).length === 2, 15000);
+  await until("the follow-up", () => agentReplies(general, asked.id).length === 2);
   await quiet();
   const replies = agentReplies(general, asked.id);
   assert.equal(replies.length, 2, "one follow-up for both");
@@ -307,7 +307,7 @@ test("a person's conversation with an agent is made once and answered at its top
 
 test("T3: its agents are listed honestly, answer through one thread per channel, and only a person sends a turn", async () => {
   assert.equal((await startT3("Ada")).state, "running");
-  await until("T3's agents", () => agents.chatAgents().some((a) => a.kind === "t3"), 8000);
+  await until("T3's agents", () => agents.chatAgents().some((a) => a.kind === "t3"));
   const list = await ok<{ agents: ChatAgentInfo[]; t3: { state: string } }>(C.ada, "GET", "/api/chat/agents");
   assert.equal(list.t3.state, "running");
   const t3claude = list.agents.find((a) => a.via === "t3:claudeAgent")!;

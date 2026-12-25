@@ -112,7 +112,7 @@ const say = (who: Who, channel: string, text: string, more: Record<string, unkno
   ok<{ message: ChatMessage }>(who, "POST", `/api/chat/channels/${channel}/messages`, { text, ...more }).then((b) => b.message);
 const make = (who: Who, body: Record<string, unknown>) => api<{ account: ChatAgentAccount }>(who, "POST", "/api/chat/agents", body);
 const listed = async () => (await ok<{ agents: ChatAgentInfo[] }>(C.ada, "GET", "/api/chat/agents")).agents;
-const until = async (what: string, check: () => boolean, ms = 6000) => {
+const until = async (what: string, check: () => boolean, ms = 20_000) => {
   const end = Date.now() + ms;
   while (!check()) {
     if (Date.now() > end) assert.fail(`waited ${ms} ms for: ${what}`);

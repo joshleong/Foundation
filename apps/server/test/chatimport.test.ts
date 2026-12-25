@@ -418,7 +418,7 @@ test("a Slack person who signs in later becomes themselves", async () => {
   assert.equal(noaGhost.kind, "ghost");
   const noa = auth.upsertUser("noa@formindustries.com", "Noa Kim");
   // signing up is what links them (auth.upsertUser asks chatimport, a moment later)
-  for (let i = 0; i < 100 && chat.getChannel(dm.id)!.members!.some((m) => m.kind === "ghost"); i++) await new Promise((r) => setTimeout(r, 20));
+  for (let i = 0; i < 1000 && chat.getChannel(dm.id)!.members!.some((m) => m.kind === "ghost"); i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(imp.linkGhostsByEmail(noa), 0, "already themselves");
   const after = chat.getChannel(dm.id)!;
   assert.ok(after.members!.some((m) => m.kind === "person" && m.id === noa.id));

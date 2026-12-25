@@ -21,7 +21,7 @@ export interface ChartLine {
   d: string;
   /** the wash under it (an area) */
   fill?: string;
-  /** its points worth a dot: each one when there are few, always the last, and any that stands alone */
+  /** its points worth a dot: the last, and any that stands alone */
   dots: { i: number; x: number; y: number }[];
   /** how high it stands at each row; null at a gap */
   ys: (number | null)[];
@@ -42,6 +42,8 @@ export interface ChartLayout {
   ticks: { y: number; label: string; zero: boolean }[];
   /** over the axis: its title and its measure */
   axis: string;
+  /** the marks say every value, so there is no axis up the side */
+  said: boolean;
   xLabels: { x: number; anchor: "start" | "middle" | "end"; lines: string[] }[];
   bars: ChartBar[];
   lines: ChartLine[];
@@ -52,6 +54,8 @@ export interface ChartLayout {
   /** each row's centre, and its width under the pointer */
   xs: number[];
   band: number;
+  /** how high a value stands */
+  y: (v: number) => number;
 }
 
 const NARROW = /[\s.,:;'!|ijlIftr()\-−/]/;
@@ -62,7 +66,14 @@ export function textWidth(s: string, px: number): number {
   return n * px;
 }
 
-const fontFor = (w: number) => (w < 360 ? 11 : w < 720 ? 12 : w < 1000 ? 13 : 14);
+export const fontFor = (w: number) => (w < 360 ? 11 : w < 720 ? 12 : w < 1000 ? 13 : w < 1400 ? 14 : 16);
+/** a place to draw in. `font`: the card's type size, when the drawing is held smaller than the card (charts/index.ts) */
+export interface ChartBox {
+  w: number;
+  h: number;
+  font?: number;
+}
+export const fontIn = (b: ChartBox) => b.font ?? fontFor(Math.max(120, b.w));
 
 /** round numbers spanning lo to hi, about `count` steps */
 export function niceTicks(lo: number, hi: number, count: number): number[] {
@@ -78,7 +89,7 @@ export function niceTicks(lo: number, hi: number, count: number): number[] {
 const f1 = (n: number) => Math.round(n * 100) / 100;
 
 /** a bar from y0 (its foot, square) to y1 (its data end, rounded); the same commands whatever its size, so it can move */
-function barPath(x: number, w: number, y0: number, y1: number, round: boolean): string {
+export function barPath(x: number, w: number, y0: number, y1: number, round: boolean): string {
   const up = y1 <= y0 ? 1 : -1;
   const r = round ? Math.min(3, w / 2, Math.abs(y1 - y0)) : 0;
   const y = y1 + r * up;
@@ -86,7 +97,7 @@ function barPath(x: number, w: number, y0: number, y1: number, round: boolean): 
 }
 
 /** a name in at most two lines of `max` px, the last one cut with … when it must be */
-function wrapped(s: string, px: number, max: number): string[] {
+export function wrapped(s: string, px: number, max: number): string[] {
   const cut = (t: string) => {
     if (textWidth(t, px) <= max) return t;
     let k = t.length;
@@ -103,10 +114,14 @@ function wrapped(s: string, px: number, max: number): string[] {
 
 const HOUR = /^\d{1,2}:\d{2}$/;
 
-export function chartLayout(d: ChartPoints, box: { w: number; h: number }): ChartLayout {
+/**
+ * `head`: room kept over the plot, for words that stand on it. `bare`: no axis up the side, the drawing takes its room.
+ * `says`: every mark will say its value; when they all fit, the axis would say it twice and is left out.
+ */
+export function chartLayout(d: ChartPoints, box: ChartBox, more: { head?: number; bare?: boolean; says?: boolean } = {}): ChartLayout {
   const w = Math.max(120, box.w);
   const h = Math.max(80, box.h);
-  const font = fontFor(w);
+  const font = fontIn(box);
   const n = d.x.labels.length;
   const isBars = d.type === "bar" || d.type === "stacked";
   const axis = sayAxis(d);
@@ -132,7 +147,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
 
   // ---------- the frame round the plot ----------
   const single = d.series.length === 1;
-  const top = axis ? font * 2 + 6 : font * 0.6 + 2;
+  const top = (axis ? font * 2 + 6 : font * 0.6 + 2) + (more.head ?? 0);
   // room for a value over the tallest mark
   const head = single ? font * 1.3 : 0;
   const slotGuess = (w - 48) / Math.max(1, n);
@@ -142,11 +157,13 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
   const wraps = isBars && !ordered && widest > slotGuess - 6 && slotGuess >= font * 4.6;
   const foot = font * (wraps ? 2.4 : 1.2) + 8;
   const plotH = Math.max(24, h - top - foot);
-  const values = niceTicks(lo, hi, Math.max(2, Math.min(6, Math.round(plotH / (font * 3.6)))));
+  const values = niceTicks(lo, hi, Math.max(2, Math.min(4, Math.round(plotH / (font * 5)))));
   const from = values[0]!;
-  const to = values.at(-1)!;
   const labels = sayTicks(values, d.unit);
-  const left = Math.ceil(Math.max(...labels.map((l) => textWidth(l, font)))) + 8;
+  const said = Boolean(more.says) && d.series[0]!.values.every((v) => v === null || textWidth(sayShort(v, d.unit), font) <= (w - 2) / n - 4);
+  // with no axis to round to, the drawing ends at its highest mark
+  const to = said ? hi : values.at(-1)!;
+  const left = more.bare || said ? 0 : Math.ceil(Math.max(...labels.map((l) => textWidth(l, font)))) + 8;
 
   // the ends of lines, named there when they stand apart
   const lastAt = (s: number) => {
@@ -191,7 +208,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
   if (isBars) {
     const beside = d.type === "bar" ? d.series.length : 1;
     const gap = band / beside >= 6 ? 2 : 0;
-    const bw = Math.max(1, Math.min(font * 3, (band * 0.74 - gap * (beside - 1)) / beside));
+    const bw = Math.max(1, Math.min(font * 2.4, (band * 0.74 - gap * (beside - 1)) / beside));
     const group = bw * beside + gap * (beside - 1);
     for (let i = 0; i < n; i++) {
       const x0 = xs[i]! - group / 2;
@@ -243,7 +260,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
       const fill = d.type === "area" ? runs.filter((r) => r.length > 1).map((r) => `M${f1(xs[r[0]!]!)} ${f1(zero)}L${r.map(pt).join("L")}L${f1(xs[r.at(-1)!]!)} ${f1(zero)}Z`).join("") : undefined;
       const last = lastAt(k);
       const alone = new Set(runs.filter((r) => r.length === 1).map((r) => r[0]!));
-      const dots = s.values.flatMap((v, i) => (v !== null && ((n <= 12 && band >= 24) || i === last || alone.has(i)) ? [{ i, x: xs[i]!, y: y(v) }] : []));
+      const dots = s.values.flatMap((v, i) => (v !== null && (i === last || alone.has(i)) ? [{ i, x: xs[i]!, y: y(v) }] : []));
       lines.push({ s: k, d: path, ...(fill !== undefined ? { fill } : {}), dots, ys: s.values.map((v) => (v === null ? null : y(v))) });
     });
     if (single) {
@@ -288,6 +305,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
     plot,
     ticks: values.map((v, i) => ({ y: y(v), label: labels[i]!, zero: v === 0 })),
     axis,
+    said,
     xLabels,
     bars,
     lines,
@@ -295,6 +313,7 @@ export function chartLayout(d: ChartPoints, box: { w: number; h: number }): Char
     ends,
     xs,
     band,
+    y,
   };
 }
 

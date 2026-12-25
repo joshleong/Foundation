@@ -17,9 +17,13 @@
  */
 
 import * as Y from "yjs";
+import { readCutFrom } from "./picturecut.ts";
 import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
 import { chartDocFrom } from "./charts.ts";
+import { roomOf } from "./tracks.ts";
 import { gridPlaceFrom, modePlacesFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
+import { notePointFrom, noteSideFrom } from "./marginnotes.ts";
+import { loopFileFrom, loopFileIds, pageLoopFrom } from "./loops.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
 export const KEPT_GRID_FORMAT = "foundation.kept-grid";
@@ -100,7 +104,8 @@ function gridOf(v: unknown): GridTracks | undefined {
   if (!isRec(v)) return undefined;
   const cols = tracksOf(v.cols);
   const rows = tracksOf(v.rows);
-  return cols && rows ? { cols, rows } : undefined;
+  const room = roomOf(v);
+  return cols && rows ? { cols, rows, ...(room === "close" ? {} : { room }) } : undefined;
 }
 /** a file's address as a card shows it: one of our own archived files, or an http(s) address */
 function srcOf(v: unknown): string | undefined {
@@ -171,6 +176,8 @@ function noteFrom(v: Rec): KeptNote | null {
     ink: oneOf(v.ink, ["good", "warn", "bad", "info", "violet"] as const),
     list: oneOf(v.list, ["bullet", "number"] as const),
     about: id(v.about),
+    beside: noteSideFrom(v.beside),
+    at: notePointFrom(v.at),
     style: json(v.style, 2000),
     fitContent: bool(v.fitContent),
   });
@@ -228,7 +235,7 @@ function mediaFrom(v: Rec): MediaDoc | null {
           if (!isRec(s)) return null;
           const ssrc = srcOf(s.src);
           const swh = size(s);
-          return ssrc && swh ? clean({ src: ssrc, name: str(s.name) ?? "", ...swh, fit: oneOf(s.fit, ["contain", "cover"] as const), crop: json<{ x: number; y: number; w: number; h: number }>(s.crop, 200), invert: bool(s.invert), createdBy: str(s.createdBy, 80) }) : null;
+          return ssrc && swh ? clean({ src: ssrc, name: str(s.name) ?? "", ...swh, fit: oneOf(s.fit, ["contain", "cover"] as const), crop: json<{ x: number; y: number; w: number; h: number }>(s.crop, 200), invert: bool(s.invert), cutFrom: readCutFrom(s.cutFrom), createdBy: str(s.createdBy, 80) }) : null;
         })
         .filter((s): s is NonNullable<typeof s> => !!s)
     : undefined;
@@ -241,6 +248,7 @@ function mediaFrom(v: Rec): MediaDoc | null {
     autoplay: v.autoplay === true,
     muted: v.muted === true,
     invert: bool(v.invert),
+    cutFrom: readCutFrom(v.cutFrom),
     embed,
     stack: stack?.length ? stack : undefined,
     stackAt: int(v.stackAt, 0, 100) ? v.stackAt : undefined,
@@ -250,6 +258,8 @@ function mediaFrom(v: Rec): MediaDoc | null {
     flipH: bool(v.flipH),
     flipV: bool(v.flipV),
     loop: bool(v.loop),
+    still: media === "video" ? loopFileFrom(v.still) : undefined,
+    bare: media === "video" ? bool(v.bare) : undefined,
     naturalW: num(v.naturalW) ? v.naturalW : undefined,
     naturalH: num(v.naturalH) ? v.naturalH : undefined,
   });
@@ -292,6 +302,7 @@ function panelFrom(v: Rec): KeptPanel | null {
     fileId: panel === "file" && typeof v.fileId === "string" && /^[\w.-]{1,120}$/.test(v.fileId) ? v.fileId : undefined,
     mime: panel === "file" ? str(v.mime, 120) : undefined,
     text: typeof v.text === "string" && v.text.length <= MAX_TEXT ? v.text : undefined,
+    loop: panel === "link" || panel === "app" ? (pageLoopFrom(v.loop) ?? undefined) : undefined,
     logic: panel === "node" ? json(v.logic, 20_000) : undefined,
     chart,
   });
@@ -382,12 +393,13 @@ export function keepGrid(doc: Y.Doc, o: { name: string; builtBy: string[]; keptA
   const files = new Set<string>();
   for (const c of cards) {
     if (c.kind === "media") {
-      for (const src of [c.src, ...(c.stack ?? []).map((s) => s.src)]) {
+      for (const src of [c, ...(c.stack ?? [])].flatMap((p) => [p.src, p.cutFrom?.src])) {
         const f = fileIdOf(src);
         if (f) files.add(f);
       }
     }
     if (c.kind === "panel" && c.fileId) files.add(c.fileId);
+    for (const f of loopFileIds(c)) files.add(f);
     if (c.kind === "panel") for (const f of cadNoteFiles(c.drawn ?? [])) files.add(f);
   }
   const schema = m.meta.get("schema");
@@ -480,18 +492,20 @@ export function layKeptGrid(doc: Y.Doc, grid: KeptGrid, fresh: (prefix: string) 
   const m = boardMaps(doc);
   const sec = new Map(grid.sections.map((s) => [s.id, fresh("sec")]));
   const card = new Map(grid.cards.map((c) => [c.id, fresh(c.kind === "panel" ? "pnl" : c.kind)]));
-  m.grid.set("tracks", { cols: [...grid.tracks.cols], rows: [...grid.tracks.rows] });
+  m.grid.set("tracks", { ...grid.tracks, cols: [...grid.tracks.cols], rows: [...grid.tracks.rows] });
   for (const s of grid.sections) {
     const host = s.host ? card.get(s.host) : undefined;
     const parent = s.parent ? sec.get(s.parent) : undefined;
-    m.sections.set(sec.get(s.id)!, clean({ ...s, id: sec.get(s.id)!, host, parent, grid: s.grid ? { cols: [...s.grid.cols], rows: [...s.grid.rows] } : undefined }));
+    m.sections.set(sec.get(s.id)!, clean({ ...s, id: sec.get(s.id)!, host, parent, grid: s.grid ? { ...s.grid, cols: [...s.grid.cols], rows: [...s.grid.rows] } : undefined }));
   }
   for (const c of grid.cards) {
     const nid = card.get(c.id)!;
     const sectionId = sec.get(c.sectionId)!;
     if (c.kind === "note") {
       const { text, ...rest } = c;
-      m.objects.set(nid, clean({ ...rest, id: nid, sectionId, about: rest.about ? card.get(rest.about) : undefined }));
+      const about = rest.about ? card.get(rest.about) : undefined;
+      // a margin note whose card was not kept is an ordinary note: it stands beside nothing
+      m.objects.set(nid, clean({ ...rest, id: nid, sectionId, about, ...(about ? {} : { beside: undefined, at: undefined }) }));
       setNoteText(doc, nid, text);
     } else if (c.kind === "table") {
       const { cells, ...rest } = c;

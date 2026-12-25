@@ -67,6 +67,8 @@ export const LIST_PREFS = {
   "menu.kinds-folded": { max: 10, maxLength: 20 },
   /** how the side menu's All Grids is sorted: a sort ("manual", "name", "changed") and "flat" when not in kind groups */
   "menu.sort": { max: 4, maxLength: 20 },
+  /** the grids this person pinned to the top of the side menu, in their order: client lib/gridOrder.ts */
+  "menu.pinned": { max: 40, maxLength: 120 },
 } as const satisfies Record<string, { max: number; maxLength: number }>;
 
 export type ListPrefKey = keyof typeof LIST_PREFS;
@@ -106,9 +108,11 @@ function readList(key: ListPrefKey, value: unknown): string[] {
  * `menu.grid-order`: the order this person put grids in, in the side menu (2026-12-15, Josh: "re-arrange the
  * grids on the left panel" … "sync it"). It writes no board and changes no one else's menu; an id of a grid
  * they can't see is harmless (the client orders only the grids it is given).
+ * `menu.grid-marks`: for each grid, the icon this person gave it in their menu and its colour, by name.
  */
 export const MAP_PREFS = {
   "menu.grid-order": { maxNames: 300, max: 500, total: 3000, maxLength: 120 },
+  "menu.grid-marks": { maxNames: 500, max: 2, total: 1000, maxLength: 120 },
 } as const satisfies Record<string, { maxNames: number; max: number; total: number; maxLength: number }>;
 
 export type MapPrefKey = keyof typeof MAP_PREFS;

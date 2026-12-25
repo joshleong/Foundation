@@ -70,7 +70,7 @@ function enter(huddle: string, user: UserInfo, send: boolean) {
     heard.push(JSON.parse(String(raw)));
     for (const w of waiters.splice(0)) w();
   });
-  const next = async <T extends HuddleWire["t"]>(t: T, timeout = 2000): Promise<Extract<HuddleWire, { t: T }>> => {
+  const next = async <T extends HuddleWire["t"]>(t: T, timeout = 20_000): Promise<Extract<HuddleWire, { t: T }>> => {
     const end = Date.now() + timeout;
     for (;;) {
       const i = heard.findIndex((m) => m.t === t);

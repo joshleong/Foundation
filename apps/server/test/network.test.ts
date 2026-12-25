@@ -353,6 +353,7 @@ test("this computer only: every LOCAL_ONLY door refuses a signed-in admin over t
     ["POST", "/api/host-terminal"],
     ["POST", "/api/host-browser"],
     ["GET", "/api/places"],
+    ["GET", "/api/local/code-sessions"],
     ["POST", "/api/places"],
     ["GET", "/api/places/p1/list"],
     ["POST", "/api/places/p1/bring?board=company"],
