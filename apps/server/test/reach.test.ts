@@ -358,7 +358,8 @@ test("an agent's answer reaches the devices of whoever asked, once it is finishe
   await device(C.ada);
   const agents = await import("../src/chatagents.ts");
   const c = await ok<{ channel: ChatChannelView }>(C.ada, "POST", "/api/chat/channels", { kind: "dm", members: [bob.id] }).then((b) => b.channel);
-  const asked = await post(C.ada, c.id, "@claude is it done?");
+  // Claude isn't named: that would start a turn of its own, and this one is written by hand
+  const asked = await post(C.ada, c.id, "is it done?");
   const turn = { id: "ct_reach", by: ada.id, asked: asked.id, startedAt: Date.now() };
   const m = chat.postMessage(c.id, chat.agentParty("Claude", "claude", "Ada"), { text: "Looking", root: asked.id, turn: { ...turn, state: "working" } });
   await later(3600_000);
