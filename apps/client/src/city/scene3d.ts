@@ -27,6 +27,11 @@ export interface Standing {
 const X = (x: number) => x - CITY_W / 2;
 const Z = (y: number) => y - CITY_H / 2;
 
+/** a window and the wall beside it, in metres along a wall */
+const BAY = 4.2;
+/** the windows round a curved wall, a whole number so none is cut where the wall meets itself; 0 on a flat one, which is measured along its face */
+export const baysRound = (m: Pick<Mass, "shape" | "w" | "d">) => (m.shape === "round" || m.shape === "dome" ? Math.max(3, Math.round((Math.PI * (m.w + m.d)) / 2 / BAY)) : 0);
+
 function gable(): THREE.BufferGeometry {
   // a unit house: walls to 0.62 of its height, then two slopes to a ridge along its x
   const e = 0.62;
@@ -112,19 +117,17 @@ export function standIn(host: HTMLElement, city: City, plan: CityPlan, start: Li
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 lit;\nvarying vec3 vAt;\nvarying vec3 vOut;\nvarying vec4 vLit;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvec4 cw = instanceMatrix * vec4(position, 1.0);\nvAt = cw.xyz;\nvOut = normalize(mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));\nvLit = lit;");
+      .replace("#include <common>", "#include <common>\nattribute vec4 lit;\nattribute float bays;\nvarying vec2 vWall;\nvarying vec3 vOut;\nflat varying vec4 vLit;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvec4 cw = instanceMatrix * vec4(position, 1.0);\nvOut = normalize(mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));\nvec2 way = vec2(-vOut.z, vOut.x) / max(length(vOut.xz), 0.001);\nvWall = vec2(bays > 0.0 ? uv.x * bays : dot(cw.xz, way) / BAY, cw.y / 3.6);\nvLit = lit;".replace("BAY", BAY.toFixed(1)));
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uNight;\nuniform vec3 uWarm;\nuniform vec3 uCool;\nuniform vec3 uPane;\nvarying vec3 vAt;\nvarying vec3 vOut;\nvarying vec4 vLit;\nfloat dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }")
+      .replace("#include <common>", "#include <common>\nuniform float uNight;\nuniform vec3 uWarm;\nuniform vec3 uCool;\nuniform vec3 uPane;\nvarying vec2 vWall;\nvarying vec3 vOut;\nflat varying vec4 vLit;\nfloat dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }")
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
         if (abs(vOut.y) < 0.25) {
-          vec2 way = normalize(vec2(-vOut.z, vOut.x));
-          vec2 at = vec2(dot(vAt.xz, way) / 4.2, vAt.y / 3.6);
-          vec2 cell = floor(at);
-          vec2 in1 = fract(at);
-          float far = clamp(fwidth(at.y) * 1.6, 0.0, 1.0);
+          vec2 cell = floor(vWall);
+          vec2 in1 = fract(vWall);
+          float far = clamp(fwidth(vWall.y) * 1.6, 0.0, 1.0);
           float pane = step(0.2, in1.x) * step(in1.x, 0.8) * step(0.28, in1.y) * step(in1.y, 0.82);
           float roll = dice(cell + vLit.x * 97.0);
           float on = step(roll, vLit.y);
@@ -144,6 +147,7 @@ export function standIn(host: HTMLElement, city: City, plan: CityPlan, start: Li
     dome: new THREE.SphereGeometry(0.5, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1).toNonIndexed(),
     spire: new THREE.ConeGeometry(0.62, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0).toNonIndexed(),
   };
+  shapes.spire.computeVertexNormals(); // four flat faces, or its windows are measured round a cone
   const tint = new Map<Light, Map<Mass["shape"], THREE.Color[]>>();
   const bodies = new Map<Mass["shape"], THREE.InstancedMesh>();
   const toneOf = (m: Mass, light: Light) => {
@@ -158,6 +162,7 @@ export function standIn(host: HTMLElement, city: City, plan: CityPlan, start: Li
     if (!list.length) continue;
     const mesh = new THREE.InstancedMesh(shapes[shape], material, list.length);
     const lit = new Float32Array(list.length * 4);
+    const bays = new Float32Array(list.length);
     list.forEach((m, i) => {
       o.position.set(X(m.x), m.z, Z(m.y));
       o.rotation.set(0, (-m.turn * Math.PI) / 180, 0);
@@ -165,8 +170,10 @@ export function standIn(host: HTMLElement, city: City, plan: CityPlan, start: Li
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
       lit.set([m.seed, m.mark ? 0.62 : m.use === "work" ? 0.56 : m.use === "industry" ? 0.16 : 0.36, m.z + m.h > 34 ? m.seed : 0, m.mark ? 1 : 0], i * 4);
+      bays[i] = baysRound(m);
     });
     shapes[shape].setAttribute("lit", new THREE.InstancedBufferAttribute(lit, 4));
+    shapes[shape].setAttribute("bays", new THREE.InstancedBufferAttribute(bays, 1));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     bodies.set(shape, mesh);

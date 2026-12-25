@@ -6,6 +6,7 @@ import { MODEL_CITIES, modelCity } from "../src/design/cityModel";
 import { footOf } from "../src/city/draw";
 import { eased, planCity } from "../src/city/plan";
 import { gate, lay } from "../src/city/routes";
+import { baysRound } from "../src/city/scene3d";
 
 const cities = MODEL_CITIES.map((m, i) => modelCity(m, `c${i}`));
 const inside = ([x, y]: Pt, poly: readonly Pt[]) => {
@@ -70,4 +71,17 @@ test("open ground plans to nothing, and a shape too small to hold a house breaks
   assert.equal(planCity(bare).masses.length, 0);
   const d = cities[0].districts[0];
   assert.doesNotThrow(() => planCity({ ...bare, districts: [{ ...d, shape: [[10, 10], [12, 10], [11, 12]] }] }));
+});
+
+test("a round wall has whole windows, as wide as a flat wall's, wherever it stands; a flat wall is not wrapped", () => {
+  for (const c of cities)
+    for (const m of planCity(c).masses) {
+      const n = baysRound(m);
+      if (m.shape !== "round" && m.shape !== "dome") assert.equal(n, 0);
+      else {
+        assert.ok(Number.isInteger(n) && n >= 3);
+        const wide = (Math.PI * (m.w + m.d)) / 2 / n;
+        assert.ok(n === 3 || (wide > 3.4 && wide < 5), `${wide} m a window on a drum ${m.w} m wide`);
+      }
+    }
 });
