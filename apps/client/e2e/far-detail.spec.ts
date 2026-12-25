@@ -8,7 +8,7 @@
 
 import { test, expect, chromium, webkit } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { CLIENT, frame, person, settle, waitLive } from "./helpers";
+import { CLIENT, frame, person, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = process.env.FAR_SHOTS ?? "../../docs/evidence/2026-12-18_far-detail";
 const KEPT = JSON.parse(readFileSync(new URL("../../../docs/grids/product-bom.grid.json", import.meta.url), "utf8"));
@@ -166,6 +166,74 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(panel.locator(".far-name")).toBeHidden();
     await expect(panel.locator(".panel-body")).not.toHaveCSS("text-decoration-line", "line-through");
     await page.evaluate(() => document.exitFullscreen());
+    await context.close();
+  });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`a note drawn small is carried by its label, and picked, by its name row (${colorScheme})`, async ({ browser }) => {
+    const { context, page } = await person(browser, "Ada Far", `ada-far-carry-${colorScheme}@normal.dev`, "company", { colorScheme, deviceScaleFactor: 2 });
+    const grid = ((await (await context.request.post(`${CLIENT}/api/boards`, { data: { name: `Far carry ${Date.now().toString(36)}` } })).json()) as { id: string }).id;
+    const tool = async (name: string, data: object) => (await (await context.request.post(`${CLIENT}/api/boards/${grid}/tools/${name}`, { data })).json()).result as { id: string };
+    const section = (await tool("add_section", { name: "Small", request_id: "s" })).id;
+    for (const n of [1, 2, 3, 4, 5, 6]) await tool("add_note", { section, title: `Brief ${n}`, markdown: "Check the housing.", request_id: `n${n}` });
+    await page.goto(`/?board=${grid}`);
+    await waitLive(page);
+    await frame(page, "all");
+    await settle(page, 900);
+    const sec = page.locator(`.section-card[data-section-id="${section}"]`);
+    // drawn small, whatever the camera did since: the section wears the mark, and still does when a step ends
+    const small = async () => {
+      await page.mouse.move(720, 450);
+      for (let i = 0; i < 40 && (await sec.getAttribute("data-far")) === null; i++) {
+        await page.keyboard.down("Control");
+        await page.mouse.wheel(0, 12);
+        await page.keyboard.up("Control");
+        await settle(page, 150);
+      }
+      await settle(page, 900);
+      await expect(sec).toHaveAttribute("data-far", /./);
+    };
+    const note = (n: number) => {
+      const slot = sec.locator(".obj-slot:has(.note-card)", { hasText: `Brief ${n}` });
+      return { slot, row: slot.locator(".frame-card > .frame-header"), label: slot.locator(".frame-card > .far-name") };
+    };
+    const carry = async (from: { x: number; y: number }) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 60, from.y + 60, { steps: 8 });
+      await expect(sec.locator("[data-flow-carry]")).toHaveCount(1);
+      await expect(sec).toHaveAttribute("data-far", /./);
+      await page.mouse.up();
+      await expect(sec.locator("[data-flow-carry]")).toHaveCount(0);
+      await settle(page, 600);
+    };
+
+    // at rest the label says its name; picked, a note wears no label: its own row is drawn, with its grip
+    await small();
+    const picked = note(2);
+    await expect(picked.label).toBeVisible();
+    await expect(picked.row).toHaveCSS("opacity", "0");
+    await sec.screenshot({ path: `${SHOTS}/carry-${colorScheme}_1-rest.png` });
+    await selectCard(picked.slot);
+    await settle(page, 500);
+    await expect(sec).toHaveAttribute("data-far", /./);
+    await expect(picked.label).toBeHidden();
+    await expect(picked.row).toHaveCSS("opacity", "1");
+    await sec.screenshot({ path: `${SHOTS}/carry-${colorScheme}_2-picked.png` });
+    const grip = (await picked.row.locator(".grip").boundingBox())!;
+    await carry({ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 });
+
+    // one nobody picked is carried by its label
+    await page.reload();
+    await waitLive(page);
+    await frame(page, "all");
+    await settle(page, 900);
+    await small();
+    const rest = note(6);
+    await expect(rest.label).toBeVisible();
+    const top = (await rest.label.boundingBox())!;
+    await carry({ x: top.x + top.width / 2, y: top.y + top.height / 2 });
     await context.close();
   });
 }
