@@ -152,6 +152,33 @@ test("room theme --color-dim maintains legibility (>= 70% over-room mix)", () =>
   assert.ok(Number(dimMatch[1]) >= 70, `.f-room --color-dim mix is ${dimMatch[1]}%, expected >= 70%`);
 });
 
+test("WCAG 2.2 AA (>= 4.5:1): .f-room --color-on-fill passes on every solid state/accent fill", () => {
+  const clean = stripComments(TOKENS_CSS);
+  const roomBlock = clean.match(/\.f-room,[\s\S]*?\{([\s\S]*?)\}/);
+  assert.ok(roomBlock, "expected .f-room theme block in tokens.css");
+  const body = roomBlock[1];
+  const shade = clean.match(/--color-room-shade\s*:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const overRoom = clean.match(/--color-over-room\s*:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  assert.ok(shade && overRoom, "expected --color-room-shade and --color-over-room");
+  const resolve = (name: string) => {
+    const val = body.match(new RegExp(`--color-${name}\\s*:\\s*([^;]+)`))?.[1]?.trim();
+    if (!val) return null;
+    if (val === "var(--color-over-room)") return overRoom;
+    if (val === "var(--color-room-shade)") return shade;
+    return /^#[0-9a-fA-F]{3,6}$/.test(val) ? val : null;
+  };
+  const onFill = resolve("on-fill");
+  assert.ok(onFill, "expected .f-room --color-on-fill");
+  const failures: string[] = [];
+  for (const fill of ["pulse", "volt", "agent", "ok", "warn", "bad"] as const) {
+    const hex = resolve(fill);
+    assert.ok(hex, `.f-room must declare --color-${fill} so solid fills stay legible over --color-on-fill`);
+    const ratio = contrastRatio(onFill, hex);
+    if (ratio < 4.5) failures.push(`room: --color-on-fill (${onFill}) on --color-${fill} (${hex}) = ${ratio.toFixed(2)}:1 (< 4.5:1)`);
+  }
+  assert.deepEqual(failures, [], `WCAG AA room on-fill contrast failures:\n${failures.join("\n")}`);
+});
+
 test("tokens.css defines baseline :focus-visible ring, forced-colors preservation, and accessibility primitives", () => {
   const clean = stripComments(TOKENS_CSS);
   // the ring is spelled once, as tokens; what is drawn is still 2px solid --color-pulse, 2px off the control

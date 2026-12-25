@@ -24,9 +24,17 @@ export function Select<T extends string = string>({
   className,
 }: SelectProps<T>) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
-  const current = options.find((o) => o.value === value) ?? options[0];
+  const selectedIndex = Math.max(0, options.findIndex((o) => o.value === value));
+  const current = options[selectedIndex] ?? options[0];
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveIndex(selectedIndex);
+  }, [open, selectedIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -34,7 +42,29 @@ export function Select<T extends string = string>({
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveIndex((i) => (i + 1) % Math.max(1, options.length));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveIndex((i) => (i - 1 + Math.max(1, options.length)) % Math.max(1, options.length));
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        setActiveIndex(0);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        setActiveIndex(Math.max(0, options.length - 1));
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        const picked = options[activeIndex];
+        if (picked) onChange(picked.value);
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKey, true);
@@ -42,11 +72,12 @@ export function Select<T extends string = string>({
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [open]);
+  }, [open, activeIndex, options, onChange]);
 
   return (
     <div ref={wrapRef} className={[s.selectWrap, className ?? ""].filter(Boolean).join(" ")}>
       <button
+        ref={triggerRef}
         type="button"
         className={s.selectTrigger}
         aria-label={label}
@@ -63,16 +94,20 @@ export function Select<T extends string = string>({
       </button>
       {open && (
         <ul id={listId} className={s.selectList} role="listbox" aria-label={label}>
-          {options.map((opt) => {
+          {options.map((opt, idx) => {
             const selected = opt.value === value;
+            const active = idx === activeIndex;
             return (
               <li key={opt.value} role="option" aria-selected={selected}>
                 <button
                   type="button"
-                  className={[s.selectOption, selected ? s.selectOptionSelected : ""].filter(Boolean).join(" ")}
+                  tabIndex={-1}
+                  className={[s.selectOption, selected || active ? s.selectOptionSelected : ""].filter(Boolean).join(" ")}
+                  onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => {
                     onChange(opt.value);
                     setOpen(false);
+                    triggerRef.current?.focus();
                   }}
                 >
                   <span>{opt.label}</span>

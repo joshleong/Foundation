@@ -496,6 +496,9 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   --field-line: inset 0 0 0 var(--ring-w) var(--color-pulse);
   --color-agent: var(--color-over-room);
   --color-agent-dim: color-mix(in srgb, var(--color-over-room) 18%, transparent);
+  --color-ok: #d9d9d9;
+  --color-warn: #f5c542;
+  --color-bad: #f27a3a;
   --color-on-fill: var(--color-room-shade);
   --color-media-outline: rgb(255 255 255 / 0.1);
   --shadow-sheet: none;

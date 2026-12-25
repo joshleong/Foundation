@@ -32,7 +32,7 @@
 .btnPrimary {
   background: var(--color-frost);
   border-color: var(--color-frost);
-  color: var(--color-void);
+  color: var(--color-on-fill);
 }
 
 .btnAccent {
