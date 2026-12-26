@@ -4522,8 +4522,8 @@
       "kind": "plan",
       "milestone": "company",
       "area": "grid",
-      "status": "doing",
-      "body": "Josh, 2026-12-24: “serious procedural and parametric rendering system for many of the text objects and primitives”, camera and finger gestures, and “super fast agents that respond to voice mode”.\n\nBuilt: every card's words drawn as a function of their size, spoken commands done in the page, one small model call for the rest, cards that fly between sections, move_cards for agents, and hand control by camera. Checked in `docs/evidence/2026-12-25_continuous-grid/`.\n\nLeft: a person trying hands with a real camera; the model call tried with a real model. After that: one grammar for spoken commands shared with voice control; a primitive supplying its own marks instead of having them read from its page; an agent's cursor and its write going together, so nothing waits."
+      "status": "review",
+      "body": "Josh, 2026-12-24: “serious procedural and parametric rendering system for many of the text objects and primitives”, camera and finger gestures, and “super fast agents that respond to voice mode”.\n\nBuilt: every card's words drawn as a function of their size, spoken commands done in the page, one small model call for the rest, cards that fly between sections, move_cards for agents, and hand control by camera. Checked in `docs/evidence/2026-12-25_continuous-grid/`.\n\nHands carry a card, pull the grid and zoom it with a jointed hand model in front of the camera (`docs/evidence/2026-12-25_hands-tested/`).\n\nLeft: a person trying hands with a real camera; the model call tried with a real model. After that: one grammar for spoken commands shared with voice control; a primitive supplying its own marks instead of having them read from its page; an agent's cursor and its write going together, so nothing waits."
     }
   ]
 }
