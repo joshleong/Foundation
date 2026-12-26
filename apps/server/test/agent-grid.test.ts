@@ -349,3 +349,47 @@ test("connect data: a table's rows into a node's port and its words into a note;
   assert.equal(noteTextOf(getBoard(g.board).doc, { id: out.id }), "1 × Shade\n5 × Arm\n1 × Base");
   assert.equal(((await runTool(g.agent, "read_card", { id: totals.id })) as { values: Record<string, unknown> }).values["1,1"], 7);
 });
+
+test("move_cards puts many cards in one section in one step, in the order given, and leaves what an archived section keeps", async () => {
+  const g = await joshsGrid("Moving many");
+  const ids = editBoard(g.board, "test", (doc) => {
+    const m = boardMaps(doc);
+    return Array.from({ length: 40 }, (_, i) => {
+      const id = `note_m${i}`;
+      m.objects.set(id, { id, kind: "note", sectionId: g.mood, name: `N${i}`, x: 9, y: 9, float: true, free: true, cell: { c: 3, r: 3 }, bornAt: 100 + i, w: 200, h: 100, text: "" } as never);
+      return id;
+    });
+  });
+  let updates = 0;
+  const doc = getBoard(g.board).doc;
+  const count = () => void updates++;
+  doc.on("update", count);
+  const order = ["media_pile", ...[...ids].reverse()];
+  const out = (await runTool(g.agent, "move_cards", { ids: order, section: "Picks", request_id: "mv1" })) as { section: string; moved: number; stayed: string[] };
+  doc.off("update", count);
+  assert.deepEqual(out, { section: "Picks", moved: 41, stayed: [] });
+  // one change to the board, not one a card (the run's own log of it may be another)
+  assert.ok(updates <= 2, `${updates} updates`);
+  const there = [...g.m().objects.values()].filter((o) => o.sectionId === g.picks).sort((a, b) => (a.flowAt ?? a.bornAt) - (b.flowAt ?? b.bornAt));
+  assert.deepEqual(there.map((o) => o.id), order);
+  for (const o of there) assert.ok(!o.float && !("cell" in o) && !("free" in o), "the place it had in the other section is not carried along");
+  assert.deepEqual(placedMap(doc).get("media_pile"), { by: josh.id, name: josh.name, at: 5 }, "who put it on the grid is not rewritten by a move");
+  assert.equal(placedMap(doc).get("note_m0"), undefined);
+
+  // nothing goes into an archived section, nor out of one; and a card that isn't there stops the whole move
+  await assert.rejects(async () => runTool(g.agent, "move_cards", { ids: ["note_m1"], section: g.old }), /archived/);
+  await assert.rejects(async () => runTool(g.agent, "move_cards", { ids: ["note_m1", "note_old"], section: "Shop" }), /archived/);
+  await assert.rejects(async () => runTool(g.agent, "move_cards", { ids: ["note_m1", "nope"], section: "Shop" }), /no card nope/);
+  assert.equal(g.m().objects.get("note_m1")!.sectionId, g.picks);
+
+  // one card moved with update_card lands by the same rule: after the rest, without the place it had, and not out of an archive
+  editBoard(g.board, "test", (doc) => {
+    const m = boardMaps(doc);
+    m.objects.set("note_m1", { ...m.objects.get("note_m1")!, cell: { c: 2, r: 2 }, flowAt: 1 } as never);
+  });
+  await runTool(g.agent, "update_card", { id: "note_m1", section: "Shop", name: "Moved" });
+  const moved = g.m().objects.get("note_m1")!;
+  assert.deepEqual([moved.sectionId, moved.name, "cell" in moved], [g.shop, "Moved", false]);
+  for (const o of g.m().objects.values()) if (o.sectionId === g.shop && o.id !== "note_m1") assert.ok((o.flowAt ?? o.bornAt) < moved.flowAt!);
+  await assert.rejects(async () => runTool(g.agent, "update_card", { id: "note_old", section: "Shop" }), /archived/);
+});

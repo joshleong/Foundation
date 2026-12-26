@@ -52,7 +52,7 @@ import { api } from "../lib/api";
 import { ingest } from "../lib/ingest";
 import { holdsKeys } from "../lib/keysHeld";
 import { getState, requestSnap } from "../state/store";
-import { closeSheets, closeSpaceTab, getUi, noteSpaceOpen, setUi, sheetOpen, toast, togglePane, toggleSearch, toggleSession, useUi } from "../state/ui";
+import { closeSheets, closeSpaceTab, getUi, noteSpaceOpen, setUi, sheetOpen, toast, togglePane, toggleSearch, toggleSession, useUi, useToast } from "../state/ui";
 import { installLongPress } from "../lib/touch";
 import { installSheetExit } from "./sheetExit";
 import { RecorderHost } from "../capture/RecorderHost";
@@ -489,28 +489,28 @@ function SheetScrim() {
 }
 
 function Toast() {
-  const ui = useUi();
-  const isError = ui.toast?.tone === "bad";
+  const said = useToast();
+  const isError = said?.tone === "bad";
   return (
     <>
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {ui.toast && !isError ? ui.toast.text : ""}
+        {said && !isError ? said.text : ""}
       </div>
       <div className="sr-only" role="alert" aria-live="assertive" aria-atomic="true">
-        {ui.toast && isError ? ui.toast.text : ""}
+        {said && isError ? said.text : ""}
       </div>
       <AnimatePresence>
-        {ui.toast && (
+        {said && (
           <motion.div
-            key={ui.toast.at}
-            className={`toast f-glass tone-${ui.toast.tone ?? "plain"}`}
+            key={said.at}
+            className={`toast f-glass tone-${said.tone ?? "plain"}`}
             aria-hidden="true"
             initial={{ opacity: 0, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, transition: { duration: 0.14 } }}
             transition={{ type: "spring", stiffness: 300, damping: 24 }}
           >
-            {ui.toast.text}
+            {said.text}
           </motion.div>
         )}
       </AnimatePresence>

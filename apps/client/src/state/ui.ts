@@ -38,7 +38,6 @@ export interface UiState {
   view: "grid" | "company";
   /** the card in use (lib/cardUse.ts): ⌘/Ctrl-clicked or full screen, it alone takes the pointer and the wheel */
   engaged: string | null;
-  toast: { text: string; tone?: "ok" | "warn" | "bad" | "agent"; at: number } | null;
   /** the left pane: open or folded away, and which of its two faces shows */
   pane: boolean;
   paneW: number;
@@ -171,7 +170,6 @@ let ui: UiState = {
   watching: false,
   view: "grid",
   engaged: null,
-  toast: null,
   // the side menu is open the first time (2026-11-15): it is how you get to a grid
   pane: s0.pane ?? true,
   paneW: clampW(s0.paneW, WIDTHS.pane),
@@ -354,11 +352,20 @@ export function toggleTool(id: ToolId) {
   setUi({ tool: ui.tool === id ? null : id });
 }
 
+/** what the page last said. A store of its own: every section reads UiState, and none of them is drawn again for a few words */
+export interface Toast { text: string; tone?: "ok" | "warn" | "bad" | "agent"; at: number }
+let said: Toast | null = null;
+const toastSubs = new Set<() => void>();
+const setToast = (t: Toast | null) => {
+  said = t;
+  for (const f of toastSubs) f();
+};
+export const useToast = () => useSyncExternalStore((f) => (toastSubs.add(f), () => void toastSubs.delete(f)), () => said);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
-export function toast(text: string, tone?: NonNullable<UiState["toast"]>["tone"]) {
-  setUi({ toast: { text, tone, at: Date.now() } });
+export function toast(text: string, tone?: Toast["tone"]) {
+  setToast({ text, tone, at: Date.now() });
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => setUi({ toast: null }), 3600);
+  toastTimer = setTimeout(() => setToast(null), 3600);
 }
 
 const sid = () => `ses_${Math.random().toString(36).slice(2, 12)}`;

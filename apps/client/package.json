@@ -25,6 +25,7 @@
     "@foundation/vault": "*",
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.1",
+    "@mediapipe/tasks-vision": "0.10.35",
     "@novnc/novnc": "1.4.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-opener": "^2",

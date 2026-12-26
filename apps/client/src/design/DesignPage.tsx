@@ -13,6 +13,9 @@ import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
 import { VoiceDesk } from "../shell/VoiceDesk";
+import { FLOWFORM } from "../backend/line";
+import { HandRing, HandsCard } from "../hands/Hands";
+import "./ink-demo.css";
 import { TalkLauncher } from "../shell/Talk";
 import { RegionDemo } from "../shell/VoiceRegion";
 import { CouncilTalkView } from "../shell/CouncilTalk";
@@ -1927,6 +1930,24 @@ function DesignSections() {
         <CrewDemo />
         <CrewFacesDemo />
       </Section>
+
+      {!FLOWFORM && <Section title="Hands" note="The hand button in the bottom bar opens the camera, and a hand in front of it is a ring on the grid. The ring closes as thumb and finger do, and is full while they hold: a card by its bar, or the paper. Both hands holding pull the paper closer or further. The small picture is a mirror, and says what to do next. Hands press no buttons. The picture never leaves the device.">
+        <div className="voice-specimens" data-hands-demo>
+          {(["f-day", "f-night"] as const).map((time) => (
+            <div key={time} className={`hands-demo ${time}`}>
+              <div className="hands-demo-rings">
+                {[[0, false], [0.6, false], [1, true]].map(([close, held], i) => (
+                  <span key={i}><HandRing close={close as number} held={held as boolean} /></span>
+                ))}
+              </div>
+              <HandsCard state="starting" seen={0} />
+              <HandsCard state="on" seen={0} />
+              <HandsCard state="on" seen={1} />
+              <HandsCard state="on" seen={2} />
+            </div>
+          ))}
+        </div>
+      </Section>}
 
       <Section title="Voice control" note="Preview one spoken or typed step. Draw around a detail to limit the next action to that area. These examples stay on the page.">
         <div className="voice-specimens voice-launcher-demo">

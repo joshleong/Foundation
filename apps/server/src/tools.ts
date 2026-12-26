@@ -44,6 +44,7 @@ import {
   uid,
   type LinkDoc,
   type NoteDoc,
+  type ObjectDoc,
   NOTE_SIZES,
   MARGIN_NOTE_CHARS,
   NOTE_SIDES,
@@ -358,6 +359,24 @@ function cardSection(doc: Y.Doc, section?: string) {
   const { host: _hosted, ...rest } = sec;
   boardMaps(doc).sections.set(sec.id, rest);
   return rest;
+}
+
+/**
+ * Cards put in a section by a tool: after the last card there, in every mode, in this order (cards are read by flowAt,
+ * or by when they were made). The place each had belongs to the section it leaves, so it is not carried along; an
+ * archived section keeps its cards, so nothing is taken out of one.
+ */
+function putInSection<T extends ObjectDoc>(m: ReturnType<typeof boardMaps>, cards: T[], sectionId: string): T[] {
+  const moving = new Set(cards.map((o) => o.id));
+  let last = 0;
+  for (const o of m.objects.values()) if (o.sectionId === sectionId && !moving.has(o.id)) last = Math.max(last, o.flowAt ?? o.bornAt);
+  return cards.map((o, i) => {
+    const { side: _side, free: _free, cell: _cell, ...kept } = o;
+    return { ...kept, sectionId, x: 0, y: 0, float: false, flowAt: last + 1 + i } as unknown as T;
+  });
+}
+function mayLeave(m: ReturnType<typeof boardMaps>, o: ObjectDoc) {
+  if (m.sections.get(o.sectionId)?.archived) throw new HttpError(409, `“${o.name}” is in an archived section, which keeps its cards`);
 }
 
 /**
@@ -768,13 +787,11 @@ export const TOOLS: BoardTool[] = [
         const m = boardMaps(doc);
         const o = m.objects.get(id);
         if (!o) throw new Error(`no card ${id}`);
-        const next = { ...o } as Record<string, unknown>;
+        if (section) mayLeave(m, o);
+        const sec = section ? cardSection(doc, section) : null;
+        const next = { ...(sec && sec.id !== o.sectionId ? putInSection(m, [o], sec.id)[0] : o) } as Record<string, unknown>;
         for (const [k, v] of Object.entries(patch)) if (v !== undefined) next[k] = v;
-        if (section) {
-          const sec = cardSection(doc, section);
-          next.sectionId = sec.id;
-          next.float = false;
-        }
+        if (sec) next.float = false;
         if (markdown !== undefined && o.kind === "note" && o.ref) throw new HttpError(400, `This card shows the note page “${o.ref}”: write its words with update_card on that board (board "${o.ref}", id "${NOTE_BODY}")`);
         const isText = o.kind === "note" && !!(o as NoteDoc).line;
         if ((size_px !== undefined || effect !== undefined || voice !== undefined) && !isText) throw new HttpError(400, "size_px, effect and voice are a Text's (made with add_text); a note's size is its text_size");
@@ -801,6 +818,37 @@ export const TOOLS: BoardTool[] = [
       });
       touch(ctx, id, `updated a card`);
       return "ok";
+    },
+  }),
+  def({
+    name: "move_cards",
+    description:
+      "Put several cards in one section at once, in the order given (ids; read_board lists them): the fast way to gather, group or sort what is on the grid. They join the cards already there, after them. One call moves up to 200 cards in one step that everyone sees fly to their place, so use it instead of update_card for more than one card. A card that is pinned over its section, or is the app that fills it, stays and is listed in `stayed`.",
+    schema: z.object({
+      ids: z.array(z.string()).min(1).max(200),
+      section: z.string().describe("the section's name or id; made if there is none with that name"),
+      request_id: z.string().optional(),
+    }),
+    write: true,
+    run: (ctx, { ids, section }) => {
+      const out = editBoard(ctx.boardId, "agent", (doc) => {
+        const m = boardMaps(doc);
+        // everything is checked before anything moves
+        const cards = [...new Set(ids)].map((id) => {
+          const o = m.objects.get(id);
+          if (!o) throw new HttpError(404, `no card ${id} on this board. read_board lists them.`);
+          mayLeave(m, o);
+          return o;
+        });
+        const goes = cards.filter((o) => !o.pinned && m.sections.get(o.sectionId)?.host !== o.id);
+        if (!goes.length) return { section: section, moved: 0, stayed: cards.map((o) => o.id) };
+        const sec = cardSection(doc, section);
+        const moving = new Set(goes.map((o) => o.id));
+        for (const o of putInSection(m, goes, sec.id)) m.objects.set(o.id, o);
+        return { section: sec.name, moved: goes.length, stayed: cards.filter((o) => !moving.has(o.id)).map((o) => o.id) };
+      });
+      if (out.moved) touch(ctx, undefined, `moved ${plural(out.moved, "card")} to “${out.section}”`);
+      return out;
     },
   }),
   def({

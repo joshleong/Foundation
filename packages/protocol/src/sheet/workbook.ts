@@ -66,6 +66,9 @@ interface NameUse {
   unresolved: boolean;
 }
 
+/** a formula in `dependent` reads `source` */
+type Edge = { source: string; dependent: string };
+
 export class Workbook {
   private tables = new Map<string, TableData>();
   private nameIndex = new Map<string, string>(); // normalized name -> tableId
@@ -80,6 +83,8 @@ export class Workbook {
   /** cells whose formulas read by name (a column's header, a card), and what those names resolved to */
   private nameUses = new Map<CellKey, NameUse>();
   private resolver: NameResolver | null = null;
+  /** what tableDependencies and objectDependencies last answered: every card on a grid asks at every change */
+  private edges: { tables?: Edge[]; objects?: Edge[] } = {};
 
   /** who says what a name outside the tables means; formulas that read such names are worked out again */
   setResolver(resolver: NameResolver | null) {
@@ -249,6 +254,7 @@ export class Workbook {
       }
     }
     this.deps.set(key, depKeys);
+    this.edges = {};
     for (const d of depKeys) {
       let set = this.dependents.get(d);
       if (!set) {
@@ -344,6 +350,7 @@ export class Workbook {
     this.nameUses.delete(key);
     const old = this.deps.get(key);
     if (old) {
+      this.edges = {};
       for (const d of old) this.dependents.get(d)?.delete(key);
       this.deps.delete(key);
     }
@@ -590,6 +597,7 @@ export class Workbook {
     this.deps.clear();
     this.dependents.clear();
     this.nameUses.clear();
+    this.edges = {};
     this.recalcAllFormulas();
     this.notify(tableId, new Set(moved.keys()));
   }
@@ -617,9 +625,10 @@ export class Workbook {
    * one {source, dependent} pair per pair of tables where a formula in
    * `dependent` reads cells of `source`.
    */
-  tableDependencies(): Array<{ source: string; dependent: string }> {
+  tableDependencies(): readonly Edge[] {
+    if (this.edges.tables) return this.edges.tables;
     const seen = new Set<string>();
-    const out: Array<{ source: string; dependent: string }> = [];
+    const out: Edge[] = [];
     for (const [cell, depSet] of this.deps) {
       const dependent = cell.slice(0, cell.indexOf("|"));
       for (const dep of depSet) {
@@ -631,16 +640,17 @@ export class Workbook {
         out.push({ source, dependent });
       }
     }
-    return out;
+    return (this.edges.tables = out);
   }
 
   /**
    * Data-flow edges from cards and sections into tables: one {source, dependent}
    * pair per object a formula in `dependent` reads (a note's text, a port, a section's counts).
    */
-  objectDependencies(): Array<{ source: string; dependent: string }> {
+  objectDependencies(): readonly Edge[] {
+    if (this.edges.objects) return this.edges.objects;
     const seen = new Set<string>();
-    const out: Array<{ source: string; dependent: string }> = [];
+    const out: Edge[] = [];
     for (const [cell, use] of this.nameUses) {
       const dependent = cell.slice(0, cell.indexOf("|"));
       for (const source of use.objects) {
@@ -650,7 +660,7 @@ export class Workbook {
         out.push({ source, dependent });
       }
     }
-    return out;
+    return (this.edges.objects = out);
   }
 
   // ---------- subscriptions ----------

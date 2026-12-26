@@ -1,0 +1,7 @@
+/* Cards on their way from one section to another (fly.ts), over every section, in the world's own px. */
+.flying {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: var(--z-float);
+  pointer-events: none;
+}

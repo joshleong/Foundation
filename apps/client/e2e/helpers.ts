@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 /** :1450 by default; E2E_CLIENT_PORT moves it (Windows can reserve 1437–1536 at boot) */
 export const CLIENT = `http://localhost:${process.env.E2E_CLIENT_PORT ?? 1450}`;
@@ -151,9 +152,9 @@ export async function sectionBox(page: Page, name: string) {
   return { id, ...box };
 }
 
-export async function frame(page: Page, kind: "all" | "section", id?: string) {
+export async function frame(page: Page, kind: "all" | "section" | "object", id?: string) {
   await page.evaluate(([k, i]) => {
-    (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: k === "all" ? { kind: "all", nonce: Math.random() } : { kind: "section", id: i, nonce: Math.random() } });
+    (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: k === "all" ? { kind: "all", nonce: Math.random() } : { kind: k, id: i, nonce: Math.random() } });
   }, [kind, id] as const);
   await settle(page, 1200);
 }
@@ -175,4 +176,14 @@ export async function noteMenuPick(page: Page, slot: Locator, label: RegExp) {
   const pill = await selectCard(slot);
   await pill.locator("[data-card-more]").click();
   await page.locator(".context-menu").getByRole("button", { name: label }).click();
+}
+
+/** a kept grid (docs/grids/<kept>.grid.json) opened as a new one, once its cards are there and still */
+export async function openKept(context: BrowserContext, page: Page, kept: string, name: string) {
+  const grid = JSON.parse(readFileSync(new URL(`../../../docs/grids/${kept}.grid.json`, import.meta.url), "utf8"));
+  const made = await context.request.post(`${CLIENT}/api/grids`, { data: { grid, name, request_id: `${name}-${Date.now()}` } });
+  expect(made.ok(), await made.text()).toBe(true);
+  await page.goto(`/?board=${((await made.json()) as { board: string }).board}`);
+  await waitLive(page);
+  await settle(page, 1200);
 }

@@ -1,3 +1,4 @@
+import { inkWords } from "../ink/surface";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { usePaperColor } from "../lib/cardPaper";
 import { createPortal } from "react-dom";
@@ -14,7 +15,7 @@ import { EmojiPicker } from "../chat/EmojiPicker";
 import { FONT_LABEL, INK_LABEL, LIST_LABEL, VOICE_LABEL } from "./textFormat";
 import "./text-view.css";
 
-/** text set under this is a bar once its section is drawn small; larger, it is the label that still reads (far-detail.css) */
+/** text set under this is a bar once its section is drawn small, on Foundation Beta (far-detail.css) */
 const FAR_SMALL_TEXT = 28;
 
 interface Props {
@@ -270,6 +271,8 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
       data={{ text: note.id, ...(paper && { "card-paper": paper }) }}
     >
       <div
+        // letters that move by themselves are the page's at every size
+        ref={letterFx ? undefined : inkWords}
         className="text-inner"
         data-font={note.font}
         data-voice={note.voice}
