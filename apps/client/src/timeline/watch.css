@@ -45,7 +45,8 @@ body.is-watching :is(.hud, .side-pane) *::before,
 body.is-watching :is(.hud, .side-pane) *::after {
   animation: none !important;
 }
-body.is-watching :is(.sec-face-tools, .sec-layout, .section-rest, .section-count, .section-empty, .port, .port-rail, .card-pill, .sec-mode-chip, .toast) {
+/* (a room screen, screens/ScreenPage.tsx, is the same picture without the build: one list of what it never shows) */
+body:is(.is-watching, .is-room-screen) :is(.sec-face-tools, .sec-layout, .section-rest, .section-count, .section-empty, .port, .port-rail, .card-pill, .sec-mode-chip, .toast) {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;

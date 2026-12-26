@@ -31,21 +31,35 @@ import { BackToGrid } from "./BackToGrid";
 import "./image-view.css";
 
 // ---- which picture is open, for this window
-let openId: string | null = null;
+/** a card, and which of its pictures (0 for a card of one) */
+export interface ShownPicture {
+  id: string;
+  i: number;
+}
+let shown: ShownPicture | null = null;
 /** this card's pictures only, not the rest of its section's (presenting a pile) */
 let alone = false;
 const subs = new Set<() => void>();
 const tell = () => subs.forEach((f) => f());
+const show = (p: ShownPicture | null) => {
+  shown = p;
+  tell();
+};
 export function openImage(id: string, only = false) {
-  openId = id;
+  const m = getState().media[id];
   alone = only;
-  tell();
+  show({ id, i: m ? stackIndex(m) : 0 });
 }
-export function closeImage() {
-  openId = null;
-  tell();
+export const closeImage = () => show(null);
+export const imageOpen = () => shown?.id ?? null;
+/** the picture showing now, as one steps through them: what a room screen that follows this window shows too (screens/lead.ts) */
+export const shownPicture = () => shown;
+/** show exactly this picture, or none: the room screen's side of it */
+export function showPicture(p: ShownPicture | null) {
+  if (p?.id === shown?.id && p?.i === shown?.i) return;
+  if (!shown) alone = false;
+  show(p);
 }
-export const imageOpen = () => openId;
 function subscribeImageView(fn: () => void) {
   subs.add(fn);
   return () => subs.delete(fn);
@@ -114,25 +128,22 @@ function filled(aspect: number, foot: number): R {
 const fromTo = (a: R, b: R) => `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${a.w / b.w}, ${a.h / b.h})`;
 
 export function ImageViewLayer() {
-  const id = useImageOpen();
-  if (!id) return null;
-  return <ImageView first={id} />;
+  const now = useSyncExternalStore(subscribeImageView, shownPicture, () => null);
+  if (!now) return null;
+  return <ImageView now={now} />;
 }
 
-function ImageView({ first }: { first: string }) {
+function ImageView({ now }: { now: ShownPicture }) {
   const tick = useSyncExternalStore(subscribe, getState);
-  const [show, setShow] = useState<{ id: string; i: number }>(() => {
-    const m = getState().media[first];
-    return { id: first, i: m ? stackIndex(m) : 0 };
-  });
-  const id = show.id;
+  const first = useRef(now.id).current;
+  const id = now.id;
   const only = useRef(alone).current;
   const [dir, setDir] = useState<"next" | "prev" | null>(null);
   const [leaving, setLeaving] = useState(false);
   const media: MediaMeta | undefined = getState().media[id];
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const list = useMemo(() => (!media ? [] : only ? [media] : sectionMedia(media.sectionId)).flatMap(framesOf), [media, tick, only]);
-  const found = list.findIndex((f) => f.card.id === id && f.i === show.i);
+  const found = list.findIndex((f) => f.card.id === id && f.i === now.i);
   // the pile lost a picture while it was looked through: its first
   const at = found < 0 ? list.findIndex((f) => f.card.id === id) : found;
   const seen: Frame | undefined = list[at];
@@ -177,7 +188,7 @@ function ImageView({ first }: { first: string }) {
     const dx = dir === "next" ? 48 : -48;
     const a = el.animate([{ transform: `translateX(${dx}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: EASE });
     return () => a.cancel();
-  }, [id, show.i, dir]);
+  }, [id, now.i, dir]);
 
   // ---- out: back into the card it shows now, and the grid as it was
   const close = useCallback(() => {
@@ -189,9 +200,9 @@ function ImageView({ first }: { first: string }) {
     back.style.pointerEvents = "none";
     const r0 = onGrid(id);
     const r1 = el.getBoundingClientRect();
-    const now: R = { x: r1.left, y: r1.top, w: r1.width, h: r1.height };
+    const from: R = { x: r1.left, y: r1.top, w: r1.width, h: r1.height };
     const anims = [
-      el.animate(r0 ? [{ transform: "none" }, { transform: fromTo(r0, now) }] : [{ transform: "none", opacity: 1 }, { transform: "scale(0.94)", opacity: 0 }], { duration: OUT_MS, easing: EASE, fill: "forwards" }),
+      el.animate(r0 ? [{ transform: "none" }, { transform: fromTo(r0, from) }] : [{ transform: "none", opacity: 1 }, { transform: "scale(0.94)", opacity: 0 }], { duration: OUT_MS, easing: EASE, fill: "forwards" }),
       back.animate([{}, { backgroundColor: "transparent" }], { duration: OUT_MS, easing: EASE, fill: "forwards" }),
     ];
     const bar = back.querySelector(".image-view-bar");
@@ -214,7 +225,7 @@ function ImageView({ first }: { first: string }) {
       if (list.length < 2) return;
       const next = list[(at + by + list.length) % list.length];
       setDir(by > 0 ? "next" : "prev");
-      setShow({ id: next.card.id, i: next.i });
+      show({ id: next.card.id, i: next.i });
     },
     [list, at, only, close],
   );
@@ -296,7 +307,7 @@ function ImageView({ first }: { first: string }) {
               aria-current={f.i === seen.i}
               onClick={() => {
                 setDir(f.i >= seen.i ? "next" : "prev");
-                setShow({ id, i: f.i });
+                show({ id, i: f.i });
               }}
             >
               <ProgressiveImage src={f.src} alt="" targetWidth={256} fit="cover" draggable={false} className={f.invert ? "is-invert" : undefined} />
