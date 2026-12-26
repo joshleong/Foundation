@@ -466,7 +466,8 @@ export function gridOutline(id: string, user: UserInfo): GridOutline {
   // a section's cards: its own, and those of every section inside it
   const within = (sec: string): string[] => [sec, ...all.filter((s) => s.parent === sec).flatMap((s) => within(s.id))];
   const sections = all
-    .filter((s) => !s.parent)
+    // an archived section is off the grid
+    .filter((s) => !s.parent && !s.archived)
     .sort((a, b) => a.r0 - b.r0 || a.c0 - b.c0)
     .slice(0, OUTLINE_SECTIONS)
     .map((s): OutlineSection => {

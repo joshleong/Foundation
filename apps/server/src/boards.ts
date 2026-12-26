@@ -191,6 +191,9 @@ export function getBoard(id: string): Board {
     if (origin && board.conns.has(origin as WebSocket)) {
       const ids = board.conns.get(origin as WebSocket)!;
       for (const c of added) ids.add(c);
+      // a window back after a dropped connection is "updated", not "added": its new socket holds its presence, unless
+      // another open socket does (nobody takes a presence that is someone's)
+      for (const c of updated) if (!ids.has(c) && ![...board.conns.values()].some((held) => held.has(c))) ids.add(c);
       for (const c of removed) ids.delete(c);
     }
     const enc = encoding.createEncoder();
@@ -437,7 +440,8 @@ export function whoIsOn(boardId: string): {
   for (const ids of board.conns.values()) for (const c of ids) owned.add(c);
   for (const [ws, ids] of board.conns) {
     const id = socketUser.get(ws);
-    if (!id) continue;
+    // a room screen (screens.ts) shows the grid; it isn't someone on it
+    if (!id || id.startsWith("screen:")) continue;
     for (const c of ids) {
       const st = states.get(c) as { user?: { name?: string; color?: string; agent?: boolean } } | undefined;
       if (!st?.user || st.user.agent) continue;
