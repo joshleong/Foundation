@@ -23,7 +23,8 @@ export type LocalFeature =
   | "vision"
   | "places"
   | "localDev"
-  | "factoryform";
+  | "factoryform"
+  | "artbooks";
 
 export interface ServerCapabilities {
   loaded: boolean;
@@ -67,6 +68,7 @@ export const DEFAULT_CAPABILITIES: ServerCapabilities = {
     places: true,
     localDev: true,
     factoryform: true,
+    artbooks: true,
   },
   chat: true,
   grids: "all",

@@ -83,6 +83,7 @@ import { answerAsk, startMachineAsks } from "./machineasks.ts";
 import { answerAppToolAsk } from "./apptools.ts";
 import { createPlanCard, movePlanCard, readPlan, syncPlan, type NewCard } from "./plan.ts";
 import { planGridRoutes } from "./plangrid.ts";
+import { artBookRoutes, startArtBooks } from "./artbooks.ts";
 import { startDigest } from "./digest.ts";
 import { boardHasChannel, buildSlackBoard, fromBridge, joinFor, setAgents, setCurator, slackLiveStatus, startSlackLive, syncChannel, type BridgeMessage } from "./slacklive.ts";
 import { avatarRoutes, onServerAvatars, startAvatars } from "./avatars.ts";
@@ -120,6 +121,8 @@ startMachineIo();
 startHostedIo();
 // the Slack board: read in turn while the Slack app is quiet; its agents are ordinary crew runs
 startSlackLive();
+// the games' art books an admin connected here (artbooks.ts)
+startArtBooks();
 setCurator((o) => startRun(o));
 
 const r = new Router();
@@ -393,6 +396,8 @@ r.post("/api/plan/sync", async (req) => {
 });
 // the Plan grid: feedback on a card, the plan's live changes, and the evidence each slice left (plangrid.ts)
 planGridRoutes(r);
+// the games' art books: their items, files and changes, and what people say of them (artbooks.ts)
+artBookRoutes(r);
 
 // who may edit a board: an admin, in person (an admin's agent token can't change roles)
 r.post("/api/boards/:id/people", async (req) => {

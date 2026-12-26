@@ -4089,6 +4089,7 @@ const PANEL_SIZE: Record<PanelMeta["panel"], [number, number]> = {
   grid: [720, 520],
   kanban: [1480, 980],
   plancard: [400, 330],
+  artcard: [380, 360],
   design: [1180, 900],
   pipeline: [1480, 330],
   collection: [360, 420],

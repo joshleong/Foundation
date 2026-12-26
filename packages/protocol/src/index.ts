@@ -48,6 +48,7 @@ export * from "./hosted.ts";
 export * from "./council.ts";
 export * from "./voice.ts";
 export * from "./plan.ts";
+export * from "./art.ts";
 export * from "./formtools.ts";
 export * from "./factorytwin.ts";
 export * from "./vision.ts";
@@ -547,6 +548,7 @@ export type PanelKind =
   | "grid" // a grid inside this one (2026-11-15): the section that holds it stands for a child grid and opens it
   | "kanban" // a kanban board: columns of cards moved between them (the plan is one)
   | "plancard" // one card of Foundation's plan, drawn live from the server's file (`source`: the plan card's id, or PLAN_SUMMARY); feedback on it is the server's (plan.ts)
+  | "artcard" // a picture, film or 3D object of a game's art book, drawn live (`source`: "<book>/<item id>"); its verdict and notes are the book's (art.ts)
   | "design" // a chapter of the design language, live on its tokens
   | "uploader" // Foundation's avatars: the characters wired into it are avatars on every Foundation; it uploads them to main's starter set, pressed or on a timer (avatars.ts)
   | "collection" // a collector: gathers what the cards wired into it make (pictures, characters) and can lay it out in a section; tiles drag out as copies

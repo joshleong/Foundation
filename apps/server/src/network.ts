@@ -152,10 +152,10 @@ export function machineName(): string | null {
 /** the server itself listens beyond loopback (FOUNDATION_HOST): a rack or hand-made setup, outside the switch */
 const boundWide = () => !/^(127\.\d+\.\d+\.\d+|localhost|::1)$/i.test(config.host);
 
-function setting(key: string): string | null {
+export function getSetting(key: string): string | null {
   return one<{ value: string }>("select value from server_settings where key = ?", key)?.value ?? null;
 }
-function setSetting(key: string, value: string, by: string) {
+export function setSetting(key: string, value: string, by: string) {
   run("insert into server_settings (key, value, updated_at, updated_by) values (?, ?, ?, ?) on conflict(key) do update set value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by", key, value, networkClock.now(), by);
 }
 
@@ -459,6 +459,7 @@ export const LOCAL_ONLY: Array<[string | null, RegExp, string]> = [
   ["POST", /^\/api\/apps(\/probe)?$/, "Saving or probing an app"],
   ["POST", /^\/api\/boards\/[^/]+\/apps\/[^/]+\/asks\//, "Allowing an app's tool"],
   ["POST", /^\/api\/agent\/token$/, "Making an agent token"],
+  [null, /^\/api\/art\/books\/[^/]+$/, "Which art books are connected"],
   ["POST", /^\/api\/plan\/sync$/, "Syncing the plan with GitHub"],
   ["POST", /^\/api\/boards\/[^/]+\/characters\/[^/]+\/stages\//, "Spending credits on a character"],
 ];
