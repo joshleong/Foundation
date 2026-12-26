@@ -1,0 +1,26 @@
+.rp-card.paper-media:not(:has(> .rp-card-name)) {
+  position: relative;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.rp-card.is-media.paper-media img,
+.rp-card.is-media.paper-media video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  object-fit: contain;
+  pointer-events: none;
+}
+.rp-card.is-media.paper-media img.is-cover {
+  object-fit: cover;
+}
+.paper-media .paper-crop,
+.paper-media .paper-crop img {
+  position: absolute;
+  overflow: hidden;
+}
+.paper-media img.is-inverted {
+  filter: invert(var(--night-hard)) hue-rotate(calc(var(--night-hard) * 180deg));
+}

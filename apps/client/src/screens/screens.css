@@ -195,6 +195,16 @@ body.is-led .image-view-bar {
   font-size: var(--text-12);
   text-wrap: pretty;
 }
+.scr-stream {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  text-align: left;
+  margin-top: var(--space-3);
+}
+.scr-stream .send-link {
+  text-align: inherit;
+}
 .scr-hint code {
   font-family: var(--font-code);
 }

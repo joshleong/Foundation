@@ -9,6 +9,7 @@ import { restoreMeeting } from "./login/meetingReturn";
 import { CalendarConnect } from "./settings/CalendarConnect";
 import { MeetingDoor } from "./panels/MeetingDoor";
 import { Shell } from "./shell/Shell";
+import { BoardOutput } from "./presentation/BoardOutput";
 import { Tip } from "./shell/Tip";
 import { WindowControls } from "./shell/WindowControls";
 import { ServerSwitch } from "./backend/switch";
@@ -38,7 +39,9 @@ initScrollbars();
 // while a phone's keyboard is up, the app is as tall as what is still in view
 installKeyboardFit();
 // the desktop app asks its signed feed for a new version a few seconds after it opens (inert in a browser)
-startUpdates();
+// (a window that streams one grid is that grid and nothing else: presentation/BoardOutput.tsx)
+const boardOutput = !FLOWFORM && new URLSearchParams(window.location.search).has("output");
+if (!boardOutput) startUpdates();
 
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash);
@@ -176,4 +179,5 @@ function App() {
   );
 }
 
-export default App;
+// what this window is stays as it was opened, whatever its hash becomes
+export default boardOutput ? BoardOutput : App;
