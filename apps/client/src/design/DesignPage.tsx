@@ -5,6 +5,8 @@
  */
 
 import { ScreensDemo } from "./ScreensDemo";
+import { OutputDemo } from "../presentation/OutputDemo";
+import { StreamMark } from "../presentation/Stream";
 import { SendDemo } from "./SendDemo";
 import { VaultDemo } from "./VaultDemo";
 import { CodeSessionsDemo } from "./CodeSessionsDemo";
@@ -993,6 +995,7 @@ function DesignSections() {
                 <span className="tab-main">
                   <span className="tab-glyph">◉</span>
                   <span className="tab-title">Form Industries</span>
+                  <StreamMark live />
                   <span className="f-dot is-ok" />
                 </span>
                 <span className="tab-info">
@@ -1064,6 +1067,7 @@ function DesignSections() {
                   <span className="pane-row space-open">
                     <span className="pane-glyph">▦</span>
                     <span className="pane-label">Rim-drive fan</span>
+                    <StreamMark live={false} />
                   </span>
                 </div>
                 <div className="space-row" style={{ paddingLeft: 14 }}>
@@ -1077,6 +1081,7 @@ function DesignSections() {
                   <span className="pane-row space-open">
                     <span className="pane-glyph">◉</span>
                     <span className="pane-label">Form Industries</span>
+                    <StreamMark live />
                   </span>
                 </div>
               </section>
@@ -2061,6 +2066,10 @@ function DesignSections() {
 
       <Section title="Screens in the room" note={`2026-12-25, Josh: "stream foundation to the vibe board, perhaps we can put that in the clipboard app that's in the taskbar as well, push and present to screens, and allow us to select the board we want to stream." A screen is a display in the room (the Vibe Board's browser, a TV, any computer) paired with this server. In the Clipboard, under Send, on the same glass: Screens, and Pair a screen. Each screen is a row: a glyph tile by kind (a board on its feet for a Vibe Board, a screen on a stand for a TV or computer), its name, then in 11 px mist a dot (green when it checked in within 15 s, breathing while it shows a grid) and its state (Showing the grid · by whoever put it there, Following and whose view, Ready, Offline); then the grid to show (a picker, starting on the grid open here) and Show (the main action) or Stop when it already shows that grid; Follow me, a toggle where this window has a grid open, puts that grid up and keeps the screen on what this window shows; a glass pill at the top of the grid says who follows it, with Stop, and goes away with the rest while presenting. ✕ asks Keep or Forget. Pairing takes the code the display shows (mono, in caps, spaces and dashes ignored), a name and the kind. On the display itself, before it has a grid, the room's dark: Foundation · Screen, then the code as the largest thing Foundation draws, read across a room, and where to type it; once paired, its name at rest. Given a grid, it draws the grid live with no chrome, framed whole and framed again while nobody touches it, and the grid's name in a glass pill in the corner.`}>
         <ScreensDemo />
+      </Section>
+
+      <Section title="A grid in a window to stream" note={`What a display gets when it can't open Foundation: a window of one grid, shared from this computer in a casting app or a call. It is chosen where a paired screen is, in the grid's right-click menu under Show it on a display, and it is a row under Screens while it is open. The window draws the grid on its own tracks with the read-only card faces of a replay, no chrome, nothing to press: the width filled (scroll for the rows below), the whole grid, or its photos and muted clips one at a time. Beside the grid's name, in the side menu and on its tab, a pill says Ready (amber: open, not yet confirmed) or Streaming (the ok fill), because a person marked it: Foundation can't see the display. With no window open there is no pill and no button.`}>
+        <OutputDemo />
       </Section>
 
       <Section title="The vault" note={`2026-12-25, Josh: "a passwords and api key vault in clipboard ... using a pin code like in airformdata room a fun marimba tone ... thoughtfully designed cards as if it were iOS wallet, make it fun and physical, stack them and make them easy to pull out." The Clipboard's Vault tab, and the iPhone app's. Locked, it is a passcode pad you play: nine glass bars of a marimba (1 to 9 on the keyboard), a dot for each note; a struck bar flashes, lets go a ring and sounds; the wrong tune is a low knock and a shake, with amber dots; the right one climbs. Open, it is a wallet: dyed cards at a bank card's 1.586, heads showing at 56 px, the front one whole at the foot. Press one or pull it up and it slides out to the top with its lines under it while the rest drop into a pile; press or pull it down to put it back. What a card is shows in how it is made: a key has a chip, a computer its vents, an iPhone its outline, a service is a pass with notched sides. The dyes and monograms are our own, never a vendor's. A secret is dots until Show, which hides it again after 30 seconds; Copy is on every head in the stack, says how long the copy lasts, and never passes through the page. Below, pretend vaults with made-up cards: the locked one's tune is 7 8 9 4 5 6.`}>

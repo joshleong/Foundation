@@ -1,0 +1,73 @@
+.board-output {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-void);
+  color: var(--color-mist);
+  font: 500 var(--text-16) / 1.4 var(--font-sans);
+}
+.output-paper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--color-void);
+  color: var(--color-frost);
+  user-select: none;
+}
+.output-paper[data-view="width"] {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.output-extent {
+  position: absolute;
+  overflow: clip;
+}
+.output-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.output-grid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+.output-section {
+  position: absolute;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-paper);
+  box-shadow: var(--shadow-sheet);
+  background: var(--color-abyss);
+}
+/* a section's header is 42 px (state/store.ts SECTION_HEADER); its body starts under it */
+.output-title {
+  height: 42px;
+  padding-inline: var(--space-4);
+  background: var(--color-carrier-faint);
+  font: 600 var(--text-24) / 42px var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.output-body {
+  position: absolute;
+  inset: 42px 0 0;
+  overflow: hidden;
+}
+.output-demo {
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: var(--radius-paper);
+  border: 1px solid var(--color-line);
+  overflow: hidden;
+}

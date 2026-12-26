@@ -17,6 +17,7 @@ import { cardOf, fullscreenCard, installCardUse, modHeld } from "../lib/cardUse"
  */
 
 import { installGridKeys } from "../lib/gridUndo";
+import { watchOutputs } from "../presentation/streamStatus";
 import { installCardClipboard } from "../lib/cardClipboard";
 import { DetailPane } from "./DetailPane";
 import { Council, CouncilPreload } from "../characters/Council";
@@ -48,7 +49,7 @@ import { AppCanvas } from "./AppCanvas";
 export { KIND_GLYPH, KIND_NAME, type BoardRow, type SpaceKind } from "../lib/grids";
 import { SpaceInfo } from "./SpaceInfo";
 import { PageCanvas } from "./PageCanvas";
-import { api } from "../lib/api";
+import { api, SERVER } from "../lib/api";
 import { ingest } from "../lib/ingest";
 import { holdsKeys } from "../lib/keysHeld";
 import { getState, requestSnap } from "../state/store";
@@ -104,6 +105,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const systemGrid = place.kind === "settings" ? (SETTINGS_GRIDS[place.tab] ?? null) : null;
   // cards take input only when asked: ⌘/Ctrl-click, ⌘↵ / Ctrl+Enter full screen (lib/cardUse.ts)
   useEffect(() => installCardUse(), []);
+  // the windows streaming a grid from this browser: known here, so changing grids or folding a pane never loses one
+  useEffect(() => watchOutputs(user.id, SERVER), [user.id]);
   // a held finger is the right click (lib/touch.ts)
   useEffect(() => installLongPress(), []);
   // a phone's sheet leaves the way it arrived (shell/sheetExit.ts)

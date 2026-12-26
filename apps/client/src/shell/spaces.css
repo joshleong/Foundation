@@ -1136,6 +1136,21 @@
     transition: none;
   }
 }
+/* a grid with a window open to stream (presentation/Stream.tsx): said beside its name, in the menu and on its tab,
+   whichever grid is open. It carries its own ground, so it reads the same on the open row's blue */
+.grid-stream-mark {
+  flex: none;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-panel);
+  color: var(--color-warn);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+.grid-stream-mark.is-live {
+  background: var(--color-ok);
+  color: var(--color-on-fill);
+}
 /* Today: no longer a pill; a row in its own lined-off section */
 .side-pane .pane-today {
   width: 100%;
