@@ -2,21 +2,21 @@
  * A way between two cities: a highway with its traffic, a railway with its train, a flight as an arc over whatever
  * lies between. It leaves each city where that city's own road or line runs off its ground, or from its airfield, so
  * the two plates join up; with a card in between it takes the wire's ordinary route (AgentLayer PortWires). Move a
- * city and its roads follow.
+ * city and its roads follow. A way is as wide as the roads it joins, at the size its cities stand on the grid.
  */
 import { useSyncExternalStore } from "react";
-import { boardMaps, CITY_WAY_WORDS, type City, type CityWay, type LinkDoc } from "@foundation/protocol";
+import { boardMaps, CITY_H, CITY_W, CITY_WAY_WORDS, type City, type CityWay, type LinkDoc } from "@foundation/protocol";
 import { useActiveBoard } from "../shell/Presence";
 import type { WireRoute } from "../shell/routeRegistry";
 import { getState, objectWorldRect } from "../state/store";
 import { cityNowOn, wayOn } from "./cities";
 import { lay, type Box } from "./routes";
 
-/** what runs on each way: how many at most, how far apart, how fast (pixels of the grid) */
+/** what runs on each way: how many at most, how far apart, how fast (as drawn; a road's are scaled to its cities) */
 const TRAFFIC: Record<CityWay, { n: number; gap: number; speed: number }> = { highway: { n: 14, gap: 70, speed: 34 }, rail: { n: 5, gap: 27, speed: 62 }, air: { n: 1, gap: 0, speed: 78 } };
 
-/** where a card's plate stands on the grid: the card's own rect less its header (in the card's own pixels), read once a
-    size, from the card itself: the slot around it has no size of its own */
+/** where a city's ground lies on the grid: all of it, as large as its place has room for (CityPlate, `open`). Where that
+    place is under the card's edge is read once a size, from the card itself: the slot around it has no size of its own */
 const insets = new Map<string, { key: string; top: number }>();
 function plateBox(id: string, card: Box & { s: number }): Box {
   const key = `${Math.round(card.w)}x${Math.round(card.h)}`;
@@ -29,11 +29,20 @@ function plateBox(id: string, card: Box & { s: number }): Box {
     insets.set(id, (had = { key, top: ((el.getBoundingClientRect().top - r.top) / r.height) * frame.offsetHeight }));
   }
   const top = had.top * card.s;
-  return { x: card.x, y: card.y + top, w: card.w, h: card.h - top };
+  const h = card.h - top;
+  const k = Math.min(card.w / CITY_W, h / CITY_H);
+  return { x: card.x + (card.w - CITY_W * k) / 2, y: card.y + top + (h - CITY_H * k) / 2, w: CITY_W * k, h: CITY_H * k };
 }
-const kept = new Map<string, { key: string; at: number; a: City; b: City; route: WireRoute | null }>();
+const kept = new Map<string, { key: string; at: number; a: City; b: City; route: WireRoute | null; k: number }>();
+/** its drawing, told how many pixels of the grid a metre of its cities is (city.css, --way-k) */
+function sized(g: SVGGElement | undefined, k: number) {
+  const says = k.toFixed(3);
+  if (!g || g.dataset.metre === says) return;
+  g.dataset.metre = says;
+  g.style.setProperty("--way-k", says);
+}
 /** the way itself, or null while something stands between the two (it then takes the wire's route) */
-export function wayRoute(l: LinkDoc, way: CityWay): WireRoute | null {
+export function wayRoute(l: LinkDoc, way: CityWay, g?: SVGGElement): WireRoute | null {
   const st = getState();
   const [pa, pb] = [st.panels[l.from.panel], st.panels[l.to.panel]];
   const [ca, cb] = [cityNowOn(l.from.panel), cityNowOn(l.to.panel)];
@@ -44,11 +53,17 @@ export function wayRoute(l: LinkDoc, way: CityWay): WireRoute | null {
   const now = performance.now();
   const had = kept.get(l.id);
   // what stands between is looked at again a couple of times a second; the two ends at every frame
-  if (had && had.key === key && had.a === ca && had.b === cb && now - had.at < 500) return had.route;
-  const route = lay(way, plateBox(pa.id, ra), plateBox(pb.id, rb), ca, cb, () =>
+  if (had && had.key === key && had.a === ca && had.b === cb && now - had.at < 500) {
+    sized(g, had.k);
+    return had.route;
+  }
+  const [ba, bb] = [plateBox(pa.id, ra), plateBox(pb.id, rb)];
+  const k = Math.min(ba.w, bb.w) / CITY_W;
+  sized(g, k);
+  const route = lay(way, ba, bb, ca, cb, () =>
     [st.panels, st.notes, st.tables, st.media, st.maps].flatMap((m) => Object.values(m)).flatMap((o) => (o.id === pa.id || o.id === pb.id ? [] : (objectWorldRect(o) ?? []))),
   );
-  kept.set(l.id, { key, at: now, a: ca, b: cb, route });
+  kept.set(l.id, { key, at: now, a: ca, b: cb, route, k });
   return route;
 }
 
@@ -85,7 +100,8 @@ export function moveTraffic(g: SVGGElement, t: number) {
   if (!way || !line?.getAttribute("d") || g.style.display === "none") return;
   const len = line.getTotalLength();
   if (!len) return;
-  const { gap, speed } = TRAFFIC[way];
+  const k = way === "air" ? 1 : 1.5 * (Number(g.dataset.metre) || 0.5);
+  const [gap, speed] = [TRAFFIC[way].gap * k, TRAFFIC[way].speed * k];
   g.querySelectorAll<SVGGElement>("[data-goes]").forEach((el, i) => {
     let s: number;
     let back = false;
@@ -108,9 +124,9 @@ export function moveTraffic(g: SVGGElement, t: number) {
     const q = line.getPointAtLength(Math.min(len, s + 2));
     const o = s + 2 > len ? line.getPointAtLength(s - 2) : p;
     const a = Math.atan2(q.y - o.y, q.x - o.x);
-    const lane = way === "highway" ? (back ? -5 : 5) : 0;
+    const lane = way === "highway" ? (back ? -5 : 5) * k : 0;
     el.setAttribute("visibility", "visible");
-    el.setAttribute("transform", `translate(${p.x - Math.sin(a) * lane} ${p.y + Math.cos(a) * lane}) rotate(${(a * 180) / Math.PI + (back ? 180 : 0)})`);
+    el.setAttribute("transform", `translate(${p.x - Math.sin(a) * lane} ${p.y + Math.cos(a) * lane}) rotate(${(a * 180) / Math.PI + (back ? 180 : 0)})${k === 1 ? "" : ` scale(${k})`}`);
   });
 }
 

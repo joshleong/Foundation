@@ -1,6 +1,6 @@
 /**
- * #/design: a city card (city/CityView.tsx). The three model cities (cityModel.ts) as they stand on a grid, open ground
- * before anyone builds, and full screen. Specimens only: nothing here is on a board or is sent.
+ * #/design: a city card (city/CityView.tsx). The three model cities (cityModel.ts) as they lie on a section, with no card
+ * round them, open ground before anyone builds, and full screen. Specimens only: nothing here is on a board or is sent.
  */
 import { cityTrade, type City } from "@foundation/protocol";
 import type { WayOut } from "../city/cities";
@@ -17,7 +17,7 @@ const waysFrom = (i: number): WayOut[] =>
 
 function Card({ city, name, ways, w, h }: { city: City; name: string; ways: WayOut[]; w: number; h: number }) {
   return (
-    <div style={{ width: w, height: h, borderRadius: "var(--radius-card)", overflow: "hidden", boxShadow: "0 0 0 1px var(--color-line)" }} data-design-city={name}>
+    <div style={{ width: w, height: h }} data-design-city={name}>
       <CityFace city={city} name={name} ways={ways} />
     </div>
   );

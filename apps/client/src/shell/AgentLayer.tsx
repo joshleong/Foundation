@@ -423,7 +423,7 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
           if (!planned) continue;
           // a way between two cities runs from the one's own road to the other's (city/ways.tsx)
           const way = ways.get(l.id);
-          const own = way && wayRoute(l, way);
+          const own = way && wayRoute(l, way, groups.current.get(l.id));
           const was = written.get(l.id);
           roads.set(l.id, !own ? planned : was?.d === own.d && was.clip === planned.clip ? was : { ...own, clip: planned.clip, own: { pts: own.pts, d: own.d, starts: true, ends: true } });
         }
@@ -674,7 +674,7 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
           return (
             <g
               key={`ring-${id}`}
-              className="agent-ring"
+              className={`agent-ring${getState().panels[id]?.panel === "city" ? " is-city" : ""}`}
               ref={(el) => {
                 if (el) rings.current.set(id, el);
                 else rings.current.delete(id);

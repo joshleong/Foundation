@@ -4,7 +4,7 @@
  * tools, not a mock of the card: every street, district and landmark is an item, and the houses follow from them.
  *
  *   Meridian    a harbour: a river, a circus where five avenues meet, towers rising to the park
- *   Ringwater   a town in rings of canals, low and tiled, a domed library at its heart
+ *   Ringwater   a town in rings of canals, low and planted, a domed library at its heart
  *   Highfield   a garden town of square blocks and a diagonal, with fields, a quarry and the airfield
  */
 import { CITY_BUILDINGS, type City, type CityBuilding, type CityBuildingKind, type CityPart, type CityWho, type Pt } from "@foundation/protocol";
@@ -34,31 +34,21 @@ const disc = (cx: number, cy: number, r: number, n = 20): Pt[] => ring(cx, cy, r
 
 /** the massings, each a small design */
 const domed = (w: number, d: number, r: number): PartIn[] => [
-  { w, d, h: 13 },
-  { w: w * 0.78, d: d * 0.72, h: 6, z: 13 },
-  { shape: "round", w: r, d: r, h: 11, z: 19 },
-  { shape: "dome", w: r, d: r, h: r * 0.52, z: 30 },
-  { shape: "spire", w: 4, d: 4, h: 12, z: 30 + r * 0.5 },
-];
-const setback = (w: number, h: number, crown = 30): PartIn[] => [
-  { w: w * 1.5, d: w * 1.5, h: 18 },
-  { w, d: w, h: h * 0.55, z: 18 },
-  { w: w * 0.8, d: w * 0.8, h: h * 0.27, z: 18 + h * 0.55 },
-  { w: w * 0.55, d: w * 0.55, h: h * 0.18, z: 18 + h * 0.82 },
-  { shape: "spire", w: 5, d: 5, h: crown, z: 18 + h },
+  { shape: "terrace", w, d, h: 15 },
+  { shape: "drum", w: r, d: r, h: 24 },
+  { shape: "dome", w: r * 0.78, d: r * 0.78, h: r * 0.4, z: 24 },
 ];
 const court = (w: number, d: number, t: number, h: number): PartIn[] => [
-  { y: -(d - t) / 2, w, d: t, h, shape: "gable" },
-  { y: (d - t) / 2, w, d: t, h, shape: "gable" },
+  { shape: "terrace", y: -(d - t) / 2, w, d: t, h, turn: 180 },
+  { shape: "terrace", y: (d - t) / 2, w, d: t, h },
   { x: -(w - t) / 2, w: t, d: d - 2 * t, h: h * 0.8 },
   { x: (w - t) / 2, w: t, d: d - 2 * t, h: h * 0.8 },
 ];
 const terminus: PartIn[] = [
-  { w: 118, d: 26, h: 17, y: 9, shape: "gable" },
-  { w: 118, d: 17, h: 12, y: -13, shape: "gable" },
-  { w: 26, d: 44, h: 20, x: -66 },
-  { w: 11, d: 11, h: 44, x: -66, y: -14 },
-  { shape: "spire", w: 11, d: 11, h: 15, x: -66, y: -14, z: 44 },
+  { shape: "vault", w: 118, d: 28, h: 19, y: 8 },
+  { shape: "vault", w: 118, d: 15, h: 11, y: -14 },
+  { w: 24, d: 44, h: 15, x: -66 },
+  { shape: "rise", w: 16, d: 16, h: 58, x: -66, y: -12, z: 15 },
 ];
 const powerhouse: PartIn[] = [
   { w: 64, d: 34, h: 24 },
@@ -66,18 +56,17 @@ const powerhouse: PartIn[] = [
   ...[-20, 0, 20].map((x): PartIn => ({ shape: "round", w: 8, d: 8, h: 62, x, y: -23 })),
 ];
 const terminal: PartIn[] = [
-  { w: 110, d: 22, h: 13 },
+  { shape: "vault", w: 110, d: 24, h: 15 },
   { w: 16, d: 46, h: 9, x: -34, y: 32 },
   { w: 16, d: 46, h: 9, x: 6, y: 32 },
-  { shape: "round", w: 9, d: 9, h: 34, x: 48, y: 18 },
-  { shape: "round", w: 14, d: 14, h: 6, x: 48, y: 18, z: 34 },
+  { shape: "rise", w: 14, d: 14, h: 42, x: 48, y: 18 },
 ];
 const theatre: PartIn[] = [
-  { shape: "round", w: 58, d: 58, h: 12 },
-  { shape: "round", w: 44, d: 44, h: 8, z: 12 },
-  { w: 30, d: 22, h: 26, y: -24 },
+  { shape: "drum", w: 58, d: 58, h: 15 },
+  { shape: "frame", w: 32, d: 12, h: 30, y: -24 },
 ];
-const sheds = (n: number): PartIn[] => Array.from({ length: n }, (_, i): PartIn => ({ shape: "gable", w: 52, d: 15, h: 11, y: (i - (n - 1) / 2) * 15 }));
+const sheds = (n: number): PartIn[] => Array.from({ length: n }, (_, i): PartIn => ({ shape: "vault", w: 52, d: 14, h: 10, y: (i - (n - 1) / 2) * 15 }));
+const hoops: PartIn[] = [{ shape: "hoop", w: 40, d: 14, h: 40, y: -9 }, { shape: "hoop", w: 28, d: 12, h: 28, x: 3, y: 4 }, { shape: "hoop", w: 18, d: 10, h: 18, x: -5, y: 14 }];
 const obelisk: PartIn[] = [{ shape: "round", w: 18, d: 18, h: 3 }, { w: 6, d: 6, h: 38, z: 3 }, { shape: "spire", w: 6, d: 6, h: 8, z: 41 }];
 
 const meridian: ModelCity = {
@@ -108,12 +97,12 @@ const meridian: ModelCity = {
     { type: "street", kind: "avenue", name: "Quay Road", line: [[-60, 790], [200, 800], [330, 752], [520, 744], [700, 690], [900, 660], [1050, 600]] },
     { type: "street", kind: "rail", name: "Coast Line", line: [[-60, 640], [100, 640], [174, 640]] },
     { type: "building", kind: "station", name: "Meridian Terminus", at: [240, 640], parts: terminus.map((p) => ({ ...p, x: -(p.x ?? 0) })).map((p) => ({ ...p, w: Math.min(p.w, 108), x: (p.x ?? 0) * 0.84 })), why: "Trains end facing Harbour Street, so an arrival's first sight is the masts." },
-    { type: "building", kind: "tower", name: "Meridian Tower", at: [928, 520], angle: 12, parts: setback(30, 190, 44), why: "The mark every other height is drawn down from." },
-    { type: "building", kind: "tower", name: "Lodestone House", at: [860, 480], angle: -15, parts: setback(26, 140, 20) },
-    { type: "building", kind: "tower", name: "Heron Tower", at: [1258, 456], angle: -13, parts: [{ w: 42, d: 42, h: 16 }, { shape: "round", w: 32, d: 32, h: 128, z: 16 }, { shape: "round", w: 24, d: 24, h: 14, z: 144 }] },
+    { type: "building", kind: "tower", name: "Meridian Tower", at: [928, 520], angle: 12, parts: [{ shape: "rise", w: 50, d: 50, h: 250 }], why: "The mark every other height is drawn down from." },
+    { type: "building", kind: "tower", name: "Lodestone House", at: [860, 480], angle: -15, parts: [{ shape: "stack", w: 38, d: 38, h: 150 }] },
+    { type: "building", kind: "tower", name: "Heron Tower", at: [1258, 456], angle: -13, parts: [{ shape: "fins", w: 58, d: 24, h: 124 }] },
     { type: "building", kind: "library", name: "Lode Library", at: [442, 391], angle: -41, parts: domed(56, 38, 26), why: "It stands where the circus opens, so the reading room has light from five streets." },
-    { type: "building", kind: "hall", name: "Customs House", at: [448, 712], angle: 0, parts: [...court(74, 40, 12, 17), { w: 14, d: 14, h: 34, y: 14 }, { shape: "dome", w: 14, d: 14, h: 9, y: 14, z: 34 }] },
-    { type: "building", kind: "monument", name: "The Lodestar", at: [330, 440], parts: obelisk },
+    { type: "building", kind: "hall", name: "Customs House", at: [448, 712], angle: 0, parts: [{ shape: "frame", w: 44, d: 30, h: 38 }, { shape: "terrace", w: 14, d: 36, h: 16, x: -30 }, { shape: "terrace", w: 14, d: 36, h: 16, x: 30 }] },
+    { type: "building", kind: "monument", name: "The Lodestar", at: [330, 440], parts: hoops },
     { type: "building", kind: "theatre", name: "Battery Theatre", at: [852, 772], parts: theatre },
     { type: "building", kind: "market", name: "Fish Market", at: [240, 724], angle: 0, parts: sheds(3) },
     { type: "building", kind: "works", name: "Tidal Works", at: [1286, 649], angle: -9, parts: powerhouse.map((p) => ({ ...p, y: -(p.y ?? 0) })) },
@@ -176,7 +165,7 @@ const ringwater: ModelCity = {
     { type: "street", kind: "highway", name: "East Causeway", line: [[1260, 500], [1400, 486], [1660, 470]] },
     { type: "street", kind: "rail", name: "Marsh Line", line: [[-60, 930], [300, 934], [700, 938], [728, 938]] },
     { type: "street", kind: "rail", name: "Marsh Line East", line: [[888, 938], [1060, 936], [1170, 890], [1212, 720], [1330, 560], [1480, 536], [1660, 548]] },
-    { type: "building", kind: "library", name: "The Roundhouse Library", at: RW, parts: [{ shape: "round", w: 72, d: 72, h: 12 }, { shape: "round", w: 52, d: 52, h: 14, z: 12 }, { shape: "dome", w: 52, d: 52, h: 28, z: 26 }, { shape: "round", w: 9, d: 9, h: 8, z: 53 }, { shape: "spire", w: 9, d: 9, h: 14, z: 61 }], why: "The town's one tall thing is a place to read." },
+    { type: "building", kind: "library", name: "The Roundhouse Library", at: RW, parts: [{ shape: "drum", w: 78, d: 78, h: 17 }, { shape: "round", w: 46, d: 46, h: 12, z: 17 }, { shape: "dome", w: 46, d: 46, h: 24, z: 29 }], why: "The town's one tall thing is a place to read." },
     { type: "building", kind: "station", name: "Ringwater Halt", at: [814, 938], parts: terminus.map((p) => ({ ...p, x: (p.x ?? 0) + 6 })) },
     { type: "building", kind: "hall", name: "Water Hall", at: [800, 313], angle: 0, parts: domed(44, 30, 18), why: "Where the sluices are argued over." },
     { type: "building", kind: "market", name: "Bridge Market", at: [636, 594], angle: 60, parts: sheds(3) },
@@ -222,12 +211,12 @@ const highfield: ModelCity = {
     { type: "street", kind: "rail", name: "Stone Line", line: [[-60, 760], [40, 766], [210, 742], [330, 730]] },
     { type: "building", kind: "airfield", name: "Highfield Aerodrome", at: [1188, 634], angle: -18.4, parts: terminal.map((p) => ({ ...p, y: Math.min(p.y ?? 0, 16) , d: Math.min(p.d, 24) })), why: "The one place on the plateau with a mile of level ground, nearly." },
     { type: "building", kind: "station", name: "Stoneyard Station", at: [398, 716], angle: -11, parts: terminus.map((p) => ({ ...p, x: -(p.x ?? 0) * 0.9, w: Math.min(p.w, 104) })) },
-    { type: "building", kind: "hall", name: "Assembly Hall", at: [610, 440], angle: 45, parts: [{ w: 70, d: 40, h: 14 }, { shape: "gable", w: 70, d: 26, h: 12, z: 14 }, { w: 12, d: 12, h: 52, x: 42 }, { shape: "spire", w: 12, d: 12, h: 20, x: 42, z: 52 }] },
+    { type: "building", kind: "hall", name: "Assembly Hall", at: [610, 440], angle: 45, parts: [{ shape: "vault", w: 66, d: 36, h: 24 }, { shape: "rise", w: 17, d: 17, h: 74, x: 42 }] },
     { type: "building", kind: "quarry", name: "North Face", at: [70, 610], angle: 12, parts: [{ w: 52, d: 26, h: 9 }, { w: 24, d: 20, h: 15, x: -34 }, { shape: "round", w: 14, d: 14, h: 19, x: 38 }] },
     { type: "building", kind: "farm", name: "Terrace Farm", at: [1400, 560], angle: -10, parts: [...court(64, 40, 11, 9), { shape: "round", w: 9, d: 9, h: 17, x: 42 }, { shape: "round", w: 9, d: 9, h: 17, x: 42, y: 12 }] },
     { type: "building", kind: "farm", name: "Beck Farm", at: [1330, 330], angle: 20, parts: court(54, 36, 10, 9) },
     { type: "building", kind: "works", name: "Reservoir Works", at: [1040, 210], angle: -45, parts: powerhouse },
-    { type: "building", kind: "tower", name: "Survey Tower", at: [820, 602], angle: 45, parts: setback(22, 88, 26), why: "To measure the rest of it from." },
+    { type: "building", kind: "tower", name: "Survey Tower", at: [820, 602], angle: 45, parts: [{ shape: "rise", w: 32, d: 32, h: 128 }], why: "To measure the rest of it from." },
     { type: "building", kind: "monument", name: "First Peg", at: [610, 356], parts: obelisk, why: "Where the survey began." },
     { type: "district", name: "Upper Squares", use: "mixed", shape: [[470, 130], [840, 130], [960, 180], [740, 400], [700, 410], [610, 318], [470, 340], [330, 200]], angle: 45, block: [84, 84], height: [11, 26], peak: [640, 260], density: 0.95 },
     { type: "district", name: "West Squares", use: "mixed", shape: [[230, 140], [300, 190], [470, 370], [490, 440], [470, 510], [250, 640], [130, 560], [120, 300]], angle: 45, block: [84, 84], height: [10, 21], density: 0.93 },

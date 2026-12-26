@@ -5,37 +5,16 @@
  * its own, so a new street or a landmark clears the lots it needs and leaves every other house where it was.
  */
 
-import { buildingHeight, CITY_H, CITY_STREET_W, CITY_W, distToLine, inPolygon, onLand, partAt, rectAt, type City, type CityBuilding, type CityDistrict, type CityLand, type CityPartShape, type CityStreet, type Pt } from "@foundation/protocol";
+import { buildingHeight, CITY_H, CITY_STREET_W, CITY_W, convexOverlap, distToLine, inPolygon, onLand, partAt, rectAt, type City, type CityBuilding, type CityDistrict, type CityLand, type CityStreet, type Pt } from "@foundation/protocol";
+import { raiseHouse, raisePart, type Mass, type Tree } from "./forms";
 
-export interface Mass {
-  shape: CityPartShape;
-  x: number;
-  y: number;
-  w: number;
-  d: number;
-  /** degrees clockwise */
-  turn: number;
-  z: number;
-  h: number;
-  /** 0 to 1: its own dice, for its roof's tone, its plant, its lit windows */
-  seed: number;
-  /** what it is part of: masses of one building are drawn together, lowest first */
-  group: number;
-  /** a citizen's landmark (its id); absent, a district's house */
-  mark?: string;
-  use: CityDistrict["use"] | "mark";
-}
+export type { Mass, Tree } from "./forms";
+
 export interface Road {
   line: Pt[];
   width: number;
   kind: CityStreet["kind"] | "street";
   length: number;
-}
-export interface Tree {
-  x: number;
-  y: number;
-  r: number;
-  tone: number;
 }
 export interface CityPlan {
   id: string;
@@ -144,7 +123,9 @@ export function* planSteps(city: City): Generator<void, CityPlan> {
     const roll = dice(hash(b.id));
     for (const p of [...b.parts].sort((x, y) => x.z - y.z)) {
       const q = partAt(b, p);
-      masses.push({ shape: p.shape, x: q.x, y: q.y, w: p.w, d: p.d, turn: q.turn, z: p.z, h: p.h, seed: roll(), group, mark: b.id, use: "mark" });
+      const top = p.z + p.h;
+      const open = !b.parts.some((o) => o !== p && o.z >= top - 0.5 && o.z < top + 1 && convexOverlap(partAt(b, o).foot, q.foot));
+      raisePart(p.shape, { x: q.x, y: q.y, w: p.w, d: p.d, turn: q.turn, z: p.z, h: p.h, group, mark: b.id, use: "mark" }, roll, open, { masses, trees });
     }
   }
 
@@ -207,17 +188,8 @@ export function* planSteps(city: City): Generator<void, CityPlan> {
       const near = rise(at);
       const h = d.height[0] + (d.height[1] - d.height[0]) * Math.pow(near, 1.9) * (0.35 + 0.65 * lift) * (tall > 0.94 ? 1.25 : 1);
       group++;
-      const base = { x: at[0], y: at[1], turn: d.angle, group, use: d.use, seed } as const;
-      const small = (d.use === "homes" || d.use === "garden") && h < 13;
-      if (small) return void masses.push({ ...base, shape: "gable", w: alongV ? dd : w, d: alongV ? w : dd, turn: d.angle + (alongV ? 90 : 0), z: 0, h });
-      if (h < 42 || d.use === "industry") return void masses.push({ ...base, shape: "box", w, d: dd, z: 0, h });
-      // a tower steps back as it climbs, more the taller it is
-      const podium = Math.min(h * 0.28, 22);
-      masses.push({ ...base, shape: "box", w, d: dd, z: 0, h: podium });
-      const s1 = 0.62 + 0.2 * tall;
-      const mid = h > 90 ? podium + (h - podium) * (0.55 + 0.2 * seed) : h;
-      masses.push({ ...base, shape: seed > 0.93 ? "round" : "box", w: w * s1, d: dd * s1, z: podium, h: mid - podium });
-      if (mid < h) masses.push({ ...base, shape: "box", w: w * s1 * 0.62, d: dd * s1 * 0.62, z: mid, h: h - mid });
+      // it faces its street: across the block's ends it is turned to it
+      raiseHouse({ x: at[0], y: at[1], w: alongV ? dd : w, d: alongV ? w : dd, turn: d.angle + (alongV ? 90 : 0), z: 0, h, group, use: d.use }, dice(Math.floor(seed * 4294967296)), { masses, trees });
     };
 
     for (let i = -nu; i <= nu; i++)
