@@ -412,6 +412,10 @@ class BoardSync {
     ws.onopen = () => {
       if (this.pending) server = new Y.Doc();
       ask(server ?? this.doc);
+      // said afresh: the server passes over a presence it has already heard, and it let go of this one when the last
+      // connection closed
+      const here = this.awareness.getLocalState();
+      if (here) this.awareness.setLocalState(here);
       const aw = encoding.createEncoder();
       encoding.writeVarUint(aw, MSG_AWARENESS);
       encoding.writeVarUint8Array(aw, awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]));

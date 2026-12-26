@@ -7,6 +7,7 @@
  * live board sync over WebSocket at /sync/:boardId.
  */
 
+import { screenGate, screenRoutes } from "./screens.ts";
 import { createServer, type ServerResponse } from "node:http";
 import type { PanelDoc, UserInfo } from "@foundation/protocol";
 import { WebSocketServer } from "ws";
@@ -155,6 +156,8 @@ r.get("/api/me", (req) => ({ user: userFromRequest(req) }));
 (await import("./profile.ts")).profileRoutes(r);
 // your team's devices for Send (devices.ts, docs/send.md): a person registers their own, members read them, removing needs confirm
 (await import("./devices.ts")).deviceRoutes(r);
+// screens in the room (screens.ts, docs/screens.md): a display pairs by a code a person types; a person shows a grid on it
+screenRoutes(r);
 // a grid archived (never deleted) and restored, by a person who can write it, with confirm (gridarchive.ts)
 (await import("./gridarchive.ts")).gridArchiveRoutes(r);
 /** what on this computer has a shell now, if anything: dev sign-in waits until it stops (auth.ts devSignInRefusal) */
@@ -1926,6 +1929,9 @@ const server = createServer(async (rawReq, res: ServerResponse) => {
   }
   // the page on network names, and the doors that open only at this computer (network.ts)
   if (networkFront(req, res, url.pathname)) return;
+  // a room screen (screens.ts) reads only the grid it shows: anything else it asks for is refused here, first
+  const screenRefused = screenGate(req, url.pathname);
+  if (screenRefused) return json(res, { error: screenRefused }, 403);
   // a machine's web port, relayed for anyone signed in here who can see its board (machineshare.ts): a viewer
   // may read it, writing to it (any other method) needs someone who can edit
   if (url.pathname.startsWith("/m/")) {

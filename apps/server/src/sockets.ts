@@ -41,8 +41,9 @@ import { attachDesktop } from "./machinedesktop.ts";
 import { attachVmConsole } from "./localvms.ts";
 import { portTarget, relayUpgrade } from "./machineshare.ts";
 import { canSeeBoard } from "./members.ts";
+import { holdScreenSocket, isScreen } from "./screens.ts";
 import { canWrite } from "./roles.ts";
-import { cookieOriginRefusal } from "./origins.ts";
+import { cookieOriginRefusal, originAllowedFor } from "./origins.ts";
 
 export const TICKET_TTL_MS = 30_000;
 /** tests move the clock */
@@ -169,6 +170,13 @@ export function handleUpgrade(wss: WebSocketServer, rawReq: IncomingMessage, soc
   }
   const who = socketWho(req, url);
   const user = who?.user ?? null;
+  // a room screen (screens.ts) opens one kind of socket: the sync of the grid it shows
+  const screenOrigin = req.headers.origin;
+  if (isScreen(user) && (!SYNC.test(url.pathname) || (screenOrigin !== undefined && !originAllowedFor(String(screenOrigin), req)))) {
+    socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+    socket.destroy();
+    return;
+  }
   const nativeVm = VM_CONSOLE.exec(url.pathname);
   if (nativeVm) {
     // noVNC's viewOnly flag is not a security boundary: first slice admits only people with input rights.
@@ -244,6 +252,8 @@ export function handleUpgrade(wss: WebSocketServer, rawReq: IncomingMessage, soc
   wss.handleUpgrade(req, socket, head, (ws) => {
     if (tooOld) return ws.close(CLOSE_TOO_OLD, "update Foundation");
     if (access === "refuse") return ws.close(4002, "this board was reset");
+    // a screen's socket closes when it's given another grid, or none
+    holdScreenSocket(user, ws);
     attachConnection(m[1], ws, access === "read", user.id);
   });
 }

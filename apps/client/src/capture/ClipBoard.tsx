@@ -27,6 +27,7 @@ import { grabWithPicker, keepPicture } from "./take";
 import { ShibaRoom } from "../today/ShibaRoom";
 import { CloseGlyph, MicGlyph, PenGlyph, PlayGlyph, SendGlyph } from "../shell/glyphs";
 import { SendRail } from "../send/SendRail";
+import { ScreensPane } from "../screens/ScreensPane";
 import { ReceivedList } from "../send/Received";
 import { useSend } from "../send/store";
 
@@ -306,6 +307,7 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
         <Deck shown={shown} native={native} compact={!!at} canCapture={native || canAsk} hotkey={!!shell?.hotkey} area={area} choices={choices} choose={choose} onCapture={() => void capture()} />
       </div>
       {!live && !at && <SendRail />}
+      {!live && !at && <ScreensPane />}
       {said && (
         <p className="cb-said cb-notice" role="alert">
           <span>{said}</span>
