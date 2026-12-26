@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCapabilities } from "../lib/capabilities";
 import { HOLDS_KEYS } from "../lib/keysHeld";
 import { hostOf, useHostBrowser } from "./hostBrowser";
+import { BrowserDownloads } from "./BrowserDownloads";
 import { SignInOfferSheet, SignInsPill } from "./SignInOffer";
 import { toast, useUi } from "../state/ui";
 import { openExternal } from "../utils/media";
@@ -222,6 +223,7 @@ function HostBrowser() {
           </div>
         )}
         <SignInOfferSheet offer={b.offer} onAnswer={b.remember} />
+        <BrowserDownloads b={b} />
         {dialog && (
           <div className="btool-veil">
             <form

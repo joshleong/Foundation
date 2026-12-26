@@ -414,21 +414,22 @@ export function CommandBar() {
 }
 
 
-export function openHit(h: SearchHit) {
+/** open what a result stands for; a file becomes a card in `section`, else in the section in use */
+export function openHit(h: SearchHit, section?: string) {
   if (h.objectId && (getState().panels[h.objectId] || getState().notes[h.objectId] || getState().tables[h.objectId] || getState().media[h.objectId] || getState().maps[h.objectId])) {
     requestSnap({ kind: "object", id: h.objectId });
     return;
   }
   if (h.source === "file" && h.url) {
-    const st = getState();
+    const at = section ?? getState().activeSectionId;
     const fileId = h.id.replace(/^file:/, "");
     // a picture is an image card, the same card a drop makes (one kind of picture on a grid)
     if (IMAGE.test(h.title)) {
       const url = h.url;
-      void imageSize(url).then(({ w, h: ht }) => addMedia(st.activeSectionId, url, "image", h.title, w, ht));
+      void imageSize(url).then(({ w, h: ht }) => addMedia(at, url, "image", h.title, w, ht));
       return;
     }
-    addPanel(st.activeSectionId, { panel: "file", name: h.title, fileId });
+    addPanel(at, { panel: "file", name: h.title, fileId });
     return;
   }
   if (h.source === "app" && h.url) {

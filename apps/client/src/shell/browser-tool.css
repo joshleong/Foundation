@@ -218,6 +218,75 @@
 }
 
 /* what an agent just did, along the page's foot */
+/* what the browser downloaded, held for a person's Keep (BrowserDownloads.tsx): passing chrome over the page, the same
+   glass sheet and corner as a sign-in's offer below */
+.btool-downloads {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: var(--z-tools);
+  width: min(360px, calc(100% - 2 * var(--space-4)));
+  max-height: calc(100% - 2 * var(--space-4));
+  overflow: auto;
+  border-radius: var(--radius-pane);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 0 0 1px var(--glass-edge), var(--shadow-glass);
+  color: var(--color-frost);
+  animation: btool-rise var(--dur-pane) var(--ease-out-soft);
+}
+.btool-dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+}
+.btool-dl + .btool-dl {
+  border-top: 1px solid var(--glass-edge);
+}
+.btool-dl-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  color: var(--color-pulse);
+  font: 600 var(--text-14) / 1 var(--font-sans);
+}
+.btool-dl.is-kept .btool-dl-mark {
+  color: var(--color-ok);
+}
+.btool-dl.is-failed .btool-dl-mark {
+  color: var(--color-bad);
+}
+.btool-dl-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.btool-dl-words b {
+  overflow: hidden;
+  color: var(--color-frost);
+  font-weight: 600;
+  font-size: var(--text-13);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btool-dl-presses {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
 .btool-did {
   position: absolute;
   left: var(--space-3);

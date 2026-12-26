@@ -299,6 +299,7 @@ import { GridPeopleDemo } from "./GridPeopleDemo";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
+import { BrowserDownloadsDemo } from "./BrowserDownloadsDemo";
 import { ChartDemo } from "./ChartDemo";
 import { ChartKindsDemo } from "./ChartKindsDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
@@ -1906,6 +1907,10 @@ function DesignSections() {
 
       <Section title="A page going live, and a sign-in remembered" note="2026-12-10. A page card (PartForm, DeployForm) goes live on a click on its picture, not by being near. While it opens, a glass mark in its bottom right, sized by the card: a ring of three steps (the browser starting, the page loading, its first picture) filled in pulse, a short arc turning over the rest, and the step in words; it shows only once opening takes longer than a moment, counts seconds from four, and past fifteen says why it may be slow (a HyperForm app waking up). Just after a person signs in on a page, a glass sheet in its top right asks Remember this sign-in? with the site and the name (never the password): Not now, and Remember in the accent pill. The key pill in the page's bar lists what is remembered, each with Forget.">
         <PageOpeningDemo />
+      </Section>
+
+      <Section title="A download, waiting for a person" note="2026-12-25. What the built-in browser downloads is held on the server until a person answers. A glass sheet in the page's top right, the same as a sign-in's offer: a row for each file with its name, its size, the site it came from, the agent it was for, and when it goes by itself. Throw away, and Keep in the accent pill. Kept, the mark turns ok and the row offers a card on the grid; one that failed says why. Shown at 560, 400 and 260 px.">
+        <BrowserDownloadsDemo />
       </Section>
 
       <Section title="CAD from an app" note="An agent pulls a part's model out of an app card (Airform BOM) into a CAD card to its right, wired from the app's cad port to the card's model port. The model fills the card; a strip on top says where it comes from, when it last changed and was checked, and Refresh (people who can write). Waiting is amber with what it waits on, an error says why in the bad colour, and a card whose wire was cut (or that was pasted) says it is unlinked and keeps its last model. Shown at 260, 400 and 560 px.">

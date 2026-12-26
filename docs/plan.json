@@ -1250,6 +1250,15 @@
       "issue": 360
     },
     {
+      "id": "browser-downloads",
+      "title": "Keep a download from the built-in browser",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "server",
+      "status": "review",
+      "body": "Josh: \"Yes, with a press\". The built-in browser refused every download, so a part exported from a site could not reach a grid.\n\nBuilt (SPEC §3): a download is held on the server for 15 minutes (200 MB at most) and goes to a grid's files only when a person who may write that grid presses Keep on the page. Throw away, the time running out or the browser closing deletes it. An agent can see what it downloaded and gets the file once a person kept it; it can't keep one. A CSV a page card exports is still that card's table and isn't held besides.\n\nChecked in a real browser against a stand-in site. To check: export a part from a site you are signed in to, keep it, and put it on the grid."
+    },
+    {
       "id": "browser-remember-signin",
       "title": "The built-in browser remembers a sign-in and signs in to OnShape by itself",
       "kind": "plan",
