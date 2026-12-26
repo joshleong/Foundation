@@ -150,8 +150,9 @@ const REACH = 0.8;
 /** things that move or draw by themselves: the page keeps drawing a card that holds one */
 export const LIVE = "video, canvas, iframe, object, embed";
 
-/** where the page draws the words itself: a field, whose words are not in the page, and a drawing's turned labels */
-export const KEPT = "input, textarea, select, svg [transform] text, svg text[transform]";
+/** where the page draws the words itself: a field, whose words are not in the page, a drawing's turned labels, and
+ *  something that asks a question at the size of the screen, not of its card (`data-ink-kept`, BrowserDownloads.tsx) */
+export const KEPT = "[data-ink-kept], input, textarea, select, svg [transform] text, svg text[transform]";
 
 /** reads `root` (at any zoom) into marks in its own px: all it shows, or its `words` alone. Null while it has no size */
 export function readMarks(root: HTMLElement, words = false): InkMarks | null {

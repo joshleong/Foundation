@@ -221,7 +221,10 @@
 /* what the browser downloaded, held for a person's Keep (BrowserDownloads.tsx): passing chrome over the page, the same
    glass sheet and corner as a sign-in's offer below */
 .btool-downloads {
-  max-height: calc(100% - 2 * var(--space-4));
+  /* on a page card: as large as it reads on the screen, however far the grid is zoomed out (BrowserDownloads.tsx) */
+  scale: var(--sheet-k, 1);
+  transform-origin: top right;
+  max-height: calc((100% - 2 * var(--space-4)) / var(--sheet-k, 1));
   overflow: auto;
 }
 .btool-dl {

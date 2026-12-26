@@ -5,7 +5,9 @@
  * The Browser tool and a page card share it; a page card hears only of its own page's.
  */
 
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { sizeWords } from "../chat/serverLogic";
+import { camera, onCamera } from "../state/camera";
 import { activeBoard } from "../sync/board";
 import { openHit } from "./CommandBar";
 import type { DownloadInfo, HostBrowserHandle } from "./hostBrowser";
@@ -20,11 +22,33 @@ export function downloadWords(d: DownloadInfo, here: boolean): string {
   return d.note || "It didn't download.";
 }
 
-export function DownloadsSheet({ list, board, onKeep, onDrop, onPlace, onHide }: { list: DownloadInfo[]; board: string | undefined; onKeep: (id: string) => void; onDrop: (id: string) => void; onPlace: (d: DownloadInfo) => void; onHide: (id: string) => void }) {
+/**
+ * A sheet on a card keeps its size on the screen as the grid is zoomed out, up to the whole width of its card: it asks
+ * a question, so it has to read from where the person is. The page is measured once, not on every step of a zoom.
+ */
+function useScreenSize(ref: RefObject<HTMLDivElement | null>, on: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const page = el?.parentElement;
+    if (!on || !el || !page || !page.offsetWidth) return;
+    const unit = page.getBoundingClientRect().width / page.offsetWidth / camera.scale;
+    const margin = page.offsetWidth - el.offsetLeft - el.offsetWidth;
+    const room = (page.offsetWidth - 2 * margin) / el.offsetWidth;
+    const size = () => el.style.setProperty("--sheet-k", String(Math.max(1, Math.min(1 / (unit * camera.scale), room))));
+    size();
+    return onCamera(size);
+  }, [ref, on]);
+}
+
+export function DownloadsSheet({ list, board, onKeep, onDrop, onPlace, onHide, onCard = false }: { list: DownloadInfo[]; board: string | undefined; onKeep: (id: string) => void; onDrop: (id: string) => void; onPlace: (d: DownloadInfo) => void; onHide: (id: string) => void; onCard?: boolean }) {
+  const sheet = useRef<HTMLDivElement>(null);
+  useScreenSize(sheet, onCard && list.length > 0);
   if (!list.length) return null;
   return (
     <div
+      ref={sheet}
       className="btool-downloads"
+      data-ink-kept
       role="region"
       aria-label="Downloads"
       onPointerDown={(e) => e.stopPropagation()}
@@ -87,11 +111,12 @@ export function BrowserDownloads({ b, section }: { b: HostBrowserHandle; section
   return (
     <DownloadsSheet
       list={b.downloads}
+      onCard={Boolean(section)}
       board={board}
       onKeep={(id) => b.send({ t: "download.keep", id, board })}
       onDrop={(id) => b.send({ t: "download.drop", id })}
       onPlace={(d) => {
-        openHit({ source: "file", id: `file:${d.fileId}`, url: `/api/files/${d.fileId}`, title: d.name, snippet: "", score: 1 }, section);
+        openHit({ source: "file", id: `file:${d.fileId}`, url: `/files/${d.fileId}`, title: d.name, snippet: "", score: 1 }, section);
         b.hideDownload(d.id);
       }}
       onHide={b.hideDownload}

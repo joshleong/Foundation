@@ -14,7 +14,7 @@ const SHOTS = "../../docs/evidence/2026-12-25_browser-downloads";
 const EXPORTS = `http://127.0.0.1:${process.env.E2E_SLACK_PORT ?? 4440}/e2e/exports.html`;
 
 type Panel = { id: string; name: string; panel: string; fileId?: string; sectionId: string };
-type Store = { getState(): { panels: Record<string, Panel>; tables: Record<string, { id: string; name?: string }>; links: Record<string, { from: { panel: string }; to: { panel: string } }> } };
+type Store = { getState(): { panels: Record<string, Panel>; media: Record<string, { name?: string; src: string }>; links: Record<string, { from: { panel: string }; to: { panel: string } }> } };
 const state = (p: Page) => p.evaluate(() => (window as unknown as { __foundation: Store }).__foundation.getState());
 
 let ada: Page;
@@ -91,6 +91,15 @@ test("a page card: a model waits for Keep and goes on the grid; a CSV is a table
   await expect(row).toHaveAttribute("data-browser-download", "held", { timeout: 20_000 });
   await expect(row).toContainText("Fan hub.stl");
   await expect(row).toContainText("unless kept");
+  // it asks a question, so it reads from here, with the whole section in view: its words at their size on the screen
+  const name = row.locator(".btool-dl-words b");
+  expect((await name.boundingBox())!.height, "the file's name, on the screen").toBeGreaterThan(12);
+  expect(await name.evaluate((el) => getComputedStyle(el).webkitTextFillColor)).toBe(await name.evaluate((el) => getComputedStyle(el).color));
+  const inside = async () => {
+    const [s, c] = [(await page.locator("[data-browser-downloads]").boundingBox())!, (await live.boundingBox())!];
+    return s.x >= c.x && s.x + s.width <= c.x + c.width && s.y >= c.y && s.y + s.height <= c.y + c.height;
+  };
+  expect(await inside(), "within its card").toBe(true);
   await settle(ada, 500);
   await ada.screenshot({ path: `${SHOTS}/02-card-held-day.png` });
   await row.locator("[data-browser-download-keep]").click();
@@ -104,8 +113,20 @@ test("a page card: a model waits for Keep and goes on the grid; a CSV is a table
   await expect.poll(async () => (await placed()).length).toBe(1);
   const card = (await placed())[0];
   expect(card.sectionId, "in the section its page is in").toBe((await state(ada)).panels[id].sectionId);
-  const file = await ctx.request.get(`/api/files/${card.fileId}`);
+  const file = await ctx.request.get(`/files/${card.fileId}`);
   expect((await file.body()).length).toBe(134);
+
+  // a picture is kept as one, and shows on the grid
+  await ada.goto(`/?board=company&focus=${id}`);
+  await waitLive(ada);
+  await expect(page).toHaveAttribute("data-host-page-state", "live", { timeout: 60_000 });
+  await settle(ada, 1200);
+  await pressPage(live, 560, 105);
+  await row.locator("[data-browser-download-keep]").click({ timeout: 20_000 });
+  await row.locator("[data-browser-download-place]").click({ timeout: 15_000 });
+  const pictures = async () => Object.values((await state(ada)).media).filter((m) => m.name === "Fan hub.png" || /^\/files\//.test(m.src));
+  await expect.poll(async () => (await pictures()).length).toBe(1);
+  expect((await ctx.request.get((await pictures())[0].src)).headers()["content-type"]).toBe("image/png");
 
   // Export CSV: the card's data, as a table wired from it, and nothing is held besides
   await ada.goto(`/?board=company&focus=${id}`);
