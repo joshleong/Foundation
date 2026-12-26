@@ -14,7 +14,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isNight, onLook } from "@foundation/ui";
 import type { CadNote } from "@foundation/protocol";
-import { loadModel, type Model } from "./model";
+import { inClay, loadModel, type Model } from "./model";
 import type { CadPaper } from "./CadPaper";
 import { facingShare, stage, type Picked, type Stage, type StageView } from "./stage";
 import { sizeText, usualUp, type CadFacts, type CadLook } from "./look";
@@ -53,6 +53,7 @@ export function CadPreview({
   panel,
   model: given,
   dock,
+  clay,
 }: {
   url: string;
   name: string;
@@ -65,6 +66,8 @@ export function CadPreview({
   model?: Model;
   /** In full screen the same tools sit below the viewer. */
   dock?: ReactNode;
+  /** the shape alone: the file's vertex colours are something else (art.ts, ART_BOOKS) */
+  clay?: boolean;
 }) {
   const card = panel?.id;
   const own = useRef("");
@@ -278,7 +281,7 @@ export function CadPreview({
         try {
           const bytes = new Uint8Array(await (await fetchFile(url)).arrayBuffer());
           const m = await loadModel(name, bytes);
-          if (alive) take(m);
+          if (alive) take(clay ? inClay(m) : m);
         } catch (e) {
           if (alive) setErr((e as Error).message);
         }

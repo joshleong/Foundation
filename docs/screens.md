@@ -40,6 +40,7 @@ What differs:
    screen only for that grid. Its account role is viewer, so the sync socket is read-only and every
    write route refuses it. Requests outside a short list of reads are refused (`screenGate`): of its
    grid, only what the cards draw (never its history, timeline or councils), and of any other, nothing.
+   Showing a game's art grid, it also reads that one art book's items and files ([art-books.md](art-books.md)).
    The gate goes by who the request is, never by which headers it carries. When
    what it shows changes or stops, its open sockets are closed.
 3. **Only a person pairs, shows and stops.** Each is the person's own session's press

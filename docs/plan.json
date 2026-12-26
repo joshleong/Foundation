@@ -4517,6 +4517,15 @@
       "body": "Josh, 2026-12-24, “We use too many tables instead of images, and simulations, we don't render the flow of information in a beautiful way between the primitives”.\n\nBuilt: a table of times that runs as a line, a wired answer as a figure, low logic nodes whole, a picked card's whole chain, and one example grid reformatted. See DESIGN §5 and §5.1 rule 7c.\n\nLeft: Josh looks at the example's before and after, then says which of the real grids to reformat; each is done on a copy first."
     },
     {
+      "id": "art-books",
+      "title": "The games' art on a grid: approve, note and ask for redraws, kept in each game's art book",
+      "kind": "plan",
+      "milestone": "vision",
+      "area": "panels",
+      "status": "review",
+      "body": "Josh, 2026-12-25, “pull in all the work that is being done in frontier and wild child … approve, disapprove, and provide notes … propagating back”.\n\nBuilt: one contract both art books answer, a live grid for each game, and the card's pill, group bar and spoken notes. See docs/art-books.md.\n\nLeft: the two games' branches merged so their usual art books answer; Josh connects them in Settings → Places and shows a grid on the Vibe Board from the Clipboard; a note said into a real microphone."
+    },
+    {
       "id": "grid-people-list",
       "title": "Say who can see a grid, in the app",
       "kind": "plan",
