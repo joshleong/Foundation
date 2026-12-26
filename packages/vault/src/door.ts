@@ -33,6 +33,8 @@ export interface NewLine {
 }
 export interface NewCard {
   id: string | null;
+  /** the `at` of the card it was made from: one that changed meanwhile is refused */
+  at: number | null;
   kind: Kind;
   title: string;
   look: string;
@@ -43,6 +45,10 @@ export interface VaultState {
   is: "none" | "locked" | "open";
   /** there is a file, and why it can't be used */
   trouble: string | null;
+  /** and a whole copy may take its place */
+  damaged: boolean;
+  /** a recovery key was written down for it */
+  recovery: boolean;
   /** the app is running from a drive */
   carried: boolean;
   ways: { canHaveTune: boolean; tune: number | null; tuneShut: boolean; waitMs: number; mail: string | null; mailArrived: boolean; face: boolean };
@@ -57,7 +63,7 @@ export interface Drive {
   root: string;
   name: string;
   free: number;
-  vault: "none" | "ours" | "other";
+  vault: "none" | "ours" | "other" | "damaged";
   app: boolean;
   level: { at: number; says: string | null } | null;
 }
@@ -74,7 +80,7 @@ export const saidOf = (e: unknown): Said => (e && typeof e === "object" && "says
 
 export interface VaultDoor {
   state(): Promise<VaultState>;
-  /** a new vault; answers with its recovery key, once */
+  /** a new vault; answers with its recovery key, once, which `recoveryKeep` puts to use */
   create(tune: number[] | null): Promise<string>;
   tuneOpen(tune: number[]): Promise<void>;
   tuneSet(tune: number[]): Promise<void>;
@@ -84,7 +90,9 @@ export interface VaultDoor {
   faceOpen(): Promise<void>;
   faceSet(on: boolean): Promise<void>;
   recoveryOpen(code: string): Promise<void>;
+  /** a new one to write down; the one before it works until this one is kept */
   recoveryNew(): Promise<string>;
+  recoveryKeep(): Promise<void>;
   /** opens the mail app on a ready draft; answers with its words */
   mailMake(to: string): Promise<string>;
   mailOpen(code: string): Promise<void>;
@@ -102,7 +110,8 @@ export interface VaultDoor {
   drives(): Promise<Drive[]>;
   drivePut(root: string, withApp: boolean): Promise<void>;
   driveSync(root: string): Promise<Merged>;
-  driveJoin(root: string, code: string): Promise<void>;
+  /** with no code: only in place of a damaged file here */
+  driveJoin(root: string, code?: string): Promise<void>;
   /** the sealed file, as it is on disk */
   export(): Promise<Uint8Array>;
   take(file: Uint8Array, code?: string): Promise<Merged>;
@@ -127,7 +136,8 @@ export function shellDoor(invoke: Invoke, listen: Listen): VaultDoor {
     faceOpen: () => ask("face_open"),
     faceSet: (on) => ask("face_set", { on }),
     recoveryOpen: (code) => ask("recovery_open", { code }),
-    recoveryNew: () => ask("recovery_new", { confirm: true }),
+    recoveryNew: () => ask("recovery_new"),
+    recoveryKeep: () => ask("recovery_keep", { confirm: true }),
     mailMake: (to) => ask("mail_make", { to }),
     mailOpen: (code) => ask("mail_open", { code }),
     mailForget: () => ask("mail_forget"),
@@ -143,7 +153,7 @@ export function shellDoor(invoke: Invoke, listen: Listen): VaultDoor {
     drives: () => ask("drives"),
     drivePut: (root, withApp) => ask("drive_put", { root, withApp }),
     driveSync: (root) => ask("drive_sync", { root }),
-    driveJoin: (root, code) => ask("drive_join", { root, code }),
+    driveJoin: (root, code) => ask("drive_join", { root, code: code ?? null }),
     export: async () => new Uint8Array(await ask<ArrayBuffer>("export")),
     take: (file, code) => ask("take", { bytes: [...file], code: code ?? null }),
     on: (fn) => listen("foundation-vault", (p) => fn(p as "locked" | "cards" | "drives")),

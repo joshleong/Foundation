@@ -547,6 +547,18 @@
           "markdownDescription": "Denies the passkey_remove command without any pre-configured scope."
         },
         {
+          "description": "Enables the recovery_keep command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-keep",
+          "markdownDescription": "Enables the recovery_keep command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_keep command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-keep",
+          "markdownDescription": "Denies the recovery_keep command without any pre-configured scope."
+        },
+        {
           "description": "Enables the recovery_new command without any pre-configured scope.",
           "type": "string",
           "const": "allow-recovery-new",
@@ -643,10 +655,10 @@
           "markdownDescription": "Denies the tune_set command without any pre-configured scope."
         },
         {
-          "description": "Everything the vault does, for the one window that shows it. Never grant this to a page that shows other people's content.\n#### This default permission set includes:\n\n- `allow-state`\n- `allow-create`\n- `allow-tune-open`\n- `allow-tune-set`\n- `allow-passkey-open`\n- `allow-passkey-add`\n- `allow-passkey-remove`\n- `allow-face-open`\n- `allow-face-set`\n- `allow-recovery-open`\n- `allow-recovery-new`\n- `allow-mail-make`\n- `allow-mail-open`\n- `allow-mail-forget`\n- `allow-lock`\n- `allow-touch`\n- `allow-lock-after`\n- `allow-cards`\n- `allow-card-save`\n- `allow-card-front`\n- `allow-card-remove`\n- `allow-reveal`\n- `allow-copy`\n- `allow-drives`\n- `allow-drive-put`\n- `allow-drive-sync`\n- `allow-drive-join`\n- `allow-export`\n- `allow-take`",
+          "description": "Everything the vault does, for the one window that shows it. Never grant this to a page that shows other people's content.\n#### This default permission set includes:\n\n- `allow-state`\n- `allow-create`\n- `allow-tune-open`\n- `allow-tune-set`\n- `allow-passkey-open`\n- `allow-passkey-add`\n- `allow-passkey-remove`\n- `allow-face-open`\n- `allow-face-set`\n- `allow-recovery-open`\n- `allow-recovery-new`\n- `allow-recovery-keep`\n- `allow-mail-make`\n- `allow-mail-open`\n- `allow-mail-forget`\n- `allow-lock`\n- `allow-touch`\n- `allow-lock-after`\n- `allow-cards`\n- `allow-card-save`\n- `allow-card-front`\n- `allow-card-remove`\n- `allow-reveal`\n- `allow-copy`\n- `allow-drives`\n- `allow-drive-put`\n- `allow-drive-sync`\n- `allow-drive-join`\n- `allow-export`\n- `allow-take`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Everything the vault does, for the one window that shows it. Never grant this to a page that shows other people's content.\n#### This default permission set includes:\n\n- `allow-state`\n- `allow-create`\n- `allow-tune-open`\n- `allow-tune-set`\n- `allow-passkey-open`\n- `allow-passkey-add`\n- `allow-passkey-remove`\n- `allow-face-open`\n- `allow-face-set`\n- `allow-recovery-open`\n- `allow-recovery-new`\n- `allow-mail-make`\n- `allow-mail-open`\n- `allow-mail-forget`\n- `allow-lock`\n- `allow-touch`\n- `allow-lock-after`\n- `allow-cards`\n- `allow-card-save`\n- `allow-card-front`\n- `allow-card-remove`\n- `allow-reveal`\n- `allow-copy`\n- `allow-drives`\n- `allow-drive-put`\n- `allow-drive-sync`\n- `allow-drive-join`\n- `allow-export`\n- `allow-take`"
+          "markdownDescription": "Everything the vault does, for the one window that shows it. Never grant this to a page that shows other people's content.\n#### This default permission set includes:\n\n- `allow-state`\n- `allow-create`\n- `allow-tune-open`\n- `allow-tune-set`\n- `allow-passkey-open`\n- `allow-passkey-add`\n- `allow-passkey-remove`\n- `allow-face-open`\n- `allow-face-set`\n- `allow-recovery-open`\n- `allow-recovery-new`\n- `allow-recovery-keep`\n- `allow-mail-make`\n- `allow-mail-open`\n- `allow-mail-forget`\n- `allow-lock`\n- `allow-touch`\n- `allow-lock-after`\n- `allow-cards`\n- `allow-card-save`\n- `allow-card-front`\n- `allow-card-remove`\n- `allow-reveal`\n- `allow-copy`\n- `allow-drives`\n- `allow-drive-put`\n- `allow-drive-sync`\n- `allow-drive-join`\n- `allow-export`\n- `allow-take`"
         }
       ]
     }

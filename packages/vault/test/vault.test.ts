@@ -66,6 +66,6 @@ test("the pretend vault tells the page no more than the real one does", async ()
   assert.doesNotMatch(JSON.stringify(cards), /example-not-a-key|example-password|example-passcode/);
   // an untouched secret line survives an edit the page never saw it in
   const c = cards.find((x) => x.id === "c6")!;
-  const id = await door.save({ id: c.id, kind: c.kind, look: c.look, title: "Renamed", fields: c.fields.map((f, i) => ({ label: f.label, secret: f.secret, value: f.value, keep: f.value === null ? i : null })) });
+  const id = await door.save({ id: c.id, at: c.at, kind: c.kind, look: c.look, title: "Renamed", fields: c.fields.map((f, i) => ({ label: f.label, secret: f.secret, value: f.value, keep: f.value === null ? i : null })) });
   assert.equal(await door.reveal(id, 0), "example-password-2");
 });

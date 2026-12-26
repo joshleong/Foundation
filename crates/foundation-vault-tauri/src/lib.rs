@@ -17,14 +17,14 @@ mod face;
 mod keeper;
 mod passkey;
 
-use foundation_vault::{here::Here, Card, Error, Field, Key, Kind, Merged, Outside, Stamp, Vault};
+use foundation_vault::{here::Here, Card, Error, Field, Key, Kind, Merged, NewRecovery, Outside, Vault};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, State, WebviewWindow};
 use zeroize::Zeroizing;
 
 pub const EVENT: &str = "foundation-vault";
@@ -50,6 +50,8 @@ pub struct Options<R: Runtime> {
 
 struct Inner {
     vault: Option<Vault>,
+    /// a recovery key on the screen that the person hasn't said they wrote down
+    recovery: Option<NewRecovery>,
     path: PathBuf,
     here: Here,
     lock_after: u64,
@@ -71,13 +73,19 @@ struct Level {
     says: Option<String>,
 }
 
+/// Two locks, and the first is never held while a drive is read or written: a drive that has stopped
+/// answering must not keep the vault from locking.
 struct Shared<R: Runtime> {
     inner: Arc<Mutex<Option<Inner>>>,
+    /// one drive at a time; taken before `inner`, never after
+    carrying: Arc<Mutex<()>>,
+    /// the last copy, until it is off the clipboard, and which one it is
+    copied: Arc<Mutex<(u64, Option<clip::Forget>)>>,
     opts: Arc<Options<R>>,
 }
 impl<R: Runtime> Clone for Shared<R> {
     fn clone(&self) -> Self {
-        Shared { inner: self.inner.clone(), opts: self.opts.clone() }
+        Shared { inner: self.inner.clone(), carrying: self.carrying.clone(), copied: self.copied.clone(), opts: self.opts.clone() }
     }
 }
 
@@ -123,10 +131,13 @@ fn now() -> u64 {
 impl Inner {
     fn open(&mut self) -> Answer<&mut Vault> {
         self.touched = Instant::now();
-        self.vault.as_mut().ok_or(Said { code: "locked", says: "The vault is locked.".into() })
+        self.vault.as_mut().ok_or_else(locked)
     }
     fn outside(&self) -> Answer<Outside> {
         Ok(foundation_vault::read_file(&self.path)?)
+    }
+    fn outside_error(&self) -> Option<Error> {
+        foundation_vault::read_file(&self.path).err()
     }
     fn unlock(&mut self, key: &Key) -> Answer<()> {
         self.vault = Some(Vault::open(&self.path, self.here.device(), key)?);
@@ -134,27 +145,13 @@ impl Inner {
         self.owed = true;
         Ok(())
     }
-    /// the drives that hold this vault and this copy become the same; true if this copy learned something
-    fn bring_level(&mut self) -> bool {
-        let Some(v) = self.vault.as_mut() else { return false };
-        let mut learned = v.refresh().unwrap_or(false);
-        for root in &self.drives {
-            let file = drives::vault_on(Path::new(root));
-            // the copy the app was carried in on is this very file
-            if file == self.path {
-                continue;
-            }
-            match foundation_vault::read_file(&file) {
-                Ok(o) if o.id() == v.id() => {
-                    let m = v.sync(&file);
-                    learned |= matches!(m, Ok(Merged { taken: 1.., .. }));
-                    self.level.insert(root.clone(), Level { at: now(), says: m.err().map(|e| e.to_string()) });
-                }
-                _ => {}
-            }
-        }
-        self.owed = false;
-        learned
+    fn lock(&mut self) {
+        self.vault = None;
+        self.recovery = None;
+    }
+    /// left alone, asleep or locked since anyone last looked
+    fn expired(&self) -> bool {
+        self.vault.is_some() && (self.looked.elapsed().is_ok_and(|d| d > TICK * 10) || away::locked() || self.touched.elapsed() > Duration::from_secs(self.lock_after * 60))
     }
 }
 
@@ -167,6 +164,7 @@ impl<R: Runtime> Shared<R> {
             let lock_after = std::fs::read(&settings).ok().and_then(|b| serde_json::from_slice::<u64>(&b).ok()).filter(|m| LOCK_CHOICES.contains(m)).unwrap_or(LOCK_AFTER);
             *g = Some(Inner {
                 vault: None,
+                recovery: None,
                 path: (self.opts.vault)(app).map_err(said)?,
                 here: Here::load(&here.join("vault-here.json"), keeper::keeper())?,
                 lock_after,
@@ -178,10 +176,17 @@ impl<R: Runtime> Shared<R> {
                 level: BTreeMap::new(),
             });
         }
-        Ok(Held(g))
+        let mut held = Held(g);
+        // before anything is asked of it, not at the next look
+        if held.expired() {
+            held.lock();
+            (self.opts.opened)(app, false);
+            let _ = app.emit(EVENT, "locked");
+        }
+        Ok(held)
     }
 
-    /// off the window's thread: a tune takes a tenth of a second to try, and a slow drive longer
+    /// off the window's thread: a tune takes a tenth of a second to try
     async fn run<T: Send + 'static>(&self, app: &AppHandle<R>, f: impl FnOnce(&mut Inner) -> Answer<T> + Send + 'static) -> Answer<T> {
         let (me, app) = (self.clone(), app.clone());
         tauri::async_runtime::spawn_blocking(move || {
@@ -197,25 +202,114 @@ impl<R: Runtime> Shared<R> {
         .map_err(|e| said(e.to_string()))?
     }
 
+    /// locks it when it is time
     fn look(&self, app: &AppHandle<R>) {
-        let Ok(mut i) = self.hold(app) else { return };
-        let i = &mut *i;
-        let slept = i.looked.elapsed().is_ok_and(|d| d > TICK * 10);
-        i.looked = SystemTime::now();
-        if i.vault.is_some() && (slept || away::locked() || i.touched.elapsed() > Duration::from_secs(i.lock_after * 60)) {
-            i.vault = None;
-            (self.opts.opened)(app, false);
-            let _ = app.emit(EVENT, "locked");
+        if let Ok(mut i) = self.hold(app) {
+            i.looked = SystemTime::now();
         }
+    }
+
+    /// this copy and the one on a drive become the same. `put`: also where there is none yet, or a damaged one.
+    fn level(&self, app: &AppHandle<R>, root: &str, put: bool) -> Answer<Merged> {
+        let _one = self.carrying.lock().unwrap_or_else(|p| p.into_inner());
+        let file = drives::vault_on(Path::new(root)).map_err(said)?;
+        // again if another program wrote the drive's copy between reading it and writing it
+        for _ in 0..4 {
+            let there = match foundation_vault::read_file(&file) {
+                Ok(o) => Some(o),
+                Err(Error::None) if put => None,
+                Err(Error::Damaged) if put => {
+                    foundation_vault::set_aside(&file)?;
+                    None
+                }
+                Err(e) => return Err(e.into()),
+            };
+            let (m, write) = {
+                let mut i = self.hold(app)?;
+                // the copy the app was carried in on is this very file
+                if file == i.path {
+                    return Ok(Merged::default());
+                }
+                let v = i.vault.as_mut().ok_or_else(locked)?;
+                match &there {
+                    Some(o) => v.meet(o)?,
+                    None => {
+                        v.refresh()?;
+                        (Merged { taken: 0, given: v.cards().len() }, Some(v.export()))
+                    }
+                }
+            };
+            let Some(bytes) = write else { return Ok(m) };
+            let still = match (foundation_vault::read_file(&file), &there) {
+                (Ok(now), Some(o)) => now.is(o),
+                (Err(Error::None), None) => true,
+                _ => false,
+            };
+            if still {
+                foundation_vault::put(&file, &bytes)?;
+                return Ok(m);
+            }
+        }
+        Err(said("Another clipboard is using the vault on that drive. Try again."))
+    }
+
+    /// keeps the drives that hold this vault the same as this copy
+    fn look_at_drives(&self, app: &AppHandle<R>) {
         let roots: Vec<String> = drives::list().into_iter().map(|d| d.root).collect();
-        let changed = roots != i.drives;
-        i.level.retain(|r, _| roots.contains(r));
-        i.drives = roots;
-        let learned = i.vault.is_some() && (changed || i.owed) && i.bring_level();
+        let (changed, id, mut learned) = {
+            let Ok(mut i) = self.hold(app) else { return };
+            let i = &mut *i;
+            let changed = roots != i.drives;
+            i.level.retain(|r, _| roots.contains(r));
+            i.drives = roots.clone();
+            let due = changed || i.owed;
+            match i.vault.as_mut().filter(|_| due) {
+                Some(v) => {
+                    i.owed = false;
+                    let learned = v.refresh().unwrap_or(false);
+                    (changed, Some(v.id().to_string()), learned)
+                }
+                None => (changed, None, false),
+            }
+        };
+        if let Some(id) = id {
+            for root in &roots {
+                let ours = drives::vault_on(Path::new(root)).is_ok_and(|f| foundation_vault::read_file(&f).is_ok_and(|o| o.id() == id));
+                if !ours {
+                    continue;
+                }
+                let m = self.level(app, root, false);
+                learned |= matches!(m, Ok(Merged { taken: 1.., .. }));
+                self.note(app, root, &m);
+            }
+        }
         if changed || learned {
             let _ = app.emit(EVENT, if learned { "cards" } else { "drives" });
         }
     }
+    /// how it went, for the page
+    fn note(&self, app: &AppHandle<R>, root: &str, m: &Answer<Merged>) {
+        if let Ok(mut i) = self.hold(app) {
+            i.level.insert(root.into(), Level { at: now(), says: m.as_ref().err().map(|e| e.says.clone()) });
+        }
+    }
+
+    /// takes the last copy off the clipboard, unless a newer one took its place; true when there is nothing left to do
+    fn forget_copy(&self, which: Option<u64>) -> bool {
+        let mut c = self.copied.lock().unwrap_or_else(|p| p.into_inner());
+        if which.is_some_and(|n| n != c.0) {
+            return true;
+        }
+        let done = c.1.as_mut().is_none_or(|f| f());
+        if done {
+            c.1 = None;
+        }
+        done
+    }
+}
+
+fn locked() -> Said {
+    Said { code: "locked", says: "The vault is locked.".into() }
 }
 
 struct Held<'a>(MutexGuard<'a, Option<Inner>>);
@@ -240,6 +334,10 @@ struct Seen {
     is: &'static str,
     /// why there is a file but no vault to be had from it
     trouble: Option<String>,
+    /// and a whole copy may be put in its place
+    damaged: bool,
+    /// a recovery key was written down for it
+    recovery: bool,
     carried: bool,
     ways: foundation_vault::here::Ways,
     passkeys: Vec<SeenPasskey>,
@@ -291,6 +389,9 @@ fn seen(c: &Card) -> SeenCard {
 #[derive(Deserialize)]
 pub struct NewCard {
     id: Option<String>,
+    /// when the card it was made from had last changed
+    #[serde(default)]
+    at: Option<u64>,
     kind: Kind,
     title: String,
     look: String,
@@ -307,6 +408,10 @@ struct NewField {
 
 impl NewCard {
     fn card(self, was: Option<&Card>) -> Answer<Card> {
+        // its lines are kept by their number: in a card that changed meanwhile that is another line
+        if was.is_some_and(|c| self.at != Some(c.at.ms)) {
+            return Err(said("The card changed meanwhile. Open it again."));
+        }
         let fields = self
             .fields
             .into_iter()
@@ -319,7 +424,7 @@ impl NewCard {
                 Ok(Field { label: f.label.trim().into(), value, secret: f.secret })
             })
             .collect::<Answer<Vec<_>>>()?;
-        Ok(Card { id: self.id.unwrap_or_default(), kind: self.kind, title: self.title.trim().into(), look: self.look, fields, order: was.map_or(0, |c| c.order), made: 0, at: Stamp::default(), earlier: vec![] })
+        Ok(Card { id: self.id.unwrap_or_default(), kind: self.kind, title: self.title.trim().into(), look: self.look, fields, ..Card::default() })
     }
 }
 
@@ -357,10 +462,13 @@ mod commands {
                 Err(Error::None) | Ok(_) => None,
                 Err(e) => Some(e.to_string()),
             };
+            let damaged = matches!(file, Err(Error::Damaged));
             let o = file.ok();
             Ok(Seen {
                 is: if i.vault.is_some() { "open" } else if o.is_some() || trouble.is_some() { "locked" } else { "none" },
                 trouble,
+                damaged,
+                recovery: o.as_ref().is_some_and(Outside::has_recovery),
                 carried,
                 ways: i.here.ways(o.as_ref().map(|o| o.id())),
                 passkeys: o.iter().flat_map(|o| o.passkeys()).map(|p| SeenPasskey { id: p.id.clone(), name: p.name.clone(), at: p.at.ms }).collect(),
@@ -378,14 +486,21 @@ mod commands {
     #[tauri::command]
     pub async fn create<R: Runtime>(app: AppHandle<R>, s: S<'_, R>, tune: Option<Vec<u8>>) -> Answer<String> {
         s.run(&app, move |i| {
-            let (v, recovery) = Vault::create(&i.path, i.here.device())?;
-            if let Some(t) = tune {
-                if let Err(e) = i.here.set_tune(v.id(), v.key(), &t) {
-                    // nothing is in it yet: without its tune it would be a vault nobody asked for
-                    let _ = std::fs::remove_file(&i.path);
-                    return Err(e.into());
-                }
+            // with no tune the key on paper is its only way in, so that is in the file from the start
+            let Some(tune) = tune else {
+                let (v, recovery) = Vault::create(&i.path, i.here.device())?;
+                i.vault = Some(v);
+                i.touched = Instant::now();
+                return Ok(recovery.to_string());
+            };
+            let v = Vault::start(&i.path, i.here.device())?;
+            if let Err(e) = i.here.set_tune(v.id(), v.key(), &tune) {
+                // nothing is in it yet: without its tune it would be a vault nobody asked for
+                let _ = std::fs::remove_file(&i.path);
+                return Err(e.into());
             }
+            let (recovery, door) = v.make_recovery();
+            i.recovery = Some(door);
             i.vault = Some(v);
             i.touched = Instant::now();
             Ok(recovery.to_string())
@@ -505,14 +620,29 @@ mod commands {
     }
 
     #[tauri::command]
-    pub async fn recovery_new<R: Runtime>(app: AppHandle<R>, s: S<'_, R>, confirm: bool) -> Answer<String> {
+    pub async fn recovery_new<R: Runtime>(app: AppHandle<R>, s: S<'_, R>) -> Answer<String> {
+        s.run(&app, |i| {
+            let (shown, door) = i.open()?.make_recovery();
+            i.recovery = Some(door);
+            Ok(shown.to_string())
+        })
+        .await
+    }
+
+    /// The person has the new key on paper: from here it opens the vault, and the one before it doesn't.
+    #[tauri::command]
+    pub async fn recovery_keep<R: Runtime>(app: AppHandle<R>, s: S<'_, R>, confirm: bool) -> Answer<()> {
         if !confirm {
             return Err(said("A new recovery key ends the old one: it needs a yes."));
         }
         s.run(&app, |i| {
-            let r = i.open()?.new_recovery()?.to_string();
+            i.open()?;
+            // made with no tune, it was kept at once
+            let (Some(v), Some(door)) = (i.vault.as_mut(), i.recovery.as_ref()) else { return Ok(()) };
+            v.keep_recovery(door)?;
+            i.recovery = None;
             i.owed = true;
-            Ok(r)
+            Ok(())
         })
         .await
     }
@@ -560,7 +690,7 @@ mod commands {
     #[tauri::command]
     pub async fn lock<R: Runtime>(app: AppHandle<R>, s: S<'_, R>) -> Answer<()> {
         s.run(&app, |i| {
-            i.vault = None;
+            i.lock();
             Ok(())
         })
         .await
@@ -605,6 +735,7 @@ mod commands {
     pub async fn card_save<R: Runtime>(app: AppHandle<R>, s: S<'_, R>, card: NewCard) -> Answer<String> {
         s.run(&app, move |i| {
             let v = i.open()?;
+            v.refresh()?;
             let was = card.id.as_deref().map(|id| v.card(id).cloned()).transpose()?;
             let id = v.save(card.card(was.as_ref())?)?;
             i.owed = true;
@@ -652,9 +783,26 @@ mod commands {
         })
         .map_err(|e| said(e.to_string()))?;
         let forget = tauri::async_runtime::spawn_blocking(move || rx.recv()).await.map_err(|e| said(e.to_string()))?.map_err(|e| said(e.to_string()))?.map_err(said)?;
+        let me = Shared::clone(&s);
+        let which = {
+            let mut c = me.copied.lock().unwrap_or_else(|p| p.into_inner());
+            *c = (c.0 + 1, Some(forget));
+            c.0
+        };
         std::thread::spawn(move || {
             std::thread::sleep(clip::FORGET_AFTER);
-            let _ = app.run_on_main_thread(forget);
+            // another program may hold the clipboard: asked again for a while
+            for _ in 0..30 {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let me = me.clone();
+                let asked = app.run_on_main_thread(move || {
+                    let _ = tx.send(me.forget_copy(Some(which)));
+                });
+                if asked.is_err() || rx.recv().unwrap_or(true) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
         });
         Ok(clip::FORGET_AFTER.as_secs())
     }
@@ -663,19 +811,20 @@ mod commands {
 
     #[tauri::command]
     pub async fn drives<R: Runtime>(app: AppHandle<R>, s: S<'_, R>) -> Answer<Vec<SeenDrive>> {
-        s.run(&app, |i| {
-            let mine = i.outside().ok().map(|o| o.id().to_string());
+        let (mine, level) = s.run(&app, |i| Ok((i.outside().ok().map(|o| o.id().to_string()), i.level.clone()))).await?;
+        off(move || {
             Ok(super::drives::list()
                 .into_iter()
                 .map(|drive| {
                     let root = Path::new(&drive.root);
-                    let vault = match foundation_vault::read_file(&super::drives::vault_on(root)) {
-                        Ok(o) if Some(o.id()) == mine.as_deref() => "ours",
-                        Ok(_) => "other",
-                        Err(_) => "none",
+                    let vault = match super::drives::vault_on(root).map(|f| foundation_vault::read_file(&f)) {
+                        Ok(Ok(o)) if Some(o.id()) == mine.as_deref() => "ours",
+                        Ok(Ok(_)) => "other",
+                        Ok(Err(Error::Damaged)) => "damaged",
+                        _ => "none",
                     };
-                    let app = root.join(super::drives::FOLDER).join(super::drives::CARRIED).is_file();
-                    let level = i.level.get(&drive.root).cloned();
+                    let app = super::drives::has_app(root);
+                    let level = level.get(&drive.root).cloned();
                     SeenDrive { drive, vault, app, level }
                 })
                 .collect())
@@ -683,34 +832,50 @@ mod commands {
         .await
     }
 
+    /// off the window's thread, holding nothing: drives answer in their own time
+    async fn off<T: Send + 'static>(f: impl FnOnce() -> Answer<T> + Send + 'static) -> Answer<T> {
+        tauri::async_runtime::spawn_blocking(f).await.map_err(|e| said(e.to_string()))?
+    }
+
     /// this vault onto a drive, and the clipboard's app beside it. Never over another vault.
     #[tauri::command]
     pub async fn drive_put<R: Runtime>(app: AppHandle<R>, s: S<'_, R>, root: String, with_app: bool) -> Answer<()> {
-        let goes = s.opts.app_goes_along;
-        let to = root.clone();
-        s.run(&app, move |i| {
-            let root = super::drives::known(&to).map_err(said)?;
-            i.open()?.sync(&super::drives::vault_on(&root))?;
-            i.level.insert(to, Level { at: now(), says: None });
+        let me = Shared::clone(&s);
+        off(move || {
+            let at = super::drives::known(&root).map_err(said)?;
+            let m = me.level(&app, &root, true);
+            me.note(&app, &root, &m);
+            m?;
+            if with_app && me.opts.app_goes_along {
+                let _one = me.carrying.lock().unwrap_or_else(|p| p.into_inner());
+                super::drives::put_app(&at).map_err(said)?;
+            }
             Ok(())
         })
-        .await?;
-        if with_app && goes {
-            // the vault isn't held while a hundred megabytes go over a cable
-            tauri::async_runtime::spawn_blocking(move || super::drives::known(&root).and_then(|r| super::drives::put_app(&r))).await.map_err(|e| said(e.to_string()))?.map_err(said)?;
-        }
-        Ok(())
+        .await
     }
 
     #[tauri::command]
     pub async fn drive_sync<R: Runtime>(app: AppHandle<R>, s: S<'_, R>, root: String) -> Answer<Merged> {
-        s.run(&app, move |i| {
-            let at = super::drives::known(&root).map_err(said)?;
-            let m = i.open()?.sync(&super::drives::vault_on(&at));
-            i.level.insert(root, Level { at: now(), says: m.as_ref().err().map(|e| e.to_string()) });
-            Ok(m?)
+        let me = Shared::clone(&s);
+        off(move || {
+            super::drives::known(&root).map_err(said)?;
+            let m = me.level(&app, &root, false);
+            me.note(&app, &root, &m);
+            m
         })
         .await
+    }
+
+    /// A whole copy where this computer's own file is damaged. It is as locked as it was, and what opened the
+    /// vault here opens it. True if that is what was needed.
+    fn mend(i: &mut Inner, from: &Outside) -> Answer<bool> {
+        if i.vault.is_some() || !matches!(i.outside_error(), Some(Error::Damaged)) {
+            return Ok(false);
+        }
+        foundation_vault::set_aside(&i.path)?;
+        foundation_vault::put(&i.path, &from.to_bytes())?;
+        Ok(true)
     }
 
     fn join(i: &mut Inner, from: Outside, code: &str) -> Answer<()> {
@@ -725,13 +890,19 @@ mod commands {
         Ok(())
     }
 
-    /// this computer takes up the vault on a drive, with that vault's recovery key
+    /// this computer takes up the vault on a drive, with that vault's recovery key; or, with none, only in
+    /// place of a damaged one
     #[tauri::command]
-    pub async fn drive_join<R: Runtime>(app: AppHandle<R>, s: S<'_, R>, root: String, code: String) -> Answer<()> {
-        let code = Zeroizing::new(code);
-        s.run(&app, move |i| {
+    pub async fn drive_join<R: Runtime>(app: AppHandle<R>, s: S<'_, R>, root: String, code: Option<String>) -> Answer<()> {
+        let code = code.map(Zeroizing::new);
+        let from = off(move || {
             let at = super::drives::known(&root).map_err(said)?;
-            join(i, foundation_vault::read_file(&super::drives::vault_on(&at))?, &code)
+            Ok(foundation_vault::read_file(&super::drives::vault_on(&at).map_err(said)?)?)
+        })
+        .await?;
+        s.run(&app, move |i| match code {
+            Some(code) => join(i, from, &code),
+            None => mend(i, &from)?.then_some(()).ok_or_else(|| said("That vault's recovery key brings it here.")),
         })
         .await
     }
@@ -748,6 +919,9 @@ mod commands {
         let code = code.map(Zeroizing::new);
         s.run(&app, move |i| {
             let from = Outside::from_bytes(&bytes)?;
+            if code.is_none() && mend(i, &from)? {
+                return Ok(Merged::default());
+            }
             if i.outside().is_ok_and(|o| o.id() == from.id()) {
                 let m = i.open()?.take(&from)?;
                 i.owed = true;
@@ -781,6 +955,7 @@ pub fn init<R: Runtime>(opts: Options<R>) -> TauriPlugin<R> {
             commands::face_set,
             commands::recovery_open,
             commands::recovery_new,
+            commands::recovery_keep,
             commands::mail_make,
             commands::mail_open,
             commands::mail_forget,
@@ -801,14 +976,29 @@ pub fn init<R: Runtime>(opts: Options<R>) -> TauriPlugin<R> {
             commands::take
         ])
         .setup(move |app, _api| {
-            let s = Shared { inner: Arc::new(Mutex::new(None)), opts: Arc::new(opts) };
+            let s = Shared { inner: Arc::default(), carrying: Arc::default(), copied: Arc::default(), opts: Arc::new(opts) };
             app.manage(s.clone());
-            let app = app.clone();
-            std::thread::Builder::new().name("vault".into()).spawn(move || loop {
-                std::thread::sleep(TICK);
-                s.look(&app);
-            })?;
+            let every = |name: &str, f: fn(&Shared<R>, &AppHandle<R>)| {
+                let (s, app) = (s.clone(), app.clone());
+                std::thread::Builder::new().name(name.into()).spawn(move || loop {
+                    std::thread::sleep(TICK);
+                    f(&s, &app);
+                })
+            };
+            every("vault", Shared::look)?;
+            // apart: a drive that hangs holds up only this
+            if drives::HAS {
+                every("vault-drives", Shared::look_at_drives)?;
+            }
             Ok(())
+        })
+        .on_event(|app, event| {
+            // what was copied doesn't outlive the program that would have cleared it
+            if matches!(event, RunEvent::Exit) {
+                if let Some(s) = app.try_state::<Shared<R>>() {
+                    s.forget_copy(None);
+                }
+            }
         })
         .build()
 }
@@ -819,7 +1009,7 @@ mod tests {
 
     fn a_card() -> Card {
         let f = |l: &str, v: &str, secret| Field { label: l.into(), value: v.into(), secret };
-        Card { id: "x".into(), kind: Kind::Key, title: "Agent".into(), look: "claude".into(), fields: vec![f("Account", "lab", false), f("Key", "made-up-secret", true)], order: 3, made: 1, at: Stamp::default(), earlier: vec![] }
+        Card { id: "x".into(), kind: Kind::Key, title: "Agent".into(), look: "claude".into(), fields: vec![f("Account", "lab", false), f("Key", "made-up-secret", true)], ..Card::default() }
     }
 
     #[test]
@@ -832,10 +1022,13 @@ mod tests {
     #[test]
     fn an_edit_keeps_what_the_page_never_saw() {
         let was = a_card();
-        let edit = |fields: &str| serde_json::from_str::<NewCard>(&format!(r#"{{"id":"x","kind":"key","title":" New name ","look":"claude","fields":{fields}}}"#)).unwrap().card(Some(&was));
+        let edit_at = |at: u64, fields: &str| serde_json::from_str::<NewCard>(&format!(r#"{{"id":"x","at":{at},"kind":"key","title":" New name ","look":"claude","fields":{fields}}}"#)).unwrap().card(Some(&was));
+        let edit = |fields: &str| edit_at(0, fields);
         let c = edit(r#"[{"label":"Key","secret":true,"value":null,"keep":1}]"#).unwrap();
-        assert_eq!((c.title.as_str(), c.fields[0].value.as_str(), c.order), ("New name", "made-up-secret", 3));
+        assert_eq!((c.title.as_str(), c.fields[0].value.as_str(), c.order), ("New name", "made-up-secret", 0));
         assert!(edit(r#"[{"label":"Key","secret":true,"value":null,"keep":7}]"#).is_err());
+        // made from a version that has been replaced: its line 1 may be another line now
+        assert!(edit_at(5, r#"[{"label":"Key","secret":true,"value":null,"keep":1}]"#).is_err());
         assert_eq!(edit(r#"[{"label":"Key","secret":true,"value":"changed","keep":1}]"#).unwrap().fields[0].value, "changed");
     }
 

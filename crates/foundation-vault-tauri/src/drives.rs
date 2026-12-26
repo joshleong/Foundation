@@ -17,8 +17,33 @@ pub const HAS: bool = cfg!(any(windows, target_os = "macos"));
 pub const FOLDER: &str = "Foundation Clipboard";
 pub const FILE: &str = "vault.fvault";
 
-pub fn vault_on(root: &Path) -> PathBuf {
-    root.join(FOLDER).join(FILE)
+pub fn vault_on(root: &Path) -> Result<PathBuf, String> {
+    Ok(folder(root)?.join(FILE))
+}
+
+/// Foundation's folder on a drive. A drive is somebody else's to prepare: a folder that is really a link
+/// would have what we write land somewhere on this computer.
+fn folder(root: &Path) -> Result<PathBuf, String> {
+    let at = root.join(FOLDER);
+    match std::fs::symlink_metadata(&at) {
+        Ok(m) if elsewhere(&m) || !m.is_dir() => Err(format!("“{FOLDER}” on that drive isn't a plain folder. Remove it, then try again.")),
+        _ => Ok(at),
+    }
+}
+fn elsewhere(m: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const REPARSE_POINT: u32 = 0x400;
+        m.file_attributes() & REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    m.file_type().is_symlink()
+}
+
+/// the app is on it, beside the note that says it is being carried
+pub fn has_app(root: &Path) -> bool {
+    folder(root).is_ok_and(|f| f.join(CARRIED).is_file())
 }
 
 /// one of these drives, never a path the page made up
@@ -103,23 +128,43 @@ pub fn list() -> Vec<Drive> {
 /// The app itself onto the drive, beside the vault, with the note that tells it it is being carried.
 /// Windows only: there the whole app is one file.
 pub fn put_app(root: &Path) -> Result<(), String> {
-    let to = root.join(FOLDER);
+    let to = folder(root)?;
     std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let new = to.join("Foundation Clipboard.exe.new");
     let app = to.join("Foundation Clipboard.exe");
-    std::fs::copy(&me, &new).map_err(|e| {
+    // one left by a copy that was cut short, or a link put there: itself removed, never written through
+    let _ = std::fs::remove_file(&new);
+    let copied = std::fs::File::open(&me).and_then(|mut from| {
+        let mut f = std::fs::File::create_new(&new)?;
+        std::io::copy(&mut from, &mut f)?;
+        f.sync_all()
+    });
+    copied.map_err(|e| {
         let _ = std::fs::remove_file(&new);
         format!("The app didn't fit on the drive: {e}")
     })?;
     std::fs::rename(&new, &app).map_err(|e| format!("The app on the drive is running: close it first. ({e})"))?;
-    std::fs::write(to.join(CARRIED), "{\"v\":1}\n").map_err(|e| e.to_string())
+    foundation_vault::put(&to.join(CARRIED), b"{\"v\":1}\n").map_err(|e| e.to_string())
 }
 /// beside the app on a drive: start as the clipboard alone, with the vault that is here
 pub const CARRIED: &str = "carried.json";
 
 #[cfg(all(test, windows))]
 mod tests {
+    #[test]
+    fn a_folder_that_is_really_a_link_is_not_written_through() {
+        let d = tempfile::tempdir().unwrap();
+        let (drive, mine) = (d.path().join("drive"), d.path().join("mine"));
+        std::fs::create_dir_all(&drive).unwrap();
+        std::fs::create_dir_all(&mine).unwrap();
+        // a junction, which needs no rights to make
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(drive.join(super::FOLDER)).arg(&mine).output().unwrap();
+        assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+        assert!(super::vault_on(&drive).is_err() && super::put_app(&drive).is_err() && !super::has_app(&drive));
+        assert_eq!(std::fs::read_dir(&mine).unwrap().count(), 0);
+    }
+
     #[test]
     fn the_app_goes_onto_a_drive_whole_with_its_note() {
         let d = tempfile::tempdir().unwrap();

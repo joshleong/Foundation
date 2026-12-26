@@ -27,10 +27,7 @@ fn card(title: &str, secret: &str) -> Card {
         title: title.into(),
         look: "claude".into(),
         fields: vec![Field { label: "Key".into(), value: secret.into(), secret: true }, Field { label: "Account".into(), value: "lab".into(), secret: false }],
-        order: 0,
-        made: 0,
-        at: Stamp::default(),
-        earlier: vec![],
+        ..Card::default()
     }
 }
 fn change(v: &mut Vault, id: &str, secret: &str) {
@@ -228,7 +225,14 @@ fn a_new_recovery_key_ends_the_old_one() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("v");
     let (mut v, old) = Vault::create(&p, "a").unwrap();
-    let new = v.new_recovery().unwrap();
+    // shown and never kept: the old one still works
+    let (lost, _) = v.make_recovery();
+    v.save(card("One", "1")).unwrap();
+    let o = read_file(&p).unwrap();
+    o.with_recovery(&old).unwrap();
+    assert!(matches!(o.with_recovery(&lost), Err(Error::Refused)));
+    let (new, door) = v.make_recovery();
+    v.keep_recovery(&door).unwrap();
     let o = read_file(&p).unwrap();
     assert!(matches!(o.with_recovery(&old), Err(Error::Refused)));
     o.with_recovery(&new).unwrap();
@@ -344,4 +348,81 @@ fn cards_are_held_to_a_shape_and_keep_five_earlier() {
     assert_eq!(v.cards()[0].id, two);
     v.to_front(&id).unwrap();
     assert_eq!(v.cards()[0].id, id);
+}
+
+#[test]
+fn a_write_that_fails_changes_nothing_here_either() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("in").join("v");
+    let (mut v, _) = Vault::create(&p, "a").unwrap();
+    let id = v.save(card("One", "1")).unwrap();
+    // the drive goes: a file stands where its folder was
+    fs::rename(p.parent().unwrap(), d.path().join("away")).unwrap();
+    fs::write(p.parent().unwrap(), "").unwrap();
+    let mut c = v.card(&id).unwrap().clone();
+    c.title = "Never saved".into();
+    assert!(v.save(c).is_err() && v.remove(&id).is_err());
+    let (_, door) = v.make_recovery();
+    assert!(v.keep_recovery(&door).is_err());
+    assert_eq!(v.card(&id).unwrap().title, "One");
+}
+
+#[test]
+fn a_new_password_outlives_a_rename_a_move_and_a_removal_that_had_not_heard_of_it() {
+    let d = tempfile::tempdir().unwrap();
+    let (p, drive) = (d.path().join("v"), d.path().join("drive"));
+    let (mut a, _) = Vault::create(&p, "a").unwrap();
+    let id = a.save(card("One", "old")).unwrap();
+    let doomed = a.save(card("Two", "old")).unwrap();
+    a.sync(&drive).unwrap();
+    let mut b = Vault::open(&drive, "b", a.key()).unwrap();
+    change(&mut a, &id, "new");
+    change(&mut a, &doomed, "new");
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    // later than those, by a computer that has only the old ones
+    b.to_front(&id).unwrap();
+    let mut c = b.card(&id).unwrap().clone();
+    c.title = "Renamed".into();
+    b.save(c).unwrap();
+    b.remove(&doomed).unwrap();
+    a.sync(&drive).unwrap();
+    b.refresh().unwrap();
+    for v in [&a, &b] {
+        assert_eq!((secret(v, &id).as_str(), v.card(&id).unwrap().title.as_str()), ("new", "Renamed"));
+        assert_eq!(secret(v, &doomed), "new");
+        assert_eq!(v.cards()[0].id, id);
+    }
+    // and a removal of the card as it is now goes everywhere
+    a.remove(&id).unwrap();
+    a.sync(&drive).unwrap();
+    b.refresh().unwrap();
+    assert!(b.card(&id).is_err());
+}
+
+#[test]
+fn two_clipboards_on_one_computer_share_its_doors_and_its_count_of_tries() {
+    let d = tempfile::tempdir().unwrap();
+    let (v, _) = Vault::create(&d.path().join("v"), "a").unwrap();
+    let (w, _) = Vault::create(&d.path().join("w"), "a").unwrap();
+    let hp = d.path().join("here.json");
+    let (mut one, mut two) = (Here::load(&hp, safe(1)).unwrap(), Here::load(&hp, safe(1)).unwrap());
+    one.set_tune(v.id(), v.key(), &TUNE).unwrap();
+    two.set_tune(w.id(), w.key(), &TUNE).unwrap();
+    assert_eq!((one.ways(Some(w.id())).tune, two.ways(Some(v.id())).tune), (Some(6), Some(6)));
+    for i in 0..5 {
+        let h = if i % 2 == 0 { &mut one } else { &mut two };
+        assert!(matches!(h.with_tune(v.id(), &[0; 6]), Err(Error::Refused)));
+    }
+    assert!(matches!(one.with_tune(v.id(), &TUNE), Err(Error::Wait(_))));
+    assert!(matches!(two.with_tune(v.id(), &TUNE), Err(Error::Wait(_))));
+}
+
+#[test]
+fn a_damaged_file_is_put_aside_whole() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("v");
+    fs::write(&p, "half a fi").unwrap();
+    let to = set_aside(&p).unwrap();
+    assert!(!p.exists());
+    assert_eq!(fs::read_to_string(to).unwrap(), "half a fi");
 }

@@ -50,10 +50,18 @@ export function pretendVault(p: Pretend = {}): VaultDoor {
   const no = (code: string, says: string) => Promise.reject({ code, says });
   const find = (id: string) => cards.find((c) => c.id === id)!;
   const text = (id: string, i: number, earlier?: number) => (earlier ? find(id).earlier.find((e) => e.at === earlier)!.fields : find(id).fields)[i].value;
+  let recovery = is !== "none";
+  // a check's stand-in for a computer that was left alone
+  if (typeof window !== "undefined")
+    window.addEventListener("vault-demo-lock", () => {
+      if (is !== "open") return;
+      is = "locked";
+      for (const f of fns) f("locked");
+    });
   const RECOVERY = "0000-EXAM-P1E0-0000-0000-0000-0000-0000";
   return {
     state: async () => ({
-      is, trouble: null, carried: false,
+      is, trouble: null, damaged: false, recovery, carried: false,
       ways: { canHaveTune: true, tune: tune?.length ?? null, tuneShut: false, waitMs: 0, mail, mailArrived: arrived, face },
       passkeys: [...passkeys], canPasskey: !phone, canFace: phone, hasDrives: !phone, appGoesAlong: !phone, lockAfter: after,
     }),
@@ -71,6 +79,7 @@ export function pretendVault(p: Pretend = {}): VaultDoor {
     faceSet: async (on) => void (face = on),
     recoveryOpen: async (c) => (c.trim() === RECOVERY ? void (is = "open") : no(++wrong ? "slip" : "slip", "That code has a slip in it: check it against the original.")),
     recoveryNew: async () => RECOVERY,
+    recoveryKeep: async () => void (recovery = true),
     mailMake: async (to) => ((mail = to), (arrived = false), "This is only pretend: no email was written."),
     mailOpen: async () => ((arrived = true), void (is = "open")),
     mailForget: async () => void (mail = null),
@@ -80,6 +89,7 @@ export function pretendVault(p: Pretend = {}): VaultDoor {
     cards: async () => cards.map((c) => ({ ...c, fields: c.fields.map((f) => ({ label: f.label, secret: f.secret, value: f.secret ? null : f.value, set: f.value !== "" })), earlier: c.earlier.map((e) => e.at) })),
     save: async (card) => {
       const was = card.id ? find(card.id) : null;
+      if (was && was.at !== card.at) return no("error", "The card changed meanwhile. Open it again.");
       const fields = card.fields.map((f) => ({ label: f.label, secret: f.secret, value: f.value ?? was!.fields[f.keep!].value }));
       const next: Kept = { id: card.id ?? `n${n++}`, kind: card.kind, look: card.look, title: card.title, fields, at: Date.now(), earlier: was ? [{ at: was.at, fields: was.fields }, ...was.earlier] : [] };
       cards = was ? cards.map((c) => (c.id === was.id ? next : c)) : [next, ...cards];

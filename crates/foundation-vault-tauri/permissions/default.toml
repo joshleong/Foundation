@@ -14,6 +14,7 @@ permissions = [
   "allow-face-set",
   "allow-recovery-open",
   "allow-recovery-new",
+  "allow-recovery-keep",
   "allow-mail-make",
   "allow-mail-open",
   "allow-mail-forget",

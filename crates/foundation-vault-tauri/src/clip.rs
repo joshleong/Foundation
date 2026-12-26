@@ -6,8 +6,11 @@ use std::time::Duration;
 
 pub const FORGET_AFTER: Duration = Duration::from_secs(45);
 
-/// put it there; the answer takes it off again if it is still there
-pub fn copy(text: &str) -> Result<Box<dyn FnOnce() + Send>, String> {
+/// Takes a copy off again if it is still there. False: another program holds the clipboard, ask again.
+pub type Forget = Box<dyn FnMut() -> bool + Send>;
+
+/// put it there
+pub fn copy(text: &str) -> Result<Forget, String> {
     sys::copy(text)
 }
 
@@ -59,7 +62,7 @@ mod sys {
         Ok(())
     }
 
-    pub fn copy(text: &str) -> Result<Box<dyn FnOnce() + Send>, String> {
+    pub fn copy(text: &str) -> Result<super::Forget, String> {
         let wide = Zeroizing::new(text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<u8>>());
         {
             let _open = Open::new()?;
@@ -79,11 +82,12 @@ mod sys {
         let mine = unsafe { GetClipboardSequenceNumber() };
         Ok(Box::new(move || {
             // SAFETY: as above
-            if unsafe { GetClipboardSequenceNumber() } == mine {
-                if let Ok(_open) = Open::new() {
-                    unsafe { EmptyClipboard() };
-                }
+            if unsafe { GetClipboardSequenceNumber() } != mine {
+                return true;
             }
+            let Ok(_open) = Open::new() else { return false };
+            unsafe { EmptyClipboard() };
+            true
         }))
     }
 }
@@ -93,7 +97,7 @@ mod sys {
     use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
     use objc2_foundation::{ns_string, NSString};
 
-    pub fn copy(text: &str) -> Result<Box<dyn FnOnce() + Send>, String> {
+    pub fn copy(text: &str) -> Result<super::Forget, String> {
         let board = NSPasteboard::generalPasteboard();
         let mine = board.clearContents();
         // SAFETY: a constant of the system's
@@ -108,6 +112,7 @@ mod sys {
             if board.changeCount() == mine {
                 board.clearContents();
             }
+            true
         }))
     }
 }
@@ -118,7 +123,7 @@ mod sys {
     use objc2_foundation::{ns_string, NSArray, NSDate, NSDictionary, NSNumber, NSString};
     use objc2_ui_kit::{UIPasteboard, UIPasteboardOptionExpirationDate, UIPasteboardOptionLocalOnly};
 
-    pub fn copy(text: &str) -> Result<Box<dyn FnOnce() + Send>, String> {
+    pub fn copy(text: &str) -> Result<super::Forget, String> {
         let words = NSString::from_str(text);
         let item = NSDictionary::<NSString, AnyObject>::from_slices(&[ns_string!("public.utf8-plain-text")], &[words.as_ref()]);
         let until = NSDate::dateWithTimeIntervalSinceNow(super::FORGET_AFTER.as_secs_f64());
@@ -129,13 +134,13 @@ mod sys {
             let options = NSDictionary::<NSString, AnyObject>::from_slices(&[UIPasteboardOptionExpirationDate, UIPasteboardOptionLocalOnly], &[until.as_ref(), local.as_ref()]);
             UIPasteboard::generalPasteboard().setItems_options(&NSArray::from_retained_slice(&[item]), &options);
         }
-        Ok(Box::new(|| {}))
+        Ok(Box::new(|| true))
     }
 }
 
 #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
 mod sys {
-    pub fn copy(_: &str) -> Result<Box<dyn FnOnce() + Send>, String> {
+    pub fn copy(_: &str) -> Result<super::Forget, String> {
         Err("Copying from the vault isn't built for this system yet. Show it instead.".into())
     }
 }
@@ -174,16 +179,16 @@ mod tests {
             assert!(!own.is_null(), "{}", std::io::Error::last_os_error());
             assert_ne!(SetProcessWindowStation(own), 0);
         }
-        let forget = super::copy("sk-made-up-é").unwrap();
+        let mut forget = super::copy("sk-made-up-é").unwrap();
         assert_eq!(text().as_deref(), Some("sk-made-up-é"));
         for m in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
             assert_ne!(unsafe { IsClipboardFormatAvailable(RegisterClipboardFormatW(m)) }, 0);
         }
-        forget();
+        assert!(forget());
         assert_eq!(text(), None);
-        let first = super::copy("one").unwrap();
+        let mut first = super::copy("one").unwrap();
         let _second = super::copy("two").unwrap();
-        first();
+        assert!(first());
         assert_eq!(text().as_deref(), Some("two"));
     }
 }

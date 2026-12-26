@@ -53,7 +53,7 @@ export function CopyButton({ label, onCopy, onError }: { label: string; onCopy: 
 }
 
 /** the recovery key, once */
-export function KeyOnce({ code, onDone }: { code: string; onDone: () => void }) {
+export function KeyOnce({ code, onDone, onCancel }: { code: string; onDone: () => void; /** where an older key goes on working */ onCancel?: () => void }) {
   const [kept, setKept] = useState(false);
   const groups = code.split("-");
   return (
@@ -65,6 +65,7 @@ export function KeyOnce({ code, onDone }: { code: string; onDone: () => void }) 
           <li key={i}>{g}</li>
         ))}
       </ol>
+      {onCancel && <p>Your old key works until you press Done, and not after.</p>}
       <p className="v-quiet">On paper is best. Don't keep it beside the vault: not on this computer, and not on the same drive.</p>
       <label className="v-check">
         <input type="checkbox" checked={kept} onChange={(e) => setKept(e.target.checked)} />
@@ -73,6 +74,11 @@ export function KeyOnce({ code, onDone }: { code: string; onDone: () => void }) 
       <button type="button" className="v-main" disabled={!kept} onClick={onDone}>
         Done
       </button>
+      {onCancel && (
+        <button type="button" className="v-act" onClick={onCancel}>
+          Keep the old one
+        </button>
+      )}
     </section>
   );
 }

@@ -12,7 +12,7 @@ pub mod here;
 mod model;
 
 pub use crypt::Key;
-pub use file::{read_file, Merged, Outside, PasskeyDoor, Vault};
+pub use file::{put, read_file, set_aside, Merged, NewRecovery, Outside, PasskeyDoor, Vault};
 pub use model::{Card, Earlier, Field, Kind, Stamp};
 
 use std::path::PathBuf;

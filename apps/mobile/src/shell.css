@@ -495,3 +495,6 @@ body {
   overflow: hidden;
   background: var(--color-room-shade);
 }
+.vault-stage[data-away] > * {
+  visibility: hidden;
+}

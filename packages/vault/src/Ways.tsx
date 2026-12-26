@@ -68,9 +68,11 @@ export function Ways({ door, state, device, address, onTune, onKey, onChanged, o
         <PaperGlyph size={18} />
         <div>
           <h3>Recovery key</h3>
-          <p>The one on paper. A new one ends the old one here and on each drive once it syncs; an old copy of the file that never syncs still opens with the old key.</p>
+          <p>The one on paper. A new one ends the old one here, and on each drive once it syncs. A copy that never syncs still opens with the old key.</p>
         </div>
-        <Sure label="Make a new one" sure="End the old one?" glyph={null} onSure={() => void door.recoveryNew().then(onKey, onError)} />
+        <button type="button" className="v-act" onClick={() => void door.recoveryNew().then(onKey, onError)}>
+          Make a new one
+        </button>
       </section>
 
       <section className="v-way">

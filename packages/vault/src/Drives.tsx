@@ -83,7 +83,7 @@ export function Drives({ door, state, device, onChanged, onError }: { door: Vaul
                   {d.name} <i>{d.root}</i>
                 </h3>
                 <p role="status">
-                  {busy === d.root ? "Working…" : d.level?.says ? d.level.says : (said[d.root] ?? (d.vault === "ours" ? `Kept the same${d.app ? ", with the app" : ""}` : d.vault === "other" ? "Has a different vault on it." : size(d.free)))}
+                  {busy === d.root ? "Working…" : d.level?.says ? d.level.says : (said[d.root] ?? (d.vault === "ours" ? `Kept the same${d.app ? ", with the app" : ""}` : d.vault === "other" ? "Has a different vault on it." : d.vault === "damaged" ? "The vault on it is damaged. A new copy goes in its place, and the damaged one is kept beside it." : size(d.free)))}
                 </p>
                 {d.vault === "other" && <Join from={d.name} onJoin={(code) => door.driveJoin(d.root, code).then(() => (look(), onChanged()))} />}
               </div>
@@ -100,7 +100,7 @@ export function Drives({ door, state, device, onChanged, onError }: { door: Vaul
                   )}
                 </div>
               ) : (
-                d.vault === "none" && (
+                d.vault !== "other" && (
                   <button type="button" className="v-act" disabled={busy !== null} onClick={() => run(d.root, door.drivePut(d.root, state.appGoesAlong).then(() => "Ready. Eject it before you pull it out."))}>
                     Put it here
                   </button>

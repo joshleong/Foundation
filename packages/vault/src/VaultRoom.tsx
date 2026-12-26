@@ -91,7 +91,7 @@ export function VaultRoom({ door, device = "computer", address = "" }: { door: V
 
   if (state.is === "none") return <div className="v">{said}<Begin door={door} state={state} device={device} onMade={(code) => (setOnce(code), void look())} onOpen={() => void look()} onError={fail} /></div>;
   if (state.is === "locked") return <div className="v">{said}<Locked door={door} state={state} device={device} onOpen={(lost) => (setAt({ on: lost ? "tune" : "cards" }), void look())} /></div>;
-  if (once) return <div className="v" onPointerDown={here}><KeyOnce code={once} onDone={() => setOnce(null)} /></div>;
+  if (once) return <div className="v" onPointerDown={here}>{said}<KeyOnce code={once} onCancel={state.recovery && state.ways.canHaveTune ? () => setOnce(null) : undefined} onDone={() => void door.recoveryKeep().then(() => (setOnce(null), look()), fail)} /></div>;
 
   const kinds = (Object.keys(KIND_NAMES) as Kind[]).filter((k) => cards.some((c) => c.kind === k));
   const asked = find.trim().toLowerCase();
@@ -115,7 +115,7 @@ export function VaultRoom({ door, device = "computer", address = "" }: { door: V
             <button type="button" className="v-round" aria-label="Ways in" data-tip="Ways in" onClick={() => setAt({ on: "ways" })}>
               <WaysGlyph />
             </button>
-            <button type="button" className="v-round" aria-label="Lock the vault" data-tip="Lock the vault" onClick={() => void door.lock().then(() => (forget(), look()), fail)}>
+            <button type="button" className="v-round" aria-label="Lock the vault" data-tip="Lock the vault" onClick={() => (forget(), void door.lock().then(look, fail))}>
               <LockGlyph />
             </button>
           </>
@@ -129,6 +129,16 @@ export function VaultRoom({ door, device = "computer", address = "" }: { door: V
         )}
       </header>
       {said}
+      {/* it locked before the first one was written down */}
+      {!state.recovery && at.on === "cards" && (
+        <div className="v-owed">
+          <p>This vault has no recovery key yet.</p>
+          <button type="button" className="v-act" onClick={() => void door.recoveryNew().then(setOnce, fail)}>
+            <PaperGlyph />
+            Make one
+          </button>
+        </div>
+      )}
       {at.on === "pick" ? (
         <div className="v-scroll">
           <PickLook onPick={(l) => setAt({ on: "edit", card: null, look: l })} />
@@ -290,6 +300,40 @@ function Begin({ door, state, device, onMade, onOpen, onError }: { door: VaultDo
   );
 }
 
+/** the file here is damaged: a whole copy goes in its place, and opens as this one did */
+function Mend({ door, state, onOpen }: { door: VaultDoor; state: VaultState; onOpen: () => void }) {
+  const [drives] = useDrives(door, state.hasDrives);
+  const [says, setSays] = useState<string | null>(null);
+  const use = (p: Promise<unknown>) => void p.then(onOpen, (e) => setSays(saidOf(e).says));
+  return (
+    <>
+      <p className="v-quiet">Use a copy from a drive or a file. It opens the way this one did. The damaged file is kept beside it.</p>
+      {says && (
+        <p className="v-bad" role="alert">
+          {says}
+        </p>
+      )}
+      <div className="v-others">
+        {drives
+          .filter((d) => d.vault === "ours" || d.vault === "other")
+          .map((d) => (
+            <button key={d.root} type="button" className="v-act" onClick={() => use(door.driveJoin(d.root))}>
+              <DriveGlyph />
+              Use the one on {d.name}
+            </button>
+          ))}
+        <label className="v-act v-file">
+          Pick a file
+          <input type="file" onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) use(f.arrayBuffer().then((b) => door.take(new Uint8Array(b))));
+          }} />
+        </label>
+      </div>
+    </>
+  );
+}
+
 /** a phone's first vault is usually the computer's */
 function FromFile({ door, onOpen, onError }: { door: VaultDoor; onOpen: () => void; onError: (e: unknown) => void }) {
   const [file, setFile] = useState<{ bytes: Uint8Array; name: string } | null>(null);
@@ -357,7 +401,7 @@ function Locked({ door, state, device, onOpen }: { door: VaultDoor; state: Vault
       <div className="v-lock">
         <LockGlyph size={28} />
         <p className="v-lead">{state.trouble}</p>
-        <p className="v-quiet">A copy on a drive may be whole. Nothing here has been changed.</p>
+        {state.damaged && <Mend door={door} state={state} onOpen={() => onOpen(false)} />}
       </div>
     );
   return (

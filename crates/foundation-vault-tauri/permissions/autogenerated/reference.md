@@ -15,6 +15,7 @@ Everything the vault does, for the one window that shows it. Never grant this to
 - `allow-face-set`
 - `allow-recovery-open`
 - `allow-recovery-new`
+- `allow-recovery-keep`
 - `allow-mail-make`
 - `allow-mail-open`
 - `allow-mail-forget`
@@ -585,6 +586,32 @@ Enables the passkey_remove command without any pre-configured scope.
 <td>
 
 Denies the passkey_remove command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`foundation-vault-tauri:allow-recovery-keep`
+
+</td>
+<td>
+
+Enables the recovery_keep command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`foundation-vault-tauri:deny-recovery-keep`
+
+</td>
+<td>
+
+Denies the recovery_keep command without any pre-configured scope.
 
 </td>
 </tr>

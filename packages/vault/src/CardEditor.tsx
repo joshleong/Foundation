@@ -44,7 +44,7 @@ export function CardEditor({ card, look, door, onSaved, onCancel, onError }: { c
         setBusy(true);
         // a line left without a name or anything in it was never meant
         const fields = lines.filter((l) => l.label.trim() || l.value === null || l.value).map(({ label, secret, value, keep }) => ({ label: label.trim() || "Note", secret, value: value === null ? null : value, keep: value === null ? keep : null }));
-        door.save({ id: card?.id ?? null, kind, look, title: title.trim() || its.name, fields }).then(onSaved, (err) => {
+        door.save({ id: card?.id ?? null, at: card?.at ?? null, kind, look, title: title.trim() || its.name, fields }).then(onSaved, (err) => {
           setBusy(false);
           onError(err);
         });

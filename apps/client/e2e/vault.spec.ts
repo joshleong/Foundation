@@ -73,6 +73,32 @@ test("the first tune is played twice, then the recovery key is shown once", asyn
   await press(v, "Done");
   await expect(v.getByRole("button", { name: "Add a card" })).toBeVisible();
   await expect(v.getByText("Write down your recovery key")).toHaveCount(0);
+  await expect(v.getByText("no recovery key yet")).toHaveCount(0);
+});
+
+test("locked before the first recovery key is written down, it asks for one when it opens", async ({ page }) => {
+  const v = pane(page, "First time");
+  await play(v, [1, 5, 3, 7, 2, 9]);
+  await press(v, "Keep this tune");
+  await play(v, [1, 5, 3, 7, 2, 9]);
+  await expect(v.getByText("Write down your recovery key")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("vault-demo-lock")));
+  await expect(v.getByText("Play your tune")).toBeVisible();
+  await play(v, [1, 5, 3, 7, 2, 9]);
+  await expect(v.getByText("no recovery key yet")).toBeVisible();
+  await press(v, "Make one");
+  await v.getByRole("checkbox").check();
+  await press(v, "Done");
+  await expect(v.getByText("no recovery key yet")).toHaveCount(0);
+});
+
+test("a new recovery key ends the old one only once it is written down", async ({ page }) => {
+  const v = pane(page, "Open");
+  await press(v, "Ways in");
+  await press(v, "Make a new one");
+  await expect(v.getByText("Your old key works until you press Done")).toBeVisible();
+  await press(v, "Keep the old one");
+  await expect(v.getByText("Write down your recovery key")).toHaveCount(0);
 });
 
 test("ways in and drives open and close, and nothing runs past the narrow clipboard's edge", async ({ page }) => {

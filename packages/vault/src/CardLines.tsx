@@ -30,7 +30,7 @@ function OneLine({ card, i, door, earlier, onError }: { card: VaultCard; i: numb
 }
 
 export function CardLines({ card, front, door, onEdit, onRemoved, onChanged, onError }: { card: VaultCard; front: boolean; door: VaultDoor; onEdit: () => void; onRemoved: () => void; onChanged: () => void; onError: (e: unknown) => void }) {
-  const main = card.fields.findIndex((f) => f.secret);
+  const hidden = card.fields.map((f, i) => ({ f, i })).filter(({ f }) => f.secret);
   return (
     <>
       <div className="v-lines">
@@ -38,17 +38,18 @@ export function CardLines({ card, front, door, onEdit, onRemoved, onChanged, onE
           <OneLine key={`${card.at}.${i}`} card={card} i={i} door={door} onError={onError} />
         ))}
       </div>
-      {card.earlier.length > 0 && main >= 0 && (
-        <details className="v-earlier">
+      {/* every hidden line: the one that changed may not be the first */}
+      {card.earlier.length > 0 && hidden.map(({ f, i: main }) => (
+        <details key={main} className="v-earlier">
           <summary>
             <TimeGlyph size={14} />
-            {card.fields[main].label}, {card.earlier.length === 1 ? "the one before" : `the ${card.earlier.length} before`}
+            {f.label}, {card.earlier.length === 1 ? "the one before" : `the ${card.earlier.length} before`}
           </summary>
           {card.earlier.map((at) => (
             <OneLine key={at} card={card} i={main} door={door} earlier={at} onError={onError} />
           ))}
         </details>
-      )}
+      ))}
       <div className="v-acts">
         <button type="button" className="v-act" onClick={onEdit}>
           <PenGlyph />

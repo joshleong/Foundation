@@ -125,6 +125,18 @@ impl Outside {
         Key::from_bytes(&open(&kek, &about(&self.id, "passkey"), &door.key)?)
     }
 
+    pub fn has_recovery(&self) -> bool {
+        self.doors.recovery.is_some()
+    }
+    /// the same writing of the same file
+    pub fn is(&self, other: &Outside) -> bool {
+        self.id == other.id && self.cards == other.cards
+    }
+    /// as it stands on disk, still sealed
+    pub fn to_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(self).expect("plain data")
+    }
+
     fn contents(&self, key: &Key) -> Result<Contents> {
         let plain = open(key, &about(&self.id, "cards"), &self.cards)?;
         serde_json::from_slice(&plain).map_err(|_| Error::Damaged)
@@ -148,6 +160,9 @@ fn changes(from: &Contents, to: &Contents) -> usize {
     to.cards.iter().filter(|(id, c)| from.cards.get(*id) != Some(c)).count() + from.cards.keys().filter(|id| !to.cards.contains_key(*id)).count()
 }
 
+/// a recovery key's door that isn't in the file yet: it goes in when the person has the key on paper
+pub struct NewRecovery(RecoveryDoor);
+
 /// an open vault
 pub struct Vault {
     path: PathBuf,
@@ -162,13 +177,24 @@ pub struct Vault {
 impl Vault {
     /// a new vault and its recovery key, which is shown once and kept nowhere
     pub fn create(path: &Path, device: &str) -> Result<(Vault, Zeroizing<String>)> {
+        let mut v = Vault::start(path, device)?;
+        let (shown, door) = v.make_recovery();
+        if let Err(e) = v.keep_recovery(&door) {
+            // nothing is in it yet, and nothing opens it
+            let _ = fs::remove_file(path);
+            return Err(e);
+        }
+        Ok((v, shown))
+    }
+
+    /// a new vault with no way in yet but the key this holds: the caller gives it one, or takes it away
+    pub fn start(path: &Path, device: &str) -> Result<Vault> {
         if path.exists() {
             return Err(Error::Already);
         }
         let mut v = Vault { path: path.to_path_buf(), id: random_id(), key: Key::new(), device: device.into(), contents: Contents::default(), seen: Sealed { n: String::new(), c: String::new() } };
-        let recovery = v.set_recovery();
         v.write()?;
-        Ok((v, recovery))
+        Ok(v)
     }
 
     pub fn open(path: &Path, device: &str, key: &Key) -> Result<Vault> {
@@ -218,8 +244,8 @@ impl Vault {
     pub fn save(&mut self, mut card: Card) -> Result<String> {
         card.check()?;
         self.catch_up()?;
-        let before = self.contents.cards.get(&card.id);
-        match before {
+        let mut next = self.contents.clone();
+        match next.cards.get(&card.id) {
             Some(was) => {
                 let was = was.clone();
                 card.follow(&was, self.stamp(was.at.ms));
@@ -227,54 +253,57 @@ impl Vault {
             None if card.id.is_empty() => {
                 card.id = random_id();
                 card.at = self.stamp(0);
+                (card.named, card.filled, card.placed) = (card.at.clone(), card.at.clone(), card.at.clone());
                 card.made = card.at.ms;
                 card.earlier.clear();
-                card.order = self.contents.cards.values().map(|c| c.order).max().unwrap_or(0) + 1;
+                card.order = next.cards.values().map(|c| c.order).max().unwrap_or(0) + 1;
             }
             None => return Err(Error::NoCard),
         }
         let id = card.id.clone();
-        self.contents.cards.insert(id.clone(), card);
-        self.write()?;
+        next.cards.insert(id.clone(), card);
+        self.become_(next)?;
         Ok(id)
     }
 
     pub fn to_front(&mut self, id: &str) -> Result<()> {
         self.catch_up()?;
-        let top = self.contents.cards.values().map(|c| c.order).max().unwrap_or(0);
-        let at = self.stamp(self.card(id)?.at.ms);
-        let c = self.contents.cards.get_mut(id).ok_or(Error::NoCard)?;
-        if c.order == top {
+        if self.cards().first().is_some_and(|c| c.id == id) {
             return Ok(());
         }
-        c.order = top + 1;
-        c.at = at;
-        self.write()
+        let at = self.stamp(self.card(id)?.placed.ms);
+        let mut next = self.contents.clone();
+        let top = next.cards.values().map(|c| c.order).max().unwrap_or(0);
+        let c = next.cards.get_mut(id).ok_or(Error::NoCard)?;
+        (c.order, c.placed) = (top + 1, at);
+        self.become_(next)
     }
 
     pub fn remove(&mut self, id: &str) -> Result<()> {
         self.catch_up()?;
-        let was = self.contents.cards.remove(id).ok_or(Error::NoCard)?;
-        let at = self.stamp(was.at.ms);
-        self.contents.gone.insert(id.into(), at);
-        self.write()
+        let mut next = self.contents.clone();
+        let was = next.cards.remove(id).ok_or(Error::NoCard)?;
+        next.gone.insert(id.into(), was.at.clone());
+        self.become_(next)
     }
 
-    fn set_recovery(&mut self) -> Zeroizing<String> {
+    /// A new recovery key, to be shown, and its door. The one before it goes on working until the new one is
+    /// kept: a key nobody got to write down ends nothing.
+    pub fn make_recovery(&self) -> (Zeroizing<String>, NewRecovery) {
         let shown = code::make(RECOVERY_GROUPS);
         let secret = code::read(&shown, RECOVERY_GROUPS).expect("a code just made reads back");
         let salt = random::<16>();
         let kek = derive(secret.as_bytes(), &salt, &about(&self.id, "recovery"));
-        let after = self.contents.doors.recovery.as_ref().map_or(0, |r| r.at.ms);
-        self.contents.doors.recovery = Some(RecoveryDoor { at: self.stamp(after), salt: base(&salt), key: seal(&kek, &about(&self.id, "recovery"), self.key.bytes()) });
-        shown
+        let door = RecoveryDoor { at: Stamp::default(), salt: base(&salt), key: seal(&kek, &about(&self.id, "recovery"), self.key.bytes()) };
+        (shown, NewRecovery(door))
     }
-    /// a new recovery key; the one before it no longer opens this file, or a copy once it has caught up
-    pub fn new_recovery(&mut self) -> Result<Zeroizing<String>> {
+    /// the one before it no longer opens this file, or a copy once it has caught up
+    pub fn keep_recovery(&mut self, new: &NewRecovery) -> Result<()> {
         self.catch_up()?;
-        let r = self.set_recovery();
-        self.write()?;
-        Ok(r)
+        let mut next = self.contents.clone();
+        let after = next.doors.recovery.as_ref().map_or(0, |r| r.at.ms);
+        next.doors.recovery = Some(RecoveryDoor { at: self.stamp(after), ..new.0.clone() });
+        self.become_(next)
     }
 
     /// what a new passkey is asked to turn into its secret
@@ -287,15 +316,16 @@ impl Vault {
         let id = base(id);
         let name: String = name.chars().take(60).collect();
         let door = PasskeyDoor { id: id.clone(), name, at: self.stamp(0), salt: base(salt), key: seal(&kek, &about(&self.id, "passkey"), self.key.bytes()) };
-        self.contents.doors.passkeys.insert(id, door);
-        self.write()
+        let mut next = self.contents.clone();
+        next.doors.passkeys.insert(id, door);
+        self.become_(next)
     }
     pub fn remove_passkey(&mut self, id: &str) -> Result<()> {
         self.catch_up()?;
-        self.contents.doors.passkeys.remove(id).ok_or(Error::NotHere)?;
-        let at = self.stamp(0);
-        self.contents.doors.gone.insert(id.into(), at);
-        self.write()
+        let mut next = self.contents.clone();
+        next.doors.passkeys.remove(id).ok_or(Error::NotHere)?;
+        next.doors.gone.insert(id.into(), self.stamp(0));
+        self.become_(next)
     }
 
     fn outside(&self) -> Outside {
@@ -332,16 +362,25 @@ impl Vault {
         self.catch_up()
     }
 
+    /// on disk, or not at all: what a failed write was to say is not left here for a later one to
+    fn become_(&mut self, next: Contents) -> Result<()> {
+        let was = std::mem::replace(&mut self.contents, next);
+        self.write().map_err(|e| {
+            self.contents = was;
+            e
+        })
+    }
+
     fn write(&mut self) -> Result<()> {
         let o = self.outside();
-        put(&self.path, &serde_json::to_vec(&o).expect("plain data"))?;
+        put(&self.path, &o.to_bytes())?;
         self.seen = o.cards;
         Ok(())
     }
 
     /// the whole vault as another device takes it: sealed, as on disk
     pub fn export(&self) -> Vec<u8> {
-        serde_json::to_vec(&self.outside()).expect("plain data")
+        self.outside().to_bytes()
     }
 
     /// take another copy's changes, without writing to it
@@ -354,33 +393,46 @@ impl Vault {
         let both = self.contents.merge(&theirs);
         let m = Merged { taken: changes(&self.contents, &both), given: changes(&theirs, &both) };
         if both != self.contents {
-            self.contents = both;
-            self.write()?;
+            self.become_(both)?;
         }
         Ok(m)
     }
 
+    /// take another copy's changes; and, if it lacks some of this one's, what is to be written in its place
+    pub fn meet(&mut self, other: &Outside) -> Result<(Merged, Option<Vec<u8>>)> {
+        let m = self.take(other)?;
+        let behind = other.contents(&self.key)? != self.contents;
+        Ok((m, behind.then(|| self.export())))
+    }
+
     /// this copy and the one at `path` become the same, both ways
     pub fn sync(&mut self, path: &Path) -> Result<Merged> {
-        let other = match read_file(path) {
-            Ok(o) => o,
+        let (m, write) = match read_file(path) {
+            Ok(o) => self.meet(&o)?,
             Err(Error::None) => {
                 self.refresh()?;
-                put(path, &self.export())?;
-                return Ok(Merged { taken: 0, given: self.contents.cards.len() });
+                (Merged { taken: 0, given: self.contents.cards.len() }, Some(self.export()))
             }
             Err(e) => return Err(e),
         };
-        let m = self.take(&other)?;
-        if other.contents(&self.key)? != self.contents {
-            put(path, &self.export())?;
+        if let Some(b) = write {
+            put(path, &b)?;
         }
         Ok(m)
     }
 }
 
+/// a damaged file out of the way, beside where it was: never deleted
+pub fn set_aside(path: &Path) -> Result<PathBuf> {
+    let mut to = path.as_os_str().to_owned();
+    to.push(format!(".damaged-{}", now_ms()));
+    let to = PathBuf::from(to);
+    fs::rename(path, &to).map_err(io(path))?;
+    Ok(to)
+}
+
 /// whole or not at all: written beside it, pushed to the disk, then put in its place
-pub(crate) fn put(path: &Path, bytes: &[u8]) -> Result<()> {
+pub fn put(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(d) = path.parent() {
         fs::create_dir_all(d).map_err(io(d))?;
     }
@@ -388,7 +440,7 @@ pub(crate) fn put(path: &Path, bytes: &[u8]) -> Result<()> {
     tmp.push(format!(".{}.new", &random_id()[..8]));
     let tmp = PathBuf::from(tmp);
     let done = (|| {
-        let mut f = fs::File::create(&tmp)?;
+        let mut f = fs::File::create_new(&tmp)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

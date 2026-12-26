@@ -105,16 +105,36 @@ pub struct Ways {
 
 impl Here {
     pub fn load(path: &Path, keeper: Option<Box<dyn Keeper>>) -> Result<Here> {
-        let mut kept: Kept = match fs::read(path) {
+        let mut h = Here { path: path.to_path_buf(), kept: Kept { device: random_id()[..12].into(), ..Kept::default() }, keeper };
+        h.reload()?;
+        Ok(h)
+    }
+
+    /// what is on disk now: an installed clipboard and one on a drive share this file
+    fn reload(&mut self) -> Result<()> {
+        let mut kept: Kept = match fs::read(&self.path) {
             // unreadable: this computer's ways in are set up again, and the vault itself is untouched
             Ok(b) => serde_json::from_slice(&b).unwrap_or_default(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Kept::default(),
-            Err(e) => return Err(io(path)(e)),
+            Err(e) => return Err(io(&self.path)(e)),
         };
         if kept.device.is_empty() {
-            kept.device = random_id()[..12].into();
+            kept.device = std::mem::take(&mut self.kept.device);
         }
-        Ok(Here { path: path.to_path_buf(), kept, keeper })
+        self.kept = kept;
+        Ok(())
+    }
+
+    /// one program at a time, from what is on disk: held until what this gives is dropped
+    fn alone(&mut self) -> Result<fs::File> {
+        let at = self.path.with_extension("lock");
+        if let Some(d) = at.parent() {
+            fs::create_dir_all(d).map_err(io(d))?;
+        }
+        let f = fs::File::options().create(true).truncate(false).write(true).open(&at).map_err(io(&at))?;
+        f.lock().map_err(io(&at))?;
+        self.reload()?;
+        Ok(f)
     }
 
     pub fn device(&self) -> &str {
@@ -125,7 +145,8 @@ impl Here {
         put(&self.path, &serde_json::to_vec(&self.kept).expect("plain data"))
     }
 
-    pub fn ways(&self, vault: Option<&str>) -> Ways {
+    pub fn ways(&mut self, vault: Option<&str>) -> Ways {
+        let _ = self.reload();
         let own = vault.and_then(|v| self.kept.vaults.get(v)).cloned().unwrap_or_default();
         let (tune, mail) = (own.tune, own.mail);
         Ways {
@@ -176,6 +197,7 @@ impl Here {
 
     /// `notes` are the bars struck, 0 to 8
     pub fn set_tune(&mut self, vault: &str, key: &Key, notes: &[u8]) -> Result<()> {
+        let _alone = self.alone()?;
         let secret = self.secret(vault)?;
         let salt = random::<16>();
         let kek = Self::tune_key(notes, &salt, WORK, &secret, vault)?;
@@ -186,6 +208,7 @@ impl Here {
     }
 
     pub fn with_tune(&mut self, vault: &str, notes: &[u8]) -> Result<Key> {
+        let _alone = self.alone()?;
         let own = self.own(vault)?;
         let door = own.tune.clone().ok_or(Error::NotHere)?;
         if own.tries.wrong >= SHUT_AFTER {
@@ -220,6 +243,7 @@ impl Here {
         if !plain {
             return Err(Error::Card("That isn't an email address."));
         }
+        let _alone = self.alone()?;
         let secret = self.secret(vault)?;
         let shown = code::make(MAIL_GROUPS);
         let half = code::read(&shown, MAIL_GROUPS)?;
@@ -236,6 +260,7 @@ impl Here {
     }
 
     pub fn with_mail(&mut self, vault: &str, typed: &str) -> Result<Key> {
+        let _alone = self.alone()?;
         let door = self.own(vault)?.mail.clone().ok_or(Error::NotHere)?;
         let half = code::read(typed, MAIL_GROUPS)?;
         let kek = Self::mail_key(&half, &unbase(&door.salt)?, &self.the_secret(vault)?, vault);
@@ -252,6 +277,7 @@ impl Here {
     }
     /// `secret` is the system's to keep and to give back only to its owner
     pub fn set_face(&mut self, vault: &str, key: &Key, secret: &[u8]) -> Result<()> {
+        let _alone = self.alone()?;
         self.secret(vault)?;
         let salt = random::<16>();
         self.own(vault)?.face = Some(FaceDoor { salt: base(&salt), key: seal(&Self::face_key(secret, &salt, vault), "face", key.bytes()) });
@@ -262,11 +288,13 @@ impl Here {
         Key::from_bytes(&open(&Self::face_key(secret, &unbase(&door.salt)?, vault), "face", &door.key)?)
     }
     pub fn forget_face(&mut self, vault: &str) -> Result<()> {
+        let _alone = self.alone()?;
         self.own(vault)?.face = None;
         self.write()
     }
 
     pub fn forget_mail(&mut self, vault: &str) -> Result<()> {
+        let _alone = self.alone()?;
         self.own(vault)?.mail = None;
         self.write()
     }

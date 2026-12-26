@@ -26,11 +26,16 @@ export function TuneLock({ notes, dots, busy = false, onTune, onNote }: {
   const waiting = useRef(false);
   const shaking = useRef<{ timer: number; next: () => void } | null>(null);
 
+  // the newest one, without being a reason to start over: a redraw of what is around the pad must not take
+  // back a note already played
+  const note = useRef(onNote);
+  note.current = onNote;
+
   const clear = useCallback(() => {
     tune.current = [];
     setCount(0);
-    onNote?.([]);
-  }, [onNote]);
+    note.current?.([]);
+  }, []);
   // a different question is a fresh pad
   useEffect(() => clear(), [notes, clear]);
 
@@ -50,7 +55,7 @@ export function TuneLock({ notes, dots, busy = false, onTune, onNote }: {
       }
       tune.current = [...tune.current, bar];
       setCount(tune.current.length);
-      onNote?.(tune.current);
+      note.current?.(tune.current);
       if (notes === null || tune.current.length < notes) return;
       waiting.current = true;
       const said = await onTune(tune.current).catch((): Verdict => "wrong");
@@ -68,7 +73,7 @@ export function TuneLock({ notes, dots, busy = false, onTune, onNote }: {
       // a wrong tune's shake is over as soon as the next one is begun
       if (said === "wrong") shaking.current = { timer, next };
     },
-    [busy, clear, notes, onNote, onTune],
+    [busy, clear, notes, onTune],
   );
 
   useEffect(() => {

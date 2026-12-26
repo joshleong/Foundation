@@ -13,7 +13,7 @@ pub struct Stamp {
     pub by: String,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     /// an AI agent's API key, or any other
@@ -25,6 +25,7 @@ pub enum Kind {
     /// a service signed in to: Supabase and the rest
     Service,
     /// anything else worth hiding
+    #[default]
     Secret,
 }
 
@@ -49,7 +50,7 @@ pub struct Earlier {
 }
 const EARLIER_MAX: usize = 5;
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Card {
     /// empty for one that is new
     #[serde(default)]
@@ -65,8 +66,20 @@ pub struct Card {
     pub order: i64,
     #[serde(default)]
     pub made: u64,
+    /// the later of `named` and `filled`
     #[serde(default)]
     pub at: Stamp,
+    // Its parts are stamped apart, so that renaming a card on one computer, or bringing it to the front,
+    // doesn't put that computer's old password over a new one from another.
+    /// its name, kind and look
+    #[serde(default)]
+    pub named: Stamp,
+    /// its lines
+    #[serde(default)]
+    pub filled: Stamp,
+    /// its place in the stack
+    #[serde(default)]
+    pub placed: Stamp,
     #[serde(default)]
     pub earlier: Vec<Earlier>,
 }
@@ -93,12 +106,12 @@ impl Card {
     }
 
     fn as_earlier(&self) -> Earlier {
-        Earlier { at: self.at.clone(), fields: self.fields.clone() }
+        Earlier { at: self.filled.clone(), fields: self.fields.clone() }
     }
 
     fn add_earlier(&mut self, more: impl IntoIterator<Item = Earlier>) {
         for e in more {
-            if e.at != self.at && !self.earlier.iter().any(|x| x.at == e.at) {
+            if e.at != self.filled && !self.earlier.iter().any(|x| x.at == e.at) {
                 self.earlier.push(e);
             }
         }
@@ -115,8 +128,12 @@ impl Card {
 
     /// this card replacing `was`, as of `at`: what was hidden in it is kept a while when it changed
     pub(crate) fn follow(&mut self, was: &Card, at: Stamp) {
-        self.at = at;
+        self.named = if (self.kind, &self.title, &self.look) == (was.kind, &was.title, &was.look) { was.named.clone() } else { at.clone() };
+        self.filled = if self.fields == was.fields { was.filled.clone() } else { at };
+        self.at = self.named.clone().max(self.filled.clone());
         self.made = was.made;
+        self.order = was.order;
+        self.placed = was.placed.clone();
         self.earlier = was.earlier.clone();
         if !was.secrets().eq(self.secrets()) {
             self.add_earlier([was.as_earlier()]);
@@ -124,7 +141,12 @@ impl Card {
     }
 
     fn merge(a: &Card, b: &Card) -> Card {
-        let (mut won, lost) = if a.at >= b.at { (a.clone(), b) } else { (b.clone(), a) };
+        let (mut won, lost) = if a.filled >= b.filled { (a.clone(), b) } else { (b.clone(), a) };
+        let name = if a.named >= b.named { a } else { b };
+        (won.kind, won.title, won.look, won.named) = (name.kind, name.title.clone(), name.look.clone(), name.named.clone());
+        let place = if a.placed >= b.placed { a } else { b };
+        (won.order, won.placed) = (place.order, place.placed.clone());
+        won.at = won.named.clone().max(won.filled.clone());
         let differs = !won.secrets().eq(lost.secrets());
         won.add_earlier(lost.earlier.iter().cloned().chain(differs.then(|| lost.as_earlier())));
         won
@@ -134,7 +156,8 @@ impl Card {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct Contents {
     pub cards: BTreeMap<String, Card>,
-    /// cards that were removed, so another copy doesn't bring them back
+    /// cards that were removed, each as of the version that was: another copy doesn't bring that one back, and a
+    /// change made to it elsewhere is newer, whatever the two clocks say, and does
     pub gone: BTreeMap<String, Stamp>,
     /// the ways in, as the vault itself knows them; the file's own list is only a copy of this
     pub doors: Doors,
