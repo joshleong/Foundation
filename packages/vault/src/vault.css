@@ -188,6 +188,8 @@
 }
 .v > .v-lock {
   flex: 1;
+  padding-inline: var(--space-5);
+  text-align: center;
 }
 /* the line above the pad keeps its two lines, so the bars never move under a finger */
 .v-lock > .v-lead {

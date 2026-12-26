@@ -29,6 +29,8 @@ export interface Pretend {
   mail?: string | null;
   device?: "computer" | "phone";
   drives?: Drive[];
+  /** its file is damaged: until a copy takes its place */
+  damaged?: boolean;
   /** for a check: what a copy would have put on the clipboard */
   onCopy?: (text: string) => void;
 }
@@ -50,6 +52,7 @@ export function pretendVault(p: Pretend = {}): VaultDoor {
   const no = (code: string, says: string) => Promise.reject({ code, says });
   const find = (id: string) => cards.find((c) => c.id === id)!;
   const text = (id: string, i: number, earlier?: number) => (earlier ? find(id).earlier.find((e) => e.at === earlier)!.fields : find(id).fields)[i].value;
+  let damaged = p.damaged ?? false;
   let recovery = is !== "none";
   // a check's stand-in for a computer that was left alone
   if (typeof window !== "undefined")
@@ -61,7 +64,7 @@ export function pretendVault(p: Pretend = {}): VaultDoor {
   const RECOVERY = "0000-EXAM-P1E0-0000-0000-0000-0000-0000";
   return {
     state: async () => ({
-      is, trouble: null, damaged: false, recovery, carried: false,
+      is, trouble: damaged ? "The vault's file is damaged." : null, damaged, recovery, carried: false,
       ways: { canHaveTune: true, tune: tune?.length ?? null, tuneShut: false, waitMs: 0, mail, mailArrived: arrived, face },
       passkeys: [...passkeys], canPasskey: !phone, canFace: phone, hasDrives: !phone, appGoesAlong: !phone, lockAfter: after,
     }),
@@ -102,9 +105,9 @@ export function pretendVault(p: Pretend = {}): VaultDoor {
     drives: async () => structuredClone(drives),
     drivePut: async (root, withApp) => void Object.assign(drives.find((d) => d.root === root)!, { vault: "ours", app: withApp, level: { at: NOW, says: null } }),
     driveSync: async () => ({ taken: 1, given: 2 }),
-    driveJoin: async () => no("refused", "That didn't open it."),
+    driveJoin: async () => (damaged ? void (damaged = false) : no("refused", "That didn't open it.")),
     export: async () => new Uint8Array(),
-    take: async () => ({ taken: 0, given: 0 }),
+    take: async () => ((damaged = false), { taken: 0, given: 0 }),
     on: (fn) => (fns.add(fn), () => void fns.delete(fn)),
   };
 }

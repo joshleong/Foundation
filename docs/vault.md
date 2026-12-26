@@ -60,7 +60,8 @@ twice changes nothing.
 
 A write is a new file moved into place, and one that fails leaves the vault as it was. A file that is damaged
 all the same is moved aside, never deleted, and a copy from a drive or a file goes in its place. A drive is
-read and written without holding the vault, so one that has stopped answering can't keep it from locking.
+read and written without holding the vault, so one that has stopped answering can't keep it from locking. The exception is
+a clipboard running from a drive: its own vault is on that drive. The page hides its cards at once either way.
 
 ## On a drive
 

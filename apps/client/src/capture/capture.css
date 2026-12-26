@@ -1639,8 +1639,15 @@
   gap: var(--space-5);
 }
 .vault-demo-pane {
+  width: 400px;
   max-width: 100%;
   margin: 0;
+}
+.vault-demo-pane[data-width="260"] {
+  width: 260px;
+}
+.vault-demo-pane[data-width="560"] {
+  width: 560px;
 }
 .vault-demo-pane > .f-room {
   display: flex;

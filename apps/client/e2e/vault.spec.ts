@@ -113,3 +113,11 @@ test("ways in and drives open and close, and nothing runs past the narrow clipbo
   await expect(v.getByRole("button", { name: "Put it here" })).toBeVisible();
   expect(await over()).toEqual([]);
 });
+
+test("a damaged vault takes a copy from a drive, and opens with the same tune", async ({ page }) => {
+  const v = pane(page, "Damaged");
+  await expect(v.getByText("The vault's file is damaged.")).toBeVisible();
+  await press(v, "Use the one on Field SSD");
+  await play(v, [7, 8, 9, 4, 5, 6]);
+  await expect(v.getByRole("button", { name: "Add a card" })).toBeVisible();
+});

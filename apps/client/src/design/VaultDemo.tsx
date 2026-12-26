@@ -10,11 +10,11 @@ import "@foundation/vault/vault.css";
 const TUNE = [6, 7, 8, 3, 4, 5];
 const DRIVE = { root: "E:\\", name: "Field SSD", free: 412e9, vault: "none" as const, app: false, level: null };
 
-function Pane({ name, width, vault, device }: { name: string; width: number; vault: Pretend; device?: "phone" }) {
+function Pane({ name, width, vault, device }: { name: string; width: 260 | 400 | 560; vault: Pretend; device?: "phone" }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const door = useMemo(() => pretendVault(vault), []);
   return (
-    <figure className="vault-demo-pane" style={{ width }} data-vault-demo={name}>
+    <figure className="vault-demo-pane" data-width={width} data-vault-demo={name}>
       <div className="f-room">
         <VaultRoom door={door} device={device} />
       </div>
@@ -31,6 +31,7 @@ export function VaultDemo() {
       <Pane name="Locked" width={400} vault={{ is: "locked", tune: TUNE, cards: CARDS, passkeys: ["Passkey"], mail: "you@example.com", drives: [DRIVE] }} />
       <Pane name="Open" width={400} vault={{ is: "open", tune: TUNE, cards: CARDS, passkeys: ["Passkey"], drives: [DRIVE] }} />
       <Pane name="First time" width={400} vault={{}} />
+      <Pane name="Damaged" width={400} vault={{ is: "locked", tune: TUNE, cards: CARDS, damaged: true, drives: [{ ...DRIVE, vault: "ours" }] }} />
       <Pane name="Narrow" width={260} vault={{ is: "open", tune: TUNE, cards: CARDS.slice(0, 4), drives: [DRIVE] }} />
       <Pane name="Wide" width={560} vault={{ is: "open", tune: TUNE, cards: CARDS, drives: [DRIVE] }} />
     </div>
