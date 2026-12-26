@@ -18,10 +18,11 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import type { UserInfo } from "@foundation/protocol";
 import { audit } from "./audit.ts";
-import { fromLoopback, isPerson, requireUser, setScreenResolver } from "./auth.ts";
+import { fromLoopback, isPerson, requireUser, setScreenResolver, userFromRequest } from "./auth.ts";
 import { holdsPresence } from "./boards.ts";
 import { all, db, one, run } from "./db.ts";
 import { HttpError, parseCookies, readJson, type Req, type Router } from "./http.ts";
+import { SERVER_BUILD, SERVER_VERSION } from "./clientversion.ts";
 import { canSeeBoard } from "./members.ts";
 import { isPrivatePeer } from "./network.ts";
 
@@ -33,6 +34,8 @@ db.exec(`
     last_seen integer, created_at integer not null
   );
 `);
+// a table from before a screen could follow someone (2026-12-25)
+if (!all<{ name: string }>("pragma table_info(screens)").some((c) => c.name === "showing_follow")) db.exec("alter table screens add column showing_follow integer");
 
 export const SCREEN_COOKIE = "foundation_screen";
 export const SCREEN_KINDS = ["vibe_board", "tv", "projector", "browser"] as const;
@@ -43,6 +46,8 @@ const CODE_LENGTH = 6;
 export const CODE_MS = 10 * 60_000;
 export const ONLINE_MS = 15_000;
 const PENDING_MS = 24 * 3600_000;
+/** displays waiting to be paired at once; one more takes the oldest's place, so a stray device can't fill the table */
+export const PENDING_MAX = 40;
 const COOKIE_DAYS = 400;
 
 /** the time, through one door, so a test can move it */
@@ -143,16 +148,21 @@ setScreenResolver(screenFromRequest);
 
 
 /**
- * What a screen may ask for: reading the grid it shows (the board's own routes and its files), who
- * it is, and its own state. Everything else is refused, whatever the route itself would allow.
+ * What a screen may ask for: who it is and its own state, and of the one grid it shows, what its cards
+ * draw (and their files, which files.ts holds to that grid). Everything else is refused, whatever the
+ * route itself would allow: its timeline, its councils' sessions, a machine's functions, any write.
  */
-const SCREEN_READS = [/^\/api\/me$/, /^\/api\/boards$/, /^\/api\/boards\/[^/]+(\/.*)?$/, /^\/files\//, /^\/api\/faces$/, /^\/api\/server$/, /^\/auth\/config$/, /^\/api\/screens\/me$/];
+const SCREEN_READS = [/^\/api\/me$/, /^\/api\/boards$/, /^\/files\/[^/]+$/, /^\/api\/faces$/, /^\/api\/server$/, /^\/auth\/config$/, /^\/api\/screens\/me$/];
+const SCREEN_GRID_READS = /^(epoch|people|outline|marks|source|(machines|clusters)\/[^/]+|pages\/[^/]+\/picture|cities\/[^/]+\/day)$/;
 export function screenGate(req: Req, path: string): string | null {
-  const screen = screenFromRequest(req);
-  if (!screen) return null;
-  // a person's own session in the same browser is a person: the screen's cookie changes nothing for it
-  if (parseCookies(req.headers.cookie).foundation_session || req.headers.authorization) return null;
-  if (req.method === "GET" || req.method === "HEAD") return SCREEN_READS.some((p) => p.test(path)) ? null : "A screen only shows the grid it was given.";
+  // by who the request is, never by what it carries: a person's own session in the same browser is that person
+  const user = userFromRequest(req);
+  if (!isScreen(user)) return null;
+  if (req.method === "GET" || req.method === "HEAD") {
+    if (SCREEN_READS.some((p) => p.test(path))) return null;
+    const grid = /^\/api\/boards\/([^/]+)\/(.+)$/.exec(path);
+    if (grid && SCREEN_GRID_READS.test(grid[2]) && canSeeBoard(user!, grid[1])) return null;
+  }
   return "A screen only shows the grid it was given.";
 }
 
@@ -183,7 +193,11 @@ export interface MeView {
   code?: string;
   codeExpires?: number;
   screen?: ScreenView;
+  /** which build of this server answers: a display left open for weeks loads its page again when it changes */
+  build: string;
 }
+
+const build = SERVER_BUILD ?? SERVER_VERSION;
 
 /** a pending screen's code, made again once it has run out; only the display that asked ever sees it */
 function freshCode(r: Row): { code: string; expires: number } {
@@ -204,18 +218,19 @@ export function hello(req: Req, res: ServerResponse): MeView {
     throw new HttpError(403, "A screen pairs only on this computer's own network.");
   run("delete from screens where paired_at is null and created_at < ?", screenClock.now() - PENDING_MS);
   const r = rowFromRequest(req);
-  if (r?.paired_at) return { state: "paired", screen: view(r) };
+  if (r?.paired_at) return { build, state: "paired", screen: view(r) };
   if (r) {
     const { code, expires } = freshCode(r);
-    return { state: "pending", code, codeExpires: expires };
+    return { build, state: "pending", code, codeExpires: expires };
   }
+  run("delete from screens where paired_at is null and id not in (select id from screens where paired_at is null order by created_at desc, rowid desc limit ?)", PENDING_MAX - 1);
   const token = randomBytes(32).toString("base64url");
   const id = randomBytes(9).toString("base64url");
   const code = newCode();
   const expires = screenClock.now() + CODE_MS;
   run("insert into screens (id, token_hash, code_hash, code_expires, created_at) values (?, ?, ?, ?, ?)", id, hash(token), hash(code), expires, screenClock.now());
   setCookie(res, token);
-  return { state: "pending", code, codeExpires: expires };
+  return { build, state: "pending", code, codeExpires: expires };
 }
 
 /** the display asks what it is and what it shows (GET /api/screens/me); it is seen as it asks */
@@ -225,9 +240,9 @@ export function me(req: Req): MeView {
   run("update screens set last_seen = ? where id = ?", screenClock.now(), r.id);
   if (!r.paired_at) {
     // the code is the display's to keep: it got it from hello, and a run-out one is made again there
-    return { state: "pending", codeExpires: r.code_expires ?? 0 };
+    return { build, state: "pending", codeExpires: r.code_expires ?? 0 };
   }
-  return { state: "paired", screen: view({ ...r, last_seen: screenClock.now() }) };
+  return { build, state: "paired", screen: view({ ...r, last_seen: screenClock.now() }) };
 }
 
 // ---------------------------------------------------------------- a person: pair, list, show, stop, rename, forget
