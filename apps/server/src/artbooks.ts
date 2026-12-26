@@ -330,7 +330,7 @@ export function reconcileDoc(doc: Y.Doc, book: ArtBookId, items: ArtItem[], laid
   const first = m.sections.size === 0;
   if (first) {
     COLUMNS.forEach((c, i) => m.sections.set(artSectionId(c.of), { id: artSectionId(c.of), name: c.name, c0: i, r0: 0, c1: i, r1: 0 } satisfies SectionDoc));
-    m.grid.set("tracks", { cols: COLUMNS.map((c) => span(c.across, ARTCARD_SIZE[0])), rows: [span(1, ARTCARD_SIZE[1] + BAR) + HEAD] } satisfies GridTracks);
+    m.grid.set("tracks", { ...(m.grid.get("tracks") as GridTracks | undefined), cols: COLUMNS.map((c) => span(c.across, ARTCARD_SIZE[0])), rows: [span(1, ARTCARD_SIZE[1] + BAR) + HEAD] } satisfies GridTracks);
   }
   const [w, h] = ARTCARD_SIZE;
   const objects = [...m.objects.values()];
