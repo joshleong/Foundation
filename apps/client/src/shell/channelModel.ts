@@ -25,9 +25,9 @@ export interface ChannelSources {
   /** each chart and the table it draws, if any (protocol charts.ts) */
   charts?: Array<{ id: string; table: string | null }>;
   /** table → table, from formulas */
-  tableDeps: Array<{ source: string; dependent: string }>;
+  tableDeps: ReadonlyArray<{ source: string; dependent: string }>;
   /** note, card or section → table, from formulas that read one by name */
-  objectDeps: Array<{ source: string; dependent: string }>;
+  objectDeps: ReadonlyArray<{ source: string; dependent: string }>;
   /** what kind of thing an id is, to name the port it leaves by (a table gives its rows, a note its text) */
   kindOf(id: string): "table" | "note" | "section" | "panel" | "map" | "media" | undefined;
 }

@@ -644,8 +644,18 @@ const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", i
 
 const NO_STANDS: Stand[] = [];
 
+/**
+ * How a separate display draws what would fetch (presentation/paperFiles.tsx): a note's words with only its own grid's
+ * pictures, a picture or clip from the original file, a file panel that is one. With it, no other face reads a file.
+ */
+export interface Paper {
+  note(text: string): string;
+  media(o: Extract<ObjectDoc, { kind: "media" }>): React.ReactNode;
+  file(o: Extract<ObjectDoc, { kind: "panel" }>): React.ReactNode;
+}
+
 /** one card as it was: a note's words, a table's cells, a picture, a CAD file's still; anything else its mark and name */
-function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; size: { w: number; h: number }; scale: number; moment?: MeetingMoment }) {
+function OldCard({ o, doc, size, scale, moment, paper }: { o: ObjectDoc; doc: Y.Doc; size: { w: number; h: number }; scale: number; moment?: MeetingMoment; paper?: Paper }) {
   if (moment && o.kind === "panel" && o.panel === "huddle" && [o.id, o.transcriptOf].includes(moment.timeline.session.huddleId))
     return <PastMeeting moment={moment} transcript={!!o.transcriptOf} />;
   if (o.kind === "note") {
@@ -655,7 +665,7 @@ function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; si
     return (
       <div className={`frame-card note-card rp-past-note${o.bare ? " is-bare" : ""}`} data-rp-card={o.name}>
         <div className="note-inner rp-past-note-inner" data-size={o.size ?? "m"}>
-          <div className="note-rendered rich-text rp-past-note-text" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
+          <div className="note-rendered rich-text rp-past-note-text" dangerouslySetInnerHTML={{ __html: (paper?.note ?? renderMarkdown)(text) }} />
         </div>
       </div>
     );
@@ -694,7 +704,7 @@ function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; si
       </div>
     );
   }
-  if (o.kind === "media") return <OldMedia o={o} w={size.w} />;
+  if (o.kind === "media") return paper ? paper.media(o) : <OldMedia o={o} w={size.w} />;
   // a chart draws the table as it was then: this document's cells, never the live sheet's
   if (o.kind === "panel" && o.panel === "chart")
     return (
@@ -702,7 +712,9 @@ function OldCard({ o, doc, size, scale, moment }: { o: ObjectDoc; doc: Y.Doc; si
         <ChartFace title={o.name} data={chartOf(doc, o).data} w={o.w} h={o.h} />
       </div>
     );
-  if (o.kind === "panel" && o.panel === "file" && o.fileId && MODEL_EXT.test(o.name))
+  const shown = o.kind === "panel" && o.panel === "file" && paper?.file(o);
+  if (shown) return shown;
+  if (!paper && o.kind === "panel" && o.panel === "file" && o.fileId && MODEL_EXT.test(o.name))
     return (
       <div className="rp-card is-cad" data-rp-card={o.name}>
         <CadPreview url={`/files/${o.fileId}`} name={o.name} />
@@ -818,15 +830,17 @@ export function PastName({ name, agent, doc, meeting, character }: { name: strin
 }
 
 /** the cards of a section in a rebuilt document, at their places; they move on short springs between moments */
-export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment, layout, entering = false }: {
+export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment, layout, entering = false, paper }: {
   doc: Y.Doc; sectionId: string; availW: number; skip?: (o: ObjectDoc) => boolean;
   cursors?: ReturnType<TakePlayer["cursorsAt"]>; origin?: { x: number; y: number; fit: number };
   moment?: MeetingMoment; layout?: ReturnType<typeof drawing>;
   /** a card that wasn't there a moment ago comes in (a watched build); otherwise it is simply there */
   entering?: boolean;
+  /** a separate display's way to draw words and files; the notes left on cards, and the faces beside them, stay off it */
+  paper?: Paper;
 }) {
   const { objects, flow } = layout ?? drawing(doc, sectionId, { w: availW, h: 800 }, skip);
-  const notes = notesThen(doc, objects).byCard;
+  const notes = paper ? undefined : notesThen(doc, objects).byCard;
   const pos = flow?.pos;
   return (
     <>
@@ -835,8 +849,8 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
         const { w, h } = cardSize(o, flow);
         return (
           <motion.div key={o.id} className={`rp-slot${entering ? " is-entering" : ""}`} initial={false} animate={{ x: CONTENT_PAD + p.x, y: CONTENT_PAD + p.y }} transition={{ type: "spring", stiffness: 420, damping: 38 }} style={{ width: w, height: h }} data-rp-obj={o.id}>
-            <OldCard o={o} doc={doc} size={{ w, h }} scale={flow?.scale.get(o.id) ?? 1} moment={moment} />
-            {notes.has(o.id) && <OldNotes card={o.id} notes={notes.get(o.id)!} stands={flow?.notes.get(o.id) ?? NO_STANDS} />}
+            <OldCard o={o} doc={doc} size={{ w, h }} scale={flow?.scale.get(o.id) ?? 1} moment={moment} paper={paper} />
+            {notes?.has(o.id) && <OldNotes card={o.id} notes={notes.get(o.id)!} stands={flow?.notes.get(o.id) ?? NO_STANDS} />}
           </motion.div>
         );
       })}

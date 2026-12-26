@@ -11,6 +11,8 @@
 //! - Send (docs/send.md): the `send` plugin (crates/foundation-send-tauri) for the shell's Send tab, and, once
 //!   Foundation has loaded signed in, register.js puts this phone on the team's list from the server's page.
 //!
+//! - The vault (docs/vault.md): the `vault` plugin (crates/foundation-vault-tauri) for the shell's Vault tab.
+//!
 //! No command runs code a caller supplies, opens a shell, reads a file or fetches an address a caller picks
 //! beyond that one path. Commands answer only the app's own page: no capability names a remote origin, so a
 //! server's page has no commands at all (capabilities/default.json).
@@ -239,12 +241,28 @@ fn send<R: Runtime>() -> TauriPlugin<R> {
     })
 }
 
+/// The vault, kept in the app's own data; this phone's ways into it stay in its keychain.
+fn vault<R: Runtime>() -> TauriPlugin<R> {
+    use tauri_plugin_opener::OpenerExt;
+    let own = |app: &tauri::AppHandle<R>| app.path().app_local_data_dir().map(|d| d.join("vault")).map_err(|e| e.to_string());
+    foundation_vault_tauri::init(foundation_vault_tauri::Options {
+        vault: Box::new(move |app| own(app).map(|d| d.join(foundation_vault_tauri::drives::FILE))),
+        here: Box::new(own),
+        carried: false,
+        app_goes_along: false,
+        open: Box::new(|app, link| app.opener().open_url(link, None::<&str>).map_err(|e| e.to_string())),
+        opened: Box::new(|_, _| {}),
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(Shell::default())
         .plugin(frame())
         .plugin(send())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(vault())
         .invoke_handler(tauri::generate_handler![check_server, open_foundation, take_return])
         .run(tauri::generate_context!())
         .expect("Foundation could not start");

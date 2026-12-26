@@ -22,7 +22,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim" }
       - uses: swatinem/rust-cache@v2
-        with: { workspaces: "apps/mobile/src-tauri\ncrates/foundation-send" }
+        with: { workspaces: "apps/mobile/src-tauri\ncrates/foundation-send\ncrates/foundation-vault\ncrates/foundation-vault-tauri" }
       - run: npm ci
       - name: the shell's checks (the address rule, the invitation call, the server's answer)
         run: |
@@ -32,6 +32,10 @@ jobs:
         run: cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib
       - name: Send's engine (LocalSend protocol, docs/send.md), on macOS
         run: cargo test --manifest-path crates/foundation-send/Cargo.toml
+      - name: the vault's engine and its plugin (docs/vault.md), on macOS
+        run: |
+          cargo test --manifest-path crates/foundation-vault/Cargo.toml
+          cargo test --manifest-path crates/foundation-vault-tauri/Cargo.toml
       - name: init the Xcode project and build for the iOS simulator
         working-directory: apps/mobile
         run: |

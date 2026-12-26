@@ -32,36 +32,36 @@ for (const browserName of ["webkit", "chromium"] as const) {
         // the words fade out before the bars come: every section has turned, and is at rest
         await expect(page.locator(".section-card[data-section-id]:not([data-far]), [data-far-turn]")).toHaveCount(0, { timeout: 15_000 });
         await page.screenshot({ path: `${SHOTS}/${tag}_1-all.png` });
-        // far out: every section says so, its tables' words are cleared and struck as bars, and wire chips rest
+        // a card is read a frame, so on a slow screen the last of many tables is handed over a while after the first
+        await expect(page.locator(".section-card .sheet:not([data-inked])")).toHaveCount(0, { timeout: 15_000 });
+        // far out: every section says so, its tables are drawn from their marks, and wire chips rest
         const far = await page.evaluate(() => {
           const secs = [...document.querySelectorAll<HTMLElement>(".section-card[data-section-id]")];
-          const cell = document.querySelector<HTMLElement>(".cell-text")!;
-          const cs = getComputedStyle(cell);
           const name = getComputedStyle(document.querySelector(".section-name")!);
           return {
             sections: secs.length,
             far: secs.filter((s) => s.dataset.far === "1" && s.dataset.farHead === "1").length,
-            ink: cs.color,
-            line: cs.textDecorationLine,
+            sheets: document.querySelectorAll(".section-card .sheet").length,
+            drawn: [...document.querySelectorAll(".section-card .sheet[data-inked]")].filter((s) => s.previousElementSibling?.matches("canvas.ink[data-shown]")).length,
             nameOnScreen: parseFloat(name.fontSize) * document.querySelector(".section-name")!.getBoundingClientRect().height / (document.querySelector<HTMLElement>(".section-name")!.offsetHeight || 1),
             chips: [...document.querySelectorAll<HTMLElement>(".flow-chip")].filter((c) => getComputedStyle(c).visibility !== "hidden" && getComputedStyle(c).opacity !== "0").length,
             rects: [...document.querySelectorAll<HTMLElement>(".cell, .obj-slot, .table-header")].slice(0, 400).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }),
           };
         });
         expect(far.far, "every section drawn small is marked").toBe(far.sections);
-        expect(far.ink, "a cell's letters are cleared").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-        expect(far.line).toContain("line-through");
+        expect(far.drawn, "every table is drawn from its marks (src/ink)").toBe(far.sheets);
         expect(far.nameOnScreen, "a section's name still reads (px on screen)").toBeGreaterThan(7);
         expect(far.chips, "wire chips rest").toBe(0);
-        // a panel of words: its name over its top edge, its words cleared
+        // a panel of words: its name over its top edge, its words drawn by their size
         const panel = await page.evaluate(() => {
           const name = document.querySelector<HTMLElement>(".panel-card > .far-name");
-          const word = document.querySelector<HTMLElement>(".panel-body span, .panel-body p, .panel-body div");
-          return { name: name ? getComputedStyle(name).display : "none", text: name?.textContent ?? "", ink: word ? getComputedStyle(word).color : "" };
+          const inner = [...document.querySelectorAll<HTMLElement>(".section-card .panel-inner")].filter((p) => p.offsetWidth);
+          return { name: name ? getComputedStyle(name).display : "none", text: name?.textContent ?? "", panels: inner.length, drawn: inner.filter((p) => p.dataset.inked === "words" && p.nextElementSibling?.matches("canvas.ink.is-words[data-shown]")).length };
         });
         expect(panel.name, "a logic panel shows its name").toBe("block");
         expect(panel.text.length).toBeGreaterThan(0);
-        expect(panel.ink).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+        expect(panel.panels).toBeGreaterThan(0);
+        expect(panel.drawn, "every panel's words are drawn from their marks").toBe(panel.panels);
         // the mark is paint only: with it taken off, nothing has moved or changed size
         const worst = await page.evaluate((before) => {
           const secs = [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")];
@@ -81,10 +81,12 @@ for (const browserName of ["webkit", "chromium"] as const) {
         await page.screenshot({ path: `${SHOTS}/${tag}_2-section.png` });
         const near = await page.evaluate((id) => {
           const sec = document.querySelector<HTMLElement>(`.section-card[data-section-id="${id}"]`)!;
-          return { far: sec.dataset.far ?? "", head: sec.dataset.farHead ?? "", ink: getComputedStyle(sec.querySelector(".cell-text")!).color, tools: getComputedStyle(sec.querySelector(".sec-face-tools")!).display };
+          return { far: sec.dataset.far ?? "", head: sec.dataset.farHead ?? "", ink: [...sec.querySelectorAll<HTMLElement>(".sheet, .panel-inner")].filter((e) => e.offsetWidth).map((e) => ({ scale: e.getBoundingClientRect().width / e.offsetWidth, drawn: e.hasAttribute("data-inked") })), tools: getComputedStyle(sec.querySelector(".sec-face-tools")!).display };
         }, first);
         expect(near.far + near.head, "framed, the section is read as written").toBe("");
-        expect(near.ink).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+        // who draws a card is its size alone (src/ink/look.ts), framed or not; between the two sizes it stays as it was
+        expect(near.ink.length).toBeGreaterThan(0);
+        for (const c of near.ink) if (c.scale < 0.62 || c.scale > 0.66) expect(c.drawn, `drawn from its marks at ${c.scale}`).toBe(c.scale < 0.62);
         expect(near.tools).not.toBe("none");
         expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".section-card:not([data-far]) .far-name")].every((n) => getComputedStyle(n).display === "none")), "read as written, no panel wears the label").toBe(true);
         // the section with the most on it: its logic panels, small even when it is framed
@@ -126,7 +128,17 @@ for (const colorScheme of ["light", "dark"] as const) {
     const demo = page.locator("[data-far-demo]");
     await demo.scrollIntoViewIfNeeded();
     await settle(page, 600);
-    await expect(demo.locator(".cell-text").first()).toHaveCSS("text-decoration-line", "line-through");
+    const sizes = page.locator("[data-ink-sizes]");
+    await sizes.scrollIntoViewIfNeeded();
+    await expect(sizes.locator(".sheet[data-inked]")).toHaveCount(5);
+    await sizes.screenshot({ path: `${SHOTS}/design-sizes-${colorScheme}.png` });
+    const kinds = page.locator("[data-ink-kinds]");
+    await kinds.scrollIntoViewIfNeeded();
+    // a chart's bars rise as it comes into view (chart.css)
+    await settle(page, 1500);
+    await expect(kinds.locator('[data-inked="words"]')).toHaveCount(9);
+    await kinds.screenshot({ path: `${SHOTS}/design-kinds-${colorScheme}.png` });
+    await demo.scrollIntoViewIfNeeded();
     await demo.screenshot({ path: `${SHOTS}/design-${colorScheme}.png` });
     const header = demo.locator(".table-header");
     const name = await header.evaluate(el => getComputedStyle(el, "::after").content);
@@ -138,7 +150,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     const panel = demo.locator(".panel-card");
     await panel.evaluate(el => {
       const field = document.createElement("input");
-      el.querySelector(".panel-body")!.append(field);
+      el.querySelector(".panel-inner")!.append(field);
       field.focus();
     });
     await expect(panel.locator(".far-name")).toBeHidden();
@@ -149,7 +161,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(panel.locator(".far-name")).toBeVisible();
     await panel.evaluate(el => el.requestFullscreen());
     await expect(panel.locator(".far-name")).toBeHidden();
-    await expect(panel.locator(".panel-body")).not.toHaveCSS("text-decoration-line", "line-through");
+    await expect(panel.locator(".panel-inner")).not.toHaveAttribute("data-inked");
     await page.evaluate(() => document.exitFullscreen());
     await context.close();
   });

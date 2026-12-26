@@ -22,6 +22,9 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 # Send (docs/send.md): the LocalSend-protocol engine and its Tauri plugin, this repository's own crates
 foundation-send = { path = "../../../crates/foundation-send" }
 foundation-send-tauri = { path = "../../../crates/foundation-send-tauri" }
+# the vault (docs/vault.md): the same crate as the desktop's, and the system's mail app for its reset email
+foundation-vault-tauri = { path = "../../../crates/foundation-vault-tauri" }
+tauri-plugin-opener = "2"
 
 [profile.release]
 codegen-units = 1

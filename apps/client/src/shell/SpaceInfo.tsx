@@ -4,7 +4,8 @@
  * place on the floor, and the spaces pane's fold brings that one back.
  *
  * Top to bottom: what the space is (name, canvas, folder, a page's address),
- * who is here now, who may change it (admins set that), what its agents may
+ * who is here now, who can see it (GridPeople, on a shared server) and who may
+ * change it (admins set both), what its agents may
  * send to outside services (EgressSettings), and its activity.
  */
 
@@ -15,13 +16,17 @@ import { GRID_ROOMS, roomOf, type GridRoom, type UserInfo } from "@foundation/pr
 import { requestSnap, restoreSection, setGridRoom, useAppState } from "../state/store";
 import { WIDTHS, setUi, useUi } from "../state/ui";
 import { api } from "../lib/api";
-import { initials, useBoardTick, usePeers } from "./Presence";
+import { useBoardTick, usePeers } from "./Presence";
+import { PersonDot } from "./PersonDot";
 import { FloorEdge } from "./FloorEdge";
 import { ago, isSystemGrid, paneSpring } from "./SidePane";
 import { isPageKind, wouldLoop } from "../lib/grids";
 import { THEMES } from "@foundation/ui";
 import { KIND_GLYPH, KIND_NAME, type BoardRow } from "./Shell";
 import { Egress } from "./EgressSettings";
+import { GridPeople } from "./GridPeople";
+import { FLOWFORM } from "../backend/line";
+import { useCapabilities } from "../lib/capabilities";
 import { TrailMarksSwitch } from "./TrailMarks";
 
 interface Props {
@@ -33,6 +38,11 @@ interface Props {
 
 export function SpaceInfo({ user, space, boards, onUpdate }: Props) {
   const ui = useUi();
+  const caps = useCapabilities();
+  // the list is a shared server's: a Foundation server of its own has no route for it
+  const keepsList = !FLOWFORM && caps.loaded && caps.grids === "sync";
+  // taking someone off changes who is in the group below
+  const [peopleAsOf, setPeopleAsOf] = useState(0);
   const canEdit = !!space && space.role !== "viewer";
   const kind = space?.kind ?? "grid";
   return (
@@ -116,7 +126,8 @@ export function SpaceInfo({ user, space, boards, onUpdate }: Props) {
 
             {!isPageKind(kind) && <ArchivedSections canEdit={canEdit} />}
             <Here me={user} />
-            {user.role === "admin" && <People board={space.id} me={user.id} />}
+            {user.role === "admin" && keepsList && <GridPeople key={space.id} board={space.id} me={user.email} onChanged={() => setPeopleAsOf((n) => n + 1)} />}
+            {user.role === "admin" && <People board={space.id} me={user.id} asOf={peopleAsOf} />}
             <Egress board={space.id} />
             <Activity />
           </div>
@@ -203,17 +214,13 @@ function Here({ me }: { me: UserInfo }) {
     <section className="pane-group">
       <div className="pane-eyebrow">Here now</div>
       <div className="pane-row is-person is-still">
-        <span className="person-dot" style={{ background: me.color }}>
-          {initials(me.name)}
-        </span>
+        <PersonDot name={me.name} color={me.color} />
         <span className="pane-label">{me.name}</span>
         <span className="person-role">You</span>
       </div>
       {peers.map((p) => (
         <div key={p.clientId} className="pane-row is-person is-still">
-          <span className={`person-dot${p.user.agent ? " is-agent" : ""}`} style={{ background: p.user.agent ? undefined : p.user.color }}>
-            {p.user.agent ? "✦" : initials(p.user.name)}
-          </span>
+          <PersonDot name={p.user.name} color={p.user.color} agent={Boolean(p.user.agent)} />
           <span className="pane-label">{p.user.name}</span>
           {p.user.agent && <span className="person-role">Agent</span>}
         </div>
@@ -233,12 +240,12 @@ interface Person {
 }
 
 /** admins: who may change this space. A role set here beats the person's account role; admins always can. */
-function People({ board, me }: { board: string; me: string }) {
+function People({ board, me, asOf }: { board: string; me: string; asOf: number }) {
   const [people, setPeople] = useState<Person[]>([]);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     api<{ people: Person[] }>(`/api/boards/${encodeURIComponent(board)}/people`).then((r) => setPeople(r.people)).catch(() => {});
-  }, [board]);
+  }, [board, asOf]);
   const set = async (userId: string, role: "member" | "viewer" | null) => {
     try {
       const r = await api<{ people: Person[] }>(`/api/boards/${encodeURIComponent(board)}/people`, { method: "POST", json: { userId, role } });
@@ -253,9 +260,7 @@ function People({ board, me }: { board: string; me: string }) {
       <div className="pane-eyebrow">Who can change it</div>
       {people.map((p) => (
         <div key={p.id} className="pane-row is-person" title={p.email}>
-          <span className="person-dot" style={{ background: p.color }}>
-            {initials(p.name)}
-          </span>
+          <PersonDot name={p.name} color={p.color} />
           <span className="pane-label">{p.name}</span>
           {p.account === "admin" ? (
             <span className="person-role">Admin</span>

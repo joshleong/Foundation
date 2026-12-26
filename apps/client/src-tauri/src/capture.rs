@@ -25,6 +25,7 @@ use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use crate::carried;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 /// the stage laid over a screen while a capture is picked, and the strip while a recording runs
@@ -97,6 +98,10 @@ pub struct ShellInfo {
     /// whether Win+Shift+S is Foundation's
     pub hotkey: bool,
     pub screenshots: String,
+    /// this shell keeps a vault, in the clipboard's own window (src/vault.rs)
+    pub vault: bool,
+    /// running from a drive, as the clipboard alone (src/carried.rs)
+    pub carried: bool,
 }
 
 // ---------------------------------------------------------------- names and folders
@@ -128,6 +133,9 @@ fn part_file(part: &str) -> Option<&'static str> {
 }
 
 fn screenshots_dir(app: &AppHandle) -> PathBuf {
+    if let Some(d) = carried::home() {
+        return d.join("Screenshots");
+    }
     #[cfg(windows)]
     if let Some(p) = win::screenshots_dir() {
         return p;
@@ -135,12 +143,20 @@ fn screenshots_dir(app: &AppHandle) -> PathBuf {
     app.path().picture_dir().unwrap_or_else(|_| PathBuf::from(".")).join("Screenshots")
 }
 
+/// the app's own data: this computer's, or the drive it is carried on
+fn kept_in(app: &AppHandle) -> Result<PathBuf, String> {
+    match carried::home() {
+        Some(d) => Ok(d.to_path_buf()),
+        None => app.path().app_local_data_dir().map_err(|e| e.to_string()),
+    }
+}
+
 fn clips_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path().app_local_data_dir().map(|d| d.join("clips")).map_err(|e| e.to_string())
+    kept_in(app).map(|d| d.join("clips"))
 }
 
 fn settings_file(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_local_data_dir().ok().map(|d| d.join("capture.json"))
+    kept_in(app).ok().map(|d| d.join("capture.json"))
 }
 
 /// Win+Shift+S is taken only after a person switched it on; the choice is kept beside the app's data.
@@ -254,7 +270,7 @@ fn grab_to_stage(_app: &AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn capture_shell(app: AppHandle) -> ShellInfo {
-    ShellInfo { native: cfg!(windows) && app.get_webview_window(STAGE).is_some(), hotkey: hotkey_on(), screenshots: screenshots_dir(&app).display().to_string() }
+    ShellInfo { native: cfg!(windows) && app.get_webview_window(STAGE).is_some(), hotkey: hotkey_on(), screenshots: screenshots_dir(&app).display().to_string(), vault: true, carried: carried::home().is_some() }
 }
 
 /// A person's press, in the tray's menu or on the clipboard: whether Win+Shift+S is Foundation's.
@@ -526,7 +542,10 @@ fn toggle_widget(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn clipboard_window(app: AppHandle, show: bool) {
+pub fn clipboard_window(app: AppHandle, show: bool, tab: Option<String>) {
+    if let Some(t) = tab {
+        let _ = app.emit_to(WIDGET, "clipboard-tab", t);
+    }
     show_widget(&app, show);
 }
 
@@ -546,7 +565,11 @@ fn page(dev: bool, port: u16, file: &str) -> WebviewUrl {
 /// The stage, the small window, the tray and the shortcut. Called once the main window exists.
 pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
     // both are made now and kept hidden: a press of the shortcut should meet a page that's loaded
-    WebviewWindowBuilder::new(app, STAGE, page(dev, port, "capture.html"))
+    let on_drive = |w| match carried::home() {
+        Some(d) => WebviewWindowBuilder::data_directory(w, d.join("window")),
+        None => w,
+    };
+    on_drive(WebviewWindowBuilder::new(app, STAGE, page(dev, port, "capture.html")))
         .title("Foundation capture")
         .visible(false)
         .decorations(false)
@@ -555,7 +578,7 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
         .always_on_top(true)
         .shadow(false)
         .build()?;
-    WebviewWindowBuilder::new(app, WIDGET, page(dev, port, "clipboard.html"))
+    on_drive(WebviewWindowBuilder::new(app, WIDGET, page(dev, port, "clipboard.html")))
         .title("Foundation clipboard")
         .inner_size(WIDGET_W, WIDGET_H)
         .visible(false)
@@ -607,6 +630,11 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
+    if carried::home().is_some() {
+        // there is no main window to open it from
+        open.set_enabled(false)?;
+        show_widget(app, true);
+    }
 
     #[cfg(windows)]
     win::watch_keys(app.clone(), hotkey_saved(app));

@@ -213,6 +213,21 @@
   --city-citizen: #8f76ee;
   --city-citizen-ring: #ffffff;
 
+  /* the vault's cards (2026-12-25, packages/vault): a wallet of dyed cards, the same by day and by night because they
+     stand in the clipboard's dark room. Our own dyes, never a vendor's livery; white words are 4.5:1 on each */
+  --vault-clay: #a4513a;
+  --vault-pine: #1f6458;
+  --vault-plum: #6d3f6c;
+  --vault-sky: #2f64a8;
+  --vault-moss: #37703f;
+  --vault-silver: #69717b;
+  --vault-graphite: #34383f;
+  --vault-sand: #86673a;
+  --vault-night: #232a45;
+  --vault-shine: #ffffff;
+  --vault-shade: #0c0d12;
+  --vault-metal: #e8c987;
+
   /* data-viz slots, in order */
   --viz-1: color-mix(in srgb, #3f97d6 calc(var(--night-hard) * 100%), #325bb4);
   --viz-2: color-mix(in srgb, #c97a1c calc(var(--night-hard) * 100%), #c07a10);
@@ -286,6 +301,8 @@
   --radius-card: 5px;
   --radius-pane: 8px;
   --radius-bubble: 18px;
+  /* the other exception: a wallet's card is cut like the plastic one in a pocket */
+  --radius-wallet: 14px;
   --radius-pill: 999px;
 
   /* heights */

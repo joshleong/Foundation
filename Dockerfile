@@ -18,6 +18,7 @@ COPY apps/extension/package.json apps/extension/
 COPY apps/slack-agent/package.json apps/slack-agent/
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/ui/package.json packages/ui/
+COPY packages/vault/package.json packages/vault/
 RUN npm ci --no-audit --no-fund
 COPY . .
 # the web client, for the server's own origin (no VITE_FOUNDATION_SERVER: pages and API are one address)

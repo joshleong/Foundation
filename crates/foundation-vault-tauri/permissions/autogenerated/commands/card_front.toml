@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-card-front"
+description = "Enables the card_front command without any pre-configured scope."
+commands.allow = ["card_front"]
+
+[[permission]]
+identifier = "deny-card-front"
+description = "Denies the card_front command without any pre-configured scope."
+commands.deny = ["card_front"]

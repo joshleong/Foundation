@@ -28,8 +28,11 @@ const face = (title: string, from: Record<string, string | number> | null, s: Ch
 );
 const row: CSSProperties = { display: "flex", flexWrap: "wrap", gap: "var(--space-5)", marginBottom: "var(--space-5)" };
 
+const parts: ChartDoc["series"] = [{ column: "Hardware" }, { column: "Service" }, { column: "Software" }];
+/** one chart, for a specimen of something else that needs one */
+export const sampleChart = () => face("Service and software grow faster than hardware", PLAN, spec({ type: "stacked", x: "Year", series: parts, rows: 4 }), 360, 280);
+
 export function ChartDemo() {
-  const parts: ChartDoc["series"] = [{ column: "Hardware" }, { column: "Service" }, { column: "Software" }];
   return (
     <div>
       <div style={row}>

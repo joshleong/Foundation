@@ -1,26 +1,27 @@
 /* A section drawn too small to read (lib/farDetail.ts; 2026-12-18, Josh: "the data does not need to be visible at
-   all zoom levels, keep it more spatial"). Its cards keep their place, size and paper and are drawn as their shape:
-   words as bars, names large enough to read, tools at rest. Paint only: nothing here changes a size, so no card,
-   wire or landing moves when the mark flips. Tokens only.
+   all zoom levels, keep it more spatial"). Its cards keep their place, size and paper, their names are large enough to
+   read and their tools rest. Their words are drawn by size, at every size (ink/surface.ts). Paint only: nothing here
+   changes a size, so no card, wire or landing moves when the mark flips. Tokens only.
 
-   A bar is the text's own strike-through, thick, with the letters cleared: it runs as far as the words did on each
-   line, so a column of numbers stays a ragged right-aligned column and a paragraph keeps its last short line. */
-:is([data-far], [data-far-head], .section-card) {
+   Foundation Beta keeps the look it had: under `:where([data-line="beta"])` (backend/boot.ts; it weighs nothing, so a
+   rule is as strong as it was) its cards' words are bars. A bar is the text's own strike-through, thick, with the
+   letters cleared: it runs as far as the words did on each line. */
+:where([data-line="beta"]) :is([data-far], [data-far-head], .section-card) {
   /* always there: a colour that came with the mark would restyle everything in the section */
   --far-bar: color-mix(in srgb, var(--color-frost) 15%, transparent);
   --far-bar-strong: color-mix(in srgb, var(--color-frost) 34%, transparent);
 }
 
 /* ---------- how it changes (2026-12-23, Josh: "Zooming and reformatting size could be smoother, perhaps a cross fade") ----------
-   The words fade out, the look changes while nothing shows, and the bars fade in (lib/farDetail.ts turn). One layer a
-   card fades, not its cells, and never its paper. Anything else in a card that changes with the mark can join: a
-   chart's words, say, with the class `far-ink`. */
-[data-far-turn] :is(.sheet, .note-rendered, .card-maker, .far-ink, .text-inner[data-far-small] .text-words),
-[data-far-turn] .frame-card:has(> .far-name):not(.kind-chart) > .panel-body > .panel-inner > * {
+   What rests fades out, the look changes while nothing shows, and the names fade in (lib/farDetail.ts turn). */
+[data-far-turn] .card-maker,
+:where([data-line="beta"]) [data-far-turn] :is(.sheet, .note-rendered, .far-ink, .text-inner[data-far-small] .text-words),
+:where([data-line="beta"]) [data-far-turn] .frame-card:has(> .far-name):not(.kind-chart) > .panel-body > .panel-inner > * {
   transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
-[data-far-turn="out"] :is(.sheet, .note-rendered, .card-maker, .far-ink, .text-inner[data-far-small] .text-words),
-[data-far-turn="out"] .frame-card:has(> .far-name):not(.kind-chart) > .panel-body > .panel-inner > * {
+[data-far-turn="out"] .card-maker,
+:where([data-line="beta"]) [data-far-turn="out"] :is(.sheet, .note-rendered, .far-ink, .text-inner[data-far-small] .text-words),
+:where([data-line="beta"]) [data-far-turn="out"] .frame-card:has(> .far-name):not(.kind-chart) > .panel-body > .panel-inner > * {
   opacity: 0;
   transition: opacity var(--dur-press) linear;
 }
@@ -80,22 +81,22 @@
   overflow: visible;
 }
 
-/* ---------- a table: its name on its bar, its cells as bars ---------- */
-[data-far] :is(.cell-text, .cell) {
+/* ---------- a table's name on its bar; on Beta, its cells as bars ---------- */
+:where([data-line="beta"]) [data-far] :is(.cell-text, .cell) {
   color: transparent;
 }
-[data-far] .cell-text {
+:where([data-line="beta"]) [data-far] .cell-text {
   text-decoration: line-through var(--far-bar);
   text-decoration-thickness: 0.5em;
 }
-[data-far] .cell.is-head .cell-text {
+:where([data-line="beta"]) [data-far] .cell.is-head .cell-text {
   text-decoration-color: var(--far-bar-strong);
 }
 /* a marked cell keeps its tint; an error keeps its colour */
-[data-far] .cell.err .cell-text {
+:where([data-line="beta"]) [data-far] .cell.err .cell-text {
   text-decoration-color: color-mix(in srgb, var(--color-bad) 45%, transparent);
 }
-[data-far] :is(.colhead, .rownum, .corner) {
+:where([data-line="beta"]) [data-far] :is(.colhead, .rownum, .corner) {
   color: transparent;
 }
 [data-far] :is(.colhead-menu, .colhead-type, .table-bump) {
@@ -112,22 +113,22 @@
 }
 
 /* ---------- a note: headings stay words (they are the largest thing on it), the rest is bars ---------- */
-[data-far] .note-rendered :is(p, li, td, th, blockquote, pre, h4, h5, h6) {
+:where([data-line="beta"]) [data-far] .note-rendered :is(p, li, td, th, blockquote, pre, h4, h5, h6) {
   color: transparent;
   text-decoration: line-through var(--far-bar);
   text-decoration-thickness: 0.5em;
 }
 /* a figure is still read from here (noteReading.ts): it stays itself */
-[data-far] .note-inner[data-reading] .note-rendered p {
+:where([data-line="beta"]) [data-far] .note-inner[data-reading] .note-rendered p {
   color: inherit;
   text-decoration: none;
 }
-[data-far] .note-rendered :is(a, code, mark, s) {
+:where([data-line="beta"]) [data-far] .note-rendered :is(a, code, mark, s) {
   color: transparent;
   border-color: transparent;
   background: none;
 }
-[data-far] .note-rendered :is(li)::marker {
+:where([data-line="beta"]) [data-far] .note-rendered :is(li)::marker {
   color: transparent;
 }
 /* who made a card is a face 18 px across: it rests with the words */
@@ -140,12 +141,12 @@
    here that must win over a component's own rule) and struck once, from the panel's body: the strike runs through
    every line that flows in it. A button or a chip keeps its fill as its shape; pictures, pages and screens are not
    touched. */
-[data-far] .panel-card:not(:focus-within, :fullscreen, .is-expanded-file) > .panel-body :is(*, *::before, *::after) {
+:where([data-line="beta"]) [data-far] .panel-card:not(:focus-within, :fullscreen, .is-expanded-file) > .panel-body :is(*, *::before, *::after) {
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
   caret-color: transparent;
 }
-[data-far] .panel-card:not(:focus-within, :fullscreen, .is-expanded-file) > .panel-body {
+:where([data-line="beta"]) [data-far] .panel-card:not(:focus-within, :fullscreen, .is-expanded-file) > .panel-body {
   color: transparent;
   text-decoration: line-through var(--far-bar);
   text-decoration-thickness: 0.5em;
@@ -192,7 +193,7 @@
 }
 
 /* ---------- a text card: small type is a bar; large type is the label that still reads ---------- */
-[data-far] .text-inner[data-far-small] .text-words {
+:where([data-line="beta"]) [data-far] .text-inner[data-far-small] .text-words {
   color: transparent;
   -webkit-text-fill-color: transparent;
   text-decoration: line-through var(--far-bar-strong);

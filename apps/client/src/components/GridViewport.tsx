@@ -53,7 +53,8 @@ import { BuildMarks } from "../timeline/BuildMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
 import { PickedSections } from "./PickedSections";
 import { HuddleTray } from "../shell/HuddleTray";
-import { installTouchGrid } from "../lib/touch";
+import { setHandMoves } from "../hands/control";
+import { installTouchGrid, type TouchGridMoves } from "../lib/touch";
 import { activeBoard } from "../sync/board";
 
 /** e.buttons' bit for each e.button: left 1, middle 4, right 2 */
@@ -863,7 +864,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    return installTouchGrid(el, {
+    const moves: TouchGridMoves = {
       own: inUse,
       // a tap on a card puts it in use, as ⌘-click does (lib/cardUse.ts); its bar and its buttons are just pressed
       tap: (t) => {
@@ -895,7 +896,14 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         camera.x.nudgeVelocity(vx * 0.35);
         camera.y.nudgeVelocity(vy * 0.35);
       },
-    });
+    };
+    // a hand in front of the camera pulls the paper by the same moves (hands/control.ts)
+    setHandMoves(moves);
+    const off = installTouchGrid(el, moves);
+    return () => {
+      setHandMoves(null);
+      off();
+    };
   }, [camera, pendingWheel, flushWheel, pinchAt]);
 
   // a right-drag is a pan, not a menu; and the middle button never starts the browser's auto-scroll

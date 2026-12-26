@@ -13,25 +13,40 @@
  *
  * What you say goes the same way as what you type: to the grid's agents, each with its own name and cursor,
  * without opening a tab, so the board stays in view while you watch them work. If an agent session tab is
- * showing, what you say aloud goes there instead. The sheet lists the crew at work: what each is doing,
+ * showing, what you say aloud goes there instead. What needs no agent ("put the notes in Research", "go to Parts",
+ * "undo") is done at once by the page itself (quick/run.ts): a view as soon as its words have settled, a change to
+ * the grid when you let go. The sheet lists the crew at work: what each is doing,
  * Stop, and Open (its session).
  */
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { FLOWFORM } from "../backend/line";
 import { listen, voiceAvailable, type Listening } from "../lib/voice";
 import { crewAsk, sayToAgent, stopSession, titleOf, useRecentCrewAsks, useSession } from "../state/sessions";
 import { getUi, openSession, toast } from "../state/ui";
 import { crewPeers, followCrew, followingCrew, type CrewPeer } from "./Crew";
 import { stopAllOnBoard } from "./CommandBar";
 import { useBoardTick } from "./Presence";
+import { changesBoard, type QuickPlan } from "../quick/parse";
+import { isArranging } from "../quick/ask";
+import { askQuick, readQuick, runQuick, sayPlan } from "../quick/run";
 import { sayToCouncil, useCrewOnCouncil, type CouncilSeat } from "../characters/Council";
 import { askAllOnCouncil, councilOpen, openCouncil, type CouncilScope } from "../lib/councilOpen";
 
-type Mode = "idle" | "listening";
+/** "reading": the words are said, and a small model is working out what they ask (askQuick) */
+type Mode = "idle" | "listening" | "reading";
 let mode: Mode = "idle";
 let heard = "";
 let session: Listening | null = null;
+let reading: AbortController | null = null;
+/** what the words so far ask of the grid, when that needs no agent */
+let plan: QuickPlan | null = null;
+/** a view already shown while the words were still coming */
+let shown = "";
+let settle: ReturnType<typeof setTimeout> | null = null;
+/** words that have stood this long are what was said: a view is only looked at, so it needn't wait for the last one */
+const SETTLED = 260;
 const subs = new Set<() => void>();
 let version = 0;
 const emit = () => {
@@ -46,6 +61,29 @@ export function talking() {
 function setMode(m: Mode, words = "") {
   mode = m;
   heard = words;
+  plan = null;
+  if (settle) clearTimeout(settle);
+  settle = null;
+  emit();
+}
+
+/** an agent's session on screen is who is being spoken to; else it is the grid */
+const toSession = () => getUi().sessions.some((x) => x.id === getUi().session && x.kind === "agent");
+
+/** (the Beta line sends every word to its agents, as it did) */
+const quickly = (t: string) => (FLOWFORM || toSession() || getUi().presenting ? null : readQuick(t));
+
+function hear(t: string) {
+  // the recogniser says the same words again as it grows surer of them
+  if (t === heard) return;
+  heard = t;
+  plan = quickly(t);
+  if (settle) clearTimeout(settle);
+  const p = plan;
+  settle = p && !changesBoard(p) ? setTimeout(() => {
+    shown = JSON.stringify(p);
+    runQuick(p);
+  }, SETTLED) : null;
   emit();
 }
 
@@ -76,10 +114,31 @@ export function askGrid(text: string, seats: CouncilSeat[] | null = gridSeats): 
 function send(text: string) {
   const t = text.trim();
   if (!t) return;
-  const ui = getUi();
-  if (ui.sessions.some((x) => x.id === ui.session && x.kind === "agent")) sayToAgent(t);
+  const quick = quickly(t);
+  if (quick) {
+    if (JSON.stringify(quick) !== shown) runQuick(quick);
+  } else if (toSession()) sayToAgent(t);
+  else void sendToGrid(t);
+}
+
+/** the grid's own Claude API agent, whose key may pay for a small call */
+const quickSeat = () => (FLOWFORM || getUi().presenting ? undefined : gridSeats?.find((s) => s.agentKey === "claude-api" && s.seatId && !s.offline && !s.shared)?.seatId);
+
+/** cards put in place at once where that is all that was asked, else the grid's agents */
+async function sendToGrid(t: string) {
+  const seat = quickSeat();
+  if (seat && isArranging(t)) {
+    const mine = (reading = new AbortController());
+    setMode("reading", t);
+    const found = await askQuick(t, seat, mine.signal);
+    // dropped with Esc, or spoken over
+    if (reading !== mine) return;
+    reading = null;
+    setMode("idle");
+    if (found) return void runQuick(found);
+  }
   // Show work only in response to this person's spoken request. Restored or background runs leave the grid clear.
-  else if (askGrid(t) && !ui.presenting && !councilOpen()) openCouncil(GRID);
+  if (askGrid(t) && !getUi().presenting && !councilOpen()) openCouncil(GRID);
 }
 
 /** a tap of Space with no recogniser to talk to: the grid's council, its line to all of them out with the caret in it */
@@ -95,6 +154,8 @@ export function toggleTalk() {
 
 function startListening() {
   if (session || !gridSeats) return;
+  dropReading();
+  shown = "";
   if (!voiceAvailable()) {
     // no recogniser here: type instead, and say why
     focusAsk();
@@ -103,10 +164,7 @@ function startListening() {
   }
   setMode("listening");
   session = listen({
-    heard: (t) => {
-      heard = t;
-      emit();
-    },
+    heard: hear,
     done: (t) => {
       session = null;
       setMode("idle");
@@ -121,7 +179,13 @@ function startListening() {
   if (!session) setMode("idle");
 }
 
+function dropReading() {
+  reading?.abort();
+  reading = null;
+}
+
 export function cancelTalk() {
+  dropReading();
   session?.cancel();
   session = null;
   setMode("idle");
@@ -135,7 +199,7 @@ function useTalk() {
     },
     () => version,
   );
-  return { mode, heard };
+  return { mode, heard, plan };
 }
 
 const typingTarget = (t: EventTarget | null) => {
@@ -299,7 +363,7 @@ export function TalkLauncher({ talk, review, listening = false, count = 0, butto
 }
 
 export function TalkButton({ openVoice }: { openVoice?: (words?: string) => void }) {
-  const { mode: m, heard: words } = useTalk();
+  const { mode: m, heard: words, plan: quick } = useTalk();
   const board = useBoardTick();
   useSpaceToTalk();
   const open = m !== "idle";
@@ -333,7 +397,7 @@ export function TalkButton({ openVoice }: { openVoice?: (words?: string) => void
 
   return (
     <>
-      <TalkLauncher buttonRef={btnRef} talk={toggleTalk} listening={open} count={mine.length}
+      <TalkLauncher buttonRef={btnRef} talk={toggleTalk} listening={m === "listening"} count={mine.length}
         review={openVoice ? () => openVoice(words) : undefined} />
       <AnimatePresence>
         {showRoster && (
@@ -348,7 +412,7 @@ export function TalkButton({ openVoice }: { openVoice?: (words?: string) => void
             transition={{ type: "spring", stiffness: 280, damping: 26 }}
             data-mode={m}
           >
-            {open && <TalkInput words={words} />}
+            {open && <TalkInput words={words} listening={m === "listening"} plan={m === "reading" ? "Working out what goes where…" : quick && sayPlan(quick)} />}
             {listed.length > 0 && (
               <ul className="crew-roster" aria-label="The crew at work">
                 {mineWorking > 1 && (
@@ -388,9 +452,11 @@ export function TalkButton({ openVoice }: { openVoice?: (words?: string) => void
             {open && (
               <div className="talk-hints">
                 {openVoice && words && <button type="button" className="f-pill" onClick={() => openVoice(words)}>Preview in voice control</button>}
-                <span>
-                  Let go of <span className="f-kbd">Space</span> to send
-                </span>
+                {m === "listening" && (
+                  <span>
+                    Let go of <span className="f-kbd">Space</span> to send
+                  </span>
+                )}
                 <span>
                   <span className="f-kbd">Esc</span> drops it
                 </span>
@@ -404,13 +470,13 @@ export function TalkButton({ openVoice }: { openVoice?: (words?: string) => void
 }
 
 /** the sheet's one line while it listens: the mic's level and the words as they're heard */
-function TalkInput({ words }: { words: string }) {
+function TalkInput({ words, listening, plan }: { words: string; listening: boolean; plan: string | null }) {
   const bars = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)];
-  useMicLevel(true, bars);
-  const onSession = getUi().sessions.some((x) => x.id === getUi().session && x.kind === "agent");
+  useMicLevel(listening, bars);
+  const onSession = toSession();
   return (
     <div className="talk-input">
-      <span className="talk-level is-on" aria-hidden>
+      <span className={`talk-level${listening ? " is-on" : ""}`} aria-hidden>
         {bars.map((b, i) => (
           <span key={i} ref={b} style={{ animationDelay: `${i * 90}ms` }} />
         ))}
@@ -418,6 +484,7 @@ function TalkInput({ words }: { words: string }) {
       <p className={`talk-heard${words ? "" : " is-empty"}`} role="status" aria-live="polite">
         {words || (onSession ? "Listening… for this session" : "Listening… say what this grid's agents should do")}
       </p>
+      {plan && <span className="talk-plan f-pill" data-talk-plan>{plan}</span>}
     </div>
   );
 }

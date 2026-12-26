@@ -237,6 +237,17 @@ test("a table's name wins over a card's, and tables' edges still say who reads w
   assert.deepEqual(wb.precedents("t2", 0, 0), [{ kind: "cells", tableId: "t1", c0: 1, r0: 1, c1: 1, r1: 4 }]);
 });
 
+test("the edges are kept between questions, and follow a formula that is changed or taken away", () => {
+  const wb = parts();
+  wb.setResolver(grid().resolver);
+  wb.setCell("t2", 0, 0, "=SUM(Parts!Qty)");
+  assert.equal(wb.tableDependencies(), wb.tableDependencies());
+  wb.setCell("t2", 0, 0, "=Apps!cards");
+  assert.deepEqual([wb.tableDependencies(), wb.objectDependencies()], [[], [{ source: "s1", dependent: "t2" }]]);
+  wb.setCell("t2", 0, 0, "4");
+  assert.deepEqual([wb.tableDependencies(), wb.objectDependencies()], [[], []]);
+});
+
 test("rows inserted and deleted keep a formula's names, and a cycle through a column is caught", () => {
   const wb = parts();
   wb.setCell("t2", 0, 0, "=SUM(Parts!Qty)+Parts!B2");

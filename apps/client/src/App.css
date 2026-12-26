@@ -96,6 +96,11 @@ body.resizing-v {
   will-change: transform;
   z-index: var(--z-content);
 }
+/* the camera sets it on every frame. With less motion asked for, tokens.css gives everything a transition of a
+   moment, and the grid would be drawn a frame behind the camera */
+:root:not([data-line="beta"]) .world {
+  transition: none;
+}
 
 /* ============ sections — cells of the outer Grid ============ */
 

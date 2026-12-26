@@ -5,13 +5,19 @@
  */
 
 import { ScreensDemo } from "./ScreensDemo";
+import { OutputDemo } from "../presentation/OutputDemo";
+import { StreamMark } from "../presentation/Stream";
 import { SendDemo } from "./SendDemo";
+import { VaultDemo } from "./VaultDemo";
 import { CodeSessionsDemo } from "./CodeSessionsDemo";
 import { MenuArrangeDemo, MenuMarksDemo } from "./MenuArrangeDemo";
 import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
 import { VoiceDesk } from "../shell/VoiceDesk";
+import { FLOWFORM } from "../backend/line";
+import { HandRing, HandsCard } from "../hands/Hands";
+import "./ink-demo.css";
 import { TalkLauncher } from "../shell/Talk";
 import { RegionDemo } from "../shell/VoiceRegion";
 import { CouncilTalkView } from "../shell/CouncilTalk";
@@ -293,9 +299,11 @@ import { WAY_WORDS, wayOf } from "../shell/wireWay";
 import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
 import { FlowReadDemo } from "./FlowReadDemo";
+import { GridPeopleDemo } from "./GridPeopleDemo";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
+import { BrowserDownloadsDemo } from "./BrowserDownloadsDemo";
 import { ChartDemo } from "./ChartDemo";
 import { ChartKindsDemo } from "./ChartKindsDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
@@ -389,7 +397,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Screens in the room", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Screens in the room", "The vault", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -397,7 +405,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   agents: ["Running a job", "The crew", "Voice control", "Agents in a section", "Agents in the section", "Agent setup"],
   council: ["The council", "Behind the grid", "Trail on the grid", "Collections", "Foundation's avatars"],
   today: ["Today and the Shiba", "Today's row, what the Shiba says, adding an agent"],
-  own: ["Settings, and grids inside grids", "People on a hosted server", "What agents may send outside", "Plan board", "Release notes", "Release page", "Rune renderer", "This computer"],
+  own: ["Settings, and grids inside grids", "People on a hosted server", "Who can see a grid", "What agents may send outside", "Plan board", "Release notes", "Release page", "Rune renderer", "This computer"],
 };
 /** which sections draw here: a chapter's (its card on the design grid, or one shelf of the library) and those matching the search */
 interface Filter {
@@ -901,6 +909,10 @@ function DesignSections() {
         <FlowReadDemo />
       </Section>
 
+      <Section title="Who can see a grid" note="2026-12-25. In a grid's ⓘ pane on a shared server, for its admins: one line says who, everyone or only the people listed, with one button to change it. Changing says who gains or loses the grid and waits for a press; adding and taking off happen at once, and the last one taken off has Undo. Admins are first and have no Take off, because they see every grid. An address nobody has signed in with yet is an outlined face. What is shown is always the server's last answer. Here: open, listed, the same in a narrow pane, and the company's own grid, which is always open. Made-up people; the presses work on this page only.">
+        <GridPeopleDemo />
+      </Section>
+
       <Section title="Vision tools" note="One of Vision's design tools as a card a person runs: WoodForm's organiser with its CNC G-code, ShapeForm's surfboard, the PEO power stage, SystemForm's day, ComputeForm's node. A logic node's language a size up: the tool and what it does, its values as a compact form (a number with its unit, a choice, words; a field the params wire sets shows the wire's value, marked), one accent Run (only a person presses it, at the server's computer), the server's line (running with its seconds, then who ran it and how long it took, or the tool's own reason it failed), the tool's one sentence with its numbers, its figures in tabular type, and its files: a .nc or .dxf opens as text in the card, an .svg as a picture, a model goes on a CAD card. Changed values after a run say the results are for other values until the next. Open in Vision is a plain link. An agent that set one up is named in violet. Here: WoodForm idle, ShapeForm ok with its files, the PEO stage failed, SystemForm stale with a field from the wire, at 360, 260 and 560; then Vision missing, and a viewer's.">
         <ToolSpecimens />
       </Section>
@@ -984,6 +996,7 @@ function DesignSections() {
                 <span className="tab-main">
                   <span className="tab-glyph">◉</span>
                   <span className="tab-title">Form Industries</span>
+                  <StreamMark live />
                   <span className="f-dot is-ok" />
                 </span>
                 <span className="tab-info">
@@ -1055,6 +1068,7 @@ function DesignSections() {
                   <span className="pane-row space-open">
                     <span className="pane-glyph">▦</span>
                     <span className="pane-label">Rim-drive fan</span>
+                    <StreamMark live={false} />
                   </span>
                 </div>
                 <div className="space-row" style={{ paddingLeft: 14 }}>
@@ -1068,6 +1082,7 @@ function DesignSections() {
                   <span className="pane-row space-open">
                     <span className="pane-glyph">◉</span>
                     <span className="pane-label">Form Industries</span>
+                    <StreamMark live />
                   </span>
                 </div>
               </section>
@@ -1901,6 +1916,10 @@ function DesignSections() {
         <PageOpeningDemo />
       </Section>
 
+      <Section title="A download, waiting for a person" note="2026-12-25. What the built-in browser downloads is held on the server until a person answers. A glass sheet in the page's top right, the same as a sign-in's offer: a row for each file with its name, its size, the site it came from, the agent it was for, and when it goes by itself. Throw away, and Keep in the accent pill. Kept, the mark turns ok and the row offers a card on the grid; one that failed says why. Shown at 560, 400 and 260 px.">
+        <BrowserDownloadsDemo />
+      </Section>
+
       <Section title="CAD from an app" note="An agent pulls a part's model out of an app card (Airform BOM) into a CAD card to its right, wired from the app's cad port to the card's model port. The model fills the card; a strip on top says where it comes from, when it last changed and was checked, and Refresh (people who can write). Waiting is amber with what it waits on, an error says why in the bad colour, and a card whose wire was cut (or that was pasted) says it is unlinked and keeps its last model. Shown at 260, 400 and 560 px.">
         <CadFeedDemo />
       </Section>
@@ -1922,6 +1941,24 @@ function DesignSections() {
         <CrewDemo />
         <CrewFacesDemo />
       </Section>
+
+      {!FLOWFORM && <Section title="Hands" note="The hand button in the bottom bar opens the camera, and a hand in front of it is a ring on the grid. The ring closes as thumb and finger do, and is full while they hold: a card by its bar, or the paper. Both hands holding pull the paper closer or further. The small picture is a mirror, and says what to do next. Hands press no buttons. The picture never leaves the device.">
+        <div className="voice-specimens" data-hands-demo>
+          {(["f-day", "f-night"] as const).map((time) => (
+            <div key={time} className={`hands-demo ${time}`}>
+              <div className="hands-demo-rings">
+                {[[0, false], [0.6, false], [1, true]].map(([close, held], i) => (
+                  <span key={i}><HandRing close={close as number} held={held as boolean} /></span>
+                ))}
+              </div>
+              <HandsCard state="starting" seen={0} />
+              <HandsCard state="on" seen={0} />
+              <HandsCard state="on" seen={1} />
+              <HandsCard state="on" seen={2} />
+            </div>
+          ))}
+        </div>
+      </Section>}
 
       <Section title="Voice control" note="Preview one spoken or typed step. Draw around a detail to limit the next action to that area. These examples stay on the page.">
         <div className="voice-specimens voice-launcher-demo">
@@ -2030,6 +2067,14 @@ function DesignSections() {
 
       <Section title="Screens in the room" note={`2026-12-25, Josh: "stream foundation to the vibe board, perhaps we can put that in the clipboard app that's in the taskbar as well, push and present to screens, and allow us to select the board we want to stream." A screen is a display in the room (the Vibe Board's browser, a TV, any computer) paired with this server. In the Clipboard, under Send, on the same glass: Screens, and Pair a screen. Each screen is a row: a glyph tile by kind (a board on its feet for a Vibe Board, a screen on a stand for a TV or computer), its name, then in 11 px mist a dot (green when it checked in within 15 s, breathing while it shows a grid) and its state (Showing the grid · by whoever put it there, Following and whose view, Ready, Offline); then the grid to show (a picker, starting on the grid open here) and Show (the main action) or Stop when it already shows that grid; Follow me, a toggle where this window has a grid open, puts that grid up and keeps the screen on what this window shows; a glass pill at the top of the grid says who follows it, with Stop, and goes away with the rest while presenting. ✕ asks Keep or Forget. Pairing takes the code the display shows (mono, in caps, spaces and dashes ignored), a name and the kind. On the display itself, before it has a grid, the room's dark: Foundation · Screen, then the code as the largest thing Foundation draws, read across a room, and where to type it; once paired, its name at rest. Given a grid, it draws the grid live with no chrome, framed whole and framed again while nobody touches it, and the grid's name in a glass pill in the corner.`}>
         <ScreensDemo />
+      </Section>
+
+      <Section title="A grid in a window to stream" note={`What a display gets when it can't open Foundation: a window of one grid, shared from this computer in a casting app or a call. It is chosen where a paired screen is, in the grid's right-click menu under Show it on a display, and it is a row under Screens while it is open. The window draws the grid on its own tracks with the read-only card faces of a replay, no chrome, nothing to press: the width filled (scroll for the rows below), the whole grid, or its photos and muted clips one at a time. Beside the grid's name, in the side menu and on its tab, a pill says Ready (amber: open, not yet confirmed) or Streaming (the ok fill), because a person marked it: Foundation can't see the display. With no window open there is no pill and no button.`}>
+        <OutputDemo />
+      </Section>
+
+      <Section title="The vault" note={`2026-12-25, Josh: "a passwords and api key vault in clipboard ... using a pin code like in airformdata room a fun marimba tone ... thoughtfully designed cards as if it were iOS wallet, make it fun and physical, stack them and make them easy to pull out." The Clipboard's Vault tab, and the iPhone app's. Locked, it is a passcode pad you play: nine glass bars of a marimba (1 to 9 on the keyboard), a dot for each note; a struck bar flashes, lets go a ring and sounds; the wrong tune is a low knock and a shake, with amber dots; the right one climbs. Open, it is a wallet: dyed cards at a bank card's 1.586, heads showing at 56 px, the front one whole at the foot. Press one or pull it up and it slides out to the top with its lines under it while the rest drop into a pile; press or pull it down to put it back. What a card is shows in how it is made: a key has a chip, a computer its vents, an iPhone its outline, a service is a pass with notched sides. The dyes and monograms are our own, never a vendor's. A secret is dots until Show, which hides it again after 30 seconds; Copy is on every head in the stack, says how long the copy lasts, and never passes through the page. Below, pretend vaults with made-up cards: the locked one's tune is 7 8 9 4 5 6.`}>
+        <VaultDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">

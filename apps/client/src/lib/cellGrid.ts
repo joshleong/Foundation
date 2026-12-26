@@ -17,7 +17,8 @@
  *
  * Pure: sizes and places in, places out. Content px are from the room's top left; cells count from 0.
  */
-import { LAYOUT_CELL_AUTO, LAYOUT_GAP_DEFAULT, type GridPlace, type SectionLayout } from "@foundation/protocol";
+import { LAYOUT_CELL_AUTO, LAYOUT_GAP_DEFAULT, type GridPlace, type QuickHow, type SectionLayout } from "@foundation/protocol";
+import { wrap } from "./flowWrap";
 
 export interface GridSpec {
   /** the room's left edge (content px): past a column docked to the left side */
@@ -52,6 +53,8 @@ export function gridSpec(x0: number, roomW: number, layout?: SectionLayout): Gri
 
 /** how many cells a length takes (rounded: a card snaps to the nearest whole cell), at least one */
 export const spanOf = (px: number, s: GridSpec, max = Infinity) => Math.max(1, Math.min(max, Math.round((px + s.gap) / pitchOf(s))));
+/** how many cells a length reaches into (rounded up: what stands in them is clear of its neighbours), at least one */
+export const reachOf = (px: number, s: GridSpec) => Math.max(1, Math.ceil((px + s.gap) / pitchOf(s) - 1e-6));
 /** the length of that many cells, the gaps between them included */
 export const spanPx = (n: number, s: GridSpec) => n * s.cell + (n - 1) * s.gap;
 /** a cell's rectangle in content px */
@@ -158,4 +161,27 @@ export function carryTo(cells: Map<string, Cell>, id: string, size: { w: number;
 export function tidy(cells: Map<string, Cell>, cols: number): Map<string, Cell> {
   const order = [...cells].sort((a, b) => a[1].r - b[1].r || a[1].c - b[1].c);
   return arrange(order.map(([id, c]) => ({ id, w: c.w, h: c.h })), cols);
+}
+
+/**
+ * Where a group of cards put down together stands: side by side, one under another, or packed, in the order given, as
+ * one block in the first rows that are clear of `fixed` (the cards already there, which stay where they are).
+ */
+export function block(items: Item[], cols: number, how: QuickHow, fixed: Cell[] = []): Map<string, Cell> {
+  const sized = items.map((i) => ({ id: i.id, w: Math.min(i.w, cols), h: i.h }));
+  let own: Map<string, Cell>;
+  if (how === "pack") own = arrange(sized, cols);
+  else {
+    // a column is rows with room for one
+    const { pos } = wrap(sized, 0, how === "column" ? 0 : cols, 0);
+    own = new Map(sized.map((i) => [i.id, { c: pos.get(i.id)!.x, r: pos.get(i.id)!.y, w: i.w, h: i.h }]));
+  }
+  const cells = [...own.values()];
+  let down = 0;
+  // each step passes the foot of a card in the way, so it ends below the last of them
+  for (;;) {
+    const hit = fixed.filter((f) => cells.some((x) => overlaps({ ...x, r: x.r + down }, f)));
+    if (!hit.length) return new Map([...own].map(([id, x]) => [id, { ...x, r: x.r + down }]));
+    down = Math.min(...hit.map((f) => f.r + f.h));
+  }
 }

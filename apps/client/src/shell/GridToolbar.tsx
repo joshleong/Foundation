@@ -11,7 +11,7 @@
  */
 
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActiveBoard } from "./Presence";
 import { VoiceDesk } from "./VoiceDesk";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
@@ -31,6 +31,9 @@ import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav
 import { SearchPop } from "./SearchPane";
 import { TalkButton, askGrid, cancelTalk, syncGridSeats } from "./Talk";
 import type { CouncilScope } from "../lib/councilOpen";
+
+/** control by hand (hands/): a part of its own, fetched with the bar; the Beta line has none */
+const HandsButton = FLOWFORM ? null : lazy(() => import("../hands/Hands").then((m) => ({ default: m.HandsButton })));
 
 const GRID: CouncilScope = { kind: "board" };
 
@@ -245,6 +248,7 @@ export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow()
   return (
     <div className="hud-right" data-hud-right>
       {!shared && <TalkButton openVoice={openVoice} />}
+      {HandsButton && ui.size !== "compact" && !!navigator.mediaDevices?.getUserMedia && <Suspense fallback={null}><HandsButton /></Suspense>}
       {voice && voice.board === board?.boardId && openVoice && <VoiceDesk key={voice.board} board={voice.board} seats={seats} initial={voice.words} initialProvider={voice.provider} close={() => setUi({ voice: undefined })} ask={words => askGrid(words, seats)} />}
       <button type="button" className="hud-round f-glass" aria-label={`More: present, commands, zoom, agents${openVoice ? ", Voice control" : ""}`}
         aria-haspopup="menu" data-tip={`Present, commands, zoom, ${openVoice ? "Voice control, " : ""}all agents, the tool bar`} data-hud-more onClick={more}>

@@ -11,6 +11,8 @@
  * window and the whole of the tray's window.
  */
 import { useEffect, useRef, useState } from "react";
+import { VaultGlyph, VaultRoom, type VaultDoor } from "@foundation/vault";
+import "@foundation/vault/vault.css";
 import { useChoices } from "./choices";
 import { CLIP_MIME, clipLine, clipTitle, clock, dayTime, type Clip, type ClipKind, type FrameInfo } from "./clip";
 import { ClipEditor } from "./ClipEditor";
@@ -20,7 +22,7 @@ import { useGridSync } from "./gridSync";
 import { LiveNotes, SureButton } from "./LiveTake";
 import { PageStage } from "./RecorderHost";
 import { boardShown, clearLanded, useLanded, useLive } from "./session";
-import { captureShell, dragClipOut, onShell, setHotkey, startCapture, type ShellInfo } from "./shell";
+import { captureShell, dragClipOut, onShell, setHotkey, showClipboardWindow, startCapture, type ShellInfo } from "./shell";
 import { filesOf, removeClips, useClips, usePartUrl } from "./store";
 import { TalkView } from "./TalkView";
 import { grabWithPicker, keepPicture } from "./take";
@@ -184,13 +186,14 @@ function MeetingRow({ clip, native, onOpen, onError }: CardProps) {
   );
 }
 
-/** the clip kinds, and what other devices sent here (Send, docs/send.md) where this shell has Send */
-type Tab = ClipKind | "received";
+/** the clip kinds; what other devices sent here (Send, docs/send.md) and the vault (docs/vault.md), where this shell has them */
+type Tab = ClipKind | "received" | "vault";
 const TABS: Array<{ id: Tab; name: string; glyph: React.ReactNode; empty: string }> = [
   { id: "image", name: "Captures", glyph: <CaptureGlyph size={14} />, empty: "No captures yet. Press Capture, pick from the screen, then mark it up or pull it onto the grid." },
   { id: "video", name: "Recordings", glyph: <VideoGlyph size={14} />, empty: "No recordings yet. Press Record, choose a screen, and talk it through." },
   { id: "audio", name: "Meetings", glyph: <MeetingGlyph size={14} />, empty: "No meetings yet. Press Meeting when one starts: it keeps your notes and writes down what is said." },
   { id: "received", name: "Received", glyph: <SendGlyph size={14} />, empty: "" },
+  { id: "vault", name: "Vault", glyph: <VaultGlyph size={14} />, empty: "" },
 ];
 const TAB_KEY = "foundation.clipboard.tab";
 const savedTab = (): Tab => {
@@ -213,7 +216,22 @@ function Room() {
   );
 }
 
-export function ClipBoard({ head, area = true }: { /** the window's or the pane's own first row, standing in the same room */ head?: React.ReactNode; area?: boolean }) {
+/** Foundation's main window shows other people's grids, chat and pages, so the vault isn't given to it */
+function VaultElsewhere() {
+  return (
+    <div className="cb-empty">
+      <span>
+        <VaultGlyph size={14} />
+      </span>
+      <p>The vault opens in the clipboard's own window, apart from grids and chat.</p>
+      <button type="button" className="cb-act is-main" onClick={() => void showClipboardWindow(true, "vault")}>
+        Open the vault
+      </button>
+    </div>
+  );
+}
+
+export function ClipBoard({ head, area = true, vault, address }: { /** the window's or the pane's own first row, standing in the same room */ head?: React.ReactNode; area?: boolean; /** the vault, in the window that is given it; elsewhere its tab opens that window */ vault?: VaultDoor; address?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(true);
   const clips = useClips();
@@ -227,8 +245,8 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
   const [grab, setGrab] = useState<{ info: FrameInfo; frame: HTMLCanvasElement } | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const send = useSend();
-  const tabs = TABS.filter((t) => t.id !== "received" || send.available);
-  // Received was chosen in the desktop app; in a browser tab it isn't there
+  const tabs = TABS.filter((t) => (t.id === "received" ? send.available : t.id === "vault" ? !!shell?.vault : true));
+  // Received or Vault was chosen in the desktop app; in a browser tab they aren't there
   const tab: Tab = tabs.some((t) => t.id === chosen) ? chosen : "image";
   useGridSync();
 
@@ -261,6 +279,17 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
       off();
     };
   }, []);
+
+  // the main window's Vault tab opens this one on it
+  useEffect(() => {
+    let off = () => {};
+    let gone = false;
+    void onShell<string>("clipboard-tab", (t) => vault && t === "vault" && (setOpen(null), setTab("vault"))).then((stop) => (gone ? stop() : (off = stop)));
+    return () => {
+      gone = true;
+      off();
+    };
+  }, [vault]);
 
   // a recording that landed opens, in its own tab; one that failed says why
   const seen = useRef(landed?.at);
@@ -304,10 +333,10 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
       {shown && <Room />}
       {head}
       <div className="cb-top">
-        <Deck shown={shown} native={native} compact={!!at} canCapture={native || canAsk} hotkey={!!shell?.hotkey} area={area} choices={choices} choose={choose} onCapture={() => void capture()} />
+        <Deck shown={shown} native={native} compact={!!at || (tab === "vault" && !live)} canCapture={native || canAsk} hotkey={!!shell?.hotkey} area={area} choices={choices} choose={choose} onCapture={() => void capture()} />
       </div>
-      {!live && !at && <SendRail />}
-      {!live && !at && <ScreensPane />}
+      {!live && !at && tab !== "vault" && !shell?.carried && <SendRail />}
+      {!live && !at && tab !== "vault" && !shell?.carried && <ScreensPane />}
       {said && (
         <p className="cb-said cb-notice" role="alert">
           <span>{said}</span>
@@ -334,6 +363,11 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
               );
             })}
           </div>
+          {tab === "vault" ? (
+            <div className="cb-vault" role="tabpanel" id="cb-tabpanel" aria-labelledby="cb-tab-vault">
+              {vault ? <VaultRoom door={vault} address={address} /> : <VaultElsewhere />}
+            </div>
+          ) : (
           <div className="cb-scroll" role="tabpanel" id="cb-tabpanel" aria-labelledby={`cb-tab-${tab}`} key={tab}>
             {tab === "image" && shell && !shell.hotkey && shell.native && (
               <div className="cb-offer">
@@ -367,6 +401,7 @@ export function ClipBoard({ head, area = true }: { /** the window's or the pane'
               </p>
             )}
           </div>
+          )}
         </>
       )}
       {grab && <PageStage frame={grab.frame} info={grab.info} onPick={(p) => void keepPicture(grab.info, grab.frame, p).finally(() => setGrab(null))} onCancel={() => setGrab(null)} />}

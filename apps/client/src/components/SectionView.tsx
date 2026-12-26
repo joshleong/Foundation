@@ -74,6 +74,7 @@ import { ingest, ingestDrop } from "../lib/ingest";
 import "../lib/fileDrag";
 import { farFit, watchFar } from "../lib/farDetail";
 import "./far-detail.css";
+import "../ink/ink.css";
 import { SectionEmpty } from "../panels/SectionEmpty";
 import { SectionStartPicker, addSectionAs, startAt, type AddSide } from "./SectionStartPicker";
 import { isFirstSection, sectionStartKind, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";

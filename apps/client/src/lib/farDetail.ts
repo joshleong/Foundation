@@ -1,30 +1,31 @@
 /**
  * What a section draws when it is too small to read (2026-12-18, Josh: "the data does not need to be visible at all
- * zoom levels, keep it more spatial"). Words drawn under about 6 px are noise, and WebKit, painting the board at a
- * step (state/camera.ts rasterStep), sets them wider than their cells. So a section says how small it is drawn, and
- * the styles (components/far-detail.css) draw its cards as their shape: a table's cells and a note's lines as bars,
- * names at a size that still reads.
+ * zoom levels, keep it more spatial"). A section says how small it is drawn, and the styles
+ * (components/far-detail.css) put its cards' tools away and draw names at a size that still reads. The words in its
+ * cards answer their own size, card by card, at every zoom (ink/surface.ts).
  *
  * Marks on the section's card, each written only when it changes:
  *   data-far-head  the camera is far out: the section's name is drawn larger and its tools rest
  *   data-far       its cards are drawn small (the camera's scale times the section's fit)
  *   data-far-hk, data-far-k   how much larger its own name and its cards' names are drawn to stay readable, as the
  *                  number of a step (NAME_STEPS)
- *   data-far-turn  its words are going (`out`) or coming (`in`): 2026-12-23, Josh: "Zooming and reformatting size could
- *                  be smoother, perhaps a cross fade". The words fade out, the look changes while nothing shows, and
- *                  the bars fade in; the papers stay. A change of mind on the way fades back from where it is.
+ *   data-far-turn  what rests is going (`out`) or coming (`in`): 2026-12-23, Josh: "Zooming and reformatting size could
+ *                  be smoother, perhaps a cross fade". It fades out, the look changes while nothing shows, and the
+ *                  names fade in; the papers stay. A change of mind on the way fades back from where it is.
  * `--far-pad` is the room its cards are drawn with at the section's edge, where its name lines up with them.
  *
  * What it costs (docs/evidence/2026-12-23_zoom-crossfade/): a step is an attribute the names alone answer, never a
  * custom property on the section, which restyled every cell in it. And only a section on the screen is marked while
  * the camera moves; the others are marked as they come near it, or one at a time once the zoom rests.
  */
+import { FLOWFORM } from "../backend/line";
+import { inkFit } from "../ink/surface";
 import { prefersReducedMotion } from "../physics/spring";
 import { camera, onCamera, paintsScaledLayersInFull } from "../state/camera";
 import { CONTENT_PAD } from "../state/store";
 import { GESTURE_GAP_MS } from "./wheel";
 
-/** drawn under this, a card's words give way to bars; it comes back a little above, so a zoom resting here doesn't flicker */
+/** drawn under this, a card rests its tools and wears its name; it comes back a little above, so a zoom resting here doesn't flicker */
 export const FAR_WORDS = 0.5;
 export const FAR_WORDS_BACK = 0.56;
 /** names grow to stay about this share of their own size on screen, up to FAR_NAME_MAX times */
@@ -33,7 +34,7 @@ export const FAR_NAME_MAX = 4;
 /** how many steps a name grows in, each about 12 % (far-detail.css has a rule for each, and eases between them) */
 export const NAME_STEPS = 12;
 const STEP = FAR_NAME_MAX ** (1 / NAME_STEPS);
-/** the words go in --dur-press and the bars come in --dur-quick (tokens.css; far-detail.css) */
+/** what rests goes in --dur-press and the names come in --dur-quick (tokens.css; far-detail.css) */
 export const TURN_OUT_MS = 80;
 export const TURN_IN_MS = 160;
 /** a section off the screen is marked this long after the zoom rests, then the next */
@@ -58,7 +59,7 @@ interface Entry {
   fit: number;
   /** on the screen, or close to it */
   seen: boolean;
-  /** what its size asks for, and what is drawn: they differ while the words go */
+  /** what its size asks for, and what is drawn: they differ while a turn is on its way */
   want: boolean;
   far: boolean;
   farHead: boolean;
@@ -88,14 +89,14 @@ function drawFar(e: Entry) {
   if (!e.far) setStep(e, "k", 0);
 }
 
-/** something in the section that fades (the first of them: they go together) */
-const FADES = ".sheet, .note-rendered";
+/** something in the section that fades (the first of them: they go together); on Beta the words do, for its bars */
+const FADES = FLOWFORM ? ".sheet, .note-rendered" : ".card-maker";
 const showing = (e: Entry) => {
   const el = e.el.querySelector(FADES);
   return !!el && Number(getComputedStyle(el).opacity) > 0.05;
 };
 /** once a fade has run. A browser starts a fade when it first draws it, which on a loaded machine is frames late: the
- *  look waits until the words have gone (`gone`), four times as long at most */
+ *  look waits until what fades has gone (`gone`), four times as long at most */
 function after(e: Entry, ms: number, then: () => void, gone = false) {
   if (typeof requestAnimationFrame === "undefined") return void (e.timer = setTimeout(then, ms));
   let from = -1;
@@ -111,7 +112,7 @@ function drop(e: Entry) {
   if (e.frame) cancelAnimationFrame(e.frame);
 }
 
-/** the words change to bars or back: at once, or going, changed while nothing shows, and coming */
+/** the look changes: at once, or what rests goes, it changes while nothing shows, and the names come */
 function turn(e: Entry, far: boolean, fade: boolean) {
   if (far === e.want && fade) return;
   e.want = far;
@@ -230,6 +231,7 @@ export function farFit(id: string, fit: number) {
   const e = sections.get(id);
   if (!e || e.fit === fit) return;
   e.fit = fit;
+  inkFit(e.el);
   if (e.farHead) e.el.style.setProperty("--far-pad", `${Math.round(CONTENT_PAD * fit)}px`);
   mark(e, camera.scale, e.seen && !prefersReducedMotion());
 }

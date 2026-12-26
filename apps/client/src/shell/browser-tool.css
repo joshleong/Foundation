@@ -218,6 +218,66 @@
 }
 
 /* what an agent just did, along the page's foot */
+/* what the browser downloaded, held for a person's Keep (BrowserDownloads.tsx): passing chrome over the page, the same
+   glass sheet and corner as a sign-in's offer below */
+.btool-downloads {
+  /* on a page card: as large as it reads on the screen, however far the grid is zoomed out (BrowserDownloads.tsx) */
+  scale: var(--sheet-k, 1);
+  transform-origin: top right;
+  max-height: calc((100% - 2 * var(--space-4)) / var(--sheet-k, 1));
+  overflow: auto;
+}
+.btool-dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+}
+.btool-dl + .btool-dl {
+  border-top: 1px solid var(--glass-edge);
+}
+.btool-dl-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  color: var(--color-pulse);
+  font: 600 var(--text-14) / 1 var(--font-sans);
+}
+.btool-dl[data-browser-download="kept"] .btool-dl-mark {
+  color: var(--color-ok);
+}
+.btool-dl[data-browser-download="failed"] .btool-dl-mark {
+  color: var(--color-bad);
+}
+.btool-dl-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.btool-dl-words b {
+  overflow: hidden;
+  color: var(--color-frost);
+  font-weight: 600;
+  font-size: var(--text-13);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.btool-dl-presses {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
 .btool-did {
   position: absolute;
   left: var(--space-3);
@@ -498,16 +558,13 @@
    in the page's top right, never a veil (the page stays usable), risen on the pane curve. A key in a 28 px tile, the
    question in 13/600, the site and name in mist, one line of what remembering means in dim 11, then Not now (plain)
    and Remember (the accent pill). The key pill in the bar opens the list of sites, each with Forget. */
-.signin-offer {
+.signin-offer,
+.btool-downloads {
   position: absolute;
   top: var(--space-4);
   right: var(--space-4);
   z-index: var(--z-tools);
   width: min(360px, calc(100% - 2 * var(--space-4)));
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--space-3) var(--space-4);
-  padding: var(--space-4) var(--space-5) var(--space-4) var(--space-4);
   border-radius: var(--radius-pane);
   background: var(--glass-fill-strong);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -515,6 +572,12 @@
   box-shadow: 0 0 0 1px var(--glass-edge), var(--shadow-glass);
   color: var(--color-frost);
   animation: btool-rise var(--dur-pane) var(--ease-out-soft);
+}
+.signin-offer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-4) var(--space-4);
 }
 .signin-offer-mark {
   display: grid;

@@ -1,4 +1,4 @@
-/* #/design: the frames round the left panel's and the grid reading's specimens (MenuArrangeDemo, FlowReadDemo) */
+/* #/design: the frames round the left panel's and the grid reading's specimens (MenuArrangeDemo, FlowReadDemo, GridPeopleDemo) */
 .marks { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
 .marks .still { position: static; }
 .stack { display: grid; gap: var(--space-6); }
@@ -7,3 +7,5 @@
 .stack .whole { height: 100%; }
 .chain { max-width: 860px; }
 .chain g { --wire-tone: var(--color-pulse); }
+.pane { width: 260px; }
+.narrowPane { width: 208px; }

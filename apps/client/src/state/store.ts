@@ -16,9 +16,9 @@ import { BAND_PX, openTrack, ROOM_INSET, roomOf, runOf, sectionInset, stretchBy,
 import { moved, orderBetween, slotAt, wrap, type FlowItem } from "../lib/flowWrap";
 import { flowScrollGoal, flowScrollOf, setFlowScroll } from "../lib/flowScroll";
 import { FLOWFORM } from "../backend/line";
-import { arrange, carryTo, cellAtPx, cellsUnder, firstFree, gridSpec, rectOf, spanOf, spanPx, tidy, type Cell, type GridSpec, type Item } from "../lib/cellGrid";
+import { arrange, carryTo, cellAtPx, cellsUnder, firstFree, gridSpec, rectOf, spanOf, spanPx, tidy, type Cell, type GridSpec, type Item, block, reachOf } from "../lib/cellGrid";
 import { byAge, flowBlock, Seats, standersOf, type Block, type Rect, type Stand, type Stander, type StandSide } from "../lib/marginNotes";
-import type { TableCopiedFrom } from "@foundation/protocol";
+import type { QuickHow, TableCopiedFrom } from "@foundation/protocol";
 import { cutOutOf, putBackOf } from "@foundation/protocol";
 import { patchCellFormats, remapCellFormats, type CellFormatPatch, type CellFormats } from "@foundation/protocol";
 import { CHECKLIST_H, CHECKLIST_W, CITY_CARD_H, CITY_CARD_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
@@ -765,8 +765,7 @@ function flowAt(
     // each card where it was put; one never put anywhere (new, or moved in without a place) takes the first open
     // place among them, so it is never laid on top of another
     const grid = gridSpec(0, roomW, sec.layout);
-    const pitch = grid.cell + grid.gap;
-    const reach = (px: number) => Math.max(1, Math.ceil((px + grid.gap) / pitch - 1e-6));
+    const reach = (px: number) => reachOf(px, grid);
     const put = all.filter((o) => o.float);
     const fresh = all.filter((o) => !o.float).sort((a, b) => a.bornAt - b.bornAt);
     const fixed = put.map((o) => cellsUnder({ x: o.x, y: o.y, ...objectPixelSize(o) }, grid));
@@ -949,8 +948,7 @@ function cellOf(o: AnyObject, g: GridSpec): GridPlace | undefined {
  */
 function gridBox(o: AnyObject, g: GridSpec): { w: number; h: number; px: { w: number; h: number } } {
   const own = objectPixelSize(o);
-  const pitch = g.cell + g.gap;
-  const reach = (px: number) => Math.max(1, Math.ceil((px + g.gap) / pitch - 1e-6));
+  const reach = (px: number) => reachOf(px, g);
   if (o.folded || (o as { line?: boolean }).line) return { w: Math.min(g.cols, reach(own.w)), h: reach(own.h), px: own };
   const w = spanOf(own.w, g, g.cols);
   const width = spanPx(w, g);
@@ -1146,8 +1144,7 @@ export function tidySection(sectionId: string) {
   };
   if (mode === "flow") cards.forEach(({ o }, i) => write(o, { flowAt: i }));
   else {
-    const pitch = f.grid.cell + f.grid.gap;
-    const reach = (px: number) => Math.max(1, Math.ceil((px + f.grid.gap) / pitch - 1e-6));
+    const reach = (px: number) => reachOf(px, f.grid);
     const found = arrange(cards.map(({ o, s }) => ({ id: o.id, w: Math.min(f.grid.cols, reach(s.w)), h: reach(s.h) })), f.grid.cols, []);
     for (const { o } of cards) {
       const c = found.get(o.id);
@@ -1443,6 +1440,13 @@ export function sectionBodyRect(grid: GridTracks, s: Section) {
 
 /** world-space rect of an object (accounts for section position + fit); `s` is the scale it's drawn at */
 export function objectWorldRect(obj: AnyObject) {
+  return worldRect(obj, false);
+}
+/** where it comes to rest: its own place, and its section's fit once that has settled to the cards it holds now */
+export function objectRestRect(obj: AnyObject) {
+  return worldRect(obj, true);
+}
+function worldRect(obj: AnyObject, rest: boolean) {
   obj = shown(obj);
   const st = getState();
   const sec = st.sections[obj.sectionId];
@@ -1455,13 +1459,13 @@ export function objectWorldRect(obj: AnyObject) {
     return { x: body.x + 1, y: body.y + 1, w: body.w - 2, h: Math.min(body.h - 2, objectPixelSize(obj).h * k), s: k };
   }
   const card = sectionCardRect(st.grid, sec);
-  const s = sectionFit(sec.id);
+  const s = rest ? sectionFlow(sec.id).fit : sectionFit(sec.id);
   // docked to a side: where the flow puts it, at the scale that makes it the section's height
   const k = sideScale(obj);
   const size = objectPixelSize(sideSized(gridSized(obj)));
   const w = size.w * k;
   const h = size.h * k;
-  const pos = sideOf(obj, sec) ? effectivePos(obj) : (liveObjPos.get(obj.id) ?? effectivePos(obj));
+  const pos = rest || sideOf(obj, sec) ? effectivePos(obj) : (liveObjPos.get(obj.id) ?? effectivePos(obj));
   // a Flow section scrolls its wrapped cards (lib/flowScroll.ts); the ones pinned to its sides stay
   const up = inFlow(obj, sec) ? flowScrollOf(sec.id) : 0;
   // + the section card's 1 px border: its body is laid out inside it, and wires
@@ -1566,13 +1570,46 @@ export function applyRemote(partial: Partial<AppState>) {
   }
 }
 
+let holds = 0;
+let missed = false;
 function emit() {
+  if (holds) {
+    missed = true;
+    return;
+  }
   for (const fn of listeners) fn();
+}
+/**
+ * The state changes and is saved as ever, and the page draws none of it until the returned function is called: what is
+ * already moving gets its first frame before a large redraw (quick/fly.ts).
+ */
+export function holdDrawing(): () => void {
+  let held = true;
+  holds++;
+  return () => {
+    if (!held) return;
+    held = false;
+    if (--holds) return;
+    if (missed) {
+      missed = false;
+      emit();
+    }
+  };
+}
+
+/** draws cards that change section on their way there (quick/fly.ts); with nothing to draw them they are just there */
+let flight: ((ids: string[], change: () => void) => void) | null = null;
+export function setCardFlight(fn: typeof flight) {
+  flight = fn;
+}
+export function seeMoved(ids: string[], change: () => void) {
+  if (flight && ids.length) flight(ids, change);
+  else change();
 }
 
 // dev: let the browser console (and headless checks) read the live model
 // the test hooks: the dev server, and a build made for the e2e checks (E2E_BUILD sets VITE_E2E_HOOKS)
-if ((import.meta.env?.DEV || import.meta.env?.VITE_E2E_HOOKS) && typeof window !== "undefined") (window as unknown as { __foundation: unknown }).__foundation = { getState: () => state, setState: (p: Partial<AppState>) => set(p), workbook, sectionCardRect, expandSection, sectionFlow, setSectionMode, flowScrollOf, scrollFlow, splitSection, addNote, setObjectSide };
+if ((import.meta.env?.DEV || import.meta.env?.VITE_E2E_HOOKS) && typeof window !== "undefined") (window as unknown as { __foundation: unknown }).__foundation = { getState: () => state, setState: (p: Partial<AppState>) => set(p), workbook, sectionCardRect, objectWorldRect, expandSection, sectionFlow, setSectionMode, flowScrollOf, scrollFlow, splitSection, addNote, setObjectSide };
 
 export function getState(): AppState {
   return state;
@@ -3004,6 +3041,51 @@ export function moveObjectToSection(id: string, sectionId: string, at?: { wx: nu
   } as Partial<AppState>);
   // a card carried into another section is news to whoever reads that as a move (the Plan grid: plan/planLive.ts)
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("foundation:carried", { detail: { id, from: found.obj.sectionId, to: sectionId } }));
+}
+
+/**
+ * Several cards put together in one section at once (a spoken "put the notes in Research", quick/run.ts): side by side,
+ * in a column or packed, as one block clear of the cards already there, which stay where they are. One change, so it is
+ * one step to take back. A card pinned over its section, or one that is its section's app, stays. Returns those moved.
+ */
+export function gatherCards(ids: string[], sectionId: string, how: QuickHow): string[] {
+  const to = isGridSection(sectionId) ? leafSection(sectionId) : sectionId;
+  const sec = state.sections[to];
+  if (!sec || sec.host) return [];
+  const cards = [...new Set(ids)].map((id) => getObject(id)).filter((o): o is AnyObject => !!o && !o.pinned && !!state.sections[o.sectionId] && !isHosted(o));
+  if (!cards.length) return [];
+  const moving = new Set(cards.map((o) => o.id));
+  const f = sectionFlow(to);
+  const mode = modeOf(sec);
+  const rest = objectsInSection(to).filter((o) => !moving.has(o.id) && !o.pinned);
+  const patch: Partial<Record<string, Record<string, AnyObject>>> = {};
+  const write = (o: AnyObject, next: Partial<AnyObject>) => {
+    const k = findObject(o.id)!;
+    const bag = (patch[k.key] ??= { ...(state[k.key] as Record<string, AnyObject>) });
+    const { side: _side, free: _free, cell: _cell, flowAt: _flowAt, ...kept } = k.obj;
+    bag[o.id] = { ...kept, sectionId: to, ...next } as AnyObject;
+  };
+  if (mode === "flow") {
+    const last = rest.reduce((m, o) => Math.max(m, flowKey(o)), 0);
+    cards.forEach((o, i) => write(o, { float: false, flowAt: last + 1 + i }));
+  } else {
+    const reach = (px: number) => reachOf(px, f.grid);
+    const items = cards.map((o) => {
+      if (mode === "grid") return { id: o.id, ...gridBox(o, f.grid) };
+      const s = objectPixelSize(o);
+      return { id: o.id, w: Math.min(f.grid.cols, reach(s.w)), h: reach(s.h) };
+    });
+    const fixed = rest.map((o) => (mode === "grid" && f.cells.get(o.id)) || cellsUnder({ ...effectivePos(o), ...objectPixelSize(o) }, f.grid));
+    const top = rest.reduce((m, o) => Math.max(m, o.z ?? 0), 0);
+    [...block(items, f.grid.cols, how, fixed)].forEach(([id, c], i) => {
+      const at = rectOf(c, f.grid);
+      write(getObject(id)!, mode === "grid" ? { float: false, cell: { c: c.c, r: c.r } } : { float: true, free: true, x: at.x, y: at.y, z: top + 1 + i });
+    });
+  }
+  set({ flowCarry: null, ...patch } as Partial<AppState>);
+  // as a hand's carry says it (moveObjectToSection)
+  if (typeof window !== "undefined") for (const o of cards) if (o.sectionId !== to) window.dispatchEvent(new CustomEvent("foundation:carried", { detail: { id: o.id, from: o.sectionId, to } }));
+  return cards.map((o) => o.id);
 }
 
 /** a fresh, empty section in an uncovered cell, without moving the camera (a card is about to land in it) */

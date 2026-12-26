@@ -33,8 +33,17 @@ function end(el: HTMLElement, f: Fade) {
   f.ghost.remove();
 }
 
+/** a card drawn from its marks (src/ink): its page is under the canvas, and not to be seen */
+const DRAWN = '.ink[data-shown] + [data-inked=""]';
+/** how many elements a still copy of it holds */
+export function copied(el: HTMLElement): number {
+  let n = el.getElementsByTagName("*").length;
+  for (const d of el.querySelectorAll(DRAWN)) n -= d.getElementsByTagName("*").length;
+  return n;
+}
+
 /** a still copy: nothing in it loads, runs, answers to a name or takes a press */
-function still(el: HTMLElement): HTMLElement {
+export function still(el: HTMLElement): HTMLElement {
   const copy = el.cloneNode(true) as HTMLElement;
   const from = el.querySelectorAll<HTMLElement>("*");
   copy.querySelectorAll<HTMLElement>("*").forEach((c, i) => {
@@ -43,6 +52,12 @@ function still(el: HTMLElement): HTMLElement {
       if (src.width && src.height) c.getContext("2d")?.drawImage(src, 0, 0);
     } else if (/^(IFRAME|VIDEO|AUDIO|OBJECT|EMBED|SOURCE)$/.test(c.tagName)) for (const a of ["src", "srcdoc", "data", "autoplay"]) c.removeAttribute(a);
     for (const a of ["id", "data-obj-id", "data-panel-id", "autofocus"]) c.removeAttribute(a);
+  });
+  // what its canvas stands for keeps its size alone
+  const drawn = el.querySelectorAll<HTMLElement>(DRAWN);
+  copy.querySelectorAll<HTMLElement>(DRAWN).forEach((c, i) => {
+    c.replaceChildren();
+    Object.assign(c.style, { boxSizing: "border-box", width: `${drawn[i].offsetWidth}px`, height: `${drawn[i].offsetHeight}px` });
   });
   copy.removeAttribute("id");
   copy.classList.add("settle-ghost");

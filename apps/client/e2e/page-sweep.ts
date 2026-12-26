@@ -109,6 +109,9 @@ export function controlFaults(page: Page, reading: Reading = {}): Promise<Contro
         const card = el.closest("[data-obj-id], .section-card");
         if (!card || !card.contains(hit)) continue;
       }
+      // in the vault's pile a card lies over the one behind it by design; inside its own card nothing should
+      const piled = el.closest(".vw-card");
+      if (piled && !piled.contains(hit) && hit.closest(".vw-card")) continue;
       out.push({ fault: "covered", control: name(el), by: name(hit) });
     }
     return out;

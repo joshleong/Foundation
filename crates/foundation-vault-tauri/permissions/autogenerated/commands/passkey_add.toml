@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-passkey-add"
+description = "Enables the passkey_add command without any pre-configured scope."
+commands.allow = ["passkey_add"]
+
+[[permission]]
+identifier = "deny-passkey-add"
+description = "Denies the passkey_add command without any pre-configured scope."
+commands.deny = ["passkey_add"]

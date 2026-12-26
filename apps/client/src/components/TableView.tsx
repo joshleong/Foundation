@@ -1,3 +1,4 @@
+import { inkSurface } from "../ink/surface";
 import {
   memo,
   useCallback,
@@ -129,6 +130,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const paper = usePaperColor(!table.pinned);
   const rootRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  // small, it is drawn from its marks (ink/surface.ts)
+  useEffect(() => inkSurface(sheetRef.current!), []);
   const [, force] = useState(0);
   const [picked, setPicked] = useState<Picked | null>(null);
   /** the cell the keyboard writes in */

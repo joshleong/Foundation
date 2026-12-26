@@ -16,9 +16,13 @@
  *    never a TCP port, so nothing else on this computer can drive it;
  *  - its profile is a folder in the server's work folder (`<work>/host-browser`, never `data/`), apart from anyone's own browser, so
  *    sign-ins made here last between runs;
- *  - the address bar and agents open only http:, https: and about:blank. Downloads are refused, and a page's file
- *    chooser is not offered (nothing on this computer's disk is reachable from a page);
- *  - agents (tools.ts: browser_read, browser_navigate, browser_click, browser_type, browser_tabs) work only while
+ *  - the address bar and agents open only http:, https: and about:blank. A page's file chooser is not offered
+ *    (nothing on this computer's disk is reachable from a page);
+ *  - a download is held, not kept (Josh: "Yes, with a press"): browserdownloads.ts has the rules. The browser writes it
+ *    to a holding folder, and it reaches a grid's files only when a person who may write that grid presses Keep on their
+ *    socket. An agent can see its downloads, and can't keep one. A CSV a page card exports is its data instead, as a
+ *    table (`keepCsv`), and isn't held besides;
+ *  - agents (tools.ts: browser_read, browser_navigate, browser_click, browser_type, browser_tabs, browser_downloads) work only while
  *    a person has the browser open **and** has turned on "Let agents use this browser" on their socket. That leave
  *    is in memory, for this run of the browser, and they can take it back. An agent's call never starts the browser.
  *
@@ -38,6 +42,8 @@
  *   {t:"paste", text} · {t:"copy"}           (copy answers {t:"copied", text}: the page's selection)
  *   {t:"dialog", accept, text?}              answer the page's alert / confirm / prompt
  *   {t:"agents", allow}                      give or take back agents' leave
+ *   {t:"download.keep", id, board?}          keep a held download in a grid's files (a card's own grid, else `board`)
+ *   {t:"download.drop", id}                  stop a download, or throw a held one away
  *   {t:"signin.remember", id, accept}        the answer to a signin.offer (browsersignins.ts)
  *   {t:"signin.forget", site}                forget a remembered sign-in
  *   mods: Alt 1 · Ctrl 2 · Meta 4 · Shift 8 (CDP's own bits)
@@ -47,7 +53,8 @@
  *   {t:"view", tab, w, h}                    the CSS size of the frames that follow
  *   <binary>                                 one JPEG: the tab this socket looks at, at w·dpr × h·dpr
  *   {t:"dialog", tab, kind, message, value} · {t:"dialog.done", tab}
- *   {t:"blocked", what:"download"|"file", name?}
+ *   {t:"blocked", what:"file"} · {t:"blocked", what:"download", name, kept?, card?}   (kept: a page card's CSV, as its data)
+ *   {t:"downloads", list:[DownloadInfo]}     the downloads this socket may answer for, on hello and on every change
  *   {t:"agents", allow, by?} · {t:"agent", who, did, tab}
  *   {t:"copied", text} · {t:"note", text, bad?} · {t:"closed", why}
  *   {t:"seen", at}                           a page card's picture was kept just now
@@ -59,6 +66,7 @@
 import { childOptions, spawnChild, type ChildProcess, type SpawnOptions } from "./child.ts";
 import { workFolder } from "./childenv.ts";
 import { isCsvName, parseCsv } from "./csvdata.ts";
+import { DOWNLOAD_NOTE, Downloads, type DownloadFrom } from "./browserdownloads.ts";
 import { MAX_PICTURE_BYTES, type Grabbed } from "./richcells.ts";
 import { alreadyRemembered, forgetSignIn, rememberedSignIns, rememberSignIn, signInFor, siteOfUrl, siteWord } from "./browsersignins.ts";
 import { seal, unseal } from "./flowformlink.ts";
@@ -74,6 +82,7 @@ import { config } from "./config.ts";
 import { requireLocalFeature } from "./hosted.ts";
 import { HttpError, type Req } from "./http.ts";
 import { computerUseDefault } from "./prefs.ts";
+import { canSeeBoard } from "./members.ts";
 import { pageIdsOk, savePagePicture } from "./pagepictures.ts";
 
 const KEY_TTL_MS = 30_000;
@@ -421,6 +430,12 @@ interface Run {
   agentTab: string | null;
   agentBusy: number;
   agentQueue: Promise<unknown>;
+  /** the agent acting now, or a moment ago (a download its tab begins then is its) */
+  agentNow?: string;
+  agentNowTimer?: NodeJS.Timeout;
+  downloads: Downloads;
+  /** which tab, and which card, each frame belongs to: kept when a tab goes, as a page opened only to download closes at once */
+  frames: Map<string, { tab?: string; card?: CardPage }>;
   tabSeq: number;
   tabsTimer?: NodeJS.Timeout;
   watch?: NodeJS.Timeout;
@@ -516,9 +531,17 @@ function launch(found: FoundBrowser): Run {
     agentTab: null,
     agentBusy: 0,
     agentQueue: Promise.resolve(),
+    downloads: null as unknown as Downloads,
+    frames: new Map(),
     tabSeq: 0,
     over: false,
   };
+  r.downloads = new Downloads(
+    (guid) => r.cdp.fire("Browser.cancelDownload", { guid }),
+    () => {
+      for (const s of r.socks) say(s, downloadList(r, s));
+    },
+  );
   r.cdp = new Cdp(proc.stdio[3] as Writable, proc.stdio[4] as Readable, (method, params, session) => onEvent(r, method, params, session));
   const gone = (why: string) => {
     if (r.over) return;
@@ -530,7 +553,9 @@ function launch(found: FoundBrowser): Run {
       clearTimeout(t.sharpTimer);
     }
     clearTimeout(r.tabsTimer);
+    clearTimeout(r.agentNowTimer);
     clearInterval(r.watch);
+    r.downloads.end();
     for (const s of r.socks) {
       say(s, { t: "closed", why });
       s.ws.close();
@@ -543,8 +568,10 @@ function launch(found: FoundBrowser): Run {
     // the sessions it had when it last stopped, before any page loads
     await bringSessionsBack(r);
     await r.cdp.send("Target.setDiscoverTargets", { discover: true });
-    // nothing a page offers is written to this computer's disk
-    await r.cdp.send("Browser.setDownloadBehavior", { behavior: "deny", eventsEnabled: true }).catch(() => {});
+    // what a page offers is written only to the holding folder, under a name of the browser's own; a browser that can't is refused it
+    await r.cdp
+      .send("Browser.setDownloadBehavior", { behavior: "allowAndName", downloadPath: r.downloads.dir, eventsEnabled: true })
+      .catch(() => r.cdp.send("Browser.setDownloadBehavior", { behavior: "deny", eventsEnabled: true }).catch(() => {}));
     // a person is using it: it says the browser it is, not "HeadlessChrome" (which many sites turn away)
     const v = await r.cdp.send<{ userAgent?: string }>("Browser.getVersion").catch(() => null);
     if (v?.userAgent?.includes("Headless")) r.userAgent = v.userAgent.replace("HeadlessChrome", "Chrome").replace("HeadlessEdg", "Edg");
@@ -614,6 +641,8 @@ function pushTabs(r: Run) {
 function adopt(r: Run, info: { targetId: string; type: string; url: string; title: string; openerId?: string }) {
   // the browser's own pages (edge://…, an extension's) are not tabs
   if (info.type !== "page" || r.byTarget.has(info.targetId) || r.adopting.has(info.targetId) || OWN_PAGE.test(info.url)) return;
+  const opener = info.openerId ? frameHome(r, info.openerId) : undefined;
+  r.frames.set(info.targetId, { tab: opener?.tab, card: opener?.card });
   const p = (async () => {
     const { sessionId } = await r.cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId: info.targetId, flatten: true });
     const tab: Tab = { id: `t${++r.tabSeq}`, target: info.targetId, session: sessionId, frame: info.targetId, url: info.url, title: info.title, loading: false, canBack: false, canForward: false, casting: false };
@@ -624,7 +653,7 @@ function adopt(r: Run, info: { targetId: string; type: string; url: string; titl
     if (r.userAgent) r.cdp.fire("Emulation.setUserAgentOverride", { userAgent: r.userAgent }, sessionId);
     // a page's file chooser is not offered: it is caught, and the person is told
     r.cdp.fire("Page.setInterceptFileChooserDialog", { enabled: true }, sessionId);
-    // a CSV the page exports is told to the server as it is pressed (a refused download makes no event of its own),
+    // a CSV the page exports is told to the server as it is pressed (its download is only heard of later),
     // and a blob it made is let go a minute later instead of at once, so the export can be read and kept as data
     // a binding's calls are events of the Runtime domain: it stays on (its other events are not handled here)
     await r.cdp.send("Runtime.enable", {}, sessionId).catch(() => {});
@@ -636,6 +665,7 @@ function adopt(r: Run, info: { targetId: string; type: string; url: string; titl
     r.cdp.fire("Runtime.evaluate", { expression: WATCH_EXPORTS }, sessionId);
     const tree = await r.cdp.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree", {}, sessionId).catch(() => null);
     if (tree) tab.frame = tree.frameTree.frame.id;
+    for (const id of [info.targetId, tab.frame]) r.frames.set(id, { tab: tab.id, card: opener?.card });
     // a page a site opened (window.open, target=_blank): whoever was looking at the page that opened it now looks here
     const from = info.openerId ? r.byTarget.get(info.openerId) : undefined;
     if (from) {
@@ -649,6 +679,12 @@ function adopt(r: Run, info: { targetId: string; type: string; url: string; titl
     .catch(() => {})
     .finally(() => r.adopting.delete(info.targetId));
   r.adopting.set(info.targetId, p);
+}
+
+/** the tab and the card a frame's page is, or was, in */
+function frameHome(r: Run, frame: string | undefined): { tab?: string; card?: CardPage } | undefined {
+  const at = frame ? r.frames.get(frame) : undefined;
+  return at && { tab: at.tab, card: (at.tab ? r.tabs.get(at.tab)?.card : undefined) ?? at.card };
 }
 
 async function newTab(r: Run, url: string): Promise<Tab> {
@@ -667,6 +703,8 @@ function dropTab(r: Run, tab: Tab) {
   if (!r.tabs.has(tab.id)) return;
   const order = [...r.tabs.keys()];
   const next = order[order.indexOf(tab.id) + 1] ?? order[order.indexOf(tab.id) - 1] ?? null;
+  for (const at of r.frames.values()) if (at.tab === tab.id) at.card = tab.card;
+  while (r.frames.size > 2000) r.frames.delete(r.frames.keys().next().value!);
   r.tabs.delete(tab.id);
   r.bySession.delete(tab.session);
   r.byTarget.delete(tab.target);
@@ -948,9 +986,8 @@ function onEvent(r: Run, method: string, p: any, session: string | undefined) {
         if (method === "Target.targetCrashed") sayAll(r, { t: "note", text: `“${tab.title || tab.url}” crashed and was closed.`, bad: true });
         dropTab(r, tab);
       }
-    } else if (method === "Browser.downloadWillBegin") {
-      sayAll(r, { t: "blocked", what: "download", name: String(p.suggestedFilename ?? "").slice(0, 200), url: String(p.url ?? "").slice(0, 400) });
-    }
+    } else if (method === "Browser.downloadWillBegin") r.downloads.begins(p, downloadFrom(r, p.frameId));
+    else if (method === "Browser.downloadProgress") r.downloads.moves(p);
     return;
   }
   const tab = r.bySession.get(session);
@@ -972,8 +1009,19 @@ function onEvent(r: Run, method: string, p: any, session: string | undefined) {
       const url = String(said.url ?? "").slice(0, 100_000);
       const name = String(said.name ?? "").replace(/[\\/]/g, "_").slice(0, 200) || (url.split(/[?#]/)[0].split("/").pop() ?? "") || "export.csv";
       if (!isCsvName(name) && !/^data:text\/(csv|tab-separated-values)/i.test(url)) break;
-      if (!csvFetchable(tab.url, url)) break;
-      void keepCsv(r, tab, isCsvName(name) ? name : `${name}.csv`, url).then((kept) => sayAll(r, { t: "blocked", what: "download", name, ...(kept ? { kept: true, card: Boolean(tab.card) } : {}) }));
+      // only a card has somewhere for the data to go; anywhere else the file is held like any other download
+      if (!tab.card || !csvFetchable(tab.url, url)) break;
+      const card = tab.card;
+      const kept = keepCsv(r, tab, isCsvName(name) ? name : `${name}.csv`, url);
+      // one export, one outcome: kept as data, its download goes; not readable as data, the download is held
+      r.downloads.claim({ card, url, name }, kept);
+      void kept.then((ok) => {
+        if (ok) for (const s of r.socks) if (!s.page || sameCard(s.page, card)) say(s, { t: "blocked", what: "download", name, kept: true, card: true });
+      });
+      break;
+    }
+    case "Page.frameAttached": {
+      r.frames.set(String(p.frameId), { tab: tab.id, card: tab.card });
       break;
     }
     case "Page.screencastFrame": {
@@ -1020,6 +1068,7 @@ function onEvent(r: Run, method: string, p: any, session: string | undefined) {
     case "Page.frameNavigated": {
       if (p.frame?.parentId) break;
       tab.frame = p.frame.id;
+      r.frames.set(tab.frame, { tab: tab.id, card: tab.card });
       tab.readCtx = undefined;
       tab.url = p.frame.url;
       tab.title = "";
@@ -1075,6 +1124,17 @@ function onEvent(r: Run, method: string, p: any, session: string | undefined) {
     }
   }
 }
+
+// ---------- downloads (browserdownloads.ts)
+
+/** whose a download is: the card its page is, and the agent that is using that tab */
+function downloadFrom(r: Run, frame: string | undefined): DownloadFrom {
+  const home = frameHome(r, frame);
+  return { card: home?.card, ...(r.agentNow && home?.tab && home.tab === r.agentTab ? { agent: r.agentNow } : {}) };
+}
+/** a page card answers for its own page's downloads, the Browser tool for the ones on grids its person can see */
+const answersFor = (s: Sock, card: CardPage | undefined) => (s.page ? sameCard(card, s.page) : !card || canSeeBoard(s.user, card.board));
+const downloadList = (r: Run, s: Sock) => ({ t: "downloads", list: r.downloads.list((card) => answersFor(s, card)) });
 
 // ---------- a person's socket
 
@@ -1133,6 +1193,8 @@ export function attachHostBrowser(_id: string, ws: WebSocket, user: UserInfo, pa
     }
     const tab = s.tab ? run.tabs.get(s.tab) : undefined;
     const fail = (e: Error) => say(s, { t: "note", text: e.message, bad: true });
+    // a person's own press or address, after the agent's: what it downloads is theirs
+    if (!run.agentBusy && s.tab === run.agentTab && (m.t === "nav" || m.kind === "down")) run.agentNow = undefined;
     switch (m.t) {
       case "size": {
         const size = clampSize(m);
@@ -1243,6 +1305,14 @@ export function attachHostBrowser(_id: string, ws: WebSocket, user: UserInfo, pa
         if (tab) answerDialog(run, tab, m.accept === true, typeof m.text === "string" ? m.text : undefined);
         break;
       }
+      case "download.keep":
+      case "download.drop": {
+        const id = str(m.id, 12);
+        if (!run.downloads.has(id, (card) => answersFor(s, card))) return fail(new Error("That download isn't here any more."));
+        if (m.t === "download.drop") run.downloads.drop(id);
+        else void run.downloads.keep(id, user, str(m.board, 80) || undefined).catch(fail);
+        break;
+      }
       case "signin.remember": {
         const o = offer;
         if (!o || m.id !== o.id || Date.now() - o.at > OFFER_MS) break;
@@ -1305,6 +1375,7 @@ export function attachHostBrowser(_id: string, ws: WebSocket, user: UserInfo, pa
     if (closed || mine.over) return;
     say(s, { t: "hello", browser: mine.name, agents: Boolean(mine.agentsMay), ...(mine.agentsMay ? { by: mine.agentsMay.by } : {}) });
     say(s, { t: "signins", list: rememberedSignIns().map((x) => ({ site: x.site, user: x.username })) });
+    say(s, downloadList(mine, s));
     // heard from here on: a card's tab is still being made below, and the size its page sends meanwhile must not be lost
     ws.on("message", onMessage);
     if (s.page) {
@@ -1565,14 +1636,39 @@ export function agentBrowser(agent: BrowserAgent, action: BrowserAction): Promis
     // the leave may have been taken back, or the browser closed, while this waited its turn
     if (run !== r || !agentsMayBrowse()) return NO_LEAVE;
     r.agentBusy++;
+    clearTimeout(r.agentNowTimer);
+    r.agentNow = agent.actor;
+    const before = r.downloads.count;
     try {
-      return await act(r, agent, action);
+      const out = await act(r, agent, action);
+      // a press that began a download: say so, and what happens next
+      const began = r.downloads.since(before, agent.actor);
+      return began.length && out && typeof out === "object" ? { ...out, downloads: began, downloads_note: DOWNLOAD_NOTE } : out;
     } finally {
       r.agentBusy--;
+      // a server may take a moment to send the file: a download that begins just after the press is still this agent's
+      r.agentNowTimer = setTimeout(() => (r.agentNow = undefined), AGENT_DOWNLOAD_MS);
+      r.agentNowTimer.unref();
     }
   });
   r.agentQueue = next.catch(() => {});
   return next;
+}
+
+const AGENT_DOWNLOAD_MS = 4000;
+
+/**
+ * An agent looks at the browser's downloads (the same leave as the other browser tools). With `wait` (seconds) it waits
+ * that long at most for one that is coming or held to be kept, thrown away or fail. A kept file's id is told only on
+ * the grid it was kept on.
+ */
+export async function agentDownloads(agent: BrowserAgent, board: string, wait = 0): Promise<unknown> {
+  if (!agentsMayBrowse()) return NO_LEAVE;
+  const r = run!;
+  if (agent.userId !== undefined && agent.userId !== r.agentsMay!.byId) return `${r.agentsMay!.by} let their own agents use the browser, not everyone's.`;
+  await r.downloads.settled(Math.min(120, wait) * 1000);
+  // the leave may have been taken back meanwhile
+  return run === r && agentsMayBrowse() ? r.downloads.told(board) : NO_LEAVE;
 }
 
 async function act(r: Run, agent: BrowserAgent, action: BrowserAction): Promise<unknown> {
@@ -2272,4 +2368,5 @@ export async function _evaluateForTest(expression: string): Promise<unknown> {
 // a browser outlives nothing: when the server goes, it goes with it (and closing its pipes ends it besides)
 process.on("exit", () => {
   if (run) kill(run);
+  if (run) run.downloads.end();
 });
