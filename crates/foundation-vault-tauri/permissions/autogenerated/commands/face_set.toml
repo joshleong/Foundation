@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-face-set"
+description = "Enables the face_set command without any pre-configured scope."
+commands.allow = ["face_set"]
+
+[[permission]]
+identifier = "deny-face-set"
+description = "Denies the face_set command without any pre-configured scope."
+commands.deny = ["face_set"]

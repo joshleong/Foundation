@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-tune-open"
+description = "Enables the tune_open command without any pre-configured scope."
+commands.allow = ["tune_open"]
+
+[[permission]]
+identifier = "deny-tune-open"
+description = "Denies the tune_open command without any pre-configured scope."
+commands.deny = ["tune_open"]

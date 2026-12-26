@@ -6,6 +6,7 @@
 
 import { ScreensDemo } from "./ScreensDemo";
 import { SendDemo } from "./SendDemo";
+import { VaultDemo } from "./VaultDemo";
 import { CodeSessionsDemo } from "./CodeSessionsDemo";
 import { MenuArrangeDemo, MenuMarksDemo } from "./MenuArrangeDemo";
 import { GridOffsetChoice } from "../shell/Profile";
@@ -393,7 +394,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Screens in the room", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Screens in the room", "The vault", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -2060,6 +2061,10 @@ function DesignSections() {
 
       <Section title="Screens in the room" note={`2026-12-25, Josh: "stream foundation to the vibe board, perhaps we can put that in the clipboard app that's in the taskbar as well, push and present to screens, and allow us to select the board we want to stream." A screen is a display in the room (the Vibe Board's browser, a TV, any computer) paired with this server. In the Clipboard, under Send, on the same glass: Screens, and Pair a screen. Each screen is a row: a glyph tile by kind (a board on its feet for a Vibe Board, a screen on a stand for a TV or computer), its name, then in 11 px mist a dot (green when it checked in within 15 s, breathing while it shows a grid) and its state (Showing the grid · by whoever put it there, Following and whose view, Ready, Offline); then the grid to show (a picker, starting on the grid open here) and Show (the main action) or Stop when it already shows that grid; Follow me, a toggle where this window has a grid open, puts that grid up and keeps the screen on what this window shows; a glass pill at the top of the grid says who follows it, with Stop, and goes away with the rest while presenting. ✕ asks Keep or Forget. Pairing takes the code the display shows (mono, in caps, spaces and dashes ignored), a name and the kind. On the display itself, before it has a grid, the room's dark: Foundation · Screen, then the code as the largest thing Foundation draws, read across a room, and where to type it; once paired, its name at rest. Given a grid, it draws the grid live with no chrome, framed whole and framed again while nobody touches it, and the grid's name in a glass pill in the corner.`}>
         <ScreensDemo />
+      </Section>
+
+      <Section title="The vault" note={`2026-12-25, Josh: "a passwords and api key vault in clipboard ... using a pin code like in airformdata room a fun marimba tone ... thoughtfully designed cards as if it were iOS wallet, make it fun and physical, stack them and make them easy to pull out." The Clipboard's Vault tab, and the iPhone app's. Locked, it is a passcode pad you play: nine glass bars of a marimba (1 to 9 on the keyboard), a dot for each note; a struck bar flashes, lets go a ring and sounds; the wrong tune is a low knock and a shake, with amber dots; the right one climbs. Open, it is a wallet: dyed cards at a bank card's 1.586, heads showing at 56 px, the front one whole at the foot. Press one or pull it up and it slides out to the top with its lines under it while the rest drop into a pile; press or pull it down to put it back. What a card is shows in how it is made: a key has a chip, a computer its vents, an iPhone its outline, a service is a pass with notched sides. The dyes and monograms are our own, never a vendor's. A secret is dots until Show, which hides it again after 30 seconds; Copy is on every head in the stack, says how long the copy lasts, and never passes through the page. Below, pretend vaults with made-up cards: the locked one's tune is 7 8 9 4 5 6.`}>
+        <VaultDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">

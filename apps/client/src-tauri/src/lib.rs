@@ -14,6 +14,7 @@
 
 mod camera_follow;
 mod capture;
+mod carried;
 mod code_sessions;
 mod local_server;
 #[cfg(windows)]
@@ -22,6 +23,7 @@ mod send;
 mod server;
 mod team_link;
 mod tucked;
+mod vault;
 mod window_size;
 
 use std::net::TcpListener;
@@ -105,12 +107,18 @@ pub fn run() {
     if let Some(link) = team_link::destination(std::env::args_os().skip(1)) {
         team_link.request(link);
     }
-    let mut builder = tauri::Builder::default()
-        .manage(team_link)
+    // carried on a drive, it runs beside the Foundation installed here: its own port, and neither its
+    // single window nor its place on the network (src/carried.rs)
+    let is_carried = carried::home().is_some();
+    let port = if is_carried { carried::PORT } else { PORT };
+    let mut builder = tauri::Builder::default().manage(team_link);
+    if !is_carried {
         // a second launch shows the open window: two copies can't share the port
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             reopen(app, team_link::destination(args.into_iter().skip(1)));
-        }))
+        }));
+    }
+    builder = builder
         .plugin(tauri_plugin_opener::init())
         // updates (SPEC: Desktop updates): the page asks the signed feed and a person presses Update
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -123,8 +131,8 @@ pub fn run() {
         .manage(capture::Capture::default())
         // the window's size and place, kept between starts (src/window_size.rs)
         .manage(window_size::WindowSize::default())
-        // Send: files, pictures and text to other devices (src/send.rs, docs/send.md)
-        .plugin(send::plugin())
+        // the clipboard's vault: passwords and keys (src/vault.rs, docs/vault.md)
+        .plugin(vault::plugin())
         .invoke_handler(tauri::generate_handler![
             take_team_link,
             camera_follow::camera_follow,
@@ -167,19 +175,27 @@ pub fn run() {
                 let _ = window.hide();
             }
         });
+    // Send: files, pictures and text to other devices (src/send.rs, docs/send.md)
+    if !is_carried {
+        builder = builder.plugin(send::plugin());
+    }
     // the plugin's server panics on its own thread if it can't bind; check first and say why instead
-    let port_free = dev || port_free(PORT);
+    let port_free = dev || port_free(port);
     if !dev && port_free {
-        builder = builder.plugin(tauri_plugin_localhost::Builder::new(PORT).build());
+        builder = builder.plugin(tauri_plugin_localhost::Builder::new(port).build());
     }
     builder
         .setup(move |app| {
+            if is_carried && port_free {
+                capture::setup(app.handle(), dev, port)?;
+                return Ok(());
+            }
             let url = if dev {
                 WebviewUrl::App("index.html".into())
             } else if port_free {
                 WebviewUrl::External(format!("http://localhost:{PORT}").parse().expect("loopback url"))
             } else {
-                WebviewUrl::External(port_taken_page().parse().expect("data url"))
+                WebviewUrl::External(port_taken_page(port).parse().expect("data url"))
             };
             let win = WebviewWindowBuilder::new(app, "main", url)
                 .title("Foundation")
@@ -259,13 +275,13 @@ pub fn run() {
 }
 
 /// Shown when another program holds the window's port (or Windows has reserved it).
-fn port_taken_page() -> String {
+fn port_taken_page(port: u16) -> String {
     let html = format!(
         "<!doctype html><meta charset=utf-8><title>Foundation</title>\
          <body style=\"font:15px/1.5 system-ui,sans-serif;background:#0f1729;color:#dfe6f3;display:grid;place-items:center;height:100vh;margin:0\">\
          <div style=\"max-width:34em\"><h1 style=\"font-size:20px;font-weight:600\">Foundation can't open its window</h1>\
-         <p>It serves its page from <code>http://localhost:{PORT}</code>, and something else on this computer is using that port.</p>\
-         <p>Close the other program and start Foundation again. On Windows, <code>netstat -ano | findstr :{PORT}</code> shows what holds it, \
+         <p>It serves its page from <code>http://localhost:{port}</code>, and something else on this computer is using that port.</p>\
+         <p>Close the other program and start Foundation again. On Windows, <code>netstat -ano | findstr :{port}</code> shows what holds it, \
          and <code>netsh int ipv4 show excludedportrange protocol=tcp</code> shows ports Windows has reserved.</p></div>"
     );
     format!("data:text/html;charset=utf-8,{}", html.replace('%', "%25").replace('#', "%23").replace(' ', "%20").replace('"', "%22").replace('<', "%3C").replace('>', "%3E"))
