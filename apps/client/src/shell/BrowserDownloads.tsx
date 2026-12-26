@@ -42,7 +42,7 @@ export function DownloadsSheet({ list, board, onKeep, onDrop, onPlace, onHide }:
               {d.state === "kept" ? "✓" : d.state === "failed" ? "!" : "↓"}
             </span>
             <span className="btool-dl-words" role="status">
-              <b title={d.name}>{d.name}</b>
+              <b data-tip={d.name}>{d.name}</b>
               <span>{downloadWords(d, here)}</span>
             </span>
             <span className="btool-dl-presses">
