@@ -12,6 +12,9 @@ import { ChatCardFrame, ChatCardHead } from "../panels/ChatCardView";
 import { BareButton } from "../components/NoteView";
 import { RichToolbar } from "../components/RichText";
 import { AgentPill } from "../characters/AgentPill";
+import { FLOWFORM } from "../backend/line";
+import { inkWords } from "../ink/surface";
+import { InkDemo } from "./InkDemo";
 import { SettleDemo } from "./SettleDemo";
 
 /** Grid components held in the states shown on the design page. */
@@ -208,24 +211,27 @@ export function CardChromeDemo() {
       {/* drawn small (2026-12-18, lib/farDetail.ts): a section under half size draws its cards as their shape */}
       <div className="oncall-cell" data-far-demo>
         <div style={{ width: 300, height: 190, overflow: "hidden" }}>
-          <div data-far="1" data-far-k={6} style={{ width: 700, transform: "scale(0.43)", transformOrigin: "0 0", display: "flex", gap: 24, alignItems: "flex-start" }}>
+          <div data-far="1" data-far-k={6} className="small-cards" style={{ width: 700, transform: "scale(0.43)" }}>
             <TableCard forward={false} wide={340} />
-            <div style={{ display: "grid", gap: 24 }}>
-              <div className="frame-card note-card" style={{ width: 320, position: "relative" }}>
+            <div className="small-stack">
+              <div className="small-card frame-card note-card">
                 <Note />
               </div>
-              <div className="frame-card panel-card kind-connector" style={{ width: 320, position: "relative" }}>
-                <div className="frame-body panel-body" style={{ padding: "48px 16px 16px" }}>
-                  <p>Live · 3 stations · checked 12 s ago</p>
-                  <p>Open alerts: 2</p>
+              <div className="small-card is-named frame-card panel-card kind-connector">
+                <div className="frame-body panel-body">
+                  <div ref={inkWords} className="panel-inner">
+                    <p>Live · 3 stations · checked 12 s ago</p>
+                    <p>Open alerts: 2</p>
+                  </div>
                 </div>
                 <span className="far-name" aria-hidden>FactoryForm</span>
               </div>
             </div>
           </div>
         </div>
-        <div className="effect-label">Drawn under half size, a section's cards are their shape: a table's and a panel's name at a size that reads over its top edge, cells, a note's lines and a panel's words as bars their own length, headings kept. Nothing moves when the words come back.</div>
+        <div className="effect-label">{FLOWFORM ? "Drawn under half size, a section's cards are their shape: a table's and a panel's name at a size that reads over its top edge, cells, a note's lines and a panel's words as bars their own length, headings kept. Nothing moves when the words come back." : "Drawn under half size, a table's and a panel's name stands over its top edge at a size that reads. Words are drawn by their size on screen (below). Nothing moves when the words come back."}</div>
       </div>
+      {!FLOWFORM && <InkDemo table={<TableCard forward={false} wide={340} />} note={<Note />} />}
       <SettleDemo table={<TableCard forward={false} wide={340} />} note={<Note />} />
       <div className="oncall-cell is-writing-demo">
         <Card

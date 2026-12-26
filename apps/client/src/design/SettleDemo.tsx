@@ -29,7 +29,7 @@ export function SettleDemo({ table, note }: { table: ReactNode; note: ReactNode 
         >
           {far ? "Zoom in" : "Zoom out"}
         </button>
-        <div className="effect-label">Across half size the words fade out, the look changes while nothing shows, and the bars fade in: 80 ms and 160 ms. The papers stay. Turned back on the way, it fades back from where it is.</div>
+        <div className="effect-label">Across half size a card's name comes over its top edge, larger, in 160 ms. The papers stay. Turned back on the way, it fades back from where it is.</div>
       </div>
       <div className="oncall-cell" data-settle-demo>
         <div style={{ position: "relative", height: 210 }}>
