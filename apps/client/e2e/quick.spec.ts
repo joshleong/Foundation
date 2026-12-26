@@ -183,13 +183,13 @@ test("a pinch over a card's bar carries it, over the paper it pulls the paper, a
   const out = await page.evaluate(async () => {
     const { HandControl } = await import(/* @vite-ignore */ "/src/hands/control.ts" as string);
     const { camera } = await import(/* @vite-ignore */ "/src/state/camera.ts" as string);
+    const { VIEW } = await import(/* @vite-ignore */ "/src/hands/gesture.ts" as string);
     const hand = (x: number, y: number, open: number) => {
-      const cx = 1 - (0.16 + x * 0.68), cy = 0.18 + y * 0.64, size = 0.2;
-      const points = Array.from({ length: 21 }, () => ({ x: cx, y: cy + size }));
-      points[0] = { x: cx, y: cy + size * 1.5 };
-      points[9] = { x: cx, y: cy + size * 0.5 };
-      points[4] = { x: cx - (open * size) / 2, y: cy };
-      points[8] = { x: cx + (open * size) / 2, y: cy };
+      const cx = 1 - (VIEW.left + x * (VIEW.right - VIEW.left)), cy = VIEW.top + y * (VIEW.bottom - VIEW.top), size = 0.2;
+      const points = Array.from({ length: 21 }, () => ({ x: cx, y: cy }));
+      points[0] = { x: cx, y: cy + size };
+      points[4] = { x: cx - (open * size) / 2, y: cy - size * 0.5 };
+      points[8] = { x: cx + (open * size) / 2, y: cy - size * 0.5 };
       return [{ points, side: "right", tall: 1 }];
     };
     const c = new HandControl();

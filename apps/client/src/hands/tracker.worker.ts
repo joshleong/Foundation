@@ -38,8 +38,7 @@ scope.onmessage = async ({ data: { frame, t } }) => {
     const found = await tracker;
     const tall = frame.height / frame.width;
     const r = found.detectForVideo(frame, t);
-    // the tracker names the hands of a mirrored picture; the camera's is not mirrored
-    const hands = r.landmarks.map((points, i): Hand => ({ points, tall, side: r.handedness[i]?.[0]?.categoryName === "Left" ? "right" : "left" }));
+    const hands = r.landmarks.map((points, i): Hand => ({ points, tall, side: r.handedness[i]?.[0]?.categoryName === "Left" ? "left" : "right" }));
     scope.postMessage({ hands, t });
   } catch (e) {
     scope.postMessage({ failed: e instanceof Error ? e.message : String(e) });

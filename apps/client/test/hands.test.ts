@@ -2,17 +2,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { HandReader, Steady, type Hand } from "../src/hands/gesture";
+import { HandReader, Steady, VIEW, type Hand } from "../src/hands/gesture";
 
-/** a hand whose pinch point is at (x, y) of the view as the person sees it; `open` is thumb to finger over the palm */
+/** a hand whose knuckles are at (x, y) of the view as the person sees it; `open` is thumb to finger over the palm */
 function hand(x: number, y: number, open: number, side: Hand["side"] = "right", size = 0.2): Hand {
-  const cx = 1 - (0.16 + x * 0.68);
-  const cy = 0.18 + y * 0.64;
-  const points = Array.from({ length: 21 }, () => ({ x: cx, y: cy + size }));
-  points[0] = { x: cx, y: cy + size * 1.5 };
-  points[9] = { x: cx, y: cy + size * 0.5 };
-  points[4] = { x: cx - (open * size) / 2, y: cy };
-  points[8] = { x: cx + (open * size) / 2, y: cy };
+  const cx = 1 - (VIEW.left + x * (VIEW.right - VIEW.left));
+  const cy = VIEW.top + y * (VIEW.bottom - VIEW.top);
+  const points = Array.from({ length: 21 }, () => ({ x: cx, y: cy }));
+  points[0] = { x: cx, y: cy + size };
+  points[4] = { x: cx - (open * size) / 2, y: cy - size * 0.5 };
+  points[8] = { x: cx + (open * size) / 2, y: cy - size * 0.5 };
   return { points, side, tall: 1 };
 }
 const OPEN = 0.9, SHUT = 0.15;
@@ -45,6 +44,31 @@ test("in a wide picture a hand reads the same whichever way it is turned", () =>
     const seen = [0, 0.8, Math.PI / 2, 2.4].map((turn) => play(new HandReader(), times(6, () => [turned(open, turn)])).out.at(-1)!.cursors[0]);
     for (const c of seen) assert.ok(Math.abs(c.close - seen[0].close) < 1e-6 && c.held === (open === SHUT), `${open}: ${seen.map((s) => s.close.toFixed(3))}`);
   }
+});
+
+/** what the tracker made of a jointed hand model, posed at known gaps: 39 views (left and right, near and far, turned,
+ *  leaning, tilted), each open (thumb to finger 1.05 of the palm), half closed (0.45) and pinched (0.13) */
+const SEEN = JSON.parse(readFileSync(new URL("./hands-seen.json", import.meta.url), "utf8")) as Array<{ view: string; close: number; points: number[] }>;
+const seen = (s: (typeof SEEN)[number]): Hand => ({ side: "right", tall: 9 / 16, points: times(21, (i) => ({ x: s.points[i * 2], y: s.points[i * 2 + 1] })) });
+
+test("a tracked hand holds when it is pinched, and never half closed or open", () => {
+  const held = (close: number) => SEEN.filter((s) => s.close === close).map((s) => play(new HandReader(), times(4, () => [seen(s)])).out.at(-1)!.cursors[0].held);
+  const pinched = held(1);
+  assert.ok(pinched.filter(Boolean).length >= pinched.length * 0.9, `${pinched.filter(Boolean).length} of ${pinched.length} pinches held`);
+  assert.deepEqual([...held(0), ...held(0.6)].filter(Boolean), []);
+});
+
+test("the cursor stays where it is while the fingers close", () => {
+  const slips = SEEN.filter((s) => s.close === 1).map((s) => {
+    const [shut, open] = [seen(s), seen(SEEN.find((o) => o.view === s.view && o.close === 0)!)];
+    // the model was placed by its fingertips: its wrist is brought back to where it was
+    const dx = open.points[0].x - shut.points[0].x, dy = open.points[0].y - shut.points[0].y;
+    const at = (h: Hand) => play(new HandReader(), [[h]]).out[0].cursors[0];
+    const [a, b] = [at(open), at({ ...shut, points: shut.points.map((p) => ({ x: p.x + dx, y: p.y + dy })) })];
+    const palm = Math.hypot(open.points[9].x - open.points[0].x, (open.points[9].y - open.points[0].y) * open.tall);
+    return Math.hypot((a.x - b.x) * (VIEW.right - VIEW.left), (a.y - b.y) * (VIEW.bottom - VIEW.top) * open.tall) / palm;
+  }).sort((a, b) => a - b);
+  assert.ok(slips[Math.floor(slips.length * 0.9)] < 0.12, `slips by ${slips.at(-1)!.toFixed(2)} of a palm at worst`);
 });
 
 test("a pinch half closed, or closed for one frame, holds nothing", () => {

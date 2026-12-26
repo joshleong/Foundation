@@ -2,27 +2,30 @@
  * A person's hands in front of the camera, read as moves on the grid (2026-12-24, Josh: "I also like how he used the
  * camera and finger gestures to help control the interface"). Pure: a tracker's points in, what the hands are doing out.
  *
- * - An open hand points: the cursor is between the thumb's tip and the first finger's, and nothing is pressed.
+ * - An open hand points: the cursor is at its knuckles, and nothing is pressed. The fingertips move half a palm as
+ *   they close, which took the cursor off the card it was over; the knuckles stay where they are.
  * - Thumb and finger together hold what is under them: a card is carried, the paper is pulled along.
  * - Both hands holding pull the paper between them: apart is closer, together is further.
  *
- * A pinch is measured against the hand's own size, so it reads the same near the camera and far from it. It closes at
+ * A pinch is measured against the hand's own size, so it reads the same near the camera and far from it, and flat in
+ * the picture: a tracker's guess at depth is wrong most where the fingers hide each other. It closes at
  * one distance and opens at a wider one, and a look must stand for two frames, so a hand at rest never flickers.
  */
 
-export interface Point { x: number; y: number; z?: number }
-/** 21 points, as hand trackers number them, in fractions of the camera's picture: x (and z) of its width, y of its
+export interface Point { x: number; y: number }
+/** 21 points, as hand trackers number them, in fractions of the camera's picture: x of its width, y of its
  *  height. `tall` is its height over its width, so that a distance is the same whichever way the hand is turned */
 export interface Hand { points: Point[]; side: "left" | "right"; tall: number }
 
-const WRIST = 0, THUMB = 4, INDEX = 8, KNUCKLE = 9;
-const CLOSES = 0.3;
+const WRIST = 0, THUMB = 4, FIRST = 5, INDEX = 8, KNUCKLE = 9;
+const CLOSES = 0.36;
 const OPENS = 0.46;
 const FRAMES = 2;
 /** a hand the tracker loses for a moment is still there */
 const LOST_MS = 260;
-/** the middle of the picture is the whole view, so a hand needn't reach the picture's edge, where it is lost */
-const REACH = { x: 0.16, y: 0.18 };
+/** the part of the picture that is the whole view: knuckles anywhere in it leave room for the fingers above and the
+ *  palm below, so a hand needn't reach the picture's edge, where it is lost */
+export const VIEW = { left: 0.16, right: 0.84, top: 0.26, bottom: 0.74 };
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -91,8 +94,8 @@ export class HandReader {
     const p = h.points;
     if (p.length < 21) return;
     const raw = {
-      x: clamp((1 - (p[THUMB].x + p[INDEX].x) / 2 - REACH.x) / (1 - 2 * REACH.x), 0, 1),
-      y: clamp(((p[THUMB].y + p[INDEX].y) / 2 - REACH.y) / (1 - 2 * REACH.y), 0, 1),
+      x: clamp((1 - (p[FIRST].x + p[KNUCKLE].x) / 2 - VIEW.left) / (VIEW.right - VIEW.left), 0, 1),
+      y: clamp(((p[FIRST].y + p[KNUCKLE].y) / 2 - VIEW.top) / (VIEW.bottom - VIEW.top), 0, 1),
     };
     // the same hand as before is the one on that side; a tracker that swaps its sides for a frame is held to the nearer
     const fresh = this.tracks.filter((k) => k.seen !== t);
@@ -104,7 +107,7 @@ export class HandReader {
       this.tracks.push(k);
     }
     k.seen = t;
-    const span = (a: Point, b: Point) => Math.hypot(a.x - b.x, (a.y - b.y) * h.tall, ((a.z ?? 0) - (b.z ?? 0)) * 0.6);
+    const span = (a: Point, b: Point) => Math.hypot(a.x - b.x, (a.y - b.y) * h.tall);
     const pinch = span(p[THUMB], p[INDEX]) / Math.max(1e-4, span(p[WRIST], p[KNUCKLE]));
     k.close = clamp((0.9 - pinch) / (0.9 - CLOSES), 0, 1);
     k.changing = (k.pinched ? pinch > OPENS : pinch < CLOSES) ? k.changing + 1 : 0;
