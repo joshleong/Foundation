@@ -111,10 +111,48 @@ what it showed, and follows again when they are back.
 It isn't in the tray's window, which has no grid open to follow. Opening another grid ends it, on purpose:
 a grid goes up on a wall only when a person presses for that grid.
 
+## A window to stream
+
+For a display that can't open Foundation (a TV cast to from an app, a call's shared window), a grid can
+be opened in **a window of its own** and that window shared in whatever does the casting. It sends
+video, so it is second best: where the display has a browser, pair it.
+
+| The way | Use it when | What the room sees |
+|---|---|---|
+| **Present** (P) | You are talking it through, on this computer's own screen | This window, section by section |
+| **On a screen in the room…** | The display can open Foundation | The grid itself, live, at the display's own resolution |
+| **In a window to stream…** | It can't, or it is a call | A video of a clean window of that grid |
+
+The last two are one group, **Show it on a display**, in a grid's right-click menu in the side menu, and both are listed
+under **Screens** in the Clipboard: a window that is open is a row with its state, **View**, **Mark
+streaming** and close. Beside the grid's name, in the side menu and on its tab, a pill says **Ready**
+or **Streaming**, only while its window is open.
+
+The window (`/?output=1&board=<id>`, `apps/client/src/presentation/`) draws the grid on its own tracks
+with the read-only cards a replay uses. **View** fills the width (W), fits the whole grid (F), or plays
+its pictures and muted clips one at a time (M, the arrows to skip). It keeps these rules:
+
+1. **It writes nothing.** It reads through one empty state vector and never announces an epoch, so the
+   server grants it a read-only socket even for an editor.
+2. **It shows its one grid.** Changing the hash changes nothing, and there is no sign-in form and no last
+   open grid to fall back to.
+3. **It goes blank** when the person signs out, another account signs in, or access is lost. When the
+   connection drops, it goes blank and comes back with a new document and new file links.
+4. **It fetches only this server's own files,** from this grid. Anything on another host is its name.
+5. **In the desktop app it can't be navigated elsewhere** (`src-tauri/src/board_output.rs`): each window may
+   load only its own grid's address, and closing it ends it (it never stays in the tray).
+6. **A person says it is streaming.** No browser tells a page that another program is capturing it, so
+   Foundation says Ready until someone presses Mark streaming, and that mark ends with the window.
+
+The windows are known to the other windows of the same browser, account and server only. CAD, maps, live
+apps and outside players show as a name or a mark, content longer than its card is cut, and notes left
+on cards are not drawn. Foundation Beta doesn't have it.
+
 ## Not done here
 
 - **What else opens over the grid** (a card's editor, a sheet, the neuron view) stays on the presenter's
   own window.
 - **Casting** to a TV with no browser (Chromecast, AirPlay), and the Vibe Board's own screen
-  mirroring. Both work today without Foundation for a window, but they send video, not the grid.
+  mirroring. Foundation starts neither: a person shares a window to stream in them, and it is video, not
+  the grid.
 - **HTTPS on the network:** On your network is plain http (SPEC §7).
