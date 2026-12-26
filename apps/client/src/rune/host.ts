@@ -44,6 +44,7 @@ import {
 import { floorInsets, getUi, setUi } from "../state/ui";
 import { getRuneStatus, setRuneStatus, type RuneBuild } from "./engine";
 import { runeImageSrc } from "./imageSrc";
+import { liveScripts } from "./scripts";
 import { openExternal } from "../utils/media";
 import { runCardTool, runSectionTool, sectionContext } from "./tools";
 import { openContextMenu } from "../components/ContextMenu";
@@ -325,6 +326,8 @@ export function mountRune(canvas: HTMLCanvasElement, opts: { transparent: boolea
       if (disposed) return;
       m.mount(canvas.id, opts.transparent, `${BASE}fonts/`, onEvent);
       mod = m;
+      // dev, and a `hot` build: a saved .rhai file redraws the board without a Rust build or a reload
+      if (import.meta.env.DEV) offs.push(liveScripts(m));
       m.setCamera(camera.x, camera.y, camera.scale);
       m.setNight(isNight());
       // the paper's light follows the pointer over the grid, as the web paper's does (GridViewport). Heard at the

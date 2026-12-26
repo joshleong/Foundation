@@ -108,6 +108,15 @@
   ],
   "cards": [
     {
+      "id": "rune-look-in-script",
+      "title": "Rune's look in Rhai scripts, reloaded on save without a Rust build",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "doing",
+      "body": "Josh, 2026-12-26: hot reload changes to Rune's interface without a full Rust rebuild. The look moves to Rhai scripts (`apps/rune/ui/*.rhai`) that build Rune's elements; gestures, fields, the paper and the store's bridge stay Rust, and `view.rs` stays as the fallback and the oracle. The plan is `docs/rune-script.md`. In the dev server a saved script is handed to the running wasm (`src/rune/scripts.ts`), with no page reload; a release carries its scripts inside it. Done when a saved script redraws a board in the browser with the camera and selection kept, a broken one leaves the last good look and says its file and line, the scripted and native views match on a fixture board, and the cost on 300 notes is measured."
+    },
+    {
       "id": "settings-server-contrast",
       "title": "The selected Settings row keeps the server address and icons legible",
       "kind": "bug",

@@ -16,7 +16,8 @@ use rune_kit::markdown::{Markdown, MarkdownStyle};
 
 use crate::bridge::{Event, emit};
 use crate::paper::MARK_PAPER;
-use crate::scene::{Card, DropTarget, Empty, Kind, Rgba, Scene, Section, Tokens, Tool, color, tint};
+use crate::scene::{Card, DropTarget, Empty, Kind, Rgba, Scene, Section, Tokens, Tool, color, mix, tint};
+use crate::script::{Item, Pass, Ui};
 
 // DESIGN.md §4: radii, nothing in between
 const R_PAPER: f32 = 3.0;
@@ -33,7 +34,7 @@ const LIFT: f32 = 1.025;
 /// both, Rune's sans slot (Inter).
 pub const FACE_NAMES: &str = "Hanken Grotesk, Hanken Grotesk Ext";
 const FACE: Family = Family::Named(FACE_NAMES);
-const fn face(size: f32, weight: f32) -> TextStyle {
+pub(crate) const fn face(size: f32, weight: f32) -> TextStyle {
     TextStyle::new(size, weight).family(FACE)
 }
 
@@ -83,7 +84,12 @@ pub struct SectionHeld {
 }
 
 pub struct Board {
-    pub scene: Scene,
+    /// shared, so a script's handles onto it (`script::handles`) copy nothing
+    pub scene: Rc<Scene>,
+    /// the scripts that draw it (`ui/*.rhai`); what they don't draw, or fail to, is drawn here
+    pub ui: Rc<Ui>,
+    /// draw everything here, whatever the scripts say: the oracle's side of `tests/script_parity.rs`, and the way to turn scripts off
+    pub native_only: bool,
     pub pan: Live<[f32; 2]>,
     pub zoom: Live<f32>,
     /// the paper's place: `lib.rs` moves it a hair to ask for a frame
@@ -108,7 +114,7 @@ pub struct Board {
 impl Board {
     pub fn new(pan: Live<[f32; 2]>, zoom: Live<f32>, nudge: Live<[f32; 2]>) -> Self {
         Board {
-            scene: Scene::default(), pan, zoom, nudge, held: None, hand: Live::new([0.0, 0.0]), editing: None, edit: TextEdit::new(""), section_held: None, renaming: None,
+            scene: Rc::default(), ui: Rc::default(), native_only: false, pan, zoom, nudge, held: None, hand: Live::new([0.0, 0.0]), editing: None, edit: TextEdit::new(""), section_held: None, renaming: None,
             name_edit: TextEdit::new(""), resizing: None, cache: None, images: HashMap::new(),
         }
     }
@@ -139,7 +145,7 @@ impl Board {
         {
             self.editing = None;
         }
-        self.scene = scene;
+        self.scene = Rc::new(scene);
     }
 
     pub fn begin_edit(&mut self, id: &str) {
@@ -199,32 +205,33 @@ pub fn view(b: &Board, _: &mut Cx<Board>) -> El {
     let t = &sc.tokens;
     let v = &sc.view;
 
+    let draw = Pass::new(b);
     let mut world = el().key("world").absolute(-v.left, -v.top).size(sc.grid.w.max(1.0), sc.grid.h.max(1.0)).origin(0.0, 0.0).live_offset(&b.pan).live_scale(&b.zoom);
-    world = world.child(grid_chrome(sc));
-    for e in &sc.empties {
-        world = world.child(empty_cell(e, t, sc.read_only));
+    world = world.child(draw.item(Item::Grid));
+    for i in 0..sc.empties.len() {
+        world = world.child(draw.item(Item::Empty(i)));
     }
     // a section dragged by its header travels with its cards, over everything it passes
     let moving = b.section_held.as_ref().filter(|h| h.moved).map(|h| h.id.as_str());
     let held = b.held.as_ref().map(|h| h.id.as_str());
-    for s in sc.sections.iter().filter(|s| Some(s.id.as_str()) != moving) {
-        world = world.child(section(s, b));
+    for (i, _) in sc.sections.iter().enumerate().filter(|(_, s)| Some(s.id.as_str()) != moving) {
+        world = world.child(draw.item(Item::Section(i)));
     }
-    for c in sc.cards.iter().filter(|c| Some(c.id.as_str()) != held && Some(c.section.as_str()) != moving) {
-        world = world.child(card(c, b));
+    for (i, _) in sc.cards.iter().enumerate().filter(|(_, c)| Some(c.id.as_str()) != held && Some(c.section.as_str()) != moving) {
+        world = world.child(draw.item(Item::Card(i)));
     }
-    if let Some(d) = &sc.drop {
-        world = world.child(drop_target(d, t));
+    if sc.drop.is_some() {
+        world = world.child(draw.item(Item::Drop));
     }
-    if let Some(s) = moving.and_then(|id| sc.sections.iter().find(|s| s.id == id)) {
-        world = world.child(section(s, b));
-        for c in sc.cards.iter().filter(|c| c.section == s.id && Some(c.id.as_str()) != held) {
-            world = world.child(card(c, b));
+    if let Some(at) = moving.and_then(|id| sc.sections.iter().position(|s| s.id == id)) {
+        world = world.child(draw.item(Item::Section(at)));
+        for (i, _) in sc.cards.iter().enumerate().filter(|(_, c)| c.section == sc.sections[at].id && Some(c.id.as_str()) != held) {
+            world = world.child(draw.item(Item::Card(i)));
         }
     }
     // the held card goes last
-    if let Some(c) = held.and_then(|id| sc.cards.iter().find(|c| c.id == id)) {
-        world = world.child(card(c, b));
+    if let Some(at) = held.and_then(|id| sc.cards.iter().position(|c| c.id == id)) {
+        world = world.child(draw.item(Item::Card(at)));
     }
 
     // the cards stop where the floor is (the top bar, an open pane), cut clean
@@ -243,7 +250,7 @@ pub fn view(b: &Board, _: &mut Cx<Board>) -> El {
 
 /// The frame round the whole grid, the track lines where they divide sections, and the
 /// spreadsheet labels above and beside it.
-fn grid_chrome(sc: &Scene) -> El {
+pub(crate) fn grid_chrome(sc: &Scene) -> El {
     let t = &sc.tokens;
     let g = &sc.grid;
     let mut chrome = el().key("grid").absolute(0.0, 0.0).size(g.w.max(1.0), g.h.max(1.0)).inert();
@@ -263,7 +270,7 @@ fn grid_chrome(sc: &Scene) -> El {
 }
 
 /// An empty cell: a dashed target with its coordinates, and "+ Section" once the pointer is on it.
-fn empty_cell(e: &Empty, t: &Tokens, read_only: bool) -> El {
+pub(crate) fn empty_cell(e: &Empty, t: &Tokens, read_only: bool) -> El {
     let (c, r) = (e.c, e.r);
     let mut cell = col().key(format!("empty-{c}-{r}")).absolute(e.x, e.y).size(e.w, e.h).center().gap(10.0).radius(R_PANE)
         .border(2.0, tint(t.frost, 14.0)).border_dash(7.0, 5.0).hover_group()
@@ -326,7 +333,7 @@ fn tool_button(t: &Tokens, tool: &Tool, w: f32, h: f32, rest: Rgba) -> El {
 }
 
 /// Where a dragged section would land: the cell it's over, or a band along an edge of the board.
-fn drop_target(d: &DropTarget, t: &Tokens) -> El {
+pub(crate) fn drop_target(d: &DropTarget, t: &Tokens) -> El {
     let mut target = el().key("drop").absolute(d.x, d.y).size(d.w, d.h).center().radius(R_PANE).fill(tint(t.pulse, 7.0)).border(2.5, color(t.pulse)).inert();
     if !d.label.is_empty() {
         target = target.child(text(d.label.clone()).font(DROP).color(color(t.pulse)));
@@ -337,7 +344,7 @@ fn drop_target(d: &DropTarget, t: &Tokens) -> El {
 /// What a press or a drag on a section's header does: it selects the section; dragged past
 /// 7 pt it carries the section (the client says where it would land, and puts it there);
 /// a press on the name that never moved opens it for renaming.
-fn header_drag(id: String, on_name: bool, movable: bool) -> impl Fn(&mut Board, &mut Drag, &mut Tx) + 'static {
+pub(crate) fn header_drag(id: String, on_name: bool, movable: bool) -> impl Fn(&mut Board, &mut Drag, &mut Tx) + 'static {
     move |b: &mut Board, d: &mut Drag, tx: &mut Tx| match d.phase {
         Phase::Down => {
             b.end_edit();
@@ -374,26 +381,36 @@ fn header_drag(id: String, on_name: bool, movable: bool) -> impl Fn(&mut Board, 
     }
 }
 
+/// How far a section, and every card in it, has been carried by its header (world points).
+pub(crate) fn travel(b: &Board, section: &str) -> (f32, f32) {
+    b.section_held.as_ref().filter(|h| h.id == section && h.moved).map_or((0.0, 0.0), |h| (h.dx, h.dy))
+}
+
+/// The field a section's new name is typed in: Enter keeps it, Escape leaves the old one.
+pub(crate) fn rename_input(b: &Board) -> El {
+    let t = &b.scene.tokens;
+    text_input(&b.name_edit, RENAME).key("rename").single_line().color(color(t.frost)).caret(color(t.pulse), tint(t.pulse, 24.0))
+        .on_edit(|b: &mut Board| &mut b.name_edit)
+        .on_submit(|b: &mut Board, _: &mut Tx| b.end_edit())
+        .on_input_key(|b: &mut Board, ev: &KeyEvent, _: &mut Tx| {
+            let esc = ev.key == Key::Escape;
+            if esc {
+                b.cancel_rename();
+            }
+            esc
+        })
+}
+
 /// A section: paper on the desk, no bar; its name, coordinates and count sit on the paper, and
 /// its tools wait in the top-right corner until the pointer is on it.
-fn section(s: &Section, b: &Board) -> El {
+pub(crate) fn section(s: &Section, b: &Board) -> El {
     let t = &b.scene.tokens;
     let read_only = b.scene.read_only;
-    let (dx, dy) = b.section_held.as_ref().filter(|h| h.id == s.id && h.moved).map_or((0.0, 0.0), |h| (h.dx, h.dy));
+    let (dx, dy) = travel(b, &s.id);
     let lift = if s.active { (6.0, 9.0, 14.0, 44.0) } else { (4.0, 5.0, 10.0, 30.0) };
 
     let name = if b.renaming.as_deref() == Some(s.id.as_str()) {
-        text_input(&b.name_edit, RENAME).key("rename").single_line().color(color(t.frost)).caret(color(t.pulse), tint(t.pulse, 24.0))
-            .w(160.0).px(6.0).py(2.0).radius(R_CARD).fill(color(t.raise)).border(1.5, color(t.pulse))
-            .on_edit(|b: &mut Board| &mut b.name_edit)
-            .on_submit(|b: &mut Board, _: &mut Tx| b.end_edit())
-            .on_input_key(|b: &mut Board, ev: &KeyEvent, _: &mut Tx| {
-                let esc = ev.key == Key::Escape;
-                if esc {
-                    b.cancel_rename();
-                }
-                esc
-            })
+        rename_input(b).w(160.0).px(6.0).py(2.0).radius(R_CARD).fill(color(t.raise)).border(1.5, color(t.pulse))
     } else {
         let label = el().key("name").px(6.0).py(3.0).radius(R_CARD).child(text(s.name.clone()).font(NAME).color(color(t.frost)).truncate());
         if read_only { label } else { label.hover(tint(t.frost, 5.0)).on_drag(header_drag(s.id.clone(), true, s.movable)) }
@@ -423,7 +440,7 @@ fn section(s: &Section, b: &Board) -> El {
     let id = s.id.clone();
     let mut card = el().key(format!("sec-{}", s.id)).absolute(s.x + dx, s.y + dy).size(s.w, s.h).radius(R_PANE).hover_group()
         // App.css .section-card: solid paper keeps the grid's dots outside the section.
-        .fill(color(std::array::from_fn(|i| t.raise[i] * 0.72 + t.void[i] * 0.28)))
+        .fill(mix(t.raise, t.void, 0.72))
         .border(1.0, color(if s.active { t.dim } else { t.line_strong }))
         .shadow(1.0, 2.0, tint(t.frost, lift.0))
         .shadow(lift.2, lift.3, tint(t.frost, lift.1))
@@ -470,7 +487,7 @@ fn section(s: &Section, b: &Board) -> El {
 }
 
 /// A card at its place in its section, at the section's fit; lifted and following while held.
-fn card(c: &Card, b: &Board) -> El {
+pub(crate) fn card(c: &Card, b: &Board) -> El {
     let t = &b.scene.tokens;
     let held = b.held.as_ref().filter(|h| h.id == c.id);
     let carried = held.is_some_and(|h| h.moved && !h.dropped);
@@ -478,8 +495,7 @@ fn card(c: &Card, b: &Board) -> El {
     let bare_image = c.kind == Kind::Image && b.images.contains_key(&c.src);
 
     // its section is being dragged: it goes along
-    let (sx, sy) = b.section_held.as_ref().filter(|h| h.id == c.section && h.moved).map_or((0.0, 0.0), |h| (h.dx, h.dy));
-    let (dx, dy) = (sx, sy);
+    let (dx, dy) = travel(b, &c.section);
     let mut frame = el().key(format!("card-{}", c.id)).absolute(c.x + dx, c.y + dy).size(c.w, c.h).origin(0.0, 0.0).hover_group()
         .scale(c.s * if carried { LIFT } else { 1.0 }).radius(R_CARD).clip_rounded(R_CARD);
     // the card in hand follows the pointer by a live value (`Board::hand`)
@@ -502,7 +518,7 @@ fn card(c: &Card, b: &Board) -> El {
     // everything inside it, links and tools included.
     let whole = c.active || editing;
     let body = match c.kind {
-        Kind::Note if editing => note_field(b, t),
+        Kind::Note if editing => note_field(b),
         Kind::Note if b.scene.far => note_far(c, t),
         Kind::Note => note(c, t),
         Kind::Table => table(c, t),
@@ -530,8 +546,14 @@ fn card(c: &Card, b: &Board) -> El {
     if editing {
         return frame;
     }
-    let (id, x, y, read_only) = (c.id.clone(), c.x, c.y, b.scene.read_only);
-    frame.cursor(Cursor::Grab).on_drag(move |b: &mut Board, d: &mut Drag, tx: &mut Tx| match d.phase {
+    frame.cursor(Cursor::Grab).on_drag(card_drag(c, b.scene.read_only))
+}
+
+/// What a press or a drag on a card does: it selects the card; dragged past 4 pt it lifts and is
+/// carried, and is let go where the pointer left it.
+pub(crate) fn card_drag(c: &Card, read_only: bool) -> impl Fn(&mut Board, &mut Drag, &mut Tx) + 'static {
+    let (id, x, y) = (c.id.clone(), c.x, c.y);
+    move |b: &mut Board, d: &mut Drag, tx: &mut Tx| match d.phase {
         Phase::Down => {
             b.end_edit();
             emit(Event::Object { id: &id });
@@ -560,7 +582,7 @@ fn card(c: &Card, b: &Board) -> El {
                 b.hand.set([0.0, 0.0]);
             }
         }
-    })
+    }
 }
 
 /// A card's chrome, called by the pointer: a note's bar over its top edge (grip, title, tools),
@@ -590,24 +612,27 @@ fn card_chrome(mut frame: El, c: &Card, t: &Tokens, whole: bool) -> El {
         frame = frame.child(quiet(icons));
     }
     if c.resizable {
-        let (id, scale) = (c.id.clone(), c.s.max(0.01));
-        let (w0, h0) = (c.w, c.h);
         let corner = canvas(Shape::new().stroke(vec![[15.0, 5.0], [15.0, 15.0], [5.0, 15.0]], 2.5, color(t.dim)).view_box(22.0, 22.0));
         frame = frame.child(
-            corner.key("resize").a11y_hidden().absolute(c.w - 22.0, c.h - 22.0).size(22.0, 22.0).group_opacity(0.0, 1.0).on_drag(move |b: &mut Board, d: &mut Drag, _: &mut Tx| match d.phase {
-                Phase::Down => b.resizing = Some((id.clone(), w0, h0)),
-                Phase::Move => {
-                    // the size it had when pressed, plus the pointer's travel at the scale it's drawn at
-                    let k = b.zoom.get().max(0.01) * scale;
-                    if let Some((_, w, h)) = b.resizing.as_ref().filter(|r| r.0 == id) {
-                        emit(Event::Resize { id: &id, w: w + d.dx / k, h: h + d.dy / k });
-                    }
-                }
-                Phase::Up => b.resizing = None,
-            }),
+            corner.key("resize").a11y_hidden().absolute(c.w - 22.0, c.h - 22.0).size(22.0, 22.0).group_opacity(0.0, 1.0).on_drag(resize_drag(c)),
         );
     }
     frame
+}
+
+/// Dragging a card's corner: the size it had when pressed, plus the pointer's travel at the scale it's drawn at.
+pub(crate) fn resize_drag(c: &Card) -> impl Fn(&mut Board, &mut Drag, &mut Tx) + 'static {
+    let (id, scale, w0, h0) = (c.id.clone(), c.s.max(0.01), c.w, c.h);
+    move |b: &mut Board, d: &mut Drag, _: &mut Tx| match d.phase {
+        Phase::Down => b.resizing = Some((id.clone(), w0, h0)),
+        Phase::Move => {
+            let k = b.zoom.get().max(0.01) * scale;
+            if let Some((_, w, h)) = b.resizing.as_ref().filter(|r| r.0 == id) {
+                emit(Event::Resize { id: &id, w: w + d.dx / k, h: h + d.dy / k });
+            }
+        }
+        Phase::Up => b.resizing = None,
+    }
 }
 
 /// App.css `.note-rendered`, as a style for Rune's kit: the body, the four headings, code, quotes,
@@ -750,6 +775,11 @@ pub fn note_blocks(src: &str) -> Blocks {
 /// A note at rest: its markdown, rendered (headings, emphasis, lists, tasks, code, quotes, links,
 /// tables). A link wears its real host and the client opens it; a task's box doesn't tick here.
 fn note(c: &Card, t: &Tokens) -> El {
+    el().w_full().h_full().px(18.0).py(14.0).child(note_body(c, t))
+}
+
+/// The words of a note at rest, without the paper's margins.
+pub(crate) fn note_body(c: &Card, t: &Tokens) -> El {
     let style = note_style(t);
     let mut body = col().key("md").w_full();
     let mut below = None;
@@ -762,7 +792,13 @@ fn note(c: &Card, t: &Tokens) -> El {
         body = body.child(block.key(format!("b{i}")).mt(below.map_or(*above, |b: f32| b.max(*above))));
         below = Some(*next_below);
     }
-    el().w_full().h_full().px(18.0).py(14.0).child(body)
+    body
+}
+
+/// What a block of a note looks like from far out: whether it's a heading, and how many characters it runs to.
+pub(crate) fn block_shape(md: &str) -> (bool, usize) {
+    let line = md.trim();
+    (line.starts_with('#'), line.trim_start_matches(['#', '-', '*', ' ', '>']).chars().count().max(1))
 }
 
 /// A note seen from far out: each of its blocks as bars where its lines would be, a heading's
@@ -770,10 +806,8 @@ fn note(c: &Card, t: &Tokens) -> El {
 fn note_far(c: &Card, t: &Tokens) -> El {
     let mut body = col().key("far").w_full().gap(9.0);
     for (i, (md, _, _)) in note_blocks(&c.text).iter().enumerate().take(12) {
-        let line = md.trim();
-        let heading = line.starts_with('#');
         // about 60 characters a line at the note's width; a line or two of every block, at most four
-        let chars = line.trim_start_matches(['#', '-', '*', ' ', '>']).chars().count().max(1);
+        let (heading, chars) = block_shape(md);
         let lines = chars.div_ceil(60).clamp(1, 4);
         for l in 0..lines {
             let last = l + 1 == lines;
@@ -786,8 +820,14 @@ fn note_far(c: &Card, t: &Tokens) -> El {
 
 /// A note being written: Rune's own field, in the code face like the web editor. It starts
 /// 42 px down, below where the card's bar sits. Each keystroke goes to the store as typed.
-fn note_field(b: &Board, t: &Tokens) -> El {
-    let field = text_input(&b.edit, NOTE_EDIT).key("note-edit").color(color(t.frost)).caret(color(t.pulse), tint(t.pulse, 24.0))
+fn note_field(b: &Board) -> El {
+    el().w_full().h_full().px(18.0).pt(42.0).pb(14.0).child(note_input(b))
+}
+
+/// The note's field itself: it fills whatever it's placed in.
+pub(crate) fn note_input(b: &Board) -> El {
+    let t = &b.scene.tokens;
+    text_input(&b.edit, NOTE_EDIT).key("note-edit").color(color(t.frost)).caret(color(t.pulse), tint(t.pulse, 24.0))
         .w_full().h_full()
         .on_edit(|b: &mut Board| &mut b.edit)
         .on_input_change(|b: &mut Board, _: &mut Tx| {
@@ -802,12 +842,11 @@ fn note_field(b: &Board, t: &Tokens) -> El {
                 b.end_edit();
             }
             done
-        });
-    el().w_full().h_full().px(18.0).pt(42.0).pb(14.0).child(field)
+        })
 }
 
 /// A column's spreadsheet name: A, B … Z, AA …
-fn col_name(mut n: u32) -> String {
+pub(crate) fn col_name(mut n: u32) -> String {
     let mut s = String::new();
     loop {
         s.insert(0, (b'A' + (n % 26) as u8) as char);

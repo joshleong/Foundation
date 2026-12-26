@@ -59,6 +59,16 @@ function contentSecurityPolicy(servers: string[]): Plugin {
   };
 }
 
+/**
+ * The Rune renderer's scripts are outside this app's folder, where Vite watches only the files it has already
+ * served: watch the folder, so one that is added or removed is noticed too (src/rune/scripts.ts)
+ */
+const watchRuneScripts: Plugin = {
+  name: "foundation-rune-scripts",
+  apply: "serve",
+  configureServer: (s) => void s.watcher.add(fileURLToPath(new URL("../rune/ui", import.meta.url))),
+};
+
 /** Foundation Beta has no control by hand: its build carries none of the tracker, its wasm or its model (src/hands/tracker.ts) */
 const noHands: Plugin = {
   name: "foundation-beta-no-hands",
@@ -71,7 +81,7 @@ const noHands: Plugin = {
 export default defineConfig(async ({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_");
   return {
-  plugins: [react(), contentSecurityPolicy([server, env.VITE_FOUNDATION_SERVER ?? ""]), env.VITE_BACKEND === "flowform" && noHands],
+  plugins: [react(), contentSecurityPolicy([server, env.VITE_FOUNDATION_SERVER ?? ""]), watchRuneScripts, env.VITE_BACKEND === "flowform" && noHands],
   // a worker asks for it on the first press of the hand button: met then, the dev server would load the page again
   optimizeDeps: { include: env.VITE_BACKEND === "flowform" ? [] : ["@mediapipe/tasks-vision"] },
   // the proxied server is Foundation too: a frame never shows it (src/lib/frames.ts)
