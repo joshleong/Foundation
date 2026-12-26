@@ -1,11 +1,12 @@
 /** A city's picture is worked out from what its citizens built (city/plan.ts), and the ways between two follow their roads. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CITY_H, CITY_W, siteProblem, type City, type Pt } from "@foundation/protocol";
+import { CITY_H, CITY_PART_SHAPES, CITY_W, siteProblem, type City, type Pt } from "@foundation/protocol";
 import { MODEL_CITIES, modelCity } from "../src/design/cityModel";
 import { footOf } from "../src/city/draw";
 import { eased, planCity } from "../src/city/plan";
 import { gate, lay } from "../src/city/routes";
+import { baysRound } from "../src/city/scene3d";
 
 const cities = MODEL_CITIES.map((m, i) => modelCity(m, `c${i}`));
 const inside = ([x, y]: Pt, poly: readonly Pt[]) => {
@@ -70,4 +71,35 @@ test("open ground plans to nothing, and a shape too small to hold a house breaks
   assert.equal(planCity(bare).masses.length, 0);
   const d = cities[0].districts[0];
   assert.doesNotThrow(() => planCity({ ...bare, districts: [{ ...d, shape: [[10, 10], [12, 10], [11, 12]] }] }));
+});
+
+test("a round wall has whole windows, as wide as a flat wall's, wherever it stands; a flat wall is not wrapped", () => {
+  for (const c of cities)
+    for (const m of planCity(c).masses) {
+      const n = baysRound(m);
+      if (m.shape !== "round" && m.shape !== "dome") assert.equal(n, 0);
+      else {
+        assert.ok(Number.isInteger(n) && n >= 3);
+        const wide = (Math.PI * (m.w + m.d)) / 2 / n;
+        assert.ok(n === 3 || (wide > 3.4 && wide < 5), `${wide} m a window on a drum ${m.w} m wide`);
+      }
+    }
+});
+
+test("every form a citizen can build with stands on its own ground, no higher than it was given", () => {
+  const bare: City = { ...cities[0], lands: [], streets: [], districts: [], buildings: [] };
+  const from = cities[0].buildings[0];
+  for (const shape of CITY_PART_SHAPES)
+    for (const [w, d, h] of [[60, 30, 50], [24, 24, 140], [90, 20, 12], [6, 6, 4]]) {
+      const { masses, trees } = planCity({ ...bare, buildings: [{ ...from, pos: [800, 500], angle: 0, parts: [{ shape, x: 0, y: 0, z: 0, w, d, h, turn: 0 }] }] });
+      const what = `${shape} ${w} by ${d}, ${h} high`;
+      assert.ok(masses.length > 0, `${what} raised nothing`);
+      for (const m of masses) {
+        assert.ok([m.x, m.y, m.w, m.d, m.z, m.h].every(Number.isFinite) && m.w > 0 && m.d > 0 && m.h > 0, `${what}: ${JSON.stringify(m)}`);
+        for (const [x, y] of footOf(m)) assert.ok(Math.abs(x - 800) <= w / 2 + 0.6 && Math.abs(y - 500) <= d / 2 + 0.6, `${what}: a ${m.shape} reaches ${(x - 800).toFixed(1)}, ${(y - 500).toFixed(1)}`);
+        assert.ok(m.z + m.h <= h * 1.02 + 4, `${what}: a ${m.shape} stands ${(m.z + m.h).toFixed(1)} m high`);
+      }
+      // what grows on it grows on one of its roofs
+      for (const t of trees) if (t.z !== undefined) assert.ok(masses.some((m) => Math.abs(m.z + m.h - t.z!) < 1.2), `${what}: a tree at ${t.z} m on nothing`);
+    }
 });

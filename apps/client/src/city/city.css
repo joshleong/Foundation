@@ -1,5 +1,59 @@
-/* A city card (CityView.tsx, CityPlate.tsx). The picture is a canvas on the --city-* tokens; what stands over it is
+/* A city (CityView.tsx, CityPlate.tsx). The picture is a canvas on the --city-* tokens; what stands over it is
    glass and words on the room's own. */
+
+/* On the grid it has no card (2026-12-25, Josh: "They don't have to be contained in cards, they can just live in the
+   sections"): no paper, no edge, no shadow and no bar of its own height. Its ground is the section's. Picked, a dashed
+   line shows how much of the section it keeps and its bar floats over its head, as a note without its paper does. */
+.frame-card.is-landed:not(:fullscreen):not(.is-expanded-file) {
+  background: transparent;
+  border-style: dashed;
+  border-color: transparent;
+  box-shadow: none;
+}
+.frame-card.is-landed.is-landed:not(:fullscreen):not(.is-expanded-file):not(.media-card):has(> .frame-header) {
+  --card-head: 0px;
+}
+.frame-card.is-landed.ctx-active:not(:fullscreen):not(.is-expanded-file),
+.frame-card.is-landed[data-menu-for]:not(:fullscreen):not(.is-expanded-file),
+.frame-anchor.dragging .frame-card.is-landed {
+  border-color: color-mix(in srgb, var(--color-frost) 62%, transparent);
+  box-shadow: none;
+  translate: none;
+}
+.frame-card.is-landed:not(:fullscreen):not(.is-expanded-file) > .frame-body,
+.frame-card.is-landed:not(:fullscreen):not(.is-expanded-file) .panel-inner {
+  background: transparent;
+}
+.frame-card.is-landed:not(:fullscreen):not(.is-expanded-file):not(.ctx-active):not([data-menu-for]) > .frame-header:not(:focus-within) {
+  opacity: 0;
+}
+/* its two landings are for joining it to another city: out of the way until it is picked */
+.frame-card.is-landed:not(:fullscreen):not(.is-expanded-file):not(.ctx-active):not([data-menu-for]) > .port-rail {
+  opacity: 0;
+}
+/* who worked on it last keeps their mark at its corner, without the ring that would draw the card round it again */
+.frame-anchor:has(.frame-card.is-landed:not(:fullscreen):not(.ctx-active)) .trail-edge {
+  display: none;
+}
+/* an agent at work in it is a soft light round its ground: no band, which would be a card's edge */
+.agent-ring.is-city :is(.agent-ring-band, .agent-ring-run) {
+  display: none;
+}
+.agent-ring.is-city .agent-ring-glow {
+  stroke-width: 34;
+  filter: blur(24px);
+}
+/* far off it is still called by its name, as on a map: words over it, on no bar */
+[data-far] .frame-card.is-landed > .far-name {
+  background: none;
+  box-shadow: none;
+  text-align: center;
+  text-shadow: 0 0 6px var(--color-void), 0 0 18px var(--color-void);
+}
+.city-plate.is-open {
+  overflow: visible;
+  background: none;
+}
 .panel-body.panel-city {
   overflow: hidden;
 }
@@ -89,8 +143,23 @@
   visibility: hidden;
 }
 /* drawn too small to read, its name stands over the card instead (components/far-detail.css) */
-[data-far] .panel-card:not(:fullscreen, .is-expanded-file) :is(.city-title, .city-enter, .city-open) {
+[data-far] .panel-card:not(:fullscreen):not(.is-expanded-file) :is(.city-title, .city-enter, .city-open) {
   display: none;
+}
+/* on its section a city is named as a map names one: words on the ground, a little of the paper round them */
+.city-plate.is-open > .city-title {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  text-shadow: 0 0 3px var(--color-void), 0 0 8px var(--color-void), 0 0 16px var(--color-void);
+}
+.city-plate.is-open > .city-enter {
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.ctx-active .city-plate.is-open > .city-enter,
+.city-plate.is-open > .city-enter:focus-visible {
+  opacity: 1;
 }
 .city-enter {
   position: absolute;
@@ -408,6 +477,11 @@
   padding: var(--space-3) 0;
   border-top: 1px solid var(--color-line);
 }
+@media (hover: hover) {
+  .city-face:hover .city-plate.is-open > .city-enter {
+    opacity: 1;
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .city-citizen:hover,
   .city-place:hover span {
@@ -448,7 +522,9 @@
 
 /* ways between cities, drawn on the wire's route in the plate's own colours (ways.tsx) */
 .city-way-line {
-  --way-road: color-mix(in srgb, var(--city-night-highway) calc(var(--night) * 100%), var(--city-day-highway));
+  /* a metre of the cities it joins (ways.tsx); a road is 30 of them wide and a railway 10, as on their own ground */
+  --way-k: 0.5;
+  --way-road: color-mix(in srgb, color-mix(in srgb, var(--city-lamp) 38%, var(--city-night-highway)) calc(var(--night) * 100%), var(--city-day-highway));
   --way-mark: color-mix(in srgb, var(--city-night-mark) calc(var(--night) * 100%), var(--city-day-mark));
   --way-iron: color-mix(in srgb, var(--city-night-mark) calc(var(--night) * 100%), var(--city-day-ink));
   --way-bed: color-mix(in srgb, var(--city-night-plant) calc(var(--night) * 100%), var(--city-day-plant));
@@ -462,29 +538,29 @@
 }
 .city-way-line .way-edge {
   stroke: var(--way-mark);
-  stroke-width: 24;
+  stroke-width: calc(33px * var(--way-k));
 }
 .city-way-line .way-bed {
   stroke: var(--way-road);
-  stroke-width: 20;
+  stroke-width: calc(30px * var(--way-k));
 }
 .city-way-line .way-line {
   stroke: var(--way-mark);
-  stroke-width: 1.6;
-  stroke-dasharray: 10 10;
+  stroke-width: calc(1.6px * var(--way-k));
+  stroke-dasharray: calc(14px * var(--way-k)) calc(12px * var(--way-k));
 }
 .city-way-line[data-city-way="rail"] .way-edge {
   stroke: var(--way-bed);
-  stroke-width: 16;
+  stroke-width: calc(14px * var(--way-k));
 }
 .city-way-line[data-city-way="rail"] .way-bed {
   stroke: var(--way-iron);
-  stroke-width: 10;
-  stroke-dasharray: 2.4 4;
+  stroke-width: calc(10px * var(--way-k));
+  stroke-dasharray: calc(2.4px * var(--way-k)) calc(4px * var(--way-k));
 }
 .city-way-line[data-city-way="rail"] .way-line {
   stroke: var(--way-iron);
-  stroke-width: 4.6;
+  stroke-width: calc(4.6px * var(--way-k));
   stroke-dasharray: none;
 }
 .city-way-line[data-city-way="air"] :is(.way-edge, .way-bed) {

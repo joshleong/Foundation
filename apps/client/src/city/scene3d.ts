@@ -12,6 +12,7 @@ import { buildingHeight, CITY_H, CITY_W, type City, type Pt } from "@foundation/
 import { paintGround, paintStreetLight, readLooks, type Light, type View } from "./draw";
 import { makeLife } from "./life";
 import { along, type CityPlan, type Mass } from "./plan";
+import { BLADE_FRONT, PROFILE, SKINS, type MassShape } from "./forms";
 
 export interface Standing {
   setLight(l: Light): void;
@@ -26,6 +27,11 @@ export interface Standing {
 
 const X = (x: number) => x - CITY_W / 2;
 const Z = (y: number) => y - CITY_H / 2;
+
+/** a window and the wall beside it, in metres along a wall */
+const BAY = 4.2;
+/** the windows round an upright round wall or a dome, a whole number so none is cut where the wall meets itself; 0 on a flat one, which is measured along its face */
+export const baysRound = (m: Pick<Mass, "shape" | "w" | "d">) => (m.shape === "round" || m.shape === "dome" ? Math.max(3, Math.round((Math.PI * (m.w + m.d)) / 2 / BAY)) : 0);
 
 function gable(): THREE.BufferGeometry {
   // a unit house: walls to 0.62 of its height, then two slopes to a ridge along its x
@@ -44,6 +50,83 @@ function gable(): THREE.BufferGeometry {
   g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
   g.computeVertexNormals();
   return g;
+}
+
+/** a form turned on a wheel, one across and one high: its outline (forms.ts), and how deep its ribs stand out */
+function turnedForm(at: (t: number) => number, levels: readonly number[], ribs: number, depth: number): THREE.BufferGeometry {
+  const round = ribs ? ribs * 6 : 40;
+  const p: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  for (const t of levels)
+    for (let i = 0; i <= round; i++) {
+      const a = (i / round) * Math.PI * 2;
+      const r = Math.max(0.0001, at(t)) * 0.5 * (ribs ? 1 - depth * Math.pow(0.5 - 0.5 * Math.cos(a * ribs), 3) : 1);
+      p.push(Math.sin(a) * r, t, Math.cos(a) * r);
+      uv.push(i / round, t);
+    }
+  const row = round + 1;
+  for (let j = 0; j < levels.length - 1; j++)
+    for (let i = 0; i < round; i++) {
+      const q = j * row + i;
+      index.push(q, q + 1, q + row, q + 1, q + row + 1, q + row);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  // where it meets itself, both sides look the same way
+  const n = g.attributes.normal as THREE.BufferAttribute;
+  for (let j = 0; j < levels.length; j++) {
+    const [q, e] = [j * row, j * row + round];
+    const v = new THREE.Vector3(n.getX(q) + n.getX(e), n.getY(q) + n.getY(e), n.getZ(q) + n.getZ(e)).normalize();
+    n.setXYZ(q, v.x, v.y, v.z);
+    n.setXYZ(e, v.x, v.y, v.z);
+  }
+  const last = at(levels[levels.length - 1]);
+  if (last < 0.05) return g.toNonIndexed();
+  return joined([g.toNonIndexed(), new THREE.CircleGeometry(last * 0.5, 40).rotateX(-Math.PI / 2).translate(0, 1, 0).toNonIndexed()]);
+}
+/** several solids as one */
+function joined(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const [name, size] of [["position", 3], ["normal", 3], ["uv", 2]] as const) {
+    const all = list.map((x) => (x.attributes[name]?.array as Float32Array | undefined) ?? new Float32Array(x.attributes.position.count * size));
+    const out = new Float32Array(all.reduce((n, x) => n + x.length, 0));
+    all.reduce((at, x) => (out.set(x, at), at + x.length), 0);
+    g.setAttribute(name, new THREE.BufferAttribute(out, size));
+  }
+  list.forEach((x) => x.dispose());
+  return g;
+}
+/** a box whose top slopes to the front, drawn in a little as it climbs */
+function blade(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0).toNonIndexed();
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.5) p.setXYZ(i, p.getX(i) * 0.7, p.getZ(i) > 0 ? BLADE_FRONT : 1, p.getZ(i) > 0 ? 0.36 : p.getZ(i));
+  g.computeVertexNormals();
+  return g;
+}
+/** a half round along x, its ends closed */
+function vault(): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-0.5, 0);
+  s.absellipse(0, 0, 0.5, 1, Math.PI, 0, true);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 28 }).translate(0, 0, -0.5).rotateY(Math.PI / 2);
+  return g.index ? g.toNonIndexed() : g;
+}
+function hoop(): THREE.BufferGeometry {
+  const s = new THREE.Shape().absarc(0, 0.5, 0.5, 0, Math.PI * 2, false);
+  s.holes.push(new THREE.Path().absarc(0, 0.5, 0.41, 0, Math.PI * 2, true));
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 40 }).translate(0, 0, -0.5);
+  return g.index ? g.toNonIndexed() : g;
+}
+/** a tree a metre in radius: a leaning trunk and three heads of leaf */
+function crown(): THREE.BufferGeometry {
+  const head = (x: number, y: number, z: number, r: number) => new THREE.IcosahedronGeometry(r, 0).scale(1, 0.76, 1).translate(x, y, z);
+  return joined([head(0, 1.55, 0, 0.78), head(0.42, 1.25, 0.26, 0.56), head(-0.4, 1.3, -0.2, 0.6)].map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 export function standIn(host: HTMLElement, city: City, plan: CityPlan, start: Light, from: { cx: number; cy: number; k: number }, still: boolean): Standing {
@@ -106,49 +189,135 @@ export function standIn(host: HTMLElement, city: City, plan: CityPlan, start: Li
   under.position.y = -1.2;
   scene.add(floor, under);
 
-  // the houses
-  const uniforms = { uNight: { value: 0 }, uWarm: { value: col(looks.window) }, uCool: { value: col(looks.windowCool) }, uPane: { value: col(looks.day.glass) } };
+  // the houses. What a face is (forms.ts Skin) is one number an instance; its detail is worked out here, floor by floor
+  const uniforms = {
+    uNight: { value: 0 },
+    uWarm: { value: col(looks.window) },
+    uCool: { value: col(looks.windowCool) },
+    uPane: { value: col(looks.day.glass) },
+    uSky: { value: col(looks.day.pool) },
+    uLeaf: { value: col(looks.day.tree) },
+  };
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 lit;\nvarying vec3 vAt;\nvarying vec3 vOut;\nvarying vec4 vLit;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvec4 cw = instanceMatrix * vec4(position, 1.0);\nvAt = cw.xyz;\nvOut = normalize(mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));\nvLit = lit;");
+      .replace("#include <common>", "#include <common>\nattribute vec4 lit;\nattribute vec2 kind;\nvarying vec2 vWall;\nvarying vec3 vOut;\nvarying vec3 vAt;\nvarying float vRise;\nflat varying vec4 vLit;\nflat varying float vSkin;")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vec4 cw = instanceMatrix * vec4(position, 1.0);
+        vOut = normalize(mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));
+        vec2 way = vec2(-vOut.z, vOut.x) / max(length(vOut.xz), 0.001);
+        vWall = vec2(kind.x > 0.0 ? uv.x * kind.x : dot(cw.xz, way) / ${BAY.toFixed(1)}, cw.y / 3.6);
+        vAt = cw.xyz;
+        vRise = position.y * length(instanceMatrix[1].xyz);
+        vLit = lit;
+        vSkin = kind.y;`,
+      );
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uNight;\nuniform vec3 uWarm;\nuniform vec3 uCool;\nuniform vec3 uPane;\nvarying vec3 vAt;\nvarying vec3 vOut;\nvarying vec4 vLit;\nfloat dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }")
+      .replace(
+        "#include <common>",
+        `#include <common>
+        uniform float uNight;
+        uniform vec3 uWarm;
+        uniform vec3 uCool;
+        uniform vec3 uPane;
+        uniform vec3 uSky;
+        uniform vec3 uLeaf;
+        varying vec2 vWall;
+        varying vec3 vOut;
+        varying vec3 vAt;
+        varying float vRise;
+        flat varying vec4 vLit;
+        flat varying float vSkin;
+        float dice(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float band(float x, float a, float b, float soft) { return smoothstep(a - soft, a + soft, x) * (1.0 - smoothstep(b - soft, b + soft, x)); }
+        float seamAt(float x, float wide) { float d = abs(fract(x + 0.5) - 0.5); return 1.0 - smoothstep(wide, wide + fwidth(x) * 1.2, d); }`,
+      )
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-        if (abs(vOut.y) < 0.25) {
-          vec2 way = normalize(vec2(-vOut.z, vOut.x));
-          vec2 at = vec2(dot(vAt.xz, way) / 4.2, vAt.y / 3.6);
-          vec2 cell = floor(at);
-          vec2 in1 = fract(at);
-          float far = clamp(fwidth(at.y) * 1.6, 0.0, 1.0);
-          float pane = step(0.2, in1.x) * step(in1.x, 0.8) * step(0.28, in1.y) * step(in1.y, 0.82);
-          float roll = dice(cell + vLit.x * 97.0);
-          float on = step(roll, vLit.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uPane, mix(pane, 0.32, far) * (0.34 + vLit.z * 0.4) * (1.0 - uNight));
-          vec3 shine = mix(uWarm, uCool, step(roll, vLit.y * 0.24));
-          totalEmissiveRadiance += shine * uNight * mix(pane * on, 0.32 * vLit.y, far) * (0.55 + 0.45 * dice(cell.yx));
+        float side = 1.0 - smoothstep(0.25, 0.35, abs(vOut.y));
+        float day = 1.0 - uNight;
+        vec3 eye = normalize(cameraPosition - vAt);
+        float graze = pow(1.0 - clamp(abs(dot(normalize(vOut), eye)), 0.0, 1.0), 3.0);
+        // the ground and the floor below keep the sky from a wall's foot
+        diffuseColor.rgb *= mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 7.0, vRise)), side);
+        float far = clamp(fwidth(vWall.y) * 1.6, 0.0, 1.0);
+        vec2 cell = floor(vWall);
+        vec2 in1 = fract(vWall);
+        vec2 px = clamp(fwidth(vWall), 0.0005, 0.25);
+        if (vSkin < 0.5) {
+          if (side > 0.5) {
+            // three ways a wall is opened: a long band, deep square windows, tall slots
+            float how = floor(vLit.x * 2.999);
+            vec4 o = how < 0.5 ? vec4(0.03, 0.97, 0.30, 0.80) : how < 1.5 ? vec4(0.17, 0.83, 0.24, 0.82) : vec4(0.30, 0.70, 0.08, 0.92);
+            float pane = band(in1.x, o.x, o.y, px.x) * band(in1.y, o.z, o.w, px.y);
+            // set back: the head of the opening shades the glass, and its sill takes the sun
+            float deep = band(in1.y, o.w - 0.14, o.w, px.y) + 0.7 * band(in1.x, o.x, o.x + 0.06, px.x);
+            float sill = band(in1.x, o.x, o.y, px.x) * band(in1.y, o.z - 0.07, o.z, px.y);
+            float roll = dice(cell + floor(vLit.x * 97.0));
+            float on = step(roll, vLit.y);
+            vec3 glass = mix(uPane * (0.55 + 0.35 * roll), uSky * 1.25, clamp(graze + 0.22 * in1.y, 0.0, 1.0));
+            glass *= 1.0 - 0.5 * clamp(deep, 0.0, 1.0);
+            float mullion = how < 0.5 ? seamAt(vWall.x * 2.0, 0.035) : 0.0;
+            glass = mix(glass, diffuseColor.rgb, mullion * 0.8);
+            diffuseColor.rgb *= 1.0 + 0.16 * sill * (1.0 - far);
+            // the panels the wall is made of
+            diffuseColor.rgb *= 1.0 - 0.09 * (1.0 - far) * max(seamAt(vWall.x * 0.5, 0.008), seamAt(vWall.y, 0.012));
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(glass, mix(diffuseColor.rgb, uPane, 0.42), far), mix(pane, 1.0, far) * mix(0.1, 1.0, day));
+            vec3 shine = mix(uWarm, uCool, step(roll, vLit.y * 0.24));
+            float room = 0.55 + 0.45 * dice(cell.yx);
+            float ceiling = 0.72 + 0.28 * smoothstep(o.z, o.w, in1.y);
+            totalEmissiveRadiance += shine * uNight * mix(pane * on * ceiling * (1.0 - 0.5 * mullion), 0.3 * vLit.y, far) * room;
+          }
+        } else if (vSkin < 1.5) {
+          // blank mineral: nothing but its joints, and the light that washes a landmark
+          if (side > 0.5) diffuseColor.rgb *= 1.0 - 0.10 * (1.0 - far) * max(seamAt(vWall.x * 0.5, 0.008), seamAt(vWall.y * 0.5, 0.008));
+        } else if (vSkin < 2.5) {
+          float bars = side > 0.5 ? max(seamAt(vWall.x * 1.5, 0.05), seamAt(vWall.y, 0.06)) : max(seamAt(vAt.x / 2.4, 0.04), seamAt(vAt.z / 2.4, 0.04));
+          float roll = dice(cell + floor(vLit.x * 61.0));
+          vec3 glass = mix(uPane * (0.6 + 0.2 * roll), uSky * 1.3, clamp(graze + (side > 0.5 ? 0.0 : 0.3), 0.0, 1.0));
+          diffuseColor.rgb = mix(glass, vec3(0.86), bars * 0.7 * (1.0 - far)) * mix(0.25, 1.0, day);
+          totalEmissiveRadiance += mix(uWarm, uCool, step(0.8, vLit.x)) * uNight * (0.34 + 0.34 * roll) * (1.0 - 0.75 * bars * (1.0 - far));
+        } else if (vSkin < 3.5) {
+          float tuft = dice(floor(vAt.xz * 1.7));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uLeaf * mix(0.12, 1.0, day), 0.35 * tuft);
+        } else if (vSkin < 4.5) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, uSky * 1.35, day * clamp(graze * 1.6, 0.0, 0.8));
+          totalEmissiveRadiance += uCool * uNight * graze * 0.12;
+        } else if (vSkin < 5.5) {
+          diffuseColor.rgb *= 0.8 + 0.4 * seamAt(vWall.y * 2.0, 0.12);
         } else {
-          totalEmissiveRadiance += uCool * uNight * vLit.w * 0.05;
+          totalEmissiveRadiance += diffuseColor.rgb * mix(0.5, 1.6, uNight);
         }
-        totalEmissiveRadiance += uWarm * uNight * vLit.w * 0.07;`,
+        // pale walls light each other: by day their shaded sides stay pale, a little cool
+        if (vSkin < 1.5) totalEmissiveRadiance += diffuseColor.rgb * vec3(0.96, 0.97, 1.06) * 0.2 * day * side;
+        if (vSkin < 1.5) totalEmissiveRadiance += uWarm * uNight * vLit.w * mix(0.05, 0.05 + 0.16 * (1.0 - smoothstep(0.0, 16.0, vRise)), side);`,
       );
   };
-  const shapes: Record<Mass["shape"], THREE.BufferGeometry> = {
-    box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0).toNonIndexed(),
-    round: new THREE.CylinderGeometry(0.5, 0.5, 1, 28).translate(0, 0.5, 0).toNonIndexed(),
+  const flat = (g: THREE.BufferGeometry) => g.toNonIndexed();
+  const shapes: Record<MassShape, THREE.BufferGeometry> = {
+    box: flat(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)),
+    round: flat(new THREE.CylinderGeometry(0.5, 0.5, 1, 40).translate(0, 0.5, 0)),
     gable: gable(),
-    dome: new THREE.SphereGeometry(0.5, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1).toNonIndexed(),
-    spire: new THREE.ConeGeometry(0.62, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0).toNonIndexed(),
+    dome: turnedForm(PROFILE.dome, [0, 0.17, 0.34, 0.5, 0.64, 0.77, 0.87, 0.94, 0.985, 1], 0, 0),
+    spire: flat(new THREE.ConeGeometry(0.62, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0)),
+    shaft: turnedForm(PROFILE.shaft, [0, 0.015, 0.035, 0.06, 0.09, 0.12, 0.16, 0.2, 0.24, 0.5, 1], 10, 0.24),
+    drum: turnedForm(PROFILE.drum, [0, 0.08, 0.17, 0.28, 0.42, 0.62, 1], 40, 0.05),
+    blade: blade(),
+    vault: vault(),
+    hoop: hoop(),
   };
+  shapes.spire.computeVertexNormals(); // four flat faces, or its windows are measured round a cone
   const tint = new Map<Light, Map<Mass["shape"], THREE.Color[]>>();
   const bodies = new Map<Mass["shape"], THREE.InstancedMesh>();
   const toneOf = (m: Mass, light: Light) => {
     const look = looks[light];
-    if (m.mark) return col(look["mark-roof"]);
+    if (m.skin === "turf") return col(look[m.seed > 0.5 ? "turf-2" : "turf"]);
+    if (m.skin !== "wall" && m.skin !== "plain") return col(look[m.skin]);
+    if (m.shape !== "gable" && m.mark) return col(look["mark-roof"]);
     if (m.shape === "gable") return col([look["tile-0"], look["tile-1"], look["tile-2"]][Math.floor(m.seed * 2.99)]);
     return col([look["roof-0"], look["roof-1"], look["roof-2"], look["roof-3"]][Math.floor(m.seed * 3.99)]);
   };
@@ -158,6 +327,7 @@ export function standIn(host: HTMLElement, city: City, plan: CityPlan, start: Li
     if (!list.length) continue;
     const mesh = new THREE.InstancedMesh(shapes[shape], material, list.length);
     const lit = new Float32Array(list.length * 4);
+    const kind = new Float32Array(list.length * 2);
     list.forEach((m, i) => {
       o.position.set(X(m.x), m.z, Z(m.y));
       o.rotation.set(0, (-m.turn * Math.PI) / 180, 0);
@@ -165,8 +335,10 @@ export function standIn(host: HTMLElement, city: City, plan: CityPlan, start: Li
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
       lit.set([m.seed, m.mark ? 0.62 : m.use === "work" ? 0.56 : m.use === "industry" ? 0.16 : 0.36, m.z + m.h > 34 ? m.seed : 0, m.mark ? 1 : 0], i * 4);
+      kind.set([baysRound(m), SKINS.indexOf(m.skin)], i * 2);
     });
     shapes[shape].setAttribute("lit", new THREE.InstancedBufferAttribute(lit, 4));
+    shapes[shape].setAttribute("kind", new THREE.InstancedBufferAttribute(kind, 2));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     bodies.set(shape, mesh);
@@ -177,19 +349,25 @@ export function standIn(host: HTMLElement, city: City, plan: CityPlan, start: Li
     scene.add(mesh);
   }
 
-  // the trees, two tones of one crown
+  // the trees, two tones of one crown, each on its trunk; on a roof, from the roof
   const crowns = ["tree", "tree-2"] as const;
+  const leaf = crown();
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.12, 1.3, 5).translate(0, 0.65, 0), new THREE.MeshLambertMaterial({ color: col(looks.day.ink) }), plan.trees.length);
+  trunks.frustumCulled = false;
+  scene.add(trunks);
+  let planted = 0;
   const woods = crowns.map((tone, n) => {
     const list = plan.trees.filter((t) => t.tone < 0.55 === (n === 0));
-    const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ flatShading: true }), list.length);
+    const mesh = new THREE.InstancedMesh(leaf, new THREE.MeshLambertMaterial({ flatShading: true }), list.length);
     list.forEach((t, i) => {
-      o.position.set(X(t.x), t.r * 0.86, Z(t.y));
-      o.rotation.set(0, t.tone * 6, 0);
-      o.scale.set(t.r * 0.92, t.r * (0.95 + 0.3 * t.tone), t.r * 0.92);
+      o.position.set(X(t.x), t.z ?? 0, Z(t.y));
+      o.rotation.set(0, t.tone * 40, 0);
+      o.scale.set(t.r, t.r * (0.95 + 0.4 * t.tone), t.r);
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
+      trunks.setMatrixAt(planted++, o.matrix);
     });
-    mesh.castShadow = true;
+    mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     scene.add(mesh);
     return { mesh, tone };
