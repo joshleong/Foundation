@@ -418,9 +418,14 @@
   background: none;
   cursor: inherit;
 }
-/* the whole card is the press; what is on it that can be pressed stands over that */
+/* The whole card is the press, under its face: the face lets a press through, but for what on it has its own.
+   (Not a z-index on the button: the face is a layer of its own, and nothing in it could rise over the press.) */
+.vw-card .vc {
+  z-index: var(--z-content);
+  pointer-events: none;
+}
 .vw-card .v-round {
-  z-index: var(--z-overlay);
+  pointer-events: auto;
 }
 @media (hover: hover) {
   .vw:not([data-open]) .vw-card:not(.is-held):hover .vc {

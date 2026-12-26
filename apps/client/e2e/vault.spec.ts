@@ -41,6 +41,16 @@ test("a card comes out of the pile, shows and copies a line, and goes back", asy
   await expect(v.getByRole("button", { name: "Open Claude, lab agents" })).toBeVisible();
 });
 
+test("a key is copied straight from the pile, and its card stays where it is", async ({ page }) => {
+  const v = pane(page, "Open");
+  for (const [copy, title] of [["Copy Passcode", "Shop iPhone"], ["Copy Secret key", "Supabase, workshop"], ["Copy Password", "Bench computer"]]) {
+    await v.getByRole("button", { name: copy }).click();
+    await expect(v.locator("[data-card]", { hasText: title }).getByText("Copied for 45 s")).toBeVisible();
+    await expect(v.getByRole("button", { name: `Open ${title}` })).toBeVisible();
+  }
+  await expect(v.getByRole("button", { name: "Put the card back" })).toHaveCount(0);
+});
+
 test("a card is added, changed and removed", async ({ page }) => {
   const v = pane(page, "Open");
   await press(v, "Add a card");
