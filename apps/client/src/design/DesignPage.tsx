@@ -5,6 +5,7 @@
  */
 
 import { SendDemo } from "./SendDemo";
+import { VaultDemo } from "./VaultDemo";
 import { CodeSessionsDemo } from "./CodeSessionsDemo";
 import { MenuArrangeDemo, MenuMarksDemo } from "./MenuArrangeDemo";
 import { GridOffsetChoice } from "../shell/Profile";
@@ -387,7 +388,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "The vault", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -2024,6 +2025,10 @@ function DesignSections() {
 
       <Section title="Send to a device" note={`2026-12-24, Josh: "the features of LocalSend, using our Rust engine ... the ability to send files around easily built into Foundation ... see the devices on the network, add Tailscale clients and reach out to devices we know Foundation is installed on." Send lives in the Clipboard, under the deck, on the same glass. One pane: Send and this device's name, Look for devices (the radar; it fades while looking), and Receive, a switch that is the one green thing because receiving is a state, like Live; off, nothing on this device listens. Devices are chips in a grid of 148 px minimum, grouped Yours, Your team's, Nearby and On your tailnet: a glyph tile (phone or computer), the name, and under it in 11 px mist the owner's colour dot and name (only from the team's list, never from the network), then how it was found or when it was last seen. A chip that can take a send is at full ink; one seen but not encrypted, or not here now, steps back. Drop files on a chip, pull a clip onto it, or press it for Files… and The clipboard's words; a chip that is taking a drop gets the blue ring. A send in flight is a 3 px blue bar and its bytes in tabular figures; Sent is green, Declined amber. Someone asking to send you something is a card of strong glass at the bottom right, over the app: who, what (3 photos · 8.3 MB), the words themselves if it is words, Decline and Accept (the main action, ink on the room). What arrived is the Received tab: words on panel paper with Copy, files with Open and Show; pictures also become clips under Captures, from the device that sent them.`}>
         <SendDemo />
+      </Section>
+
+      <Section title="The vault" note={`2026-12-25, Josh: "a passwords and api key vault in clipboard ... using a pin code like in airformdata room a fun marimba tone ... thoughtfully designed cards as if it were iOS wallet, make it fun and physical, stack them and make them easy to pull out." The Clipboard's Vault tab, and the iPhone app's. Locked, it is a passcode pad you play: nine glass bars of a marimba (1 to 9 on the keyboard), a dot for each note; a struck bar flashes, lets go a ring and sounds; the wrong tune is a low knock and a shake, with amber dots; the right one climbs. Open, it is a wallet: dyed cards at a bank card's 1.586, heads showing at 56 px, the front one whole at the foot. Press one or pull it up and it slides out to the top with its lines under it while the rest drop into a pile; press or pull it down to put it back. What a card is shows in how it is made: a key has a chip, a computer its vents, an iPhone its outline, a service is a pass with notched sides. The dyes and monograms are our own, never a vendor's. A secret is dots until Show, which hides it again after 30 seconds; Copy is on every head in the stack, says how long the copy lasts, and never passes through the page. Below, pretend vaults with made-up cards: the locked one's tune is 7 8 9 4 5 6.`}>
+        <VaultDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">

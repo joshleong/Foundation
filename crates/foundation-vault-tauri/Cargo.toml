@@ -1,0 +1,36 @@
+[package]
+name = "foundation-vault-tauri"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The clipboard's vault (docs/vault.md) as a Tauri plugin, shared by Foundation's desktop and iPhone shells: its commands, and what only a system can do (its safe, passkeys, a clipboard that forgets, drives)."
+links = "tauri-plugin-vault"
+
+[dependencies]
+foundation-vault = { path = "../foundation-vault" }
+tauri = { version = "2" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = "1"
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Networking_WindowsWebServices", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_DataExchange", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Memory", "Win32_System_StationsAndDesktops"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+security-framework = "3.7"
+getrandom = "0.3"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSDictionary", "NSDate", "NSValue"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", features = ["NSPasteboard"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-ui-kit = { version = "0.3", features = ["UIPasteboard"] }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dev-dependencies]
+tempfile = "3"

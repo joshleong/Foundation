@@ -484,3 +484,14 @@ body {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+
+/* ---------- the vault (Vault.tsx, docs/vault.md): its own dark room, day and night ---------- */
+
+.vault-stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  /* the pile it puts away goes under the foot of the room, not over the tabs */
+  overflow: hidden;
+  background: var(--color-room-shade);
+}
