@@ -69,7 +69,7 @@ Each is tested in `apps/chatserver/tests/grids.rs` (real HTTP and sockets, two i
 - **A restricted grid stays with its people** (the Node rule, `members.ts`): it is seen only by the people on its
   list (by the address they sign in with) and admins. To anyone else its list entry, routes, socket, export and
   files answer as a grid that isn't there. Restricted is the grid's own mark, so taking the last person off does
-  not open it. An admin sets it (`GET`/`POST /api/boards/:id/members { restricted?, add?, remove? }`); every
+  not open it. An admin sets it in the grid's ⓘ pane, under **Who can see it** (`GET`/`POST /api/boards/:id/members { restricted?, add?, remove? }`); every
   window on the grid is then closed and asked again, on every instance, and an open socket is re-checked every
   25 s in case that event was missed. The company's grid is never restricted.
 - **A grid's files are the grid's**: whoever may see the grid may open them, and nobody else, the person who
@@ -241,8 +241,10 @@ from the repository root. `GRID_HISTORY_SHOTS` chooses a folder for synthetic sc
 
 ## Moving a grid here, and back
 
-`scripts/seed-chatserver.mjs`, tested on made-up data only (`apps/chatserver/tests/seed.mjs`). **It has not been
-run on a real grid or against the live server, and must not be until the list under "Blocked until" is done.**
+`scripts/seed-chatserver.mjs`, tested on made-up data (`apps/chatserver/tests/seed.mjs`). **It has been
+run once on a real grid against the live server (2026-12-25), on Josh's word for that grid, after a rehearsal on a local
+server and without the trial in 1 below. Any other grid still waits for the list under "Blocked until".**
+A grid opened from a kept file is refused for its history, which begins before the grid has its epoch.
 
 - **Source**: one grid in a computer's Foundation data folder (`--from`, `--board`). The script takes one
   consistent snapshot with SQLite's `vacuum into` on a read-only connection (everything committed, the `-wal`

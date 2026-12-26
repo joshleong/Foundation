@@ -4497,6 +4497,15 @@
       "area": "grid",
       "status": "review",
       "body": "Josh, 2026-12-24, “We use too many tables instead of images, and simulations, we don't render the flow of information in a beautiful way between the primitives”.\n\nBuilt: a table of times that runs as a line, a wired answer as a figure, low logic nodes whole, a picked card's whole chain, and one example grid reformatted. See DESIGN §5 and §5.1 rule 7c.\n\nLeft: Josh looks at the example's before and after, then says which of the real grids to reformat; each is done on a copy first."
+    },
+    {
+      "id": "grid-people-list",
+      "title": "Say who can see a grid, in the app",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "done",
+      "body": "Josh, 2026-12-25, “Build it”: an admin could restrict a grid on the shared server only by asking for it by hand.\n\nIn a grid's ⓘ pane, for the server's admins: everyone, or only the people listed; people added and taken off by address. The server's rules are as they were.\n\nLeft: a Foundation server of its own keeps a list for imported grids and has no route to change it, so the pane doesn't offer one there."
     }
   ]
 }
