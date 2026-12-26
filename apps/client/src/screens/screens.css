@@ -11,10 +11,13 @@
   justify-content: center;
   gap: var(--space-5);
   padding: var(--space-7);
-  background: var(--color-room-shade);
   color: var(--color-over-room);
   text-align: center;
   font-family: var(--font-sans);
+}
+/* `.f-room` clears a surface's ground, so the display's own is said with both names: dark by day too */
+.screen-page.f-room {
+  background: var(--color-room-shade);
 }
 .screen-eyebrow {
   margin: 0;
@@ -52,6 +55,10 @@
 body.is-room-screen .hud-room {
   display: none;
 }
+/* a picture the followed person opened is theirs to step through and close */
+body.is-led .image-view-bar {
+  display: none;
+}
 /* on the grid: the grid's name, small, in the corner, so the room knows what it is looking at */
 .screen-tag {
   position: fixed;
@@ -73,6 +80,7 @@ body.is-room-screen .hud-room {
 /* ---------- the Clipboard's pane ---------- */
 
 .cb-send.scr {
+  container-type: inline-size;
   margin-top: var(--space-3);
 }
 .scr-list {
@@ -196,6 +204,17 @@ body.is-room-screen .hud-room {
   gap: var(--space-2);
 }
 @container (max-width: 320px) {
+  /* a narrow pane: each picker has a line of its own, the presses share the next */
+  .scr-acts {
+    width: 100%;
+  }
+  .scr-pick {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .scr-pick > button {
+    width: 100%;
+  }
   .scr-fields {
     grid-template-columns: 1fr;
   }

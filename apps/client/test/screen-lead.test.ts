@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitView, openView, viewOf } from "../src/screens/view.ts";
+import { fitView, openView, pictureOf, viewOf } from "../src/screens/view.ts";
 
 const seen = (cam: { x: number; y: number; scale: number }, width: number, height: number) => openView({ ...cam, width, height }, { left: 0, top: 0, right: 0, bottom: 0 });
 
@@ -26,4 +26,9 @@ test("a screen of the same shape shows exactly that part; a wider or taller one 
 test("a presence that carries no real rectangle is no view", () => {
   for (const bad of [undefined, null, "x", {}, { x: 0, y: 0, w: 0, h: 5 }, { x: 0, y: 0, w: -1, h: 5 }, { x: "0", y: 0, w: 5, h: 5 }, { x: NaN, y: 0, w: 5, h: 5 }, { x: 0, y: 0, w: Infinity, h: 5 }]) assert.equal(viewOf(bad), null);
   assert.deepEqual(viewOf({ x: 1, y: 2, w: 3, h: 4, extra: 1 }), { x: 1, y: 2, w: 3, h: 4 });
+});
+
+test("a presence that names no real picture has none open", () => {
+  for (const bad of [undefined, null, "x", {}, { id: "", i: 0 }, { id: "a" }, { id: "a", i: -1 }, { id: "a", i: 1.5 }, { id: 3, i: 0 }, { id: "a".repeat(200), i: 0 }]) assert.equal(pictureOf(bad), null);
+  assert.deepEqual(pictureOf({ id: "a", i: 2, extra: 1 }), { id: "a", i: 2 });
 });

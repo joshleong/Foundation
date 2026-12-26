@@ -1,9 +1,10 @@
 /**
- * The window a room screen follows (lead.ts): it publishes the part of the grid it shows while a screen
- * follows it, and says so over the grid, with Stop. Presenting hides the pill with the rest of the
+ * The window a room screen follows (lead.ts): it publishes the part of the grid it shows, and the picture
+ * it has open full size, while a screen follows it, and says so over the grid, with Stop. Presenting hides the pill with the rest of the
  * chrome, and the screen follows each step, since Present moves this same view.
  */
 import { useEffect } from "react";
+import { shownPicture } from "../components/ImageView";
 import { camera } from "../state/camera";
 import { floorInsets, useUi } from "../state/ui";
 import { useBoardTick } from "../shell/Presence";
@@ -15,7 +16,7 @@ import "./screens.css";
 const PUBLISH_MS = 100;
 const CHECK_MS = 5000;
 /** a dropped connection takes this window off the grid for a moment: only this many misses in a row end it */
-const MISSES = 3;
+const MISSES = 5;
 
 export function ScreenLead() {
   const board = useBoardTick();
@@ -34,16 +35,17 @@ export function ScreenLead() {
     const publish = () => {
       if (!camera.width) return;
       const v = openView(camera, floorInsets());
-      const key = JSON.stringify(v);
+      const picture = shownPicture();
+      const key = JSON.stringify([v, picture]);
       if (key === last) return;
       last = key;
-      board.awareness.setLocalStateField("view", v);
+      board.awareness.setLocalState({ ...board.awareness.getLocalState(), view: v, picture });
     };
     publish();
     const t = setInterval(publish, PUBLISH_MS);
     return () => {
       clearInterval(t);
-      board.awareness.setLocalStateField("view", null);
+      board.awareness.setLocalState({ ...board.awareness.getLocalState(), view: null, picture: null });
     };
   }, [leading, board]);
 

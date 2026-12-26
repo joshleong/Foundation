@@ -38,7 +38,9 @@ What differs:
    never counted as a person (`requirePerson` refuses it), so it starts nothing.
 2. **A screen reads exactly the grid it shows, and nothing else.** `canSeeBoard` answers yes for a
    screen only for that grid. Its account role is viewer, so the sync socket is read-only and every
-   write route refuses it. Requests outside a short list of reads are refused (`screenGate`). When
+   write route refuses it. Requests outside a short list of reads are refused (`screenGate`): of its
+   grid, only what the cards draw (never its history, timeline or councils), and of any other, nothing.
+   The gate goes by who the request is, never by which headers it carries. When
    what it shows changes or stops, its open sockets are closed.
 3. **Only a person pairs, shows and stops.** Each is the person's own session's press
    (`requirePerson`), never an agent's. A viewer can do none of them. Showing needs the person to
@@ -85,9 +87,11 @@ Server: `apps/server/src/screens.ts` (table `screens`); routes:
   it never shows is `timeline/watch.css`'s, shared with watching a build). People's pointers stay,
   so the room sees who is at work. The grid's name sits in a glass pill in the corner. It frames
   the whole grid (or the shown section) and frames it again every 20 s while nobody has touched it
-  for a minute. Touch can pan and zoom it. When what it shows changes, the page reloads onto it.
+  for a minute. Touch can pan and zoom it. When it is given another grid, or the server has been
+  updated, the page loads again by itself.
 - **In the Clipboard** (the top bar's tool and the tray's window): a **Screens** pane. Each screen
-  shows its name, kind and state (Showing *grid*, Ready, Offline). Pick a grid and press **Show**;
+  shows its name, kind and state (Showing *grid*, Ready, Offline). Pick a grid, and one of its sections if
+  only that is wanted, and press **Show**;
   **Stop** clears it. **Follow me** puts up the grid open in this window and keeps the screen on what
   this window shows, as you move, zoom and **Present** (P). **Pair a screen** takes the code, a name and the kind.
 
@@ -100,15 +104,17 @@ Present moves the same view, so presenting steps the wall too. A pill over the g
 follows you, with Stop. A touch on the screen holds its view for 8 seconds, then the presenter has it
 back. Code: `apps/client/src/screens/lead.ts`, `view.ts`, `ScreenLead.tsx`.
 
-It isn't in the tray's window, which has no grid open to follow.
+A picture or a pile opened full size goes up on the screen too, steps with the presenter, and closes when
+they close it (`picture` in the same presence). If their connection drops for a moment the screen stays on
+what it showed, and follows again when they are back.
+
+It isn't in the tray's window, which has no grid open to follow. Opening another grid ends it, on purpose:
+a grid goes up on a wall only when a person presses for that grid.
 
 ## Not done here
 
-- **A section from the pane:** the route takes `section`, and the screen frames it; the pane offers
-  only whole grids.
-- **Following across grids:** opening another grid ends it; press Follow me there.
-- **What opens over the grid** (a picture or a pile full size, a card's editor) stays on the
-  presenter's own window: the screen follows the view, not the window.
+- **What else opens over the grid** (a card's editor, a sheet, the neuron view) stays on the presenter's
+  own window.
 - **Casting** to a TV with no browser (Chromecast, AirPlay), and the Vibe Board's own screen
   mirroring. Both work today without Foundation for a window, but they send video, not the grid.
 - **HTTPS on the network:** On your network is plain http (SPEC §7).

@@ -13,6 +13,12 @@ export function viewOf(v: unknown): ViewRect | null {
   return r.w! > 0 && r.h! > 0 ? { x: r.x!, y: r.y!, w: r.w!, h: r.h! } : null;
 }
 
+/** the picture someone has open full size, from their presence: a card's id and which of its pictures, or none */
+export function pictureOf(v: unknown): { id: string; i: number } | null {
+  const p = v as { id?: unknown; i?: unknown } | null | undefined;
+  return p && typeof p.id === "string" && p.id.length > 0 && p.id.length <= 128 && Number.isInteger(p.i) && (p.i as number) >= 0 ? { id: p.id, i: p.i as number } : null;
+}
+
 /** the part of the grid showing in the open paper: what is left of the window between its panes and bars */
 export function openView(c: { x: number; y: number; scale: number; width: number; height: number }, f: { left: number; top: number; right: number; bottom: number }): ViewRect {
   return { x: (f.left - c.x) / c.scale, y: (f.top - c.y) / c.scale, w: (c.width - f.left - f.right) / c.scale, h: (c.height - f.top - f.bottom) / c.scale };

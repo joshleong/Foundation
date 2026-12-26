@@ -13,6 +13,8 @@ import "../capture/capture.css";
 import "../send/send.css";
 import "../screens/screens.css";
 
+const SECTIONS: Record<string, Array<{ id: string; name: string }>> = { fan: [{ id: "s1", name: "Rotor" }, { id: "s2", name: "Test results" }] };
+const sectionsOf = async (board: string) => SECTIONS[board] ?? [];
 const NOW = Date.now();
 const GRIDS = [
   { id: "fan", name: "Fan programme", role: "member" },
@@ -20,7 +22,7 @@ const GRIDS = [
   { id: "rim", name: "Rim drive v3", role: "member" },
 ] as unknown as BoardRow[];
 const SCREENS: Screen[] = [
-  { id: "a", name: "Review wall", kind: "vibe_board", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: { board: "fan", boardName: "Fan programme", section: null, follow: null, by: "Kai", at: NOW } },
+  { id: "a", name: "Review wall", kind: "vibe_board", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: { board: "fan", boardName: "Fan programme", section: "s2", follow: null, by: "Kai", at: NOW } },
   { id: "b", name: "Lobby TV", kind: "tv", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: null },
   { id: "d", name: "Meeting room", kind: "projector", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: { board: "rim", boardName: "Rim drive v3", section: null, follow: 7, by: "Josh", at: NOW } },
   { id: "c", name: "Bench Pi", kind: "browser", pairedBy: "Kai", pairedAt: NOW, online: false, lastSeen: NOW - 86_400_000, showing: null },
@@ -42,6 +44,7 @@ function Pane({ width, pairing = false, said = null, lead = true }: { width: num
         onPairCancel={() => setP(false)}
         onPair={() => setP(false)}
         onShow={() => {}}
+        sectionsOf={sectionsOf}
         onStop={() => {}}
         leading={lead ? ["d"] : null}
         onFollow={() => {}}

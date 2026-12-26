@@ -4,7 +4,8 @@
  * itself (the tray's window has none, so there it isn't offered).
  *
  * What travels (view.ts) is one rectangle of the grid, in the grid's own units, in this window's presence
- * (`view`). The screen fits it to its own size, so a laptop and a wall show the same part.
+ * (`view`), and the picture open full size in it, if one is (`picture`). The screen fits the rectangle to
+ * its own size, so a laptop and a wall show the same part.
  */
 import { useSyncExternalStore } from "react";
 import { showOnScreen, type Screen } from "./api";

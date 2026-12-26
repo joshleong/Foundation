@@ -14,10 +14,11 @@ import type { UserInfo } from "@foundation/protocol";
 import { ApiError } from "../backend/errors";
 import { api } from "../lib/api";
 import { Shell } from "../shell/Shell";
-import { requestSnap } from "../state/store";
+import { getState, requestSnap } from "../state/store";
+import { showPicture } from "../components/ImageView";
 import { setUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
-import { fitView, viewOf } from "./view";
+import { fitView, pictureOf, viewOf } from "./view";
 import { screenHello, screenMe, spacedCode, type Me, type Showing } from "./api";
 import "../timeline/watch.css";
 import "./screens.css";
@@ -42,22 +43,35 @@ function ScreenGrid({ showing }: { showing: Showing }) {
     setUi({ presenting: true, watching: true });
     // the presenting floor's faded carriers, and a screen's own rule for what it never shows (screens.css, watch.css)
     document.body.classList.add("is-presenting", "is-room-screen");
-    return () => document.body.classList.remove("is-presenting", "is-room-screen");
+    return () => document.body.classList.remove("is-presenting", "is-room-screen", "is-led");
   }, []);
   useEffect(() => {
     if (!user) return;
+    document.body.classList.toggle("is-led", showing.follow !== null);
     let touched = 0;
-    const touch = () => (touched = Date.now());
-    const followed = () => (showing.follow === null ? null : viewOf((activeBoard()?.awareness.getStates().get(showing.follow) as { view?: unknown } | undefined)?.view));
-    const frame = () => {
-      const v = followed();
-      requestSnap(v ? { kind: "view", ...fitView(v, window.innerWidth, window.innerHeight) } : showing.section ? { kind: "section", id: showing.section } : { kind: "all" });
-    };
-    // following: each move of theirs, as it reaches this screen
     let seen = "";
+    // a touch holds the view a while; then the presenter's is put back, whether or not they have moved since
+    const touch = () => {
+      touched = Date.now();
+      seen = "";
+    };
+    const followed = () => {
+      const who = showing.follow === null ? undefined : (activeBoard()?.awareness.getStates().get(showing.follow) as { view?: unknown; picture?: unknown } | undefined);
+      const view = viewOf(who?.view);
+      return view && { view, picture: pictureOf(who?.picture) };
+    };
+    const frame = () => {
+      const f = followed();
+      showPicture(f?.picture ?? null);
+      const section = showing.section && getState().sections[showing.section] ? showing.section : null;
+      requestSnap(f ? { kind: "view", ...fitView(f.view, window.innerWidth, window.innerHeight) } : section ? { kind: "section", id: section } : { kind: "all" });
+    };
+    // following: each move of theirs, as it reaches this screen. While their window is off the grid (a dropped
+    // connection) the view stays where it was; the server says when they are gone, and the grid is framed whole
     const follow = () => {
-      const key = JSON.stringify(followed());
-      if (key === seen || Date.now() - touched < FOLLOW_HANDS_OFF_MS) return;
+      const f = followed();
+      const key = JSON.stringify(f);
+      if (!f || key === seen || Date.now() - touched < FOLLOW_HANDS_OFF_MS) return;
       seen = key;
       frame();
     };
@@ -95,6 +109,8 @@ function ScreenGrid({ showing }: { showing: Showing }) {
 export function ScreenPage() {
   const [phase, setPhase] = useState<Phase>({ at: "starting" });
   const shown = useRef("");
+  /** the server's build when this page first asked */
+  const build = useRef<string | undefined>(undefined);
   /** when the code on show runs out; 0 while none is shown */
   const codeUntil = useRef(0);
 
@@ -113,6 +129,9 @@ export function ScreenPage() {
       try {
         const me: Me = await screenMe();
         if (gone) return;
+        // the server was updated: a display is left open for weeks, so it loads the new page itself
+        build.current ??= me.build;
+        if (me.build !== build.current) return void window.location.reload();
         if (me.state === "pending") {
           // the code is told once, by hello: a page without one (a reload) or a run-out one asks again
           if (codeUntil.current < Date.now() + 2000) await hello();

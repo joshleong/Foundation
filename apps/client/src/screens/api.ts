@@ -35,6 +35,8 @@ export interface Screen {
 }
 
 export interface Me {
+  /** the server's build: a new one means this page is an old one */
+  build?: string;
   state: "pending" | "paired";
   code?: string;
   codeExpires?: number;
@@ -45,6 +47,12 @@ export interface Me {
 export const listScreens = () => api<{ screens: Screen[] }>("/api/screens").then((r) => r.screens);
 export const pairScreen = (code: string, name: string, kind: ScreenKind) => api<{ screen: Screen }>("/api/screens/pair", { method: "POST", json: { code, name, kind } }).then((r) => r.screen);
 export const showOnScreen = (id: string, board: string, how: { section?: string; follow?: number } = {}) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/show`, { method: "POST", json: { board, ...how } }).then((r) => r.screen);
+/** a grid's sections, to put one of them up alone; a grid that can't be read has none to offer */
+export const gridSections = (board: string) =>
+  api<{ sections: Array<{ id: string; name: string }> }>(`/api/boards/${encodeURIComponent(board)}/outline`).then(
+    (r) => r.sections.map((s) => ({ id: s.id, name: s.name })),
+    () => [],
+  );
 export const stopScreen = (id: string) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/stop`, { method: "POST" }).then((r) => r.screen);
 export const renameScreen = (id: string, name: string) => api<{ screen: Screen }>(`/api/screens/${encodeURIComponent(id)}/rename`, { method: "POST", json: { name } }).then((r) => r.screen);
 export const forgetScreen = (id: string) => api(`/api/screens/${encodeURIComponent(id)}`, { method: "DELETE", json: { confirm: true } });
