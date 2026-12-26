@@ -47,6 +47,23 @@ export interface RememberedSignIn {
   site: string;
   user: string;
 }
+/** a download the browser made: held on the server until a person keeps it (apps/server/src/browserdownloads.ts) */
+export interface DownloadInfo {
+  id: string;
+  name: string;
+  from: string;
+  state: "coming" | "held" | "kept" | "dropped" | "failed";
+  got: number;
+  total: number;
+  at: number;
+  /** when it is thrown away, if nobody keeps it */
+  until?: number;
+  agent?: string;
+  note?: string;
+  fileId?: string;
+  board?: string;
+  by?: string;
+}
 export interface PageDialog {
   kind: string;
   message: string;
@@ -101,6 +118,9 @@ export function useHostBrowser(opts: HostBrowserOpts = {}) {
   const [offer, setOffer] = useState<SignInOffer | null>(null);
   /** the sign-ins the browser remembers, by site and name */
   const [signIns, setSignIns] = useState<RememberedSignIn[]>([]);
+  /** the downloads to show: coming, held, and the ones kept or failed since this page was opened, until put away */
+  const [downloads, setDownloads] = useState<DownloadInfo[]>([]);
+  const putAway = useRef<Set<string> | null>(null);
 
   const o = useRef(opts);
   o.current = opts;
@@ -240,6 +260,8 @@ export function useHostBrowser(opts: HostBrowserOpts = {}) {
     setAt(null);
     setDialog(null);
     setDid(null);
+    setDownloads([]);
+    putAway.current = null;
     setPainted(false);
     frames.current = { got: 0, drawn: 0 };
     atNow.current = null;
@@ -269,8 +291,13 @@ export function useHostBrowser(opts: HostBrowserOpts = {}) {
         setDialog({ kind: String(m.kind), message: String(m.message), value: String(m.value ?? "") });
       } else if (m.t === "dialog.done") setDialog(null);
       else if (m.t === "blocked" && m.kept && o.current.page) void csvToTable(o.current.page, String(m.name || "export.csv"));
-      else if (m.t === "blocked" && m.kept) toast(`“${String(m.name)}” wasn't saved to disk: it's kept as this page's data. Open the page as a card on a grid to pull it into a table.`);
-      else if (m.t === "blocked") toast(m.what === "download" ? `Downloads are off in this browser${m.name ? `: “${String(m.name)}” wasn't saved` : ""}. ↗ opens the page in yours.` : "This browser can't pick files from a computer. ↗ opens the page in yours.");
+      else if (m.t === "blocked" && m.kept) toast(`“${String(m.name)}” is kept as that card's data: pull it into a table from the card, on its grid.`);
+      else if (m.t === "downloads") {
+        const list = Array.isArray(m.list) ? (m.list as DownloadInfo[]) : [];
+        // what was settled before this page was opened is not news
+        putAway.current ??= new Set(list.filter((d) => d.state === "kept" || d.state === "failed").map((d) => d.id));
+        setDownloads(list.filter((d) => d.state !== "dropped" && !putAway.current!.has(d.id)));
+      } else if (m.t === "blocked") toast("This browser can't pick files from a computer. ↗ opens the page in yours.");
       else if (m.t === "agents") setAgents(m.allow === true);
       else if (m.t === "agent") setDid((d) => ({ who: String(m.who), did: String(m.did), n: (d?.n ?? 0) + 1 }));
       else if (m.t === "copied") {
@@ -403,9 +430,13 @@ export function useHostBrowser(opts: HostBrowserOpts = {}) {
     setOffer(null);
   };
   const forgetSignIn = (site: string) => send({ t: "signin.forget", site });
+  const hideDownload = (id: string) => {
+    putAway.current?.add(id);
+    setDownloads((l) => l.filter((d) => d.id !== id));
+  };
 
   return {
-    offer, signIns, remember, forgetSignIn,
+    offer, signIns, remember, forgetSignIn, downloads, hideDownload,
     state, name, why, tabs, at, tab, url, text, setText, held, setHeld, painted, dialog, answer, setAnswer, agents, did,
     page, canvas, addr, editing,
     send, start, stop, again, go, settle,

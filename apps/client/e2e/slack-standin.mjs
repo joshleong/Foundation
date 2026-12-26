@@ -125,6 +125,24 @@ createServer((req, res) => {
         `</table></main>`,
     );
   }
+  // a page that exports files (browser-downloads.spec.ts): a model, and a CSV it makes itself, each fixed where a check can press it
+  if (url.pathname === "/e2e/exports.html") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    const at = (x) => `style="position:fixed;left:${x}px;top:80px;width:200px;height:50px;font:inherit;display:grid;place-items:center;box-sizing:border-box;border:1px solid #1c2330;color:inherit;background:none"`;
+    return res.end(
+      `<!doctype html><meta charset="utf-8"><title>CAD (stand-in)</title><style>body{margin:0;font:16px system-ui;background:#f4f1ea;color:#1c2330}header{padding:20px 28px;background:#1c2330;color:#f4f1ea;font-weight:600}</style>` +
+        `<header>CAD</header><a ${at(20)} href="/e2e/exports/fan-hub.stl">Export STL</a><button id="csv" ${at(240)}>Export CSV</button><a ${at(460)} href="/e2e/part-1.png" download="Fan hub.png">Export picture</a>` +
+        `<script>csv.onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["part,qty\\nhub,1\\nrim,2\\n"], { type: "text/csv" })); a.download = "bom.csv"; a.click(); URL.revokeObjectURL(a.href); };</script>`,
+    );
+  }
+  if (url.pathname === "/e2e/exports/fan-hub.stl") {
+    // one facet: enough of a model to be drawn
+    const stl = Buffer.alloc(134);
+    stl.writeUInt32LE(1, 80);
+    [0, 0, 1, 0, 0, 0, 40, 0, 0, 0, 40, 0].forEach((v, i) => stl.writeFloatLE(v, 84 + i * 4));
+    res.writeHead(200, { "content-type": "model/stl", "content-disposition": 'attachment; filename="Fan hub.stl"', "content-length": String(stl.length) });
+    return res.end(stl);
+  }
   if (/^\/e2e\/part-\d\.png$/.test(url.pathname)) {
     const [a, b] = TINTS[Number(url.pathname.match(/\d/)[0]) % TINTS.length];
     res.writeHead(200, { "content-type": "image/png" });
