@@ -37,7 +37,7 @@ export function DownloadsSheet({ list, board, onKeep, onDrop, onPlace, onHide }:
       {list.map((d) => {
         const here = d.board === board;
         return (
-          <div key={d.id} className={`btool-dl is-${d.state}`} data-browser-download={d.state}>
+          <div key={d.id} className="btool-dl" data-browser-download={d.state}>
             <span className="btool-dl-mark" aria-hidden>
               {d.state === "kept" ? "✓" : d.state === "failed" ? "!" : "↓"}
             </span>

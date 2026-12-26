@@ -13,7 +13,7 @@
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -324,4 +324,23 @@ test("too big, too many, and a name that isn't an id", () => {
   d.end();
   assert.ok(d.list(everyone).every((x) => x.state === "failed" || x.state === "dropped"));
   assert.equal(existsSync(d.dir), false);
+});
+
+test("one nobody keeps goes when its time runs out, and its file with it", async (t) => {
+  const { HOLD_MS } = await import("../src/browserdownloads.ts");
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const d = new Downloads(() => {}, () => {});
+  const everyone = () => true;
+  d.begins({ guid: "guid-0000-1", url: "https://cad.example/x", suggestedFilename: "hub.stl" }, {});
+  writeFileSync(join(d.dir, "guid-0000-1"), "solid hub");
+  d.moves({ guid: "guid-0000-1", receivedBytes: 9, totalBytes: 9, state: "completed" });
+  assert.equal(d.list(everyone)[0].until, Date.now() + HOLD_MS);
+  t.mock.timers.tick(HOLD_MS - 1);
+  assert.equal(d.list(everyone)[0].state, "held");
+  t.mock.timers.tick(1);
+  assert.equal(d.list(everyone)[0].state, "dropped");
+  await assert.rejects(d.keep("d1", boss, "company"), /thrown away/);
+  for (let i = 0; i < 100 && existsSync(join(d.dir, "guid-0000-1")); i++) await new Promise((r) => setImmediate(r));
+  assert.equal(existsSync(join(d.dir, "guid-0000-1")), false);
+  d.end();
 });

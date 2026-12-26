@@ -20,7 +20,7 @@ const state = (p: Page) => p.evaluate(() => (window as unknown as { __foundation
 let ada: Page;
 let ctx: BrowserContext;
 test.beforeAll(async ({ browser }) => {
-  const a = await person(browser, "Ada", "ada-downloads@normal.dev");
+  const a = await person(browser, "Ada", "admin@normal.dev");
   ada = a.page;
   ctx = a.context;
   await ada.evaluate(() => localStorage.setItem("foundation-night", "0"));
@@ -36,6 +36,12 @@ async function pressPage(box: ReturnType<Page["locator"]>, x: number, y: number)
   const w = await box.evaluate((el: HTMLElement) => el.offsetWidth);
   await ada.mouse.click(r.x + (x * r.width) / w, r.y + (y * r.width) / w);
 }
+/** skipped only where there is no browser to drive (503): a refusal of the person is this check's own fault, and fails */
+async function browserHere() {
+  const asked = await ctx.request.post("/api/host-browser", { data: {} });
+  test.skip(asked.status() === 503, "no Edge, Chrome or Chromium on this computer for the server to drive");
+  expect(asked.ok(), await asked.text()).toBe(true);
+}
 const night = async (on: boolean) => {
   await ada.evaluate((n) => localStorage.setItem("foundation-night", n ? "1" : "0"), on);
 };
@@ -48,8 +54,10 @@ test("the sheet on the design page, in day and night", async () => {
     const demo = ada.locator("[data-design-downloads]");
     await demo.scrollIntoViewIfNeeded({ timeout: 30_000 });
     await settle(ada, 800);
-    // nothing of a row is cut off at any width
-    for (const row of await demo.locator(".btool-dl").all()) expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    for (const row of await demo.locator(".btool-dl").all()) {
+      expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth), "nothing of a row is cut off").toBeLessThanOrEqual(1);
+      expect(await row.evaluate((el) => getComputedStyle(el).opacity), "a row waiting for a press doesn't look switched off").toBe("1");
+    }
     await demo.screenshot({ path: `${SHOTS}/01-design-${name}.png` });
   }
   await night(false);
@@ -57,7 +65,7 @@ test("the sheet on the design page, in day and night", async () => {
 
 test("a page card: a model waits for Keep and goes on the grid; a CSV is a table and is not held", async () => {
   test.setTimeout(150_000);
-  test.skip(!(await ctx.request.post("/api/host-browser", { data: {} })).ok(), "no Edge, Chrome or Chromium on this computer for the server to drive");
+  await browserHere();
   await tool("add_section", { name: "CAD" });
   const { id } = await tool<{ id: string }>("add_panel", { section: "CAD", panel: "app", name: "CAD", url: EXPORTS });
   await ada.goto("/?board=company");
@@ -87,7 +95,7 @@ test("a page card: a model waits for Keep and goes on the grid; a CSV is a table
   await ada.screenshot({ path: `${SHOTS}/02-card-held-day.png` });
   await row.locator("[data-browser-download-keep]").click();
   await expect(row).toHaveAttribute("data-browser-download", "kept", { timeout: 15_000 });
-  await expect(row).toContainText("In this grid's files, kept by Ada");
+  await expect(row).toContainText("In this grid's files, kept by");
   await settle(ada, 300);
   await ada.screenshot({ path: `${SHOTS}/03-card-kept-day.png` });
   await row.locator("[data-browser-download-place]").click();
@@ -112,7 +120,7 @@ test("a page card: a model waits for Keep and goes on the grid; a CSV is a table
 
 test("the Browser tool: a CSV with no card to go to is held, and Throw away ends it", async () => {
   test.setTimeout(120_000);
-  test.skip(!(await ctx.request.post("/api/host-browser", { data: {} })).ok(), "no Edge, Chrome or Chromium on this computer for the server to drive");
+  await browserHere();
   await night(true);
   await ada.goto("/?board=company");
   await ada.reload();

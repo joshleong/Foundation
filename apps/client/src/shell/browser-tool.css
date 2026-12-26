@@ -255,10 +255,10 @@
   color: var(--color-pulse);
   font: 600 var(--text-14) / 1 var(--font-sans);
 }
-.btool-dl.is-kept .btool-dl-mark {
+.btool-dl[data-browser-download="kept"] .btool-dl-mark {
   color: var(--color-ok);
 }
-.btool-dl.is-failed .btool-dl-mark {
+.btool-dl[data-browser-download="failed"] .btool-dl-mark {
   color: var(--color-bad);
 }
 .btool-dl-words {
