@@ -16,11 +16,12 @@ import { isGridResult, matchGridTitles } from "../lib/gridSearch";
 import { openCouncil } from "../lib/councilOpen";
 import { newCharacter, openCharacterStudio } from "../lib/characterStudio";
 import { openPlanGrid } from "../plan/planLive";
+import { openArtGrid } from "../art/artLive";
 import { keys } from "../lib/keys";
 import { openSlackBoard } from "../lib/slackBoard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { NODE_OP_LIST, NODE_OPS, type SearchHit } from "@foundation/protocol";
+import { ART_BOOK_IDS, ART_BOOKS, NODE_OP_LIST, NODE_OPS, type SearchHit } from "@foundation/protocol";
 import { addNode } from "../lib/logicNodes";
 import { addToolCard, formToolsNow } from "../lib/formTools";
 import { isNight, setNight } from "@foundation/ui";
@@ -228,6 +229,8 @@ export function CommandBar() {
       ...(sec && st.sections[sec] ? [{ id: "timeline-section", glyph: "◷", label: `Timeline of ${st.sections[sec].name}`, hint: "scrub just this section", run: () => openSectionTimeline(sec) }] : []),
       { id: "character-studio", glyph: "☺", label: "Open the Character studio", hint: "inspiration → sheet → 3D model or mesh avatar, for the council", run: () => void openCharacterStudio() },
       { id: "plan-grid", glyph: "▤", label: "Open the Plan grid", hint: "every open card of the plan, to pick, talk into and give feedback on", run: () => void openPlanGrid() },
+      // the games' art, live from their own art books (art/artLive.ts)
+      ...(!FLOWFORM && caps.loaded && caps.local.artbooks ? ART_BOOK_IDS.map((b) => ({ id: `art-${b}`, glyph: "▨", label: `Open ${ART_BOOKS[b].name}'s art`, hint: "every picture, film and 3D object, to approve, turn down, note or redraw", run: () => void openArtGrid(b) })) : []),
       ...(sec ? [{ id: "character", glyph: "☺", label: "Add a character to this section", hint: "a card that draws, models and animates an avatar", run: () => void newCharacter(sec) }] : []),
       { id: "note", glyph: "¶", label: "Add a note", run: () => void addNote(sec) },
       { id: "text", glyph: "T", label: "Add text", hint: `Enter starts a line, ${keys("mod+Enter")} finishes`, run: () => void addText(sec) },

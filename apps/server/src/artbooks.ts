@@ -150,9 +150,18 @@ export function artAddress(raw: unknown): string | null {
 
 const settingKey = (book: ArtBookId) => `art_book:${book}`;
 
-/** one request to a book: never followed elsewhere, never waited on for long */
-function ask(address: string, path: string, init: RequestInit = {}, ms = 15_000): Promise<Response> {
-  return fetch(`${address}/api/art/v1${path}`, { redirect: "error", ...init, signal: init.signal ?? AbortSignal.timeout(ms) });
+/**
+ * One request to a book: never followed elsewhere, never waited on for long. A read is tried once more when it gets no
+ * answer at all: a connection kept open from before may have been closed at the other end.
+ */
+async function ask(address: string, path: string, init: RequestInit = {}, ms = 15_000): Promise<Response> {
+  const go = () => fetch(`${address}/api/art/v1${path}`, { redirect: "error", ...init, signal: init.signal ?? AbortSignal.timeout(ms) });
+  try {
+    return await go();
+  } catch (e) {
+    if (init.method === "POST" || init.signal?.aborted || (e as Error).name === "TimeoutError") throw e;
+    return go();
+  }
 }
 async function askJson(address: string, path: string, init?: RequestInit): Promise<Record<string, unknown>> {
   const res = await ask(address, path, init);
@@ -292,9 +301,12 @@ export function stopArtBooks() {
 
 /** an artcard at rest (the client's PANEL_SIZE says the same), and how many a section holds across */
 export const ARTCARD_SIZE: [number, number] = [380, 360];
+/** the client's flow: gaps, a section's padding and the room around it, its head and a card's bar (store.ts) */
 const GAP = 26;
 const PAD = 28;
+const ROOM = 20;
 const HEAD = 42;
+const BAR = 36;
 /** `most`: how many of a kind may come at once, the first time and after */
 const COLUMNS: Array<{ of: ArtKind | "about"; name: string; across: number; most: number }> = [
   { of: "about", name: "Art book", across: 1, most: 0 },
@@ -302,7 +314,7 @@ const COLUMNS: Array<{ of: ArtKind | "about"; name: string; across: number; most
   { of: "film", name: "Films", across: 4, most: 24 },
   { of: "model", name: "3D objects", across: 4, most: 24 },
 ];
-const span = (n: number, size: number) => n * size + (n - 1) * GAP + PAD * 2 + 8;
+const span = (n: number, size: number) => n * size + (n - 1) * GAP + (PAD + ROOM) * 2 + 8;
 /** how many older ones one press brings in */
 export const ART_MORE = 24;
 
@@ -318,7 +330,7 @@ export function reconcileDoc(doc: Y.Doc, book: ArtBookId, items: ArtItem[], laid
   const first = m.sections.size === 0;
   if (first) {
     COLUMNS.forEach((c, i) => m.sections.set(artSectionId(c.of), { id: artSectionId(c.of), name: c.name, c0: i, r0: 0, c1: i, r1: 0 } satisfies SectionDoc));
-    m.grid.set("tracks", { cols: COLUMNS.map((c) => span(c.across, ARTCARD_SIZE[0])), rows: [span(1, ARTCARD_SIZE[1]) + HEAD] } satisfies GridTracks);
+    m.grid.set("tracks", { cols: COLUMNS.map((c) => span(c.across, ARTCARD_SIZE[0])), rows: [span(1, ARTCARD_SIZE[1] + BAR) + HEAD] } satisfies GridTracks);
   }
   const [w, h] = ARTCARD_SIZE;
   const objects = [...m.objects.values()];
@@ -388,7 +400,7 @@ export function reconcileDoc(doc: Y.Doc, book: ArtBookId, items: ArtItem[], laid
   const tracks = m.grid.get("tracks") as GridTracks | undefined;
   const held = [...m.objects.values()].reduce((n, o) => n.set(o.sectionId, (n.get(o.sectionId) ?? 0) + 1), new Map<string, number>());
   const rows = Math.max(1, ...COLUMNS.map((c) => Math.ceil((held.get(artSectionId(c.of)) ?? 0) / c.across)));
-  const tall = span(rows, h) + HEAD;
+  const tall = span(rows, h + BAR) + HEAD;
   if (added && tracks?.rows.length && tracks.rows[0] < tall) m.grid.set("tracks", { ...tracks, rows: [tall, ...tracks.rows.slice(1)] });
   if (added || renewed) logActivity(doc, { who: ART_BOOKS[book].name, role: "agent", text: [added ? `${added} from the art book` : "", renewed ? `${renewed} drawn again` : ""].filter(Boolean).join(", ") });
   return put;
@@ -623,6 +635,8 @@ export function artBookRoutes(r: Router) {
       if (mayRead(u, e.book)) send(e.type === "book" ? { ...e, book: e.book, state: stateOf(e.book, u) } : e);
     };
     artEvents.on("change", on);
+    // one that comes back after a cut reads what it missed
+    send({ type: "hello" });
     const ping = setInterval(() => res.write(": ping\n\n"), 20_000);
     res.on("close", () => {
       clearInterval(ping);

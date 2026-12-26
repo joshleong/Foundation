@@ -13,6 +13,7 @@ import { useCapabilities } from "../lib/capabilities";
 import { longDate } from "./releases";
 import { openGrid } from "../lib/grids";
 import { LocalConnect } from "../panels/LocalView";
+import { ArtBooks } from "./ArtBooks";
 
 interface Place {
   id: string;
@@ -144,6 +145,7 @@ export function PlacesTab() {
           </div>
         ))}
       </div>
+      <ArtBooks />
     </section>
   );
 }

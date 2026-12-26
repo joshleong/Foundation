@@ -1,0 +1,372 @@
+/* A game's art on a card (ArtCardView.tsx). On tokens only; it adapts to its width (260 / 380 / 560). */
+
+.panel-artcard .panel-inner {
+  height: var(--h, 100%);
+}
+.art {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  color: var(--color-frost);
+  font: var(--text-13) / 1.4 var(--font-sans);
+  border-radius: var(--radius-card);
+}
+.art.is-picked {
+  box-shadow: var(--pick-ring-out);
+}
+.art.is-gone {
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  text-align: center;
+  color: var(--color-mist);
+}
+.art.is-gone p {
+  margin: 0;
+}
+.art .art-gone-name {
+  color: var(--color-dim);
+  font-size: var(--text-12);
+}
+
+/* ---- the art: whole, on a quiet ground ---- */
+.art-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: color-mix(in srgb, var(--color-frost) 5%, transparent);
+}
+.art-stage > img,
+.art-stage > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* the 3D view fills the ground (cad/cad.css sizes itself to a file's card) */
+.art-stage > .cad-view {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+.art-stage > .cad-view > .cad-stage {
+  height: 100%;
+}
+/* what nobody wants is still there, quieter, until it is looked at again */
+.art.is-disapproved:not(.is-open) .art-stage > img {
+  opacity: 0.45;
+}
+.art-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--color-mist);
+}
+.art-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-frost);
+  color: var(--color-void);
+  cursor: pointer;
+}
+.art-play:focus-visible,
+.art-mic:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 2px;
+}
+.art-flag {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-frost);
+  color: var(--color-void);
+  font: 600 var(--text-11) / 20px var(--font-sans);
+}
+.art-flag.is-lost {
+  background: var(--color-warn);
+  color: var(--color-on-fill);
+}
+
+.art-flag.is-picked {
+  left: auto;
+  right: var(--space-2);
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+}
+
+/* ---- a verdict: a filled mark with its own shape ---- */
+.art-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  color: var(--color-on-fill);
+}
+.art-mark.is-big {
+  width: 34px;
+  height: 34px;
+}
+.art-mark.is-approved {
+  background: var(--color-ok);
+}
+.art-mark.is-disapproved {
+  background: var(--color-bad);
+}
+.art-mark.is-redraw {
+  background: var(--color-warn);
+}
+.art-stage > .art-mark {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+}
+
+/* ---- its words ---- */
+.art-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+.art-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.art-about {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.art-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  max-width: 60%;
+  font-size: var(--text-12);
+  white-space: nowrap;
+}
+.art-by {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-mist);
+}
+.art-note {
+  margin: 0;
+  font-size: var(--text-12);
+  color: var(--color-mist);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+@container (max-width: 300px) {
+  .art-by {
+    display: none;
+  }
+}
+
+/* ---- telling it something ---- */
+.art-say {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.art-say-about {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-12);
+  color: var(--color-mist);
+}
+.art-say > input {
+  flex: 1 1 120px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-void);
+  color: var(--color-frost);
+  font: var(--text-13) var(--font-sans);
+}
+.art-say > input:focus {
+  outline: none;
+  border-color: var(--color-pulse);
+}
+.art-mic {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-frost);
+  cursor: pointer;
+}
+.art-mic.is-on {
+  border-color: var(--color-bad);
+  background: var(--color-bad);
+  color: var(--color-on-fill);
+}
+.art-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.art-acts > .f-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.art-acts > .f-pill[aria-pressed="true"] {
+  background: var(--color-frost);
+  color: var(--color-void);
+}
+
+/* ---- several, over the grid ---- */
+.art-group {
+  position: fixed;
+  left: 50%;
+  /* over the grid's bottom bar, which stays usable */
+  bottom: calc(3 * var(--space-7));
+  z-index: var(--z-float);
+  width: min(560px, calc(100vw - 2 * var(--space-6)));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-radius: var(--radius-pane);
+  /* paper, not glass: it lies over pictures, and its words must read on any of them */
+  background: var(--color-panel);
+  box-shadow: var(--shadow-sheet);
+  color: var(--color-frost);
+  font: var(--text-13) / 1.4 var(--font-sans);
+}
+.art-group.is-specimen {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+}
+.art-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.art-group-names {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-12);
+  color: var(--color-mist);
+}
+
+/* ---- the book's own card ---- */
+.art-book {
+  container-type: inline-size;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  color: var(--color-frost);
+  font: var(--text-13) / 1.4 var(--font-sans);
+}
+.art-book p {
+  margin: 0;
+}
+.art-book-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.art-book .art-book-big {
+  font: 600 var(--text-40) / 1 var(--font-sans);
+}
+.art-book-big span {
+  font: var(--text-14) var(--font-sans);
+  color: var(--color-mist);
+}
+.art-book-sum,
+.art-book-all {
+  color: var(--color-mist);
+}
+.art-book ul {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.art-book li {
+  display: grid;
+  grid-template-columns: 1fr auto minmax(130px, auto);
+  white-space: nowrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+}
+.art-book li > :last-child {
+  justify-self: end;
+}
+
+/* ---- #/design ---- */
+.art-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+.art-demo figure {
+  width: 380px;
+  margin: 0;
+}
+.art-demo figure.is-narrow {
+  width: 260px;
+}
+.art-demo .is-narrow .art-demo-card {
+  height: 260px;
+}
+.art-demo-card {
+  height: 360px;
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  box-shadow: var(--shadow-sheet);
+}
+.art-demo .art-group {
+  width: 520px;
+}

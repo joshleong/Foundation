@@ -40,6 +40,7 @@ import { usePasteIntake } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
 import { useFullGridServer } from "../lib/capabilities";
 import { PlanTellLine } from "../panels/PlanCardView";
+import { ArtGroupLine } from "../panels/ArtCardView";
 import { goGrid, placeOf, type SettingsTab } from "../lib/place";
 import { shareGridOffset } from "../lib/gridOffset";
 import { isPageKind, loadGrids, useGrids, type SpaceKind } from "../lib/grids";
@@ -453,6 +454,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <ContextMenuView />
       <CommandBar />
       {full && <PlanTellLine />}
+      {full && !FLOWFORM && <ArtGroupLine />}
       {ui.presenting && <Suspense fallback={null}><Present /></Suspense>}
       <RepoDrawer />
       {/* the call: its sound wherever you are; its tray grows out of the grid's bottom bar (GridViewport), else here */}

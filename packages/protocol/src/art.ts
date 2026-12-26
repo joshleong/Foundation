@@ -10,9 +10,10 @@ export const ART_CONTRACT = 1;
 
 export type ArtBookId = "frontier" | "wildchild";
 
-/** the books there are: the grid each has, and where it usually answers on its own computer (a suggestion only) */
-export const ART_BOOKS: Record<ArtBookId, { id: ArtBookId; name: string; grid: string; usual: string }> = {
-  frontier: { id: "frontier", name: "Frontier", grid: "art-frontier", usual: "http://127.0.0.1:4340" },
+/** the books there are: the grid each has, and where it usually answers on its own computer (a suggestion only).
+ * `clay`: its 3D files carry the game's own marks where colours would be, so only their shape is shown */
+export const ART_BOOKS: Record<ArtBookId, { id: ArtBookId; name: string; grid: string; usual: string; clay?: boolean }> = {
+  frontier: { id: "frontier", name: "Frontier", grid: "art-frontier", usual: "http://127.0.0.1:4340", clay: true },
   wildchild: { id: "wildchild", name: "Wild Child", grid: "art-wildchild", usual: "http://127.0.0.1:4317" },
 };
 export const ART_BOOK_IDS = Object.keys(ART_BOOKS) as ArtBookId[];

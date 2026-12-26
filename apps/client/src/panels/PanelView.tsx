@@ -25,6 +25,7 @@ import { VisionBody } from "./VisionView";
 import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
 import { PlanCardBody } from "./PlanCardView";
+import { ArtCardBody, ArtPill } from "./ArtCardView";
 import { useCadPaper, type PaperChoice } from "../cad/CadPaper";
 import { CadFeedStrip, isFed } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
@@ -108,6 +109,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   grid: "▦",
   kanban: "▥",
   plancard: "▤",
+  artcard: "▨",
   design: "◐",
   pipeline: "⇢",
   collection: "❖",
@@ -159,7 +161,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   // a chat card can take its paper away, as a note can (2026-11-25)
   const chat = panel.panel === "chat";
   const app = hasAppBridge(panel);
-  const primary = app ? <AppAccess key={panel.url} panel={panel} /> : chat ? <ChatBareButton panel={panel} /> : null;
+  const primary = app ? <AppAccess key={panel.url} panel={panel} /> : chat ? <ChatBareButton panel={panel} /> : panel.panel === "artcard" ? <ArtPill panel={panel} /> : null;
 
   // a page with a recording of itself plays that at rest, and loads only when someone uses the card (RecordedPage.tsx)
   const loop = !FLOWFORM && (panel.panel === "app" || panel.panel === "link") ? pageLoopFrom(panel.loop) : null;
@@ -200,6 +202,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <KanbanBody panel={panel} />
     ) : panel.panel === "plancard" ? (
       <PlanCardBody panel={panel} />
+    ) : panel.panel === "artcard" ? (
+      <ArtCardBody panel={panel} isActive={isActive} />
     ) : panel.panel === "design" ? (
       <DesignBody panel={panel} />
     ) : panel.panel === "pipeline" ? (
