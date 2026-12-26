@@ -51,6 +51,9 @@ starts the painting there, and what it costs is decided there.
   opens on the press, and the words wait in the line to be read. In Chrome the sound goes to Google to be recognised.
   Only the words reach the game.
 - **Who sees an item** is who can open its book's grid, wherever a card of it lies.
+- **On a screen in the room** ([docs/screens.md](screens.md)), the Vibe Board among them: the Clipboard's **Screens** pane
+  shows the grid there, live. A screen is not a person, so it can't answer: that is done from a computer, and the screen
+  shows it. It reads the book's items and files only while it shows that book's own grid.
 - A book that closes is said on its cards, and followed again when it is back.
 - Frontier's 3D files carry paint marks where colours would be, so its objects are shown as plain shapes; the book's own
   still, where there is one, has the colours.

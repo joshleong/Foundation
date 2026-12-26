@@ -10,6 +10,7 @@ Every picture here is of a made-up art book with made-up drawings (`apps/client/
 | 04 | Three collected (a film, an object and a picture), told one thing |
 | 05 | New art and a new version at the top, both marked New |
 | 07 | Full screen: the same actions in words |
+| 08 | The same grid on a paired screen in the room (`#/screen`), live, with nothing to press |
 
 The same round trip was run on both games' real art books, with their answers copied aside so nothing was written to
 either game: approve, disapprove, a typed note, a spoken note (a stand-in for the browser's recogniser), a note and a

@@ -1,0 +1,259 @@
+/* Screens (docs/screens.md): the display's own page (ScreenPage.tsx) and the Clipboard's pane (ScreensPane.tsx) */
+
+/* ---------- the display: a code, a name at rest; the grid draws itself ---------- */
+
+.screen-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  padding: var(--space-7);
+  color: var(--color-over-room);
+  text-align: center;
+  font-family: var(--font-sans);
+}
+/* `.f-room` clears a surface's ground, so the display's own is said with both names: dark by day too */
+.screen-page.f-room {
+  background: var(--color-room-shade);
+}
+.screen-eyebrow {
+  margin: 0;
+  color: var(--color-mist);
+  font: 600 var(--text-14) / 1 var(--font-sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+/* read across a room: the code is the largest thing Foundation draws */
+.screen-code {
+  margin: 0;
+  font: 600 clamp(72px, 14vw, 220px) / 1 var(--font-code);
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+.screen-name {
+  margin: 0;
+  font: 600 clamp(40px, 6vw, 96px) / 1.05 var(--font-display, var(--font-sans));
+  letter-spacing: -0.02em;
+}
+.screen-lead {
+  max-width: 36ch;
+  margin: 0;
+  color: var(--color-mist);
+  font: 400 clamp(18px, 2vw, 28px) / 1.4 var(--font-sans);
+  text-wrap: pretty;
+}
+.screen-small {
+  margin: 0;
+  color: var(--color-dim);
+  font: 400 var(--text-16) / 1.4 var(--font-sans);
+}
+/* on the grid: nothing a person edits with. The section tools go by watch.css's list; the room's HUD (search, the
+   tools, talk, the council) goes here: a screen has nobody at it to press them */
+body.is-room-screen .hud-room {
+  display: none;
+}
+/* a picture the followed person opened is theirs to step through and close */
+body.is-led .image-view-bar {
+  display: none;
+}
+/* on the grid: the grid's name, small, in the corner, so the room knows what it is looking at */
+.screen-tag {
+  position: fixed;
+  left: var(--space-5);
+  bottom: var(--space-5);
+  z-index: var(--z-hud);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill);
+  box-shadow: var(--shadow-glass);
+  color: var(--color-frost);
+  font: 600 var(--text-13) / 1 var(--font-sans);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  pointer-events: none;
+}
+
+/* ---------- the Clipboard's pane ---------- */
+
+.cb-send.scr {
+  container-type: inline-size;
+  margin-top: var(--space-3);
+}
+.scr-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.scr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-raise) 70%, transparent);
+}
+.scr-glyph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  color: var(--color-mist);
+}
+.scr-row.is-online .scr-glyph {
+  color: var(--color-frost);
+}
+.scr-words {
+  flex: 1 1 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.scr-words b,
+.scr-words span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.scr-words b {
+  color: var(--color-frost);
+  font: 600 var(--text-12) / 1.3 var(--font-sans);
+}
+.scr-words span {
+  color: var(--color-mist);
+  font: 400 var(--text-11) / 1.3 var(--font-sans);
+}
+.scr-dot {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  /* offline is a ring and online is filled: in the room the state colours are pale, so the shape says it */
+  border: 1.5px solid var(--color-dim);
+  border-radius: var(--radius-pill);
+  vertical-align: 1px;
+}
+.scr-row.is-online .scr-dot {
+  border-color: var(--color-ok);
+  background: var(--color-ok);
+}
+.scr-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.scr-pair input {
+  height: var(--h-control);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 400 var(--text-12) / 1 var(--font-sans);
+}
+.scr-pair input:focus-visible {
+  outline: none;
+  box-shadow: var(--field-line), var(--field-halo);
+}
+/* the grid to show, and the kind: ui/Select's own trigger and list, kept to the row's width */
+.scr-pick {
+  min-width: 0;
+  max-width: 180px;
+}
+/* pressed: this screen follows this window */
+.scr-follow.is-on {
+  border-color: var(--color-frost);
+  font-weight: 600;
+}
+/* over the grid of the window a screen follows (ScreenLead.tsx), in the slot of "Following an agent" */
+.scr-lead {
+  --crew: var(--color-ok);
+}
+.scr-pair {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.scr-hint {
+  margin: 0;
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  text-wrap: pretty;
+}
+.scr-hint code {
+  font-family: var(--font-code);
+}
+.scr-fields {
+  display: grid;
+  grid-template-columns: 7.5em 1fr auto;
+  gap: var(--space-2);
+}
+@container (max-width: 320px) {
+  /* a narrow pane: each picker has a line of its own, the presses share the next */
+  .scr-acts {
+    width: 100%;
+  }
+  .scr-pick {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .scr-pick > button {
+    width: 100%;
+  }
+  .scr-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.scr-pair input.scr-code {
+  font-family: var(--font-code);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.scr-pair-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* #/design (design/ScreensDemo.tsx): the display's face, in a frame of its own */
+.screen-page.is-demo {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-pane);
+}
+.screen-page.is-demo .screen-code {
+  font-size: var(--text-40);
+}
+.screen-page.is-demo .screen-name {
+  font-size: var(--text-32);
+}
+.scr-demo-face {
+  width: 480px;
+  height: 270px;
+}
+.screen-page.is-demo .screen-lead {
+  font-size: var(--text-14);
+}
+.screen-page.is-demo .screen-eyebrow,
+.screen-page.is-demo .screen-small {
+  font-size: var(--text-11);
+}

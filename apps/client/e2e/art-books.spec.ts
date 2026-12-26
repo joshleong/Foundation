@@ -251,3 +251,29 @@ test("full screen has the same actions in words; a viewer has none; by day", asy
   await expect(ada.page.locator(".card-pill")).toBeVisible();
   await expect(ada.page.locator("[data-art-act]")).toHaveCount(0);
 });
+
+test("on a paired screen in the room the grid is live too, and the screen can only look", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const wall = await ctx.newPage();
+  await wall.goto("/#/screen");
+  const code = ((await wall.locator(".screen-code").textContent()) ?? "").replace(/\s/g, "");
+  const press = async (path: string, data: object) => {
+    const r = await josh.context.request.post(path, { data });
+    expect(r.ok(), `${path}: ${r.status()}`).toBe(true);
+    return r.json();
+  };
+  await press("/api/screens/pair", { code, name: "Review wall", kind: "vibe_board" });
+  const { screens } = await (await josh.context.request.get("/api/screens")).json();
+  await press(`/api/screens/${screens[0].id}/show`, { board: GRID });
+  await expect(card(wall, "p5")).toBeAttached({ timeout: 20_000 });
+  await expect(wall.locator(".art img").first()).toBeVisible({ timeout: 20_000 });
+  await expect(card(wall, "p5")).not.toHaveClass(/is-approved/);
+  await press("/api/art/books/wildchild/answers", { items: [{ id: "p5", v: items.get("p5")!.v }], verdict: "approved", request_id: "wall-1" });
+  await expect(card(wall, "p5")).toHaveClass(/is-approved/);
+  await expect(wall.locator("[data-art-act]")).toHaveCount(0);
+  await settle(wall, 2500);
+  await shot(wall, "08_on-a-screen-in-the-room");
+  expect((await ctx.request.get("/api/art/books")).status(), "not the list of books").toBe(403);
+  expect((await ctx.request.post("/api/art/books/wildchild/answers", { data: { items: [{ id: "p5", v: "1" }], verdict: "", request_id: "wall-2" } })).ok()).toBe(false);
+  await ctx.close();
+});

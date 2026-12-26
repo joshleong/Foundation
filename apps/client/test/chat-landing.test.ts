@@ -58,7 +58,7 @@ const m = await import("../src/chat/model.ts");
 hooks.deregister();
 const settled = () => new Promise((ok) => setTimeout(ok, 5));
 
-channels = ["open", "edit", "far", "gap", "newest", "foot", "around", "missed", "first"];
+channels = ["open", "edit", "far", "gap", "newest", "foot", "around", "missed", "first", "thread", "long", "twice"];
 m.startChat({ id: "u_ada", name: "Ada Lovelace" });
 while (!socket!) await settled();
 let rev = 0;
@@ -188,4 +188,47 @@ test("the first message of an empty channel, said while its page is on its way, 
   empty.answer({ messages: [], before: false, after: false });
   await done;
   assert.deepEqual(seqs("first"), [1]);
+});
+
+/** a thread opened from its channel, and the page of it that was asked for */
+async function openingThread(ch: string, force = false) {
+  const done = m.loadThread(ch, `${ch}_1`, force);
+  const p = await nextPage();
+  assert.equal(p.url.searchParams.get("root"), `${ch}_1`);
+  return { done, answer: p.answer };
+}
+const reply = (ch: string, seq: number, extra: Partial<ChatMessage> = {}) => msg(ch, seq, { root: `${ch}_1`, ...extra });
+const thread = (ch: string) => m.getChat().threads[`${ch}_1`];
+
+test("what lands while a thread's page is on its way wins over the page: an edit, a removal, a new reply and its count", async () => {
+  const t = await openingThread("thread");
+  edited(reply("thread", 2, { text: "corrected" }));
+  edited(reply("thread", 3, { text: "", deletedAt: 9_000 }));
+  edited(msg("thread", 1, { text: "the first, corrected", replyCount: 2, lastReplyAt: 3_000 }));
+  said(reply("thread", 4));
+  t.answer({ messages: [msg("thread", 1, { replyCount: 2, lastReplyAt: 3_000 }), reply("thread", 2), reply("thread", 3)], before: false, after: false });
+  await t.done;
+  assert.deepEqual(thread("thread").replies.map((x) => [x.seq, x.text, x.deletedAt]), [[2, "corrected", null], [3, "", 9_000], [4, "said 4", null]]);
+  assert.equal(thread("thread").root?.text, "the first, corrected");
+  assert.equal(thread("thread").root?.replyCount, 3, "counted once");
+  assert.equal(thread("thread").loading, false);
+});
+
+test("a change to a reply older than a long thread's page is not put in with a hole after it", async () => {
+  const t = await openingThread("long");
+  edited(reply("long", 2, { text: "corrected" }));
+  t.answer({ messages: [msg("long", 1), reply("long", 300), reply("long", 301)], before: true, after: false });
+  await t.done;
+  assert.deepEqual(thread("long").replies.map((x) => x.seq), [300, 301]);
+});
+
+test("a thread's page that answers after a later one doesn't undo it", async () => {
+  const slow = await openingThread("twice");
+  const later = await openingThread("twice", true);
+  later.answer({ messages: [msg("twice", 1, { text: "newer" }), reply("twice", 2, { text: "newer" }), reply("twice", 3)], before: false, after: false });
+  await later.done;
+  slow.answer({ messages: [msg("twice", 1), reply("twice", 2)], before: false, after: false });
+  await slow.done;
+  assert.deepEqual(thread("twice").replies.map((x) => x.text), ["newer", "said 3"]);
+  assert.equal(thread("twice").root?.text, "newer");
 });

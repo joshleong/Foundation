@@ -17,7 +17,7 @@ export const ART_BOOKS: Record<ArtBookId, { id: ArtBookId; name: string; grid: s
   wildchild: { id: "wildchild", name: "Wild Child", grid: "art-wildchild", usual: "http://127.0.0.1:4317" },
 };
 export const ART_BOOK_IDS = Object.keys(ART_BOOKS) as ArtBookId[];
-export const isArtBook = (id: unknown): id is ArtBookId => typeof id === "string" && Object.hasOwn(ART_BOOKS, id);
+export const isArtBook = (id: unknown): id is ArtBookId => typeof id === "string" && (ART_BOOK_IDS as string[]).includes(id);
 export const artBookOfGrid = (grid: string | null | undefined): ArtBookId | null => ART_BOOK_IDS.find((b) => ART_BOOKS[b].grid === grid) ?? null;
 
 export const ART_KINDS = ["picture", "film", "model"] as const;

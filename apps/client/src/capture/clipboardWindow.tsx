@@ -12,6 +12,7 @@ import "./capture.css";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { initNight } from "@foundation/ui";
+import { SendAsks } from "../send/SendAsk";
 import { ClipBoard } from "./ClipBoard";
 import { RecorderHost } from "./RecorderHost";
 import { openFoundation, showClipboardWindow } from "./shell";
@@ -44,6 +45,8 @@ function ClipboardWindow() {
         }
       />
       <RecorderHost />
+      {/* another device asking to send this one something, answered here too (send/SendAsk.tsx) */}
+      <SendAsks />
       <Tip />
     </div>
   );

@@ -57,6 +57,7 @@ export interface ChatTimeline {
 }
 
 export interface ChatThread {
+  channel: string;
   root: ChatMessage | null;
   replies: ChatMessage[];
   loading: boolean;
@@ -162,6 +163,8 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let pingTimer: ReturnType<typeof setInterval> | undefined;
 /** when this window last heard from the server, and from when it still owes a catch-up (catchUpLogic.ts) */
 let heardState: Heard = neverHeard;
+/** the first connection has been caught up with (`catchUp`): from then on it is gaps and reconnects */
+let settled = false;
 
 /** start once someone is signed in (the top bar's button does this, so the badge is live everywhere) */
 export function startChat(me?: { id: string; name: string }) {
@@ -271,6 +274,8 @@ function haltChat() {
   rev = -1;
   everLive = false;
   tries = 0;
+  heardState = neverHeard;
+  settled = false;
 }
 
 /** on a chat server: this device just signed in there (chat/ChatServer.tsx) */
@@ -289,6 +294,8 @@ export async function signOutOfChat() {
 }
 
 async function loadList(): Promise<boolean> {
+  // the first thing read: until the socket says hello nothing tells this window what is said, so that is owed from here
+  if (!everLive && !heardState.at) heardState = heard(heardState, Date.now(), false);
   try {
     const r = await api<{ channels: ChatChannelView[]; people: ChatParty[]; agents: ChatAgentRef[]; online: string[] }>("/api/chat");
     const channels: Record<string, ChatChannelView> = {};
@@ -361,11 +368,11 @@ function say(m: ChatSay) {
 // ---------------------------------------------------------------- events
 
 function onEvent(ev: ChatEvent) {
-  // the time it last heard is read BEFORE this event stamps it: a reconnect's hello owes everything since then
-  const owes = ev.t === "hello" ? everLive : rev >= 0 && ev.rev !== rev + 1;
+  // the time it last heard is read BEFORE this event stamps it: a reconnect's hello owes everything since then, and
+  // the first one everything since the list was asked for (`loadList`)
+  const owes = ev.t === "hello" || (rev >= 0 && ev.rev !== rev + 1);
   heardState = heard(heardState, Date.now(), owes);
   if (ev.t === "hello") {
-    const again = everLive;
     everLive = true;
     tries = 0;
     rev = ev.rev;
@@ -375,7 +382,7 @@ function onEvent(ev: ChatEvent) {
     void loadWhereabouts();
     // a chat server of its own has no grids to read: this window tells it which one it has open (again on every reconnect)
     tellWhere();
-    if (again) void catchUp();
+    void catchUp();
     return;
   }
   const gap = rev >= 0 && ev.rev !== rev + 1;
@@ -538,11 +545,59 @@ function apply(ev: ChatEvent) {
   }
 }
 
-/** after a gap or a reconnect: the list again, and the open channel since a little before we last heard */
-const catchUp = singleFlight(catchUpOnce);
-async function catchUpOnce() {
+/**
+ * After a gap or a reconnect: the list again, and the open channel since a little before we last heard; the others are
+ * let go, and read afresh when they are opened. On the first connection every conversation held was read moments ago,
+ * so each is kept and asked what it missed.
+ */
+const catchUp = singleFlight(async () => {
   const since = owedSince(heardState);
   if (since === null) return;
+  if (settled) return catchUpOnce(since);
+  settled = true;
+  return catchUpFirst(since);
+});
+
+async function catchUpFirst(since: number) {
+  const channels = Object.keys(state.timelines);
+  const threads = Object.keys(state.threads);
+  // held as loading until what was missed is here, as below
+  for (const id of channels) setTimeline(id, (t) => ({ ...t, loading: true }));
+  await loadList();
+  const missed = await Promise.allSettled(channels.map((id) => mend(id, since)));
+  if (missed.every((x) => x.status === "fulfilled")) heardState = caughtUp(heardState, since);
+  missed.forEach((x, i) => x.status === "rejected" && owing(channels[i]));
+  for (const root of threads) {
+    const channel = state.threads[root]?.channel;
+    if (channel) void loadThread(channel, root, true);
+  }
+}
+
+/** what changed in a channel since, put into the timeline that holds it */
+async function mend(channel: string, since: number) {
+  const page = await api<ChatPage>(`/api/chat/channels/${enc(channel)}/messages?since=${since}&limit=200`);
+  // more changed than one page holds: the newest page, whole (older ones are read on scrolling up)
+  if (!pageCovers(page)) return loadChannel(channel, true);
+  const tops = page.messages.filter((m) => !m.root);
+  // into the channel that was asked about, whatever is open by now
+  set((s) => {
+    const tl = s.timelines[channel];
+    return tl ? { timelines: { ...s.timelines, [channel]: { ...tl, messages: mergeCaught(tl, tops), loading: false } } } : {};
+  });
+  // a page asked for earlier may answer after this one: it must not undo what this brought
+  for (const m of page.messages) if (m.root) land(m); else noteLanded(m);
+}
+
+/**
+ * Still owed: the next reconnect or gap asks from the same time. Until then the timeline says there is more after
+ * what it holds (`after`), which is true, so the view does not mark the channel read on the strength of the list
+ * alone, and reading on to the foot fetches it.
+ */
+function owing(channel: string) {
+  if (state.timelines[channel]) setTimeline(channel, (t) => ({ ...t, loading: false, after: true }));
+}
+
+async function catchUpOnce(since: number) {
   // the channel and thread open NOW: the person may open another while these requests are out
   const asked = open.channel && state.timelines[open.channel] ? open.channel : null;
   // Held as loading until what was missed is here: the list (next) says there is something newer, and the view
@@ -558,32 +613,12 @@ async function catchUpOnce() {
     return { timelines, threads };
   });
   try {
-    if (plan.merge) {
-      const channel = plan.merge;
-      const page = await api<ChatPage>(`/api/chat/channels/${enc(channel)}/messages?since=${since}&limit=200`);
-      if (!pageCovers(page)) {
-        // more changed than one page holds: the newest page, whole (older ones are read on scrolling up)
-        await loadChannel(channel, true);
-      } else {
-        const tops = page.messages.filter((m) => !m.root);
-        // into the channel that was asked about, whatever is open by now
-        set((s) => {
-          const tl = s.timelines[channel];
-          return tl ? { timelines: { ...s.timelines, [channel]: { ...tl, messages: mergeCaught(tl, tops), loading: false } } } : {};
-        });
-        // a page asked for earlier may answer after this one: it must not undo what this brought
-        for (const m of page.messages) if (m.root) land(m); else noteLanded(m);
-      }
-    } else if (plan.reload) {
-      await loadChannel(plan.reload, true);
-    }
+    if (plan.merge) await mend(plan.merge, since);
+    else if (plan.reload) await loadChannel(plan.reload, true);
     heardState = caughtUp(heardState, since);
   } catch {
-    // Still owed: the next reconnect or gap asks from the same time. Until then the timeline says there is more
-    // after what it holds (`after`), which is true, so the view does not mark the channel read on the strength of
-    // the list alone, and reading on to the foot fetches it.
     const stale = plan.merge ?? plan.reload;
-    if (stale && state.timelines[stale]) setTimeline(stale, (t) => ({ ...t, loading: false, after: true }));
+    if (stale) owing(stale);
   }
   if (open.channel && open.thread) void loadThread(open.channel, open.thread, true);
 }
@@ -693,19 +728,23 @@ function setTimeline(id: string, fn: (t: ChatTimeline) => ChatTimeline) {
 }
 
 /**
- * Pages on their way, each with what landed or changed in its channel since it was asked for. The page may have been
- * read before that, so it goes in under it, never over it.
+ * Pages on their way, in the order they were asked for, each with what landed or changed since in its channel or (with
+ * `root`) its thread. The page may have been read before that, so it goes in under it, never over it.
  */
-const asking = new Set<{ channel: string; landed: ChatMessage[] }>();
+interface Asking {
+  channel: string;
+  root: string | null;
+  landed: ChatMessage[];
+}
+const asking = new Set<Asking>();
 function noteLanded(m: ChatMessage) {
-  if (m.root) return;
-  for (const a of asking) if (a.channel === m.channel) a.landed = upsertMessage(a.landed, m);
+  for (const a of asking) if (a.channel === m.channel && (a.root ? m.root === a.root || m.id === a.root : !m.root)) a.landed = upsertMessage(a.landed, m);
 }
 
 /** fetch a page and make the timeline of it with `put`; what landed meanwhile goes in where it leaves no hole */
 async function fetchPage(id: string, query: string, put: (t: ChatTimeline, tops: ChatMessage[], page: ChatPage) => Omit<ChatTimeline, "loading">): Promise<ChatPage> {
   setTimeline(id, (t) => ({ ...t, loading: true }));
-  const mine = { channel: id, landed: [] as ChatMessage[] };
+  const mine: Asking = { channel: id, root: null, landed: [] };
   asking.add(mine);
   try {
     const page = await api<ChatPage>(`/api/chat/channels/${enc(id)}/messages?limit=${PAGE}${query}`);
@@ -757,13 +796,26 @@ export async function loadAround(id: string, seq: number): Promise<ChatMessage |
 export async function loadThread(channel: string, root: string, force = false) {
   const t = state.threads[root];
   if (t?.loaded && !force) return;
-  set((s) => ({ threads: { ...s.threads, [root]: { root: s.threads[root]?.root ?? s.timelines[channel]?.messages.find((m) => m.id === root) ?? null, replies: s.threads[root]?.replies ?? [], loading: true, loaded: !!s.threads[root]?.loaded } } }));
+  set((s) => ({ threads: { ...s.threads, [root]: { channel, root: s.threads[root]?.root ?? s.timelines[channel]?.messages.find((m) => m.id === root) ?? null, replies: s.threads[root]?.replies ?? [], loading: true, loaded: !!s.threads[root]?.loaded } } }));
+  const mine: Asking = { channel, root, landed: [] };
+  asking.add(mine);
   try {
     const page = await api<ChatPage>(`/api/chat/channels/${enc(channel)}/messages?root=${enc(root)}&limit=200`);
-    const rootMsg = page.messages.find((m) => m.id === root) ?? null;
-    set((s) => ({ threads: { ...s.threads, [root]: { root: rootMsg ?? s.threads[root]?.root ?? null, replies: mergeMessages(s.threads[root]?.replies ?? [], page.messages.filter((m) => m.id !== root)), loading: false, loaded: true } } }));
+    // an earlier ask of this thread may answer after this one: it must not undo what this brought
+    for (const a of asking) {
+      if (a === mine) break;
+      if (a.root === root) for (const m of page.messages) a.landed = upsertMessage(a.landed, m);
+    }
+    const landed = mine.landed.filter((m) => m.id !== root);
+    set((s) => {
+      const replies = mergeMessages(s.threads[root]?.replies ?? [], page.messages.filter((m) => m.id !== root));
+      const first = [...mine.landed, ...page.messages].find((m) => m.id === root) ?? s.threads[root]?.root ?? null;
+      return { threads: { ...s.threads, [root]: { channel, root: first && landed.reduce(bumpRoot, first), replies: mergeCaught({ messages: replies, before: page.before, after: false }, landed), loading: false, loaded: true } } };
+    });
   } catch {
     set((s) => ({ threads: { ...s.threads, [root]: { ...s.threads[root], loading: false } } }));
+  } finally {
+    asking.delete(mine);
   }
 }
 

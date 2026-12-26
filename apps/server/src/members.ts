@@ -27,6 +27,8 @@ export function boardRole(boardId: string, userId: string): BoardRole | undefine
 }
 
 export function canSeeBoard(user: UserInfo, boardId: string): boolean {
+  // a room screen (screens.ts) sees the one grid it shows, and nothing else
+  if (user.id.startsWith("screen:")) return one<{ b: string | null }>("select showing_board as b from screens where id = ?", user.id.slice(7))?.b === boardId;
   if (user.role === "admin" || user.id === "agent") return true;
   return !boardIsRestricted(boardId) || Boolean(boardRole(boardId, user.id));
 }

@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
+import { ScreenPage } from "./screens/ScreenPage";
 import { MotionConfig } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { initNight } from "@foundation/ui";
@@ -100,6 +101,8 @@ function App() {
   const preview = route.startsWith("#/design/sign-in");
   const isDesign = route.startsWith("#/design") && !preview;
   const isPrivacy = route.startsWith("#/privacy");
+  // a room display's own page (screens/ScreenPage.tsx): not a person's sign-in, never the sign-in page
+  const isScreen = !FLOWFORM && route.startsWith("#/screen");
 
   const signedOut = preview || !user || veil;
 
@@ -110,7 +113,9 @@ function App() {
     else if (signedOut) document.title = "Foundation — Sign in";
   }, [isDesign, isPrivacy, preview, user, signedOut]);
 
-  const content = isDesign ? (
+  const content = isScreen ? (
+    <ScreenPage />
+  ) : isDesign ? (
     <>
       <Suspense fallback={<div className="boot" />}>
         <DesignPage />
