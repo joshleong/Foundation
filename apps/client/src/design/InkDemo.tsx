@@ -46,7 +46,7 @@ const kinds = () => (
 export function InkDemo({ table, note }: { table: ReactNode; note: ReactNode }) {
   const [size, setSize] = useState(45);
   return (
-    <>
+    <div className="adapt-row small-demo" data-ink-demo>
       <div className="oncall-cell" data-ink-sizes>
         <div className="small-row">
           {SIZES.map((s) => (
@@ -73,6 +73,6 @@ export function InkDemo({ table, note }: { table: ReactNode; note: ReactNode }) 
         <input type="range" min={8} max={100} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Zoom" aria-valuetext={`${size} %`} />
         <div className="effect-label">Slide to zoom. Nothing switches: only the size changes.</div>
       </div>
-    </>
+    </div>
   );
 }

@@ -5,8 +5,14 @@
   align-items: flex-start;
   gap: var(--space-5);
 }
+.small-demo {
+  margin-top: var(--space-5);
+}
+.small-demo .oncall-cell {
+  width: 348px;
+}
 /* wide enough for its largest row */
-[data-card-chrome] .oncall-cell[data-ink-kinds] {
+.small-demo .oncall-cell[data-ink-kinds] {
   width: 470px;
   max-width: 100%;
 }
