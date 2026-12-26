@@ -75,6 +75,10 @@ test("a city is founded and built in, and who did it is the session's", async ()
   assert.equal(c.citizens[0].home, c.buildings[0].id);
   assert.match(out.plan, /~/);
   assert.match(out.plan, /A Reading Room/);
+  // the larger forms are parts like any other, and a word that is no form is refused
+  await build(agent(b), card, [{ type: "building", kind: "tower", name: "The Rise", at: [1300, 300], parts: [{ shape: "rise", w: 30, d: 30, h: 150 }] }]);
+  assert.equal(cityOf(b, card).buildings.at(-1)!.parts[0].shape, "rise");
+  await assert.rejects(build(agent(b), card, [{ type: "building", kind: "tower", name: "Nothing", at: [1400, 500], parts: [{ shape: "pagoda", w: 30, d: 30, h: 50 }] }]));
   // the district keeps its own planner's words; a person's own work is a person's, and makes no citizen
   await build(person(b), card, [shop("Ada's bench", [1200, 200])]);
   c = cityOf(b, card);

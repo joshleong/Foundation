@@ -4451,7 +4451,7 @@
       "milestone": "company",
       "area": "agents",
       "status": "review",
-      "body": "Josh, 2026-12-23, “make them citizens of these top down cities”.\n\nBuilt: the city card, its tools, a day on a person's press, memories, friends, customs, trade, highways, railways and air routes, the view from above by day and night and the 3D view. See docs/cities.md.\n\nLeft: a first day with real models, on a person's press; frame rate measured on a GPU; whether a citizen should be one agent across grids; whether a kept grid carries its cities."
+      "body": "Josh, 2026-12-23, “make them citizens of these top down cities”.\n\nBuilt: the city on its section with no card round it, buildings in Frontier's forms (2026-12-25), its tools, a day on a person's press, memories, friends, customs, trade, highways, railways and air routes, the view from above by day and night and the 3D view. See docs/cities.md.\n\nLeft: a first day with real models, on a person's press; frame rate measured on a GPU; whether a citizen should be one agent across grids; whether a kept grid carries its cities."
     },
     {
       "id": "side-panel-marks",

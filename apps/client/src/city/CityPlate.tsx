@@ -3,7 +3,8 @@
  * it (life.ts). Day and night are two pictures and `--night` fades the one into the other, so it turns with the orb;
  * only the one in the room now is kept.
  *
- * On a card it shows the whole ground. Given a `view` it can be moved about in: the whole plate lies under as the
+ * On the grid it shows the whole ground, and lies `open` on its section: no plate, no edge, only what was made and a
+ * little of the ground round it. Given a `view` it can be moved about in: the whole plate lies under as the
  * camera moves, and a sharp one of just what is in view is laid over it when it rests.
  */
 
@@ -12,7 +13,7 @@ import { CITY_H, CITY_W, type City, type CityWay, type Pt } from "@foundation/pr
 import { whenCalm } from "../lib/calm";
 import { useOnScreen } from "../panels/PanelView";
 import { onCamera } from "../state/camera";
-import { paint, readLooks, type Light, type Looks, type View } from "./draw";
+import { groundMask, paint, readLooks, type Light, type Looks, type View } from "./draw";
 import { cityNow, makeLife, onCityClock, stillMotion, type Life } from "./life";
 import { planSteps, type CityPlan } from "./plan";
 import "./city.css";
@@ -78,13 +79,15 @@ interface Props {
   /** absent: the whole ground, fitted */
   view?: Look;
   children?: ReactNode;
+  /** it lies on what is under it: its ground fades out where nothing was made */
+  open?: boolean;
   /** citizens' names beside them */
   names?: boolean;
   onBaked?: () => void;
   ref?: Ref<PlateHandle>;
 }
 
-export const CityPlate = memo(function CityPlate({ city, ways, view, children, names, onBaked, ref }: Props) {
+export const CityPlate = memo(function CityPlate({ city, ways, view, open = false, children, names, onBaked, ref }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const sky = useRef<HTMLCanvasElement>(null);
   const tags = useRef<HTMLDivElement>(null);
@@ -105,7 +108,7 @@ export const CityPlate = memo(function CityPlate({ city, ways, view, children, n
   const lookAt = (): Look | null => {
     const el = host.current;
     if (!el?.clientWidth) return null;
-    return viewNow.current ?? { cx: CITY_W / 2, cy: CITY_H / 2, k: Math.max(el.clientWidth / CITY_W, el.clientHeight / CITY_H) };
+    return viewNow.current ?? { cx: CITY_W / 2, cy: CITY_H / 2, k: (open ? Math.min : Math.max)(el.clientWidth / CITY_W, el.clientHeight / CITY_H) };
   };
   useImperativeHandle(ref, () => ({
     ground(x, y) {
@@ -179,6 +182,14 @@ export const CityPlate = memo(function CityPlate({ city, ways, view, children, n
     lifeNow.current = plan ? makeLife(city, plan, new Set(wayKey.split(",").filter(Boolean) as CityWay[])) : null;
   }, [plan, wayKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // what of its ground is there, for the still picture and for what moves over it
+  const mask = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const w = 400;
+    const goes = wayKey.split(",");
+    mask.current = plan && open ? groundMask(plan, { cx: CITY_W / 2, cy: CITY_H / 2, k: w / CITY_W, w, h: (w * CITY_H) / CITY_W }, { road: goes.includes("highway"), rail: goes.includes("rail") }) : null;
+  }, [plan, open, wayKey]);
+
   // the whole ground, in the room's light
   useEffect(() => {
     const el = host.current;
@@ -191,7 +202,7 @@ export const CityPlate = memo(function CityPlate({ city, ways, view, children, n
       const c = document.createElement("canvas");
       c.width = v.w;
       c.height = v.h;
-      stop = inSlices(paint(c.getContext("2d")!, plan, v, looks.current, light), () => {
+      stop = inSlices(paint(c.getContext("2d")!, plan, v, looks.current, light, mask.current ?? undefined), () => {
         show(el, "whole", light, c, v);
         el.dataset.baked = light;
         baked.current?.();
@@ -204,7 +215,7 @@ export const CityPlate = memo(function CityPlate({ city, ways, view, children, n
       stop();
       clearTimeout(fade);
     };
-  }, [plan, width, light, seen]);
+  }, [plan, width, light, seen, open, wayKey]);
 
   // close to: what is in view, sharp, once it rests
   const near = view && size.w > 0 && view.k > (size.w / CITY_W) * 1.05;
@@ -257,6 +268,14 @@ export const CityPlate = memo(function CityPlate({ city, ways, view, children, n
         c.height = h;
       }
       life.draw(ctx, { cx: v.cx, cy: v.cy, k: v.k * px, w, h }, t, night, looks.current);
+      if (mask.current) {
+        // over the same ground, and no further
+        const [gw, gh] = [CITY_W * v.k * px, CITY_H * v.k * px];
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "destination-in";
+        ctx.drawImage(mask.current, (w - gw) / 2, (h - gh) / 2, gw, gh);
+        ctx.globalCompositeOperation = "source-over";
+      }
       tags.current?.querySelectorAll<HTMLElement>("[data-citizen]").forEach((tag) => {
         const p = life.at(tag.dataset.citizen!, t);
         tag.style.visibility = p ? "" : "hidden";
@@ -270,7 +289,7 @@ export const CityPlate = memo(function CityPlate({ city, ways, view, children, n
   const v = lookAt() ?? { cx: CITY_W / 2, cy: CITY_H / 2, k: size.w / CITY_W || 1 };
   const place = { transform: `translate(${size.w / 2 - v.cx * v.k}px, ${size.h / 2 - v.cy * v.k}px) scale(${v.k})` };
   return (
-    <div ref={host} className="city-plate" data-city-plate={city.id}>
+    <div ref={host} className={`city-plate${open ? " is-open" : ""}`} data-city-plate={city.id}>
       {(["whole", "near"] as const).map((name) => (
         <div key={name} className="city-layer" data-layer={name} style={place} aria-hidden>
           <canvas data-light="day" width={0} height={0} />

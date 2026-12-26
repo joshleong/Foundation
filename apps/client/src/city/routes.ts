@@ -27,8 +27,8 @@ function onGrid(box: Box, p: Pt): P {
 }
 
 type Side = "n" | "e" | "s" | "w";
-/** where a city's road or line leaves its ground on that side; with none, the middle of the side */
-export function gate(city: City, way: "highway" | "rail", side: Side): Pt {
+/** where a city's own road or line leaves its ground on that side */
+function exit(city: City, way: "highway" | "rail", side: Side): Pt | null {
   const off = ([x, y]: Pt) => (side === "e" ? x >= CITY_W - 4 : side === "w" ? x <= 4 : side === "s" ? y >= CITY_H - 4 : y <= 4);
   for (const kind of way === "rail" ? (["rail"] as const) : (["highway", "avenue"] as const))
     for (const s of city.streets) if (s.kind === kind) {
@@ -41,6 +41,12 @@ export function gate(city: City, way: "highway" | "rail", side: Side): Pt {
         return [before[0] + (end[0] - before[0]) * t, before[1] + (end[1] - before[1]) * t];
       }
     }
+  return null;
+}
+/** where a way leaves a city on that side: by its own road; with none, from the middle of the side */
+export function gate(city: City, way: "highway" | "rail", side: Side): Pt {
+  const own = exit(city, way, side);
+  if (own) return own;
   return side === "e" ? [CITY_W, CITY_H / 2] : side === "w" ? [0, CITY_H / 2] : side === "s" ? [CITY_W / 2, CITY_H] : [CITY_W / 2, 0];
 }
 
@@ -54,11 +60,15 @@ export function lay(way: CityWay, a: Box, b: Box, ca: City, cb: City, others: ()
   const gapX = Math.max(b.x - a.x - a.w, a.x - b.x - b.w);
   const gapY = Math.max(b.y - a.y - a.h, a.y - b.y - b.h);
   if (Math.max(gapX, gapY) < 0) return null;
-  const across = gapX >= gapY;
-  const [sa, sb]: [Side, Side] = across ? (dx > 0 ? ["e", "w"] : ["w", "e"]) : dy > 0 ? ["s", "n"] : ["n", "s"];
+  // over the wider gap, unless the other way round more of it is their own roads and there is room to turn
+  const TURN = 120;
+  const pair = (h: boolean): [Side, Side] => (h ? (dx > 0 ? ["e", "w"] : ["w", "e"]) : dy > 0 ? ["s", "n"] : ["n", "s"]);
+  const own = (h: boolean) => Number(Boolean(exit(ca, way, pair(h)[0]))) + Number(Boolean(exit(cb, way, pair(h)[1])));
+  const wider = gapX >= gapY;
+  const across = Math.min(gapX, gapY) > TURN && own(!wider) > own(wider) ? !wider : wider;
+  const [sa, sb] = pair(across);
   const from = onGrid(a, gate(ca, way, sa));
   const to = onGrid(b, gate(cb, way, sb));
-  // a plate fills its card, so its ground may run on a little past the card's edge: the way meets the edge
   const edge = (p: P, r: Box, s: Side): P => ({ x: s === "e" ? r.x + r.w : s === "w" ? r.x : Math.max(r.x + 14, Math.min(r.x + r.w - 14, p.x)), y: s === "s" ? r.y + r.h : s === "n" ? r.y : Math.max(r.y + 14, Math.min(r.y + r.h - 14, p.y)) });
   const p = edge(from, a, sa);
   const q = edge(to, b, sb);
