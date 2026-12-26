@@ -291,6 +291,7 @@ import { WAY_WORDS, wayOf } from "../shell/wireWay";
 import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
 import { FlowReadDemo } from "./FlowReadDemo";
+import { GridPeopleDemo } from "./GridPeopleDemo";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
@@ -395,7 +396,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   agents: ["Running a job", "The crew", "Voice control", "Agents in a section", "Agents in the section", "Agent setup"],
   council: ["The council", "Behind the grid", "Trail on the grid", "Collections", "Foundation's avatars"],
   today: ["Today and the Shiba", "Today's row, what the Shiba says, adding an agent"],
-  own: ["Settings, and grids inside grids", "People on a hosted server", "What agents may send outside", "Plan board", "Release notes", "Release page", "Rune renderer", "This computer"],
+  own: ["Settings, and grids inside grids", "People on a hosted server", "Who can see a grid", "What agents may send outside", "Plan board", "Release notes", "Release page", "Rune renderer", "This computer"],
 };
 /** which sections draw here: a chapter's (its card on the design grid, or one shelf of the library) and those matching the search */
 interface Filter {
@@ -897,6 +898,10 @@ function DesignSections() {
 
       <Section title="What a line brings, read" note="2026-12-24. A note a line fills with one short answer (a number with its unit, yes or no) is a figure: display type at 300, as large as its card has room for, from 24 to 72 px, at the foot under the note's name. Any longer words, or a note nothing is wired into, are a page. It stays a figure when the grid is drawn small. A logic node one cell high keeps its sign, Pause and its rule, whole. Picking a card lights the whole way its data came and where it goes on to, not only its own lines: each card further off is fainter (whole, 80, 60, 42 %), and the light that travels it sets off 0.3 s later. Nothing moves with reduced motion, or until a card is picked.">
         <FlowReadDemo />
+      </Section>
+
+      <Section title="Who can see a grid" note="2026-12-25. In a grid's ⓘ pane on a shared server, for its admins: one line says who, everyone or only the people listed, with one button to change it. Changing says who gains or loses the grid and waits for a press; adding and taking off happen at once, and the last one taken off has Undo. Admins are first and have no Take off, because they see every grid. An address nobody has signed in with yet is an outlined face. What is shown is always the server's last answer. Here: open, listed, the same in a narrow pane, and the company's own grid, which is always open. Made-up people; the presses work on this page only.">
+        <GridPeopleDemo />
       </Section>
 
       <Section title="Vision tools" note="One of Vision's design tools as a card a person runs: WoodForm's organiser with its CNC G-code, ShapeForm's surfboard, the PEO power stage, SystemForm's day, ComputeForm's node. A logic node's language a size up: the tool and what it does, its values as a compact form (a number with its unit, a choice, words; a field the params wire sets shows the wire's value, marked), one accent Run (only a person presses it, at the server's computer), the server's line (running with its seconds, then who ran it and how long it took, or the tool's own reason it failed), the tool's one sentence with its numbers, its figures in tabular type, and its files: a .nc or .dxf opens as text in the card, an .svg as a picture, a model goes on a CAD card. Changed values after a run say the results are for other values until the next. Open in Vision is a plain link. An agent that set one up is named in violet. Here: WoodForm idle, ShapeForm ok with its files, the PEO stage failed, SystemForm stale with a field from the wire, at 360, 260 and 560; then Vision missing, and a viewer's.">
