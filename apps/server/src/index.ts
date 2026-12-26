@@ -55,6 +55,7 @@ import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { meetingRoutes } from "./meetings.ts";
 import { registerAgentReview } from "./agentReview.ts";
+import { quickAskRoutes } from "./quickAsk.ts";
 import { registerVoiceDesk } from "./voiceDesk.ts";
 import { isPrivateMeeting } from "./meetingAccess.ts";
 import { meetingInviteRoutes } from "./meetingInvites.ts";
@@ -921,6 +922,7 @@ huddleRoutes(r);
 meetingRoutes(r);
 registerAgentReview(r);
 registerVoiceDesk(r);
+quickAskRoutes(r); // a spoken request the page can't read by itself, as one small model call (quickAsk.ts)
 meetingInviteRoutes(r);
 (await import("./replay.ts")).replayRoutes(r); // replay: a recorded session's timeline and takes (the grid as it was); attaching from Vision and approved places in chat
 timelineRoutes(r); // a grid's timeline and its history (timeline.ts): reads only, for anyone who can see the grid

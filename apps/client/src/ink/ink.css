@@ -1,0 +1,46 @@
+/* A card drawn from its marks while it is small (surface.ts). A table's or a note's canvas lies behind the element it
+   stands for. The two show the same words in the same places when they change over, so a short fade is all it takes. */
+.ink {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+}
+.ink[data-shown] {
+  opacity: 1;
+}
+[data-inked=""] {
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+/* handed back, the page is there at once: its canvas has gone (`none` by name, as tokens.css gives everything a
+   transition of a moment when less motion is asked for) */
+.ink:not([data-shown], .is-words) + * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-inked=""] {
+    transition: none;
+  }
+}
+
+/* A panel, a chart or a text card: only its letters give way, and the canvas of them lies over it. Its icons, fields and
+   the marks its styles write (a tick, a bullet) stay the page's. */
+[data-inked="words"],
+[data-inked="words"] * {
+  -webkit-text-fill-color: transparent;
+}
+[data-inked="words"] :is(input, textarea, select),
+[data-inked="words"]::before,
+[data-inked="words"]::after,
+[data-inked="words"] *::before,
+[data-inked="words"] *::after {
+  -webkit-text-fill-color: currentColor;
+}
+[data-inked="words"] svg text:not([transform], [transform] *) {
+  fill-opacity: 0;
+  stroke-opacity: 0;
+}
+/* going, it waits until the page has its letters back: the same words in the same places, so both show as one */
+.ink.is-words:not([data-shown]) {
+  transition: opacity var(--dur-none) var(--ease-out-soft) var(--dur-press);
+}

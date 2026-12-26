@@ -7,6 +7,8 @@ import { FLOWFORM } from "./line";
 
 // only the Beta line (line.ts): Foundation on its own server talks to that server
 if (FLOWFORM && typeof window !== "undefined") {
+  // what the shared styles keep for Beta alone answers this mark (components/far-detail.css, App.css)
+  document.documentElement.dataset.line = "beta";
   const stored = (key: string) => {
     try {
       return localStorage.getItem(key);
