@@ -8,12 +8,16 @@ import { ScreensDemo } from "./ScreensDemo";
 import { OutputDemo } from "../presentation/OutputDemo";
 import { StreamMark } from "../presentation/Stream";
 import { SendDemo } from "./SendDemo";
+import { VaultDemo } from "./VaultDemo";
 import { CodeSessionsDemo } from "./CodeSessionsDemo";
 import { MenuArrangeDemo, MenuMarksDemo } from "./MenuArrangeDemo";
 import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
 import { VoiceDesk } from "../shell/VoiceDesk";
+import { FLOWFORM } from "../backend/line";
+import { HandRing, HandsCard } from "../hands/Hands";
+import "./ink-demo.css";
 import { TalkLauncher } from "../shell/Talk";
 import { RegionDemo } from "../shell/VoiceRegion";
 import { CouncilTalkView } from "../shell/CouncilTalk";
@@ -391,7 +395,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "All Grids, arranged by hand and sorted", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Screens in the room", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Send to a device", "Screens in the room", "The vault", "Pictures and links from elsewhere", "Writing together", "Chart", "Every kind of chart"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -1932,6 +1936,24 @@ function DesignSections() {
         <CrewFacesDemo />
       </Section>
 
+      {!FLOWFORM && <Section title="Hands" note="The hand button in the bottom bar opens the camera, and a hand in front of it is a ring on the grid. The ring closes as thumb and finger do, and is full while they hold: a card by its bar, or the paper. Both hands holding pull the paper closer or further. The small picture is a mirror, and says what to do next. Hands press no buttons. The picture never leaves the device.">
+        <div className="voice-specimens" data-hands-demo>
+          {(["f-day", "f-night"] as const).map((time) => (
+            <div key={time} className={`hands-demo ${time}`}>
+              <div className="hands-demo-rings">
+                {[[0, false], [0.6, false], [1, true]].map(([close, held], i) => (
+                  <span key={i}><HandRing close={close as number} held={held as boolean} /></span>
+                ))}
+              </div>
+              <HandsCard state="starting" seen={0} />
+              <HandsCard state="on" seen={0} />
+              <HandsCard state="on" seen={1} />
+              <HandsCard state="on" seen={2} />
+            </div>
+          ))}
+        </div>
+      </Section>}
+
       <Section title="Voice control" note="Preview one spoken or typed step. Draw around a detail to limit the next action to that area. These examples stay on the page.">
         <div className="voice-specimens voice-launcher-demo">
           <div className="f-day"><TalkLauncher /></div>
@@ -2043,6 +2065,10 @@ function DesignSections() {
 
       <Section title="A grid in a window to stream" note={`What a display gets when it can't open Foundation: a window of one grid, shared from this computer in a casting app or a call. It is chosen where a paired screen is, in the grid's right-click menu under Show it on a display, and it is a row under Screens while it is open. The window draws the grid on its own tracks with the read-only card faces of a replay, no chrome, nothing to press: the width filled (scroll for the rows below), the whole grid, or its photos and muted clips one at a time. Beside the grid's name, in the side menu and on its tab, a pill says Ready (amber: open, not yet confirmed) or Streaming (the ok fill), because a person marked it: Foundation can't see the display. With no window open there is no pill and no button.`}>
         <OutputDemo />
+      </Section>
+
+      <Section title="The vault" note={`2026-12-25, Josh: "a passwords and api key vault in clipboard ... using a pin code like in airformdata room a fun marimba tone ... thoughtfully designed cards as if it were iOS wallet, make it fun and physical, stack them and make them easy to pull out." The Clipboard's Vault tab, and the iPhone app's. Locked, it is a passcode pad you play: nine glass bars of a marimba (1 to 9 on the keyboard), a dot for each note; a struck bar flashes, lets go a ring and sounds; the wrong tune is a low knock and a shake, with amber dots; the right one climbs. Open, it is a wallet: dyed cards at a bank card's 1.586, heads showing at 56 px, the front one whole at the foot. Press one or pull it up and it slides out to the top with its lines under it while the rest drop into a pile; press or pull it down to put it back. What a card is shows in how it is made: a key has a chip, a computer its vents, an iPhone its outline, a service is a pass with notched sides. The dyes and monograms are our own, never a vendor's. A secret is dots until Show, which hides it again after 30 seconds; Copy is on every head in the stack, says how long the copy lasts, and never passes through the page. Below, pretend vaults with made-up cards: the locked one's tune is 7 8 9 4 5 6.`}>
+        <VaultDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">

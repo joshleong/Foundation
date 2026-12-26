@@ -15,6 +15,9 @@
   <string>Pick photos and videos to send to one of your devices.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>
   <string>Save a photo another device sent you to your library.</string>
+  <!-- the vault (docs/vault.md): asked only after a person turns it on there -->
+  <key>NSFaceIDUsageDescription</key>
+  <string>Open your vault of passwords and keys.</string>
   <!-- what arrives is kept in the app's Documents/Received, shown in the Files app under On My iPhone -->
   <key>UIFileSharingEnabled</key>
   <true/>

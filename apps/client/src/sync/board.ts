@@ -45,7 +45,7 @@ import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { BOARD_SCHEMA, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, NOTE_BODY, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
-import { ROOT, applyRemote, getState, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
+import { ROOT, applyRemote, getState, seeMoved, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
 import { workbook } from "../engine/workbook";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
 import { toSectionDoc } from "./records";
@@ -778,7 +778,13 @@ class BoardSync {
     } finally {
       this.applyingCells = false;
     }
-    applyRemote(slices as Partial<AppState>);
+    // cards that someone else (or an agent, or an undo) put in another section are seen to go there (quick/fly.ts)
+    const gone = keys?.filter((id) => {
+      const o = m.objects.get(id);
+      const was = o && (st[SLICE[o.kind]] as Record<string, AnyObject> | undefined)?.[id];
+      return was && was.sectionId !== o.sectionId;
+    });
+    seeMoved(gone ?? [], () => applyRemote(slices as Partial<AppState>));
     // cells that came in the same change, before the table grew to hold them: read them again at its new size
     if (resized.length && keys !== null) this.pullCells(resized);
   }

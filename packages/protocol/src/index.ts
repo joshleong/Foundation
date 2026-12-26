@@ -1734,3 +1734,4 @@ export * from "./apps.ts";
 export * from "./design.ts";
 
 export { belowMinimum, compareVersions, isVersion } from "./version.ts";
+export * from "./quick.ts";

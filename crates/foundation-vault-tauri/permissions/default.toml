@@ -1,0 +1,36 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Everything the vault does, for the one window that shows it. Never grant this to a page that shows other people's content."
+permissions = [
+  "allow-state",
+  "allow-create",
+  "allow-tune-open",
+  "allow-tune-set",
+  "allow-passkey-open",
+  "allow-passkey-add",
+  "allow-passkey-remove",
+  "allow-face-open",
+  "allow-face-set",
+  "allow-recovery-open",
+  "allow-recovery-new",
+  "allow-recovery-keep",
+  "allow-mail-make",
+  "allow-mail-open",
+  "allow-mail-forget",
+  "allow-lock",
+  "allow-touch",
+  "allow-lock-after",
+  "allow-cards",
+  "allow-card-save",
+  "allow-card-front",
+  "allow-card-remove",
+  "allow-reveal",
+  "allow-copy",
+  "allow-drives",
+  "allow-drive-put",
+  "allow-drive-sync",
+  "allow-drive-join",
+  "allow-export",
+  "allow-take",
+]

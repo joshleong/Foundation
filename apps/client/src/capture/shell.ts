@@ -6,6 +6,7 @@
  * the clipboard then works with what a page can do by itself (the system's own screen picker, a
  * download, the browser's drag). Nothing is gated on "in the desktop app".
  */
+import { shellDoor, type VaultDoor } from "@foundation/vault";
 import type { FrameInfo } from "./clip";
 
 export interface ShellInfo {
@@ -14,6 +15,10 @@ export interface ShellInfo {
   /** Win+Shift+S is Foundation's */
   hotkey: boolean;
   screenshots: string;
+  /** the shell keeps a vault (docs/vault.md), in the clipboard's own window */
+  vault?: boolean;
+  /** Foundation is running from a drive, as its clipboard alone */
+  carried?: boolean;
 }
 
 const inShell = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -42,7 +47,8 @@ export const captureReady = () => invoke<void>("capture_ready");
 export const captureStrip = async (show: boolean, /** put away, a strip leaves its recording running */ recording = show) => (inShell ? invoke<void>("capture_strip", { show, recording }) : undefined);
 export const captureEnd = (showClipboard: boolean) => invoke<void>("capture_end", { showClipboard });
 export const setHotkey = (on: boolean) => invoke<void>("capture_set_hotkey", { on });
-export const showClipboardWindow = (show: boolean) => invoke<void>("clipboard_window", { show });
+/** `tab`: the one it opens on */
+export const showClipboardWindow = (show: boolean, tab?: string) => invoke<void>("clipboard_window", { show, tab: tab ?? null });
 export const openFoundation = () => invoke<void>("open_foundation");
 
 /** as much of a clip as goes over in one write; the shell takes no more than twice this */
@@ -69,6 +75,19 @@ export const saveClipPart = (id: string, part: "voice" | "notes" | "thumb", blob
 /** the system's own drag of a clip's files out of this window; true if it was dropped somewhere */
 export const dragClipOut = (id: string, name: string) => invoke<boolean>("clip_drag", { id, name });
 export const forgetClipFiles = (id: string) => invoke<void>("clip_forget", { id });
+
+/** the vault, for the one window it is granted to (capabilities/vault.json) */
+export const vaultDoor: VaultDoor | undefined = inShell
+  ? shellDoor(invoke, (event, fn) => {
+      let off = () => {};
+      let gone = false;
+      void onShell(event, fn).then((stop) => (gone ? stop() : (off = stop)));
+      return () => {
+        gone = true;
+        off();
+      };
+    })
+  : undefined;
 
 /** listen for something the shell says to this window; the returned function stops listening */
 export async function onShell<T>(event: string, fn: (payload: T) => void): Promise<() => void> {

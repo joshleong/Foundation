@@ -14,6 +14,8 @@ import { Tip } from "./shell/Tip";
 import { WindowControls } from "./shell/WindowControls";
 import { ServerSwitch } from "./backend/switch";
 import { FLOWFORM } from "./backend/line";
+import { flyCards } from "./quick/fly";
+import { setCardFlight } from "./state/store";
 import { GateScreen } from "./backend/GateScreen";
 import { SIGNED_OUT_EVENT } from "./backend/gates";
 import { rememberMe, whoAmI } from "./lib/api";
@@ -30,6 +32,9 @@ import "./settings/settings.css";
 // a phone's rules come last, over every surface's own (shell/phone.css)
 import "./shell/phone.css";
 import { installKeyboardFit } from "./lib/touch";
+
+// cards that change section are seen to fly there (quick/fly.ts); on Beta they are just there, as they were
+if (!FLOWFORM) setCardFlight(flyCards);
 
 const DesignPage = lazy(() => import("./design/DesignPage").then((m) => ({ default: m.DesignPage })));
 const Privacy = lazy(() => import("./privacy/Privacy").then((m) => ({ default: m.Privacy })));
