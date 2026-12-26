@@ -37,6 +37,7 @@ import {
 import { sectionInset } from "@foundation/protocol";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
+import { ScreenLead } from "../screens/ScreenLead";
 import { camera as viewport, FAR_ZOOM, largeBoardStep, PAINTS_WHOLE, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
@@ -1353,6 +1354,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         <LevelBar boardName={boardName} />
         <CrewGuide />
         <CrewFollow />
+        <ScreenLead />
       </div>
 
       {/* the bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the

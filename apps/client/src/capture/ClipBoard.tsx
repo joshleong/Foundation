@@ -29,6 +29,7 @@ import { grabWithPicker, keepPicture } from "./take";
 import { ShibaRoom } from "../today/ShibaRoom";
 import { CloseGlyph, MicGlyph, PenGlyph, PlayGlyph, SendGlyph } from "../shell/glyphs";
 import { SendRail } from "../send/SendRail";
+import { ScreensPane } from "../screens/ScreensPane";
 import { ReceivedList } from "../send/Received";
 import { useSend } from "../send/store";
 
@@ -334,7 +335,8 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
       <div className="cb-top">
         <Deck shown={shown} native={native} compact={!!at || (tab === "vault" && !live)} canCapture={native || canAsk} hotkey={!!shell?.hotkey} area={area} choices={choices} choose={choose} onCapture={() => void capture()} />
       </div>
-      {!live && !at && tab !== "vault" && <SendRail />}
+      {!live && !at && tab !== "vault" && !shell?.carried && <SendRail />}
+      {!live && !at && tab !== "vault" && !shell?.carried && <ScreensPane />}
       {said && (
         <p className="cb-said cb-notice" role="alert">
           <span>{said}</span>
