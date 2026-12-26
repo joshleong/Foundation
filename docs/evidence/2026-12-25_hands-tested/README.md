@@ -23,4 +23,5 @@ Also run: the hand button on a production build, which had only been tried on th
 
 Still so: a closed fist sometimes holds, because nothing in the points tells it from a pinch without refusing real
 pinches. A small, far hand leaning at the camera was lost at the bottom left of the picture; the other 35 reaches to a corner were not. The tracker took 60 to
-100 ms a picture there; its speed on a real computer is not measured.
+100 ms a picture there. On a Windows desktop with its graphics card left out it started in 0.5 s and took 69 ms a picture
+(88 ms at the 95th percentile), for one hand or two: about 14 a second. With the graphics card it is not measured.
