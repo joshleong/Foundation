@@ -294,17 +294,17 @@ export function JoinControls({ devices, change, liveOnly, privateRoom, access, s
 export function FarLobbySpecimen() {
   return <div className="huddle-far-samples">
     {[0.44, 0.25, 0.12].map(at => <div key={at} className="huddle-far-sample" data-far-k={nameStep(at)} inert>
-      <LobbySpecimen />
+      <LobbySpecimen far />
     </div>)}
   </div>;
 }
 
-export function LobbySpecimen() {
+export function LobbySpecimen({ far }: { far?: boolean }) {
   const [media, setMedia] = useState(false);
   const [devices, change] = useState<DeviceChoiceOnJoin>({ mic: false, cam: true });
   const [invited, setInvited] = useState<Record<string, Standing>>({ 1: "accepted" });
   const name = "Airform design review";
-  return <div className="meeting-stack-sample meeting-example-lobby">
+  return <div className={"meeting-stack-sample " + (far ? "is-far" : "meeting-example-lobby")}>
     <div className="huddle-body meeting-room meeting-stack">
       <MeetingLobby name={name} me="Ada Lovelace" sample capture={{ media, change: setMedia }}
         previous={() => {}} council={() => {}} liveOnly invite={{

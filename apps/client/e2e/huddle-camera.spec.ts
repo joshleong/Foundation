@@ -171,11 +171,13 @@ test("pulled out on the grid, the pill folds over a small picture, opens over a 
   };
   await look("camera-pulled-out-night");
   // whatever of the pill lies over the video's edge is the pill's: no key there gives way to a resize
-  const covered = () => pill.evaluate((el) => {
+  const uncovered = () => pill.evaluate((el) => {
     const keys = [...el.querySelectorAll("button")].filter((b) => b.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-    return keys.length > 0 && keys.every((b) => {
+    if (!keys.length) return ["no keys"];
+    return keys.flatMap((b) => {
       const r = b.getBoundingClientRect();
-      return [0.2, 0.5, 0.8].every((y) => b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height * y)));
+      return [0.2, 0.5, 0.8].map((y) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height * y)).filter((hit) => !b.contains(hit))
+        .map((hit) => `${b.ariaLabel} is under ${hit?.className ?? "nothing"} at ${Math.round(r.left)},${Math.round(r.top)}`);
     });
   });
   const grip = flight.locator('.map-resize[data-dir="se"]');
@@ -186,12 +188,12 @@ test("pulled out on the grid, the pill folds over a small picture, opens over a 
   await expect(key("Look left")).toBeHidden();
   await expect(key("Zoom in")).toBeHidden();
   expect((await pill.boundingBox())!.width).toBeLessThanOrEqual(120);
-  expect(await covered()).toBe(true);
+  await expect.poll(uncovered).toEqual([]);
   await key("Aim the camera").click();
   await expect(key("Look left")).toBeVisible();
   await expect(key("Zoom in")).toBeVisible();
   await settle(p, 500);
-  expect(await covered()).toBe(true);
+  await expect.poll(uncovered).toEqual([]);
   await key("Aim the camera").press("Escape");
   await expect(key("Look left")).toBeHidden();
   await grip.press("End");
@@ -199,7 +201,7 @@ test("pulled out on the grid, the pill folds over a small picture, opens over a 
   await look("camera-largest-night");
   await expect(key("Aim the camera")).toBeHidden();
   for (const name of ["Look left", "Look up", "Look down", "Look right", "Zoom in", "Zoom out"]) await expect(key(name)).toBeVisible();
-  expect(await covered()).toBe(true);
+  await expect.poll(uncovered).toEqual([]);
   await mine.press("Enter");
   await p.getByText("Return to room", { exact: true }).click();
   await expect(flight).toHaveCount(0);
