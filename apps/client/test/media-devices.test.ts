@@ -465,6 +465,34 @@ test("quiet stops active speech, drops the queue and preserves the listener’s 
   assert.equal(room.snapshot().voice, false);
 });
 
+test("a reply begun while it is written is finished, and the room's own line of it is not said again", async (t) => {
+  const { room, says, spoken } = await voiceRoom(t);
+  selectSharedVoice("system");
+  const inner = room as unknown as { sayEarly(name: string, text: string): boolean; finishEarly(text: string): void; dropEarly(): void };
+  const end = async (i: number) => { spoken[i].onend?.call(spoken[i], {} as SpeechSynthesisEvent); await settleVoice(); };
+  assert.equal(inner.sayEarly("Sage", "One."), true);
+  await settleVoice();
+  spoken[0].onstart?.call(spoken[0], {} as SpeechSynthesisEvent);
+  assert.equal(room.snapshot().talking, "Sage");
+  inner.finishEarly("One. Two.");
+  says("Sage", "One. Two.");
+  says("Piper", "After you.");
+  await end(0);
+  await end(1);
+  assert.deepEqual(spoken.map(s => s.text), ["One.", "Two.", "After you."]);
+  assert.equal(inner.sayEarly("Sage", "Not over Piper."), false);
+  await end(2);
+  assert.equal(room.snapshot().talking, null);
+  // an answer that never came: what was begun stops, and the next line is said
+  inner.sayEarly("Sage", "Half of");
+  await settleVoice();
+  inner.dropEarly();
+  assert.equal(room.snapshot().voicePending, false);
+  says("Sage", "One. Two.");
+  await settleVoice();
+  assert.deepEqual(spoken.map(s => s.text).slice(3), ["Half of", "One.", ]);
+});
+
 test("automatic voice uses local Kokoro, quiet aborts synthesis and a failure never falls back to system speech", async (t) => {
   const { room, says, spoken } = await voiceRoom(t);
   const original = { location: globalThis.location, Audio: globalThis.Audio };

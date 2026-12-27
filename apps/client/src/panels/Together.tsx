@@ -133,7 +133,7 @@ export function TogetherSeat({ name, look, figure, on, label, standing, word, ag
   const cls = "together-seat" + (on ? " is-on" : "") + (agent ? " is-agent" : "") + (press && !press.disabled ? " is-invitable" : "") + (standing ? " is-" + standing : "");
   const style = (look ? { "--fig-drop": look.drop } : undefined) as CSSProperties | undefined;
   const body = <>
-    <span className="together-tag">
+    <span className="together-tag" data-far-rest>
       {standing && <span key={standing + (word ?? "")} className={"together-word" + (kept ? " is-kept" : "")}><span>{word ?? STANDING[standing]}</span></span>}
       <span className="together-name">{label ?? firstName(name)}</span>
     </span>
@@ -174,22 +174,7 @@ export function Together({ children, label, size, count, wrap }: { children: Rea
     onPointerMove={over} onPointerLeave={() => look(null)}>{children}</div>;
 }
 
-/**
- * What a huddle’s card wears when it is drawn too small to read: its name set large over the people in it,
- * coloured in, or three quiet figures when nobody is. Drawn, not a picture file, so it is sharp at any zoom.
- */
-export function TogetherPoster({ name, people, live, seed }: { name: string; people: string[]; live: boolean; seed: string }) {
-  const keys = people.length ? people.slice(0, 5) : [0, 1, 2].map(i => seed + ":" + i);
-  const looks = togetherLooks(keys);
-  return <div className="together-poster" data-huddle-poster={live ? "live" : "quiet"} aria-hidden>
-    <span className={"together-poster-name" + (live ? " is-live" : "")}>{name}</span>
-    <Together label={name} count={keys.length}>
-      {keys.map((key, i) => <TogetherSeat key={key} name={key} look={looks[i]} on={people.length > 0} />)}
-    </Together>
-  </div>;
-}
-
-/** `#/design`: every state a figure can be in, then the poster live and quiet */
+/** `#/design`: every state a figure can be in */
 export function TogetherSpecimen() {
   const names = ["Ada Lovelace", "Kai Moreno", "Ivo Sato", "Noa Berg", "Tom Reyes", "Mira Chen", "Zoe Grove"];
   const looks = togetherLooks(names);
@@ -201,10 +186,6 @@ export function TogetherSpecimen() {
           on={!["invite", "declined"].includes(states[i])}
           press={i < 2 ? undefined : { label: name + ": " + STANDING[states[i]], tip: name, disabled: states[i] !== "invite" && states[i] !== "declined", onPress: () => {} }} />)}
       </Together>
-    </div>
-    <div className="together-sample-posters">
-      <div><TogetherPoster name="Airform design review" people={names.slice(0, 4)} live seed="sample" /></div>
-      <div><TogetherPoster name="Weekly sync" people={[]} live={false} seed="sample" /></div>
     </div>
   </div>;
 }

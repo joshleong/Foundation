@@ -6,7 +6,7 @@
 
 import type { ChatMessage } from "@foundation/protocol";
 import type { RoomView } from "../lib/huddle";
-import { LobbySpecimen } from "./MeetingLobby";
+import { FarLobbySpecimen, LobbySpecimen } from "./MeetingLobby";
 import { TogetherSpecimen } from "./Together";
 import { TranscriptSpecimen } from "./HuddleView";
 import { MeetingSpecimen } from "./MeetingSchedule";
@@ -83,12 +83,14 @@ export function HuddleDemo() {
   return (
     <div className="chat-demo-row hdemo">
       <div>
-        <p className="chat-demo-cap">Together · standing on the frame: you and who is in it awake; someone to invite asleep until pointed at; sending; invited; accepted; can’t now. Then the card’s poster when zoomed far out, live and quiet</p>
+        <p className="chat-demo-cap">Together · standing on the frame: you and who is in it awake; someone to invite asleep until pointed at; sending; invited; accepted; can’t now</p>
         <TogetherSpecimen />
         <p className="chat-demo-cap">The call extends the toolbar · select Invite to see people</p>
         <TraySpecimen />
         <p className="chat-demo-cap">Before joining · point at someone to colour them in, press to invite · permissions in the bar</p>
         <LobbySpecimen />
+        <p className="chat-demo-cap">The same card with the grid zoomed out to 44, 25 and 12 % · its people stay, its words rest, its name grows</p>
+        <FarLobbySpecimen />
         <p className="chat-demo-cap">Live meeting · open the pill for the transcript and invitations</p>
         <MeetingStackSpecimen />
         <p className="chat-demo-cap">Shared Grid · invite a Council member or meeting helper</p>
@@ -196,9 +198,9 @@ export function HuddleDemo() {
             <CameraPill mover={SAMPLE_LINK} />
           </DeviceRow>
         </div>
-        <p className="chat-demo-cap">My own picture, pointed at, with a camera that can move · wide, in a card, small</p>
+        <p className="chat-demo-cap">My own picture, pointed at, with a camera that can move · wide, in a card, small, and folded over a pulled-out video</p>
         <div className="camera-pill-examples" data-design-camera-pill>
-          {[SAMPLE_LINK, SAMPLE_CAMERA, SAMPLE_CAMERA].map((mover, i) => (
+          {[SAMPLE_LINK, SAMPLE_CAMERA, SAMPLE_CAMERA, SAMPLE_LINK].map((mover, i) => (
             <div key={i} className="huddle-tile is-self is-example">
               <Standing name="Ada Lovelace" />
               <span className="huddle-name">Ada Lovelace (you)</span>
