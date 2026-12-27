@@ -93,7 +93,7 @@ export function InvitationStatus({ board, portal, open }: { board: string; porta
     }).catch(() => {}); // Private invitations are visible to the organizer only.
     return () => { active = false; };
   }, [path, version]);
-  return label ? <button type="button" className="meeting-invited" onClick={open}>
+  return label ? <button type="button" className="meeting-invited" data-far-rest onClick={open}>
     <MeetingGlyph name="calendar" />{label}<MeetingGlyph name="next" />
   </button> : null;
 }

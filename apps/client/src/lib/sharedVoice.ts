@@ -118,11 +118,37 @@ function kokoroLevel(wav: ArrayBuffer, audio: HTMLAudioElement) {
   return () => levels[Math.floor(audio.currentTime * hz)] ?? 0;
 }
 
-/** Cancel pending synthesis or current playback synchronously when the listener stops or leaves. */
-export function playSharedVoice(name: string, text: string, ended: () => void, rate = 1, started?: (level?: () => number) => void) {
-  text = spokenRows(text);
+/** A reply in the pieces it is spoken in: its sentences. */
+export function sentences(text: string): string[] {
+  const out: string[] = [];
+  let from = 0;
+  for (const m of text.matchAll(/[.!?]["”')]*(?=\s|$)/g)) {
+    if (/\b(?:e\.g|i\.e|etc|vs|mr|ms|dr|no|\d)$/i.test(text.slice(from, m.index))) continue;
+    out.push(text.slice(from, m.index + m[0].length).trim());
+    from = m.index + m[0].length;
+  }
+  const rest = text.slice(from).trim();
+  if (rest) out.push(rest);
+  return out;
+}
+
+export interface Speaking {
+  /** say this after what is being said */
+  say(text: string): void;
+  /** nothing more is coming: `ended` is called once all of it has been said */
+  finish(): void;
+  /** cancel pending synthesis and current playback, at once */
+  stop(): void;
+}
+
+/** One agent's turn, spoken a sentence at a time (2026-12-26, Josh: "the response from the agent inside the huddle is
+ * pretty slow"): the first is heard while the next is made, and more can be added while it talks. */
+export function openSharedVoice(name: string, ended: () => void, rate = 1, started?: (level?: () => number) => void): Speaking {
   const controller = new AbortController();
   const { signal } = controller;
+  const queue: Array<{ text: string; wav?: Promise<ArrayBuffer> }> = [];
+  let last = false;
+  let busy = false;
   let release: (() => void) | undefined;
   const stop = () => {
     controller.abort();
@@ -134,16 +160,33 @@ export function playSharedVoice(name: string, text: string, ended: () => void, r
     stop();
     ended();
   };
+  const said = () => {
+    release?.();
+    release = undefined;
+    busy = false;
+    next();
+  };
 
-  const play = async () => {
+  const make = async (text: string) => {
+    const response = await companion({ name, text: text.slice(0, 600) }, AbortSignal.any([signal, AbortSignal.timeout(45_000)]));
+    if (!response.ok || response.headers.get("Content-Type") !== "audio/wav") throw new Error("Voice unavailable");
+    return response.arrayBuffer();
+  };
+  /** the sentence after this one is made while this one is heard */
+  const ahead = () => {
+    const after = queue[0];
+    if (!after || after.wav || signal.aborted || choice() !== "kokoro") return;
+    after.wav = make(after.text);
+    after.wav.catch(() => {}); // met when its turn comes
+  };
+
+  const play = async (line: (typeof queue)[number]) => {
     if (signal.aborted) return;
     if (!kokoro && (!preference || preference === "kokoro")) await probe();
     if (signal.aborted || choice() === "text") return done();
     if (choice() === "kokoro") {
       try {
-        const response = await companion({ name, text: text.slice(0, 600) }, AbortSignal.any([signal, AbortSignal.timeout(45_000)]));
-        if (!response.ok || response.headers.get("Content-Type") !== "audio/wav") throw new Error("Voice unavailable");
-        const wav = await response.arrayBuffer();
+        const wav = await (line.wav ?? make(line.text));
         if (signal.aborted) return;
         const audio = new Audio();
         const level = started && kokoroLevel(wav, audio);
@@ -156,17 +199,17 @@ export function playSharedVoice(name: string, text: string, ended: () => void, r
           audio.removeAttribute("src");
           URL.revokeObjectURL(url);
         };
-        audio.onended = audio.onerror = done;
+        audio.onended = audio.onerror = said;
         applySpeaker(audio);
         audio.src = url;
         audio.playbackRate = rate;
         await audio.play();
-        if (!signal.aborted) started?.(level);
+        if (signal.aborted) return;
+        started?.(level);
+        ahead();
         return;
       } catch {
         if (signal.aborted) return;
-        release?.();
-        release = undefined;
         kokoro = false;
         changed();
         return done();
@@ -174,14 +217,41 @@ export function playSharedVoice(name: string, text: string, ended: () => void, r
     }
     const voices = localVoices();
     if (!voices.length || preference !== "system") return done();
-    const line = new SpeechSynthesisUtterance(text);
-    line.rate = rate;
-    line.onstart = () => { if (!signal.aborted) started?.(); };
-    line.voice = voices[(name === "Sage" ? 0 : name === "Piper" ? 1 : 2) % voices.length];
-    line.onend = line.onerror = () => { release = undefined; done(); };
+    const words = new SpeechSynthesisUtterance(line.text);
+    words.rate = rate;
+    words.onstart = () => { if (!signal.aborted) started?.(); };
+    words.voice = voices[(name === "Sage" ? 0 : name === "Piper" ? 1 : 2) % voices.length];
+    words.onend = words.onerror = () => { release = undefined; if (!signal.aborted) said(); };
     release = () => window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(line);
+    window.speechSynthesis.speak(words);
   };
-  void Promise.resolve().then(play).catch(done);
-  return stop;
+  const next = () => {
+    if (busy || signal.aborted) return;
+    const line = queue.shift();
+    if (!line) return void (last && done());
+    busy = true;
+    void Promise.resolve().then(() => play(line)).catch(done);
+  };
+  return {
+    say(text) {
+      if (last || signal.aborted) return;
+      for (const line of sentences(spokenRows(text))) queue.push({ text: line });
+      if (release) ahead();
+      next();
+    },
+    finish() {
+      last = true;
+      next();
+    },
+    stop,
+  };
+}
+
+/** Cancel pending synthesis or current playback synchronously when the listener stops or leaves. */
+export function playSharedVoice(name: string, text: string, ended: () => void, rate = 1, started?: (level?: () => number) => void) {
+  const voice = openSharedVoice(name, ended, rate, started);
+  voice.say(text);
+  // (an empty line has nothing to wait for, and still ends after this returns)
+  void Promise.resolve().then(voice.finish);
+  return voice.stop;
 }

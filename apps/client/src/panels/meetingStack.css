@@ -365,3 +365,64 @@
   }
   .meeting-actions-sheet > button > :is(span, svg:not(:first-child)) { display: none; }
 }
+
+/* ---------- far: the grid zoomed out (2026-12-26, Josh: "when zooming out it should progressively keep an image of the
+   huddle stable") ----------
+   The people, their pictures and their places are the card's at every size: nothing is swapped and nothing moves. What
+   can't be read (data-far-rest) goes, and the huddle's name grows to stay readable, in the steps every card's name takes
+   (lib/farDetail.ts, components/far-detail.css). Someone on the keyboard inside it keeps their words. */
+.meeting-stack [data-far-rest] {
+  transition: opacity var(--dur-land) var(--ease-out-soft), visibility var(--dur-land);
+}
+[data-far] .frame-card:not(:fullscreen, .is-expanded-file) .meeting-stack:has(> :is(.meeting-lobby, .huddle-stage)):not(:has(:focus-visible)),
+.huddle-far-sample .meeting-stack {
+  & [data-far-rest] {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--dur-quick) var(--ease-out-soft), visibility var(--dur-quick);
+  }
+  /* at rest too: a nod is under a pixel here */
+  & .together-figure .together-body,
+  & .together-figure .together-head { animation-play-state: paused; }
+  & .together-eyes { animation: none; }
+  /* a character whose body ends behind the bar comes down onto the card's edge when the bar goes */
+  & .council-ghost { --dock-through: 0px; }
+  & .huddle-grown {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  & .huddle-far-name { opacity: 1; }
+}
+.huddle-grown {
+  font-size: min(calc(var(--title-size) * var(--far-k)), max(var(--title-size), 10cqh));
+  transition: --far-k var(--dur-land) var(--ease-out-soft);
+}
+/* in a call the name stands under the pictures, where the bar was */
+.huddle-far-name {
+  position: absolute;
+  inset: auto var(--space-3) var(--space-3);
+  height: var(--meeting-bar-h, var(--h-bar));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  font: 600 min(calc(var(--text-16) * var(--far-k)), calc(var(--meeting-bar-h, var(--h-bar)) * 0.8)) / 1.15 var(--font-display);
+  color: var(--color-frost);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: --far-k var(--dur-land) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft);
+}
+.huddle-far-name > .f-dot { flex: none; width: 0.5em; height: 0.5em; }
+.huddle-far-name > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+
+/* #/design: the same card at 44 %, 25 % and 12 % */
+.huddle-far-samples { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); margin-block-end: var(--space-5); }
+.huddle-far-sample { width: calc(12 * var(--h-bar) * var(--at)); height: calc(10 * var(--h-bar) * var(--at)); }
+.huddle-far-sample:nth-child(1) { --at: 0.44; }
+.huddle-far-sample:nth-child(2) { --at: 0.25; }
+.huddle-far-sample:nth-child(3) { --at: 0.12; }
+.huddle-far-sample > .meeting-stack-sample { width: calc(12 * var(--h-bar)); margin: 0; scale: var(--at); transform-origin: 0 0; pointer-events: none; }

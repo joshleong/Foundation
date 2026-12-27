@@ -4427,6 +4427,15 @@
       "body": "2026-12-21, Josh: Archived grids sat left of the other icons and opened as a menu; the grids' grab handles were drawn; no line parted the sort from the grids.\n\nNow Archived grids is a group head in the grids' columns and opens in the panel as rows with Restore; no grip is drawn; a hairline sits under the field and sort. Evidence: `docs/evidence/2026-12-21_side-pane-archived/`."
     },
     {
+     "id": "huddle-steady",
+     "title": "A huddle steady at every zoom, camera controls that fit, quicker spoken answers, the modes as models",
+     "kind": "plan",
+     "milestone": "polish",
+     "area": "design",
+     "status": "review",
+     "body": "2026-12-26, Josh: the huddle stable when zooming out and before a call; the agent's answer quicker; the camera's controls smaller and larger with the pulled-out video, which starts larger; Grid, Flow and Free as small models with room.\n\nEvidence: `docs/evidence/2026-12-26_huddle-steady/`.\n\nOpen: a real microphone, a graphics card and a real Insta360; computers set up from an older copy of the voice models need `register.mjs` again."
+    },
+    {
       "id": "card-bars",
       "title": "A card's tools at its corner, open on selection; landing on the dots; Huddles in All Grids",
       "kind": "plan",

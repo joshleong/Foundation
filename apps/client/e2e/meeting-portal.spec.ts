@@ -74,27 +74,29 @@ test("a pin resizes across clients and returns to its own huddle", async ({ brow
       }
       await expect(grip).toHaveAttribute("aria-valuenow", String(w));
     };
-    await size(144);
+    // about a third of the huddle it came from
+    const out = Math.round(Math.min(360, Math.max(144, (await room(page).boundingBox())!.width * 0.36)));
+    await size(out);
     const after = (await mine.boundingBox())!;
     for (const [edge, dx, dy] of [["e", 30, 8], ["w", -30, 8], ["s", 8, 20], ["n", 8, -20]] as const) {
       const at = await grab(page, flight.locator(".frame-edge.is-" + edge));
       await page.mouse.move(at.x + dx, at.y + dy, { steps: 4 });
       await page.mouse.up();
-      await size(174);
+      await size(out + 30);
       const grown = (await mine.boundingBox())!;
       expect(Math.abs(grown.x - after.x - (edge === "w" ? -30 : edge === "e" ? 0 : -15))).toBeLessThan(1);
       expect(Math.abs(grown.y - after.y - (edge === "n" ? -20 : edge === "s" ? 0 : -10))).toBeLessThan(1);
       const undo = await grab(page, flight.locator(".frame-edge.is-" + edge));
       await page.mouse.move(undo.x - dx, undo.y - dy, { steps: 4 });
       await page.mouse.up();
-      await size(144);
+      await size(out);
     }
     await mine.hover();
     await expect(flight.locator(".rim-glow")).toHaveCSS("opacity", "0");
     const p = await grab(page, grip);
     await page.mouse.move(p.x + 72, p.y + 48, { steps: 8 });
     await page.mouse.up();
-    await size(216);
+    await size(out + 72);
     await expect(flight.locator(".rim-glow")).toHaveCSS("opacity", "1");
     const enlarged = (await mine.boundingBox())!;
     expect(Math.abs(enlarged.x - after.x)).toBeLessThan(1);
@@ -103,16 +105,16 @@ test("a pin resizes across clients and returns to its own huddle", async ({ brow
     await shot(kai.page, "portal-enlarged-night");
     const corner = await grab(page, nw);
     await page.mouse.move(corner.x + 30, corner.y + 20, { steps: 5 });
-    await size(186);
+    await size(out + 42);
     await page.keyboard.press("Escape");
     await page.mouse.up();
-    await size(216);
+    await size(out + 72);
     await mine.press("-");
-    await size(208);
+    await size(out + 64);
     await mine.press("Tab");
     await expect(grip).toBeFocused();
     await grip.press("Shift+ArrowRight");
-    await size(240);
+    await size(out + 96);
     await grip.press("Home");
     await size(120);
     await grip.press("End");

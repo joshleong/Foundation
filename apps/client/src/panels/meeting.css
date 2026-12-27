@@ -422,6 +422,7 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
   border-block: 1px solid var(--color-line);
 }
 .meeting-destinations .meeting-option > svg:last-child { color: var(--color-dim); }
+.meeting-stack-sample.is-far,
 .meeting-stack-sample.meeting-example-lobby {
   max-width: calc(12 * var(--h-bar));
   height: calc(10 * var(--h-bar));
@@ -463,16 +464,29 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
   justify-items: center;
   gap: var(--space-2);
   min-width: 0;
-  max-width: 100%;
+  width: 100%;
 }
 .meeting-intro .meeting-invited {
   color: var(--lobby-secondary);
   text-underline-offset: var(--space-1);
 }
 .meeting-intro .meeting-invited:hover { text-decoration: underline; }
+/* the name's room is its room at full size, whatever size it is drawn at (meetingStack.css "far") */
 .meeting-lobby .meeting-title {
-  font: 600 clamp(var(--text-20), 5cqw, var(--text-40)) / 1.1 var(--font-display);
+  --title-size: clamp(var(--text-20), 5cqw, var(--text-40));
+  position: relative;
+  width: 100%;
+  font: 600 var(--title-size) / 1.1 var(--font-display);
   text-wrap: balance;
+}
+.meeting-lobby .meeting-title::before {
+  content: attr(data-name);
+  visibility: hidden;
+}
+.meeting-lobby .meeting-title > .huddle-grown {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: var(--z-content);
 }
 /* the row, at the foot of the card; what finds more of them is over their heads */
 .meeting-suggestions {
@@ -488,6 +502,9 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
   gap: var(--space-2);
 }
 .meeting-suggestions > .together { margin-top: auto; }
+/* they walk on together, once it is known who they are */
+.meeting-suggestions:not([data-settled]) > .together > .together-seat:not(:first-child) { opacity: 0; }
+.meeting-suggestions > .together > .together-seat:not(:first-child) { transition: opacity var(--dur-pane) var(--ease-out-soft); }
 /* as wide as their share of the row, and never taller than the room they are given: a lobby that scrolls would keep the
    grid's own zoom from whoever points at it */
 .meeting-lobby .together { --stand-w: clamp(22px, min(calc(96cqw / (var(--fig-n, 7) * 0.74 + 0.52)), calc((100cqh - var(--dock-h) - var(--over-head)) / 1.5)), 190px); }

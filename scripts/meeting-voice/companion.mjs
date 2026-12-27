@@ -2,6 +2,7 @@
 // Only installed Kokoro and Whisper models. No downloads, saved text or audio.
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
+import os from "node:os";
 import { resolve } from "node:path";
 import { speak, transcribe } from "./kokoro.mjs";
 
@@ -14,6 +15,14 @@ const whisper = ["encoder_model_quantized.onnx", "decoder_model_merged_quantized
 
 let queue = Promise.resolve();
 let count = 0;
+// an invitation reads both models in, so neither the first question nor the first answer waits for one
+let warmed;
+const warm = () => warmed ??= (queue = queue.then(async () => {
+  try {
+    if (whisper) await transcribe(new Float32Array(16000));
+    await speak("Hello.", "af_bella");
+  } catch { warmed = undefined; }
+}));
 const server = createServer({ requestTimeout: 5_000, headersTimeout: 5_000 }, async (req, res) => {
   const reply = (status) => { res.writeHead(status); res.end(); };
   const origin = req.headers.origin;
@@ -44,6 +53,7 @@ const server = createServer({ requestTimeout: 5_000, headersTimeout: 5_000 }, as
     body = speech ? data : JSON.parse(data.toString("utf8"));
   } catch { return reply(400); }
   if (body?.probe === true) {
+    if (body.warm === true) void warm();
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ kokoro: true, whisper }));
   }
@@ -74,5 +84,7 @@ const server = createServer({ requestTimeout: 5_000, headersTimeout: 5_000 }, as
   });
 });
 server.maxConnections = 12;
+// someone is waiting on the line: a busy computer's other work gives way to a spoken reply
+try { os.setPriority(os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* as it was */ }
 if (process.argv.includes("--desktop")) process.stdin.once("end", () => process.exit(0)).resume();
 server.listen(port, "127.0.0.1", () => console.log("Foundation Kokoro is ready on this computer."));
