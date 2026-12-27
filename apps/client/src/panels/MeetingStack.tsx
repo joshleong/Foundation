@@ -43,11 +43,11 @@ export function MeetingStackSpecimen() {
       {page === "room" ? <div className="huddle-stage n-2">
         <div className="huddle-tile is-cam-off">
           <Standing name="Ada Lovelace" />
-          <span className="huddle-name">Ada Lovelace</span>
+          <span className="huddle-name" data-far-rest>Ada Lovelace</span>
         </div>
         <div className="huddle-tile is-agent is-talking">
           <div className="huddle-agent-figure"><HelperFace name="Sage" talking /></div>
-          <span className="huddle-name">Sage</span>
+          <span className="huddle-name" data-far-rest>Sage</span>
         </div>
       </div> : page === "review" ? <MeetingReview sample board="demo" portal="demo" live={false} started={() => {}} /> :
         <div className="huddle-portal">{{ notes: "Sage · We decided on the blue finish.", archive: "No past sessions.", schedule: "Design review" }[page]}</div>}
@@ -107,7 +107,8 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
 
   // Resolve when the menu opens. There is no board-wide subscription for each quiet room.
   const transcript = expanded && portal && Object.values(getState().panels).find((p) => p.transcriptOf === portal);
-  return <div ref={bar} className="meeting-footbar" onKeyDown={(e) => {
+  // its words are drawn by the page: the bar stands in front of where a card's letters are drawn (ink/surface.ts)
+  return <div ref={bar} className="meeting-footbar" data-far-rest data-ink-kept onKeyDown={(e) => {
     if (expanded && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); }
   }}>
     <div className="meeting-state">

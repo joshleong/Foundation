@@ -1,10 +1,11 @@
 // AudioWorklet. Mono 16 kHz, 200 ms of lead-in, emit after 550 ms of quiet
 // or 12 seconds. Ignore short noises. No PCM leaves this node during silence.
 // With { timed: true } a phrase comes as { at, pcm }: at is its first sample, in seconds of this
-// node's own clock. "flush" sends what is held now, "done" answers a flush.
+// node's own clock. With { tells: true } it says "speaking" once a phrase is more than a noise. "flush" sends what is held now, "done" answers a flush.
 class Phrase extends AudioWorkletProcessor {
   constructor(options) {
     super();
+    this.tells = options?.processorOptions?.tells === true;
     this.timed = options?.processorOptions?.timed === true;
     this.audio = new Int16Array(12 * sampleRate);
     this.size = this.quiet = this.voiced = 0;
@@ -33,7 +34,9 @@ class Phrase extends AudioWorkletProcessor {
     }
     this.size += samples.length;
     if (energy / samples.length > 0.0001) {
+      const said = this.voiced >= sampleRate / 5;
       this.voiced += samples.length;
+      if (this.tells && !said && this.voiced >= sampleRate / 5) this.port.postMessage("speaking");
       this.quiet = 0;
     } else this.quiet += samples.length;
     const lead = sampleRate / 5;

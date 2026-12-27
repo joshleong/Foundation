@@ -1,3 +1,5 @@
+import { nameStep } from "../lib/farDetail";
+import { lineup, ROOM, type Lineup } from "./lineup";
 import { useActiveBoard } from "../shell/Presence";
 import { useSpareFaces } from "./useSpareFaces";
 import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
@@ -28,7 +30,7 @@ export function DesktopDownload() {
   if (FLOWFORM || inDesktopApp()) return null;
   const { platform, maxTouchPoints } = navigator;
   if (!/^Win/.test(platform) && !(/^Mac/.test(platform) && maxTouchPoints < 2)) return null;
-  return <a className="meeting-download" href="https://github.com/joshleong/Foundation/releases/latest" target="_blank" rel="noopener noreferrer"
+  return <a className="meeting-download" data-far-rest href="https://github.com/joshleong/Foundation/releases/latest" target="_blank" rel="noopener noreferrer"
     aria-label="Get the desktop app" data-tip="Get the desktop app · Windows and Apple silicon Macs · Opens in a new tab">
     <IconDownload /><span>Get the desktop app</span>
   </a>;
@@ -94,13 +96,19 @@ function InviteLine({ me, invite, agents, start, local }: { me: string; invite?:
   const matches = ({ name }: { name: string }) => name.toLocaleLowerCase().includes(term);
   const people = invite?.rows ?? [];
   const total = people.length + agents.length;
-  const preview = Math.min(people.length, Math.max(3, 6 - agents.length));
-  const visiblePeople = term ? people.filter(matches) : expanded ? people : people.slice(0, preview);
-  const visibleAgents = term ? agents.filter(matches) : expanded ? agents : agents.slice(0, 6 - preview);
+  // whoever stands here keeps their place while the offers behind them change
+  const was = useRef<Lineup | null>(null);
+  const agentKey = (a: Agent) => JSON.stringify([a.council?.place, a.council?.seatId, a.name]);
+  const row = lineup(was.current, people.map(p => p.id), agents.map(agentKey));
+  const settled = useSettled(row.people.length + ":" + row.agents.length);
+  useEffect(() => { if (settled) was.current = row; });
+  const standing = <T,>(all: T[], ids: string[], id: (t: T) => string) => ids.flatMap(i => all.find(t => id(t) === i) ?? []);
+  const visiblePeople = term ? people.filter(matches) : expanded ? people : standing(people, row.people, p => p.id);
+  const visibleAgents = term ? agents.filter(matches) : expanded ? agents : standing(agents, row.agents, agentKey);
   const count = visiblePeople.length + visibleAgents.length;
   const spares = useSpareFaces(agents.map(a => a.name), agents.some(a => !a.face));
-  return <div className="meeting-suggestions">
-    {total > 6 && <div className="meeting-suggestions-foot">
+  return <div className="meeting-suggestions" data-settled={settled || undefined}>
+    {total > ROOM && <div className="meeting-suggestions-foot" data-far-rest>
       {(expanded || term) && <div className="meeting-invite-search">
         <IconSearch />
         <input ref={search} type="text" aria-label="Find a suggestion" placeholder="Find by name"
@@ -147,10 +155,11 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
   const paper = usePaperColor(true);
   return <div className="meeting-lobby wheel-own" data-card-paper={paper}>
     <div className="meeting-intro">
-      <strong className="meeting-title">{name}</strong>
+      {/* the name holds its place at its own size; what is read is drawn over it and grows as the card is drawn smaller */}
+      <strong className="meeting-title" data-name={name}><span className="huddle-grown" data-ink-kept>{name}</span></strong>
       {invitation}
     </div>
-    <div className="meeting-quick" role="group" aria-label="Huddle options">
+    <div className="meeting-quick" data-far-rest role="group" aria-label="Huddle options">
       {council && <button type="button" className="huddle-link is-agent" onClick={council}
         data-tip={liveOnly ? "Start with mic and camera off, then choose agents" : "Set up an agent review"}>
         {liveOnly ? "Start with agents" : "Set up review"}</button>}
@@ -165,6 +174,21 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
       invite ? <InviteLine me={me} invite={invite} agents={[{ name: "Wren", detail: "Working on this Grid", active: true, action: "Reading the Grid" }, ...helpers]} /> :
       place && <Suggestions {...place} me={me} start={start} liveOnly={liveOnly} />}
   </div>;
+}
+
+/** the row has been the same for a moment (or long enough was waited): it comes in once, whole, instead of one by one */
+function useSettled(key: string) {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (settled) return;
+    const t = setTimeout(() => setSettled(true), 180);
+    return () => clearTimeout(t);
+  }, [key, settled]);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(true), 900);
+    return () => clearTimeout(t);
+  }, []);
+  return settled;
 }
 
 /** past this many they stand on more than one line */
@@ -266,6 +290,15 @@ export function JoinControls({ devices, change, liveOnly, privateRoom, access, s
   </div>;
 }
 
+/** `#/design`: the lobby as it is drawn when the grid is zoomed out, the steps a zoom passes through */
+export function FarLobbySpecimen() {
+  return <div className="huddle-far-samples">
+    {[0.44, 0.25, 0.12].map(at => <div key={at} className="huddle-far-sample" data-far-k={nameStep(at)} inert>
+      <LobbySpecimen />
+    </div>)}
+  </div>;
+}
+
 export function LobbySpecimen() {
   const [media, setMedia] = useState(false);
   const [devices, change] = useState<DeviceChoiceOnJoin>({ mic: false, cam: true });
@@ -299,15 +332,15 @@ export function MeetingConnection({ room, view }: { room: HuddleRoom; view: Room
     const timer = setTimeout(() => setSlow(true), 3000);
     return () => clearTimeout(timer);
   }, [waiting]);
-  if (view.status !== "live") return <div className="meeting-connection" role="status">{view.error ?? "Connecting to the room…"}</div>;
+  if (view.status !== "live") return <div className="meeting-connection" data-far-rest role="status">{view.error ?? "Connecting to the room…"}</div>;
   if (!slow && !view.relay && !requested && !view.relayError) return null;
-  if (room.meta.liveOnly) return <div className="meeting-connection" role="status">Connecting directly to other devices. If video stalls, try a different network.</div>;
+  if (room.meta.liveOnly) return <div className="meeting-connection" data-far-rest role="status">Connecting directly to other devices. If video stalls, try a different network.</div>;
   const supported = canRelay();
   const message = view.relay ? (participants.some((p) => p.relayed) ? "Camera and mic via Foundation · Screen sharing stays direct" : requested ? "Relay on · Waiting for media" : "Waiting for others to enable the relay.")
     : !supported ? "Relay unavailable in this browser. Trying a direct connection."
     : "Route camera and mic through Foundation with others who opt in.";
   return (
-    <div className="meeting-connection" role="status">
+    <div className="meeting-connection" data-far-rest role="status">
       <span>{view.relayError || message}</span>
       {supported && <button className="f-pill" onClick={() => room.setRelay(!view.relay)}>{view.relay ? "Use direct" : "Use relay"}</button>}
     </div>

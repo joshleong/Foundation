@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
-import { councilPrompt, councilServer, councilText, twoSentences } from "./council.mjs";
+import { councilPrompt, councilServer, councilText, sameStart, sentenceBySentence, twoSentences } from "./council.mjs";
 
 const example = { name: "Rowan", role: "reviewer", history: "", section: "", request: "Rowan, what next?" };
 const prompt = (request) => councilPrompt({ ...example, request });
@@ -189,4 +189,73 @@ test("only approved local origins can probe or submit bounded turns", async (t) 
   assert.equal(r.headers.get("Cache-Control"), "no-store");
   assert.equal(r.headers.get("Access-Control-Allow-Origin"), "http://localhost:26741");
   assert.deepEqual(await r.json(), { text: "ok" });
+});
+
+test("a reply is said sentence by sentence, each one checked, and its text is exactly what was said", () => {
+  const speak = (request, ...pieces) => {
+    const said = [];
+    const turn = sentenceBySentence(prompt(request), (s) => said.push(s));
+    const over = pieces.map((p) => turn.write(p));
+    return { said, over, text: turn.text() };
+  };
+  const two = speak("Rowan, what next?", "Check the ", "mounts, e.g. the left one. Th", "en try the lens. After", " that, call Sam.");
+  assert.deepEqual(two.said, ["Check the mounts, e.g. the left one.", "Then try the lens."]);
+  assert.deepEqual(two.over, [false, false, true, true]);
+  assert.equal(two.text, two.said.join(" "));
+  // the last sentence has nothing after it: it is said when the answer ends, and an unfinished one never is
+  assert.equal(speak("Rowan, what next?", "Check the mounts.").text, "Check the mounts.");
+  assert.equal(speak("Rowan, what next?", "Check the mounts. Then try").text, "Check the mounts.");
+  // a claim it can't stand behind ends the turn: before anything was said, the whole answer is checked as it always was
+  const claim = speak("Rowan, review the opening.", "Compare the drawing. ", "The opening is 10 mm. Then stop.");
+  assert.deepEqual(claim.said, ["Compare the drawing."]);
+  assert.equal(claim.text, "Compare the drawing.");
+  assert.equal(speak("Rowan, review the opening.", "I inspected the files. It is fine.").text, undefined);
+});
+
+test("a caller that asks for it hears each sentence before the answer is finished; any other gets the answer whole", { timeout: 5000 }, async (t) => {
+  const gate = Promise.withResolvers();
+  const { post } = await fixture(t, async ({ request }, _signal, say) => {
+    if (request === "quiet") return "Nothing to say early.";
+    say?.("First.");
+    await gate.promise;
+    if (request === "breaks") throw new Error("Synthetic failure");
+    say?.("Second.");
+    return "First. Second.";
+  });
+  const res = await post({ ...example, request: "go", stream: true });
+  assert.equal(res.headers.get("content-type"), "application/x-ndjson");
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "http://localhost:31440");
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  assert.equal((await reader.read()).value, '{"say":"First."}\n');
+  gate.resolve();
+  let rest = "";
+  for (let part; !(part = await reader.read()).done;) rest += part.value;
+  assert.equal(rest, '{"say":"Second."}\n{"text":"First. Second."}\n');
+  assert.deepEqual(await (await post({ ...example, request: "go" })).json(), { text: "First. Second." });
+  assert.deepEqual(await (await post({ ...example, request: "quiet", stream: true })).json(), { text: "Nothing to say early." });
+  // what was said stands
+  assert.match(await (await post({ ...example, request: "breaks", stream: true })).text(), /\{"text":"First\."\}\n$/);
+  assert.equal((await post({ ...example, request: "breaks" })).status, 503);
+});
+
+test("notes are read ahead only when nobody is waiting, and nothing is said", { timeout: 5000 }, async (t) => {
+  const gate = Promise.withResolvers();
+  const read = [];
+  const { start, post } = await fixture(t, Object.assign(async ({ request }) => {
+    if (request === "first") await gate.promise;
+    return request;
+  }, { prepare: async (data) => { read.push(data.section); } }));
+  const { request: _, ...notes } = example;
+  const ahead = await post({ ...notes, section: "One note", prepare: true });
+  assert.equal(ahead.status, 202);
+  assert.deepEqual(await ahead.json(), {});
+  assert.deepEqual(read, ["One note"]);
+  const first = await start("first");
+  assert.equal((await post({ ...notes, prepare: true })).status, 202);
+  gate.resolve();
+  assert.deepEqual(await (await first.response).json(), { text: "first" });
+  assert.equal(read.length, 1);
+  assert.equal((await post({ prepare: true, name: "Rowan" })).status, 400);
+  assert.equal(sameStart([1, 2, 3], [1, 2, 4]), 2);
+  assert.equal(sameStart([1], [1, 2]), 1);
 });

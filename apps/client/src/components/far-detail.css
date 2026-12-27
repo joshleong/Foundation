@@ -211,26 +211,26 @@
 }
 /* ---------- the steps (lib/farDetail.ts nameStep, nameScale; test/far-detail.test.ts holds the two together) ---------- */
 [data-far-hk="1"] > .section-header > .section-name { --far-hk: 1.12; }
-[data-far-k="1"] .far-name, [data-far-k="1"] .table-header[data-far-name]::after { --far-k: 1.12; }
+[data-far-k="1"] .far-name, [data-far-k="1"] .huddle-grown, [data-far-k="1"] .huddle-far-name, [data-far-k="1"] .table-header[data-far-name]::after { --far-k: 1.12; }
 [data-far-hk="2"] > .section-header > .section-name { --far-hk: 1.26; }
-[data-far-k="2"] .far-name, [data-far-k="2"] .table-header[data-far-name]::after { --far-k: 1.26; }
+[data-far-k="2"] .far-name, [data-far-k="2"] .huddle-grown, [data-far-k="2"] .huddle-far-name, [data-far-k="2"] .table-header[data-far-name]::after { --far-k: 1.26; }
 [data-far-hk="3"] > .section-header > .section-name { --far-hk: 1.41; }
-[data-far-k="3"] .far-name, [data-far-k="3"] .table-header[data-far-name]::after { --far-k: 1.41; }
+[data-far-k="3"] .far-name, [data-far-k="3"] .huddle-grown, [data-far-k="3"] .huddle-far-name, [data-far-k="3"] .table-header[data-far-name]::after { --far-k: 1.41; }
 [data-far-hk="4"] > .section-header > .section-name { --far-hk: 1.59; }
-[data-far-k="4"] .far-name, [data-far-k="4"] .table-header[data-far-name]::after { --far-k: 1.59; }
+[data-far-k="4"] .far-name, [data-far-k="4"] .huddle-grown, [data-far-k="4"] .huddle-far-name, [data-far-k="4"] .table-header[data-far-name]::after { --far-k: 1.59; }
 [data-far-hk="5"] > .section-header > .section-name { --far-hk: 1.78; }
-[data-far-k="5"] .far-name, [data-far-k="5"] .table-header[data-far-name]::after { --far-k: 1.78; }
+[data-far-k="5"] .far-name, [data-far-k="5"] .huddle-grown, [data-far-k="5"] .huddle-far-name, [data-far-k="5"] .table-header[data-far-name]::after { --far-k: 1.78; }
 [data-far-hk="6"] > .section-header > .section-name { --far-hk: 2; }
-[data-far-k="6"] .far-name, [data-far-k="6"] .table-header[data-far-name]::after { --far-k: 2; }
+[data-far-k="6"] .far-name, [data-far-k="6"] .huddle-grown, [data-far-k="6"] .huddle-far-name, [data-far-k="6"] .table-header[data-far-name]::after { --far-k: 2; }
 [data-far-hk="7"] > .section-header > .section-name { --far-hk: 2.24; }
-[data-far-k="7"] .far-name, [data-far-k="7"] .table-header[data-far-name]::after { --far-k: 2.24; }
+[data-far-k="7"] .far-name, [data-far-k="7"] .huddle-grown, [data-far-k="7"] .huddle-far-name, [data-far-k="7"] .table-header[data-far-name]::after { --far-k: 2.24; }
 [data-far-hk="8"] > .section-header > .section-name { --far-hk: 2.52; }
-[data-far-k="8"] .far-name, [data-far-k="8"] .table-header[data-far-name]::after { --far-k: 2.52; }
+[data-far-k="8"] .far-name, [data-far-k="8"] .huddle-grown, [data-far-k="8"] .huddle-far-name, [data-far-k="8"] .table-header[data-far-name]::after { --far-k: 2.52; }
 [data-far-hk="9"] > .section-header > .section-name { --far-hk: 2.83; }
-[data-far-k="9"] .far-name, [data-far-k="9"] .table-header[data-far-name]::after { --far-k: 2.83; }
+[data-far-k="9"] .far-name, [data-far-k="9"] .huddle-grown, [data-far-k="9"] .huddle-far-name, [data-far-k="9"] .table-header[data-far-name]::after { --far-k: 2.83; }
 [data-far-hk="10"] > .section-header > .section-name { --far-hk: 3.17; }
-[data-far-k="10"] .far-name, [data-far-k="10"] .table-header[data-far-name]::after { --far-k: 3.17; }
+[data-far-k="10"] .far-name, [data-far-k="10"] .huddle-grown, [data-far-k="10"] .huddle-far-name, [data-far-k="10"] .table-header[data-far-name]::after { --far-k: 3.17; }
 [data-far-hk="11"] > .section-header > .section-name { --far-hk: 3.56; }
-[data-far-k="11"] .far-name, [data-far-k="11"] .table-header[data-far-name]::after { --far-k: 3.56; }
+[data-far-k="11"] .far-name, [data-far-k="11"] .huddle-grown, [data-far-k="11"] .huddle-far-name, [data-far-k="11"] .table-header[data-far-name]::after { --far-k: 3.56; }
 [data-far-hk="12"] > .section-header > .section-name { --far-hk: 4; }
-[data-far-k="12"] .far-name, [data-far-k="12"] .table-header[data-far-name]::after { --far-k: 4; }
+[data-far-k="12"] .far-name, [data-far-k="12"] .huddle-grown, [data-far-k="12"] .huddle-far-name, [data-far-k="12"] .table-header[data-far-name]::after { --far-k: 4; }

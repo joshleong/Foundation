@@ -1318,7 +1318,7 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">A section's mode (2026-12-14): Grid, Flow, Free, three picks in one hairline. The one in force is filled with the select colour, its glyph and word in the ink that goes on a fill, and keeps its word at every width; the other two lose theirs under 620 (the last is 360 wide)</div>
+            <div className="effect-label">A section's mode (2026-12-14): Grid, Flow, Free, three picks in one hairline. The one in force is filled with the select colour, its glyph and word in the ink that goes on a fill, and keeps its word at every width; the other two lose theirs under 700 (the last is 360 wide). Each is a small model drawn as a part is, in three tones and one line, and does what its mode does while it is pointed at</div>
           </div>
           <div className="oncall-cell" data-design-section-flow>
             <div className="section-card oncall-static oncall-section active ctx-active is-flow" style={{ width: 800, height: 420 }} data-chrome="rest">

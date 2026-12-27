@@ -95,15 +95,18 @@ const ownerOf = (room: HuddleRoom, agent?: string) =>
 
 function placementMenu(room: HuddleRoom, el: HTMLButtonElement, agent?: string) {
   const b = el.getBoundingClientRect();
-  const stage = el.closest(".huddle-body")?.getBoundingClientRect() ?? b;
+  const huddle = el.closest(".huddle-body")?.getBoundingClientRect();
+  const stage = huddle ?? b;
+  const width = room.portalOf(agent ? agentPortalId(agent) : undefined)?.width ?? outWidth(huddle);
+  const half = width / 2 + 16;
   const f = floorInsets();
   const right = camera.width - f.right;
   const left = stage.left - camera.left;
   const end = stage.right - camera.left;
-  const x = Math.max(f.left + 88, Math.min(right - 88, right - end >= left - f.left ? end + 88 : left - 88));
+  const x = Math.max(f.left + half, Math.min(right - half, right - end >= left - f.left ? end + half : left - half));
   const seats = room.snapshot().agents;
   const row = agent ? seats.findIndex((s) => s.name === agent) - (seats.length - 1) / 2 : 0;
-  const y = Math.max(f.top + 64, Math.min(camera.height - f.bottom - 64, stage.top - camera.top + stage.height / 2 + row * 112));
+  const y = Math.max(f.top + width / 3 + 16, Math.min(camera.height - f.bottom - width / 3 - 16, stage.top - camera.top + stage.height / 2 + row * (width / 1.5 + 16)));
   const mode = room.portalOf(agent ? agentPortalId(agent) : undefined)?.mode;
   const focus = () => el.focus({ preventScroll: true });
   const owner = ownerOf(room, agent);
@@ -111,7 +114,7 @@ function placementMenu(room: HuddleRoom, el: HTMLButtonElement, agent?: string) 
     document.querySelector<HTMLButtonElement>(selector + owner)?.focus({ preventScroll: true }));
   openContextMenu(b.left, b.bottom, [
     { label: "Place on grid", hint: "Arrows move · + / − resize", action: () => {
-      room.setPortal({ mode: "pin", ...toWorld(x, y) }, agent);
+      room.setPortal({ mode: "pin", ...toWorld(x, y), width }, agent);
       focusFace(agent ? '[data-meeting-portal="agent"]' : '[data-meeting-portal="me"]');
     } },
     ...(agent ? [] : [{ label: "Follow my cursor", disabled: mode === "follow", action: () => {
@@ -141,7 +144,7 @@ export function PortalControls({ room }: { room: HuddleRoom }) {
 }
 
 function DragHint() {
-  return <span className="meeting-drag-hint" aria-hidden>
+  return <span className="meeting-drag-hint" data-far-rest aria-hidden>
     <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
       {[2, 6, 10].map((y) => <g key={y}><circle cx="4" cy={y} r="1.25" /><circle cx="8" cy={y} r="1.25" /></g>)}
     </svg>
@@ -171,6 +174,11 @@ type PortalDrag = {
 };
 
 const limitWidth = (width: number) => Math.max(PORTAL_WIDTH.min, Math.min(PORTAL_WIDTH.max, Math.round(width)));
+
+/** A video is pulled out at about a third of the huddle it came from, as that is drawn now (2026-12-26, Josh: "a bit larger
+ * proportional to the container it was pulled out of"), and never smaller than it always was. */
+const OUT_SHARE = 0.36, OUT_MAX = 360;
+const outWidth = (room?: { width: number } | null) => limitWidth(Math.max(PORTAL_WIDTH.initial, Math.min(OUT_MAX, (room?.width ?? 0) * OUT_SHARE)));
 
 /** Pin size is measured on glass. Keep the opposite edge or corner fixed at any Grid zoom. */
 function stretch(p: MeetingPortal, edge: string, dx: number, dy: number): MeetingPortal {
@@ -286,7 +294,7 @@ function usePortalDrag(room: HuddleRoom, from: "tile" | "pin" | null, agent?: st
       if (!moved.current && Math.hypot(dx, dy) < 4) return;
       moved.current = true;
       if (d.edge && d.start) return room.setPortal(stretch(d.start, d.edge, dx, dy), agent);
-      room.setPortal({ mode: "pin", ...toWorld(e.clientX - camera.left - d.dx, e.clientY - camera.top - d.dy), width: d.start?.width }, agent);
+      room.setPortal({ mode: "pin", ...toWorld(e.clientX - camera.left - d.dx, e.clientY - camera.top - d.dy), width: d.start?.width ?? outWidth(d.bounds) }, agent);
       preview(d, ownerOf(room, agent), e.clientX, e.clientY);
     },
     onPointerUp(e) {
@@ -430,7 +438,7 @@ function FloatingFace({ room, id, mode, face, canMove = face.self }: { room: Hud
   return (
     <div className="meeting-flight" ref={ref}>
       <button type="button" className="meeting-floating" data-meeting-portal={agent ? "agent" : face.self ? "me" : "peer"} data-mode={mode}
-        data-room={room.huddleId} data-portal-id={id} data-agent={agent} data-touch-own disabled={!movable}
+        data-room={room.huddleId} data-portal-id={id} data-agent={agent} data-tip-above="" data-touch-own disabled={!movable}
         onAnimationEnd={(e) => { if (e.animationName === "meeting-found") delete e.currentTarget.dataset.found; }}
         aria-label={movable ? agent ? `Move ${agent} on the grid` : "Move my pinned portal" : face.name}
         data-tip={movable ? "Drag or use arrows to move · + / − resize · Drop on the huddle to return" : undefined}

@@ -16,6 +16,7 @@ import { mkdirSync } from "node:fs";
 import { CLIENT, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-24_huddle-abstract";
+const OUT_SHOTS = "../../docs/evidence/2026-12-26_huddle-steady";
 
 test.use({
   launchOptions: {
@@ -146,6 +147,62 @@ test("my own picture, pointed at, brings up the camera's pill", async () => {
   // a camera that can't move has none
   await expect(kai.page.locator(`[data-obj-id="${huddle}"] [data-huddle-tile="self"] video`)).toBeVisible();
   await expect(kai.page.locator("[data-camera-pill]")).toHaveCount(0);
+});
+
+test("pulled out on the grid, the pill folds over a small picture, opens over a large one, and covers the resize edge", async () => {
+  const p = ada.page;
+  const room = p.locator(`[data-obj-id="${huddle}"] .meeting-stack`);
+  await room.getByRole("button", { name: "Drag my video to the grid" }).press("Enter");
+  await p.getByText("Place on grid", { exact: true }).click();
+  const flight = p.locator(".meeting-flight").filter({ has: p.locator('[data-meeting-portal="me"]') });
+  const mine = flight.locator('[data-meeting-portal="me"]');
+  const pill = flight.locator("[data-camera-pill]");
+  const key = (name: string) => pill.getByRole("button", { name, exact: true });
+  const width = async () => Math.round((await mine.boundingBox())!.width);
+  // about a third of the huddle it came from
+  const from = (await room.boundingBox())!.width;
+  await expect.poll(width).toBe(Math.round(Math.min(360, Math.max(144, from * 0.36))));
+  const look = async (name: string) => {
+    await p.mouse.move(2, 2);
+    await mine.hover({ position: { x: 60, y: 30 } });
+    await settle(p, 500);
+    const box = (await mine.boundingBox())!;
+    await p.screenshot({ path: `${OUT_SHOTS}/${name}.png`, clip: { x: box.x - 90, y: box.y - 30, width: box.width + 180, height: box.height + 70 } });
+  };
+  await look("camera-pulled-out-night");
+  // whatever of the pill lies over the video's edge is the pill's: no key there gives way to a resize
+  const covered = () => pill.evaluate((el) => {
+    const keys = [...el.querySelectorAll("button")].filter((b) => b.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    return keys.length > 0 && keys.every((b) => {
+      const r = b.getBoundingClientRect();
+      return [0.2, 0.5, 0.8].every((y) => b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height * y)));
+    });
+  });
+  const grip = flight.locator('.map-resize[data-dir="se"]');
+  await grip.press("Home");
+  await expect.poll(width).toBe(120);
+  await look("camera-smallest-night");
+  await expect(key("Aim the camera")).toBeVisible();
+  await expect(key("Look left")).toBeHidden();
+  await expect(key("Zoom in")).toBeHidden();
+  expect((await pill.boundingBox())!.width).toBeLessThanOrEqual(120);
+  expect(await covered()).toBe(true);
+  await key("Aim the camera").click();
+  await expect(key("Look left")).toBeVisible();
+  await expect(key("Zoom in")).toBeVisible();
+  await settle(p, 500);
+  expect(await covered()).toBe(true);
+  await key("Aim the camera").press("Escape");
+  await expect(key("Look left")).toBeHidden();
+  await grip.press("End");
+  await expect.poll(width).toBe(480);
+  await look("camera-largest-night");
+  await expect(key("Aim the camera")).toBeHidden();
+  for (const name of ["Look left", "Look up", "Look down", "Look right", "Zoom in", "Zoom out"]) await expect(key(name)).toBeVisible();
+  expect(await covered()).toBe(true);
+  await mine.press("Enter");
+  await p.getByText("Return to room", { exact: true }).click();
+  await expect(flight).toHaveCount(0);
 });
 
 test("a camera that can move is aimed from the tray", async () => {

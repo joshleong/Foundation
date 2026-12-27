@@ -1,0 +1,70 @@
+/* Grid, Flow and Free as small models (components/ModeArt.tsx; DESIGN.md "A section's modes"). Three tones of the ink they
+   stand in and one line, as a part is drawn; lit in the select colour while pointed at. Tokens only. */
+.mode-art {
+  --art-ink: var(--color-mist);
+  --art-paper: var(--color-raise);
+  --art-line: var(--art-ink);
+  flex: none;
+  display: block;
+  overflow: visible;
+}
+.mode-block path {
+  stroke: var(--art-line);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+  transition: fill var(--dur-quick) var(--ease-out-soft), stroke var(--dur-quick) var(--ease-out-soft);
+}
+.mode-top { fill: var(--art-paper); }
+.mode-left { fill: color-mix(in srgb, var(--art-ink) 22%, var(--art-paper)); }
+.mode-right { fill: color-mix(in srgb, var(--art-ink) 52%, var(--art-paper)); }
+/* in force: solid, in the ink that goes on the fill, its edges cut in the fill */
+.is-on > .mode-art {
+  --art-line: var(--color-pulse);
+}
+.is-on > .mode-art .mode-top { fill: var(--color-on-fill); }
+.is-on > .mode-art .mode-left { fill: color-mix(in srgb, var(--color-on-fill) 74%, var(--color-pulse)); }
+.is-on > .mode-art .mode-right { fill: color-mix(in srgb, var(--color-on-fill) 48%, var(--color-pulse)); }
+@media (hover: hover) {
+  button:not(:disabled):not(.is-on):hover > .mode-art { --art-ink: var(--color-pulse); }
+}
+
+/* ---------- what each does, while it is pointed at ---------- */
+@media (prefers-reduced-motion: no-preference) {
+@media (hover: hover) {
+  button:hover > .mode-art .mode-block {
+    animation: calc(3 * var(--dur-rise)) var(--ease-out-soft) infinite both;
+  }
+  /* Grid: each lifts out of its cell and drops back into it, one after another */
+  button:hover > .mode-art[data-art="grid"] .mode-block { animation-name: mode-lift; }
+  button:hover > .mode-art[data-art="grid"] .is-1 { animation-delay: 0.1s; }
+  button:hover > .mode-art[data-art="grid"] .is-2 { animation-delay: 0.2s; }
+  button:hover > .mode-art[data-art="grid"] .is-3 { animation-delay: 0.3s; }
+  /* Flow: each runs off the end of its line and the next comes on at the start of it */
+  button:hover > .mode-art[data-art="flow"] .mode-block { animation-name: mode-run; }
+  button:hover > .mode-art[data-art="flow"] .is-0 { animation-delay: 0.4s; }
+  button:hover > .mode-art[data-art="flow"] .is-2 { animation-delay: 0.8s; }
+  /* Free: the upper one drifts, and the lower one gives it room */
+  button:hover > .mode-art[data-art="free"] .mode-block { animation: mode-drift calc(1.6 * var(--dur-rise)) var(--ease-move) infinite alternate both; }
+  button:hover > .mode-art[data-art="free"] .is-0 { animation-name: mode-settle; }
+}
+}
+@keyframes mode-lift {
+  0%, 38%, 100% { transform: translateY(0); }
+  12% { transform: translateY(-4.4px); }
+  28% { transform: translateY(0.5px); }
+}
+/* along the line: 0.866 across for each half down */
+@keyframes mode-run {
+  0%, 46%, 100% { transform: translate(0, 0); opacity: 1; }
+  15% { transform: translate(5.2px, 3px); opacity: 0; }
+  15.1% { transform: translate(-6.9px, -4px); opacity: 0; }
+  38% { transform: translate(0.5px, 0.3px); opacity: 1; }
+}
+@keyframes mode-drift {
+  from { transform: translate(0, 0); }
+  to { transform: translate(1.6px, -2.4px); }
+}
+@keyframes mode-settle {
+  from { transform: translate(0, 0); }
+  to { transform: translate(-1.2px, 0.9px); }
+}

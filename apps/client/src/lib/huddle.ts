@@ -41,8 +41,8 @@ import type { HuddleLine, HuddleWire, MeetingPortal, MeetingSeat } from "@founda
 import { toast } from "../state/ui";
 import { api, ApiError, openSocket, uploadFile } from "./api";
 import { playVoice } from "./meetingAudio";
-import { askedMember, councilAnswer, warmCouncil } from "./sharedCouncil";
-import { playSharedVoice } from "./sharedVoice";
+import { askedMember, councilAnswer, prepareCouncil, warmCouncil } from "./sharedCouncil";
+import { openSharedVoice, playSharedVoice, type Speaking } from "./sharedVoice";
 import { startWhisper } from "./meetingSpeech";
 import { withWebmDuration } from "../utils/webmDuration";
 import type { recordHuddle } from "../timeline/recordHuddle";
@@ -721,6 +721,10 @@ export class HuddleRoom {
         break;
       case "agent-says":
         if (this.meta.sharedHelpers || (!m.voice && this.board === "chat")) {
+          // this computer spoke it while it was being written
+          const heard = this.heard?.name === m.name && this.heard.text === m.text;
+          this.heard = undefined;
+          if (heard) return;
           if (!this.quiet && this.view.voice && this.pendingSpeech.length < 4) {
             this.pendingSpeech.push({ name: m.name, text: m.text });
             this.speakNext();
@@ -1081,10 +1085,16 @@ export class HuddleRoom {
   /** said while an agent was thinking: it is asked next (the last such line) */
   private waitingLine?: HuddleLine;
 
+  /** you have begun to speak: the agent you invited reads its notes meanwhile, when there is one it can only be */
+  private listenAhead() {
+    const mine = this.view.agents.filter(a => a.council && a.hostPeer === this.view.you && a.invitation && this.invitations.has(a.invitation));
+    if (mine.length === 1 && !this.thinking && !this.closed) void prepareCouncil(mine[0], this.view.lines, this.board, this.huddleId).catch(() => {});
+  }
+
   private async consult(line: HuddleLine) {
     const { agents, you, lines, talking, userId, peers } = this.view;
-    const asked = askedMember(line, { agents, you, lines, speaking: Boolean(talking),
-      alone: peers.every(p => !p.sending || (p.userId && p.userId === userId)) }, this.invitations);
+    const alone = peers.every(p => !p.sending || (p.userId && p.userId === userId));
+    const asked = askedMember(line, { agents, you, lines, speaking: Boolean(talking), alone }, this.invitations);
     if (!asked?.member.invitation || !this.sending) return;
     const { member, named } = asked;
     if (this.thinking) {
@@ -1100,14 +1110,20 @@ export class HuddleRoom {
     });
     mood("thinking");
     try {
-      const text = await councilAnswer(asked, line, this.view.lines, this.board, this.huddleId, controller.signal);
+      // nobody else is there to hear it later than you do: it speaks each sentence as it is written
+      let early = alone;
+      const text = await councilAnswer(asked, line, this.view.lines, this.board, this.huddleId, controller.signal,
+        alone ? (sentence) => { early = early && !controller.signal.aborted && this.sayEarly(member.name, sentence); } : undefined);
       if (controller.signal.aborted || !this.sending || this.closed) return;
       if (this.ws?.readyState !== WebSocket.OPEN) throw new Error("Reconnecting. Ask again when the call resumes.");
+      this.finishEarly(text);
       this.send({ t: "council-answer", board: this.board, council: member.council, text,
         invitation: member.invitation, request_id: line.id });
     } catch (err) {
+      this.dropEarly();
       if (!controller.signal.aborted) toast(err instanceof Error ? err.message : "Council unavailable.", "bad");
     } finally {
+      if (controller.signal.aborted) this.dropEarly();
       if (this.thinking?.controller === controller) {
         this.thinking = undefined;
         if (!this.closed) mood("listening");
@@ -1181,7 +1197,53 @@ export class HuddleRoom {
     }, 1, voiceLevel => this.emit({ talking: line.name, voicePending: false, voiceLevel }));
   }
 
+  /** What an agent has begun to say on this computer, before the room has its line. */
+  private early?: { name: string; said: string; voice: Speaking };
+  private heard?: { name: string; text: string };
+
+  /** false when it can't be said now (someone is speaking, the sound is off): the room's line is said in its turn */
+  private sayEarly(name: string, sentence: string) {
+    if (this.closed || this.quiet || !this.view.voice) return false;
+    if (!this.early) {
+      if (this.stopVoice) return false;
+      this.emit({ voicePending: true });
+      const voice = openSharedVoice(name, () => {
+        this.early = undefined;
+        this.stopVoice = undefined;
+        this.emit({ talking: null, voicePending: false, voiceLevel: undefined });
+        this.speakNext();
+      }, 1, voiceLevel => this.emit({ talking: name, voicePending: false, voiceLevel }));
+      this.stopVoice = voice.stop;
+      this.early = { name, said: "", voice };
+    }
+    this.early.said = (this.early.said + " " + sentence).trim();
+    this.early.voice.say(sentence);
+    return true;
+  }
+
+  /** the whole answer is here: what has not been said yet follows, and the room's own line of it is not said again */
+  private finishEarly(text: string) {
+    const early = this.early;
+    if (!early) return;
+    if (!text.startsWith(early.said)) return this.dropEarly();
+    this.early = undefined;
+    const rest = text.slice(early.said.length).trim();
+    if (rest) early.voice.say(rest);
+    this.heard = { name: early.name, text };
+    early.voice.finish();
+  }
+
+  /** the answer will not come: what was begun stops */
+  private dropEarly() {
+    if (!this.early) return;
+    this.early.voice.stop();
+    this.early = this.stopVoice = undefined;
+    this.emit({ talking: null, voicePending: false, voiceLevel: undefined });
+    this.speakNext();
+  }
+
   private hush() {
+    this.early = undefined;
     this.pendingSpeech = [];
     this.stopVoice?.();
     this.stopVoice = undefined;
@@ -1225,7 +1287,7 @@ export class HuddleRoom {
       this.emit({ speech: "on" });
       this.stopWhisper = startWhisper(this.view.local, this.board, this.huddleId,
         (text) => this.spokenLine(text),
-        () => { this.stopWhisper = undefined; this.emit({ speech: "unavailable" }); }, this.meta.liveOnly);
+        () => { this.stopWhisper = undefined; this.emit({ speech: "unavailable" }); }, this.meta.liveOnly, () => this.listenAhead());
       return;
     }
     const Ctor = speechCtor();

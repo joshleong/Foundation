@@ -69,25 +69,60 @@
   font: 500 var(--text-12) / 1.4 var(--font-sans);
   text-wrap: pretty;
 }
-/* a narrower picture: closer together, then without the number, then without zoom (the tray and the devices menu have it) */
+/* A narrower picture has less of it: closer together, then without the number, then without zoom, and over a small one
+   folded to Follow me and the key that opens the rest. Parts close and open like a drawer, so a video being resized
+   carries its pill with it. */
+.camera-pill-part { min-width: 0; max-width: calc(5 * var(--h-bar)); }
+.camera-pill-part.is-more { display: none; }
+@container (width >= 400px) {
+  .camera-pill-btn { width: calc(var(--h-control) + var(--space-2)); height: calc(var(--h-control) + var(--space-2)); }
+}
 @container (width < 336px) {
   .camera-pill-btn { width: var(--h-pill); height: var(--h-pill); }
   .camera-pill-part + .camera-pill-part { margin-left: var(--space-2); padding-left: var(--space-2); }
 }
 @container (width < 288px) { .camera-pill output { display: none; } }
-@container (width < 252px) { .camera-pill-part.is-zoom { display: none; } }
-@container (width < 190px) { .camera-pill-btn { width: var(--space-6); height: var(--space-6); } }
+@container (width < 252px) {
+  .camera-pill:not([data-open]) > .is-zoom {
+    max-width: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@container (width < 208px) {
+  :is(.huddle-tile, .meeting-flight) > .camera-pill-over > .camera-pill {
+    & > .is-more { display: flex; }
+    &:not([data-open]) > :is(.is-turn, .is-zoom) {
+      max-width: 0;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      opacity: 0;
+      visibility: hidden;
+    }
+    /* nothing to be parted from */
+    &:not([data-open]) > .camera-pill-part { background: none; margin-left: 0; padding-left: 0; }
+  }
+}
 
 /* over my own picture in the call: there while it is pointed at, or the keyboard is in it, and above my name */
 .huddle-tile > .camera-pill-over { padding: 0 var(--space-2) calc(var(--h-control) + var(--space-2)); }
 @container (height < 104px) { .camera-pill { padding: 0; } }
-/* out on the grid the portal is small, so the pill hangs from its foot, as wide as it needs to be */
+/* Out on the grid it hangs from the video's foot, off the face, and answers the video's own width. It covers the edge
+   there, so it stands above the resize grips and their light: a press on it is the camera's. */
 .meeting-flight > .camera-pill-over {
-  inset: auto auto calc(-1 * var(--space-5)) 50%;
-  width: calc(8 * var(--h-bar));
-  height: calc(var(--h-bar) + var(--space-5));
-  translate: -50% 0;
+  inset: 0 0 calc(-1 * var(--space-5));
+  z-index: var(--z-tray);
   padding: 0;
+}
+/* it is my own name there: it gives its place to the pill */
+.meeting-flight:focus-within:has(> .camera-pill-over) .meeting-portal-name { opacity: 0; }
+@media (hover: hover) {
+  .meeting-flight:hover:has(> .camera-pill-over) .meeting-portal-name { opacity: 0; }
+  .meeting-flight:has(> .camera-pill-over > .camera-pill:hover) > .rim-glow { opacity: 0; }
 }
 /* a finger can't hover, so on a touch screen it is simply there */
 @media (hover: hover) {
@@ -102,7 +137,8 @@
   :is(.huddle-tile, .meeting-flight) > .camera-pill-over > .camera-pill {
     transition: opacity var(--dur-quick) var(--ease-out-soft), translate var(--dur-pane) var(--ease-spring);
   }
-  .camera-pill-btn { transition: scale var(--dur-press) var(--ease-out-soft); }
+  .camera-pill-btn { transition: scale var(--dur-press) var(--ease-out-soft), width var(--dur-quick) var(--ease-out-soft), height var(--dur-quick) var(--ease-out-soft); }
+  .camera-pill-part { transition: max-width var(--dur-pane) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft), margin var(--dur-pane) var(--ease-out-soft), padding var(--dur-pane) var(--ease-out-soft); }
 }
 
 /* in the devices menu it is a line of the camera's row, flat on the menu's own glass */
@@ -163,3 +199,4 @@
 .camera-pill-examples > .huddle-tile { width: 480px; aspect-ratio: 3 / 2; max-width: 100%; }
 .camera-pill-examples > :nth-child(2) { width: 336px; }
 .camera-pill-examples > :nth-child(3) { width: 240px; }
+.camera-pill-examples > :nth-child(4) { width: 160px; }
