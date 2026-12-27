@@ -430,3 +430,11 @@ test("a table put at the room's right edge stays there when only its last few px
   const c = sectionFlow("A").cells.get("t1")!;
   assert.deepEqual({ c: c.c, r: c.r }, { c: grid.cols - 5, r: 1 });
 });
+
+test("the empty part of a table's last cells is not content: the section isn't drawn smaller for it", () => {
+  board({});
+  applyRemote({ tables: { t1: table("t1", 3, 14) } } as never); // 646 px of rows: six cells are 560, so it reaches a seventh (656)
+  const f = sectionFlow("A");
+  assert.equal(f.cells.get("t1")!.h, 7);
+  assert.equal(f.extent.h, objectPixelSize(getState().tables.t1).h + 56, "its own height and the room's padding");
+});

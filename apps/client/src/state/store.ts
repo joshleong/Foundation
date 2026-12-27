@@ -829,8 +829,10 @@ function flowAt(
     const r = rectOf(c, grid);
     const px = size.get(o.id)!;
     out.set(o.id, { x: r.x, y: r.y });
-    extW = Math.max(extW, r.x + Math.max(r.w, px.w));
-    extH = Math.max(extH, r.y + Math.max(r.h, px.h));
+    // a table's room ends where it is drawn: the rest of its last cells is empty, and nothing is drawn smaller to show it
+    const drawn = "cols" in o ? px : { w: Math.max(r.w, px.w), h: Math.max(r.h, px.h) };
+    extW = Math.max(extW, r.x + drawn.w);
+    extH = Math.max(extH, r.y + drawn.h);
   }
   // where a new note goes: the first free place that fits it
   const note = gridBox({ w: NOTE_W, h: NOTE_H } as AnyObject, grid);
