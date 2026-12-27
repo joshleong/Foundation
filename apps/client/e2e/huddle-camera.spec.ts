@@ -311,7 +311,7 @@ test("camera off, or one that can't move: no Aim", async () => {
 test("the specimens, day and night", async ({ browser }) => {
   for (const scheme of ["light", "dark"] as const) {
     const x = await signIn(browser, "Ada Test", "ada@normal.dev", scheme, true);
-    await x.page.goto("/?rafshim#/design");
+    await x.page.goto("/?rafshim#/design/chat");
     const day = scheme === "light" ? "day" : "night";
     for (const [name, label] of [["people-at-the-foot", "two in the call, one invited, one coming, one who can't now"], ["follow-me", "an Insta360 Link in the desktop app, following"]]) {
       const one = x.page.getByLabel(`Call tray: ${label} (design)`);
