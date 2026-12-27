@@ -12,7 +12,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { modePlacesFrom, modeSwitch, SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
-import { applyRemote, dockPreview, dropCarried, effectivePos, getState, inFlow, inGrid, landingAt, modeOf, moveObjectToSection, scrollFlow, sectionFlow, setFlowCarry, setObjectSide, setSectionMode, sideOf, tidySection } from "../src/state/store";
+import { applyRemote, objectPixelSize, dockPreview, dropCarried, effectivePos, getState, inFlow, inGrid, landingAt, modeOf, moveObjectToSection, scrollFlow, sectionFlow, setFlowCarry, setObjectSide, setSectionMode, sideOf, tidySection } from "../src/state/store";
 import { flowScrollOf, readFlowWheels, setFlowScroll } from "../src/lib/flowScroll";
 import { moved, orderBetween, slotAt, wrap } from "../src/lib/flowWrap";
 import { toSectionDoc } from "../src/sync/records";
@@ -391,4 +391,42 @@ test("the flow hint's memory reads only a count", () => {
   assert.equal(readFlowWheels("2"), 2);
   assert.equal(readFlowWheels("-4"), 0);
   assert.equal(readFlowWheels("{}"), 0);
+});
+
+// ---------- tables (2026-12-26: a table lay up to 30 px under the card beside it) ----------
+
+const table = (id: string, cols: number, rows: number, more: Record<string, unknown> = {}) => ({ id, sectionId: "A", name: id, x: 0, y: 0, float: false, bornAt: Number(id.replace(/\D/g, "")) || 1, cols, rows, ...more });
+const boxOf = (id: string) => {
+  const o = getState().tables[id] ?? getState().notes[id];
+  const p = effectivePos(o);
+  return { ...p, ...("cols" in o ? objectPixelSize(o) : sectionFlow("A").size.get(id)!) };
+};
+
+test("a table never lies over the card beside it or under it, whatever its size and wherever the cards were put", () => {
+  for (const cols of [1, 2, 3, 4, 5]) for (const rows of [1, 2, 3, 4, 5, 6, 7]) for (const put of [false, true]) {
+    board({ n2: note("n2", "A"), n3: note("n3", "A") });
+    applyRemote({ tables: { t1: table("t1", cols, rows, put ? { cell: { c: 0, r: 0 } } : {}) } } as never);
+    if (put) {
+      // hard against the table, a cell short of what it reaches, as grids laid out before the fix have them
+      const t = sectionFlow("A").cells.get("t1")!;
+      const near = (id: string, cell: { c: number; r: number }) => ({ ...getState().notes[id], cell });
+      applyRemote({ notes: { n2: near("n2", { c: Math.max(0, t.w - 1), r: 0 }), n3: near("n3", { c: 0, r: Math.max(0, t.h - 1) }) } } as never);
+    }
+    const t = boxOf("t1");
+    for (const n of ["n2", "n3"]) {
+      const b = boxOf(n);
+      const over = Math.min(t.x + t.w, b.x + b.w) - Math.max(t.x, b.x) > 0 && Math.min(t.y + t.h, b.y + b.h) - Math.max(t.y, b.y) > 0;
+      assert.ok(!over, `${cols} by ${rows}, ${put ? "put" : "not put"}: ${n} ${JSON.stringify({ t, b })}`);
+    }
+  }
+});
+
+test("a table put at the room's right edge stays there when only its last few px pass it", () => {
+  board({});
+  applyRemote({ tables: { t1: table("t1", 3, 3) } } as never); // 490 px: 5 cells are 464, so it reaches a sixth
+  const { grid, cells } = sectionFlow("A");
+  assert.equal(cells.get("t1")!.w, 6);
+  applyRemote({ tables: { t1: table("t1", 3, 3, { cell: { c: grid.cols - 5, r: 1 } }) } } as never);
+  const c = sectionFlow("A").cells.get("t1")!;
+  assert.deepEqual({ c: c.c, r: c.r }, { c: grid.cols - 5, r: 1 });
 });
