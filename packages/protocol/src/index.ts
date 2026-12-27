@@ -59,10 +59,12 @@ export * from "./cadnotes.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
+export { setFormulaMoney } from "./sheet/evaluate.ts";
 export * from "./sheet/gridNames.ts";
 export * from "./sheet/boardValues.ts";
 // a table drawn as a graph: the spec on the card, its data and its words, shared by the browser, the server and tests
 export * from "./charts.ts";
+export { readMoney, readNumber, type ReadNumber } from "./numbers.ts";
 export * from "./schema7.ts";
 export * from "./placed.ts";
 export * from "./tablecells.ts";

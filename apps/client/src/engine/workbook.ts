@@ -2,7 +2,8 @@
  * The browser's one workbook. The engine itself (cells, the dependency graph, recalculation) lives in the shared
  * package since 2026-12-04, so the server computes the same values from the same board.
  */
-import { Workbook } from "@foundation/protocol";
+import { Workbook, setFormulaMoney } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
 
 export {
   FILE_PREFIX,
@@ -19,6 +20,9 @@ export {
   type Precedent,
   type TableData,
 } from "@foundation/protocol";
+
+// the Beta line's tables compute as they did
+if (FLOWFORM) setFormulaMoney(false);
 
 /** the single app-wide workbook */
 export const workbook = new Workbook();
