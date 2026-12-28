@@ -62,6 +62,8 @@ import { WindowControls } from "../shell/WindowControls";
 import { SunGlyph, MicGlyph, SearchGlyph } from "../shell/glyphs";
 import { DEFAULT_BAR } from "../shell/gridTools";
 import { ToolStrip } from "../shell/GridToolbar";
+import { MediaTrayBody } from "../shell/MediaTray";
+import { ToolArt, type ToolArtId } from "../components/ToolArt";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
@@ -4483,6 +4485,18 @@ function ToolbarSpecimens() {
           </div>
         </div>
       ))}
+      {/* each model large, and the tray the media one opens into */}
+      <div className="design-tool-art" data-design-tool-art>
+        {(["note", "text", "table", "map", "media", "voice", "video", "area", "app", "slack", "huddle"] as ToolArtId[]).map((id) => (
+          <button key={id} type="button" className="mt-way" aria-label={id}>
+            <ToolArt tool={id} size={64} />
+            <span>{id}</span>
+          </button>
+        ))}
+      </div>
+      <div className="media-tray is-still" data-design-media-tray>
+        <MediaTrayBody sectionId="" close={() => {}} />
+      </div>
     </div>
   );
 }

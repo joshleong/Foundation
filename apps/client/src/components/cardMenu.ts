@@ -84,7 +84,7 @@ export function placeItems(o: AnyObject): MenuItem[] {
   return out;
 }
 
-export const clipActs: { copy?(id: string, cut: boolean): void; paste?(at?: { x: number; y: number }): void; canPaste?(): boolean } = {};
+export const clipActs: { copy?(id: string, cut: boolean): void; paste?(at?: { x: number; y: number }): void; canPaste?(): boolean; duplicate?(id: string): void } = {};
 
 /** what a card is called in a sentence */
 export function kindWord(o: AnyObject): string {
@@ -210,6 +210,7 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
     edit.push({ row: "edit", icon: "⧉", label: `Copy  ${keys("mod+C")}`, gap: edit.length > 0, action: () => clipActs.copy?.(id, false) });
     if (!viewer) {
       edit.push({ row: "edit", icon: "✂", label: `Cut  ${keys("mod+X")}`, action: () => clipActs.copy?.(id, true) });
+      edit.push({ row: "edit", icon: "⿻", label: `Duplicate  ${keys("mod+D")}`, action: () => clipActs.duplicate?.(id) });
       edit.push({ row: "edit", icon: "⎘", label: `Paste  ${keys("mod+V")}`, disabled: !clipActs.canPaste?.(), action: () => clipActs.paste?.(at) });
     }
   }

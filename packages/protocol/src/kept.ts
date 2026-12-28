@@ -178,6 +178,8 @@ function noteFrom(v: Rec): KeptNote | null {
     about: id(v.about),
     beside: noteSideFrom(v.beside),
     at: notePointFrom(v.at),
+    under: id(v.under),
+    underAt: num(v.underAt) ? v.underAt : undefined,
     style: json(v.style, 2000),
     fitContent: bool(v.fitContent),
   });
@@ -505,7 +507,9 @@ export function layKeptGrid(doc: Y.Doc, grid: KeptGrid, fresh: (prefix: string) 
       const { text, ...rest } = c;
       const about = rest.about ? card.get(rest.about) : undefined;
       // a margin note whose card was not kept is an ordinary note: it stands beside nothing
-      m.objects.set(nid, clean({ ...rest, id: nid, sectionId, about, ...(about ? {} : { beside: undefined, at: undefined }) }));
+      // and a note whose pile's top was not kept lies in no pile
+      const under = rest.under ? card.get(rest.under) : undefined;
+      m.objects.set(nid, clean({ ...rest, id: nid, sectionId, about, ...(about ? {} : { beside: undefined, at: undefined }), under, underAt: under ? rest.underAt : undefined }));
       setNoteText(doc, nid, text);
     } else if (c.kind === "table") {
       const { cells, ...rest } = c;
