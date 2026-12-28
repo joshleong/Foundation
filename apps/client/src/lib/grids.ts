@@ -11,6 +11,7 @@
  */
 
 import { useSyncExternalStore } from "react";
+import type { GridOwner } from "@foundation/protocol";
 import { api } from "./api";
 
 /**
@@ -44,6 +45,8 @@ export interface BoardRow {
   /** the look this grid pins for everyone on it; absent: paper, following the orb (the themes: DESIGN.md §2.1) */
   theme?: "day" | "night" | null;
   updated_at?: number;
+  /** whose it is; absent when nobody is on record (server gridsigns.ts) */
+  owner?: GridOwner;
 }
 
 const KEY = "foundation-boards";
@@ -190,6 +193,17 @@ export async function restoreGrid(id: string): Promise<string | null> {
     await api(`/api/boards/${encodeURIComponent(id)}/restore`, { method: "POST", json: {} });
     await loadGrids();
     window.dispatchEvent(new Event("foundation:boards"));
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+/** a grid with no owner on record is mine (server gridsigns.ts). Returns what went wrong, or null */
+export async function claimGrid(id: string): Promise<string | null> {
+  try {
+    const { owner } = await api<{ owner: GridOwner }>(`/api/boards/${encodeURIComponent(id)}/owner`, { method: "POST", json: {} });
+    setGrids(rows.map((b) => (b.id === id ? { ...b, owner } : b)));
     return null;
   } catch (e) {
     return (e as Error).message;

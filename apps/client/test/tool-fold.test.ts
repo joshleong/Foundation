@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foldTools, foldedWidth, groupWidth } from "../src/lib/toolFold";
+import { foldTools, foldedWidth, groupWidth, RIBBON, RIBBON_WORDS, SHAPE_WORD_W, ribbonRooms, showsNames } from "../src/lib/toolFold";
 
 const tools = [
   { id: "app", group: "add", keep: 9 },
@@ -44,4 +44,28 @@ test("a group is its buttons, their gaps and its padding", () => {
   assert.equal(groupWidth(0), 0);
   assert.equal(groupWidth(1), 30);
   assert.equal(groupWidth(3), 4 + 78 + 2);
+});
+
+test("in two rows a group is half as long, so the ribbon folds later, and never past its room", () => {
+  assert.equal(groupWidth(6, RIBBON), 3 * RIBBON.tool + 2 * RIBBON.gap);
+  assert.equal(groupWidth(5, RIBBON), groupWidth(6, RIBBON), "an odd one takes a column");
+  assert.ok(foldedWidth(tools, 0, RIBBON_WORDS) > foldedWidth(tools, 0, RIBBON));
+  for (let room = 0; room < 400; room += 7)
+    for (const bar of [RIBBON, RIBBON_WORDS]) {
+      const { shown, folded } = foldTools(tools, room, bar);
+      if (shown.length) assert.ok(foldedWidth(shown, folded.length, bar) <= room, `room ${room}`);
+    }
+});
+
+test("a ribbon's names come out only when every tool fits with its own, and asking again with them out says the same", () => {
+  const shape = 3;
+  const names = shape * (SHAPE_WORD_W - RIBBON.tool);
+  for (let width = 400; width < 1600; width += 13) {
+    const bare = ribbonRooms({ width, fixed: 520, groups: 3, shape, named: false });
+    assert.deepEqual(ribbonRooms({ width, fixed: 520 + names, groups: 3, shape, named: true }), bare, `width ${width}`);
+    if (showsNames(tools, bare.words)) assert.equal(foldTools(tools, bare.words, RIBBON_WORDS).folded.length, 0);
+  }
+  assert.equal(showsNames(tools, ribbonRooms({ width: 1500, fixed: 520, groups: 3, shape: 0, named: false }).words), false, "its shape folded away: no names");
+  assert.equal(showsNames(tools, ribbonRooms({ width: 700, fixed: 520, groups: 3, shape, named: false }).words), false);
+  assert.equal(showsNames(tools, ribbonRooms({ width: 1500, fixed: 520, groups: 3, shape, named: false }).words), true);
 });

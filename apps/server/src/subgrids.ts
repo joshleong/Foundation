@@ -90,6 +90,8 @@ export interface ExtractBy {
   name: string;
   role: "human" | "agent";
   for?: string;
+  /** their own session, not an agent's: the grid is theirs (gridsigns.ts) */
+  person?: boolean;
 }
 
 const sum = (xs: number[], a: number, b: number) => xs.slice(a, b + 1).reduce((n, x) => n + x, 0);
@@ -132,7 +134,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
   const wiresCut = links.filter((l) => movingIds.has(l.from.panel) !== movingIds.has(l.to.panel));
 
   const name = sec.name.trim().slice(0, 80) || "Untitled grid";
-  const child = createBoardRow(name);
+  const child = createBoardRow(name, { owner: by.person ? by.userId : null });
   // who can see it, and who may only read it, is as on the grid it came from
   run("insert or ignore into board_members (board_id, user_id, role, source, added_at) select ?, user_id, role, source, ? from board_members where board_id = ?", child, Date.now(), boardId);
   run("insert or ignore into board_roles (board_id, user_id, role, set_by, set_at) select ?, user_id, role, set_by, ? from board_roles where board_id = ?", child, Date.now(), boardId);

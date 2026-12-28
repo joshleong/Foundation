@@ -195,7 +195,7 @@ export function serverRows(f: RowsFrom): ServerRow[] {
 }
 
 /** what a server with nobody's word on it is, from where it is */
-function kindAt(url: string): ServerKind {
+export function kindAt(url: string): ServerKind {
   return placeOf(url) === "internet" ? "rack" : "computer";
 }
 

@@ -82,13 +82,23 @@ export function fitText(text: string, w: number, measure: (s: string) => number)
   return lo ? `${text.slice(0, lo).trimEnd()}…` : "";
 }
 
-/** [from, to) cut wherever the letters step down to another line */
+/**
+ * The rectangles that hold letters. For the letters just after a line break the Mac's web view also answers with an
+ * empty one at the end of the line before, and a box round both would set the word half way between the two lines.
+ */
+export const lettered = <R extends { left: number; right: number }>(rects: Iterable<R>): R[] => {
+  const all = [...rects];
+  const wide = all.filter((r) => r.right > r.left);
+  return wide.length ? wide : all;
+};
+/** [from, to) cut wherever the letters step down to another line (NaN: a letter with no place of its own) */
 export function splitWhere(from: number, to: number, top: (i: number) => number): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   let start = from;
   let was = top(from);
   for (let i = from + 1; i < to; i++) {
     const now = top(i);
+    if (Number.isNaN(now)) continue;
     if (now > was + 1e-3) {
       out.push([start, i]);
       start = i;
@@ -236,7 +246,7 @@ export function readMarks(root: HTMLElement, words = false): InkMarks | null {
       runs.push(new Run(said, (r.left - box.left) * k, middle ?? ((r.top + r.bottom) / 2 - box.top) * k, w, s.size, s.font, s.color, s.spacing));
     };
     range.selectNodeContents(node);
-    const lines = range.getClientRects();
+    const lines = lettered(range.getClientRects());
     const text = node.nodeValue!.replace(/\s+/g, " ");
     if (lines.length === 1) return add(text.trim(), lines[0], mid);
     // words on several lines: each line is a run of the words that stand on it
@@ -246,15 +256,18 @@ export function readMarks(root: HTMLElement, words = false): InkMarks | null {
     const at = (from: number, to: number) => {
       range.setStart(node, from);
       range.setEnd(node, to);
-      return range;
+      return lettered(range.getClientRects());
     };
     // a word broken over two lines ("roll-up", a long address) is a piece on each
     const pieces = [...raw.matchAll(/\S+/g)].flatMap((m) => {
       const to = m.index + m[0].length;
-      return at(m.index, to).getClientRects().length < 2 ? [[m.index, to]] : splitWhere(m.index, to, (i) => at(i, i + 1).getBoundingClientRect().top);
+      return at(m.index, to).length < 2 ? [[m.index, to]] : splitWhere(m.index, to, (i) => at(i, i + 1)[0]?.top ?? NaN);
     });
     for (const [from, to] of pieces) {
-      const r = at(from, to).getBoundingClientRect();
+      const rects = at(from, to);
+      if (!rects.length) continue;
+      const left = Math.min(...rects.map((b) => b.left));
+      const r = new DOMRect(left, rects[0].top, Math.max(...rects.map((b) => b.right)) - left, rects[0].height);
       if (line && Math.abs(r.top - line.r.top) * k < s.size * 0.4) {
         line.to = to;
         line.r = new DOMRect(line.r.left, line.r.top, r.right - line.r.left, line.r.height);

@@ -23,7 +23,7 @@ import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { RAIL_W, WIDTHS, isRail, setUi, spaceOpenedAt, toast, useUi, type UiState } from "../state/ui";
 import { TimeGlyph } from "./glyphs";
-import { KIND_NAME, archiveGrid, childrenOf, copyGrid, gridPath, isListedGrid, isNoteKind, isPageKind, isSystemGrid, fileGrid, parentOf, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
+import { KIND_NAME, archiveGrid, claimGrid, childrenOf, copyGrid, gridPath, isListedGrid, isNoteKind, isPageKind, isSystemGrid, fileGrid, parentOf, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
 import { openContextMenu } from "../components/ContextMenu";
 import type { MenuItem } from "../components/menuLayout";
 import { NOTE_PAGE_MIME } from "../notes/noteSync";
@@ -47,7 +47,8 @@ import { isNight, setNight } from "@foundation/ui";
 import { SideChats } from "../chat/SideChats";
 import { openChatsBeside, usePins } from "../chat/pins";
 import { FLOWFORM } from "../backend/line";
-import { HereStack } from "./HereStack";
+import { AliveGlyph, GridSigns } from "./GridSigns";
+import { useGridVisits } from "../lib/gridVisits";
 import { SideSessions } from "./SideSessions";
 import { T3Glyph } from "./glyphs";
 import { PaneRename } from "./PaneRename";
@@ -196,6 +197,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   const rail = isRail(ui);
   const allLive = ui.pane && !rail && ui.spacesView === "all";
   const onGridNow = place.kind === "grid" ? current : "";
+  const visits = useGridVisits(!FLOWFORM && ui.pane && !rail && (ui.spacesView === "all" || ui.spacesView === "recent"));
   const notesOn = useGridNotes(allLive);
   const tablesKept = useGridTables(allLive);
   const tablesHere = useOpenGridTables(allLive ? onGridNow : "");
@@ -462,6 +464,8 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           ]
         : []),
       { icon: "🔗", label: "Copy its link", action: () => void navigator.clipboard?.writeText(link).then(() => toast("Link copied", "ok"), () => toast("Couldn't copy the link", "warn")) },
+      // from before a grid's maker was kept, or made by an agent: nobody is on record until a person says so
+      ...(mine && !FLOWFORM && !note && !own && !b.owner ? [{ icon: "◉", label: "This grid is mine", hint: "Your initials stand on it for everyone", action: () => void claimGrid(b.id).then((err) => (err ? toast(err, "bad") : toast(`${b.name} is yours`, "ok"))) }] : []),
       ...(mine && parent ? [{ icon: "⤒", label: `Bring to the top`, hint: `Out of ${parent.name}`, action: () => void fileGrid(b.id, null).then((err) => err && toast(err, "bad")) }] : []),
       ...(mine && !FLOWFORM && !own
         ? [
@@ -569,18 +573,18 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             onDoubleClick={() => mine && setRenaming(b.id)}
             data-tip={`${b.name} · ${KIND_NAME[kind]}${parent ? ` · inside ${parent.name}` : ""}${mine ? " · double-click to rename" : ""}${viewer ? "" : note ? " · drag onto a note to put it inside, or onto a section to put it on the grid"  : tree ? " · drag onto a grid to put it inside, or above or below one to move it" : " · drag onto a grid to put it inside"}`}
           >
-            <span className="pane-glyph" aria-hidden>
+            <AliveGlyph boardId={b.id}>
               <SpaceGlyph space={b} />
-            </span>
+            </AliveGlyph>
             <span className="pane-label" title={b.name}>
               {b.name}
             </span>
-            {/* who else is on it, people and agents (2026-11-21) */}
-            <HereStack boardId={b.id} me={user.id} />
+            {!tree && parent && <span className="pane-when" title={parent.name}>{parent.name}</span>}
+            {/* who is on it (2026-11-21), or was; whose it is; its server (2026-12-27) */}
+            <GridSigns grid={b} me={user.id} visits={visits[b.id]} />
             <GridStreamMark id={b.id} />
             {b.id === LOCAL_GRID_ID && <LocalRowDot />}
-            {!tree && parent && <span className="pane-when" title={parent.name}>{parent.name}</span>}
-            {tree && kids.length > 0 && count === 0 && <span className="pane-when">{kids.length}</span>}
+            {tree && kids.length > 0 && count === 0 && <span className="pane-when is-count">{kids.length}</span>}
           </button>
           )}
           {count > 0 && renaming !== b.id && (

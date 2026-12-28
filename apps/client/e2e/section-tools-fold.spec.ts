@@ -19,20 +19,26 @@ async function openHead(page: Page, card: import("@playwright/test").Locator) {
   await settle(page, 400);
 }
 
-type Store = { getState(): { grid: { cols: number[]; rows: number[] }; sections: Record<string, { id: string; c0: number; c1: number }> }; setState(p: object): void };
+type Store = { getState(): { grid: { cols: number[]; rows: number[] }; sections: Record<string, { id: string; c0: number; c1: number; r0: number; r1: number }> }; setState(p: object): void };
 
-/** make the first section's columns add up to `w` world px, then frame it */
-async function widen(page: Page, w: number) {
-  const id = await page.evaluate((w) => {
+/** a section this low keeps its tools on one line; a taller one has them on a ribbon of two (2026-12-27, lib/sectionHead.ts) */
+const LOW = 340;
+const TALL = 700;
+
+/** make the first section's columns add up to `w` world px and its rows to `h`, then frame it */
+async function widen(page: Page, w: number, h = LOW) {
+  const id = await page.evaluate(([w, h]) => {
     const f = (window as unknown as { __foundation: Store }).__foundation;
     const st = f.getState();
     const s = Object.values(st.sections)[0];
     const cols = [...st.grid.cols];
     const n = s.c1 - s.c0 + 1;
     for (let c = s.c0; c <= s.c1; c++) cols[c] = Math.round(w / n);
-    f.setState({ grid: { ...st.grid, cols } });
+    const rows = [...st.grid.rows];
+    for (let r = s.r0; r <= s.r1; r++) rows[r] = Math.round(h / (s.r1 - s.r0 + 1));
+    f.setState({ grid: { ...st.grid, cols, rows } });
     return s.id;
-  }, w);
+  }, [w, h]);
   await settle(page, 900);
   return id;
 }
@@ -131,6 +137,38 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   if (kind === "note" || kind === "table" || kind === "map" || kind === "text") await expect.poll(made).toBe(had + 1);
   // and the section's marks are still on its head at this width, inside it
   await expect(card.locator(".section-tools .sec-council")).toBeVisible();
+});
+
+/**
+ * 2026-12-27 (Josh): "give it a little more room, perhaps two rows … into a more ribbon like interface". On a section
+ * with the height for it: the tools' names go first, all at once, then the tiles' words; nothing folds into More at a
+ * width where the one line above had to, and nothing on it ever runs past its edge.
+ */
+test("a taller section's ribbon gives up its names before any tool, and never runs past its edge", async ({ browser }) => {
+  const { page } = await person(browser, "Admin", "admin@normal.dev");
+  await waitLive(page);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const named: boolean[] = [];
+  for (const w of [1600, 1240, 1100, 900, 760, 560, 440, 360]) {
+    const id = await widen(page, w, TALL);
+    const card = page.locator(`.section-card[data-section-id="${id}"]`);
+    await openHead(page, card);
+    await expect(card).toHaveClass(/has-ribbon/);
+    const at = await card.locator(".section-head").evaluate((el) => {
+      const edge = el.getBoundingClientRect();
+      const drawn = [...el.querySelectorAll("button")].filter((b) => b.offsetWidth).map((b) => b.getBoundingClientRect());
+      const over = drawn.some((a, i) => drawn.some((b, j) => i < j && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
+      return { past: drawn.filter((b) => b.right > edge.right + 0.5 || b.left < edge.left - 0.5 || b.bottom > edge.bottom + 0.5).length, over, named: !!el.querySelector(".has-words"), more: !!el.querySelector("[data-sec-more]") };
+    });
+    expect(at.past, `${w}: every tool inside it`).toBe(0);
+    expect(at.over, `${w}: none over another`).toBe(false);
+    if (at.named || w >= 440) expect(at.more, `${w}: no tool folded away`).toBe(false);
+    named.push(at.named);
+  }
+  expect(named[0]).toBe(true);
+  expect(named.at(-1)).toBe(false);
+  // once they go they stay gone as it narrows
+  expect(named).toEqual([...named].sort((a, b) => Number(b) - Number(a)));
 });
 
 /**

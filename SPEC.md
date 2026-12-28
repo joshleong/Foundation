@@ -2,7 +2,7 @@
 
 > The company brain of Form Industries: one shared grid where people, the apps we build, and the agents that work with us meet. This document is the plan every session (human or agent) builds from. **DESIGN.md** is its visual contract. Status is honest: _done_ means it ran and was checked; _partial_ and _stub_ say what's missing.
 
-Last updated 2026-12-25 (chronological slice log archived in [docs/spec-history.md](docs/spec-history.md); dated design reviews archived in [docs/design-log.md](docs/design-log.md)) · **0.3.0** · branch `main` · **the plan is a kanban board**: `docs/plan.json`, GitHub issues, and Settings → Plan in the app (§8)
+Last updated 2026-12-27 (chronological slice log archived in [docs/spec-history.md](docs/spec-history.md); dated design reviews archived in [docs/design-log.md](docs/design-log.md)) · **0.3.0** · branch `main` · **the plan is a kanban board**: `docs/plan.json`, GitHub issues, and Settings → Plan in the app (§8)
 
 ---
 
@@ -157,6 +157,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 ---
 
 ## 3. Feature status
+
+**A quieter grid: the side menu's signs, a section's rest and its ribbon, a softer landing (2026-12-27, plan: quiet-grid, Review).** [Pictures](docs/evidence/2026-12-27_quiet-grid/). Each grid in the side menu says who is on it now, who was there and when, whose it is and which server it is on, and gives these up in a set order as the menu narrows; as many lists say their name as fit. Who was on a grid is kept by the server from its own presence, one row a person a grid, and told only to someone who can see that grid, for a fortnight; a grid belongs to the person whose own session made it, and one made before this is claimed once from its menu (**This grid is mine**). A section at rest is its name; pointed at, its place, clock, modes and menu; its menu opens a two-row ribbon with its council and what goes in and out, slower than before. A carried card's landing is shaded, fades slowly, and one faint ripple runs along the grid lines as it settles. A word after a line break stands on its own line when zoomed out in the Mac app. The Beta line keeps its own look. `grid-signs.test.ts` (server), `pane-names.test.ts`, `tool-fold.test.ts`, `dot-threads.test.ts`, `ink.test.ts`, `e2e/quiet-grid.spec.ts`, `e2e/section-chrome.spec.ts`, `e2e/section-tools-fold.spec.ts`.
 
 **A huddle steady at every zoom, camera controls that fit the video, quicker spoken answers (2026-12-26, plan: huddle-steady, Review).** [Pictures and timings](docs/evidence/2026-12-26_huddle-steady/). Zoomed out, a huddle's card keeps its people, pictures and places; what can't be read goes and its name grows. The people it suggests stay the same while you look, and a watcher keeps the video at any size. A video pulled out on the grid is about a third of its huddle's width (144 to 360 px); the camera's controls fold to one or two keys over a small one, open over a large one, and sit above the resize edge. An agent on this computer speaks its first sentence while the rest is being written, with the notes read ahead. Grid, Flow and Free are small isometric models that move when pointed at (Beta keeps its marks). `e2e/huddle-steady.spec.ts`, `e2e/huddle-camera.spec.ts`, `e2e/section-modes.spec.ts`, `test/lineup.test.ts`, `test/spoken-turn.test.ts`, `scripts/meeting-voice/council.test.mjs`.
 
@@ -731,6 +733,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**The side menu's signs and a section's ribbon (2026-12-27, [evidence](docs/evidence/2026-12-27_quiet-grid/)).** Grids made before this have no owner until a person who can write one presses **This grid is mine**; it can't be handed on yet. Every row names the same server, because the list comes from one server at a time. The ripple shows in Grid and Free: a Flow section parts its cards and never joined the dots. Checked in Chromium, and the text in this Mac's web view; the installed desktop app was not rebuilt, and no touch screen was tried.
 
 **Money in tables, and tables in cells (2026-12-26, [evidence](docs/evidence/2026-12-26_table-money/README.md)).** Formulas read money now, but sorting, filtering and colouring a table by a money column still read it as words, so $900 sorts after $4,200. A total of money is a bare number until its cell is given the currency format. On a grid laid out before this, a card a table lay over moves: one cell to the right where there is room in its row, else down. On the Beta line both are as they were.
 

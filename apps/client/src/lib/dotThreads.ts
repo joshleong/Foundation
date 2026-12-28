@@ -30,6 +30,22 @@ export interface Thread {
 /** how many dots past the landing the threads run before they are gone */
 export const REACH = 3;
 
+/**
+ * The card set down (2026-12-27, Josh: "just a very nuanced pulse on the grid lines when it settles"): one ripple, out
+ * along the threads from the card's own edge, once, as it touches the paper. Its ink on a thread `d` dots from the card,
+ * `ms` after the hand let go: later and fainter the further out, never more than PULSE of a thread's own.
+ */
+export const PULSE = 0.3;
+/** ms: the card's own way down (--dur-land) before it starts, one dot to the next, and one thread's rise and fall */
+const TOUCH = 190;
+const NEXT = 75;
+const RISE_FALL = 320;
+export const SETTLE_MS = TOUCH + REACH * NEXT + RISE_FALL;
+export function pulseInk(ms: number, d: number): number {
+  const p = (ms - TOUCH - d * NEXT) / RISE_FALL;
+  return p <= 0 || p >= 1 || d >= REACH ? 0 : PULSE * (1 - d / REACH) * Math.sin(Math.PI * p) ** 2;
+}
+
 /** how far a point is from a rectangle; 0 inside it */
 export const away = (x: number, y: number, r: Rect) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
 

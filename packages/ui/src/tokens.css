@@ -426,6 +426,8 @@
   --lift-picked: -2px;
   /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
      "bring up the card a little bit and focus on it for a moment when the mouse hovers over") */
+  /* under the place a carried card will settle: wide, soft and low, so the paper there reads as already taking its weight */
+  --shadow-place: inset 0 0 0 1.5px color-mix(in srgb, var(--color-pulse) 50%, transparent), 0 18px 30px -14px color-mix(in srgb, var(--color-room-shade) calc(30% + 34% * var(--night)), transparent), 0 4px 10px -4px color-mix(in srgb, var(--color-room-shade) calc(14% + 26% * var(--night)), transparent);
   --shadow-hover: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 8%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--color-room-shade) calc(18% + 26% * var(--night)), transparent);
   --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
   --ring-w: 1px;

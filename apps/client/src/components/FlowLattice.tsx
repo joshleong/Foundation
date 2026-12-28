@@ -10,14 +10,40 @@
  * lines between them, down to the section's foot, and where a new note goes. All of it is the section's own
  * answer (store.sectionFlow, lib/cellGrid.ts), so it can't say anything the cells don't do. It shows only while a card
  * is carried, the layout is being set or the pointer is on Grid (App.css .flow-lattice).
+ *
+ * Let go, it doesn't vanish (2026-12-27, Josh: "even more subtle as it fades out"): the outline and its threads fade
+ * where they stand, and a card that was set down there sends one faint ripple out along them (DotThreads.tsx).
  */
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { CONTENT_PAD, type FlowLattice as Lattice } from "../state/store";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { FLOWFORM } from "../backend/line";
+import { SETTLE_MS } from "../lib/dotThreads";
+import { CONTENT_PAD, wasSetDown, type FlowLattice as Lattice } from "../state/store";
 import { DotThreads } from "./DotThreads";
 import "./section-layout.css";
 
-export function FlowLattice({ lattice, height, width, shown }: {
+type Place = NonNullable<Lattice["carry"]>;
+const onPaper = (r: Place) => ({ x: CONTENT_PAD + r.x, y: CONTENT_PAD + r.y, w: r.w, h: r.h });
+
+/** the place a card was carried to, for as long as it takes to go once the hand lets go; `down`: it was set down there */
+function useLeaving(carry: Place | null, sectionId?: string) {
+  const last = useRef<Place | null>(null);
+  const [leaving, setLeaving] = useState<{ at: Place; down: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const at = last.current;
+    last.current = carry;
+    if (carry || !at || FLOWFORM) return setLeaving(null);
+    setLeaving({ at, down: !sectionId || wasSetDown(sectionId) });
+    const t = setTimeout(() => setLeaving(null), SETTLE_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by where it is, not by which object says so
+  }, [carry?.x, carry?.y, carry?.w, carry?.h]);
+  return carry ? null : leaving;
+}
+
+export function FlowLattice({ sectionId, lattice, height, width, shown }: {
+  /** whose it is: a card set down there is told from one put back (#/design has none: there it is always set down) */
+  sectionId?: string;
   lattice: Lattice;
   height: number;
   /** the section body's width in content px: given, the lattice is cut there and at `height`, landing and all */
@@ -31,18 +57,23 @@ export function FlowLattice({ lattice, height, width, shown }: {
   const next = cells ? lattice.next : null;
   const pitch = grid.cell + grid.gap;
   const foot = Math.max(0, height - CONTENT_PAD * 2);
+  const leaving = useLeaving(carry, sectionId);
+  const land = useRef<ReturnType<typeof onPaper> | null>(null);
+  land.current = leaving?.down ? (land.current ?? onPaper(leaving.at)) : null;
   // whole rows of cells down to the foot (the last one cut by it, as a card there would be)
   const rows = Math.max(1, Math.ceil((foot + grid.gap) / pitch));
+  // Flow and Free have nothing of their own to draw between carries
+  if (!cells && !carry && !leaving) return null;
   return (
     <div
-      className={"flow-lattice is-" + lattice.mode + (carry ? " is-carrying" : "") + (lattice.sizing ? " is-sizing" : "") + (shown ? " is-shown" : "") + (width ? " is-cut" : "")}
+      className={"flow-lattice is-" + lattice.mode + (carry ? " is-carrying" : "") + (leaving ? " is-leaving" : "") + (lattice.sizing ? " is-sizing" : "") + (shown ? " is-shown" : "") + (width ? " is-cut" : "")}
       style={width ? { width, height } : undefined}
       aria-hidden
       data-flow-cols={grid.cols}
       data-flow-cell={Math.round(grid.cell)}
     >
-      <DotThreads land={carry && { x: CONTENT_PAD + carry.x, y: CONTENT_PAD + carry.y, w: carry.w, h: carry.h }} />
-      {cells && !carry && (
+      <DotThreads land={carry && onPaper(carry)} down={land.current} />
+      {cells && !carry && !leaving && (
         // a line down the middle of every gap, the outer ones half a gap outside the cells
         <div
           className="flow-lines"
@@ -60,6 +91,8 @@ export function FlowLattice({ lattice, height, width, shown }: {
         <Landing carry={carry} from={!lattice.sizing}>
           {(!cells || lattice.sizing) && <span className="flow-next-name">{lattice.sizing ? "Snaps to these cells" : "Lands here"}</span>}
         </Landing>
+      ) : leaving ? (
+        <div className="flow-carry is-gone" style={standing(leaving.at)} />
       ) : (
         next &&
         next.y < foot && cells && (
@@ -72,13 +105,15 @@ export function FlowLattice({ lattice, height, width, shown }: {
   );
 }
 
+const standing = (r: Place) => ({ width: r.w, height: r.h, transform: `translate(${CONTENT_PAD + r.x}px, ${CONTENT_PAD + r.y}px)` });
+
 /**
  * Where the carried card lands. It starts as the outline of the card in the hand and goes from there to the place
  * (2026-12-14, Josh: "it should animate from the object that i'm lifting up, as it telegraphs it's movement to the
  * spot"); after that it glides from each place to the next (App.css .flow-carry). Its own element, never the next
  * card's reused: that one sat at the section's corner and the outline flew in from there.
  */
-function Landing({ carry, children, from }: { carry: NonNullable<Lattice["carry"]>; children: ReactNode; from: boolean }) {
+function Landing({ carry, children, from }: { carry: Place; children: ReactNode; from: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -100,7 +135,7 @@ function Landing({ carry, children, from }: { carry: NonNullable<Lattice["carry"
     });
   }, [from]);
   return (
-    <div ref={ref} className="flow-carry" style={{ width: carry.w, height: carry.h, transform: `translate(${CONTENT_PAD + carry.x}px, ${CONTENT_PAD + carry.y}px)` }} data-flow-carry>
+    <div ref={ref} className="flow-carry" style={standing(carry)} data-flow-carry>
       {children}
     </div>
   );

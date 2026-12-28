@@ -426,6 +426,17 @@ export interface WhereBoard {
   people: WherePerson[];
   agents: WhereAgent[];
 }
+/** whose a grid is, by account; absent when nothing on the server says (apps/server/src/gridsigns.ts) */
+export interface GridOwner {
+  id: string;
+  name: string;
+}
+/** someone who was on a grid lately, and when they were last there (a grid's `GET /api/grids/visits`) */
+export interface GridVisit {
+  id: string;
+  name: string;
+  at: number;
+}
 
 // ---------- the wire (/chat) ----------
 

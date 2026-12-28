@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HAND_BACK, HAND_OVER, WORDS_GONE, WORDS_WHOLE, drawnAsInk, inkLook, stroke } from "../src/ink/look";
-import { fitText, wordSpans, splitWhere } from "../src/ink/marks";
+import { fitText, lettered, wordSpans, splitWhere } from "../src/ink/marks";
 import { paintMarks } from "../src/ink/paint";
 
 const letters = (s: string) => s.length * 10;
@@ -61,4 +61,16 @@ test("a word broken at its hyphen is a piece on each line, so the next line star
 
 test("letters that can still be read have no stroke through them", () => {
   assert.equal(inkLook(5).strokes, 0);
+});
+
+test("the first word after a line break stands on its own line: the Mac's empty rectangle before it is not letters", () => {
+  // what WKWebView answers for the "M" of "Hello There\nMy name is Josh"
+  const before = { left: 364, right: 364, top: 29 };
+  const letter = { left: 28, right: 61, top: 77 };
+  assert.deepEqual(lettered([before, letter]), [letter]);
+  // a caret's place alone is still a place
+  assert.deepEqual(lettered([before]), [before]);
+  const y = { left: 60, right: 82, top: 77 };
+  const tops = [[before, letter], [y]].map((r) => lettered(r)[0].top);
+  assert.deepEqual(splitWhere(0, 2, (i) => tops[i]), [[0, 2]]);
 });

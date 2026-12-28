@@ -27,14 +27,14 @@
   clip-path: inset(100% 0 0 0);
   visibility: hidden;
   transition:
-    clip-path var(--dur-quick) var(--ease-out-soft),
-    visibility 0s linear var(--dur-quick);
+    clip-path var(--sec-push, var(--dur-quick)) var(--ease-out-soft),
+    visibility 0s var(--sec-push, var(--dur-quick));
 }
 .section-card > .section-foot.is-out {
   clip-path: inset(0);
   visibility: visible;
   transition:
-    clip-path var(--dur-quick) var(--ease-out-soft),
+    clip-path var(--sec-push, var(--dur-quick)) var(--ease-out-soft),
     visibility 0s;
 }
 /* a wire dragged or the section carried: the foot is away */
@@ -606,9 +606,9 @@ body.is-connecting .section-foot,
 }
 .section-card > .section-body {
   transition:
-    translate var(--dur-pane) var(--ease-out-soft),
-    scale var(--dur-pane) var(--ease-out-soft),
-    clip-path var(--dur-pane) var(--ease-out-soft);
+    translate var(--sec-push-paper) var(--ease-out-soft),
+    scale var(--sec-push-paper) var(--ease-out-soft),
+    clip-path var(--sec-push-paper) var(--ease-out-soft);
 }
 @media (prefers-reduced-motion: reduce) {
   .section-card > .section-body {
