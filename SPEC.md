@@ -733,7 +733,7 @@ Every integration is off until its key exists; the server always starts. Copy `.
 
 ## 7. Known issues
 
-**Rune's look in script (2026-12-26, [docs/rune-script.md](docs/rune-script.md)).** The client's half is written against the two functions a `hot` wasm exports and has not yet run with one: no saved script has redrawn a board. Scripts are live only while Rune is mounted; one saved while it isn't is handed over when it next is. The wasm in `apps/client/public/rune` is whatever was built last, so build again without `--dev` or `--hot` before bundling a client by hand (`build:desktop` does, where it finds the Rust toolchain).
+**Rune's look in script (2026-12-26, [docs/rune-script.md](docs/rune-script.md)).** A saved script has redrawn a board in headed Edge on the dev server (`e2e/rune-scripts.spec.ts`, [pictures](docs/evidence/2026-12-26_rune-script/)); frame times in the wasm, the release wasm's size and the desktop app are not measured. Scripts are live only while Rune is mounted; one saved while it isn't is handed over when it next is. The wasm in `apps/client/public/rune` is whatever was built last, so build again without `--dev` or `--hot` before bundling a client by hand (`build:desktop` does, where it finds the Rust toolchain).
 
 **Money in tables, and tables in cells (2026-12-26, [evidence](docs/evidence/2026-12-26_table-money/README.md)).** Formulas read money now, but sorting, filtering and colouring a table by a money column still read it as words, so $900 sorts after $4,200. A total of money is a bare number until its cell is given the currency format. On a grid laid out before this, a card a table lay over moves: one cell to the right where there is room in its row, else down. On the Beta line both are as they were.
 
