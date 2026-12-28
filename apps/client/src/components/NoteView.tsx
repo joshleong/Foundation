@@ -14,12 +14,20 @@ import {
   removeNote,
   renameNote,
   resizeNote,
+  getState,
+  liftOffPile,
+  spreadPile,
+  turnPile,
 } from "../state/store";
 
 import { activeBoard, onBoardChange, type BoardSync, type NoteCaret } from "../sync/board";
 import { getUi, toast } from "../state/ui";
 
 import { ObjectFrame } from "./ObjectFrame";
+import { FlipGlyph } from "./MediaView";
+import { stackDropFor } from "../lib/stackDrop";
+import { pileUnderNote } from "../lib/notePile";
+import "./note-pile.css";
 import type { CaretSource, NoteEditorHandle } from "./noteEditor";
 import { countRender } from "../state/renders";
 import { RichNote } from "./RichText";
@@ -96,7 +104,21 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
             )
         : undefined;
 
+  // the notes lying under this one (lib/notePile.ts), read as one string so the slice is stable
+  const under = useStoreSlice((st) => pileUnderNote(note.id, st.notes).map((n) => n.id).join(" "));
+  const pile = under ? under.split(" ") : [];
+  const dropOnto = useMemo(() => (canWrite && !FLOWFORM ? stackDropFor(note.id) : undefined), [note.id, canWrite]);
+  const turn = (step: number) => turnPile(note.id, step);
+  usePileKeys(isActive && canWrite && pile.length > 0, turn);
+
   const moreItems = (): MenuItem[] => [
+    ...(canWrite && pile.length
+      ? [
+          { icon: "⇱", label: "Take this note off", action: () => void liftOffPile(note.id) },
+          { icon: "⊞", label: `Spread the pile out (${pile.length + 1})`, action: () => spreadPile(note.id) },
+          { divider: true as const },
+        ]
+      : []),
     ...(canWrite ? [{
       face: <BareGlyph off={!!note.bare} />,
       label: note.bare ? "Show the background" : "Hide the background",
@@ -136,7 +158,19 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onResize={(dw, dh) => resizeNote(note.id, note.w + dw, note.h + dh)}
       onRemove={() => removeNote(note.id)}
       moreItems={moreItems}
-      primary={canWrite && !source && (!note.ref || !pageReadOnly) && <FormatToggle onOpen={writeIn} />}
+      primary={
+        <>
+          {canWrite && pile.length > 0 && (
+            <button type="button" className="note-pile-count" data-pile-count={pile.length + 1} aria-label={`A pile of ${pile.length + 1} notes: turn to the next`} data-tip="Turn to the next (→)" onClick={() => turn(1)}>
+              <FlipGlyph />
+              <b>{pile.length + 1}</b>
+            </button>
+          )}
+          {canWrite && !source && (!note.ref || !pageReadOnly) && <FormatToggle onOpen={writeIn} />}
+        </>
+      }
+      dropOnto={dropOnto}
+      behind={pile.length > 0 && <NotePile ids={pile} />}
       onRename={rename}
       data={paper ? { "card-paper": paper } : undefined}
       bodyClass="note-body"
@@ -176,6 +210,36 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
     </ObjectFrame>
   );
 });
+
+/** a held pile turns with the arrow keys, while nothing is being typed */
+function usePileKeys(on: boolean, turn: (step: number) => void) {
+  const now = useRef(turn);
+  now.current = turn;
+  useEffect(() => {
+    if (!on) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if ((t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || getState().focusLevel !== "object") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      now.current(e.key === "ArrowRight" ? 1 : -1);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [on]);
+}
+
+/** the notes under the top one: three sheets at most, each at a tilt that is its own wherever it lies in the pile */
+export function NotePile({ ids }: { ids: string[] }) {
+  return (
+    <span className="note-pile" aria-hidden>
+      {ids.slice(0, 3).reverse().map((id) => (
+        <i key={id} data-pile={id} data-turn={[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % 4} />
+      ))}
+    </span>
+  );
+}
 
 /**
  * Whose note it is (2026-12-12, Josh: "people notes that are associated with their identity and profile picture"): an

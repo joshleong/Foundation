@@ -420,3 +420,26 @@ test("the Shiba isn't one of the crew: no cursor on a board; it points on the pe
   assert.ok(pointed?.input.ids.includes(goal.id), "pointed at the goal on Today");
   assert.ok(events.some((e) => e.type === "text"), "and said something");
 });
+
+test("an agent's look comes from the step it is on: the whole grid, a section, a card, writing, elsewhere, thinking", async () => {
+  const { lookOf, lookThinking } = await import("../src/crew.ts");
+  const card = { id: "n1", kind: "object" as const };
+  const section = { id: "s1", kind: "section" as const };
+  assert.equal(lookOf("read_board", "read", null), "surveying");
+  assert.equal(lookOf("arrange", "read", section), "scanning");
+  assert.equal(lookOf("read_card", "read", card), "reading");
+  assert.equal(lookOf("update_card", "write", card), "writing");
+  assert.equal(lookOf("search_tools", "read", null), "elsewhere");
+  assert.equal(lookOf("read_collection", "read", card), "elsewhere", "a step beyond the grid never lights a card");
+  assert.equal(lookOf("run_code", "write", null), "thinking");
+  assert.equal(lookOf(null, null, card), null);
+  const m = joinCrew({ boardId: "looks", userId: ada.id, userName: ada.name, runId: "run_look", task: "look" });
+  const look = () => crewStates("looks")[0]!.crew.look;
+  assert.equal(look(), "thinking");
+  await runTool({ boardId: "looks", actor: m.name, userId: ada.id, crew: m.id }, "read_board", {});
+  assert.equal(look(), "surveying");
+  lookThinking(m);
+  assert.equal(look(), "thinking");
+  assert.equal(crewStates("looks")[0]!.crew.doing, "reading the board", "the words keep the step");
+  leaveCrew(m, "done", 0);
+});

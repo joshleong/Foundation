@@ -1504,10 +1504,10 @@ body.rewiring {
 
 /* ============ interaction context ============ */
 
-/* Selection lifts the face without drawing a carrier. */
+/* Selection lifts the face into a faint light, without drawing a carrier. */
 :is(.table-card, .map-card, .frame-card):is(.ctx-active, [data-menu-for]) {
   translate: 0 var(--lift-picked);
-  box-shadow: var(--shadow-picked);
+  box-shadow: var(--shadow-lit);
 }
 :is(.table-card, .map-card, .frame-card):is(:fullscreen, .is-expanded-file) {
   translate: none;
@@ -2103,10 +2103,14 @@ body.rewiring {
   justify-content: center;
   pointer-events: none;
 }
-/* writing in it: the card's ring is the one outline (the words draw none of their own) */
+/* writing in it: the card's own light and the caret say so (2026-12-27, Josh: "make sure the selection doesn't highlight
+   the note body with blue"), and the words draw no line of their own */
 .frame-card .rich-text:focus-visible,
 .frame-card .rich-text.is-writing {
   box-shadow: none;
+}
+:root:not([data-line="beta"]) .frame-card.ctx-active .rich-text:is(:focus-visible, .is-writing) {
+  outline-color: transparent;
 }
 /* the words' own menu is open (ContextMenu.tsx MenuScope): the words' ground takes a faint wash, so it reads as the
    text's menu and not the card's */
@@ -3183,8 +3187,15 @@ body.is-viewer .chrome-icons .frame-card {
   caret-color: var(--color-frost);
 }
 .note-cm .cm-editor .cm-line { padding: 0 18px; }
+:root:not([data-line="beta"]) .rich-text ::selection,
+:root:not([data-line="beta"]) .rich-text::selection,
 .note-cm .cm-editor .cm-content ::selection {
-  background: color-mix(in srgb, var(--color-pulse) 24%, transparent);
+  background: var(--words-picked);
+}
+/* a card in the hand: nothing it passes over, and nothing in it, is picked out as words */
+.frame-anchor.dragging,
+.frame-anchor.dragging * {
+  user-select: none;
 }
 /* the moment before the editor's code has loaded: the same text, laid out the same */
 .note-cm-waiting {

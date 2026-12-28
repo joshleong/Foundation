@@ -4569,6 +4569,60 @@
       "area": "grid",
       "status": "review",
       "body": "Josh, 2026-12-26, “Fix both”: a total over $ amounts came to 0, and a table could lie up to 30 px over the next card.\n\nA formula reads an amount as a chart does, and never adds two currencies. A table takes every cell it reaches; a card against it steps one cell aside, or down when its row is full. Checked in `docs/evidence/2026-12-26_table-money/`.\n\nLeft: sorting, filtering and colouring by a money column still read it as words."
+    },
+    {
+      "id": "physical-polish",
+      "title": "Cards in the hand: piles of notes, no blue on words, copy by the keys, the bar's tools as models, a glass media tray",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-27: \"being able to stack notes, make sure the selection doesn't highlight the note body with blue, but gives a faint color around the object through a light or shadow\". Built: SPEC §3, docs/evidence/2026-12-27_physical-polish/. For a person to check: how a pile feels to turn and take apart, and the screen area from the tray in the desktop app."
+    },
+    {
+      "id": "agent-cursors",
+      "title": "Agents' cursors on the board while they sit in a huddle or work from the council: where they look, thinking, scanning",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Josh, 2026-12-27: \"have cursors for the agents on the board when they join the huddle, showing where their attention is, have them move and animate, change to thinking, or scanning larger area with a flash light like animation, morphing into different visualizations, add that to the council harness too\". Built: SPEC §3, docs/evidence/2026-12-27_agent-looks/. For a person to check: a real model at work in a huddle, and whether the light is the right strength. Left: a listening agent looking at the card being talked about; looks in replay."
+    },
+    {
+      "id": "table-rich",
+      "title": "Tables that feel rich: kinds of data shown as what they are, icons on rows and columns, and motion as an agent fills or reads them",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "next",
+      "body": "Josh, 2026-12-27: \"Tables need more UI and animation love, filling out, looking at a section, large copy and paste from the agent. And also ability to format different data types, icons on the rows and columns to make it feel like a rich table\". To do: a kind for a column (text, number, money, date, person, link, status, progress) with its mark in the head; cells an agent writes arriving as a wave in the order written; the block it reads lit; a large paste landing by rows. Shares its attention data with agent-cursors."
+    },
+    {
+      "id": "clipboard-area-recording",
+      "title": "Record a picked area straight from the media tray, and the clipboard able to drive the computer and Foundation",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "desktop",
+      "status": "needs-you",
+      "body": "Josh, 2026-12-27: \"I want to be able to select an area to record. I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". The clipboard already records a picked area; the tray only takes a still one. Needs Josh: where the Skydive work lives (no repository or notes by that name were found on this computer), and its licence. Control of the computer starts only on a person's press."
+    },
+    {
+      "id": "underlay-flow",
+      "title": "What passes under the boards: data flowing between cards, seen beneath the grid and in the neuron view",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "wires",
+      "status": "next",
+      "body": "Josh, 2026-12-27: \"the neuron view and flowing data interactions of our apps are next, I want this same level of detail to be applied to what passes underneath the boards so people can see and understand how things are interconnected\". To do: start from the wires and ports there are; only data that really moved is shown moving; hold the frame budget (SPEC §5)."
+    },
+    {
+      "id": "progressive-cards",
+      "title": "Cards and menus that show more as you come closer: progressive pictures on objects, menus that lead with what the card can do now",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-27: \"a new style with higher physicality and simpler primitive designs, but still have context menus that progressively show more interesting features\". To do: per kind of card, what is shown far, near and picked; the menu's first page from what the card holds. Goes with progressive visualisations on objects."
     }
   ]
 }

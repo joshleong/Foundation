@@ -192,6 +192,25 @@ export const MOOD_FACES: Record<Mood, { emotion: "happy" | "sad" | "angry" | "su
  */
 export type CrewAct = "read" | "write";
 
+/**
+ * What an agent's attention is on, said by the server from the step it is really on, for its cursor to show
+ * (2026-12-27): reading one card, scanning its section, surveying the whole grid, writing, or elsewhere (a step that
+ * isn't about this grid). Between steps it is thinking or answering; an agent seated in a huddle listens.
+ */
+export type CrewLook = "thinking" | "reading" | "scanning" | "surveying" | "writing" | "answering" | "elsewhere" | "listening";
+
+/** an agent seated in an open huddle on the grid, while it sits there (apps/server/src/seatpresence.ts) */
+export interface SeatPresence {
+  /** the huddle's card and the seat's name: a run it starts carries the same id (`huddleSeat`) and takes over its cursor */
+  id: string;
+  hue: number;
+  /** the huddle's card on the grid */
+  huddle: string;
+  look: Extract<CrewLook, "listening" | "thinking" | "answering">;
+  /** who seated it */
+  by: string;
+}
+
 /** what the board knows about an agent at one moment (its awareness, reduced to what a mood reads) */
 export interface MoodSignal {
   status: "working" | "done" | "stopped" | "error";

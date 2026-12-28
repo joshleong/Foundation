@@ -12,15 +12,14 @@ import {
   setMediaFlag,
   setMediaView,
   showMediaPicture,
-  stackMedia,
   subscribe,
   takeFromStack,
   CONTENT_PAD,
 } from "../state/store";
-import { getUi, useUi } from "../state/ui";
-import { ObjectFrame, type DropOnto } from "./ObjectFrame";
+import { ObjectFrame } from "./ObjectFrame";
+import { useUi } from "../state/ui";
+import { stackDropFor } from "../lib/stackDrop";
 import {
-  canStack,
   CROP_GRIPS,
   dragCrop,
   isStackable,
@@ -717,48 +716,6 @@ export function StackPile({ under, thumb }: { under: number[]; thumb(i: number):
 function PileFace({ src }: { src: string }) {
   const url = useFileSrc(src, true, { width: 480 });
   return url ? <img src={url} alt="" draggable={false} decoding="async" /> : null;
-}
-
-/**
- * While a picture is held, the picture under the pointer that would take it: another picture card in the same
- * section, the pointer on its face (not merely near it, nor on its tray or buttons), nothing else on top. It is
- * lit (`is-stack-target`, media-card.css) and letting go stacks (store stackMedia).
- */
-function stackDropFor(id: string): DropOnto {
-  let target: { id: string; el: HTMLElement } | null = null;
-  const light = (next: { id: string; el: HTMLElement } | null) => {
-    if (target?.el === next?.el) return;
-    target?.el.classList.remove("is-stack-target");
-    next?.el.classList.add("is-stack-target");
-    target = next;
-  };
-  return {
-    hover(x, y, self) {
-      if (getUi().role === "viewer") {
-        light(null);
-        return false;
-      }
-      const st = getState();
-      const me = st.media[id];
-      // the topmost thing under the pointer that isn't the held card itself
-      const top = document.elementsFromPoint(x, y).find((el) => !self.contains(el) && !el.closest(".carry-ghost")) as HTMLElement | undefined;
-      const anchor = top?.closest<HTMLElement>("[data-media-id]");
-      const face = top?.closest(".frame-body");
-      const tid = anchor?.dataset.mediaId;
-      const t = tid ? st.media[tid] : undefined;
-      const ok = !!(me && t && anchor && face && anchor.contains(face) && tid !== id && t.sectionId === me.sectionId && canStack(me, t));
-      light(ok ? { id: tid!, el: anchor! } : null);
-      return ok;
-    },
-    drop() {
-      const t = target;
-      light(null);
-      return !!t && stackMedia(t.id, id);
-    },
-    clear() {
-      light(null);
-    },
-  };
 }
 
 /** a card's file on its way up: a bar along its foot and how far it's got (or that it stopped, and Retry is in the tray) */

@@ -3,7 +3,7 @@
 import { AGENT_VIEW_LIMIT, type AgentGridView } from "@foundation/protocol";
 import { camera, toWorld } from "./camera";
 import { tableRange } from "./tablePick";
-import { allObjects, getObject, getState, hostOf, objectWorldRect, sectionBodyRect, sectionCardRect } from "./store";
+import { allObjects, getObject, getState, hostOf, isTucked, objectWorldRect, sectionBodyRect, sectionCardRect } from "./store";
 
 type Insets = { left: number; top: number; right: number; bottom: number };
 type Rect = { x: number; y: number; w: number; h: number };
@@ -41,7 +41,7 @@ function gridView(insets: Insets, scope?: string): AgentGridView | undefined {
   }
   for (const card of allObjects()) {
     const body = bodies.get(card.sectionId);
-    if (!body || ("about" in card && card.about && getObject(card.about))) continue;
+    if (!body || isTucked(card)) continue;
     const host = hostOf(card.sectionId);
     if (host && host.id !== card.id) continue;
     const rect = objectWorldRect(card);

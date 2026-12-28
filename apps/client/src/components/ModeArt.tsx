@@ -4,25 +4,8 @@
  * line. Pointed at, each does what its mode does (modeArt.css). Drawn from numbers, so it is sharp at any zoom.
  */
 import type { SectionMode } from "@foundation/protocol";
+import { faces, type Block } from "./iso";
 import "./modeArt.css";
-
-interface Block { x: number; y: number; z: number; w: number; d: number; h: number }
-
-/** one unit of the model, in px of the drawing, and where its back corner stands */
-const U = 2.6, CX = 14, CY = 6.4;
-const COS = Math.cos(Math.PI / 6);
-const at = (x: number, y: number, z: number) => `${(CX + (x - y) * COS * U).toFixed(2)} ${(CY + ((x + y) / 2 - z) * U).toFixed(2)}`;
-const face = (...corners: [number, number, number][]) => "M" + corners.map((c) => at(...c)).join("L") + "Z";
-
-/** the three faces seen from above, front and right */
-function faces({ x, y, z, w, d, h }: Block) {
-  const t = z + h, r = x + w, f = y + d;
-  return {
-    top: face([x, y, t], [r, y, t], [r, f, t], [x, f, t]),
-    left: face([x, f, t], [r, f, t], [r, f, z], [x, f, z]),
-    right: face([r, y, t], [r, f, t], [r, f, z], [r, y, z]),
-  };
-}
 
 /** back to front, in the order they are drawn */
 const MODELS: Record<SectionMode, Block[]> = {

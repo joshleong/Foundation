@@ -34,7 +34,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useSyncExternalStore } from "react";
-import type { CouncilRole, CrewAct, CrewPlan, Mood } from "@foundation/protocol";
+import type { CouncilRole, CrewAct, CrewLook, CrewPlan, Mood } from "@foundation/protocol";
 import { closeCouncil, councilSelection, keepLine, logSaid, placeOf, selectSeat, useCouncilLines, useCouncilOpen, useSayAllRequest, takeSayAll, answersBySeat, type SeatAnswer, type CouncilScope } from "../lib/councilOpen";
 import { useCrew, boardWhere } from "../lib/crewWatch";
 import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
@@ -65,6 +65,7 @@ import { RUN_DONE_MS } from "./RunCard";
 import { clearOf, lightFacets, type Facet } from "./councilClear";
 import { ThoughtChain } from "./ThoughtChain";
 import { chainOf, emptyLog, noteRun, pairsOf, talkOf, type RunSnap, type ThoughtLog } from "./thoughts";
+import { LookShapes } from "../shell/LookMark";
 import "./council.css";
 
 export interface CouncilSeat {
@@ -95,6 +96,8 @@ export interface CouncilSeat {
   doing?: string;
   /** its step reads or writes the grid (the server's word, from the tool); nothing between steps */
   act?: CrewAct | null;
+  /** what its attention is on while it works: its cursor's shape, beside its name */
+  look?: CrewLook | null;
   task?: string;
   askerName?: string;
   leadName?: string;
@@ -151,7 +154,7 @@ export function buildSeats(scope: CouncilScope, posted: Record<string, PostedAge
   const taken = new Set<string>();
   const places = councilPlaces(scope, sharedSections);
   const out: CouncilSeat[] = [];
-  const fromPeer = (p: CrewPeer): Partial<CouncilSeat> => ({ name: p.user.name, hue: p.crew.hue, status: p.crew.status, doing: p.crew.doing, act: p.crew.act, task: p.crew.task, askerName: p.crew.askerName, leadName: p.crew.leadName, mine: p.crew.asker === me, crewId: p.crew.id, mood: moods[p.crew.id] ?? "idle", plan: p.crew.plan ?? null, thought: p.crew.thought, started: p.crew.started, on: p.crew.target?.kind === "object" ? p.crew.target.id : undefined });
+  const fromPeer = (p: CrewPeer): Partial<CouncilSeat> => ({ name: p.user.name, hue: p.crew.hue, status: p.crew.status, doing: p.crew.doing, act: p.crew.act, look: p.crew.look, task: p.crew.task, askerName: p.crew.askerName, leadName: p.crew.leadName, mine: p.crew.asker === me, crewId: p.crew.id, mood: moods[p.crew.id] ?? "idle", plan: p.crew.plan ?? null, thought: p.crew.thought, started: p.crew.started, on: p.crew.target?.kind === "object" ? p.crew.target.id : undefined });
 
   for (const place of places) {
     for (const a of posted[place] ?? []) {
@@ -715,7 +718,7 @@ export function figureAr(c: RosterCharacter | undefined, still = false): number 
 /** a figure's full height, at full size (148 of it shows above the edge: council.css) */
 const FIG_H = 190;
 
-type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "shared" | "sharedHome" | "why" | "status" | "doing" | "crewId" | "mine" | "session" | "pending">;
+type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "shared" | "sharedHome" | "why" | "status" | "doing" | "look" | "crewId" | "mine" | "session" | "pending">;
 
 function seatState(seat: BarSeat) {
   if (seat.shared) return seat.sharedHome ? `shared seat · ${seat.sharedHome}` : "shared seat";
@@ -843,6 +846,11 @@ export function SeatBar({ seat, onAbout, say, onLeave }: { seat: BarSeat; onAbou
             {/* 2026-12-15 (Josh: "just having a profile image and their name, and … a small light icon that cycles between
                 their agent source, cloud status and etc"): its picture, its name, and one light that turns through the rest */}
             <AgentIcon name={seat.name} size={22} className="council-bar-icon" />
+            {!FLOWFORM && working && seat.look && (
+              <span className="council-look" data-council-look={seat.look}>
+                <LookShapes look={seat.look} size={16} />
+              </span>
+            )}
             <b className="council-mark-name" data-council-name data-tip={working && seat.doing ? `${seat.name} · ${seat.doing}` : seat.sharedHome ? `${seat.name} · ${seat.sharedHome}` : seat.name}>
               {seat.name}
             </b>

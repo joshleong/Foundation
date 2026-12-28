@@ -1,0 +1,166 @@
+/* ---------- what an agent's attention is on: the shapes and the light of its cursor (LookMark.tsx; DESIGN §5 Crew) ---------- */
+
+.look-shapes {
+  display: block;
+  overflow: visible;
+}
+.look-shapes > * {
+  opacity: 0;
+  scale: 0.4;
+  transform-box: fill-box;
+  transform-origin: 0 0;
+  transition:
+    opacity var(--dur-quick) var(--ease-out-soft),
+    scale var(--dur-land) var(--ease-spring);
+}
+.look-shapes:is([data-look="none"], [data-look="elsewhere"]) > .look-arrow,
+.look-shapes[data-look="thinking"] > .look-bead,
+.look-shapes:is([data-look="reading"], [data-look="scanning"], [data-look="surveying"]) > .look-torch,
+.look-shapes[data-look="writing"] > .look-nib,
+.look-shapes[data-look="listening"] > .look-ear,
+.look-shapes[data-look="answering"] > .look-voice {
+  opacity: 1;
+  scale: 1;
+}
+/* a step that isn't about this grid: its arrow steps back */
+.look-shapes[data-look="elsewhere"] > .look-arrow {
+  opacity: 0.55;
+}
+
+/* the light: held at the tip, thrown up and to the left, the way the torch points. Always there, dark until a look lights it */
+.look-light {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  opacity: 0;
+  transition: opacity var(--dur-land) var(--ease-out-soft);
+  --light: color-mix(in srgb, var(--crew) 30%, transparent);
+  --reach: 0.9;
+  transform-origin: 0 0;
+  scale: var(--reach);
+  rotate: 40deg;
+}
+[data-look="reading"] > .look-light,
+[data-look="scanning"] > .look-light,
+[data-look="surveying"] > .look-light {
+  opacity: 1;
+}
+[data-look="reading"] > .look-light {
+  --reach: 0.55;
+}
+[data-look="surveying"] > .look-light {
+  --reach: 1.3;
+}
+.look-cone,
+.look-pool {
+  position: absolute;
+  display: block;
+}
+/* one beam, lying along the light's own axis: the cone widens to the pool's full height and fades as it gets there */
+.look-cone {
+  right: 0;
+  top: -60px;
+  width: 190px;
+  height: 120px;
+  clip-path: polygon(100% 50%, 0 0, 0 100%);
+  background: linear-gradient(to left, var(--light), transparent 94%);
+}
+.look-pool {
+  left: -250px;
+  top: -72px;
+  width: 128px;
+  height: 144px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--light), color-mix(in srgb, var(--crew) 14%, transparent) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .look-shapes[data-look="thinking"] circle {
+    animation: look-dot calc(var(--dur-rise) * 1.5) var(--ease-out-soft) infinite;
+  }
+  .look-shapes[data-look="thinking"] circle:nth-of-type(2) {
+    animation-delay: var(--dur-quick);
+  }
+  .look-shapes[data-look="thinking"] circle:nth-of-type(3) {
+    animation-delay: calc(var(--dur-quick) * 2);
+  }
+  .look-shapes[data-look="writing"] > .look-nib {
+    animation: look-write var(--dur-rise) var(--ease-move) infinite alternate;
+  }
+  .look-shapes[data-look="listening"] .look-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: look-hear calc(var(--dur-rise) * 3) var(--ease-out-soft) infinite;
+  }
+  .look-shapes[data-look="answering"] rect {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: look-say calc(var(--dur-land) * 2) var(--ease-move) infinite alternate;
+  }
+  .look-shapes[data-look="answering"] rect:nth-of-type(2) {
+    animation-delay: calc(var(--dur-quick) * -2);
+  }
+  .look-shapes[data-look="answering"] rect:nth-of-type(3) {
+    animation-delay: calc(var(--dur-quick) * -1);
+  }
+  :is([data-look="reading"], [data-look="scanning"], [data-look="surveying"]) > .look-light {
+    animation: look-sway calc(var(--dur-rise) * 2.8) var(--ease-move) infinite alternate;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .look-shapes > *,
+  .look-light {
+    transition: none;
+  }
+}
+@keyframes look-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-2.5px);
+  }
+}
+@keyframes look-write {
+  to {
+    transform: translate(3px, 1.5px) rotate(-5deg);
+  }
+}
+@keyframes look-hear {
+  from {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+@keyframes look-say {
+  from {
+    transform: scaleY(0.35);
+  }
+}
+@keyframes look-sway {
+  from {
+    rotate: 30deg;
+  }
+  to {
+    rotate: 50deg;
+  }
+}
+
+/* the specimen on #/design */
+.crew-demo-looks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  max-width: 1240px;
+}
+.crew-demo-look {
+  position: relative;
+  height: 260px;
+  overflow: hidden;
+}
