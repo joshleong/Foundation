@@ -8,7 +8,7 @@
 
 import { test, expect, chromium, webkit } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { CLIENT, frame, person, selectCard, settle, waitLive } from "./helpers";
+import { CLIENT, frame, openKept, person, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = process.env.FAR_SHOTS ?? "../../docs/evidence/2026-12-18_far-detail";
 const KEPT = JSON.parse(readFileSync(new URL("../../../docs/grids/product-bom.grid.json", import.meta.url), "utf8"));
@@ -249,3 +249,49 @@ for (const colorScheme of ["light", "dark"] as const) {
     await context.close();
   });
 }
+
+// WebKit draws a canvas after the script is done with it, so every card at once was a 30 to 70 ms frame (2026-12-27)
+test("in the Mac's engine a zoom paints one small card a frame, and each is sharp once it rests", async () => {
+  test.setTimeout(120_000);
+  const browser = await webkit.launch();
+  const { context, page } = await person(browser, "Ada Far", "ada-far-zoom@normal.dev", "company", { deviceScaleFactor: 2 });
+  await openKept(context, page, "product-bom", "Far zoom");
+  await frame(page, "all");
+  await expect(page.locator(".section-card .sheet:not([data-inked])")).toHaveCount(0, { timeout: 15_000 });
+  await page.evaluate(async () => {
+    const { onCamera } = (await import(/* @vite-ignore */ "/src/state/camera.ts" as string)) as { onCamera(fn: () => void): void };
+    const w = window as unknown as { __paints: Array<{ n: number; still: number }> };
+    w.__paints = [];
+    let n = 0;
+    let still = 99;
+    onCamera(() => (still = 0));
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    CanvasRenderingContext2D.prototype.clearRect = function (...a) {
+      if (this.canvas instanceof HTMLCanvasElement && this.canvas.classList.contains("ink")) n++;
+      return clear.apply(this, a);
+    };
+    const each = () => {
+      w.__paints.push({ n, still: still++ });
+      n = 0;
+      requestAnimationFrame(each);
+    };
+    requestAnimationFrame(each);
+  });
+  await page.mouse.move(720, 450);
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 80; i++) {
+    await page.mouse.wheel(0, i < 40 ? -6 : 6);
+    await page.waitForTimeout(16);
+  }
+  await page.keyboard.up("Control");
+  await settle(page, 1200);
+  const moving = await page.evaluate(() => (window as unknown as { __paints: Array<{ n: number; still: number }> }).__paints.filter((f) => f.still < 3).map((f) => f.n));
+  expect(moving.filter(Boolean).length, "cards are painted on the way").toBeGreaterThan(10);
+  expect(Math.max(...moving), "cards painted in one frame").toBe(1);
+  // at rest each has the screen's own pixels
+  const off = await page.locator("canvas.ink[data-shown]").evaluateAll((all) => all.map((c) => (c as HTMLCanvasElement).width - c.getBoundingClientRect().width * devicePixelRatio));
+  expect(off.length).toBeGreaterThan(5);
+  for (const px of off) expect(Math.abs(px), "px off its own size").toBeLessThan(1.5);
+  await context.close();
+  await browser.close();
+});

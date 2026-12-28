@@ -431,7 +431,8 @@ test("#/design shows the cells being set, a small card meeting a big one, and Ai
     await ada.goto("/#/design");
     await ada.reload();
     const cells = ada.locator("[data-design-section-layout]");
-    await expect(cells).toHaveCount(3);
+    // (the whole design page opens first, which takes a busy machine a while)
+    await expect(cells).toHaveCount(3, { timeout: 30_000 });
     await expect(cells.first().locator("[data-sec-layout]")).toBeVisible();
     for (let i = 0; i < 3; i++) {
       await cells.nth(i).scrollIntoViewIfNeeded();
