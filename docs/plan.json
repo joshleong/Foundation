@@ -4576,8 +4576,8 @@
       "kind": "plan",
       "milestone": "crew",
       "area": "crew",
-      "status": "next",
-      "body": "Josh, 2026-12-27: \"have cursors for the agents on the board when they join the huddle, showing where their attention is, have them move and animate, change to thinking, or scanning larger area with a flash light like animation, morphing into different visualizations, add that to the council harness too\". To do: name the data first (a run's attention: a card, a section or an area, and one of reading, scanning, thinking, writing), taken from the run's own tool calls on the server and never claimed by a request; send it only to those who can see the grid; one cursor per seat that travels, a cone of light for a scan, dots for thinking; still under reduced motion. An agent's reasoning stays where it is."
+      "status": "review",
+      "body": "Josh, 2026-12-27: \"have cursors for the agents on the board when they join the huddle, showing where their attention is, have them move and animate, change to thinking, or scanning larger area with a flash light like animation, morphing into different visualizations, add that to the council harness too\". Built: SPEC §3, docs/evidence/2026-12-27_agent-looks/. For a person to check: a real model at work in a huddle, and whether the light is the right strength. Left: a listening agent looking at the card being talked about; looks in replay."
     },
     {
       "id": "table-rich",

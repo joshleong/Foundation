@@ -20,7 +20,7 @@
 
 import * as Y from "yjs";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { CREW_PLAN_STEPS, CREW_THOUGHT_CHARS, boardMaps, findSection, noteTextOf, type CrewAct, type CrewPlan } from "@foundation/protocol";
+import { CREW_PLAN_STEPS, CREW_THOUGHT_CHARS, boardMaps, findSection, noteTextOf, type CrewAct, type CrewLook, type CrewPlan } from "@foundation/protocol";
 import { getBoard } from "./boards.ts";
 
 /** short, unlike anyone's real name: winds, birds, stones, stars */
@@ -80,6 +80,10 @@ export interface CrewState {
     doing: string;
     /** the tool step it is on reads or writes the grid (from the tool, set by runTool); null between steps */
     act: CrewAct | null;
+    /** what its attention is on (lookOf); null when nothing says */
+    look: CrewLook | null;
+    /** the huddle seat this run works for (seatpresence.ts): one cursor for both */
+    huddleSeat?: string;
     target: CrewTarget | null;
     guide: CrewGuide | null;
     status: "working" | "done" | "stopped" | "error";
@@ -171,8 +175,9 @@ function ownName(boardId: string, name: string) {
   for (let i = 2; ; i++) if (!taken.has(`${name} ${i}`)) return `${name} ${i}`;
 }
 
-function pickHue(boardId: string, seed: string) {
-  const taken = new Set(crewOn(boardId).map((m) => m.hue));
+/** a colour nobody at work here wears (nor any in `also`) */
+export function pickHue(boardId: string, seed: string, also: Iterable<number> = []) {
+  const taken = new Set([...crewOn(boardId).map((m) => m.hue), ...also]);
   const start = hash(seed + "/hue") % CREW_HUES;
   for (let i = 0; i < CREW_HUES; i++) if (!taken.has((start + i) % CREW_HUES)) return (start + i) % CREW_HUES;
   return start;
@@ -180,7 +185,7 @@ function pickHue(boardId: string, seed: string) {
 
 /** an agent arrives on the board: a name, a colour and a presence everyone sees */
 export function joinCrew(opts: { boardId: string; userId: string; userName: string; runId: string; task: string; lead?: CrewMember;
-  seatId?: string; /** its own name (a T3 agent: "Kimi"); a second one on the board is "Kimi 2" */ name?: string;
+  seatId?: string; /** the huddle seat it works for (seatpresence.ts), and that seat's colour */ huddleSeat?: string; hue?: number; /** its own name (a T3 agent: "Kimi"); a second one on the board is "Kimi 2" */ name?: string;
   /** the agent's key ("t3:<id>"); the server's own when absent */ via?: string;
   /** an outside agent's seat (guestseats.ts) */ guest?: boolean }): CrewMember {
   if (opts.lead && opts.lead.left) throw new Error("the agent that called for help has finished");
@@ -191,7 +196,7 @@ export function joinCrew(opts: { boardId: string; userId: string; userName: stri
   const awareness = new awarenessProtocol.Awareness(doc);
   const id = `crew_${(++seq).toString(36)}${hash(opts.runId).toString(36).slice(0, 4)}`;
   const name = opts.name ? ownName(opts.boardId, opts.name) : pickName(opts.boardId, opts.runId);
-  const hue = pickHue(opts.boardId, opts.runId);
+  const hue = opts.hue ?? pickHue(opts.boardId, opts.runId);
   const m: CrewMember = {
     id,
     name,
@@ -225,6 +230,8 @@ export function joinCrew(opts: { boardId: string; userId: string; userName: stri
         via: opts.via ?? "claude",
         doing: opts.lead ? `called in by ${opts.lead.name}` : "reading the ask",
         act: null,
+        look: "thinking",
+        ...(opts.huddleSeat ? { huddleSeat: opts.huddleSeat } : {}),
         target: null,
         guide: null,
         status: "working",
@@ -329,9 +336,25 @@ const FREE_TEXT_STEPS: Record<string, string> = { focus: "pointing it out" };
  * run_code included, without being told by every caller.
  */
 let describing: string | null = null;
-function takeStep(m: CrewMember, doing: string): string {
+
+/**
+ * What a step has the agent looking at, from the tool and where it is aimed, never from its words. A script is
+ * thinking until one of its own calls says otherwise; a read that names nothing on the grid is elsewhere.
+ */
+export function lookOf(step: string | null, act: CrewAct | null, target: CrewTarget | null): CrewLook | null {
+  if (step === "run_code") return "thinking";
+  if (act === "write") return "writing";
+  if (act !== "read") return null;
+  if (step === "read_board") return "surveying";
+  if (!target || (step && PRIVATE_READS.has(step))) return "elsewhere";
+  return target.kind === "section" ? "scanning" : "reading";
+}
+
+function takeStep(m: CrewMember, doing: string, act: CrewAct | null, target: CrewTarget | null, look?: CrewLook): string {
   const step = describing;
   describing = null;
+  m.state.crew.act = act;
+  m.state.crew.look = look ?? lookOf(step, act, target);
   if (step && PRIVATE_READS.has(step)) markPrivate(m);
   if (step && m.private && FREE_TEXT_STEPS[step]) return FREE_TEXT_STEPS[step];
   return doing;
@@ -364,10 +387,16 @@ export function setSaid(m: CrewMember, text: string) {
   publish(m);
 }
 
-/** what the agent is doing now, in a few words; `act` only for a tool step (runTool) */
-export function setDoing(m: CrewMember, doing: string, act: CrewAct | null = null) {
-  m.state.crew.doing = takeStep(m, doing).slice(0, 80);
-  m.state.crew.act = act;
+/** what the agent is doing now, in a few words; `act` only for a tool step (runTool), `look` only between steps */
+export function setDoing(m: CrewMember, doing: string, act: CrewAct | null = null, look?: CrewLook) {
+  m.state.crew.doing = takeStep(m, doing, act, null, look).slice(0, 80);
+  publish(m);
+}
+
+/** it has gone back to thinking after a step: its cursor says so, its words keep the step they named */
+export function lookThinking(m: CrewMember) {
+  if (m.left || m.state.crew.look === "thinking") return;
+  m.state.crew.look = "thinking";
   publish(m);
 }
 
@@ -442,8 +471,7 @@ export function aim(m: CrewMember, target: CrewTarget | null, doing?: string, ac
     m.state.focus = target.kind === "object" ? target.id : null;
   }
   if (doing) {
-    m.state.crew.doing = takeStep(m, doing).slice(0, 80);
-    m.state.crew.act = act;
+    m.state.crew.doing = takeStep(m, doing, act, target).slice(0, 80);
   }
   publish(m);
 }
@@ -469,6 +497,7 @@ export function leaveCrew(m: CrewMember, status: "done" | "stopped" | "error" = 
   m.state.crew.status = status;
   m.state.crew.doing = status === "done" ? "done" : status === "stopped" ? "stopped" : "hit a problem";
   m.state.crew.act = null;
+  m.state.crew.look = null;
   m.state.crew.guide = null;
   m.state.crew.thought = null;
   publish(m);

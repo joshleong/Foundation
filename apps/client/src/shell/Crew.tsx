@@ -29,11 +29,16 @@ import { portPoint } from "./ports";
 import type { CrewPresence, PeerState } from "../sync/board";
 import { FLOWFORM } from "../backend/line";
 import type { RosterCharacter } from "../characters/roster";
-import { CREW_FACES, CrewFace, useCrewFaces } from "./CrewFace";
+import type { CrewLook } from "@foundation/protocol";
+import { CREW_FACES, CrewFace, useCrewFaces, useSeatFaces } from "./CrewFace";
+import { cursorAgents, heldLook, lit, lookPath, LOOK_HOLD_MS, LOOK_STOP_MS, type Box, type CursorAgent } from "../lib/agentLook";
+import { LookLight, LookShapes } from "./LookMark";
 import { useBoardTick } from "./Presence";
 
 /** a cursor's trip: quick, settles without wobble (ζ ≈ 0.93) */
 const TRAVEL: SpringConfig = { stiffness: 140, damping: 22, mass: 1, restDelta: 0.05, restSpeed: 0.05 };
+/** on its way to write it hurries: a look may have left it across the grid, and the change lands 180 ms after it is aimed (crew.ts travelMs) */
+const TO_WRITE: SpringConfig = { stiffness: 700, damping: 50, mass: 1, restDelta: 0.05, restSpeed: 0.05 };
 
 /** agents on one target stand 34 px apart; the next one a little higher, off the tag of the one before it */
 const SLOT_Y = FLOWFORM ? 10 : -10;
@@ -94,6 +99,13 @@ export function aimPoint(target: CrewPresence["target"], slot = 0): { x: number;
   return { x, y };
 }
 
+/** agents sitting in a huddle stand side by side under its card, each clear of the next one's name */
+const SEAT_GAP = 150;
+function seatPoint(target: CrewPresence["target"], slot: number) {
+  const [r] = lookOver(null, target);
+  return r ? { x: r.x + 24 + slot * SEAT_GAP, y: r.y + r.h + 6 } : null;
+}
+
 /** "B3" → column 1, row 2 (zero-based) */
 export function parseCell(cell: string): { c: number; r: number } | null {
   const m = /^([A-Za-z]{1,3})([1-9][0-9]*)$/.exec(cell.trim());
@@ -138,33 +150,63 @@ export function CrewCursors() {
       }),
     [],
   );
-  const crew = crewPeers(board?.peers() ?? []);
+  const crew = cursorAgents(board?.peers() ?? []);
   const me = board?.user.id;
+  const seatFaces = useSeatFaces(crew.filter((p) => p.id === p.key && !faces.has(p.id)), board?.doc);
   // agents aiming at the same thing take turns standing beside each other
-  const slots = new Map<number, number>();
+  const slots = new Map<string, number>();
   const byTarget = new Map<string, number>();
   for (const p of crew) {
-    const k = p.crew.target?.id ?? "";
+    const k = p.target?.id ?? "";
     const n = byTarget.get(k) ?? 0;
-    slots.set(p.clientId, n);
+    slots.set(p.key, n);
     byTarget.set(k, n + 1);
   }
   return (
     <div ref={layer} className="crew-layer" aria-hidden>
       {crew.map((p) => (
-        <CrewCursor key={p.clientId} peer={p} mine={p.crew.asker === me} slot={slots.get(p.clientId) ?? 0} face={faces.get(p.crew.id)} />
+        <CrewCursor key={p.key} agent={p} mine={!!me && p.asker === me} slot={slots.get(p.key) ?? 0} face={faces.get(p.id) ?? seatFaces.get(p.id)} />
       ))}
     </div>
   );
 }
 
-/** the cursor itself, at 0,0 of whatever places it: the arrow, and the tag with its face, its name and what it is doing */
-export function CrewMark({ name, character, leadName, doing, said }: { name: string; character?: RosterCharacter; leadName?: string; doing: string; said?: boolean }) {
+/** what a look goes over, in world px: its card, its section's paper, or every section of the grid */
+function lookOver(look: CrewLook | null, target: CrewPresence["target"]): Box[] {
+  const st = getState();
+  if (look === "surveying") return Object.values(st.sections).map((s) => sectionBodyRect(st.grid, s));
+  if (!target) return [];
+  if (look === "scanning") {
+    const s = st.sections[target.id];
+    return s ? [sectionBodyRect(st.grid, s)] : [];
+  }
+  const o = st.tables[target.id] ?? st.maps[target.id] ?? st.notes[target.id] ?? st.media[target.id] ?? st.panels[target.id];
+  const r = o && objectWorldRect(o);
+  return r ? [r] : [];
+}
+
+/** the look a cursor shows, held long enough to be seen (agentLook.ts heldLook) */
+function useHeldLook(look: CrewLook | null): CrewLook | null {
+  const shown = useRef({ look, since: performance.now() });
+  const [, again] = useState(0);
+  const now = heldLook(shown.current, look, performance.now());
+  if (now !== shown.current.look) shown.current = { look: now, since: performance.now() };
+  useEffect(() => {
+    if (now === look) return;
+    const t = setTimeout(() => again((n) => n + 1), Math.max(0, shown.current.since + LOOK_HOLD_MS - performance.now()) + 10);
+    return () => clearTimeout(t);
+  }, [now, look]);
+  return now;
+}
+
+/** the cursor itself, at 0,0 of whatever places it: its shape for what it is doing, and the tag with its face, its name and the words */
+export function CrewMark({ name, character, leadName, doing, said, look = null }: { name: string; character?: RosterCharacter; leadName?: string; doing: string; said?: boolean; look?: CrewLook | null }) {
   return (
     <>
-      <svg className="crew-arrow" width="20" height="22" viewBox="0 0 20 22">
-        <path d="M2 2 L17.5 10.5 L10.4 12.3 L7 19.5 Z" fill="var(--crew)" stroke="var(--color-raise)" strokeWidth="1.6" strokeLinejoin="round" />
-      </svg>
+      <span className="crew-arrow" data-look={look ?? "none"}>
+        <LookLight />
+        <LookShapes look={look} />
+      </span>
       <span className="crew-spark" />
       <span className="crew-laser" aria-hidden />
       <div className="crew-tag">
@@ -179,11 +221,14 @@ export function CrewMark({ name, character, leadName, doing, said }: { name: str
   );
 }
 
-function CrewCursor({ peer, mine, slot, face }: { peer: CrewPeer; mine: boolean; slot: number; face?: RosterCharacter }) {
+function CrewCursor({ agent, mine, slot, face }: { agent: CursorAgent; mine: boolean; slot: number; face?: RosterCharacter }) {
   const el = useRef<HTMLDivElement>(null);
   const spring = useRef<Spring2D | null>(null);
-  const peerRef = useRef(peer);
-  peerRef.current = peer;
+  const look = useHeldLook(agent.look);
+  const agentRef = useRef(agent);
+  agentRef.current = agent;
+  /** where a look has carried it, over where it stands */
+  const stop = useRef<{ x: number; y: number } | null>(null);
   const slotRef = useRef(slot);
   slotRef.current = slot;
   const [placed, setPlaced] = useState(false);
@@ -234,7 +279,7 @@ function CrewCursor({ peer, mine, slot, face }: { peer: CrewPeer; mine: boolean;
       node.style.transform = `translate3d(${x}px, ${y}px, 0) scale(var(--inv-scale, 1)) rotate(${lean.toFixed(2)}deg)`;
     };
     const place = () => {
-      const p = aimPoint(peerRef.current.crew.target, slotRef.current);
+      const p = stop.current ?? (agentRef.current.seated ? seatPoint : aimPoint)(agentRef.current.target, slotRef.current);
       if (!spring.current) {
         const start = p && !mine ? p : mine ? sheetPoint() : null;
         if (!start) return; // somebody else's agent, nowhere yet: it appears where it first works
@@ -246,6 +291,9 @@ function CrewCursor({ peer, mine, slot, face }: { peer: CrewPeer; mine: boolean;
       }
       if (p) {
         const s = spring.current;
+        const pace = agentRef.current.look === "writing" ? TO_WRITE : TRAVEL;
+        s.x.setConfig(pace);
+        s.y.setConfig(pace);
         if (Math.abs(s.x.goal - p.x) > 0.5 || Math.abs(s.y.goal - p.y) > 0.5) s.to(p.x, p.y);
       }
     };
@@ -257,10 +305,29 @@ function CrewCursor({ peer, mine, slot, face }: { peer: CrewPeer; mine: boolean;
     };
   }, [mine]);
 
-  // a new target, or a new slot beside another agent (awareness, not the store, says so)
-  useEffect(() => placeRef.current?.(), [peer.crew.target?.id, peer.crew.target?.kind, peer.crew.target?.cell, peer.crew.target?.port, slot]);
+  // a look carries the light from stop to stop; still for someone who asked for less motion
+  const { target } = agent;
+  useEffect(() => {
+    if (!lit(look) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let i = 0;
+    const step = () => {
+      const path = lookPath(look, lookOver(look, target));
+      stop.current = path.length ? path[i++ % path.length] : null;
+      placeRef.current?.();
+    };
+    step();
+    const t = setInterval(step, LOOK_STOP_MS);
+    return () => {
+      clearInterval(t);
+      stop.current = null;
+      placeRef.current?.();
+    };
+  }, [look, target?.id, target?.kind]);
 
-  const c = peer.crew;
+  // a new target, or a new slot beside another agent (awareness, not the store, says so)
+  useEffect(() => placeRef.current?.(), [target?.id, target?.kind, target?.cell, target?.port, agent.seated, agent.look, slot]);
+
+  const c = agent;
   const done = c.status !== "working";
   return (
     <div
@@ -268,15 +335,17 @@ function CrewCursor({ peer, mine, slot, face }: { peer: CrewPeer; mine: boolean;
       className={`crew-cursor${placed ? " is-placed" : ""}${done ? ` is-${c.status}` : ""}${mine ? " is-mine" : ""}${CREW_FACES && slot % 2 ? " is-above" : ""}${!done && (c.target?.cell || c.target?.port) ? " is-pointing" : ""}`}
       style={{ ["--crew" as string]: `var(--color-crew-${c.hue % 6})` }}
       data-crew={c.id}
-      data-crew-name={peer.user.name}
+      data-crew-name={c.name}
+      data-crew-look={look ?? "none"}
       data-target={c.target?.id ?? ""}
     >
       <CrewMark
-        name={peer.user.name}
+        name={c.name}
         character={face}
+        look={look}
         leadName={c.leadName}
         doing={done ? (c.status === "done" ? "✓ done" : c.status === "stopped" ? "stopped" : "hit a problem") : c.doing}
-        said={!done && !!c.thought && c.thought === c.doing}
+        said={c.said}
       />
     </div>
   );
