@@ -25,6 +25,7 @@
  * scroll stay in place while it is open.
  */
 
+import { useInk } from "../ink/surface";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { UndoManager } from "yjs";
@@ -836,6 +837,7 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
   wordsRef.current = words;
   /** the surface, once drawn, for the blocks beside it (notes/BlockUi.tsx) */
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+  useInk(surface);
   /** the markdown the surface shows: what we last wrote, or last drew */
   const shown = useRef<string | null>(null);
   /**

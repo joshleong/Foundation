@@ -116,3 +116,11 @@ test("cells keep clear of a card standing at its own place (the Beta line's floa
   const { at } = carryTo(cells, "a", { w: 2, h: 2 }, { c: 1, r: 0 }, 10, fixed);
   assert.ok(at.c >= 4 || at.c + at.w <= 1 || at.r >= 2, `clear of it: ${JSON.stringify(at)}`);
 });
+
+test("a card against a table that spills into its column steps one cell aside, and so does the next along; with no room it goes down", () => {
+  const row = (cols: number, spills = true) =>
+    arrange([{ id: "table", w: 5, h: 2, at: { c: 0, r: 0 }, spills }, { id: "a", w: 2, h: 2, at: { c: 4, r: 0 } }, { id: "b", w: 2, h: 2, at: { c: 6, r: 0 } }], cols);
+  assert.deepEqual([row(10).get("a"), row(10).get("b")], [{ c: 5, r: 0, w: 2, h: 2 }, { c: 7, r: 0, w: 2, h: 2 }]);
+  assert.deepEqual(row(8).get("b"), { c: 6, r: 2, w: 2, h: 2 }, "no room beside it");
+  assert.deepEqual(row(10, false).get("a"), { c: 4, r: 2, w: 2, h: 2 }, "any other card in the way: down, as before");
+});

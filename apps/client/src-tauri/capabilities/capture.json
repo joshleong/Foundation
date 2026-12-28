@@ -21,6 +21,6 @@
     "allow-open-foundation"
   ],
   "remote": {
-    "urls": ["http://localhost:31440/*"]
+    "urls": ["http://localhost:31440/*", "http://localhost:31441/*"]
   }
 }

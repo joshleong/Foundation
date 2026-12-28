@@ -284,6 +284,26 @@
 .talk-heard.is-empty {
   color: var(--color-mist);
 }
+/* what the words will do at once, with no agent (quick/run.ts) */
+.talk-plan {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: talk-plan-in var(--dur-quick) var(--ease-out-soft);
+}
+@keyframes talk-plan-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .talk-plan {
+    animation: none;
+  }
+}
 .talk-hints {
   display: flex;
   flex-wrap: wrap;

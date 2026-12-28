@@ -4,9 +4,13 @@
  * A formula reads cells and ranges, and names: a column by its header, or a
  * field of a card on the grid. What a name stands for is the context's to say;
  * a list (a column's rows, an array on a port) is taken whole by a function.
+ *
+ * Money in a cell is its amount, read as a chart reads it (numbers.ts): $4,200 is 4200. Amounts in two currencies, or
+ * a sum and a price ($10 and $45/MWh), are never added into one number: that is #VALUE, as a chart refuses them.
  */
 
 import { FormulaError, colToName, type AstNode, type CellRef, type CellValue, type NameRef, type RangeRef } from "./formula.ts";
+import { readMoney, type ReadNumber } from "../numbers.ts";
 
 /** what a name gives: one value, or a list (a column's rows, an array on a port) */
 export type NameValue = CellValue | CellValue[];
@@ -24,6 +28,20 @@ export interface EvalContext {
   here?: { col: number; row: number };
 }
 
+let money = true;
+/** whether formulas read money. Set once, at load: the Beta line's sheets keep reading it as text (client engine/workbook.ts) */
+export const setFormulaMoney = (on: boolean) => void (money = on);
+const moneyOf = (v: CellValue): ReadNumber | null => (money && typeof v === "string" ? readMoney(v) : null);
+/** amounts about to become one number: all in one currency (bare numbers go with any) */
+function oneCurrency(vals: CellValue[]) {
+  let unit = "";
+  for (const v of vals) {
+    const u = moneyOf(v)?.unit;
+    if (u && unit && u !== unit) throw new FormulaError("#VALUE", `${unit} and ${u} don't add up to one number`);
+    unit ||= u ?? "";
+  }
+}
+
 function toNum(v: CellValue): number {
   if (v === null || v === "") return 0;
   if (typeof v === "number") return v;
@@ -31,8 +49,10 @@ function toNum(v: CellValue): number {
   if (v === "TRUE") return 1;
   if (v === "FALSE") return 0;
   const n = Number(v.replace(/,/g, ""));
-  if (v.trim() === "" || isNaN(n)) throw new FormulaError("#VALUE", `'${v}' is not a number`);
-  return n;
+  if (v.trim() !== "" && !isNaN(n)) return n;
+  const m = moneyOf(v);
+  if (!m) throw new FormulaError("#VALUE", `'${v}' is not a number`);
+  return m.value;
 }
 
 function toStr(v: CellValue): string {
@@ -52,10 +72,11 @@ function numeric(v: CellValue): number | null {
   if (v === null || v === "" || typeof v === "boolean") return null;
   if (typeof v === "number") return v;
   const n = Number(v.replace(/,/g, ""));
-  return v.trim() !== "" && !isNaN(n) ? n : null;
+  return v.trim() !== "" && !isNaN(n) ? n : (moneyOf(v)?.value ?? null);
 }
 
 function flattenNumeric(vals: CellValue[]): number[] {
+  oneCurrency(vals);
   const out: number[] = [];
   for (const v of vals) {
     const n = numeric(v);
@@ -65,12 +86,14 @@ function flattenNumeric(vals: CellValue[]): number[] {
 }
 
 const blank = (v: CellValue) => v === null || v === "";
+const isNum = (v: CellValue) => typeof v === "number" || moneyOf(v) !== null;
 
 /** two values as a spreadsheet compares them: numbers as numbers, text without regard to case */
 function compare(l: CellValue, r: CellValue): number {
   const ln = numeric(l);
   const rn = numeric(r);
-  if (ln !== null && rn !== null) return ln - rn;
+  const [lm, rm] = [moneyOf(l), moneyOf(r)];
+  if (ln !== null && rn !== null && !(lm && rm && lm.unit !== rm.unit)) return ln - rn;
   if (typeof l === "string" || typeof r === "string") return toStr(l).localeCompare(toStr(r), undefined, { sensitivity: "accent" });
   return toNum(l) - toNum(r);
 }
@@ -108,6 +131,7 @@ function combined(op: string, left: CellValue, right: CellValue): CellValue {
   }
   const l = toNum(left);
   const r = toNum(right);
+  if (op === "+" || op === "-") oneCurrency([left, right]);
   switch (op) {
     case "+":
       return l + r;
@@ -162,7 +186,8 @@ interface Block {
 /**
  * An argument as a block: a range's cells, a name's list (one column), and arithmetic or a comparison over them cell by
  * cell, so (A2:A9="Open")*C2:C9 is eight numbers. One value, row or column goes with every cell across from it. Only a
- * function takes a block: in a cell of its own, a range still has no single value.
+ * function takes a block: in a cell of its own, a range still has no single value. What comes out carries no currency, so
+ * a block that is signed, added to or taken from is in one; × and ÷ may turn one currency into another.
  */
 function blockOf(a: AstNode | undefined, ctx: EvalContext): Block {
   if (!a) throw new FormulaError("#ERR", "missing argument");
@@ -179,11 +204,13 @@ function blockOf(a: AstNode | undefined, ctx: EvalContext): Block {
     }
     case "unary": {
       const b = blockOf(a.operand, ctx);
+      oneCurrency(b.cells);
       return { ...b, cells: b.cells.map((v) => negated(a.op, v)) };
     }
     case "binary": {
       const l = blockOf(a.left, ctx);
       const r = blockOf(a.right, ctx);
+      if (a.op === "+" || a.op === "-") oneCurrency([...l.cells, ...r.cells]);
       const along = (m: number, n: number) => {
         if (m === n || n === 1) return m;
         if (m === 1) return n;
@@ -282,12 +309,7 @@ function pick(args: AstNode[], ctx: EvalContext): number[] {
   const over = listOf(args[0], ctx);
   const test = criterion(evaluate(args[1], ctx));
   const vals = args[2] ? listOf(args[2], ctx) : over;
-  const out: number[] = [];
-  over.forEach((v, i) => {
-    const n = test(v) ? numeric(vals[i] ?? null) : null;
-    if (n !== null) out.push(n);
-  });
-  return out;
+  return flattenNumeric(over.map((v, i) => (test(v) ? (vals[i] ?? null) : null)));
 }
 
 const mean = (xs: number[]) => {
@@ -301,7 +323,7 @@ export const FUNCTIONS: Record<string, { fn: Fn; args: string; about: string }> 
   AVERAGE: { fn: (a, c) => mean(nums(a, c)), args: "values…", about: "The mean of the numbers" },
   MIN: { fn: (a, c) => Math.min(...nums(a, c), Infinity) % Infinity || 0, args: "values…", about: "The smallest number" },
   MAX: { fn: (a, c) => Math.max(...nums(a, c), -Infinity) % Infinity || 0, args: "values…", about: "The largest number" },
-  COUNT: { fn: (a, c) => nums(a, c).length, args: "values…", about: "How many are numbers" },
+  COUNT: { fn: (a, c) => argValues(a, c).filter((v) => numeric(v) !== null).length, args: "values…", about: "How many are numbers" },
   COUNTA: { fn: (a, c) => argValues(a, c).filter((v) => !blank(v)).length, args: "values…", about: "How many aren't empty" },
   COUNTBLANK: { fn: (a, c) => argValues(a, c).filter(blank).length, args: "values…", about: "How many are empty" },
   COUNTUNIQUE: {
@@ -378,11 +400,11 @@ export const FUNCTIONS: Record<string, { fn: Fn; args: string; about: string }> 
   OR: { fn: (a, c) => argValues(a, c).some(truthy), args: "conditions…", about: "True when any is" },
   NOT: { fn: (a, c) => !truthy(one(a, c)), args: "condition", about: "The opposite" },
   ISBLANK: { fn: (a, c) => blank(one(a, c)), args: "value", about: "True when empty" },
-  ISNUMBER: { fn: (a, c) => typeof one(a, c) === "number", args: "value", about: "True for a number" },
+  ISNUMBER: { fn: (a, c) => isNum(one(a, c)), args: "value", about: "True for a number" },
   ISTEXT: {
     fn: (a, c) => {
       const v = one(a, c);
-      return typeof v === "string" && v !== "";
+      return typeof v === "string" && v !== "" && !isNum(v);
     },
     args: "value",
     about: "True for text",

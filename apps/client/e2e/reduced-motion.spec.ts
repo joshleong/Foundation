@@ -37,7 +37,7 @@ test("nothing loops when reduced motion is on: the grid and the design page", as
   await settle(page, 1500);
   const onGrid = await loops(page);
   await page.goto(`${CLIENT}/#/design`);
-  await expect(page.locator(".design-main")).toBeVisible();
+  await expect(page.locator(".design-main")).toBeVisible({ timeout: 30_000 }); // the longest page there is, on a server just started
   await settle(page, 2500);
   const onDesign = await loops(page);
   console.log(`still looping: grid ${onGrid.length}, design page ${onDesign.length}; design page at rest: ${JSON.stringify(await idleWork(page))}`);

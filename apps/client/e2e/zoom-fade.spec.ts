@@ -1,8 +1,8 @@
 /**
  * The change of detail and of size as it is seen (lib/farDetail.ts, components/Settle.tsx; 2026-12-23, Josh: "Zooming
- * and reformatting size could be smoother, perhaps a cross fade"): crossing the threshold the words fade out and the
- * bars in, turned back on the way it fades back, no card changes size for it, and with less motion asked for it is at
- * once. A card that snaps, folds or lays out anew shows its look before fading over the new one, and leaves nothing.
+ * and reformatting size could be smoother, perhaps a cross fade"): crossing the threshold a table goes
+ * from its page to its marks (src/ink) and is there on every frame, no card changes size for it, and with less motion
+ * asked for there is no fade. A card that snaps, folds or lays out anew shows its look before fading over the new one, and leaves nothing.
  *
  *   npm run e2e -w @foundation/client -- zoom-fade
  */
@@ -27,7 +27,7 @@ async function grid(browser: Parameters<typeof person>[0], tag: string, options 
 const view = (page: Page, scale: number) =>
   page.evaluate((s) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: { kind: "view", x: 40, y: 80, scale: s, nonce: Math.random() } }), scale);
 
-type Look = { t: number; turn: string; far: boolean; ink: number; name: number; w: number; h: number };
+type Look = { t: number; turn: string; far: boolean; ink: number; drawn: boolean; name: number; w: number; h: number };
 /** the first section, looked at on every frame until it has been far, and at rest, for `ms` */
 const film = (page: Page, ms: number) =>
   page.evaluate((ms) => new Promise<Look[]>((done) => {
@@ -40,14 +40,14 @@ const film = (page: Page, ms: number) =>
     const look = () => {
       const t = performance.now() - t0;
       if (sec.dataset.far !== "1" || sec.dataset.farTurn) rest = t;
-      out.push({ t, turn: sec.dataset.farTurn ?? "", far: sec.dataset.far === "1", ink: Number(getComputedStyle(sheet).opacity), name: parseFloat(getComputedStyle(name).fontSize), w: sheet.offsetWidth, h: sheet.offsetHeight });
+      out.push({ t, turn: sec.dataset.farTurn ?? "", far: sec.dataset.far === "1", ink: Math.max(Number(getComputedStyle(sheet).opacity), sheet.previousElementSibling?.matches("canvas.ink[data-shown]") ? 1 : 0), drawn: sheet.hasAttribute("data-inked"), name: parseFloat(getComputedStyle(name).fontSize), w: sheet.offsetWidth, h: sheet.offsetHeight });
       if (t - rest < ms && t < 20_000) requestAnimationFrame(look);
       else done(out);
     };
     look();
   }), ms);
 
-test("across the threshold the words fade out and the bars in, and nothing changes size", async ({ browser }) => {
+test("across the threshold a table is there on every frame, and nothing changes size", async ({ browser }) => {
   const { context, page } = await grid(browser, "turn");
   await view(page, 0.75);
   await settle(page, 1500);
@@ -56,55 +56,18 @@ test("across the threshold the words fade out and the bars in, and nothing chang
   const f = await seen;
   expect(f[0].far).toBe(false);
   const end = f.at(-1)!;
-  expect(end).toMatchObject({ far: true, turn: "", ink: 1 });
-  const flip = f.findIndex((x) => x.far);
-  expect(f.slice(0, flip).some((x) => x.turn === "out"), "its words go first").toBe(true);
-  // (0 at 60 frames a second; a software renderer draws a frame or two in that time)
-  expect(f[flip].ink, "the look changes once they have gone").toBeLessThan(0.35);
+  expect(end).toMatchObject({ far: true, turn: "", drawn: true });
+  // its page or its marks, never neither: they show the same words in the same places
+  expect(Math.min(...f.map((x) => x.ink)), "it never fades out").toBe(1);
+  expect(f.filter((x, i) => i && x.drawn !== f[i - 1].drawn).length, "it is handed over once").toBe(1);
   expect(f.filter((x, i) => i && x.far !== f[i - 1].far).length, "it turns once").toBe(1);
   expect(new Set(f.map((x) => `${x.w}×${x.h}`)).size, "no cell changes size").toBe(1);
   // the section's name grows there, and never shrinks on the way
   expect(end.name).toBeGreaterThan(f[0].name * 1.6);
   for (let i = 1; i < f.length; i++) expect(f[i].name).toBeGreaterThanOrEqual(f[i - 1].name - 0.01);
-  await context.close();
-});
-
-test("turned back on the way, the words fade back from where they are", async ({ browser }) => {
-  const { context, page } = await grid(browser, "back");
-  await view(page, 0.75);
-  await settle(page, 1500);
-  // the section is asked for its bars, and for its words again before they have gone
-  const seen = await page.evaluate(() => new Promise<{ far: boolean; low: number; back: number[] }>((done) => {
-    const sec = document.querySelector<HTMLElement>(".section-card[data-section-id]")!;
-    const sheet = sec.querySelector<HTMLElement>(".sheet")!;
-    const go = (scale: number) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: { kind: "view", x: 40, y: 80, scale, nonce: Math.random() } });
-    const ink = () => Number(getComputedStyle(sheet).opacity);
-    let far = false;
-    new MutationObserver(() => {
-      far ||= sec.dataset.far === "1";
-      if (sec.dataset.farTurn !== "out" || low < 1) return;
-      const t0 = performance.now();
-      const wait = () => (performance.now() - t0 < 30 ? requestAnimationFrame(wait) : turnBack());
-      requestAnimationFrame(wait);
-    }).observe(sec, { attributes: true });
-    let low = 1;
-    const back: number[] = [];
-    const turnBack = () => {
-      if (low < 1) return;
-      low = Math.min(ink(), 0.999);
-      go(0.75);
-      const t0 = performance.now();
-      const look = () => { back.push(ink()); const t = performance.now() - t0; if (t < 500 || ((sec.dataset.farTurn || ink() < 1) && t < 10_000)) requestAnimationFrame(look); else done({ far, low, back }); };
-      requestAnimationFrame(look);
-    };
-    go(0.45);
-  }));
-  // (on a slow machine it may have turned already: then it turned back the same way, and still ends as it began)
-  expect(seen.back.at(-1)).toBe(1);
-  if (!seen.far) {
-    const up = seen.back.slice(seen.back.indexOf(Math.min(...seen.back)));
-    for (let i = 1; i < up.length; i++) expect(up[i], "once it comes back it only comes back").toBeGreaterThanOrEqual(up[i - 1] - 0.001);
-  }
+  // and back: the page draws it again
+  await view(page, 0.9);
+  await expect(page.locator(".section-card[data-section-id]").first().locator("[data-inked]")).toHaveCount(0);
   await expect(page.locator(".section-card[data-section-id]").first()).not.toHaveAttribute("data-far");
   await context.close();
 });
@@ -118,7 +81,7 @@ test("with less motion asked for, it changes at once and nothing is left over", 
   const f = await seen;
   expect(f.at(-1)!.far).toBe(true);
   expect(f.some((x) => x.turn !== ""), "no fade").toBe(false);
-  expect(f.every((x) => x.ink === 1)).toBe(true);
+  expect(f.filter((x) => x.ink !== 1), "it is there on every frame").toEqual([]);
   const ghosts = watchGhosts(page, 500);
   await page.evaluate(() => {
     const f = (window as unknown as { __foundation: { setSectionMode(id: string, m: string): void } }).__foundation;
@@ -177,6 +140,8 @@ test("a card that snaps, folds or lays out anew settles with its look before fad
 
   // minimized and brought back, by the card's own menu
   const id = await slot.getAttribute("data-obj-id");
+  // (drawn small, a card's name stands over its bar, which rests: its menu is opened from close by)
+  await frame(page, "object", id!);
   const fold = watchGhosts(page, 2500);
   await slot.locator(".frame-header > .grip").click();
   await slot.locator("[data-card-more]").click();

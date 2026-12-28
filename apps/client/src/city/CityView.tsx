@@ -68,7 +68,7 @@ export function CityFace({ city, name, ways, onEnter }: { city: City; name: stri
   const goods = cityGoods(city);
   return (
     <div className="city-face">
-      <CityPlate city={city} ways={kinds}>
+      <CityPlate city={city} ways={kinds} open>
         <div className="city-title">
           <b>{name}</b>
           <span>

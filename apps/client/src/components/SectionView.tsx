@@ -1,3 +1,5 @@
+import { ModeArt } from "./ModeArt";
+import { FLOWFORM } from "../backend/line";
 import { CHAT_MESSAGE_MIME, landingOf, type DraggedMessage } from "../chat/chatDrop";
 import { CLIP_MIME } from "../capture/clip";
 import { dropClip } from "../capture/drop";
@@ -74,6 +76,7 @@ import { ingest, ingestDrop } from "../lib/ingest";
 import "../lib/fileDrag";
 import { farFit, watchFar } from "../lib/farDetail";
 import "./far-detail.css";
+import "../ink/ink.css";
 import { SectionEmpty } from "../panels/SectionEmpty";
 import { SectionStartPicker, addSectionAs, startAt, type AddSide } from "./SectionStartPicker";
 import { isFirstSection, sectionStartKind, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
@@ -881,7 +884,7 @@ export const SectionView = memo(function SectionView({
               clear as to when something is in grid mode or free mode") */}
           {!mini && !host && !isGrid && (
             <span className={"sec-mode-chip is-" + mode} aria-hidden data-sec-mode-chip={mode} style={{ transform: `scale(${1 / Math.max(0.2, fit)})` }}>
-              <LayGlyph mode={mode} />
+              {FLOWFORM ? <LayGlyph mode={mode} /> : <ModeArt mode={mode} size={22} />}
               {modeInfo(mode).drop}
             </span>
           )}
@@ -1283,7 +1286,7 @@ export function FitGlyph() {
  */
 export function LaySwitch({ mode, onPick, disabled, cells, modes = SECTION_MODE_INFO }: { mode: SectionMode; onPick: (mode: SectionMode) => void; disabled?: boolean; /** Grid pressed again opens its cells card (SectionLayoutEditor) */ cells?: { open: boolean; toggle: () => void }; /** the modes offered (this build's, unless said) */ modes?: typeof SECTION_MODE_INFO }) {
   return (
-    <span className="sec-face-lay" role="radiogroup" aria-label="Layout" data-sec-lay-mode={mode}>
+    <span className={"sec-face-lay" + (FLOWFORM ? "" : " has-art")} role="radiogroup" aria-label="Layout" data-sec-lay-mode={mode}>
       {modes.map((m) => {
         const on = m.mode === mode;
         // Grid in force carries its cells card: pressed again, it opens
@@ -1302,7 +1305,7 @@ export function LaySwitch({ mode, onPick, disabled, cells, modes = SECTION_MODE_
             data-sec-layout-btn={more ? "" : undefined}
             onClick={() => (more ? cells.toggle() : on ? undefined : onPick(m.mode))}
           >
-            <LayGlyph mode={m.mode} />
+            {FLOWFORM ? <LayGlyph mode={m.mode} /> : <ModeArt mode={m.mode} />}
             <span>{m.label}</span>
             {more && (
               <svg className="sec-lay-chev" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

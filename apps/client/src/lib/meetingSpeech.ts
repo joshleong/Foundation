@@ -3,7 +3,7 @@ import { transcribeLocal } from "./sharedVoice";
 import worklet from "./meeting-pcm.js?url";
 
 /** Shared Grid audio stays on this computer. Never retry a phrase on another host. */
-export function startWhisper(stream: MediaStream, board: string, portal: string, say: (text: string) => void, fail: () => void, local = false) {
+export function startWhisper(stream: MediaStream, board: string, portal: string, say: (text: string) => void, fail: () => void, local = false, speaking?: () => void) {
   const controller = new AbortController();
   const { signal } = controller;
   let ctx: AudioContext | undefined;
@@ -24,17 +24,18 @@ export function startWhisper(stream: MediaStream, board: string, portal: string,
     await ctx.resume();
     if (signal.aborted) return;
     const source = ctx.createMediaStreamSource(stream);
-    const node = new AudioWorkletNode(ctx, "meeting-phrase", { channelCount: 1, channelCountMode: "explicit", numberOfOutputs: 0 });
+    const node = new AudioWorkletNode(ctx, "meeting-phrase", { channelCount: 1, channelCountMode: "explicit", numberOfOutputs: 0, processorOptions: { tells: !!speaking } });
     let queue = Promise.resolve();
     let pending = 0;
-    node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => {
+    node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer | "speaking">) => {
       if (signal.aborted) return;
+      if (data === "speaking") return speaking?.();
       if (pending >= 5) return error();
       pending++;
       queue = queue.then(async () => {
         if (signal.aborted) return;
-        const res = local ? await transcribeLocal(e.data, signal) : await fetchFile("/api/meeting-speech/" + encodeURIComponent(board) + "/" + encodeURIComponent(portal), {
-          method: "POST", headers: { "Content-Type": "audio/pcm" }, body: e.data, signal,
+        const res = local ? await transcribeLocal(data, signal) : await fetchFile("/api/meeting-speech/" + encodeURIComponent(board) + "/" + encodeURIComponent(portal), {
+          method: "POST", headers: { "Content-Type": "audio/pcm" }, body: data, signal,
         });
         if (!res.ok) throw new Error("Transcription unavailable");
         const { text } = await res.json();

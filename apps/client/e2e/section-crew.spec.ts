@@ -90,6 +90,14 @@ test("agents that come into a section join its group; hover shows it, a pin keep
   await expect(group.locator(".crew-face")).toHaveCount(1, { timeout: 8000 });
   const lead = await group.locator(".crew-face").first().getAttribute("data-crew-face");
   expect(lead, "the lead has a name").toBeTruthy();
+  // Ada asked: her pane has Open and Stop on her lead. Read beside Kai's steps: the crew is done about ten seconds in
+  const hers = (async () => {
+    await toggleAgentsPanel(ada);
+    await expect(ada.locator(".agents-pane .agent-row").first().locator(".crew-row-btn", { hasText: "Open" })).toBeVisible({ timeout: 8000 });
+    await settle(ada, 700);
+    await ada.screenshot({ path: `${SHOTS}/03_ada-agents-pane.png` });
+  })();
+  hers.catch(() => {}); // told where it is awaited
 
   // the pointer elsewhere: the group waits, unseen
   await kai.mouse.move(8, 880);
@@ -127,14 +135,15 @@ test("agents that come into a section join its group; hover shows it, a pin keep
   await group.locator(".sec-crew-btn").first().click();
   await expect(group).toHaveClass(/is-pinned/);
   await kai.mouse.move(8, 880);
-  await settle(kai, 500);
-  await expect(group).toHaveCSS("opacity", "1");
+  const left = Date.now();
 
   // a helper comes in: it joins the group, and the lead and its helper are one team
   await expect.poll(() => group.locator(".crew-face").count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
   await expect(group.locator(".sec-crew-team.is-together .crew-face").first()).toHaveAttribute("data-crew-face", lead!);
   await expect(group.locator(".sec-crew-words")).toHaveText("working together");
   await kai.screenshot({ path: `${SHOTS}/01_kai-depot-group-pinned.png` });
+  await settle(kai, Math.max(0, 500 - (Date.now() - left)));
+  await expect(group, "half a second on, it is still there").toHaveCSS("opacity", "1");
 
   // opened large, on the right: Depot first, its team in one block with the lead first
   await group.locator(".sec-crew-btn").nth(1).click();
@@ -152,11 +161,7 @@ test("agents that come into a section join its group; hover shows it, a pin keep
   await settle(kai, 700); // the grid's cards slide out from under the pane
   await kai.screenshot({ path: `${SHOTS}/02_kai-agents-pane.png` });
 
-  // Ada asked: her pane has Open and Stop on her lead
-  await toggleAgentsPanel(ada);
-  await expect(ada.locator(".agents-pane .agent-row").first().locator(".crew-row-btn", { hasText: "Open" })).toBeVisible({ timeout: 8000 });
-  await settle(ada, 700);
-  await ada.screenshot({ path: `${SHOTS}/03_ada-agents-pane.png` });
+  await hers;
 
   // search takes the pane's place, and gives it back
   await kai.locator(".hud-search").click();

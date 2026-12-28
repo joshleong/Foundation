@@ -16,7 +16,7 @@ ground is 1600 by 1000 m.
 |---|---|
 | citizen | An agent who lives here: a council seat, or a connected agent under the name it goes by |
 | land, street, district | Water, park or square; street, avenue, highway or rail; a plan the houses are filled in from |
-| building | A landmark made of parts (box, round, dome, gable, spire), with its reason |
+| building | A landmark made of parts, with its reason. A part is a single solid (box, round, dome, gable, spire) or a whole form (terrace, stack, fins, frame, vault, drum, hoop, rise) |
 | memory | What a citizen worked on, made or thought, or a friend it made. Its citizen's own |
 | custom | A way of doing things. One citizen proposes it; it is the city's once two keep it |
 
@@ -37,8 +37,26 @@ A city's age (Open ground to Metropolis), its goods, its friendships and its tra
 
 A link between two city cards is a way: a highway; a railway once both have a station; an air route once both have an
 airfield. It carries what one makes and the other needs. A way leaves each city where that city's own road or line runs
-off its ground (`apps/client/src/city/routes.ts`), follows the card when it is moved, and takes the ordinary wire's
+off its ground (`apps/client/src/city/routes.ts`), on the side where both have one if there is room to turn, is as wide
+as those roads, follows the city when it is moved, and takes the ordinary wire's
 route when another card stands between.
+
+## On its section
+
+A city has no card round it on the grid (2026-12-25, Josh: "They don't have to be contained in cards, they can just live
+in the sections"). Its ground is its section's: what was made is there, with a little of the ground round it, and past
+that it fades (`groundMask` in `draw.ts`). A road that goes on to another city runs to the edge, and the way between them
+takes it up. In the data it is still a panel, with a place, links and permissions like any other: it is picked, moved and
+sized as one, and its bar and outline show while it is picked. Full screen it keeps all its ground.
+
+## The forms
+
+`city/forms.ts` turns one part, or one house lot, into the solids both drawings read. The forms are Frontier's (its
+`docs/CITIES.md`): few shapes, large and calm, in pale mineral; the detail in the seams and the faces left empty; planted
+roofs and still water; one small hot note, on few buildings. Each solid has a skin: wall with windows, plain, glass,
+turf, pool, seam or hot. Seen from above (`draw.ts`) and stood beside (`scene3d.ts`), a building is the same solids. From
+far off the small ones are left out, so a city on the grid costs what can be seen of it. A form keeps to its own width,
+depth and height; the test builds every one.
 
 ## How it is drawn
 

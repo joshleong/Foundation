@@ -59,10 +59,21 @@ function contentSecurityPolicy(servers: string[]): Plugin {
   };
 }
 
+/** Foundation Beta has no control by hand: its build carries none of the tracker, its wasm or its model (src/hands/tracker.ts) */
+const noHands: Plugin = {
+  name: "foundation-beta-no-hands",
+  enforce: "pre",
+  load: (id) => (/\/src\/hands\/tracker\.ts$/.test(id) ? 'export const openTracker = () => { throw new Error("Foundation Beta has no control by hand"); };' : null),
+};
+
 // Foundation's client. 1430 (Vision's browser edition owns 1420). The server's
 // routes are proxied so the session cookie is same-origin in dev.
-export default defineConfig(async ({ mode }) => ({
-  plugins: [react(), contentSecurityPolicy([server, loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_").VITE_FOUNDATION_SERVER ?? ""])],
+export default defineConfig(async ({ mode }) => {
+  const env = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_");
+  return {
+  plugins: [react(), contentSecurityPolicy([server, env.VITE_FOUNDATION_SERVER ?? ""]), env.VITE_BACKEND === "flowform" && noHands],
+  // a worker asks for it on the first press of the hand button: met then, the dev server would load the page again
+  optimizeDeps: { include: env.VITE_BACKEND === "flowform" ? [] : ["@mediapipe/tasks-vision"] },
   // the proxied server is Foundation too: a frame never shows it (src/lib/frames.ts)
   define: { __FOUNDATION_VERSION__: JSON.stringify(version), __FOUNDATION_DESCRIBE__: JSON.stringify(describe()),__FOUNDATION_PROXY_TARGET__: JSON.stringify(server) },
   clearScreen: false,
@@ -79,4 +90,5 @@ export default defineConfig(async ({ mode }) => ({
   build: { rollupOptions: { input: { main: fileURLToPath(new URL("./index.html", import.meta.url)), desktop: fileURLToPath(new URL("./desktop.html", import.meta.url)), machine: fileURLToPath(new URL("./machine.html", import.meta.url)), capture: fileURLToPath(new URL("./capture.html", import.meta.url)), clipboard: fileURLToPath(new URL("./clipboard.html", import.meta.url)) } } },
   // `vite preview` serves the production build the same way (e2e frames on the build: E2E_BUILD=1)
   preview: { proxy },
-}));
+};
+});

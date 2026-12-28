@@ -7,6 +7,7 @@
  * live board sync over WebSocket at /sync/:boardId.
  */
 
+import { screenGate, screenRoutes } from "./screens.ts";
 import { createServer, type ServerResponse } from "node:http";
 import type { PanelDoc, UserInfo } from "@foundation/protocol";
 import { WebSocketServer } from "ws";
@@ -54,6 +55,7 @@ import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { meetingRoutes } from "./meetings.ts";
 import { registerAgentReview } from "./agentReview.ts";
+import { quickAskRoutes } from "./quickAsk.ts";
 import { registerVoiceDesk } from "./voiceDesk.ts";
 import { isPrivateMeeting } from "./meetingAccess.ts";
 import { meetingInviteRoutes } from "./meetingInvites.ts";
@@ -83,6 +85,7 @@ import { answerAsk, startMachineAsks } from "./machineasks.ts";
 import { answerAppToolAsk } from "./apptools.ts";
 import { createPlanCard, movePlanCard, readPlan, syncPlan, type NewCard } from "./plan.ts";
 import { planGridRoutes } from "./plangrid.ts";
+import { artBookRoutes, startArtBooks } from "./artbooks.ts";
 import { startDigest } from "./digest.ts";
 import { boardHasChannel, buildSlackBoard, fromBridge, joinFor, setAgents, setCurator, slackLiveStatus, startSlackLive, syncChannel, type BridgeMessage } from "./slacklive.ts";
 import { avatarRoutes, onServerAvatars, startAvatars } from "./avatars.ts";
@@ -120,6 +123,8 @@ startMachineIo();
 startHostedIo();
 // the Slack board: read in turn while the Slack app is quiet; its agents are ordinary crew runs
 startSlackLive();
+// the games' art books an admin connected here (artbooks.ts)
+startArtBooks();
 setCurator((o) => startRun(o));
 
 const r = new Router();
@@ -155,6 +160,8 @@ r.get("/api/me", (req) => ({ user: userFromRequest(req) }));
 (await import("./profile.ts")).profileRoutes(r);
 // your team's devices for Send (devices.ts, docs/send.md): a person registers their own, members read them, removing needs confirm
 (await import("./devices.ts")).deviceRoutes(r);
+// screens in the room (screens.ts, docs/screens.md): a display pairs by a code a person types; a person shows a grid on it
+screenRoutes(r);
 // a grid archived (never deleted) and restored, by a person who can write it, with confirm (gridarchive.ts)
 (await import("./gridarchive.ts")).gridArchiveRoutes(r);
 /** what on this computer has a shell now, if anything: dev sign-in waits until it stops (auth.ts devSignInRefusal) */
@@ -393,6 +400,8 @@ r.post("/api/plan/sync", async (req) => {
 });
 // the Plan grid: feedback on a card, the plan's live changes, and the evidence each slice left (plangrid.ts)
 planGridRoutes(r);
+// the games' art books: their items, files and changes, and what people say of them (artbooks.ts)
+artBookRoutes(r);
 
 // who may edit a board: an admin, in person (an admin's agent token can't change roles)
 r.post("/api/boards/:id/people", async (req) => {
@@ -918,6 +927,7 @@ huddleRoutes(r);
 meetingRoutes(r);
 registerAgentReview(r);
 registerVoiceDesk(r);
+quickAskRoutes(r); // a spoken request the page can't read by itself, as one small model call (quickAsk.ts)
 meetingInviteRoutes(r);
 (await import("./replay.ts")).replayRoutes(r); // replay: a recorded session's timeline and takes (the grid as it was); attaching from Vision and approved places in chat
 timelineRoutes(r); // a grid's timeline and its history (timeline.ts): reads only, for anyone who can see the grid
@@ -1926,6 +1936,9 @@ const server = createServer(async (rawReq, res: ServerResponse) => {
   }
   // the page on network names, and the doors that open only at this computer (network.ts)
   if (networkFront(req, res, url.pathname)) return;
+  // a room screen (screens.ts) reads only the grid it shows: anything else it asks for is refused here, first
+  const screenRefused = screenGate(req, url.pathname);
+  if (screenRefused) return json(res, { error: screenRefused }, 403);
   // a machine's web port, relayed for anyone signed in here who can see its board (machineshare.ts): a viewer
   // may read it, writing to it (any other method) needs someone who can edit
   if (url.pathname.startsWith("/m/")) {

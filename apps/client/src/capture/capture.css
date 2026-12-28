@@ -1622,3 +1622,42 @@
 .capture-demo-row.is-states .cap-bar {
   top: var(--space-3);
 }
+
+/* the vault's tab (packages/vault): its own page, which scrolls its own parts */
+.cb-vault {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cb-vault > .cb-empty {
+  margin: auto;
+}
+.vault-demo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+.vault-demo-pane {
+  width: 400px;
+  max-width: 100%;
+  margin: 0;
+}
+.vault-demo-pane[data-width="260"] {
+  width: 260px;
+}
+.vault-demo-pane[data-width="560"] {
+  width: 560px;
+}
+.vault-demo-pane > .f-room {
+  display: flex;
+  height: 720px;
+  overflow: hidden;
+  border-radius: var(--radius-pane);
+  background: var(--color-room-shade);
+}
+.vault-demo-pane > figcaption {
+  margin-top: var(--space-3);
+  color: var(--color-dim);
+  font-size: var(--text-12);
+}

@@ -31,6 +31,7 @@ import { isRail, isSheets, setUi, togglePane, useUi } from "../state/ui";
 import { TopMore } from "./TopMore";
 import { PresenceStack, useBoardTick } from "./Presence";
 import { SpaceGlyph } from "./SpaceGlyph";
+import { GridStreamMark } from "../presentation/Stream";
 import { KIND_NAME, type BoardRow, type SpaceKind } from "../lib/grids";
 import type { Place } from "../lib/place";
 
@@ -242,6 +243,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
                     <span className="tab-title" title={b.name}>
                       {b.name}
                     </span>
+                    <GridStreamMark id={b.id} />
                     {on && <span className={`f-dot ${status === "live" ? "is-ok" : status === "offline" ? "is-warn" : "is-live"}`} title={status === "live" ? "Live" : status === "offline" ? "Offline — edits will sync when back" : "Connecting…"} />}
                     {on && status !== "live" && board && (board.pending || board.fromDevice) && (
                       <span className="offline-pill" title={board.pending ? "Your changes are saved on this device and go to the server when it's back." : "Showing this device's copy until the server answers."}>

@@ -114,7 +114,8 @@ export interface CityDistrict extends Made {
   why?: string;
 }
 
-export const CITY_PART_SHAPES = ["box", "round", "gable", "dome", "spire"] as const;
+/** the first five are single solids; the rest are whole forms, detailed by the drawing (apps/client/src/city/forms.ts) */
+export const CITY_PART_SHAPES = ["box", "round", "gable", "dome", "spire", "terrace", "stack", "fins", "frame", "vault", "drum", "hoop", "rise"] as const;
 export type CityPartShape = (typeof CITY_PART_SHAPES)[number];
 /** one mass of a building: centred at (x, y) from the building's own centre, standing on `z` */
 export interface CityPart {

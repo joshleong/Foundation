@@ -1,12 +1,31 @@
 import type { HuddleLine, MeetingSeat } from "@foundation/protocol";
 
-async function request(body: object, signal: AbortSignal) {
+async function request(body: object, signal: AbortSignal, say?: (sentence: string) => void) {
   const res = await fetch("http://127.0.0.1:31442/turn", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal,
   });
   if (!res.ok) throw new Error(res.status === 429 ? "The Council is answering another question." : "The local Council is unavailable.");
-  return res.json();
+  return say && res.headers.get("Content-Type") === "application/x-ndjson" ? spokenTurn(res, say) : res.json();
+}
+
+/** An answer sent as it is written: each finished sentence, then the whole of it (scripts/meeting-voice/council.mjs).
+ * A companion that doesn't know how answers whole, as it always has. */
+export async function spokenTurn(res: Response, say: (sentence: string) => void): Promise<{ text?: string }> {
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  let answer: { text?: string } = {};
+  for (let part; !(part = await reader.read()).done;) {
+    const lines = (rest + part.value).split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const data = JSON.parse(line) as { say?: unknown; text?: unknown };
+      if (typeof data.say === "string") say(data.say);
+      if (typeof data.text === "string") answer = { text: data.text };
+    }
+  }
+  return answer;
 }
 
 export async function localCouncilName() {
@@ -17,6 +36,17 @@ export async function localCouncilName() {
 
 /** Read the model in ahead of the first question: from a person's invitation, never from showing the list */
 export const warmCouncil = () => void request({ probe: true, warm: true }, AbortSignal.timeout(2500)).catch(() => {});
+
+/** Someone has begun to speak to it: it reads the section's notes while they do, so the question is all that is left. */
+export async function prepareCouncil(member: MeetingSeat, lines: HuddleLine[], boardId: string, portal: string) {
+  const [{ activeBoard }, { liveCouncilSection, councilContext }] = await Promise.all([import("../sync/board"), import("./councilContext")]);
+  const active = activeBoard();
+  const section = active && liveCouncilSection(active, boardId, portal, member);
+  if (!active || !section) return;
+  const nothing = { id: "", at: 0, source: "speech", speaker: "", text: "" } as HuddleLine;
+  await request({ prepare: true, name: member.name, role: member.role ?? "builder", ...councilContext(active.doc, section, nothing, lines) },
+    AbortSignal.timeout(4000)).catch(() => {}); // an older companion doesn't know how
+}
 
 const HELLO = /^(?:(?:hey|hi|hello|okay|ok)[^\p{L}\p{N}@]+)+/u;
 
@@ -91,7 +121,7 @@ const MISSED = "Sorry, I didn’t get that one. Can you say it another way?";
 /** The agent always says something back: when its model can't, it says so. "Sorry, I" is how the shared server knows
  * such words are no draft (declined_draft), so they never become a card. */
 export async function councilAnswer({ member, task, named }: Asked, line: HuddleLine, lines: HuddleLine[],
-  boardId: string, portal: string, signal: AbortSignal): Promise<string> {
+  boardId: string, portal: string, signal: AbortSignal, say?: (sentence: string) => void): Promise<string> {
   const [{ activeBoard }, { liveCouncilSection, councilContext, councilReadback }] = await Promise.all([
     import("../sync/board"), import("./councilContext"),
   ]);
@@ -103,8 +133,8 @@ export async function councilAnswer({ member, task, named }: Asked, line: Huddle
     (!named && WRITES.test(words(task).join(" ")) ? "Start with my name and I’ll put that on the grid." : councilReadback(active.doc, section, task.toLowerCase()));
   const data = ready ? { text: ready } : await request({
     name: member.name, role: member.role ?? "builder", ...councilContext(active.doc, section, line, lines),
-    request: line.text.slice(0, 1000),
-  }, AbortSignal.any([signal, AbortSignal.timeout(90_000)])).catch((err: unknown) => {
+    request: line.text.slice(0, 1000), ...(say ? { stream: true } : {}),
+  }, AbortSignal.any([signal, AbortSignal.timeout(90_000)]), say).catch((err: unknown) => {
     signal.throwIfAborted();
     // fetch's own failure: nothing is listening
     return { text: err instanceof TypeError ? "Sorry, I can’t think right now. The model I use isn’t running on this computer." : MISSED };

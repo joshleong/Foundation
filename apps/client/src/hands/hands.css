@@ -1,0 +1,69 @@
+/* Hands in front of the camera (Hands.tsx). */
+.hands-button.is-on {
+  color: var(--color-pulse);
+}
+.hands-place {
+  position: fixed;
+  z-index: var(--z-crew-cursors);
+  left: 50%;
+  top: calc(var(--space-6) * 3);
+  translate: -50% 0;
+}
+.hands-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  border-radius: var(--radius-pane);
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1.3 var(--font-sans);
+}
+.hands-mirror {
+  display: block;
+  width: 80px;
+  height: 45px;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+}
+.hands-mirror > * {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+/* as wide as its longest words, so the card keeps still as they change */
+.hands-words {
+  width: 17em;
+}
+.hand-cursors {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-crew-cursors);
+  pointer-events: none;
+}
+.hand-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.hand-cursor[data-shown] {
+  opacity: 1;
+}
+.hand-ring {
+  position: absolute;
+  left: -20px;
+  top: -20px;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-pulse);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-pulse) 10%, transparent);
+  scale: calc(1 - 0.55 * var(--close, 0));
+}
+.hand-ring[data-held] {
+  background: var(--color-pulse);
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "default",
-  "description": "The app's one window, on the app's own page only. The shell calls its three commands (check_server, open_foundation, take_return) and Send's (send:default: the Send tab, docs/send.md), and nothing else; it asks for no core permission. There is no `remote` entry, so a server's page, once this webview has gone to it, can call no command at all.",
+  "description": "The app's one window, on the app's own page only. The shell calls its three commands (check_server, open_foundation, take_return) and Send's (send:default: the Send tab, docs/send.md) and the vault's (vault:default: the Vault tab, docs/vault.md), and nothing else; it asks for no core permission. There is no `remote` entry, so a server's page, once this webview has gone to it, can call no command at all.",
   "windows": ["main"],
-  "permissions": ["send:default"]
+  "permissions": ["send:default", "vault:default"]
 }

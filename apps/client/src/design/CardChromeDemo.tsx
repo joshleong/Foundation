@@ -12,6 +12,9 @@ import { ChatCardFrame, ChatCardHead } from "../panels/ChatCardView";
 import { BareButton } from "../components/NoteView";
 import { RichToolbar } from "../components/RichText";
 import { AgentPill } from "../characters/AgentPill";
+import { FLOWFORM } from "../backend/line";
+import { inkWords } from "../ink/surface";
+import { InkDemo } from "./InkDemo";
 import { SettleDemo } from "./SettleDemo";
 
 /** Grid components held in the states shown on the design page. */
@@ -160,114 +163,119 @@ function ChatCard({ bare }: { bare: boolean }) {
 
 export function CardChromeDemo() {
   return (
-    <div className="adapt-row" data-card-chrome>
-      <div className="oncall-cell">
-        <Card name="Rim drive" cardClass="note-card">
-          <Note />
-        </Card>
-        <div className="effect-label">The first line stays put. Select the note to show the corner tools.</div>
-      </div>
-      <div className="oncall-cell" data-carrier-demo>
-        <Card name="Rim drive" cardClass="note-card ctx-active">
-          <Note />
-        </Card>
-        <div className="effect-label">Formatting, full screen and More sit at the lower right. The corner stays free to resize.</div>
-      </div>
-      <div className="oncall-cell" data-picked-bare>
-        <Card name="Rim drive" cardClass="note-card is-bare ctx-active">
-          <Note />
-        </Card>
-        <div className="effect-label">Select a transparent note to use its tools. More lets you restore the background.</div>
-      </div>
-      <div className="oncall-cell">
-        <Card name="Rim drive" cardClass="note-card ctx-active">
-          <Note scrolling />
-        </Card>
-        <div className="effect-label">The author stays beside the title while the text scrolls.</div>
-      </div>
-      <div className="oncall-cell" data-carrier-grab="side">
-        <Card name="Rim drive" state="is-resizing" cardClass="note-card" grab="e">
-          <Note />
-        </Card>
-        <div className="effect-label">Resizing from the side. A pale blue rim follows the edge.</div>
-      </div>
-      <div className="oncall-cell" data-carrier-grab="corner">
-        <Card name="Rim drive" state="is-resizing" cardClass="note-card" grab="se">
-          <Note />
-        </Card>
-        <div className="effect-label">Resizing from the corner. Release to clear the rim.</div>
-      </div>
-      <div className="oncall-cell" data-carrier-table="rest">
-        <TableCard forward={false} />
-        <div className="effect-label">The table keeps its name visible above the cells.</div>
-      </div>
-      <div className="oncall-cell" data-carrier-table="forward">
-        <TableCard forward />
-        <div className="effect-label">Select a table to format cells or open the sheet.</div>
-      </div>
-      {/* drawn small (2026-12-18, lib/farDetail.ts): a section under half size draws its cards as their shape */}
-      <div className="oncall-cell" data-far-demo>
-        <div style={{ width: 300, height: 190, overflow: "hidden" }}>
-          <div data-far="1" data-far-k={6} style={{ width: 700, transform: "scale(0.43)", transformOrigin: "0 0", display: "flex", gap: 24, alignItems: "flex-start" }}>
-            <TableCard forward={false} wide={340} />
-            <div style={{ display: "grid", gap: 24 }}>
-              <div className="frame-card note-card" style={{ width: 320, position: "relative" }}>
-                <Note />
-              </div>
-              <div className="frame-card panel-card kind-connector" style={{ width: 320, position: "relative" }}>
-                <div className="frame-body panel-body" style={{ padding: "48px 16px 16px" }}>
-                  <p>Live · 3 stations · checked 12 s ago</p>
-                  <p>Open alerts: 2</p>
-                </div>
-                <span className="far-name" aria-hidden>FactoryForm</span>
-              </div>
-            </div>
-          </div>
+    <>
+      <div className="adapt-row" data-card-chrome>
+        <div className="oncall-cell">
+          <Card name="Rim drive" cardClass="note-card">
+            <Note />
+          </Card>
+          <div className="effect-label">The first line stays put. Select the note to show the corner tools.</div>
         </div>
-        <div className="effect-label">Drawn under half size, a section's cards are their shape: a table's and a panel's name at a size that reads over its top edge, cells, a note's lines and a panel's words as bars their own length, headings kept. Nothing moves when the words come back.</div>
-      </div>
-      <SettleDemo table={<TableCard forward={false} wide={340} />} note={<Note />} />
-      <div className="oncall-cell is-writing-demo">
-        <Card
-          name="Rim drive"
-          cardClass="note-card is-writing-bar ctx-active"
-          after={
-            <div className="rich-bar-slot is-under">
-              <RichToolbar marks={{ bold: false, italic: false, underline: false, strike: false, ul: false, ol: false, quote: false, style: "p" }} size="m" />
+        <div className="oncall-cell" data-carrier-demo>
+          <Card name="Rim drive" cardClass="note-card ctx-active">
+            <Note />
+          </Card>
+          <div className="effect-label">Formatting, full screen and More sit at the lower right. The corner stays free to resize.</div>
+        </div>
+        <div className="oncall-cell" data-picked-bare>
+          <Card name="Rim drive" cardClass="note-card is-bare ctx-active">
+            <Note />
+          </Card>
+          <div className="effect-label">Select a transparent note to use its tools. More lets you restore the background.</div>
+        </div>
+        <div className="oncall-cell">
+          <Card name="Rim drive" cardClass="note-card ctx-active">
+            <Note scrolling />
+          </Card>
+          <div className="effect-label">The author stays beside the title while the text scrolls.</div>
+        </div>
+        <div className="oncall-cell" data-carrier-grab="side">
+          <Card name="Rim drive" state="is-resizing" cardClass="note-card" grab="e">
+            <Note />
+          </Card>
+          <div className="effect-label">Resizing from the side. A pale blue rim follows the edge.</div>
+        </div>
+        <div className="oncall-cell" data-carrier-grab="corner">
+          <Card name="Rim drive" state="is-resizing" cardClass="note-card" grab="se">
+            <Note />
+          </Card>
+          <div className="effect-label">Resizing from the corner. Release to clear the rim.</div>
+        </div>
+        <div className="oncall-cell" data-carrier-table="rest">
+          <TableCard forward={false} />
+          <div className="effect-label">The table keeps its name visible above the cells.</div>
+        </div>
+        <div className="oncall-cell" data-carrier-table="forward">
+          <TableCard forward />
+          <div className="effect-label">Select a table to format cells or open the sheet.</div>
+        </div>
+        {/* drawn small (2026-12-18, lib/farDetail.ts): a section under half size draws its cards as their shape */}
+        <div className="oncall-cell" data-far-demo>
+          <div style={{ width: 300, height: 190, overflow: "hidden" }}>
+            <div data-far="1" data-far-k={6} className="small-cards" style={{ width: 700, transform: "scale(0.43)" }}>
+              <TableCard forward={false} wide={340} />
+              <div className="small-stack">
+                <div className="small-card frame-card note-card">
+                  <Note />
+                </div>
+                <div className="small-card is-named frame-card panel-card kind-connector">
+                  <div className="frame-body panel-body">
+                    <div ref={inkWords} className="panel-inner">
+                      <p>Live · 3 stations · checked 12 s ago</p>
+                      <p>Open alerts: 2</p>
+                    </div>
+                  </div>
+                  <span className="far-name" aria-hidden>FactoryForm</span>
+                </div>
+              </div>
             </div>
-          }
-        >
-          <Note writing />
-        </Card>
-        <div className="effect-label">Open formatting to edit the text. The tools appear below the note and the words stay in place.</div>
-      </div>
-      <div className="oncall-cell is-chat-demo">
-        <ChatCard bare={false} />
-        <div className="effect-label">Select a chat card to see its controls. The conversation stays in place.</div>
-      </div>
-      <div className="oncall-cell is-chat-demo">
-        <ChatCard bare />
-        <div className="effect-label">The chat is transparent. The composer keeps its background.</div>
-      </div>
-      <div className="oncall-cell">
-        <Card name="Taro" glyph="☺" state="is-confirming">
-          <div className="confirm-pop frame-confirm" role="alertdialog" aria-label="Remove Taro?">
-            <span>
-              Remove <b>Taro</b>? Its pictures and files stay in the archive.
-            </span>
-            <span className="frame-confirm-acts">
-              <button className="confirm-btn danger">Remove</button>
-              <button className="confirm-btn">Keep</button>
-            </span>
           </div>
-          <div className="frame-body panel-body">
-            <div className="panel-inner card-fill" style={{ ["--h" as string]: "190px" }}>
-              <p style={{ margin: 0, padding: "var(--space-5)", color: "var(--color-dim)", font: "400 var(--text-12) / 1.4 var(--font-sans)" }}>A character is asked about before its card goes: it leaves every council with it.</p>
+          <div className="effect-label">{FLOWFORM ? "Drawn under half size, a section's cards are their shape: a table's and a panel's name at a size that reads over its top edge, cells, a note's lines and a panel's words as bars their own length, headings kept. Nothing moves when the words come back." : "Drawn under half size, a table's and a panel's name stands over its top edge at a size that reads. Words are drawn by their size on screen (below). Nothing moves when the words come back."}</div>
+        </div>
+        <SettleDemo table={<TableCard forward={false} wide={340} />} note={<Note />} />
+        <div className="oncall-cell is-writing-demo">
+          <Card
+            name="Rim drive"
+            cardClass="note-card is-writing-bar ctx-active"
+            after={
+              <div className="rich-bar-slot is-under">
+                <RichToolbar marks={{ bold: false, italic: false, underline: false, strike: false, ul: false, ol: false, quote: false, style: "p" }} size="m" />
+              </div>
+            }
+          >
+            <Note writing />
+          </Card>
+          <div className="effect-label">Open formatting to edit the text. The tools appear below the note and the words stay in place.</div>
+        </div>
+        <div className="oncall-cell is-chat-demo">
+          <ChatCard bare={false} />
+          <div className="effect-label">Select a chat card to see its controls. The conversation stays in place.</div>
+        </div>
+        <div className="oncall-cell is-chat-demo">
+          <ChatCard bare />
+          <div className="effect-label">The chat is transparent. The composer keeps its background.</div>
+        </div>
+        <div className="oncall-cell">
+          <Card name="Taro" glyph="☺" state="is-confirming">
+            <div className="confirm-pop frame-confirm" role="alertdialog" aria-label="Remove Taro?">
+              <span>
+                Remove <b>Taro</b>? Its pictures and files stay in the archive.
+              </span>
+              <span className="frame-confirm-acts">
+                <button className="confirm-btn danger">Remove</button>
+                <button className="confirm-btn">Keep</button>
+              </span>
             </div>
-          </div>
-        </Card>
-        <div className="effect-label">Removing a card that would lose something asks first, on the card</div>
+            <div className="frame-body panel-body">
+              <div className="panel-inner card-fill" style={{ ["--h" as string]: "190px" }}>
+                <p style={{ margin: 0, padding: "var(--space-5)", color: "var(--color-dim)", font: "400 var(--text-12) / 1.4 var(--font-sans)" }}>A character is asked about before its card goes: it leaves every council with it.</p>
+              </div>
+            </div>
+          </Card>
+          <div className="effect-label">Removing a card that would lose something asks first, on the card</div>
+        </div>
       </div>
-    </div>
+      {!FLOWFORM && <InkDemo table={<TableCard forward={false} wide={340} />} note={<Note />} />}
+    </>
   );
 }

@@ -10,6 +10,7 @@
  * once engaged (click), so panning the grid over them stays smooth.
  */
 
+import { inkWords } from "../ink/surface";
 import { useStoreSlice } from "../state/slices";
 import { usePaperColor } from "../lib/cardPaper";
 import { assetSrc, useFlowformSrc } from "../flowform/media";
@@ -25,6 +26,7 @@ import { VisionBody } from "./VisionView";
 import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
 import { PlanCardBody } from "./PlanCardView";
+import { ArtCardBody, ArtPill } from "./ArtCardView";
 import { useCadPaper, type PaperChoice } from "../cad/CadPaper";
 import { CadFeedStrip, isFed } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
@@ -108,6 +110,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   grid: "▦",
   kanban: "▥",
   plancard: "▤",
+  artcard: "▨",
   design: "◐",
   pipeline: "⇢",
   collection: "❖",
@@ -159,7 +162,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   // a chat card can take its paper away, as a note can (2026-11-25)
   const chat = panel.panel === "chat";
   const app = hasAppBridge(panel);
-  const primary = app ? <AppAccess key={panel.url} panel={panel} /> : chat ? <ChatBareButton panel={panel} /> : null;
+  const primary = app ? <AppAccess key={panel.url} panel={panel} /> : chat ? <ChatBareButton panel={panel} /> : panel.panel === "artcard" ? <ArtPill panel={panel} /> : null;
 
   // a page with a recording of itself plays that at rest, and loads only when someone uses the card (RecordedPage.tsx)
   const loop = !FLOWFORM && (panel.panel === "app" || panel.panel === "link") ? pageLoopFrom(panel.loop) : null;
@@ -200,6 +203,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <KanbanBody panel={panel} />
     ) : panel.panel === "plancard" ? (
       <PlanCardBody panel={panel} />
+    ) : panel.panel === "artcard" ? (
+      <ArtCardBody panel={panel} isActive={isActive} />
     ) : panel.panel === "design" ? (
       <DesignBody panel={panel} />
     ) : panel.panel === "pipeline" ? (
@@ -283,7 +288,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       >
         {fullscreen && <FullscreenBar id={panel.id} title={panel.name} url={panel.url} />}
         <div className={`panel-body panel-${panel.panel}`}>
-          <div className="panel-inner">{body}</div>
+          <div ref={inkWords} className="panel-inner">{body}</div>
         </div>
         {panel.ports.length > 0 && <div className="port-rail">{hostedPorts}</div>}
       </div>
@@ -311,7 +316,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       bodyClass={`panel-body panel-${panel.panel}`}
       // a city keeps its picture and is still called by its name from far off, as on a map
       farName={WORD_PANELS.has(panel.panel) || panel.panel === "city"}
-      cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
+      cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}${panel.panel === "city" ? " is-landed" : ""}`}
       // a model's tools are what it is selected for: out with it, folded by its button. Its whole bar drags it, so
       // the marks at the head of it, which do nothing of their own, are left off
       trayStartsOpen={isModel}
@@ -324,7 +329,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       openUrl={panel.url}
       overlay={panel.panel === "chart" ? <ChannelNubs id={panel.id} /> : panel.ports.length ? <div className="port-rail">{ports}</div> : null}
     >
-      <div style={{ ["--h" as string]: `${panel.h}px` }} className="panel-inner card-fill">
+      <div ref={inkWords} style={{ ["--h" as string]: `${panel.h}px` }} className="panel-inner card-fill">
         {body}
       </div>
     </ObjectFrame>

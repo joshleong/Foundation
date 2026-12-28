@@ -237,6 +237,17 @@ test("a table's name wins over a card's, and tables' edges still say who reads w
   assert.deepEqual(wb.precedents("t2", 0, 0), [{ kind: "cells", tableId: "t1", c0: 1, r0: 1, c1: 1, r1: 4 }]);
 });
 
+test("the edges are kept between questions, and follow a formula that is changed or taken away", () => {
+  const wb = parts();
+  wb.setResolver(grid().resolver);
+  wb.setCell("t2", 0, 0, "=SUM(Parts!Qty)");
+  assert.equal(wb.tableDependencies(), wb.tableDependencies());
+  wb.setCell("t2", 0, 0, "=Apps!cards");
+  assert.deepEqual([wb.tableDependencies(), wb.objectDependencies()], [[], [{ source: "s1", dependent: "t2" }]]);
+  wb.setCell("t2", 0, 0, "4");
+  assert.deepEqual([wb.tableDependencies(), wb.objectDependencies()], [[], []]);
+});
+
 test("rows inserted and deleted keep a formula's names, and a cycle through a column is caught", () => {
   const wb = parts();
   wb.setCell("t2", 0, 0, "=SUM(Parts!Qty)+Parts!B2");
@@ -247,4 +258,41 @@ test("rows inserted and deleted keep a formula's names, and a cycle through a co
   assert.equal(val(wb, "t2", 0, 0), 220);
   wb.setCell("t1", 1, 4, "=SUM([Qty])"); // a total inside its own column
   assert.equal(val(wb, "t1", 1, 4), "#CYCLE");
+});
+
+test("money in a cell is its amount, as a chart reads it; two currencies never become one number", () => {
+  const wb = new Workbook();
+  wb.addTable("t1", "Costs", 3, 6);
+  wb.addTable("t2", "Summary", 3, 12);
+  [["Part", "Cost", "Other"], ["Steel", "$4,200", "€5"], ["Labour", "$6,900", "$45/MWh"], ["Paint", "$1,100", "€1.2M"], ["Refund", "($300)", "500 USD"], ["Rent", "to agree", "Q3"]].forEach((row, r) => row.forEach((raw, c) => wb.setCell("t1", c, r, raw)));
+  const is = (formula: string, value: unknown) => assert.equal(calc(wb, formula), value, formula);
+  is("=SUM(Costs!B2:B6)", 11900);
+  is("=SUM(Costs!Cost)", 11900);
+  is("=AVERAGE(Costs!B2:B3)", 5550);
+  is("=MAX(Costs!B2:B6)", 6900);
+  is("=COUNT(Costs!B2:B6)", 4);
+  is("=Costs!B2*2", 8400);
+  is("=Costs!B2-Costs!B4", 3100);
+  is("=Costs!C4+0", 1200000);
+  is("=Costs!C5+Costs!B2", 4700);
+  is('=SUMIF(Costs!B2:B6,">1000")', 12200);
+  is("=Costs!B2>Costs!B3", "FALSE");
+  is("=ISNUMBER(Costs!B2)", "TRUE");
+  is("=ISTEXT(Costs!B2)", "FALSE");
+  is('=Costs!B2&" each"', "$4,200 each"); // words stay as typed
+  // never a wrong total: what doesn't add up says so
+  is("=SUM(Costs!B2,Costs!C2)", "#VALUE");
+  is("=Costs!B2+Costs!C3", "#VALUE");
+  is("=Costs!B6*2", "#VALUE");
+  is("=Costs!B2=Costs!C2", "FALSE");
+  is("=COUNT(Costs!B2,Costs!C2)", 2);
+  // the same over a range taken cell by cell: a sign or a sum keeps to one currency, a rate may change it
+  is("=SUM(-Costs!B2:B5)", -11900);
+  is("=SUM(Costs!B2:B4*2)", 24400);
+  is("=SUM(-Costs!B2:C2)", "#VALUE");
+  is("=SUM(Costs!B2:C2+0)", "#VALUE");
+  is("=SUM(Costs!B2:B2+Costs!C2:C2)", "#VALUE");
+  is("=SUM(Costs!B2:C2*2)", 8410);
+  // a cell that isn't money reads as it did
+  is("=SUM(Costs!C6,3)", 3);
 });

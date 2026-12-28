@@ -9,11 +9,12 @@
  */
 
 import { CITY_H, CITY_W, rectAt, type CityLand, type Pt } from "@foundation/protocol";
-import { dice, hash, type CityPlan, type Mass, type Road } from "./plan";
+import { BLADE_FRONT, isTurned, PROFILE } from "./forms";
+import { dice, hash, type CityPlan, type Mass, type Road, type Tree } from "./plan";
 
 const NAMES = [
   "ground", "contour", "pave", "street", "avenue", "highway", "mark", "water", "water-deep", "shore", "park", "park-2", "square", "tree", "tree-2",
-  "roof-0", "roof-1", "roof-2", "roof-3", "tile-0", "tile-1", "tile-2", "mark-roof", "wall", "wall-2", "glass", "plant", "ink", "shadow", "car", "car-2",
+  "roof-0", "roof-1", "roof-2", "roof-3", "tile-0", "tile-1", "tile-2", "mark-roof", "wall", "wall-2", "glass", "turf", "turf-2", "pool", "seam", "hot", "plant", "ink", "shadow", "car", "car-2",
 ] as const;
 export type Look = Record<(typeof NAMES)[number], string>;
 export interface Looks {
@@ -76,7 +77,7 @@ const path = (c: Ctx, l: Lens, pts: readonly Pt[]) => {
 
 /** a mass's outline on the ground; a round one is a polygon, of more sides the wider it is */
 export function footOf(m: Pick<Mass, "shape" | "x" | "y" | "w" | "d" | "turn">, grow = 1): Pt[] {
-  if (m.shape !== "round" && m.shape !== "dome") return rectAt(m.x, m.y, m.w * grow, m.d * grow, m.turn);
+  if (m.shape !== "round" && !isTurned(m.shape)) return rectAt(m.x, m.y, m.w * grow, m.d * grow, m.turn);
   const a = (m.turn * Math.PI) / 180;
   const n = Math.min(56, Math.max(16, Math.round(Math.max(m.w, m.d) / 1.6)));
   return Array.from({ length: n }, (_, i) => {
@@ -169,12 +170,14 @@ const strokeRoads = (c: Ctx, l: Lens, k: number, roads: readonly Road[], colour:
 };
 
 /** the ground: open country, water, parks, streets. Also what the city stands on when you are in it (scene3d.ts) */
-export function* paintGround(c: Ctx, plan: CityPlan, v: View, look: Look, light: Light): Generator<void> {
+export function* paintGround(c: Ctx, plan: CityPlan, v: View, look: Look, light: Light, open = false): Generator<void> {
   const l = lens(v);
   const { k } = v;
   const night = light === "night";
-  c.fillStyle = look.ground;
-  c.fillRect(0, 0, v.w, v.h);
+  if (!open) {
+    c.fillStyle = look.ground;
+    c.fillRect(0, 0, v.w, v.h);
+  }
   contours(c, l, k, hash(plan.id), look.contour);
   yield;
 
@@ -261,9 +264,10 @@ export function* paintGround(c: Ctx, plan: CityPlan, v: View, look: Look, light:
   yield;
 }
 
-const box = (m: Mass) => Math.max(m.w, m.d) / 2 + m.h + m.z;
+const reachOf = (m: Mass) => Math.max(m.w, m.d) / 2 + m.h + m.z;
+const TOP: Record<Mass["skin"], keyof Look | null> = { wall: null, plain: null, glass: "glass", turf: "turf", pool: "pool", seam: "seam", hot: "hot" };
 
-/** every mass, the far ones first, each with its walls that face the camera, its roof, and what stands on the roof */
+/** every mass, the far ones first, each with its walls that face the camera, its roof, and what grows on it */
 function* paintMasses(c: Ctx, plan: CityPlan, v: View, looks: Looks, light: Light, lights: Ctx | null): Generator<void> {
   const l = lens(v);
   const { k } = v;
@@ -271,104 +275,359 @@ function* paintMasses(c: Ctx, plan: CityPlan, v: View, looks: Looks, light: Ligh
   const night = light === "night";
   const halfW = v.w / 2 / k;
   const halfH = v.h / 2 / k;
-  const seen = plan.masses.filter((m) => Math.abs(m.x - v.cx) < halfW + box(m) && Math.abs(m.y - v.cy) < halfH + box(m));
-  // a building's masses stand together: ordered by where its first one is, then from the ground up
+  // a detail smaller than a pixel is left out: from far off a building is its few large shapes
+  const seen = plan.masses.filter((m) => Math.abs(m.x - v.cx) < halfW + reachOf(m) && Math.abs(m.y - v.cy) < halfH + reachOf(m) && (k * Math.min(m.w, m.d) > 0.9 || k * m.h > 9));
+  // a building's masses stand together: ordered by where its first one is, then from the ground up, the far side first
   const first = new Map<number, number>();
-  for (const m of seen) if (!first.has(m.group)) first.set(m.group, Math.hypot(m.x - v.cx, m.y - v.cy));
   const tops = new Map<number, number>();
-  for (const m of seen) tops.set(m.group, Math.max(tops.get(m.group) ?? 0, m.z + m.h));
-  const order = (a: Mass, b: Mass) => first.get(b.group)! - first.get(a.group)! || a.group - b.group || a.z - b.z;
-  const low = seen.filter((m) => tops.get(m.group)! < 34).sort(order);
-  const high = seen.filter((m) => tops.get(m.group)! >= 34).sort(order);
+  for (const m of seen) {
+    if (!first.has(m.group)) first.set(m.group, Math.hypot(m.x - v.cx, m.y - v.cy));
+    tops.set(m.group, Math.max(tops.get(m.group) ?? 0, m.z + m.h));
+  }
+  type Item = { group: number; z: number; far: number; m?: Mass; t?: Tree };
+  const items: Item[] = seen.map((m) => ({ group: m.group, z: m.z, far: Math.hypot(m.x - v.cx, m.y - v.cy), m }));
+  for (const t of plan.trees) if (t.z !== undefined && first.has(t.group!) && t.r * k > 0.7) items.push({ group: t.group!, z: t.z, far: 0, t });
+  const order = (a: Item, b: Item) => first.get(b.group)! - first.get(a.group)! || a.group - b.group || a.z - b.z || b.far - a.far;
+  const low = items.filter((m) => tops.get(m.group)! < 34).sort(order);
+  const high = items.filter((m) => tops.get(m.group)! >= 34).sort(order);
 
-  const shadows = (list: Mass[], alpha: number) => {
-    if (night) return;
-    c.beginPath();
-    for (const m of list) {
-      const foot = footOf(m);
-      const at = (z: number) => foot.map(([x, y]) => [x + SUN[0] * z, y + SUN[1] * z] as Pt);
-      const top = m.shape === "spire" ? [[m.x + SUN[0] * (m.z + m.h), m.y + SUN[1] * (m.z + m.h)] as Pt] : at(m.z + m.h);
-      poly(c, l, hull([...at(m.z), ...top]));
+  const px = (p: Pt, z: number): Pt => [l.x(p, z), l.y(p, z)];
+  const trace = (g: Ctx, pts: readonly Pt[]) => {
+    g.beginPath();
+    pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.closePath();
+  };
+  /** a point of a mass, from its own middle */
+  const own = (m: Mass) => {
+    const a = (m.turn * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(a), Math.sin(a)];
+    return (x: number, y: number): Pt => [m.x + x * cos - y * sin, m.y + x * sin + y * cos];
+  };
+  const hoopLine = (m: Mass): Array<[Pt, number]> => {
+    const at = own(m);
+    return Array.from({ length: 41 }, (_, i) => {
+      const a = (i / 40) * Math.PI * 2;
+      return [at(Math.cos(a) * m.w * 0.455, 0), m.z + m.h * (0.5 + 0.455 * Math.sin(a))];
+    });
+  };
+  const heights = (m: Mass) => (m.shape === "blade" ? [1, 1, BLADE_FRONT, BLADE_FRONT] : [1, 1, 1, 1]);
+
+  /** what a mass keeps the sun from, on a floor at `floor` */
+  const shade = (m: Mass, floor: number, most = Infinity): Pt[] => {
+    const z0 = Math.max(0, m.z - floor);
+    const z1 = Math.min(most, m.z + m.h - floor);
+    const cast = (pts: readonly Pt[], z: number) => pts.map(([x, y]): Pt => [x + SUN[0] * z, y + SUN[1] * z]);
+    if (m.shape === "spire") return hull([...cast(footOf(m), z0), ...cast([[m.x, m.y]], z1)]);
+    if (isTurned(m.shape)) return hull([0, 0.2, 0.5, 0.8, 0.97].flatMap((t) => cast(footOf(m, PROFILE[m.shape as "dome"](t)), z0 + (z1 - z0) * t)));
+    if (m.shape === "vault") {
+      const at = own(m);
+      return hull([...cast(footOf(m), z0), ...[-0.35, 0, 0.35].flatMap((y) => cast([at(-m.w / 2, y * m.d), at(m.w / 2, y * m.d)], z0 + (z1 - z0) * (y ? 0.71 : 1)))]);
     }
-    c.fillStyle = look.shadow;
+    const foot = footOf(m);
+    const hs = heights(m);
+    return hull([...cast(foot, z0), ...foot.map(([x, y], i): Pt => { const z = z0 + (z1 - z0) * (hs[i] ?? 1); return [x + SUN[0] * z, y + SUN[1] * z]; })]);
+  };
+  const shadows = (list: Item[], alpha: number) => {
+    if (night) return;
+    c.save();
+    c.fillStyle = c.strokeStyle = look.shadow;
     c.globalAlpha = alpha;
+    c.beginPath();
+    for (const { m } of list) if (m && m.shape !== "hoop" && m.h > 1.6 && m.skin !== "hot") {
+      if (m.shape === "shaft") poly(c, l, hull([...footOf(m, 0.3), ...footOf(m, 0.2).map(([x, y]): Pt => [x + SUN[0] * m.h, y + SUN[1] * m.h])]));
+      poly(c, l, m.shape === "shaft" ? shade({ ...m, h: m.h * 0.2 }, 0) : shade(m, 0));
+    }
     c.fill();
+    c.lineWidth = 1;
+    for (const { m } of list) if (m?.shape === "hoop") {
+      c.beginPath();
+      hoopLine(m).forEach(([p, z], i) => { const q: Pt = [p[0] + SUN[0] * z, p[1] + SUN[1] * z]; return i ? c.lineTo(l.x(q), l.y(q)) : c.moveTo(l.x(q), l.y(q)); });
+      c.lineWidth = Math.max(0.8, m.d * k);
+      c.stroke();
+    }
+    c.restore();
+  };
+
+  /** light from the sun on a face that looks along (nx, ny) and up by nz: 0 in its own shade, 1 square to it */
+  const sunOn = (nx: number, ny: number, nz: number) => Math.max(0, Math.min(1, 0.34 + 0.42 * nz + (-(nx * SUN[0] + ny * SUN[1]) / 0.622) * 0.5));
+  const tone = (g: Ctx, light01: number) => {
+    // the wall in its shade, and as much of the sunlit wall over it as the light it has
+    g.fillStyle = look["wall-2"];
+    g.fill();
+    g.globalAlpha = light01;
+    g.fillStyle = look["mark-roof"];
+    g.fill();
+    g.globalAlpha = 1;
+  };
+  const roofOf = (m: Mass): string => {
+    const t = TOP[m.skin];
+    if (t) return look[t === "turf" && m.seed > 0.5 ? "turf-2" : t];
+    return m.mark ? look["mark-roof"] : look[`roof-${Math.floor(m.seed * 3.99)}` as keyof Look];
+  };
+
+  /** the flat tops of the building being drawn: what stands on one shades it */
+  let decks: Array<{ foot: Pt[]; z: number }> = [];
+  let group = -1;
+
+  const tree = (t: Tree) => {
+    const z = t.z ?? 0;
+    const x = l.x([t.x, t.y], z + t.r * 1.4);
+    const y = l.y([t.x, t.y], z + t.r * 1.4);
+    const r = t.r * k;
+    const blob = (dx: number, dy: number, s: number, colour: string, alpha = 1) => {
+      c.beginPath();
+      c.arc(x + dx * r, y + dy * r, r * s, 0, 6.284);
+      c.fillStyle = colour;
+      c.globalAlpha = alpha;
+      c.fill();
+    };
+    if (!night) blob(0.5, 0.4, 1.02, look.shadow, 0.25);
+    blob(0, 0, 1, look.tree);
+    if (r > 1.6) blob(-0.24, -0.2, 0.66, look["tree-2"]);
+    if (r > 4 && !night) blob(-0.36, -0.34, 0.32, look.turf, 0.8);
     c.globalAlpha = 1;
   };
 
   const draw = (m: Mass) => {
+    if (m.group !== group) {
+      group = m.group;
+      decks = [];
+    }
     const roll = dice(Math.floor(m.seed * 1e9) + m.group);
     const base = footOf(m);
-    const eaves = m.shape === "gable" ? m.z + m.h * 0.62 : m.shape === "dome" || m.shape === "spire" ? m.z : m.z + m.h;
-    if (lights) {
+    const fine = k * Math.min(m.w, m.d) > 7;
+    const curved = isTurned(m.shape) || m.shape === "vault";
+    const eaves = m.shape === "gable" ? m.z + m.h * 0.62 : curved || m.shape === "spire" || m.shape === "hoop" ? m.z : m.z + m.h;
+    const edge = (alpha = night ? 0.5 : 0.26) => {
+      c.strokeStyle = look.ink;
+      c.globalAlpha = alpha;
+      c.lineWidth = Math.min(0.8, 0.5 * Math.max(0.8, k));
+      c.stroke();
+      c.globalAlpha = 1;
+    };
+
+    // its shade on the roof it stands on
+    if (!night && m.z > 1 && m.h > 0.9 && k > 0.6 && m.shape !== "hoop") {
+      const under = decks.filter((d) => Math.abs(d.z - m.z) < 0.6);
+      if (under.length) {
+        c.save();
+        c.beginPath();
+        for (const d of under) poly(c, l, d.foot, d.z);
+        c.clip();
+        c.beginPath();
+        poly(c, l, shade(m, m.z, 16), m.z);
+        c.fillStyle = look.shadow;
+        c.globalAlpha = 0.24;
+        c.fill();
+        c.restore();
+      }
+    }
+    if (lights && m.shape !== "hoop") {
       // it hides the lights behind it
       lights.globalCompositeOperation = "destination-out";
       lights.globalAlpha = 1;
-      lights.beginPath();
-      hull([...base.map((p): Pt => [l.x(p, m.z), l.y(p, m.z)]), ...base.map((p): Pt => [l.x(p, eaves), l.y(p, eaves)])]).forEach(([x, y], i) => (i ? lights.lineTo(x, y) : lights.moveTo(x, y)));
-      lights.fill();
+      const rings = isTurned(m.shape) ? [0, 0.12, 0.3, 0.6, 1].flatMap((t) => footOf(m, PROFILE[m.shape as "dome"](t)).map((p) => px(p, m.z + m.h * t))) : [...base.map((p) => px(p, m.z)), ...base.map((p) => px(p, eaves))];
+      if (m.shape === "shaft") for (const [a, b] of [[0, 0.24], [0.2, 1]]) trace(lights, hull([a, b].flatMap((t) => footOf(m, PROFILE.shaft(t)).map((p) => px(p, m.z + m.h * t))))), lights.fill();
+      else trace(lights, hull(rings)), lights.fill();
       lights.globalCompositeOperation = "source-over";
-      if (m.mark) {
+      if (m.mark && m.skin !== "seam" && m.skin !== "turf") {
         // a landmark is floodlit
         lights.beginPath();
         poly(lights, l, base, eaves);
         lights.fillStyle = lights.strokeStyle = looks.lampWhite;
-        lights.globalAlpha = m.shape === "dome" || m.shape === "spire" ? 0.34 : 0.09;
+        lights.globalAlpha = curved || m.shape === "spire" ? 0.2 : 0.07;
         lights.fill();
-        lights.globalAlpha = 0.6;
-        lights.lineWidth = Math.max(0.6, 0.45 * k);
-        lights.stroke();
+        if (Math.min(m.w, m.d) > 6 && !curved) {
+          lights.globalAlpha = 0.42;
+          lights.lineWidth = Math.max(0.5, 0.35 * k);
+          lights.stroke();
+        }
         lights.globalAlpha = 1;
       }
     }
+
+    if (m.shape === "hoop") {
+      const line = hoopLine(m);
+      const stroke = (from: number, to: number, colour: string, wide: number) => {
+        c.beginPath();
+        for (let i = from; i <= to; i++) { const q = px(...line[i]); if (i === from) c.moveTo(...q); else c.lineTo(...q); }
+        c.strokeStyle = colour;
+        c.lineWidth = Math.max(0.8, m.d * k * wide);
+        c.stroke();
+      };
+      c.lineCap = "butt";
+      stroke(20, 40, look["wall-2"], 1);
+      stroke(0, 20, look.wall, 1.05);
+      stroke(1, 19, look["mark-roof"], 0.72);
+      if (lights) {
+        lights.beginPath();
+        line.slice(0, 21).forEach(([p, z], i) => (i ? lights.lineTo(...px(p, z)) : lights.moveTo(...px(p, z))));
+        lights.strokeStyle = looks.lampWhite;
+        lights.globalAlpha = 0.4;
+        lights.lineWidth = Math.max(0.6, 0.6 * k);
+        lights.stroke();
+        lights.globalAlpha = 1;
+      }
+      return;
+    }
+
+    if (isTurned(m.shape)) {
+      // turned on a wheel: ring by ring from its foot, light on the side to the sun
+      const at = PROFILE[m.shape];
+      const steps = m.shape === "shaft" ? [0, 0.03, 0.07, 0.12, 0.18, 0.25, 0.45, 0.7, 1] : m.shape === "drum" ? [0, 0.12, 0.3, 0.55, 1] : [0, 0.25, 0.47, 0.66, 0.81, 0.91, 0.97, 1];
+      for (let i = 1; i < steps.length; i++) {
+        const [t0, t1] = [steps[i - 1], steps[i]];
+        const [r0, r1] = [at(t0), Math.max(0.02, at(t1))];
+        const lower = footOf(m, r0).map((p) => px(p, m.z + m.h * t0));
+        const upper = footOf(m, r1).map((p) => px(p, m.z + m.h * t1));
+        const mid: Pt = [(l.x([m.x, m.y], m.z + m.h * t0) + l.x([m.x, m.y], m.z + m.h * t1)) / 2, (l.y([m.x, m.y], m.z + m.h * t0) + l.y([m.x, m.y], m.z + m.h * t1)) / 2];
+        const reach = (Math.max(m.w, m.d) / 2) * r0 * k;
+        // how far this ring's face looks up
+        const up = Math.atan2((r0 - r1) * m.w * 0.5, (t1 - t0) * m.h) / (Math.PI / 2);
+        const g = c.createLinearGradient(mid[0] - reach * 0.8, mid[1] - reach * 0.6, mid[0] + reach * 0.8, mid[1] + reach * 0.6);
+        g.addColorStop(0, look["mark-roof"]);
+        g.addColorStop(0.45 + 0.35 * up, look.wall);
+        g.addColorStop(1, look["wall-2"]);
+        trace(c, hull([...lower, ...upper]));
+        c.fillStyle = g;
+        c.fill();
+        // its ribs, where it is near enough to have them
+        const ribs = m.shape === "dome" ? 16 : m.shape === "drum" ? 40 : 10;
+        if ((reach * 6.28) / ribs > 3.4) {
+          c.beginPath();
+          for (let q = 0; q < ribs; q++) {
+            const n = Math.floor((q / ribs) * lower.length);
+            const [a, b] = [lower[n], upper[n]];
+            c.moveTo(...a);
+            c.lineTo(...b);
+          }
+          edge(night ? 0.34 : 0.15);
+        }
+      }
+      if (m.shape !== "dome") {
+        c.beginPath();
+        poly(c, l, footOf(m, at(1)), m.z + m.h);
+        c.fillStyle = look["mark-roof"];
+        c.fill();
+        if (fine) edge();
+        decks.push({ foot: footOf(m, at(1)), z: m.z + m.h });
+      }
+      return;
+    }
+
+    if (m.shape === "vault") {
+      const at = own(m);
+      const n = 11;
+      const arch = (i: number): [number, number] => [-Math.cos((i / n) * Math.PI) * m.d * 0.5, m.z + Math.sin((i / n) * Math.PI) * m.h];
+      const glass = m.skin === "glass";
+      for (const e of [-1, 1]) {
+        trace(c, Array.from({ length: n + 1 }, (_, i) => { const [y, z] = arch(i); return px(at((e * m.w) / 2, y), z); }));
+        c.fillStyle = glass ? look.glass : look["wall-2"];
+        c.fill();
+        if (glass && lights) {
+          trace(lights, Array.from({ length: n + 1 }, (_, i) => { const [y, z] = arch(i); return px(at((e * m.w) / 2, y), z); }));
+          lights.fillStyle = looks.window;
+          lights.globalAlpha = 0.7;
+          lights.fill();
+          lights.globalAlpha = 1;
+        }
+      }
+      const a = (m.turn * Math.PI) / 180;
+      // from both feet up to the crown
+      for (let q = 0; q < n; q++) {
+        const i = q % 2 ? n - 1 - (q >> 1) : q >> 1;
+        const [y0, z0] = arch(i);
+        const [y1, z1] = arch(i + 1);
+        const f = ((i + 0.5) / n) * Math.PI;
+        const ny = -Math.cos(f);
+        trace(c, [px(at(-m.w / 2, y0), z0), px(at(m.w / 2, y0), z0), px(at(m.w / 2, y1), z1), px(at(-m.w / 2, y1), z1)]);
+        if (glass) {
+          c.fillStyle = look.glass;
+          c.fill();
+        } else tone(c, sunOn(-Math.sin(a) * ny, Math.cos(a) * ny, Math.sin(f)));
+      }
+      return;
+    }
+
     // walls: those that face the camera, which is over the middle of the view
-    if (eaves > m.z) {
+    const hs = heights(m);
+    if (eaves - m.z > 0.6 && (eaves - m.z) * k > 0.8) {
       const n = base.length;
+      const topOf = (i: number) => m.z + (eaves - m.z) * (hs[i] ?? 1);
       for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
         const a = base[i];
-        const b = base[(i + 1) % n];
-        const mx = (a[0] + b[0]) / 2;
-        const my = (a[1] + b[1]) / 2;
+        const b = base[j];
         const nx = b[1] - a[1];
         const ny = a[0] - b[0];
-        if (nx * (v.cx - mx) + ny * (v.cy - my) <= 0) continue;
+        if (nx * (v.cx - (a[0] + b[0]) / 2) + ny * (v.cy - (a[1] + b[1]) / 2) <= 0) continue;
         const len = Math.hypot(nx, ny) || 1;
-        const lit = (nx * -SUN[0] + ny * -SUN[1]) / len > 0;
-        const x0 = l.x(a, m.z), y0 = l.y(a, m.z), x1 = l.x(b, m.z), y1 = l.y(b, m.z);
-        const x2 = l.x(b, eaves), y2 = l.y(b, eaves), x3 = l.x(a, eaves), y3 = l.y(a, eaves);
-        c.beginPath();
-        c.moveTo(x0, y0);
-        c.lineTo(x1, y1);
-        c.lineTo(x2, y2);
-        c.lineTo(x3, y3);
-        c.closePath();
-        const glassy = eaves - m.z > 30 && m.seed > 0.4;
-        c.fillStyle = glassy && !lit ? look.glass : lit ? look.wall : look["wall-2"];
-        c.fill();
+        const [x0, y0] = px(a, m.z);
+        const [x1, y1] = px(b, m.z);
+        const [x2, y2] = px(b, topOf(j));
+        const [x3, y3] = px(a, topOf(i));
+        trace(c, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]);
+        const sun = sunOn(nx / len, ny / len, 0);
+        if (m.skin === "wall" || m.skin === "plain") tone(c, sun * 0.85);
+        else {
+          c.fillStyle = roofOf(m);
+          c.fill();
+        }
         const deep = Math.max(Math.hypot(x3 - x0, y3 - y0), Math.hypot(x2 - x1, y2 - y1));
         const floors = Math.max(1, Math.round((eaves - m.z) / 3.6));
-        if (deep / floors > 0.85) {
-          // floor by floor: a line by day, lit windows by night
-          if (!night) {
-            c.strokeStyle = look.ink;
-            c.globalAlpha = 0.22;
-            c.lineWidth = Math.min(0.7, (deep / floors) * 0.3);
-            c.beginPath();
-            for (let q = 1; q < floors; q++) {
-              const t = q / floors;
-              c.moveTo(x0 + (x3 - x0) * t, y0 + (y3 - y0) * t);
-              c.lineTo(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
-            }
-            c.stroke();
-            c.globalAlpha = 1;
+        const wide = Math.hypot(x1 - x0, y1 - y0);
+        const each = deep / floors;
+        const level = (g: Ctx, t: number) => {
+          g.moveTo(x0 + (x3 - x0) * t, y0 + (y3 - y0) * t);
+          g.lineTo(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
+        };
+        if (!night && (m.skin === "wall" || m.skin === "glass") && each > 1.1 && wide > 3) {
+          // floor by floor: a band of glazing, and close to, its bays
+          c.save();
+          c.beginPath();
+          for (let q = 0; q < floors; q++) level(c, (q + 0.52) / floors);
+          c.strokeStyle = m.skin === "wall" ? look.glass : look["mark-roof"];
+          c.globalAlpha = m.skin === "wall" ? 0.5 + 0.35 * (1 - sun) : 0.28;
+          c.lineWidth = m.skin === "wall" ? each * 0.46 : Math.max(0.4, each * 0.08);
+          const bay = (wide / Math.max(1, Math.round(len / 4.2))) * 1;
+          if (m.skin === "wall" && bay > 3) {
+            const slim = m.seed > 0.5 ? 0.86 : 0.62;
+            c.setLineDash([bay * slim, bay * (1 - slim)]);
+            c.lineDashOffset = (-bay * (1 - slim)) / 2;
           }
+          c.stroke();
+          c.restore();
         }
-        if (night && lights) {
+        if (!night && deep > 5) {
+          // it is darker toward its foot, where the ground keeps the sky from it
+          const g = c.createLinearGradient((x0 + x1) / 2, (y0 + y1) / 2, (x2 + x3) / 2, (y2 + y3) / 2);
+          g.addColorStop(0, look.shadow);
+          g.addColorStop(0.55, "transparent");
+          trace(c, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]);
+          c.globalAlpha = 0.16;
+          c.fillStyle = g;
+          c.fill();
+          c.globalAlpha = 1;
+        }
+        if (lights && m.skin === "glass") {
+          trace(lights, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]);
+          lights.fillStyle = m.seed > 0.7 ? looks.windowCool : looks.window;
+          lights.globalAlpha = 0.34;
+          lights.fill();
+          lights.beginPath();
+          for (let q = 0; q < floors; q++) level(lights, (q + 0.5) / floors);
+          lights.strokeStyle = lights.fillStyle;
+          lights.globalAlpha = 0.5;
+          lights.lineWidth = Math.max(0.5, each * 0.4);
+          lights.stroke();
+          lights.globalAlpha = 1;
+        }
+        if (lights && m.skin === "wall") {
           const cols = Math.max(1, Math.floor(len / 4.2));
-          const share = m.use === "work" || m.mark ? 0.62 : m.use === "industry" ? 0.18 : 0.4;
+          const share = m.use === "work" || m.mark ? 0.6 : m.use === "industry" ? 0.18 : 0.38;
           const size = Math.max(0.55, Math.min(1.7, k * 1.35));
-          const each = Math.max(1, Math.ceil(floors / Math.max(1, deep / 1.2)));
-          for (let q = 0; q < floors; q += each)
+          const skip = Math.max(1, Math.ceil(floors / Math.max(1, deep / 1.2)));
+          for (let q = 0; q < floors; q += skip)
             for (let s = 0; s < cols; s++) {
               const r = roll();
               if (r > share) continue;
@@ -383,146 +642,131 @@ function* paintMasses(c: Ctx, plan: CityPlan, v: View, looks: Looks, light: Ligh
         }
       }
     }
-    const fine = k * Math.min(m.w, m.d) > 7;
-    const edge = () => {
-      c.strokeStyle = look.ink;
-      c.globalAlpha = night ? 0.5 : 0.34;
-      c.lineWidth = Math.min(0.8, 0.5 * Math.max(0.8, k));
-      c.stroke();
-      c.globalAlpha = 1;
-    };
+
     if (m.shape === "gable") {
-      // two slopes from a ridge along the longer side, the sunny one lighter
+      // two slopes from a ridge along its longer side, the sunny one lighter
       const [p0, p1, p2, p3] = base;
       const longX = m.w >= m.d;
       const e0: Pt = longX ? [(p0[0] + p3[0]) / 2, (p0[1] + p3[1]) / 2] : [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
       const e1: Pt = longX ? [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2] : [(p3[0] + p2[0]) / 2, (p3[1] + p2[1]) / 2];
       const top = m.z + m.h;
-      const tone = m.mark ? "mark-roof" : (`tile-${Math.floor(m.seed * 2.99)}` as keyof Look);
       const sides: Array<[Pt, Pt]> = longX ? [[p0, p1], [p3, p2]] : [[p0, p3], [p1, p2]];
-      sides.forEach(([a, b], i) => {
+      const long = Math.max(m.w, m.d);
+      sides.forEach(([a, b]) => {
         const out: Pt = [(a[0] + b[0]) / 2 - (e0[0] + e1[0]) / 2, (a[1] + b[1]) / 2 - (e0[1] + e1[1]) / 2];
-        const shade = out[0] * SUN[0] + out[1] * SUN[1] > 0;
-        c.beginPath();
-        c.moveTo(l.x(a, eaves), l.y(a, eaves));
-        c.lineTo(l.x(b, eaves), l.y(b, eaves));
-        c.lineTo(l.x(e1, top), l.y(e1, top));
-        c.lineTo(l.x(e0, top), l.y(e0, top));
-        c.closePath();
-        c.fillStyle = look[tone];
+        const [qa, qb, r1, r0] = [px(a, eaves), px(b, eaves), px(e1, top), px(e0, top)];
+        trace(c, [qa, qb, r1, r0]);
+        c.fillStyle = look[`tile-${Math.floor(m.seed * 2.99)}` as keyof Look];
         c.fill();
-        if (shade) {
+        if (out[0] * SUN[0] + out[1] * SUN[1] > 0) {
           c.fillStyle = look.shadow;
-          c.globalAlpha = 0.22;
+          c.globalAlpha = 0.2;
           c.fill();
           c.globalAlpha = 1;
         }
-        if (fine && i === 1) edge();
+        if (!fine) return;
+        edge();
+        // a rooflight each few metres, and the seams of the sheet between them
+        const n = Math.max(2, Math.round(long / 7));
+        const on = (u: number, w: number): Pt => { const x = qa[0] + (qb[0] - qa[0]) * u, y = qa[1] + (qb[1] - qa[1]) * u, X = r0[0] + (r1[0] - r0[0]) * u, Y = r0[1] + (r1[1] - r0[1]) * u; return [x + (X - x) * w, y + (Y - y) * w]; };
+        c.beginPath();
+        for (let i = 1; i < n * 2; i++) {
+          c.moveTo(...on(i / n / 2, 0));
+          c.lineTo(...on(i / n / 2, 1));
+        }
+        edge(night ? 0.3 : 0.1);
+        for (let i = 0; i < n; i++) {
+          const [u0, u1] = [(i + 0.3) / n, (i + 0.7) / n];
+          for (const g of lights ? [c, lights] : [c]) {
+            trace(g, [on(u0, 0.35), on(u1, 0.35), on(u1, 0.72), on(u0, 0.72)]);
+            g.fillStyle = g === lights ? looks.window : look.glass;
+            g.globalAlpha = g === lights ? 0.4 : 0.85;
+            g.fill();
+            g.globalAlpha = 1;
+          }
+        }
       });
       return;
     }
     if (m.shape === "spire") {
-      const top: Pt = [m.x, m.y];
+      const top = px([m.x, m.y], m.z + m.h);
       base.forEach((a, i) => {
         const b = base[(i + 1) % base.length];
-        c.beginPath();
-        c.moveTo(l.x(a, m.z), l.y(a, m.z));
-        c.lineTo(l.x(b, m.z), l.y(b, m.z));
-        c.lineTo(l.x(top, m.z + m.h), l.y(top, m.z + m.h));
-        c.closePath();
-        const lit = (b[1] - a[1]) * -SUN[0] + (a[0] - b[0]) * -SUN[1] > 0;
-        c.fillStyle = lit ? look["mark-roof"] : look["wall-2"];
-        c.fill();
+        trace(c, [px(a, m.z), px(b, m.z), top]);
+        const [nx, ny] = [b[1] - a[1], a[0] - b[0]];
+        tone(c, sunOn(nx / Math.hypot(nx, ny), ny / Math.hypot(nx, ny), 0.4));
       });
       return;
     }
-    if (m.shape === "dome") {
-      const rings = 7;
-      for (let i = 0; i < rings; i++) {
-        const t = i / rings;
-        c.beginPath();
-        poly(c, l, footOf({ ...m, x: m.x - SUN[0] * m.w * 0.22 * t, y: m.y - SUN[1] * m.d * 0.22 * t }, Math.cos(t * Math.PI * 0.5)), m.z + m.h * Math.sin(t * Math.PI * 0.5));
-        c.fillStyle = i < 2 ? look["wall-2"] : i < 4 ? look.wall : look["mark-roof"];
-        c.globalAlpha = i === 0 ? 1 : 0.6;
-        c.fill();
-      }
-      c.globalAlpha = 1;
-      return;
-    }
-    // a flat roof: its deck inside its parapet, and what it carries
-    c.beginPath();
-    poly(c, l, base, eaves);
-    c.fillStyle = m.mark ? look["mark-roof"] : look[`roof-${Math.floor(m.seed * 3.99)}` as keyof Look];
+
+    // a flat top: its deck inside its parapet
+    trace(c, base.map((p, i) => px(p, m.z + m.h * (hs[i] ?? 1))));
+    c.fillStyle = roofOf(m);
     c.fill();
-    if (!fine) return;
-    edge();
-    if (m.shape === "box") {
-      c.beginPath();
-      poly(c, l, rectAt(m.x, m.y, m.w - 2.2, m.d - 2.2, m.turn), eaves);
-      c.strokeStyle = look.plant;
-      c.lineWidth = Math.max(0.35, 0.5 * k);
-      c.stroke();
+    if (lights && (m.skin === "glass" || m.skin === "hot")) {
+      trace(lights, base.map((p) => px(p, eaves)));
+      lights.fillStyle = m.skin === "hot" ? look.hot : looks.window;
+      lights.globalAlpha = m.skin === "hot" ? 1 : 0.5;
+      lights.fill();
+      lights.globalAlpha = 1;
     }
-    const topmost = tops.get(m.group)! <= m.z + m.h + 0.01;
-    if (!topmost) return;
-    const n = Math.min(6, Math.floor((m.w * m.d) / 210) + (m.seed > 0.5 ? 1 : 0));
-    const a = (m.turn * Math.PI) / 180;
-    const put = (u: number, w: number, q: number, d: number): Pt[] => {
-      const x = (u - 0.5) * (m.w - 5);
-      const y = (q - 0.5) * (m.d - 5);
-      return rectAt(m.x + x * Math.cos(a) - y * Math.sin(a), m.y + x * Math.sin(a) + y * Math.cos(a), w, d, m.turn);
-    };
-    const solar = m.use !== "homes" && m.seed > 0.72;
-    for (let i = 0; i < n; i++) {
-      const w = 1.8 + roll() * 3.4;
-      const d = 1.6 + roll() * 2.6;
-      const r = put(0.15 + 0.7 * roll(), w, 0.15 + 0.7 * roll(), d);
-      if (!night) {
+    if (m.skin !== "wall" && m.skin !== "plain") {
+      if (m.skin === "pool" && !night && k * Math.min(m.w, m.d) > 3) {
+        // the sky on still water
+        const at = own(m);
         c.beginPath();
-        poly(c, l, r.map(([x, y]) => [x + 1, y + 0.8] as Pt), eaves);
-        c.fillStyle = look.shadow;
-        c.globalAlpha = 0.24;
-        c.fill();
+        c.moveTo(...px(at(-m.w * 0.36, -m.d * 0.12), eaves));
+        c.lineTo(...px(at(m.w * 0.1, -m.d * 0.3), eaves));
+        c.strokeStyle = look["mark-roof"];
+        c.globalAlpha = 0.55;
+        c.lineWidth = Math.max(0.5, 0.4 * k);
+        c.stroke();
         c.globalAlpha = 1;
       }
-      c.beginPath();
-      poly(c, l, r, eaves + 2);
-      c.fillStyle = i % 3 === 2 ? look["roof-0"] : look.plant;
-      c.fill();
+      if (fine) edge(0.14);
+      return;
     }
-    if (solar && k * m.w > 14) {
-      c.fillStyle = look.glass;
-      for (let i = 0; i < 4; i++) {
-        c.beginPath();
-        poly(c, l, put(0.22 + i * 0.13, m.w * 0.09, 0.3, m.d * 0.34), eaves + 0.5);
-        c.fill();
-      }
-    }
-    if (night && lights && m.z + m.h > 70) {
+    decks.push({ foot: base, z: m.z + m.h });
+    if (!fine) return;
+    edge();
+    if (m.shape === "blade") return;
+    c.beginPath();
+    poly(c, l, footOf(m, 1 - 1.8 / Math.min(m.w, m.d)), eaves);
+    c.strokeStyle = look.plant;
+    c.lineWidth = Math.max(0.35, 0.35 * k);
+    c.stroke();
+    if (night && lights && m.z + m.h > 70 && m.open) {
       lights.fillStyle = looks.beacon;
       const s = Math.max(1.4, 2.4 * Math.min(1, k));
       lights.fillRect(l.x([m.x, m.y], eaves) - s / 2, l.y([m.x, m.y], eaves) - s / 2, s, s);
     }
+    // what every roof has: a stair head, and what cools the house
+    if (!m.open || k * Math.min(m.w, m.d) < 14) return;
+    const at = own(m);
+    const [sx, sy] = [m.seed > 0.5 ? 0.36 : -0.36, roll() > 0.5 ? 0.34 : -0.34];
+    for (let i = 0; i < 3; i++) {
+      const q = at(m.w * sx * (1 - i * 0.24), m.d * sy);
+      const s = i ? 1.7 : 2.8;
+      draw({ ...m, shape: "box", skin: "plain", x: q[0], y: q[1], w: s, d: i ? 1.7 : 3.6, z: m.z + m.h, h: i ? 1 : 2.4, seed: 0.4, open: undefined });
+    }
   };
 
-  shadows(low, 0.27);
   let n = 0;
-  for (const m of low) {
-    draw(m);
-    if (++n % 60 === 0) yield;
-  }
-  yield;
-  shadows(high, 0.3);
-  for (const m of high) {
-    draw(m);
-    if (++n % 40 === 0) yield;
+  for (const [list, alpha, each] of [[low, 0.27, 70], [high, 0.3, 50]] as const) {
+    shadows(list, alpha);
+    yield;
+    for (const i of list) {
+      if (i.m) draw(i.m);
+      else tree(i.t!);
+      if (++n % each === 0) yield;
+    }
   }
 }
 
 function paintTrees(c: Ctx, plan: CityPlan, v: View, look: Look, night: boolean) {
   const l = lens(v);
   const { k } = v;
-  const list = plan.trees.filter((t) => Math.abs(t.x - v.cx) * k < v.w / 2 + 12 && Math.abs(t.y - v.cy) * k < v.h / 2 + 12);
+  const list = plan.trees.filter((t) => t.z === undefined && Math.abs(t.x - v.cx) * k < v.w / 2 + 12 && Math.abs(t.y - v.cy) * k < v.h / 2 + 12);
   const dots = (colour: string, alpha: number, pick: (t: (typeof list)[number]) => boolean, dx: number, dy: number, grow: number) => {
     c.beginPath();
     for (const t of list) {
@@ -619,11 +863,90 @@ const surface = (w: number, h: number) => {
   return el.getContext("2d")!;
 };
 
-/** the whole still picture, a step at a time */
-export function* paint(c: Ctx, plan: CityPlan, v: View, looks: Looks, light: Light): Generator<void> {
+/**
+ * How much of a city's ground is there, for one that lies in its section with no card round it (2026-12-25, Josh:
+ * "they can just live in the sections"): all of it where something was made, gone a little way beyond, and gone at the
+ * ground's own edge, but for a road that goes on to another city.
+ */
+export function groundMask(plan: CityPlan, v: View, on: { road: boolean; rail: boolean }): HTMLCanvasElement {
+  const div = Math.max(1, v.w / 400);
+  const small: View = { ...v, k: v.k / div, w: v.w / div, h: v.h / div };
+  const c = surface(small.w, small.h);
+  const l = lens(small);
+  const { k } = small;
+  c.lineJoin = c.lineCap = "round";
+  const REACH = 40;
+  const lay = (pts: readonly Pt[], width: number, fill: boolean) => {
+    path(c, l, pts);
+    if (fill) {
+      c.closePath();
+      c.fill();
+    }
+    c.lineWidth = width * k;
+    c.stroke();
+  };
+  for (const d of plan.districts) lay(d.shape, REACH * 2, true);
+  for (const a of plan.lands) lay(a.shape, (a.width ?? 0) + REACH * 1.6, !a.width);
+  for (const r of plan.roads) if (r.kind !== "street") lay(r.line, r.width + REACH * 1.6, false);
+  for (const m of plan.masses) if (m.mark && !m.z) lay(footOf(m), REACH * 2, true);
+  if (!plan.lands.length && !plan.roads.length && !plan.masses.length) {
+    // nobody has built yet: a clearing in the middle, enough to see that there is ground
+    c.beginPath();
+    c.ellipse(small.w / 2, small.h / 2, small.w * 0.3, small.h * 0.3, 0, 0, 6.284);
+    c.fill();
+  }
+  const soft = surface(small.w, small.h);
+  soft.imageSmoothingQuality = "high";
+  let from = c.canvas;
+  for (const n of [4, 9]) {
+    const s = surface(small.w / n, small.h / n);
+    s.imageSmoothingQuality = "high";
+    s.drawImage(from, 0, 0, s.canvas.width, s.canvas.height);
+    from = s.canvas;
+  }
+  soft.drawImage(from, 0, 0, small.w, small.h);
+  // and its own edge wanders, as a coast does, so no two sides end on a line
+  const rim = surface(small.w, small.h);
+  const seed = (hash(plan.id) % 628) / 100;
+  const N = 160;
+  path(rim, l, Array.from({ length: N }, (_, i): Pt => {
+    const a = (i / N) * Math.PI * 2;
+    const wave = 0.5 + 0.22 * Math.sin(a * 5 + seed) + 0.17 * Math.sin(a * 9 + seed * 2.3) + 0.11 * Math.sin(a * 17 + seed * 4.1);
+    const inset = 1 - 0.1 - 0.06 * wave;
+    // a rounded oblong: round at its corners, straight along its sides
+    const [cos, sin] = [Math.cos(a), Math.sin(a)];
+    const r = Math.pow(Math.abs(cos) ** 5 + Math.abs(sin) ** 5, -1 / 5);
+    return [CITY_W / 2 + (CITY_W / 2) * inset * r * cos, CITY_H / 2 + (CITY_H / 2) * inset * r * sin];
+  }));
+  rim.fill();
+  const far = surface(small.w / 14, small.h / 14);
+  far.imageSmoothingQuality = "high";
+  far.drawImage(rim.canvas, 0, 0, far.canvas.width, far.canvas.height);
+  soft.globalCompositeOperation = "destination-in";
+  soft.drawImage(far.canvas, 0, 0, small.w, small.h);
+  soft.globalCompositeOperation = "source-over";
+  soft.lineJoin = "round";
+  for (const r of plan.roads) if (r.kind === "rail" ? on.rail : r.kind === "highway" && on.road) {
+    path(soft, l, r.line);
+    soft.lineWidth = (r.width + 3) * k;
+    soft.stroke();
+  }
+  return soft.canvas;
+}
+
+/** the whole still picture, a step at a time; given a mask, only as much of it as that leaves */
+export function* paint(c: Ctx, plan: CityPlan, v: View, looks: Looks, light: Light, mask?: HTMLCanvasElement): Generator<void> {
+  yield* paintAll(c, plan, v, looks, light, Boolean(mask));
+  if (!mask) return;
+  c.globalCompositeOperation = "destination-in";
+  c.imageSmoothingQuality = "high";
+  c.drawImage(mask, 0, 0, v.w, v.h);
+  c.globalCompositeOperation = "source-over";
+}
+function* paintAll(c: Ctx, plan: CityPlan, v: View, looks: Looks, light: Light, open: boolean): Generator<void> {
   const look = looks[light];
   const night = light === "night";
-  yield* paintGround(c, plan, v, look, light);
+  yield* paintGround(c, plan, v, look, light, open);
   if (!night) {
     paintTrees(c, plan, v, look, false);
     yield;

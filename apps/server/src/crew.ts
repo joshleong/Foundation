@@ -132,9 +132,10 @@ export interface CrewMember {
 const members = new Map<string, CrewMember>();
 let seq = 0;
 
+/** long enough to see the cursor set off before the change lands; 520 ms until 2026-12-24, when it was most of a quick ask (Josh: "super fast") */
 export function travelMs() {
-  const v = Number(process.env.FOUNDATION_CREW_TRAVEL_MS ?? "520");
-  return Number.isFinite(v) && v >= 0 ? v : 520;
+  const v = Number(process.env.FOUNDATION_CREW_TRAVEL_MS ?? "180");
+  return Number.isFinite(v) && v >= 0 ? v : 180;
 }
 
 function hash(s: string) {
@@ -315,7 +316,7 @@ function publish(m: CrewMember) {
  */
 export const PRIVATE_READS = new Set([
   "chat_read", "chat_search", "chat_channels", "slack_read", "search", "flowform", "huddle_transcript", "replay_timeline",
-  "today", "read_file", "places", "bring_file", "browser_read", "browser_tabs", "desktop_screenshot", "find_images",
+  "today", "read_file", "places", "bring_file", "browser_read", "browser_tabs", "browser_downloads", "desktop_screenshot", "find_images",
   "read_repo", "find_repo", "company", "read_collection", "call_app_tool", "app_tools", "card_outlets",
 ]);
 
@@ -541,6 +542,8 @@ export function describeStep(name: string, input: Record<string, unknown>, board
       return `wiring ${named("from_panel")} → ${named("to_panel")}`;
     case "update_card":
       return input.section ? `moving ${named("id") ? `“${named("id")}”` : "it"} to ${q("section")}` : named("id") ? `changing “${named("id")}”` : "tidying a card";
+    case "move_cards":
+      return `moving ${Array.isArray(input.ids) ? input.ids.length : "some"} cards to ${q("section")}`;
     case "arrange_section":
       return "arranging the section";
     case "delete_card":

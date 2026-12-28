@@ -89,10 +89,18 @@ test("a phone with Foundation closed is told, and a huddle's invitation says how
   await blank.goto(CLIENT + "/icons/foundation-192.png");
   const cdp = await bob.context.newCDPSession(blank);
   const reg = new Promise<string>((ok) => cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => { const r = e.registrations.find((x) => x.scopeURL.startsWith(CLIENT)); if (r) ok(r.registrationId); }));
+  // Chromium's own word that it displayed one. Asking `getNotifications()` as it goes up can make Chromium drop it from
+  // that list for good though it was displayed (43 of 480 asked at once, none of 480 after this event).
+  const shown: string[] = [];
+  cdp.on("BackgroundService.backgroundServiceEventReceived", ({ backgroundServiceEvent: e }) => {
+    const said = Object.fromEntries(e.eventMetadata.map((m) => [m.key, m.value]));
+    if (e.eventName === "Notification displayed") shown.push(`${said.Title} | ${said.Body}`);
+  });
+  await cdp.send("BackgroundService.startObserving", { service: "notifications" });
+  await cdp.send("BackgroundService.setRecording", { service: "notifications", shouldRecord: true });
   await cdp.send("ServiceWorker.enable");
   await cdp.send("ServiceWorker.deliverPushMessage", { origin: CLIENT, registrationId: await reg, data: "" });
-  const shown = () => blank.evaluate(async () => (await (await navigator.serviceWorker.getRegistration("/"))!.getNotifications()).map((n) => `${n.title} | ${n.body}`));
-  await expect.poll(shown, { timeout: 15_000 }).toEqual(["Ada Reach wrote to you | The bearing is here, shall I press it in?"]);
+  await expect.poll(() => shown, { timeout: 15_000 }).toEqual(["Ada Reach wrote to you | The bearing is here, shall I press it in?"]);
 
   // a huddle on a grid: asked from its card, told at once by phone and by email
   const { id: board } = (await (await post(ada.context, "/api/boards", { name: "Reach review" })).json()) as { id: string };

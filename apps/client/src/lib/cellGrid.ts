@@ -4,7 +4,8 @@
  * large item on the right, perhaps a small item can't push a larger item out of the way and cause a re-flow").
  *
  * - The room is cut into `cols` equal cells, rows as tall as a cell is wide. A card covers whole cells: its span is
- *   its own size rounded to cells (at least one, at most the width).
+ *   its own size rounded to cells (at least one, at most the width); a table, a Text and a minimized card keep their
+ *   own size and take every cell they reach, so none lies over its neighbour.
  * - A card stands at the cell it was put in. Nothing moves on its own: no card closes up a gap another left.
  * - A card never put anywhere takes the first free place that fits it (top to bottom, left to right), in the order
  *   given: a new card fills the first gap.
@@ -17,7 +18,8 @@
  *
  * Pure: sizes and places in, places out. Content px are from the room's top left; cells count from 0.
  */
-import { LAYOUT_CELL_AUTO, LAYOUT_GAP_DEFAULT, type GridPlace, type SectionLayout } from "@foundation/protocol";
+import { LAYOUT_CELL_AUTO, LAYOUT_GAP_DEFAULT, type GridPlace, type QuickHow, type SectionLayout } from "@foundation/protocol";
+import { wrap } from "./flowWrap";
 
 export interface GridSpec {
   /** the room's left edge (content px): past a column docked to the left side */
@@ -38,6 +40,8 @@ export interface Item {
   h: number;
   /** where it was put (none: the first free place) */
   at?: GridPlace;
+  /** a table that only just reaches its last column: a card put there steps one cell to the right, if it can */
+  spills?: boolean;
 }
 
 export const pitchOf = (s: GridSpec) => s.cell + s.gap;
@@ -52,6 +56,8 @@ export function gridSpec(x0: number, roomW: number, layout?: SectionLayout): Gri
 
 /** how many cells a length takes (rounded: a card snaps to the nearest whole cell), at least one */
 export const spanOf = (px: number, s: GridSpec, max = Infinity) => Math.max(1, Math.min(max, Math.round((px + s.gap) / pitchOf(s))));
+/** how many cells a length reaches into (rounded up: what stands in them is clear of its neighbours), at least one */
+export const reachOf = (px: number, s: GridSpec) => Math.max(1, Math.ceil((px + s.gap) / pitchOf(s) - 1e-6));
 /** the length of that many cells, the gaps between them included */
 export const spanPx = (n: number, s: GridSpec) => n * s.cell + (n - 1) * s.gap;
 /** a cell's rectangle in content px */
@@ -95,18 +101,32 @@ function downClear(x: Cell, taken: Cell[]): Cell {
   return { ...x, r };
 }
 
+/** a card put against the last column of a table that spills into it, one cell to the right; null when that isn't all that is in its way */
+function besideSpill(x: Cell, taken: Cell[], spills: Set<Cell>, cols: number): Cell | null {
+  const hit = taken.filter((t) => overlaps(t, x));
+  const right = { ...x, c: x.c + 1 };
+  if (!hit.length || right.c + right.w > cols || hit.some((t) => !spills.has(t) || t.c + t.w - 1 !== x.c)) return null;
+  return taken.some((t) => overlaps(t, right)) ? null : right;
+}
+
 /**
  * Where every card stands: those put somewhere at their cell (in the order given; one that lands on another, as two
- * people's moves at once can leave them, moves down clear of it), then the rest in the first free place that fits.
+ * people's moves at once can leave them, moves down clear of it, and one a table spills onto steps beside it), then
+ * the rest in the first free place that fits.
  */
 export function arrange(items: Item[], cols: number, fixed: Cell[] = []): Map<string, Cell> {
   const out = new Map<string, Cell>();
   const taken: Cell[] = [...fixed];
+  const spills = new Set<Cell>();
   const put = items.filter((i) => i.at && i.at.c + Math.min(i.w, cols) <= cols);
   for (const i of put.sort((a, b) => a.at!.r - b.at!.r || a.at!.c - b.at!.c)) {
-    const at = downClear({ ...i.at!, w: Math.min(i.w, cols), h: i.h }, taken);
+    const own = { ...i.at!, w: Math.min(i.w, cols), h: i.h };
+    const aside = besideSpill(own, taken, spills, cols);
+    const at = aside ?? downClear(own, taken);
     out.set(i.id, at);
     taken.push(at);
+    // one that stepped aside now reaches one column further too: the next along steps with it
+    if (i.spills || aside) spills.add(at);
   }
   for (const i of items) {
     if (out.has(i.id)) continue;
@@ -158,4 +178,27 @@ export function carryTo(cells: Map<string, Cell>, id: string, size: { w: number;
 export function tidy(cells: Map<string, Cell>, cols: number): Map<string, Cell> {
   const order = [...cells].sort((a, b) => a[1].r - b[1].r || a[1].c - b[1].c);
   return arrange(order.map(([id, c]) => ({ id, w: c.w, h: c.h })), cols);
+}
+
+/**
+ * Where a group of cards put down together stands: side by side, one under another, or packed, in the order given, as
+ * one block in the first rows that are clear of `fixed` (the cards already there, which stay where they are).
+ */
+export function block(items: Item[], cols: number, how: QuickHow, fixed: Cell[] = []): Map<string, Cell> {
+  const sized = items.map((i) => ({ id: i.id, w: Math.min(i.w, cols), h: i.h }));
+  let own: Map<string, Cell>;
+  if (how === "pack") own = arrange(sized, cols);
+  else {
+    // a column is rows with room for one
+    const { pos } = wrap(sized, 0, how === "column" ? 0 : cols, 0);
+    own = new Map(sized.map((i) => [i.id, { c: pos.get(i.id)!.x, r: pos.get(i.id)!.y, w: i.w, h: i.h }]));
+  }
+  const cells = [...own.values()];
+  let down = 0;
+  // each step passes the foot of a card in the way, so it ends below the last of them
+  for (;;) {
+    const hit = fixed.filter((f) => cells.some((x) => overlaps({ ...x, r: x.r + down }, f)));
+    if (!hit.length) return new Map([...own].map(([id, x]) => [id, { ...x, r: x.r + down }]));
+    down = Math.min(...hit.map((f) => f.r + f.h));
+  }
 }

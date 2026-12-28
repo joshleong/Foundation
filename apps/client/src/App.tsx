@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
+import { ScreenPage } from "./screens/ScreenPage";
 import { MotionConfig } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { initNight } from "@foundation/ui";
@@ -8,10 +9,13 @@ import { restoreMeeting } from "./login/meetingReturn";
 import { CalendarConnect } from "./settings/CalendarConnect";
 import { MeetingDoor } from "./panels/MeetingDoor";
 import { Shell } from "./shell/Shell";
+import { BoardOutput } from "./presentation/BoardOutput";
 import { Tip } from "./shell/Tip";
 import { WindowControls } from "./shell/WindowControls";
 import { ServerSwitch } from "./backend/switch";
 import { FLOWFORM } from "./backend/line";
+import { flyCards } from "./quick/fly";
+import { setCardFlight } from "./state/store";
 import { GateScreen } from "./backend/GateScreen";
 import { SIGNED_OUT_EVENT } from "./backend/gates";
 import { rememberMe, whoAmI } from "./lib/api";
@@ -29,6 +33,9 @@ import "./settings/settings.css";
 import "./shell/phone.css";
 import { installKeyboardFit } from "./lib/touch";
 
+// cards that change section are seen to fly there (quick/fly.ts); on Beta they are just there, as they were
+if (!FLOWFORM) setCardFlight(flyCards);
+
 const DesignPage = lazy(() => import("./design/DesignPage").then((m) => ({ default: m.DesignPage })));
 const Privacy = lazy(() => import("./privacy/Privacy").then((m) => ({ default: m.Privacy })));
 
@@ -37,7 +44,9 @@ initScrollbars();
 // while a phone's keyboard is up, the app is as tall as what is still in view
 installKeyboardFit();
 // the desktop app asks its signed feed for a new version a few seconds after it opens (inert in a browser)
-startUpdates();
+// (a window that streams one grid is that grid and nothing else: presentation/BoardOutput.tsx)
+const boardOutput = !FLOWFORM && new URLSearchParams(window.location.search).has("output");
+if (!boardOutput) startUpdates();
 
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash);
@@ -100,6 +109,8 @@ function App() {
   const preview = route.startsWith("#/design/sign-in");
   const isDesign = route.startsWith("#/design") && !preview;
   const isPrivacy = route.startsWith("#/privacy");
+  // a room display's own page (screens/ScreenPage.tsx): not a person's sign-in, never the sign-in page
+  const isScreen = !FLOWFORM && route.startsWith("#/screen");
 
   const signedOut = preview || !user || veil;
 
@@ -110,7 +121,9 @@ function App() {
     else if (signedOut) document.title = "Foundation — Sign in";
   }, [isDesign, isPrivacy, preview, user, signedOut]);
 
-  const content = isDesign ? (
+  const content = isScreen ? (
+    <ScreenPage />
+  ) : isDesign ? (
     <>
       <Suspense fallback={<div className="boot" />}>
         <DesignPage />
@@ -171,4 +184,5 @@ function App() {
   );
 }
 
-export default App;
+// what this window is stays as it was opened, whatever its hash becomes
+export default boardOutput ? BoardOutput : App;

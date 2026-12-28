@@ -27,6 +27,8 @@ export function boardRole(boardId: string, userId: string): BoardRole | undefine
 }
 
 export function canSeeBoard(user: UserInfo, boardId: string): boolean {
+  // a room screen (screens.ts) sees the one grid it shows, and nothing else
+  if (user.id.startsWith("screen:")) return one<{ b: string | null }>("select showing_board as b from screens where id = ?", user.id.slice(7))?.b === boardId;
   if (user.role === "admin" || user.id === "agent") return true;
   return !boardIsRestricted(boardId) || Boolean(boardRole(boardId, user.id));
 }
@@ -57,6 +59,21 @@ export function setMember(boardId: string, userId: string, role: BoardRole, sour
   // membership comes from an import (Flowform's rooms) or the server itself; it is recorded as that
   audit({ actor_kind: "service", actor_id: source, actor_name: source, board_id: boardId, door: "route", action: "board_member.set", target: `${userId}:${role}`, decision: "allowed", result: "ok" });
   if (was && was !== role) dropConnections(boardId, userId); // an open board comes back under the new role
+}
+
+/**
+ * Who may open a board the server keeps itself: its owner alone, or everyone who signs in here.
+ */
+export function setBoardAudience(boardId: string, ownerId: string, everyone: boolean) {
+  if (everyone === !boardIsRestricted(boardId)) return;
+  if (!everyone) {
+    setMember(boardId, ownerId, "owner");
+    // whoever has it open and is no longer on it is let go now, not at their next visit
+    for (const u of all<{ id: string }>("select id from users where role != 'admin' and id not in (select user_id from board_members where board_id = ?)", boardId)) dropConnections(boardId, u.id);
+    return;
+  }
+  run("delete from board_members where board_id = ?", boardId);
+  audit({ actor_kind: "person", actor_id: ownerId, actor_name: ownerId, board_id: boardId, door: "route", action: "board.open_to_everyone", target: boardId, decision: "allowed", approved_by: ownerId, result: "ok" });
 }
 
 export function listMembers(boardId: string) {

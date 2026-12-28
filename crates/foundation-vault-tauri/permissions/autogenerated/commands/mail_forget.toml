@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-mail-forget"
+description = "Enables the mail_forget command without any pre-configured scope."
+commands.allow = ["mail_forget"]
+
+[[permission]]
+identifier = "deny-mail-forget"
+description = "Denies the mail_forget command without any pre-configured scope."
+commands.deny = ["mail_forget"]

@@ -263,6 +263,14 @@ test("the preview's outline: tracks, each section's place, its cards as blocks, 
   assert.equal(design.items.find((i) => i.kind === "image")!.thumb, `/files/${p.file.id}`);
   assert.ok(design.items.every((i) => i.w > 0 && i.h > 0));
   assert.equal(o.cards, 8);
+  // an archived section is off the grid, so off its outline; its cards are kept
+  editBoard(p.id, "test", (d) => {
+    const notes = [...boardMaps(d).sections.values()].find((s) => s.name === "Notes")!;
+    boardMaps(d).sections.set(notes.id, { ...notes, archived: true, archivedAt: 1 });
+  });
+  const after = gridOutline(p.id, ada);
+  assert.deepEqual(after.sections.map((s) => s.name), ["Design"]);
+  assert.equal(after.cards, 8);
 });
 
 test("a grid that leaves its parent leaves its card there: to the top, into another, and back", async () => {

@@ -159,6 +159,23 @@ test("the switch has three picks and fills the one in force with the select colo
   await mode(close, A, "grid");
 });
 
+test("each pick is a small model that moves while it is pointed at, and stands still for someone who asked for less", async () => {
+  const sw = card(close, A).locator(".sec-face-lay");
+  const moving = (m: string) => sw.locator(`[data-art="${m}"] .mode-block`).evaluateAll((all) => all.filter((b) => getComputedStyle(b).animationName !== "none").length);
+  await close.mouse.move(2, 2);
+  for (const [m, blocks] of [["grid", 4], ["flow", 3], ["free", 2]] as const) {
+    await close.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(sw.locator(`[data-art="${m}"] .mode-block`)).toHaveCount(blocks);
+    expect(await moving(m)).toBe(0);
+    await sw.locator(`[data-sec-lay="${m}"]`).hover();
+    expect(await moving(m)).toBe(blocks);
+    await close.emulateMedia({ reducedMotion: "reduce" });
+    expect(await moving(m)).toBe(0);
+  }
+  await close.emulateMedia({ reducedMotion: null });
+  await close.mouse.move(2, 2);
+});
+
 test("Flow wraps at 100 % and scrolls: its own bar, what is below, Ctrl + wheel, and a pinned card that stays", async () => {
   const gridFit = (await flow(ada, A)).fit;
   expect(gridFit).toBeLessThan(1); // fourteen notes in a Grid section are fitted

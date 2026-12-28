@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "vault",
+  "description": "The clipboard's vault (crates/foundation-vault-tauri, src/vault.rs, docs/vault.md). The clipboard's own window only: the main window shows other people's grids, chat and pages, and must never be added here.",
+  "windows": ["clipboard"],
+  "permissions": ["vault:default"],
+  "remote": {
+    "urls": ["http://localhost:31440/*", "http://localhost:31441/*"]
+  }
+}

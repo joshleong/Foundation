@@ -154,9 +154,18 @@ function safeEq(a: string, b: string) {
   return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
 
+/**
+ * A room screen's own principal (screens.ts), from its own cookie, when the request carries no
+ * person's session. Set by screens.ts; a screen is never a person and reads only what it shows.
+ */
+let screenResolver: ((req: Req) => UserInfo | null) | null = null;
+export function setScreenResolver(fn: (req: Req) => UserInfo | null) {
+  screenResolver = fn;
+}
+
 export function userFromRequest(req: Req): UserInfo | null {
   const token = tokenFrom(req);
-  if (!token) return null;
+  if (!token) return screenResolver?.(req) ?? null;
   if (isServiceToken(token)) return AGENT_USER;
   const found = userFromSessionHash(hashToken(token));
   if (!found) return null;

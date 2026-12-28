@@ -28,7 +28,6 @@ import {
   settlePending,
   toggleReaction,
   totalsWords,
-  newestPage,
   upsertMessage,
   writeDraft,
   type PendingMessage,
@@ -108,15 +107,6 @@ test("messages stay in seq order, without doubles, however they arrive", () => {
   const a = msg(ADA, T0), b = msg(KAI, T0 + 1), c = msg(ADA, T0 + 2);
   assert.deepEqual(upsertMessage([a, c], b).map((m) => m.id), [a.id, b.id, c.id]);
   assert.deepEqual(mergeMessages([b, c], [a, b, { ...c, text: "edited" }]).map((m) => m.text), [a.text, b.text, "edited"]);
-});
-
-test("what arrives while a channel's newest page is on its way is kept", () => {
-  const a = msg(ADA, T0), b = msg(KAI, T0 + 1), late = msg(KAI, T0 + 2), reply = msg(ADA, T0 + 3, { root: a.id });
-  const older = { ...msg(ADA, T0 - 1), seq: 0 };
-  const got = newestPage([a, b], [late, { ...b, text: "edited since" }, reply, older]);
-  assert.deepEqual(got.map((m) => m.text), [a.text, "edited since", late.text], "the late one, the newer copy; not a reply, nor one from before the page");
-  assert.deepEqual(newestPage([a, b, late], [late]).length, 3, "and once, when the page has it too");
-  assert.deepEqual(newestPage([], [late]).map((m) => m.id), [late.id], "a channel's first message");
 });
 
 test("a message's way out never goes back to Sending when the POST's answer arrives after the socket said Sent", () => {

@@ -7,6 +7,6 @@
   <key>NSMicrophoneUsageDescription</key>
   <string>Foundation uses the microphone when you join a huddle, talk to an agent, or record a voice or video note.</string>
   <key>NSCameraUsageDescription</key>
-  <string>Foundation uses the camera when you turn it on in a huddle or record a video note.</string>
+  <string>Foundation uses the camera when you turn it on in a huddle, record a video note or move the grid with your hands.</string>
 </dict>
 </plist>
