@@ -22,7 +22,14 @@
 .crew-arrow {
   display: block;
   transform-origin: 2px 2px;
+}
+/* on the shape alone: the light it throws has no shadow */
+.crew-arrow > .look-shapes {
   filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--color-frost) 22%, transparent));
+}
+/* a shape that says what it is doing needs no pulse beside it */
+.crew-arrow:not([data-look="none"], [data-look="elsewhere"]) + .crew-spark {
+  display: none;
 }
 .crew-spark {
   position: absolute;

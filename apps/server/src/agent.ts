@@ -77,7 +77,8 @@ import { focusBlock, whereBlock } from "./focus.ts";
 import { withMediaNotes } from "./medianotes.ts";
 import { trailNote } from "./worktrail.ts";
 import { rememberRun } from "./cities.ts";
-import { describeCrewWork, joinCrew, leaveCrew, markPrivate, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
+import { describeCrewWork, joinCrew, leaveCrew, markPrivate, lookThinking, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
+import { seatHue, seatPresenceId } from "./seatpresence.ts";
 import { setHelperStarter } from "./tools.ts";
 import { keep, resume, type Kept } from "./apihistory.ts";
 import { runScript } from "./script.ts";
@@ -389,13 +390,14 @@ function crewFollower(m: CrewMember | undefined): (e: AgentEvent) => void {
     if (e.type === "thinking" || e.type === "text") trailNote(m, e.type === "thinking" ? "thought" : "said", e.text);
     if (e.type === "thinking") {
       thinking = (thinking + e.text).slice(-2000);
-      if (early() || m.state.crew.doing === "writing its answer") setDoing(m, "thinking");
+      if (early() || m.state.crew.doing === "writing its answer") setDoing(m, "thinking", null, "thinking");
+      else lookThinking(m);
       setThought(m, thinking);
     } else if (e.type === "status" && (e.status === "thinking" || e.status === "working") && early()) {
-      setDoing(m, "thinking");
+      setDoing(m, "thinking", null, "thinking");
     } else if (e.type === "text") {
       thinking = "";
-      if (early() || m.state.crew.doing === "thinking") setDoing(m, "writing its answer");
+      if (early() || m.state.crew.doing === "thinking") setDoing(m, "writing its answer", null, "answering");
     } else if (e.type === "tool") {
       thinking = "";
       setThought(m, null);
@@ -471,12 +473,15 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
   // The Shiba isn't on a board (it talks to one person on their Today), so it has no cursor
   let crew: CrewMember | undefined;
   const askShown = opts.lead ? true : canWrite(opts.user.id, opts.boardId) && !opts.council?.private;
+  const huddleSeat = opts.council?.meetingRequest !== undefined && opts.focus && opts.as ? seatPresenceId(opts.focus, opts.as) : undefined;
   if (opts.persona !== "shiba" && !opts.chat) {
     try {
       // a council turn's task on the grid is its first line (the phase and the ask), never the earlier turns' words under it
       crew = joinCrew({ boardId: opts.boardId, userId: opts.user.id, userName: opts.user.name, runId: r.id,
         task: opts.council ? opts.prompt.split("\n")[0] : opts.prompt, lead: opts.lead, name: seatName(opts.as),
-        seatId: askShown ? opts.seatId : undefined });
+        seatId: askShown ? opts.seatId : undefined,
+        // asked for in a huddle on this grid: the seat's cursor is this run's while it works
+        huddleSeat, hue: huddleSeat ? seatHue(opts.boardId, huddleSeat) : undefined });
       if (opts.council) {
         crew.councilTurn = opts.council.reads ? "reads" : "builds";
         if (opts.council.private) markPrivate(crew);
