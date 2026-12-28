@@ -12,6 +12,7 @@
 //! any other localhost port). The bundled client still opens when
 //! the server is down, so the device's board copies keep working offline.
 
+mod board_output;
 mod camera_follow;
 mod capture;
 mod carried;
@@ -119,6 +120,12 @@ pub fn run() {
         }));
     }
     builder = builder
+        // a window that streams one grid shows only that grid (src/board_output.rs)
+        .plugin(
+            tauri::plugin::Builder::<_, ()>::new("board-output")
+                .on_navigation(move |webview, url| board_output::allows(webview.label(), url, if dev { 1430 } else { port }))
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         // updates (SPEC: Desktop updates): the page asks the signed feed and a person presses Update
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -168,7 +175,8 @@ pub fn run() {
                 window_size::changed(window.app_handle());
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.app_handle().tray_by_id("foundation").is_none() {
+                // Closing a streamed grid ends it: it must never go on being shared from the tray.
+                if board_output::is(window.label()) || window.app_handle().tray_by_id("foundation").is_none() {
                     return;
                 }
                 api.prevent_close();

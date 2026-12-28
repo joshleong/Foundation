@@ -94,7 +94,7 @@ import { boardHasChannel } from "./slacklive.ts";
 import { describeMachines, proposeMachine, validImage } from "./machines.ts";
 import { askToRun, findMachineCard } from "./machineasks.ts";
 import { useDesktop, type DesktopAction, type DesktopResult } from "./machinedesktop.ts";
-import { agentBrowser } from "./hostbrowser.ts";
+import { agentBrowser, agentDownloads } from "./hostbrowser.ts";
 import { cardOutlets, pullOutlet, refreshOutlets } from "./outlets.ts";
 import { describeIo, ensureMachinePorts, watchMachine } from "./machineio.ts";
 import { writeDigest } from "./digest.ts";
@@ -283,6 +283,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   grid: [720, 520],
   kanban: [1480, 980],
   plancard: [400, 330],
+  artcard: [380, 360],
   design: [1180, 900],
   pipeline: [1480, 330],
   collection: [360, 420],
@@ -1758,6 +1759,13 @@ export const TOOLS: BoardTool[] = [
     }),
     write: true,
     run: (ctx, a) => agentBrowser({ actor: ctx.actor, userId: ctx.userId }, { kind: "tabs", ...a }),
+  }),
+  def({
+    name: "browser_downloads",
+    description:
+      "What the built-in browser has downloaded since it started: each file's name, the site it came from, and its state (coming, held, kept, dropped, failed). A download is held until a person presses Keep on the page; you can't keep one yourself. One kept on this grid has a file_id in the grid's files (add_cad makes a 3D card from a model's file_id: STL, OBJ, GLB, STEP). wait (seconds, up to 120) waits for a held download to be kept or thrown away. A CSV exported from a page card isn't here: it is the card's data (card_outlets). Same leave as browser_read.",
+    schema: z.object({ wait: z.number().min(0).max(120).optional().describe("seconds to wait for a held download to be kept") }),
+    run: (ctx, { wait }) => agentDownloads({ actor: ctx.actor, userId: ctx.userId }, ctx.boardId, wait),
   }),
   // ---------- design pipelines: design → CAD → simulation → release ----------
   def({

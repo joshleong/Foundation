@@ -61,6 +61,21 @@ export function setMember(boardId: string, userId: string, role: BoardRole, sour
   if (was && was !== role) dropConnections(boardId, userId); // an open board comes back under the new role
 }
 
+/**
+ * Who may open a board the server keeps itself: its owner alone, or everyone who signs in here.
+ */
+export function setBoardAudience(boardId: string, ownerId: string, everyone: boolean) {
+  if (everyone === !boardIsRestricted(boardId)) return;
+  if (!everyone) {
+    setMember(boardId, ownerId, "owner");
+    // whoever has it open and is no longer on it is let go now, not at their next visit
+    for (const u of all<{ id: string }>("select id from users where role != 'admin' and id not in (select user_id from board_members where board_id = ?)", boardId)) dropConnections(boardId, u.id);
+    return;
+  }
+  run("delete from board_members where board_id = ?", boardId);
+  audit({ actor_kind: "person", actor_id: ownerId, actor_name: ownerId, board_id: boardId, door: "route", action: "board.open_to_everyone", target: boardId, decision: "allowed", approved_by: ownerId, result: "ok" });
+}
+
 export function listMembers(boardId: string) {
   return all<{ user_id: string; email: string; name: string; role: BoardRole; source: string }>(
     "select m.user_id, u.email, u.name, m.role, m.source from board_members m join users u on u.id = m.user_id where m.board_id = ? order by m.role, u.name",

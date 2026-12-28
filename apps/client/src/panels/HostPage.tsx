@@ -31,6 +31,7 @@
 import "../shell/browser-tool.css";
 import { useEffect, useRef, useState } from "react";
 import { useHostBrowser, hostOf } from "../shell/hostBrowser";
+import { BrowserDownloads } from "../shell/BrowserDownloads";
 import { SignInOfferSheet, SignInsPill } from "../shell/SignInOffer";
 import { HOLDS_KEYS } from "../lib/keysHeld";
 import { useFileSrc } from "../lib/fileSrc";
@@ -349,6 +350,7 @@ export function HostPage({ panel, near, onPage }: { panel: PanelMeta; near: bool
               </span>
             )}
             <SignInOfferSheet offer={b.offer} onAnswer={b.remember} />
+            <BrowserDownloads b={b} section={panel.sectionId} />
             {did && (
               <div className="btool-did" role="status" key={did.n}>
                 <i className="btool-did-mark" aria-hidden>

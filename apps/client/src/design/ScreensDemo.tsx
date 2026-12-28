@@ -1,12 +1,13 @@
 /**
  * `#/design` → Cards → Screens in the room: the Clipboard's Screens pane fed a stand-in room (a
  * Vibe Board showing a grid, a TV at rest, a projector following this window, a computer offline, the
- * pairing form as the tray draws it, without Follow me) at 560, 400 and 260 px, and the display's own face before it has a grid (its code, then its name at rest). Nothing
+ * pairing form as the tray draws it, without Follow me; grids open in windows to stream: marked, not yet, reconnecting) at 560, 400 and 260 px, and the display's own face before it has a grid (its code, then its name at rest). Nothing
  * here asks the server.
  */
 import { useState } from "react";
 import type { BoardRow } from "../lib/grids";
 import type { Screen } from "../screens/api";
+import type { Output } from "../presentation/streamStatus";
 import { ScreenFace } from "../screens/ScreenPage";
 import { ScreensView } from "../screens/ScreensPane";
 import "../capture/capture.css";
@@ -26,6 +27,12 @@ const SCREENS: Screen[] = [
   { id: "b", name: "Lobby TV", kind: "tv", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: null },
   { id: "d", name: "Meeting room", kind: "projector", pairedBy: "Josh", pairedAt: NOW, online: true, lastSeen: NOW, showing: { board: "rim", boardName: "Rim drive v3", section: null, follow: 7, by: "Josh", at: NOW } },
   { id: "c", name: "Bench Pi", kind: "browser", pairedBy: "Kai", pairedAt: NOW, online: false, lastSeen: NOW - 86_400_000, showing: null },
+];
+
+const WINDOWS: Array<{ name: string; output: Output }> = [
+  { name: "Form Industries", output: { id: "w1", boardId: "company", live: true } },
+  { name: "Rim drive v3", output: { id: "w2", boardId: "rim", live: false } },
+  { name: "Fan programme", output: { id: "w3", boardId: "fan", live: false, reconnecting: true } },
 ];
 
 function Pane({ width, pairing = false, said = null, lead = true }: { width: number; pairing?: boolean; said?: string | null; lead?: boolean }) {
@@ -49,6 +56,8 @@ function Pane({ width, pairing = false, said = null, lead = true }: { width: num
         leading={lead ? ["d"] : null}
         onFollow={() => {}}
         onForget={() => {}}
+        windows={lead ? WINDOWS : []}
+        stream={lead ? { name: "Fan programme", open() {} } : null}
         onDismiss={() => setS(null)}
       />
       <span className="adapt-w">{width}px</span>

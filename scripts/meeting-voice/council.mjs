@@ -2,6 +2,7 @@
 // The model has no tools, filesystem or network. The Grid server applies its own typed write checks.
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
+import os from "node:os";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -104,10 +105,56 @@ export function councilPrompt({ name, role, request, history, section }) {
     messages: [{ role: "system", content: system }, { role: "user", content: user }] };
 }
 
+/** how many tokens two prompts have in common at their start */
+export function sameStart(a, b) {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return n;
+}
+
+/** where each sentence of a text ends */
+const sentenceEnds = (text) => [...text.matchAll(/[.!?]["”')]*(?=\s|$)/g)]
+  .filter(m => !/\b(?:e\.g|i\.e|etc|vs|mr|ms|dr|no|\d)$/i.test(text.slice(0, m.index))).map(m => m.index + m[0].length);
+
 /** Two sentences are a spoken turn: the rest of a small model's answer is padding, and every word is a wait. */
 export function twoSentences(text) {
-  const ends = [...text.matchAll(/[.!?]["”')]*(?=\s|$)/g)].filter(m => !/\b(?:e\.g|i\.e|etc|vs|mr|ms|dr|no|\d)$/i.test(text.slice(0, m.index)));
-  return ends.length > 1 ? text.slice(0, ends[1].index + ends[1][0].length) : undefined;
+  const [, second] = sentenceEnds(text);
+  return second && text.slice(0, second);
+}
+
+/** A reply said as it is written (2026-12-26, Josh: "the response from the agent inside the huddle is pretty slow"): each
+ * sentence is checked by the same rules as a whole answer and handed over the moment it is finished, two at most. One that
+ * fails its check ends the turn, so `text()` is always exactly what was said; undefined when nothing was. */
+export function sentenceBySentence(prompt, say) {
+  let written = "", from = 0, over = false;
+  const said = [];
+  const take = (sentence) => {
+    const raw = sentence.trim();
+    if (!raw || over) return;
+    // the check replaces a sentence it can't stand behind: that is for a whole answer, never for half of one
+    if (councilText(raw, prompt) !== raw) return void (over = true);
+    said.push(raw);
+    say(raw);
+    if (said.length === 2) over = true;
+  };
+  return {
+    /** more of the answer; true once the turn is over */
+    write(piece) {
+      written += piece;
+      // a sentence at the very end may still be going on ("the 2." of "2.5 mm")
+      for (const end of sentenceEnds(written)) if (end > from && end < written.length && !over) {
+        take(written.slice(from, end));
+        from = end;
+      }
+      return over;
+    },
+    written: () => written,
+    text() {
+      const [end] = sentenceEnds(written.slice(from));
+      if (end) take(written.slice(from, from + end));
+      return said.length ? said.join(" ") : undefined;
+    },
+  };
 }
 
 // Catch obvious unsupported quotations, standards and measurements before they're spoken.
@@ -158,7 +205,7 @@ export function councilText(result, { format, messages, drafting }) {
 }
 
 async function localResponder() {
-  const { env, pipeline, InterruptableStoppingCriteria, TextStreamer } = await import("@huggingface/transformers");
+  const { env, pipeline, InterruptableStoppingCriteria, Tensor, TextStreamer } = await import("@huggingface/transformers");
   env.localModelPath = resolve(import.meta.dirname, "../../.tools");
   env.allowRemoteModels = false;
   env.useFSCache = false;
@@ -169,7 +216,38 @@ async function localResponder() {
   const warm = () => model ??= pipeline("text-generation", "meeting-council", {
     dtype: "q8", device: "cpu", session_options: { intraOpNumThreads: 4, interOpNumThreads: 1 },
   }).catch((err) => { model = undefined; throw err; });
-  const respond = async (data, signal) => {
+  // What the model has read stays read (2026-12-26): the instructions and notes at the start of a prompt are the same from
+  // one question to the next, and reading them again was most of the wait for a first word. In memory only, one prompt at
+  // a time, forgotten after ten quiet minutes.
+  let kept; // { ids, past }
+  let forget;
+  const tokens = (generate, prompt) => generate.tokenizer.apply_chat_template(prompt.messages, { add_generation_prompt: true, return_tensor: false }).map(Number);
+  const read = async (generate, ids, options) => {
+    const { model: net } = generate;
+    let past;
+    if (kept) {
+      const n = sameStart(kept.ids, ids.slice(0, -1));
+      if (n > 32) past = Object.fromEntries(await Promise.all(Object.entries(kept.past).map(async ([k, v]) => [k, v.dims[2] === n ? v : await v.slice(null, null, [0, n], null)])));
+    }
+    kept = undefined;
+    clearTimeout(forget);
+    const row = (values) => new Tensor("int64", BigInt64Array.from(values, BigInt), [1, values.length]);
+    const out = await net.generate({ input_ids: row(ids), attention_mask: row(ids.map(() => 1)), do_sample: false, return_dict_in_generate: true, ...(past && { past_key_values: past }), ...options });
+    const past_ = Object.fromEntries(Object.entries(out.past_key_values));
+    const [first] = Object.values(past_);
+    if (first) kept = { ids: out.sequences.tolist()[0].slice(0, first.dims[2]).map(Number), past: past_ };
+    forget = setTimeout(() => { kept = undefined; }, 600_000);
+    forget.unref();
+  };
+  /** Read the notes ahead of the question, while the person is still asking it. */
+  const prepare = async (data) => {
+    const generate = await warm();
+    const [a, b] = ["One", "Two"].map((request) => tokens(generate, councilPrompt({ ...data, request })));
+    const ids = a.slice(0, sameStart(a, b));
+    if (kept && sameStart(kept.ids, ids) === ids.length) return;
+    await read(generate, ids, { max_new_tokens: 1 });
+  };
+  const respond = async (data, signal, say) => {
     const prompt = councilPrompt(data);
     if (prompt.supplied) return councilText(prompt.supplied, prompt);
     const generate = await warm();
@@ -178,15 +256,22 @@ async function localResponder() {
     const interrupt = () => stop.interrupt();
     signal.addEventListener("abort", interrupt, { once: true });
     let said = "";
-    const streamer = prompt.format !== "prose" || prompt.drafting ? undefined : new TextStreamer(generate.tokenizer, {
+    const talk = prompt.format === "prose" && !prompt.drafting;
+    const aloud = talk && say ? sentenceBySentence(prompt, say) : undefined;
+    const streamer = !talk ? undefined : new TextStreamer(generate.tokenizer, {
       skip_prompt: true, skip_special_tokens: true,
-      callback_function: (piece) => { if (twoSentences(said += piece)) interrupt(); },
+      callback_function: (piece) => { if (aloud ? aloud.write(piece) : twoSentences(said += piece)) interrupt(); },
     });
     try {
-      const out = await generate(prompt.messages, {
+      if (talk) {
         // two spoken sentences are about 60 tokens, and each one is a wait on this processor
-        max_new_tokens: prompt.format === "table" ? 140 : prompt.format === "checklist" || prompt.drafting ? 100 : 64, do_sample: false,
-        return_full_text: false, repetition_penalty: 1.08, stopping_criteria: [stop], ...(streamer && { streamer }),
+        await read(generate, tokens(generate, prompt), { max_new_tokens: 64, repetition_penalty: 1.08, stopping_criteria: [stop], streamer });
+        signal.throwIfAborted();
+        return aloud ? aloud.text() ?? councilText(aloud.written(), prompt) : councilText(said, prompt);
+      }
+      const out = await generate(prompt.messages, {
+        max_new_tokens: prompt.format === "table" ? 140 : 100, do_sample: false,
+        return_full_text: false, repetition_penalty: 1.08, stopping_criteria: [stop],
       });
       signal.throwIfAborted();
       return councilText(out[0].generated_text, prompt);
@@ -194,7 +279,7 @@ async function localResponder() {
       signal.removeEventListener("abort", interrupt);
     }
   };
-  return Object.assign(respond, { warm });
+  return Object.assign(respond, { warm, prepare });
 }
 
 export function councilServer(respond) {
@@ -242,6 +327,15 @@ export function councilServer(respond) {
     // an invitation reads the model in, so the first question doesn't wait for it; looking at the list doesn't
     if (data?.probe === true && data.warm === true) void respond.warm?.().catch(() => {});
     if (data?.probe === true) return reply(200, { model: "Qwen 2.5 · local" });
+    // someone has begun to speak to it: it reads the notes while they do. Never ahead of a question, and nothing is said
+    if (data?.prepare === true) {
+      if (!["name", "role", "history", "section"].every(k => typeof data[k] === "string") || !data.name.trim() || data.name.length > 80 || data.role.length > 32) return reply(400);
+      if (respond.prepare && !running && !waiting.size) {
+        waiting.add(() => respond.prepare(data).catch(() => {}));
+        void drain();
+      }
+      return reply(202);
+    }
     if (!["name", "role", "request", "history", "section"].every(k => typeof data?.[k] === "string") ||
         !data.name.trim() || data.name.length > 80 || data.role.length > 32 || !data.request.trim()) return reply(400);
     if (waiting.size >= 2) return reply(429);
@@ -250,8 +344,23 @@ export function councilServer(respond) {
     const cancel = () => { waiting.delete(run); controller.abort(); };
     const run = async () => {
       try {
-        const text = await respond(data, controller.signal);
-        if (!controller.signal.aborted) reply(text ? 200 : 503, text ? { text } : undefined);
+        // asked to, it answers in lines: { say } for each sentence as it is finished, then { text }, the whole of it
+        const said = [];
+        const line = (body) => { if (!res.destroyed) res.write(JSON.stringify(body) + "\n"); };
+        const say = data.stream === true ? (sentence) => {
+          if (controller.signal.aborted) return;
+          if (!said.length) res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
+          said.push(sentence);
+          line({ say: sentence });
+        } : undefined;
+        // words already said stand, whatever happens to the rest
+        const text = await respond(data, controller.signal, say).catch((err) => {
+          if (!said.length) throw err;
+        }) ?? (said.length ? said.join(" ") : undefined);
+        if (controller.signal.aborted) return;
+        if (!said.length) return reply(text ? 200 : 503, text ? { text } : undefined);
+        line({ text });
+        res.end();
       } catch {
         reply(503);
       } finally {
@@ -267,6 +376,8 @@ export function councilServer(respond) {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  // someone is waiting on the line: a busy computer's other work gives way to a reply (docs/evidence/2026-12-26_huddle-steady)
+  try { os.setPriority(os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch { /* as it was */ }
   const server = councilServer(await localResponder());
   if (process.argv.includes("--desktop")) process.stdin.once("end", () => process.exit(0)).resume();
   server.listen(port, "127.0.0.1", () => console.log("Local Council ready on 127.0.0.1:" + port));

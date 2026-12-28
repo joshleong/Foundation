@@ -205,3 +205,10 @@ export async function loadModel(name: string, bytes: Uint8Array): Promise<Model>
   }
 }
 
+/** a model as its bare shape, in the plain material of a file that names no colour */
+export function inClay(m: Model): Model {
+  m.object.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.material = material();
+  });
+  return m;
+}

@@ -46,6 +46,8 @@ interface Tile {
   color?: string;
   stream: MediaStream | null;
   self: boolean;
+  /** named by the card before the room has said who is in it */
+  known?: boolean;
   muted: boolean;
   camOff: boolean;
   noRec: boolean;
@@ -67,8 +69,12 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
   const chars = useMemo(() => meetingSeats(roster, agentNames), [roster, agentNames]);
   // Joined audio belongs to HuddleSound. A listener has no floating portals and keeps the tile for sound.
   if (inThis && !onScreen && !FLOWFORM) return <div className="huddle-stage" />;
-  const senders = view.peers.filter((p) => p.sending);
-  const tiles: Tile[] = [
+  // while the room connects, whoever is known to be in it already stands where their picture will be
+  const waiting = !FLOWFORM && !view.agents.length && (inThis ? !view.local && view.status === "connecting" : !view.peers.some((p) => p.sending));
+  const known: Tile[] = waiting ? [...(inThis ? [me] : []), ...live.filter((n) => !inThis || n !== me)].map((name, i) => ({
+    id: "known:" + name, name, stream: null, self: inThis && !i, muted: false, camOff: true, noRec: false, state: "new", known: true })) : [];
+  const senders = known.length ? [] : view.peers.filter((p) => p.sending);
+  const tiles: Tile[] = known.length ? known : [
     ...(inThis && view.local ? [{ id: "self", name: me, stream: view.local, self: true, muted: view.muted, camOff: view.camOff, noRec: view.noRec, state: "connected" as const }] : []),
     ...senders.map((p) => ({ id: p.id, userId: p.userId, name: p.name, color: p.color, stream: p.stream, self: false, muted: p.muted, camOff: p.camOff, noRec: p.noRec, state: p.state })),
   ];
@@ -110,14 +116,15 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
             {find ? <span className="meeting-silhouette">
               <Standing name={t.name} look={looks[i]} />
               <FindOnGrid name={t.self ? "my portal" : name} find={find} />
-            </span> : t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Standing name={t.name} look={looks[i]} />}
+            </span> : t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen}
+              behind={FLOWFORM ? undefined : <Standing name={t.name} look={looks[i]} />} /> : <Standing name={t.name} look={looks[i]} />}
             {!find && !t.self && !t.camOff && t.state !== "connected" && (
               <div className="meeting-connecting" role="status">
                 <Standing name={t.name} look={looks[i]} asleep />
                 <span>{t.state === "failed" || t.state === "disconnected" ? "Video interrupted" : "Connecting video…"}</span>
               </div>
             )}
-            <span className="huddle-name">
+            <span className="huddle-name" data-far-rest>
               {t.muted && <MicOffGlyph />}
               <span className="meeting-person-name">{name}</span>
               {t.noRec && <i className="meeting-no-record" data-tip="Not recorded" role="img" aria-label="Not recorded">
@@ -128,7 +135,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
               </i>}
               {!t.self && t.state !== "connected" && t.state !== "new" && <i> · {t.state}</i>}
             </span>
-            {t.self && portalHandle?.()}
+            {t.self && !t.known && portalHandle?.()}
             {t.self && !find && !t.camOff && <SelfCameraPill stream={t.stream} />}
           </div>
         );
@@ -143,7 +150,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
     </>
   );
   const captions = view.captionsOn && view.captions.length > 0 && (
-    <div className="huddle-captions" aria-live="polite">
+    <div className="huddle-captions" data-far-rest aria-live="polite">
       {view.captions.slice(-2).map((c) => (
         <div key={c.id}>
           <b>{c.name}</b> {c.text}
@@ -156,7 +163,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
       <div className="huddle-stage is-sharing" data-huddle-sharing={sharer?.name}>
         {sharer ? <div className="huddle-screen">
           {sharer.stream ? <CallVideo stream={sharer.stream} muted /> : <div className="huddle-empty-note">{sharer.name}'s screen is on its way…</div>}
-          <span className="huddle-name">{sharer.self ? "You're sharing your screen" : `${sharer.name}'s screen`}</span>
+          <span className="huddle-name" data-far-rest>{sharer.self ? "You're sharing your screen" : `${sharer.name}'s screen`}</span>
         </div> : cad}
         <div className="huddle-strip">{faces}</div>
         {captions}
@@ -195,7 +202,7 @@ function AgentTile({ seat, character, mood, find, children, hearing, voiceLevel 
         <div className="huddle-agent-figure">
           <MeetingAvatar name={seat.name} character={character} mood={mood} voiceLevel={voiceLevel} />
         </div>
-        <span className="huddle-name">
+        <span className="huddle-name" data-far-rest>
           <span className="huddle-agent-mark">{seat.gridWork ? "Grid" : seat.helper ? meetingHelpers[seat.helper].role : "Agent"}</span>
           {seat.name}
           {seat.state === "thinking" && <i> · thinking</i>}
@@ -225,8 +232,9 @@ export function Portrait({ name, color, size = 32 }: { name: string; color?: str
   );
 }
 
-export function CallVideo({ stream, muted }: { stream: MediaStream; muted: boolean }) {
+export function CallVideo({ stream, muted, behind }: { stream: MediaStream; muted: boolean; /** stands here until the first picture */ behind?: React.ReactNode }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [shown, setShown] = useState(false);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
@@ -256,7 +264,10 @@ export function CallVideo({ stream, muted }: { stream: MediaStream; muted: boole
   useEffect(() => {
     if (ref.current) ref.current.muted = muted;
   }, [muted]);
-  return <video ref={ref} autoPlay playsInline muted={muted} />;
+  return <>
+    {behind && !shown && behind}
+    <video ref={ref} autoPlay playsInline muted={muted} onLoadedData={behind && !shown ? () => setShown(true) : undefined} />
+  </>;
 }
 
 // ---------- controls ----------

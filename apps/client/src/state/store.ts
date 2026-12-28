@@ -802,7 +802,11 @@ function flowAt(
   const items: Item[] = docked.map((o) => {
     const g = gridBox(o, grid);
     size.set(o.id, g.px);
-    return { id: o.id, w: g.w, h: g.h, at: o.id === carried?.id && o.sectionId !== sectionId ? undefined : cellOf(o, grid) };
+    const at = o.id === carried?.id && o.sectionId !== sectionId ? undefined : cellOf(o, grid);
+    // a table whose last few px reach past the room's edge, where nothing stands, keeps the place it was put in
+    const span = "cols" in o ? spanOf(g.px.w, grid, grid.cols) : g.w;
+    const w = at && at.c + span <= grid.cols ? Math.min(g.w, Math.max(span, grid.cols - at.c)) : g.w;
+    return { id: o.id, w, h: g.h, at, ...(w > span ? { spills: true } : {}) };
   });
   // cards that stand at their own places in a Grid section (the Beta line's floating ones, locked): the cells keep clear
   const fixed = all.filter((o) => o.float && !o.free && !inGrid(o, sec)).map((o) => cellsUnder({ x: o.x, y: o.y, ...objectPixelSize(o) }, grid));
@@ -825,8 +829,10 @@ function flowAt(
     const r = rectOf(c, grid);
     const px = size.get(o.id)!;
     out.set(o.id, { x: r.x, y: r.y });
-    extW = Math.max(extW, r.x + Math.max(r.w, px.w));
-    extH = Math.max(extH, r.y + Math.max(r.h, px.h));
+    // a table's room ends where it is drawn: the rest of its last cells is empty, and nothing is drawn smaller to show it
+    const drawn = "cols" in o ? px : { w: Math.max(r.w, px.w), h: Math.max(r.h, px.h) };
+    extW = Math.max(extW, r.x + drawn.w);
+    extH = Math.max(extH, r.y + drawn.h);
   }
   // where a new note goes: the first free place that fits it
   const note = gridBox({ w: NOTE_W, h: NOTE_H } as AnyObject, grid);
@@ -944,12 +950,13 @@ function cellOf(o: AnyObject, g: GridSpec): GridPlace | undefined {
  * How a card covers cells (2026-12-13, Josh: "place them in those grid slots, and re-size them accordingly"): its own
  * size rounded to whole cells, drawn at exactly that size. A picture keeps its shape: as wide as its cells and as tall
  * as that makes it, covering the rows it reaches. A Text and a minimized card keep their own size (their words, their
- * bar) and cover the cells they reach.
+ * bar) and cover the cells they reach; so does a table, which is always drawn whole: rounded, one a few px past its
+ * cells lay over the card beside it.
  */
 function gridBox(o: AnyObject, g: GridSpec): { w: number; h: number; px: { w: number; h: number } } {
   const own = objectPixelSize(o);
   const reach = (px: number) => reachOf(px, g);
-  if (o.folded || (o as { line?: boolean }).line) return { w: Math.min(g.cols, reach(own.w)), h: reach(own.h), px: own };
+  if (o.folded || (o as { line?: boolean }).line || ("cols" in o && !FLOWFORM)) return { w: Math.min(g.cols, reach(own.w)), h: reach(own.h), px: own };
   const w = spanOf(own.w, g, g.cols);
   const width = spanPx(w, g);
   if ("media" in o && own.w > 0) {
@@ -4171,6 +4178,7 @@ const PANEL_SIZE: Record<PanelMeta["panel"], [number, number]> = {
   grid: [720, 520],
   kanban: [1480, 980],
   plancard: [400, 330],
+  artcard: [380, 360],
   design: [1180, 900],
   pipeline: [1480, 330],
   collection: [360, 420],

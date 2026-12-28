@@ -16,7 +16,7 @@
  */
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import type { UserInfo } from "@foundation/protocol";
+import { ART_BOOKS, isArtBook, type UserInfo } from "@foundation/protocol";
 import { audit } from "./audit.ts";
 import { fromLoopback, isPerson, requireUser, setScreenResolver, userFromRequest } from "./auth.ts";
 import { holdsPresence } from "./boards.ts";
@@ -152,7 +152,7 @@ setScreenResolver(screenFromRequest);
  * draw (and their files, which files.ts holds to that grid). Everything else is refused, whatever the
  * route itself would allow: its timeline, its councils' sessions, a machine's functions, any write.
  */
-const SCREEN_READS = [/^\/api\/me$/, /^\/api\/boards$/, /^\/files\/[^/]+$/, /^\/api\/faces$/, /^\/api\/server$/, /^\/auth\/config$/, /^\/api\/screens\/me$/];
+const SCREEN_READS = [/^\/api\/me$/, /^\/api\/boards$/, /^\/files\/[^/]+$/, /^\/api\/faces$/, /^\/api\/server$/, /^\/auth\/config$/, /^\/api\/screens\/me$/, /^\/api\/art\/events$/];
 const SCREEN_GRID_READS = /^(epoch|people|outline|marks|source|(machines|clusters)\/[^/]+|pages\/[^/]+\/picture|cities\/[^/]+\/day)$/;
 export function screenGate(req: Req, path: string): string | null {
   // by who the request is, never by what it carries: a person's own session in the same browser is that person
@@ -160,6 +160,9 @@ export function screenGate(req: Req, path: string): string | null {
   if (!isScreen(user)) return null;
   if (req.method === "GET" || req.method === "HEAD") {
     if (SCREEN_READS.some((p) => p.test(path))) return null;
+    // a game's art, while the screen shows that art book's own grid: its items and their files, never the list of books
+    const art = /^\/api\/art\/books\/([^/]+)\/items(\/[^/]+\/file)?$/.exec(path);
+    if (art && isArtBook(art[1]) && canSeeBoard(user!, ART_BOOKS[art[1]].grid)) return null;
     const grid = /^\/api\/boards\/([^/]+)\/(.+)$/.exec(path);
     if (grid && SCREEN_GRID_READS.test(grid[2]) && canSeeBoard(user!, grid[1])) return null;
   }

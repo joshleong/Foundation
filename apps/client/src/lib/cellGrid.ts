@@ -4,7 +4,8 @@
  * large item on the right, perhaps a small item can't push a larger item out of the way and cause a re-flow").
  *
  * - The room is cut into `cols` equal cells, rows as tall as a cell is wide. A card covers whole cells: its span is
- *   its own size rounded to cells (at least one, at most the width).
+ *   its own size rounded to cells (at least one, at most the width); a table, a Text and a minimized card keep their
+ *   own size and take every cell they reach, so none lies over its neighbour.
  * - A card stands at the cell it was put in. Nothing moves on its own: no card closes up a gap another left.
  * - A card never put anywhere takes the first free place that fits it (top to bottom, left to right), in the order
  *   given: a new card fills the first gap.
@@ -39,6 +40,8 @@ export interface Item {
   h: number;
   /** where it was put (none: the first free place) */
   at?: GridPlace;
+  /** a table that only just reaches its last column: a card put there steps one cell to the right, if it can */
+  spills?: boolean;
 }
 
 export const pitchOf = (s: GridSpec) => s.cell + s.gap;
@@ -98,18 +101,32 @@ function downClear(x: Cell, taken: Cell[]): Cell {
   return { ...x, r };
 }
 
+/** a card put against the last column of a table that spills into it, one cell to the right; null when that isn't all that is in its way */
+function besideSpill(x: Cell, taken: Cell[], spills: Set<Cell>, cols: number): Cell | null {
+  const hit = taken.filter((t) => overlaps(t, x));
+  const right = { ...x, c: x.c + 1 };
+  if (!hit.length || right.c + right.w > cols || hit.some((t) => !spills.has(t) || t.c + t.w - 1 !== x.c)) return null;
+  return taken.some((t) => overlaps(t, right)) ? null : right;
+}
+
 /**
  * Where every card stands: those put somewhere at their cell (in the order given; one that lands on another, as two
- * people's moves at once can leave them, moves down clear of it), then the rest in the first free place that fits.
+ * people's moves at once can leave them, moves down clear of it, and one a table spills onto steps beside it), then
+ * the rest in the first free place that fits.
  */
 export function arrange(items: Item[], cols: number, fixed: Cell[] = []): Map<string, Cell> {
   const out = new Map<string, Cell>();
   const taken: Cell[] = [...fixed];
+  const spills = new Set<Cell>();
   const put = items.filter((i) => i.at && i.at.c + Math.min(i.w, cols) <= cols);
   for (const i of put.sort((a, b) => a.at!.r - b.at!.r || a.at!.c - b.at!.c)) {
-    const at = downClear({ ...i.at!, w: Math.min(i.w, cols), h: i.h }, taken);
+    const own = { ...i.at!, w: Math.min(i.w, cols), h: i.h };
+    const aside = besideSpill(own, taken, spills, cols);
+    const at = aside ?? downClear(own, taken);
     out.set(i.id, at);
     taken.push(at);
+    // one that stepped aside now reaches one column further too: the next along steps with it
+    if (i.spills || aside) spills.add(at);
   }
   for (const i of items) {
     if (out.has(i.id)) continue;

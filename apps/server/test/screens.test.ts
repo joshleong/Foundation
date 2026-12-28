@@ -142,6 +142,22 @@ test("showing a grid lets the screen read that grid only, never write it; stoppi
   assert.equal(canSeeBoard(s.user, "fan"), false);
 });
 
+test("a screen reads a game's art only while it shows that art book's own grid, and never answers it", () => {
+  ensureBoardRow("art-frontier", "Frontier");
+  ensureBoardRow("art-wildchild", "Wild Child");
+  const s = paired();
+  const gate = (path: string, method = "GET") => screens.screenGate(req({ cookie: s.cookie, method }), path);
+  const items = (book: string) => [`/api/art/books/${book}/items`, `/api/art/books/${book}/items/01-harbour/file`];
+  screens.show(person(josh), s.id, { board: "fan" });
+  for (const p of [...items("frontier"), ...items("wildchild")]) assert.match(gate(p) ?? "", /only shows/, p);
+  screens.show(person(josh), s.id, { board: "art-frontier" });
+  for (const p of items("frontier")) assert.equal(gate(p), null, p);
+  for (const p of [...items("wildchild"), ...items("nope"), "/api/art/books", "/api/art/books/frontier", "/api/art/books/frontier/items/a/b/file"]) assert.match(gate(p) ?? "", /only shows/, p);
+  for (const p of ["answers", "more", "items"]) assert.match(gate(`/api/art/books/frontier/${p}`, "POST") ?? "", /only shows/, p);
+  screens.stop(person(josh), s.id);
+  for (const p of items("frontier")) assert.match(gate(p) ?? "", /only shows/, p);
+});
+
 test("a screen may ask only for the reads a grid view needs; a person's own session isn't gated", () => {
   const s = paired();
   const gate = (path: string, method = "GET") => screens.screenGate(req({ cookie: s.cookie, method }), path);

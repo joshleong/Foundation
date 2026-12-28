@@ -29,7 +29,7 @@
 [data-inked="words"] * {
   -webkit-text-fill-color: transparent;
 }
-[data-inked="words"] :is(input, textarea, select),
+[data-inked="words"] :is(input, textarea, select, [data-ink-kept], [data-ink-kept] *),
 [data-inked="words"]::before,
 [data-inked="words"]::after,
 [data-inked="words"] *::before,

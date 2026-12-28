@@ -2,7 +2,8 @@
  * Screens, in the Clipboard (docs/screens.md): the room's displays paired with this server. Pick a grid,
  * and one of its sections if only that is wanted, and press Show to put it on one, live; Stop clears it. Follow me puts up the grid open in this window
  * and keeps the screen on what this window shows (lead.ts). Pair a screen takes the code the display
- * shows. `ScreensView` draws (and #/design feeds it a specimen); `ScreensPane` feeds it from the server.
+ * shows. A grid open in a window of its own to stream (presentation/Stream.tsx) is a row here too, whatever shares it.
+ * `ScreensView` draws (and #/design feeds it a specimen); `ScreensPane` feeds it from the server.
  */
 import { useCallback, useEffect, useState } from "react";
 import { FLOWFORM } from "../backend/line";
@@ -10,6 +11,9 @@ import { isListedGrid, loadGrids, useGrids, type BoardRow } from "../lib/grids";
 import { CloseGlyph } from "../shell/glyphs";
 import { Select } from "../ui/Select";
 import { forgetScreen, gridSections, listScreens, pairScreen, screenState, showOnScreen, SCREEN_KINDS, stopScreen, type Screen, type ScreenKind } from "./api";
+import { canStream, openOutput, StreamRow } from "../presentation/Stream";
+import { useOutputs, type Output } from "../presentation/streamStatus";
+import { useAsked } from "./ask";
 import { dropFollower, followMe, stopFollowing, useLead } from "./lead";
 import "./screens.css";
 
@@ -49,6 +53,10 @@ export interface ScreensViewProps {
   leading: string[] | null;
   onFollow(screen: string, on: boolean): void;
   onForget(screen: string): void;
+  /** the grids open in windows of their own, to stream */
+  windows: Array<{ name: string; output: Output }>;
+  /** the grid picked here and how to open its window; null where there is none to open (the tray's window) */
+  stream: { name: string; open(): void } | null;
   onDismiss(): void;
 }
 
@@ -74,6 +82,13 @@ function ScreenRow({ s, grids, current, busy, leading, onShow, sectionsOf, onSto
       gone = true;
     };
   }, [pick, sectionsOf]);
+  // the grid's own menu asked for this grid (ask.ts), after what is up: the person is about to change that
+  const asked = useAsked();
+  useEffect(() => {
+    if (!asked || !grids.some((g) => g.id === asked)) return;
+    setPick(asked);
+    setSection("");
+  }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
   // a section that was removed since is the whole grid
   const part = sections.some((x) => x.id === section) ? section : "";
   const here = !!s.showing && s.showing.board === pick && (!sections.length || (sections.some((x) => x.id === upSection) ? upSection : "") === part);
@@ -181,14 +196,25 @@ export function ScreensView(p: ScreensViewProps) {
         </p>
       )}
       {p.pairing && <PairForm busy={p.busy === "pair"} onPair={p.onPair} onCancel={p.onPairCancel} />}
-      {p.screens.length === 0 && !p.pairing ? (
+      {p.screens.length === 0 && !p.windows.length && !p.pairing ? (
         <p className="send-empty">No screens yet. Pair the Vibe Board, a TV or any computer's browser, then put a grid on it from here.</p>
       ) : (
         <div className="scr-list" role="list" aria-label="The room's screens">
           {p.screens.map((s) => (
             <ScreenRow key={s.id} s={s} grids={p.grids} current={p.current} busy={p.busy} leading={p.leading} onShow={p.onShow} sectionsOf={p.sectionsOf} onStop={p.onStop} onFollow={p.onFollow} onForget={p.onForget} />
           ))}
+          {p.windows.map((w) => (
+            <StreamRow key={w.output.id} {...w} />
+          ))}
         </div>
+      )}
+      {p.stream && !p.pairing && (
+        <p className="scr-hint scr-stream">
+          For a display that can't open Foundation, or a call:
+          <button type="button" className="send-link" onClick={p.stream.open}>
+            Open {p.stream.name} in a window to stream
+          </button>
+        </p>
       )}
     </section>
   );
@@ -200,6 +226,8 @@ export function ScreensPane() {
   const grids = all.filter(isListedGrid);
   const [screens, setScreens] = useState<Screen[] | null>(null);
   const lead = useLead();
+  const asked = useAsked();
+  const outputs = useOutputs();
   const [pairing, setPairing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -227,10 +255,12 @@ export function ScreensPane() {
   };
   let current = "";
   try {
-    current = new URLSearchParams(window.location.search).get("board") || localStorage.getItem("foundation-board") || "";
+    current = asked || new URLSearchParams(window.location.search).get("board") || localStorage.getItem("foundation-board") || "";
   } catch {
     /* a private window */
   }
+  // one window a grid: once it is open it is a row above, and there is nothing to offer
+  const here = lead.window && grids.find((g) => g.id === current && canStream(g) && !outputs.some((o) => o.boardId === g.id));
   return (
     <ScreensView
       screens={screens}
@@ -248,6 +278,8 @@ export function ScreensPane() {
       leading={lead.window && grids.some((g) => g.id === lead.window!.board) ? lead.screens.map((s) => s.id) : null}
       onFollow={(id, on) => void run(id, () => (on ? followMe(screens.find((s) => s.id === id)!) : stopFollowing(id)))}
       onForget={(id) => void run(id, () => forgetScreen(id))}
+      windows={outputs.map((output) => ({ output, name: all.find((g) => g.id === output.boardId)?.name ?? "A grid" }))}
+      stream={here ? { name: here.name, open: () => void openOutput(here) } : null}
       onDismiss={() => setSaid(null)}
     />
   );

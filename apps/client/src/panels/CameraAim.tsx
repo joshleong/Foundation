@@ -10,7 +10,7 @@
  * My picture is mirrored, as it is everywhere I see myself, so its left is the camera's right.
  */
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isLink } from "../lib/cameraFollow";
 import { moverOf, type CameraMover } from "../lib/cameraMove";
 import { CentreGlyph, FollowGlyph, svg } from "./callGlyphs";
@@ -78,13 +78,22 @@ function turnByKey(e: React.KeyboardEvent, range: { pan?: unknown; tilt?: unknow
   void mover.nudge(-k[0], k[1]);
 }
 
+/** out of an opened pill this long, and it folds again */
+const FOLD_MS = 900;
+
 /** Every control of a camera that can move, in one line of glass over its picture. What the camera can't do isn't there,
- * and the narrower the picture, the less of it is (cameraAim.css). */
+ * and the narrower the picture, the less of it is (cameraAim.css): over a small one it is folded to Follow me and a key
+ * that opens the rest (2026-12-26, Josh: "collapse to a smaller version when the pulled out version of the video is
+ * small, and expand to a larger version as the video is increased in size"). */
 export function CameraPill({ mover }: { mover: Aim["mover"] }) {
   const { range, follow, error } = useSyncExternalStore(mover.subscribe, mover.snapshot);
   const turns = Boolean(range.pan || range.tilt);
+  const [open, setOpen] = useState(false);
+  const fold = useRef<number | undefined>(undefined);
+  const stay = () => window.clearTimeout(fold.current);
+  useEffect(() => stay, []);
   const parts: ReactNode[] = [];
-  if (turns) parts.push(<div key="turn" className="camera-pill-part">
+  if (turns) parts.push(<div key="turn" className="camera-pill-part is-turn">
     {range.pan && <Nudge icon="M9.5 4L5.5 8l4 4" label="Look left" go={() => void mover.nudge(1, 0)} />}
     {range.tilt && <Nudge icon="M4 9.5L8 5.5l4 4" label="Look up" go={() => void mover.nudge(0, 1)} />}
     <button type="button" className="camera-pill-btn" aria-label="Centre the camera" data-tip="Straight ahead, zoomed out" onClick={() => void mover.centre()}><CentreGlyph /></button>
@@ -96,16 +105,24 @@ export function CameraPill({ mover }: { mover: Aim["mover"] }) {
     <output aria-label="Zoom">{mover.times === null ? "" : `${mover.times.toFixed(1)}×`}</output>
     <Nudge icon="M4 8h8M8 4v8" label="Zoom in" go={() => void mover.zoomBy(1)} />
   </div>);
-  if (follow !== null) parts.push(<div key="follow" className="camera-pill-part">
+  if (follow !== null) parts.push(<div key="follow" className="camera-pill-part is-follow">
     <button type="button" className="camera-pill-btn is-follow" aria-label="Follow me" aria-pressed={follow}
       data-tip={follow ? "It turns to keep you in the picture. Press to hold it still" : "Follow me: it turns to keep you in the picture"}
       onClick={() => void mover.setFollow(!follow).catch(() => {})}><FollowGlyph /></button>
+  </div>);
+  if (turns || range.zoom) parts.push(<div key="more" className="camera-pill-part is-more">
+    <button type="button" className="camera-pill-btn" aria-label="Aim the camera" aria-expanded={open} data-tip={open ? undefined : "Aim the camera"}
+      onClick={() => setOpen(!open)}><AimGlyph /></button>
   </div>);
   return (
     // its presses are the camera's: they never pick up the card or the portal under it
     <div className="camera-pill-over" data-touch-own onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       {error && <p className="camera-pill-error" role="alert">{error}</p>}
-      <div className="camera-pill f-glass" role="toolbar" aria-label="Move the camera" data-camera-pill onKeyDown={(e) => turnByKey(e, range, mover)}>{parts}</div>
+      <div className="camera-pill f-glass" data-far-rest role="toolbar" aria-label="Move the camera" data-camera-pill data-open={open || undefined}
+        onPointerEnter={stay} onPointerLeave={(e) => { if (open && e.pointerType === "mouse") fold.current = window.setTimeout(() => setOpen(false), FOLD_MS); }}
+        onKeyDown={(e) => {
+          if (open && e.key === "Escape") { e.stopPropagation(); setOpen(false); } else turnByKey(e, range, mover);
+        }}>{parts}</div>
     </div>
   );
 }

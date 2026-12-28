@@ -2,7 +2,7 @@
 
 A person's hands in front of the camera, moving the grid. It starts only from the hand button in the bottom bar and stops with it, with Esc, or when the window is hidden.
 
-- `gesture.ts` reads 21 points a hand as a hold, a drag, a drop or a zoom. Pure; `test/hands.test.ts`.
+- `gesture.ts` reads 21 points a hand as a hold, a drag, a drop or a zoom. Pure; `test/hands.test.ts`, on made-up hands and on points the tracker found on a jointed hand model (`test/hands-seen.json`). A closed fist can hold too: nothing in the points tells it from a pinch without refusing real ones.
 - `control.ts` does that to the grid. It reaches a card's bar and the paper, and nothing else: no button is ever pressed.
 - `tracker.worker.ts` finds the points, in a worker, on this device. A picture goes from the camera to the worker and is dropped there. The worker fetches only Foundation's own files, which is where its wasm and its model are. `tracker.ts` opens it, and a build of Foundation Beta leaves that file out (`vite.config.ts`), so Beta carries no wasm and no model.
 - `session.ts` turns it on and off: the camera, the worker and the grid put together.

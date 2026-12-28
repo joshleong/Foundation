@@ -264,7 +264,7 @@ test("shared Grid suggestions follow the server’s Council and helper capabilit
   } finally { await context.close(); }
 });
 
-test("zoomed far out, a huddle's card wears its poster; back in, the lobby returns", async ({ browser }) => {
+test("zoomed far out, a huddle's card keeps its people and its name is read; back in, its words return", async ({ browser }) => {
   const host = await person(browser, "Posy Far", "posy-far@normal.dev");
   try {
     const { page, context } = host;
@@ -276,7 +276,8 @@ test("zoomed far out, a huddle's card wears its poster; back in, the lobby retur
     await waitLive(page);
     const body = page.locator('[data-obj-id="' + result.id + '"] .huddle-body').first();
     await expect(body.locator(".meeting-lobby span.together-seat.is-on")).toHaveText("You");
-    await expect(body.locator("[data-huddle-poster]")).toHaveCount(0);
+    const seats = body.locator(".together-seat");
+    const stood = await seats.count();
     const drawn = () => body.evaluate(el => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
     const wheel = async (dy: number, until: (scale: number) => boolean) => {
       const box = (await body.boundingBox())!;
@@ -293,14 +294,16 @@ test("zoomed far out, a huddle's card wears its poster; back in, the lobby retur
     // it fits, so a wheel over it is the grid's
     expect(await body.locator(".meeting-lobby").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await wheel(120, scale => scale < 0.4);
-    const poster = body.locator('[data-huddle-poster="quiet"]');
-    await expect(poster).toBeVisible();
-    await expect(poster.locator(".together-poster-name")).toHaveText("Seen from afar");
-    await expect(poster.locator(".together-figure")).toHaveCount(3);
+    // the same people, their words at rest
+    await expect(seats).toHaveCount(stood);
+    await expect(body.locator(".meeting-quick")).toBeHidden();
+    await expect(body.locator(".meeting-footbar")).toBeHidden();
+    const name = body.locator(".meeting-title > span");
+    await expect(name).toHaveText("Seen from afar");
     // read from afar: the name is drawn at 9 px or more on screen where the lobby's would be under 6
-    expect(await poster.locator(".together-poster-name").evaluate(el => parseFloat(getComputedStyle(el).fontSize)) * await drawn()).toBeGreaterThanOrEqual(9);
+    expect(await name.evaluate(el => parseFloat(getComputedStyle(el).fontSize)) * await drawn()).toBeGreaterThanOrEqual(9);
     await wheel(-120, scale => scale > 0.7);
-    await expect(body.locator("[data-huddle-poster]")).toHaveCount(0);
-    await expect(body.locator(".meeting-lobby")).toBeVisible();
+    await expect(body.locator(".meeting-quick")).toBeVisible();
+    await expect(body.locator(".meeting-footbar")).toBeVisible();
   } finally { await host.context.close(); }
 });

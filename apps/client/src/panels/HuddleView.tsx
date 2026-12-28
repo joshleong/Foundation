@@ -48,7 +48,6 @@ import { recordHuddle } from "../timeline/recordHuddle";
 import { openMeetingTimeline } from "../timeline/model";
 import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
 import { MeetingGlyph } from "./MeetingGlyph";
-import { TogetherPoster } from "./Together";
 import { AgentPortals, CadControl, findPortal, MeetingCad, PortalControls, PortalHandle } from "./MeetingPortals";
 
 export function HuddleBody({ panel }: { panel: PanelMeta }) {
@@ -208,8 +207,20 @@ function quickAdd(room: HuddleRoom, { name, council }: QuickAgent) {
   void ready();
 }
 
-/** a huddle’s card drawn under this scale shows its poster: its words would be under 6 px on screen */
-const POSTER_BELOW = 0.45;
+/** a preview someone is watching stays connected this long after its card leaves the screen, so a look round the grid
+ *  comes back to the same picture */
+const LINGER_MS = 10_000;
+
+/** true while `on`, and for a while after */
+function useLinger(on: boolean, ms: number) {
+  const [held, setHeld] = useState(on);
+  useEffect(() => {
+    if (on) return setHeld(true);
+    const t = setTimeout(() => setHeld(false), ms);
+    return () => clearTimeout(t);
+  }, [on, ms]);
+  return on || held;
+}
 
 function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const host = useRef<HTMLDivElement>(null);
@@ -230,9 +241,11 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const onScreen = useOnScreen(host, liveOnly || (inThis && !FLOWFORM) ? 0 : 0.25);
   const live = panel.huddle?.people ?? [];
   const grid = !FLOWFORM && !fromChat;
-  // drawn too small to read (the grid zoomed far out): the card wears its poster
-  const near = useOnScreen(host, 0);
-  const readable = useOnScreen(host, POSTER_BELOW);
+  // Drawn small, the card keeps its people and their pictures where they are; its words rest (meetingStack.css "far").
+  const near = useLinger(useOnScreen(host, 0), LINGER_MS);
+  // once its people have been looked up, panning away does not send them off
+  const [met, setMet] = useState(false);
+  useEffect(() => { if (onScreen) setMet(true); }, [onScreen]);
   const privateRoom = grid && panel.meeting?.private === true;
   const sharedLive = live.length > 0 || Boolean(panel.huddle?.liveSince && (!fromChat || !panel.huddle.lastEndedAt));
   const privateCall = privateRoom && inThis;
@@ -265,7 +278,8 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const restricted = privateRoom && access?.path === path ? access.room : undefined;
   const previewLive = privateRoom ? Boolean(restricted?.people.length || restricted?.liveSince) : sharedLive;
   const canWatch = !inThis && !locked;
-  const watchPreview = canWatch && onScreen && previewLive && !startedReview;
+  // a preview starts at a size worth watching, and then stays at any size
+  const watchPreview = canWatch && (onScreen || (!FLOWFORM && !!watch && near)) && previewLive && !startedReview;
   const admitted = useCalmAdmit(!FLOWFORM && watchPreview);
   const shouldWatch = canWatch && (!!startedReview || (FLOWFORM ? watchPreview : admitted));
   useEffect(() => {
@@ -486,7 +500,6 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   );
   return (
     <div ref={host} className={grid ? "huddle-body meeting-room meeting-stack" : "huddle-body"}>
-      {grid && near && !readable && <TogetherPoster name={panel.name} people={privateRoom && !connected ? [] : people} live={isLive} seed={panel.id} />}
       {grid && !liveOnly && connected && room && view.agents.length > 0 && <AgentPortals room={room} host={host} canMove={canPresent} />}
       {!grid && <div className="huddle-head">{status}</div>}
       {tab === "schedule" && grid && liveOnly ? (
@@ -512,13 +525,14 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
           {grid && !inThis && !review && !readOnly && view.status !== "error" && (isLive ? <DesktopDownload /> : <MeetingLobby name={panel.name} me={me}
             privateRoom={privateRoom} liveOnly={liveOnly}
             previous={!liveOnly || (canSave && !privateRoom) ? () => setTab("archive") : undefined}
-            place={onScreen && !privateRoom ? { board: boardId, portal: panel.id } : undefined}
+            place={(onScreen || met) && !privateRoom ? { board: boardId, portal: panel.id } : undefined}
             start={sharedHelpers || !liveOnly ? agent => void join(agent) : undefined}
             capture={canSave && !privateRoom ? { media: recordMedia, change: setRecordMedia } : undefined}
             council={sharedHelpers ? () => void join(true) : !liveOnly ? () => setTab("review") : undefined}
-            invitation={!liveOnly && panel.meeting && onScreen && board && !board.isReadOnly ?
+            invitation={!liveOnly && panel.meeting && (onScreen || met) && board && !board.isReadOnly ?
               <InvitationStatus board={boardId} portal={panel.id} open={() => setTab("schedule")} /> : undefined} />)}
           {grid && inThis && joined && view.status !== "error" && <MeetingConnection room={joined} view={view} />}
+          {grid && (inThis || isLive) && <span className="huddle-far-name" data-ink-kept aria-hidden><span className="f-dot is-ok" /><span>{panel.name}</span></span>}
         </>
       ) : tab === "notes" ? (
         <Notes faces={grid} lines={view.lines} canType={!review && (!liveOnly || inThis) && (room ? view.status === "live" : Boolean(panel.huddle?.lastEndedAt))} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />

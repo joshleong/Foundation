@@ -32,6 +32,7 @@ import { GridTablesTree, useOpenGridTables } from "../sheets/GridTablesTree";
 import { useGridNotes } from "../notes/gridNotes";
 import { useGridTables } from "../sheets/gridTables";
 import { GridContents } from "./GridContents";
+import { displayItems, GridStreamMark } from "../presentation/Stream";
 import { goChat, goSettings, type Place } from "../lib/place";
 import { ProfileFoot } from "./Profile";
 import { initials } from "./Presence";
@@ -444,6 +445,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           ]
         : []),
       ...(mine && CREATE_LIVE && !FLOWFORM && (note || !isPageKind(b.kind ?? "grid")) ? [{ icon: "＋", label: `New ${what} inside`, action: () => onNew(note ? "note" : "grid", b.id) }] : []),
+      ...displayItems(b, viewer),
       { divider: true as const },
       ...(!viewer && !FLOWFORM && !note
         ? [
@@ -575,6 +577,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             </span>
             {/* who else is on it, people and agents (2026-11-21) */}
             <HereStack boardId={b.id} me={user.id} />
+            <GridStreamMark id={b.id} />
             {b.id === LOCAL_GRID_ID && <LocalRowDot />}
             {!tree && parent && <span className="pane-when" title={parent.name}>{parent.name}</span>}
             {tree && kids.length > 0 && count === 0 && <span className="pane-when">{kids.length}</span>}
