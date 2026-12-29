@@ -130,7 +130,7 @@ const PLACES: Record<PlaceArtId, Art> = {
 };
 
 /** how thick it is: the solid again, a step further each time (px of the 28 × 28 drawing) */
-const DEPTH = [2, 1.35, 0.7];
+const DEPTH = [2, 1.6, 1.2, 0.8, 0.4];
 
 export function ToolArt({ tool, size = 28 }: { tool: ToolArtId | PlaceArtId; size?: number }) {
   const { solid, on } = { ...PLACES, ...TOOLS }[tool];

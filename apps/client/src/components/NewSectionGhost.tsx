@@ -36,7 +36,8 @@ export function NewSectionGhost({ side, box, zoom, span, name = "New section", s
 }) {
   const seen = { w: box.width * zoom, h: box.height * zoom };
   // a low band has room for one line, a sliver for none
-  const room = seen.h < 24 || seen.w < 70 ? "none" : seen.h < 84 || seen.w < 210 ? "line" : "all";
+  // (beside a section the words stand clear above its +, which takes height)
+  const room = seen.h < 24 || seen.w < 70 ? "none" : seen.h < (side === "right" || side === "left" ? 240 : 84) || seen.w < 210 ? "line" : "all";
   const face = { ...box, "--px": `${1 / zoom}px` } as CSSProperties;
   return (
     <div className="new-section-ghost" data-new-section={side} data-room={room} aria-hidden style={face}>

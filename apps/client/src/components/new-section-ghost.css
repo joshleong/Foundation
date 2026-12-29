@@ -22,6 +22,13 @@
 .new-section-ghost[data-new-section="left"] { --from: inset(0 0 0 100% round var(--radius-pane)); }
 .new-section-ghost[data-new-section="below"] { --from: inset(0 0 100% 0 round var(--radius-pane)); }
 .new-section-ghost[data-new-section="above"] { --from: inset(100% 0 0 0 round var(--radius-pane)); }
+/* its words stand by the + it opens from, clear of that +'s own tip: a section often fills the window, and the middle of
+   the next one is past its edge */
+.new-section-ghost[data-new-section="right"] { place-content: center start; padding: 0 calc(24 * var(--px)); }
+.new-section-ghost[data-new-section="left"] { place-content: center end; padding: 0 calc(24 * var(--px)); }
+.new-section-ghost[data-room="all"]:is([data-new-section="right"], [data-new-section="left"]) { padding-bottom: calc(120 * var(--px)); }
+.new-section-ghost[data-room="all"][data-new-section="below"] { place-content: start center; padding-top: calc(16 * var(--px)); }
+.new-section-ghost[data-room="all"][data-new-section="above"] { place-content: end center; padding-bottom: calc(24 * var(--px)); }
 @keyframes nsg-open {
   from { clip-path: var(--from); }
   to { clip-path: inset(0 round var(--radius-pane)); }
