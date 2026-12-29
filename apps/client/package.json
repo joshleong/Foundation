@@ -12,8 +12,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-timeout=300000 --import tsx test/*.test.ts",
-    "e2e": "playwright test -c e2e/playwright.config.ts"
+    "test": "node ../../scripts/in-temp.mjs --test --test-timeout=300000 --import tsx test/*.test.ts",
+    "e2e": "node ../../scripts/in-temp.mjs ../../node_modules/@playwright/test/cli.js test -c e2e/playwright.config.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.1",

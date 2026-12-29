@@ -34,7 +34,7 @@ export const FAR_ZOOM = 0.35;
  */
 export const RASTER_STEPS = [1, 0.5, 0.25, 0.125] as const;
 const RASTER_FALL = 0.45;
-const RASTER_SOFT = 2;
+export const RASTER_SOFT = 2;
 export function rasterStep(scale: number, current: number, moving = false): number {
   let step = current;
   // up: the smallest step that still covers the zoom

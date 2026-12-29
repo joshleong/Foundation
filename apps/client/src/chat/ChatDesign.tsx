@@ -28,6 +28,7 @@ import { ReplayDemo } from "../panels/ReplayDesign";
 import { ChatCardDemo } from "../panels/ChatCardDesign";
 import { InboxDemo } from "./tabs/InboxDesign";
 import { SideMenuDemo } from "./SideMenuDesign";
+import { DEMO_PROFILES } from "../login/demoProfiles";
 import { ChatServerNoteView, ChatSignInView } from "./ChatServer";
 import { ChatServerSettingView } from "../settings/ChatServerSetting";
 import { chatServerName, FORM_CHAT_SERVER } from "./serverLogic";
@@ -230,6 +231,12 @@ export function ChatServerDemo() {
         <p className="chat-demo-cap">A chat server · sign in</p>
         <div className="chat-server-demo-card">
           <ChatSignInView server={chatServerName(FORM_CHAT_SERVER.origin)} config={{ google: true, devLogin: false, app: true }} onGoogle={noop} onSettings={noop} />
+        </div>
+      </div>
+      <div>
+        <p className="chat-demo-cap">A chat server · sign in, on a computer with several browser profiles</p>
+        <div className="chat-server-demo-card" data-design-chat-profiles>
+          <ChatSignInView server={chatServerName(FORM_CHAT_SERVER.origin)} config={{ google: true, devLogin: false, app: true }} profiles={DEMO_PROFILES} onGoogle={noop} onSettings={noop} />
         </div>
       </div>
       <div>

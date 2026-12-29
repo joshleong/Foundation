@@ -1161,6 +1161,130 @@ async fn exchange(base: &str, body: Value) -> (u16, Value) {
     (status, res.json().await.unwrap_or(Value::Null))
 }
 
+// ---------------------------------------------------------------- files bigger than one request (big_files.rs)
+
+const PART: usize = 4 * 1024 * 1024;
+
+async fn put_part(base: &str, who: &Who, id: &str, n: usize, body: Vec<u8>) -> u16 {
+    reqwest::Client::new().put(format!("{base}/api/files/parts/{id}/{n}")).bearer_auth(&who.token).body(body).send().await.unwrap().status().as_u16()
+}
+fn beginning(board: &str, mime: &str, size: usize, request: &str) -> Option<Value> {
+    Some(json!({ "board": board, "name": "film.mp4", "mime": mime, "size": size, "request_id": request }))
+}
+
+#[tokio::test]
+async fn a_file_bigger_than_a_request_goes_up_and_comes_down_in_parts() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    let bytes: Vec<u8> = (0..PART * 2 + 1000).map(|i| (i % 251) as u8).collect();
+    let part = |n: usize| bytes[n * PART..bytes.len().min((n + 1) * PART)].to_vec();
+    let parts = "/api/files/parts";
+
+    let (s, up) = call("POST", &base, parts, &ada, beginning("company", "video/mp4", bytes.len(), "one")).await;
+    assert_eq!(s, 200, "{up}");
+    assert_eq!((up["upload"]["part"].as_u64(), &up["upload"]["have"]), (Some(PART as u64), &json!([])));
+    let id = up["upload"]["id"].as_str().unwrap().to_string();
+    let finish = format!("{parts}/{id}/finish");
+
+    // parts come in any order; a part of the wrong length, one it hasn't got, and anyone else's are refused
+    assert_eq!(put_part(&base, &ada, &id, 2, part(2)).await, 200);
+    assert_eq!(put_part(&base, &ada, &id, 0, part(0)).await, 200);
+    assert_eq!(put_part(&base, &ada, &id, 1, part(2)).await, 400);
+    assert_eq!(put_part(&base, &ada, &id, 3, part(2)).await, 400);
+    assert_eq!(put_part(&base, &kai, &id, 1, part(1)).await, 404);
+    assert_eq!(call("POST", &base, &finish, &kai, None).await.0, 404);
+    // short of a part it is no file, to its uploader either
+    assert_eq!(call("POST", &base, &finish, &ada, None).await.0, 409);
+    assert_eq!(file(&base, &ada, &format!("/files/{id}"), &[("range", "bytes=0-")]).await.status().as_u16(), 404);
+
+    // a retry is told what is here, and sends the rest
+    let (_, again) = call("POST", &base, parts, &ada, beginning("company", "video/mp4", bytes.len(), "one")).await;
+    assert_eq!(again["upload"], json!({ "id": id, "part": PART, "have": [0, 2] }));
+    assert_eq!(put_part(&base, &ada, &id, 1, part(1)).await, 200);
+    let (s, done) = call("POST", &base, &finish, &ada, None).await;
+    assert_eq!(s, 200, "{done}");
+    assert_eq!((done["file"]["size"].as_u64(), &done["file"]["url"], &done["file"]["board_id"]), (Some(bytes.len() as u64), &json!(format!("/files/{id}")), &json!("company")));
+    // finishing twice is one file, and a finished file's bytes are not written again
+    assert_eq!(call("POST", &base, &finish, &ada, None).await.1, done);
+    assert_eq!(put_part(&base, &ada, &id, 0, vec![0; PART]).await, 404);
+
+    // read by a teammate: no range says the size, a range answers at most one part, and may cross two
+    let path = format!("/files/{id}");
+    let bare = file(&base, &kai, &path, &[]).await;
+    assert_eq!((bare.status().as_u16(), bare.headers()["content-range"].to_str().unwrap()), (416, format!("bytes */{}", bytes.len()).as_str()));
+    for (range, from, to) in [("bytes=0-", 0, PART - 1), ("bytes=4194300-4194309", 4194300, 4194309), ("bytes=8388608-", PART * 2, bytes.len() - 1), ("bytes=-10", bytes.len() - 10, bytes.len() - 1), ("bytes=100-99999999", 100, PART + 99)] {
+        let got = file(&base, &kai, &path, &[("range", range)]).await;
+        assert_eq!(got.status().as_u16(), 206, "{range}");
+        assert_eq!(got.headers()["content-range"].to_str().unwrap(), format!("bytes {from}-{to}/{}", bytes.len()));
+        assert_eq!((got.headers()["content-type"].to_str().unwrap(), got.headers()["x-content-type-options"].to_str().unwrap()), ("video/mp4", "nosniff"));
+        assert!(got.bytes().await.unwrap() == bytes[from..=to], "{range}");
+    }
+    assert_eq!(file(&base, &kai, &path, &[("range", "bytes=99999999-")]).await.status().as_u16(), 416);
+    assert_eq!(reqwest::get(format!("{base}{path}")).await.unwrap().status().as_u16(), 401);
+
+    // the same bytes again from the same person are the same file, and are kept once
+    let (_, twin) = call("POST", &base, parts, &ada, beginning("company", "video/mp4", bytes.len(), "two")).await;
+    let twin = twin["upload"]["id"].as_str().unwrap().to_string();
+    for n in 0..3 {
+        assert_eq!(put_part(&base, &ada, &twin, n, part(n)).await, 200);
+    }
+    assert_eq!(call("POST", &base, &format!("{parts}/{twin}/finish"), &ada, None).await.1["file"]["id"], id.as_str());
+    let (_, sent) = call("POST", &base, parts, &ada, beginning("company", "video/mp4", bytes.len(), "two")).await;
+    assert_eq!(sent["upload"]["have"], json!([0, 1, 2]), "a finished one asks for nothing again");
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    let kept: i64 = sqlx::query_scalar("select count(*) from chat_file_parts").fetch_one(&pool).await.unwrap();
+    assert_eq!(kept, 3);
+
+    // what can't begin: too big, small enough to send whole, another file's request, a grid they can only read
+    let (s, big) = call("POST", &base, parts, &ada, beginning("company", "video/mp4", 256 * 1024 * 1024 + 1, "three")).await;
+    assert!(s == 413 && big["error"].as_str().unwrap().contains("256 MB"), "{s} {big}");
+    assert_eq!(call("POST", &base, parts, &ada, beginning("company", "video/mp4", PART, "four")).await.0, 400);
+    assert_eq!(call("POST", &base, parts, &ada, beginning("company", "video/mp4", PART + 9, "one")).await.0, 400);
+    let (_, open) = call("POST", &base, parts, &kai, beginning("company", "video/mp4", PART + 1, "kais")).await;
+    let open = open["upload"]["id"].as_str().unwrap().to_string();
+    for n in 0..2 {
+        assert_eq!(put_part(&base, &kai, &open, n, bytes[..if n == 0 { PART } else { 1 }].to_vec()).await, 200);
+    }
+    call("POST", &base, "/api/boards/company/people", &boss, Some(json!({ "userId": kai.id, "role": "viewer" }))).await;
+    assert_eq!(call("POST", &base, parts, &kai, beginning("company", "video/mp4", PART + 1, "five")).await.0, 403);
+    assert_eq!(call("POST", &base, &format!("{parts}/{open}/finish"), &kai, None).await.0, 403, "made view-only since it began");
+
+    // a day on, what was never finished is cleared; a finished file never is
+    sqlx::query("update chat_file_uploads set created_at = 0").execute(&pool).await.unwrap();
+    call("POST", &base, parts, &ada, beginning("company", "video/mp4", PART + 1, "six")).await;
+    let left: Vec<String> = sqlx::query_scalar("select distinct file_id from chat_file_parts").fetch_all(&pool).await.unwrap();
+    assert_eq!(left, [id]);
+}
+
+#[tokio::test]
+async fn a_picture_bigger_than_a_request_keeps_its_size_and_is_scaled() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    // noise doesn't compress: a PNG of 1400 x 1100 is about 4.6 MB
+    let mut x = 7u32;
+    let noise = image::RgbImage::from_fn(1400, 1100, |_, _| {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        image::Rgb([(x >> 24) as u8, (x >> 16) as u8, (x >> 8) as u8])
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    noise.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    let bytes = out.into_inner();
+    assert!(bytes.len() > PART);
+    let (_, up) = call("POST", &base, "/api/files/parts", &ada, beginning("chat", "image/png", bytes.len(), "p")).await;
+    let id = up["upload"]["id"].as_str().unwrap().to_string();
+    for (n, b) in bytes.chunks(PART).enumerate() {
+        assert_eq!(put_part(&base, &ada, &id, n, b.to_vec()).await, 200);
+    }
+    let (s, done) = call("POST", &base, &format!("/api/files/parts/{id}/finish"), &ada, None).await;
+    assert_eq!((s, done["file"]["width"].as_u64(), done["file"]["height"].as_u64()), (200, Some(1400), Some(1100)), "{done}");
+    let small = file(&base, &ada, &format!("/files/{id}?w=512"), &[]).await;
+    assert_eq!((small.status().as_u16(), small.headers()["x-image-level"].to_str().unwrap()), (200, "512"));
+}
+
 /// a running instance whose pool has never connected: for what the server decides before it needs its database
 async fn instance_without_a_database(mut cfg: Config) -> String {
     cfg.database_url = "postgres://postgres@127.0.0.1:1/none".into();
@@ -1184,7 +1308,7 @@ async fn the_new_routes_are_there_and_answer_only_the_signed_in() {
         let res = c.get(format!("{base}{path}")).send().await.unwrap();
         assert_eq!(res.status().as_u16(), 401, "{path}");
     }
-    for path in ["/api/files?board=chat&name=x.png", "/api/chat/messages/m_1/pin"] {
+    for path in ["/api/files?board=chat&name=x.png", "/api/files/parts/f_1/finish", "/api/chat/messages/m_1/pin"] {
         let res = c.post(format!("{base}{path}")).header("content-type", "application/json").body("{}").send().await.unwrap();
         assert_eq!(res.status().as_u16(), 401, "{path}");
     }
@@ -1192,6 +1316,41 @@ async fn the_new_routes_are_there_and_answer_only_the_signed_in() {
     let pre = c.get(format!("{base}/auth/config")).header("origin", "http://localhost:31440").send().await.unwrap();
     let exposed = pre.headers().get("access-control-expose-headers").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     assert!(exposed.contains("x-image-level") && exposed.contains("etag"), "{exposed}");
+}
+
+/// RUSTSEC-2026-0650's own example: JSON that wraps itself in serde_json's private raw-value marker, layer in layer
+fn wrapped_in_raw_values(layers: usize) -> String {
+    let mut nested = "1".to_string();
+    for _ in 0..layers {
+        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120)).replace('\\', "\\u005c").replace('"', "\\u0022");
+        nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    nested
+}
+
+/// needs no Postgres: the routes that read any JSON refuse such a body as they would any other, and go on answering
+#[tokio::test]
+async fn a_body_wrapped_in_raw_values_is_refused_like_any_other() {
+    let base = instance_without_a_database(config("unused")).await;
+    let c = reqwest::Client::new();
+    let body = wrapped_in_raw_values(150);
+    assert!(body.len() < 2 * 1024 * 1024, "under the body limit, so it is the JSON that is refused: {}", body.len());
+    for path in [
+        "/api/boards",
+        "/api/boards/import",
+        "/api/boards/studio",
+        "/api/boards/studio/people",
+        "/api/boards/studio/members",
+        "/api/boards/studio/archive",
+        "/api/boards/studio/agents",
+        "/api/boards/studio/agents/role",
+        "/api/boards/studio/agents/remove",
+    ] {
+        let post = |body: String| c.post(format!("{base}{path}")).header("content-type", "application/json").body(body).send();
+        let res = post(body.clone()).await.unwrap_or_else(|e| panic!("{path}: no answer: {e}"));
+        assert!(res.status().is_client_error(), "{path}: {}", res.status());
+        assert_eq!(post("{}".into()).await.unwrap().status().as_u16(), 401, "{path}: still answering, and only the signed in");
+    }
 }
 
 /// needs no Postgres: the exchange decides who a token is before it touches the database

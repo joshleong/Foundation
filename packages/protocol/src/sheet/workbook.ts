@@ -4,13 +4,13 @@
  */
 
 import {
-  AstNode,
-  CellRef,
-  CellValue,
+  type AstNode,
+  type CellRef,
+  type CellValue,
   FormulaError,
-  NameRef,
-  NameValue,
-  RangeRef,
+  type NameRef,
+  type NameValue,
+  type RangeRef,
   collectRefs,
   evaluate,
   parseFormula,

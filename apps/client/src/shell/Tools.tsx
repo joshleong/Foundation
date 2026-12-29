@@ -54,12 +54,10 @@ import { glyphOf } from "../lib/hits";
 import { useBoardTick } from "./Presence";
 import { HISTORY, POSTS, RUNNING, STANDING } from "../settings/SettingsPage";
 import { ReleaseHistory, ReleaseNow } from "../settings/ReleaseHistory";
-import { releaseAt, sinceRelease } from "../settings/history";
+import { sinceRelease } from "../settings/history";
 import { releaseKind } from "../settings/releases";
 import { ReleaseCard, ReleaseKindGlyph } from "../settings/ReleasePage";
 
-/** the commit a release was cut from → its version: the Code face marks where releases were cut */
-const RELEASE_AT = releaseAt(HISTORY);
 import { BrowserGlyph, ChangesGlyph, ExpandGlyph, FilesGlyph, T3Glyph, TerminalGlyph } from "./glyphs";
 import { openAppTab } from "../lib/grids";
 import { frameAllow, frameFor } from "../panels/frameSandbox";
@@ -454,6 +452,8 @@ interface Commit {
   author: string;
   subject: string;
   body: string;
+  /** the version cut from it, by the checkout's tags (the bundled history stops at the last file committed) */
+  release?: string;
 }
 
 const when = (iso: string) => {
@@ -515,9 +515,9 @@ function ChangesTool() {
                         {day} <span>{log.commits.filter((x) => dayOf(x.at) === day).length}</span>
                       </div>
                     )}
-                    {RELEASE_AT(c.hash) && (
-                      <div className="history-cut" data-release-cut={RELEASE_AT(c.hash)}>
-                        <span className="history-pill">{RELEASE_AT(c.hash)}</span> released from here
+                    {c.release && (
+                      <div className="history-cut" data-release-cut={c.release}>
+                        <span className="history-pill">{c.release}</span> released from here
                       </div>
                     )}
                     <button className="tool-log-head has-kind" onClick={() => setOpen(open === c.hash ? null : c.hash)} aria-expanded={open === c.hash}>
@@ -540,7 +540,7 @@ function ChangesTool() {
             POSTS.length === 0 ? <p className="tool-note">No release notes yet: they go in docs/blog/&lt;version&gt;.md.</p> : POSTS.map((p) => <ReleaseCard key={p.version} post={p} running={p.version === RUNNING} />)
           ) : (
             <>
-              <ReleaseNow st={STANDING} posts={POSTS} unreleased={STANDING.kind !== "checkout" ? [] : log === null ? null : sinceRelease(log.commits, STANDING.release?.sha)} />
+              <ReleaseNow st={STANDING} posts={POSTS} unreleased={STANDING.kind !== "checkout" ? [] : log === null ? null : sinceRelease(log.commits, log.commits.find((c) => c.release)?.hash ?? STANDING.release?.sha)} />
               <ReleaseHistory releases={HISTORY} posts={POSTS} running={STANDING.kind === "release" ? STANDING.version : ""} />
             </>
           ))}

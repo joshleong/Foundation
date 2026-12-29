@@ -13,6 +13,7 @@
  * The view is live (one WebGL context) while something changes and for a moment after, then a still (cad/parts.ts).
  * The file is read the way its own card reads it (panels/fileCard.ts, presigned on the Beta line).
  */
+import { Loading } from "../components/Loading";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isNight, onLook } from "@foundation/ui";
 import { HAZARD_WORD, partKey, partsLit, type CheckFocus, type CheckItem, type CheckRow, type ChecklistModel as ModelLink, type ChecklistRun, type LitPart, type PartTone } from "@foundation/protocol";
@@ -357,7 +358,7 @@ export function ChecklistModel({
         onDoubleClick={() => onFocus(null)}
       >
         {!live && still && <img className="ckmodel-still" src={still} alt={`${name}, its parts lit`} draggable={false} />}
-        {!got && !err && <p className="ckmodel-wait">{url || given ? "Reading the model…" : "The model's card isn't on this grid."}</p>}
+        {!got && !err && <p className="ckmodel-wait">{url || given ? <Loading>Reading the model…</Loading> : "The model's card isn't on this grid."}</p>}
         {err && <p className="ckmodel-wait">{err}</p>}
         {got && (
           <svg className="ckmodel-leaders" width={callouts.w} height={callouts.h} aria-hidden>

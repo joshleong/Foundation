@@ -11,7 +11,7 @@
 
 import { PinGlyph, SearchGlyph } from "./glyphs";
 import { keys } from "../lib/keys";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SearchHit } from "@foundation/protocol";
 import { api, search } from "../lib/api";
 import { WIDTHS, pinSearch, setUi, toast, useUi } from "../state/ui";
@@ -81,7 +81,13 @@ function Pane({ mode }: { mode: "pinned" | "pop" }) {
   const ui = useUi();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [hits, setHits] = useState<SearchHit[]>([]);
+  /** the results, and the words they answer (the ones on screen while the next are on their way) */
+  const [{ hits, term: answered }, setFound] = useState<{ hits: SearchHit[]; term: string }>({ hits: [], term: "" });
+  /** the result Enter opens, once the arrows chose one: until then it is the first */
+  const [picked, setPicked] = useState<string | null>(null);
+  /** Enter pressed before the results came: the first of them opens as they do */
+  const eager = useRef(false);
+  const list = useId();
   const [recent, setRecent] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -117,7 +123,7 @@ function Pane({ mode }: { mode: "pinned" | "pop" }) {
     const term = q.trim();
     if (!term) {
       // a search cut short by clearing the box leaves no dots behind
-      setHits([]);
+      setFound({ hits: [], term: "" });
       setLoading(false);
       return;
     }
@@ -125,8 +131,8 @@ function Pane({ mode }: { mode: "pinned" | "pop" }) {
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        setHits((await search(term, board, false, ctrl.signal)).hits);
-        setHits((await search(term, board, true, ctrl.signal)).hits);
+        setFound({ hits: (await search(term, board, false, ctrl.signal)).hits, term });
+        setFound({ hits: (await search(term, board, true, ctrl.signal)).hits, term });
       } catch {
         /* aborted */
       } finally {
@@ -153,6 +159,44 @@ function Pane({ mode }: { mode: "pinned" | "pop" }) {
   const images = shown.filter((h) => pictureOf(h));
   const rest = shown.filter((h) => !images.includes(h));
 
+  // the field keeps the caret; the arrows move along the results and Enter opens one, as in ⌘K and Find in grids
+  const order = [...images, ...rest];
+  const listed = filter !== "place" && filter !== "flowform";
+  const at = !listed ? -1 : picked === null ? (q.trim() && order.length ? 0 : -1) : order.findIndex((h) => h.id === picked);
+  const open = (h: SearchHit) => {
+    if (pop) close();
+    openHit(h);
+  };
+  useLayoutEffect(() => {
+    if (picked !== null) document.getElementById(`${list}-${at}`)?.scrollIntoView({ block: "nearest" });
+  }, [list, at, picked]);
+  useEffect(() => {
+    if (!eager.current || answered !== q.trim() || !order.length) return;
+    eager.current = false;
+    open(order[0]);
+  }, [answered, hits]);
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape") {
+      if (q) write("");
+      else close(true);
+    } else if (e.key === "Enter" && listed) {
+      e.preventDefault();
+      if (answered !== q.trim()) eager.current = true;
+      else if (at >= 0) open(order[at]);
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && listed && order.length) {
+      e.preventDefault();
+      const next = e.key === "ArrowDown" ? (at + 1) % order.length : (at <= 0 ? order.length : at) - 1;
+      setPicked(order[next].id);
+    }
+  };
+  const write = (words: string) => {
+    eager.current = false;
+    setPicked(null);
+    setQ(words);
+  };
+  const spot = (h: SearchHit) => ({ id: `${list}-${order.indexOf(h)}`, next: order[at] === h });
+
   return (
     <aside
       ref={box}
@@ -161,6 +205,8 @@ function Pane({ mode }: { mode: "pinned" | "pop" }) {
       role={pop ? "dialog" : undefined}
       aria-label="Search"
       data-search-mode={mode}
+      // from a result, a chip or a button; in the field Esc clears the words first (a drag under way takes Esc itself)
+      onKeyDown={(e) => e.key === "Escape" && e.target !== input.current && close(true)}
     >
       {!pop && <FloorEdge side="left" value={ui.searchW} {...WIDTHS.search} onChange={(w) => setUi({ searchW: w })} label="Search" />}
       <header className="search-head">
@@ -173,8 +219,10 @@ function Pane({ mode }: { mode: "pinned" | "pop" }) {
           aria-label="Search grids, files, apps, Slack, and GitHub"
           value={q}
           placeholder="Try “stator”, a file's name, an app, a channel…"
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && (q ? setQ("") : close(true))}
+          aria-controls={list}
+          aria-activedescendant={at < 0 ? undefined : `${list}-${at}`}
+          onChange={(e) => write(e.target.value)}
+          onKeyDown={onKey}
         />
         {loading && <span className="thinking-dots" aria-hidden><i /><i /><i /></span>}
         <button type="button" className={`top-btn${pop ? "" : " is-on"}`} onClick={() => pinSearch(pop)} data-tip={pop ? "Pin to the right" : "Unpin: back over the bar"} aria-label={pop ? "Pin search to the right" : "Unpin search"} aria-pressed={!pop} data-search-pin>
@@ -197,7 +245,7 @@ function Pane({ mode }: { mode: "pinned" | "pop" }) {
       </div>
       {filter === "place" && <PlacesBrowser board={board} filter={q.trim()} />}
       {filter === "flowform" && <FlowformBrowser filter={q} />}
-      <div className="search-results" hidden={filter === "place" || filter === "flowform"}>
+      <div id={list} className="search-results" hidden={filter === "place" || filter === "flowform"}>
         {!q.trim() && shown.length > 0 && <div className="pane-eyebrow">Recent on this grid</div>}
         {q.trim() && !loading && shown.length === 0 && (
           <div className="pane-empty is-create" data-search-empty>
@@ -219,7 +267,7 @@ function Pane({ mode }: { mode: "pinned" | "pop" }) {
         {images.length > 0 && (
           <div className="search-tiles">
             {images.map((h) => (
-              <Draggable key={h.id} hit={h} className="search-tile">
+              <Draggable key={h.id} hit={h} className="search-tile" {...spot(h)}>
                 <HitPicture hit={h} width={256} />
                 <span className="search-tile-name" title={h.title}>{h.title}</span>
               </Draggable>
@@ -227,7 +275,7 @@ function Pane({ mode }: { mode: "pinned" | "pop" }) {
           </div>
         )}
         {rest.map((h) => (
-          <Draggable key={h.id} hit={h} className="search-row">
+          <Draggable key={h.id} hit={h} className="search-row" {...spot(h)}>
             <span className="search-row-glyph" aria-hidden>{glyphOf(h)}</span>
             <span className="search-row-main">
               <span className="search-row-title" title={h.title}>{h.title}</span>
@@ -254,12 +302,17 @@ export function Draggable({
   className,
   children,
   onPress,
+  id,
+  next = false,
 }: {
   hit: SearchHit;
   className: string;
   children: React.ReactNode;
   /** a press that isn't a drag (default: open the hit, as ⌘K does) */
   onPress?: () => void;
+  id?: string;
+  /** the one Enter in the search field opens */
+  next?: boolean;
 }) {
   const clips = useClips();
   const clipped = clips.some((c) => c.id === hit.id);
@@ -272,7 +325,7 @@ export function Draggable({
     onPress: (e) => (e.metaKey || e.ctrlKey ? toggle(e.currentTarget as HTMLElement) : onPress ? onPress() : openHit(hit)),
   });
   return (
-    <button type="button" className={`${className}${clipped ? " is-clipped" : ""}`} data-tip={hit.title} data-hit-id={hit.id} {...pull}>
+    <button type="button" id={id} className={`${className}${clipped ? " is-clipped" : ""}${next ? " is-next" : ""}`} data-tip={hit.title} data-hit-id={hit.id} {...pull}>
       {children}
       <span
         className="clip-btn"

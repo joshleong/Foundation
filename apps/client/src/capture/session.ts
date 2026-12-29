@@ -28,6 +28,8 @@ export interface LiveTake {
   me: number;
   others: number;
   engine: Engine | null;
+  /** its words were wanted, and nothing here can write them down */
+  unwritten: boolean;
   note: string;
   moments: Moment[];
   lines: Line[];
@@ -38,6 +40,7 @@ export interface LiveTake {
 export interface StartOptions extends TakeInputs {
   kind: "video" | "audio";
   engine: Engine | null;
+  unwritten: boolean;
   keepSound: boolean;
   countdown: number;
   /** record a part of what is shared: asked over the page once it is (RecorderHost.tsx) */
@@ -204,7 +207,7 @@ export function startSession(opts: StartOptions): void {
 
   own = {
     take, listener: null, tick: () => {}, saved: Date.now(), timer: 0,
-    state: { id, kind: opts.kind, phase: "choosing", ms: 0, count: 0, mic: opts.mic, sound: opts.sound, camera: !!opts.camera, me: 0, others: 0, engine: opts.engine, note: "", moments: [], lines: [], missed: 0, said: null },
+    state: { id, kind: opts.kind, phase: "choosing", ms: 0, count: 0, mic: opts.mic, sound: opts.sound, camera: !!opts.camera, me: 0, others: 0, engine: opts.engine, unwritten: opts.unwritten, note: "", moments: [], lines: [], missed: 0, said: null },
   };
   own.tick = () => {
     if (!own) return;

@@ -14,7 +14,7 @@
 //!   origin takes a one-time 30-second ticket); who wrote a message is the session's to say; a DM or private channel
 //!   reaches only its members, admins included; writes carry `request_id`; removing a message needs `confirm` and
 //!   keeps the row; a page elsewhere can't use the cookie (Origin checked on writes and sockets).
-//! - **Files** live in Postgres too (`files.rs`, 4 MB each): a file reaches its uploader and the readers of a message
+//! - **Files** live in Postgres too (`files.rs`, `big_files.rs`): a file reaches its uploader and the readers of a message
 //!   that carries it, and is archived, never deleted. **Link previews** (`preview.rs`) never fetch a private,
 //!   loopback or link-local address. **Who is where** (`whereabouts.rs`) is what each window says of itself, named by
 //!   its account. **The sign-in exchange** (`exchange.rs`) takes a Google ID token made for a trusted client.
@@ -26,6 +26,7 @@
 mod access;
 pub mod app_signin;
 pub mod auth;
+pub mod big_files;
 pub mod calendar;
 pub mod chat;
 pub mod config;
@@ -38,6 +39,7 @@ pub mod grids;
 pub mod hub;
 pub mod meet;
 mod section_page;
+mod signin_page;
 pub mod preview;
 pub mod phone;
 pub mod reach;
@@ -155,6 +157,10 @@ pub fn app(st: St) -> Router {
         .route("/api/chat/mentions", get(chat::mentions))
         // the upload reads its own body, to its own limit (4 MB), so the 2 MB default isn't what refuses it
         .route("/api/files", post(files::upload).layer(axum::extract::DefaultBodyLimit::disable()))
+        // a bigger file, in parts (big_files.rs): each part is read to its own exact length
+        .route("/api/files/parts", post(big_files::begin))
+        .route("/api/files/parts/{id}/{n}", axum::routing::put(big_files::part))
+        .route("/api/files/parts/{id}/finish", post(big_files::finish))
         .route("/files/{id}", get(files::serve))
         .route("/api/whereabouts", get(whereabouts::route))
         .route("/chat", get(ws::upgrade))

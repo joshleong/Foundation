@@ -20,9 +20,11 @@
  * Rows are drawn only where they are looked at, so a pulled list of two thousand rows scrolls as a short one.
  */
 
+import { Loading } from "../components/Loading";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { cellFormatAt, formatCellNumber, toCsv } from "@foundation/protocol";
 import { workbook, parseFileRaw, parseImageRaw, isLinkRaw, type Precedent } from "../engine/workbook";
+import { enterCol, tabbed, type TabRun } from "../lib/tabRun";
 import { colToName, FUNCTIONS } from "../engine/formula";
 import { formatValue, yearColumns } from "../lib/cellText";
 import { openExternal, linkLabel } from "../utils/media";
@@ -82,7 +84,7 @@ export function SheetPage({ board, tableId, gridName }: { board: string; tableId
           <BackToGrid onClick={close} />
         </div>
       </header>
-      {table ? <Sheet key={tableId} board={board} table={table} st={st} close={close} scroller={scroller} /> : <div className="note-page-wait sheet-wait">{Object.keys(st.sections).length ? "This table isn't on the grid any more." : "Opening the table…"}</div>}
+      {table ? <Sheet key={tableId} board={board} table={table} st={st} close={close} scroller={scroller} /> : <div className="note-page-wait sheet-wait">{Object.keys(st.sections).length ? "This table isn't on the grid any more." : <Loading size="small">Opening the table…</Loading>}</div>}
       <SheetTabs board={board} st={st} current={tableId} />
     </div>
   );
@@ -212,6 +214,8 @@ function Sheet({ board, table, st, close, scroller }: { board: string; table: Ta
     },
     [canWrite, rawAt],
   );
+  /** a row being typed with Tab: Enter goes back under where it began */
+  const tabRun = useRef<TabRun | null>(null);
   const commit = useCallback(
     (move: "down" | "right" | "left" | "up" | "stay") => {
       if (!editing) return;
@@ -221,8 +225,10 @@ function Sheet({ board, table, st, close, scroller }: { board: string; table: Ta
       pointing.current = null;
       // Enter on the last row makes the next one: a list grows as it is typed
       if (move === "down" && p.r === table.rows - 1 && canWrite) resizeTable(id, table.cols, table.rows + 1);
-      const next = move === "down" ? { c: p.c, r: p.r + 1 } : move === "up" ? { c: p.c, r: p.r - 1 } : move === "right" ? { c: p.c + 1, r: p.r } : move === "left" ? { c: p.c - 1, r: p.r } : p;
+      const col = enterCol(tabRun.current, p.c, p.r);
+      const next = move === "down" ? { c: col, r: p.r + 1 } : move === "up" ? { c: col, r: p.r - 1 } : move === "right" ? { c: p.c + 1, r: p.r } : move === "left" ? { c: p.c - 1, r: p.r } : p;
       const q = move === "down" ? { c: next.c, r: Math.max(0, next.r) } : clamp(next);
+      if (move === "right" || move === "left") tabRun.current = tabbed(tabRun.current, p.c, p.r, q.c);
       setAnchor(q);
       setFar(q);
       reveal(q);
@@ -419,7 +425,8 @@ function Sheet({ board, table, st, close, scroller }: { board: string; table: Ta
         return step(1, 0);
       case "Tab":
         e.preventDefault();
-        return select({ c: anchor.c + (e.shiftKey ? -1 : 1), r: anchor.r });
+        tabRun.current = tabbed(tabRun.current, anchor.c, anchor.r, clamp({ c: anchor.c + (e.shiftKey ? -1 : 1), r: anchor.r }).c);
+        return select({ c: tabRun.current.at, r: anchor.r });
       case "Enter":
       case "F2":
         e.preventDefault();

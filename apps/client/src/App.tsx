@@ -1,3 +1,4 @@
+import { Loading } from "./components/Loading";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { ScreenPage } from "./screens/ScreenPage";
 import { MotionConfig } from "motion/react";
@@ -47,6 +48,9 @@ installKeyboardFit();
 // (a window that streams one grid is that grid and nothing else: presentation/BoardOutput.tsx)
 const boardOutput = !FLOWFORM && new URLSearchParams(window.location.search).has("output");
 if (!boardOutput) startUpdates();
+
+/** the paper before there is anything on it: the loading figure, once the wait is long enough to notice */
+const Boot = () => <div className="boot">{!FLOWFORM && <Loading size="page">Opening Foundation</Loading>}</div>;
 
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash);
@@ -125,7 +129,7 @@ function App() {
     <ScreenPage />
   ) : isDesign ? (
     <>
-      <Suspense fallback={<div className="boot" />}>
+      <Suspense fallback={<Boot />}>
         <DesignPage />
       </Suspense>
       <WindowControls />
@@ -133,7 +137,7 @@ function App() {
     </>
   ) : isPrivacy ? (
     <>
-      <Suspense fallback={<div className="boot" />}>
+      <Suspense fallback={<Boot />}>
         <Privacy />
       </Suspense>
       <Tip />
@@ -141,7 +145,7 @@ function App() {
     </>
   ) : user === undefined && !preview ? (
     <>
-      <div className="boot" />
+      <Boot />
       <ServerSwitch day />
       <WindowControls />
     </>

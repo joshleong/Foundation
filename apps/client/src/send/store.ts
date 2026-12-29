@@ -10,7 +10,7 @@
 import { useSyncExternalStore } from "react";
 import { FLOWFORM } from "../backend/line";
 import { api } from "../lib/api";
-import { probesFor, upsertDevice, upsertTransfer, type Device, type Identity, type SendEvent, type SendInfo, type TailnetPeer, type TeamDevice, type Transfer } from "./model";
+import { probesFor, upsertDevice, upsertTransfer, type Device, type Identity, type Look, type SendEvent, type SendInfo, type TailnetPeer, type TeamDevice, type Transfer } from "./model";
 
 const inShell = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -34,9 +34,13 @@ export interface SendView {
   /** why the tailnet isn't listed (no Tailscale here), shown once */
   tailnetNote: string | null;
   looking: boolean;
+  /** how far the search is, as the shell tells it */
+  look: Look | null;
+  /** when it was last begun */
+  lookedAt: number;
 }
 
-let view: SendView = { ready: false, available: false, identity: null, receiving: false, devices: [], transfers: [], addresses: [], saveDir: "", team: [], tailnet: [], tailnetNote: null, looking: false };
+let view: SendView = { ready: false, available: false, identity: null, receiving: false, devices: [], transfers: [], addresses: [], saveDir: "", team: [], tailnet: [], tailnetNote: null, looking: false, look: null, lookedAt: 0 };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<SendView>) => {
   view = { ...view, ...patch };
@@ -67,6 +71,7 @@ function start(): Promise<void> {
         if (t.direction === "in" && t.state === "done") void import("./arrivals").then((m) => m.takeIn(t, peerName(t.peer.fingerprint, t.peer.alias)));
       }
       else if (e.kind === "receiving") set({ receiving: e.on });
+      else if (e.kind === "looking") set({ look: { asked: e.asked, of: e.of, networks: e.networks }, looking: !e.done });
     });
     void refreshTeam();
   })();
@@ -129,18 +134,27 @@ export async function rename(alias: string): Promise<void> {
   if (view.receiving) void register();
 }
 
-/** look for devices: nearby, the team's, the tailnet's */
+/** the longest a search is waited for, should its end never be told */
+const LOOK_MAX = 20_000;
+let looked = 0;
+
+/** look for devices: nearby, the team's, the tailnet's. The shell tells how far it is, and when it is over */
 export async function lookAround(): Promise<void> {
   if (view.looking) return;
-  set({ looking: true });
+  const mine = ++looked;
+  set({ looking: true, look: null, lookedAt: Date.now() });
+  setTimeout(() => mine === looked && view.looking && set({ looking: false }), LOOK_MAX);
   try {
     const [team, tailnet] = await Promise.all([refreshTeam(), invoke<TailnetPeer[]>("plugin:send|tailnet").then((t) => (set({ tailnet: t, tailnetNote: null }), t)).catch((e) => (set({ tailnetNote: String(e) }), [] as TailnetPeer[]))]);
     await invoke("plugin:send|look_around", { extra: probesFor(team, tailnet, view.identity?.fingerprint ?? null) });
-  } finally {
-    // the engine keeps answering as devices reply; the button is ready again after the scan's window
-    setTimeout(() => set({ looking: false }), 8000);
+  } catch (e) {
+    set({ looking: false });
+    throw e;
   }
 }
+
+/** the devices were asked for: search, unless that was just done */
+export const lookOnce = () => (Date.now() - view.lookedAt < 60_000 ? Promise.resolve() : lookAround());
 
 /** a device by the address a person typed */
 export const addByAddress = (address: string) => invoke<Device>("plugin:send|add", { address }).then((d) => (set({ devices: upsertDevice(view.devices, d) }), d));

@@ -11,6 +11,7 @@
  * The view is this device's (view.ts); the notes are the board's (notes.ts).
  */
 
+import { Loading } from "../components/Loading";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isNight, onLook } from "@foundation/ui";
 import type { CadNote } from "@foundation/protocol";
@@ -556,7 +557,7 @@ export function CadPreview({
     <div className={`cad-view${full ? " is-full" : ""}`}>
       <div ref={box} className={`cad-stage is-${tool}${live ? " is-live" : ""}`} onPointerDown={onDown}>
         {still && <img src={still} alt={`${name} in 3D`} draggable={false} />}
-        {!still && !err && <div className="cad-loading">Reading {name}…</div>}
+        {!still && !err && <div className="cad-loading"><Loading>{`Reading ${name}…`}</Loading></div>}
         {err && <div className="cad-error">{err}</div>}
         {panel && !editingNotes && (full && model
           ? <CadSpecSheet ext={fileOf(panel).ext} feed={panel.feed} facts={model} look={look} up={chosenUp ?? usualUp(model.units)} />

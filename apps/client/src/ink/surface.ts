@@ -8,8 +8,9 @@
  * pictures, whatever they are, and only its letters are see-through, with a canvas of them over it.
  *
  * What it costs: a card is read once, when it is near that size and changed, one a frame. While the camera moves a
- * canvas is painted again for each 6 % of zoom, within BUDGET_MS a frame, the one furthest out of date first; between
- * times the browser scales it. When the camera rests each is painted exactly, on whole device pixels.
+ * canvas is painted again for each 6 % of zoom, within BUDGET_MS a frame (one a frame in WebKit), the one furthest out
+ * of date first; between times the browser scales it. When the camera rests each is painted exactly, on whole device
+ * pixels.
  *
  * A frame asks the page where things are before it changes any of them, and a moving camera asks only about a card it
  * has not measured: to be asked between two changes, the browser lays the whole grid out again each time.
@@ -19,12 +20,16 @@
 import { useEffect } from "react";
 import { onLook } from "@foundation/ui";
 import { FLOWFORM } from "../backend/line";
-import { camera, onCamera } from "../state/camera";
+import { whenStill } from "../lib/still";
+import { camera, onCamera, paintsScaledLayersInFull } from "../state/camera";
 import { HAND_BACK, drawnAsInk } from "./look";
 import { LIVE, readMarks, type InkMarks } from "./marks";
 import { forgetFonts, paintMarks } from "./paint";
 
 const BUDGET_MS = 4;
+/** how many a moving camera paints in a frame. WebKit draws a canvas after the script is done with it, where the budget
+ *  can't see: far out every card comes due at once, and 14 to 30 of them took it 30 to 70 ms (2026-12-27) */
+const MOVING_PAINTS = paintsScaledLayersInFull() ? 1 : Infinity;
 const REPAINT = 0.06;
 const REST_MS = 140;
 /** read this far before it is needed, so the hand-over waits for nothing */
@@ -61,11 +66,16 @@ interface Surface {
 }
 const surfaces = new Map<HTMLElement, Surface>();
 let frame = 0;
-let movedAt = -Infinity;
+/** the camera is on its way. Its rest is counted in frames drawn (lib/still.ts): a stalled one, as the board repaints at
+ *  a step, passed for the end of the zoom and every card was painted exactly in the middle of it */
+let moving = false;
+const still = whenStill(REST_MS, () => {
+  moving = false;
+  wake();
+});
 /** counts the camera's moves, so that each card is measured once for each time it comes to rest */
 let rests = 1;
 const MOVING = -1;
-let rest: ReturnType<typeof setTimeout> | undefined;
 
 const wake = () => {
   if (!frame && surfaces.size) frame = requestAnimationFrame(tick);
@@ -124,7 +134,6 @@ function paint(s: Surface, exact: boolean) {
 
 function tick(now: number) {
   frame = 0;
-  const moving = now - movedAt < REST_MS;
   const dpr = devicePixelRatio || 1;
   let more = false;
   let read = 0;
@@ -162,8 +171,9 @@ function tick(now: number) {
   for (const [s, on] of turn) setInk(s, on);
   due.sort((a, b) => b.by - a.by);
   const t0 = performance.now();
+  let left = moving ? MOVING_PAINTS : Infinity;
   for (const { s } of due) {
-    if (performance.now() - t0 > BUDGET_MS) {
+    if (left-- <= 0 || performance.now() - t0 > BUDGET_MS) {
       more = true;
       break;
     }
@@ -189,9 +199,8 @@ export function inkFit(within: HTMLElement) {
 }
 function moved() {
   rests++;
-  movedAt = performance.now();
-  clearTimeout(rest);
-  rest = setTimeout(wake, REST_MS + 10);
+  moving = true;
+  still.moved();
   wake();
 }
 
@@ -231,7 +240,8 @@ function start() {
     for (const off of offs) off();
     looks?.disconnect();
     looks = null;
-    clearTimeout(rest);
+    still.stop();
+    moving = false;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
   };

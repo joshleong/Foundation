@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use crate::carried;
+use crate::{carried, clipboard};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 /// the stage laid over a screen while a capture is picked, and the strip while a recording runs
@@ -33,9 +33,6 @@ pub const STAGE: &str = "capture";
 /// the tray's small window: Foundation folded down to its clipboard
 pub const WIDGET: &str = "clipboard";
 
-/// the tray's window: this wide, and as tall as the screen's work area, down its right side
-const WIDGET_W: f64 = 440.0;
-const WIDGET_H: f64 = 720.0;
 const STRIP_W: f64 = 640.0;
 const STRIP_H: f64 = 56.0;
 /// one write of a clip: the page sends a long recording in slices no larger than this
@@ -95,6 +92,11 @@ pub struct Capture {
 pub struct ShellInfo {
     /// whether this shell can grab the screen itself
     pub native: bool,
+    /// a clip pulled off the board leaves as files, by the system's own drag (`clip_drag`): a page's drag carries
+    /// none out of WKWebView
+    pub drag: bool,
+    /// the asking window stands on the system's dark glass, so its page may let the desktop through (clipboard.rs)
+    pub glass: bool,
     /// whether Win+Shift+S is Foundation's
     pub hotkey: bool,
     pub screenshots: String,
@@ -144,7 +146,7 @@ fn screenshots_dir(app: &AppHandle) -> PathBuf {
 }
 
 /// the app's own data: this computer's, or the drive it is carried on
-fn kept_in(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn kept_in(app: &AppHandle) -> Result<PathBuf, String> {
     match carried::home() {
         Some(d) => Ok(d.to_path_buf()),
         None => app.path().app_local_data_dir().map_err(|e| e.to_string()),
@@ -160,6 +162,7 @@ fn settings_file(app: &AppHandle) -> Option<PathBuf> {
 }
 
 /// Win+Shift+S is taken only after a person switched it on; the choice is kept beside the app's data.
+#[cfg(windows)]
 fn hotkey_saved(app: &AppHandle) -> bool {
     settings_file(app)
         .and_then(|f| fs::read_to_string(f).ok())
@@ -269,8 +272,16 @@ fn grab_to_stage(_app: &AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn capture_shell(app: AppHandle) -> ShellInfo {
-    ShellInfo { native: cfg!(windows) && app.get_webview_window(STAGE).is_some(), hotkey: hotkey_on(), screenshots: screenshots_dir(&app).display().to_string(), vault: true, carried: carried::home().is_some() }
+pub fn capture_shell(app: AppHandle, window: tauri::Window) -> ShellInfo {
+    ShellInfo {
+        native: cfg!(windows) && app.get_webview_window(STAGE).is_some(),
+        drag: true,
+        glass: window.label() == WIDGET && clipboard::glass(&app),
+        hotkey: hotkey_on(),
+        screenshots: screenshots_dir(&app).display().to_string(),
+        vault: true,
+        carried: carried::home().is_some(),
+    }
 }
 
 /// A person's press, in the tray's menu or on the clipboard: whether Win+Shift+S is Foundation's.
@@ -371,7 +382,7 @@ pub fn capture_end(app: AppHandle, state: tauri::State<'_, Capture>, show_clipbo
         }
     }
     if show_clipboard {
-        show_widget(&app, true);
+        clipboard::show(&app, true);
     }
 }
 
@@ -437,26 +448,59 @@ fn write_slice(path: &Path, at: u64, bytes: &[u8], more: bool) -> std::io::Resul
     fs::rename(&part, path)
 }
 
-/// the files a drag of this clip carries: the capture, then its voice note and notes if it has them
-fn drag_files(shots: &Path, clips: &Path, id: &str, name: &str) -> Vec<PathBuf> {
+/// the files a drag of this clip carries: the capture, then its voice note if it has one, and its notes where a person
+/// wrote any (every clip has a notes file: without words of theirs it only says when and where it was taken)
+fn drag_files(shots: &Path, clips: &Path, id: &str, name: &str, notes: bool) -> Vec<PathBuf> {
     let dir = clips.join(id);
-    [shots.join(name), dir.join("voice.webm"), dir.join("notes.md")].into_iter().filter(|p| p.is_file()).collect()
+    [Some(shots.join(name)), Some(dir.join("voice.webm")), notes.then(|| dir.join("notes.md"))].into_iter().flatten().filter(|p| p.is_file()).collect()
+}
+
+/// what is seen under the pointer: the clip's small picture, or Foundation's mark for one that has none (macOS's side
+/// of `drag` ends the app if it is given no picture)
+fn drag_picture(thumb: Option<Vec<u8>>) -> Vec<u8> {
+    let png = thumb.filter(|p| p.starts_with(b"\x89PNG\r\n\x1a\n")).unwrap_or_else(|| include_bytes!("../icons/128x128.png").to_vec());
+    at_half_size(png)
+}
+
+/// macOS draws a picture at the size it says it is. A PNG that says nothing is a point to a pixel, twice as large as
+/// the card it was pulled from and blurred on a Retina screen, so it is made to say 144 dots an inch.
+fn at_half_size(png: Vec<u8>) -> Vec<u8> {
+    // the signature and IHDR, always first and always this long
+    const HEAD: usize = 33;
+    if !cfg!(target_os = "macos") || png.len() < HEAD || png.windows(4).any(|w| w == b"pHYs") {
+        return png;
+    }
+    let mut said = b"pHYs".to_vec();
+    let per_metre = 5669u32.to_be_bytes();
+    said.extend_from_slice(&per_metre);
+    said.extend_from_slice(&per_metre);
+    said.push(1);
+    let mut out = png[..HEAD].to_vec();
+    out.extend_from_slice(&9u32.to_be_bytes());
+    out.extend_from_slice(&said);
+    out.extend_from_slice(&crc32(&said).to_be_bytes());
+    out.extend_from_slice(&png[HEAD..]);
+    out
+}
+
+/// PNG's own checksum of a chunk
+fn crc32(bytes: &[u8]) -> u32 {
+    !bytes.iter().fold(!0u32, |crc, b| (0..8).fold(crc ^ *b as u32, |c, _| if c & 1 == 1 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 }))
 }
 
 /// Start the system's own drag of a clip's files from this window: into Foundation's grid, a chat
 /// box in a browser, a folder, a message. Answers once it is dropped or let go. Async, so it is
 /// not run on the window's thread, which the drag itself needs.
 #[tauri::command]
-pub async fn clip_drag(app: AppHandle, window: tauri::Window, id: String, name: String) -> Result<bool, String> {
+pub async fn clip_drag(app: AppHandle, window: tauri::Window, id: String, name: String, notes: bool) -> Result<bool, String> {
     let id = safe_id(&id).ok_or("That isn't a clip.")?.to_string();
     let name = safe_name(&name).ok_or("That isn't a capture's file name.")?.to_string();
     let clips = clips_dir(&app)?;
-    let files = drag_files(&screenshots_dir(&app), &clips, &id, &name);
+    let files = drag_files(&screenshots_dir(&app), &clips, &id, &name, notes);
     if files.is_empty() {
         return Err("That capture's file is gone from Screenshots.".into());
     }
-    let thumb = clips.join(&id).join("thumb.png");
-    let image = if thumb.is_file() { drag::Image::File(thumb) } else { drag::Image::Raw(Vec::new()) };
+    let image = drag::Image::Raw(drag_picture(fs::read(clips.join(&id).join("thumb.png")).ok()));
     let (tx, mut rx) = tauri::async_runtime::channel::<Result<bool, String>>(1);
     // the drag is the window's own thread's to run (OLE), and holds it until the drop
     app.run_on_main_thread(move || {
@@ -508,47 +552,6 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-/// The tray's window takes the whole right side of the main screen, above the taskbar (2026-12-23, Josh: "I'd like it
-/// to span the height of the right side").
-fn place_widget(app: &AppHandle, w: &tauri::WebviewWindow) {
-    let monitor = app.primary_monitor().ok().flatten().or_else(|| w.current_monitor().ok().flatten());
-    let Some(m) = monitor else { return };
-    let scale = m.scale_factor();
-    let area = m.work_area();
-    let ww = ((WIDGET_W * scale).round() as u32).min(area.size.width);
-    let _ = w.set_size(PhysicalSize::new(ww, area.size.height));
-    // Windows keeps an unseen border round a window that can be resized: what is seen meets the screen's edge
-    let border = match (w.inner_position(), w.outer_position()) {
-        (Ok(i), Ok(o)) => (i.x - o.x, i.y - o.y),
-        _ => (0, 0),
-    };
-    let _ = w.set_position(PhysicalPosition::new(area.position.x + (area.size.width - ww) as i32 - border.0, area.position.y - border.1));
-}
-
-fn show_widget(app: &AppHandle, show: bool) {
-    let Some(w) = app.get_webview_window(WIDGET) else { return };
-    if show {
-        place_widget(app, &w);
-        let _ = w.show();
-        let _ = w.set_focus();
-    } else {
-        let _ = w.hide();
-    }
-}
-
-fn toggle_widget(app: &AppHandle) {
-    let visible = app.get_webview_window(WIDGET).and_then(|w| w.is_visible().ok()).unwrap_or(false);
-    show_widget(app, !visible);
-}
-
-#[tauri::command]
-pub fn clipboard_window(app: AppHandle, show: bool, tab: Option<String>) {
-    if let Some(t) = tab {
-        let _ = app.emit_to(WIDGET, "clipboard-tab", t);
-    }
-    show_widget(&app, show);
-}
-
 #[tauri::command]
 pub fn open_foundation(app: AppHandle) {
     show_main(&app);
@@ -578,37 +581,49 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
         .always_on_top(true)
         .shadow(false)
         .build()?;
-    on_drive(WebviewWindowBuilder::new(app, WIDGET, page(dev, port, "clipboard.html")))
+    let widget = on_drive(WebviewWindowBuilder::new(app, WIDGET, page(dev, port, "clipboard.html")))
         .title("Foundation clipboard")
-        .inner_size(WIDGET_W, WIDGET_H)
+        .inner_size(clipboard::WIDTH, clipboard::HEIGHT)
+        .min_inner_size(clipboard::MIN.0, clipboard::MIN.1)
         .visible(false)
         .decorations(false)
-        .resizable(false)
+        .maximizable(false)
+        // the page draws its own ground over the system's glass (clipboard.rs)
+        .transparent(true)
         .skip_taskbar(true)
         .always_on_top(true)
+        // pictures dropped on it go to the page, which keeps them as clips
+        .disable_drag_drop_handler()
         .build()?;
+    clipboard::setup(app, &widget);
 
     let capture = MenuItem::with_id(app, "capture", "New capture", true, None::<&str>)?;
     let record = MenuItem::with_id(app, "record", "Record the screen or a meeting", true, None::<&str>)?;
     let clipboard = MenuItem::with_id(app, "clipboard", "Clipboard", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Foundation", true, None::<&str>)?;
     let folder = MenuItem::with_id(app, "folder", "Screenshots folder", true, None::<&str>)?;
-    let hotkey = CheckMenuItem::with_id(app, "hotkey", "Win+Shift+S captures with Foundation", cfg!(windows), hotkey_saved(app), None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Foundation", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&capture, &record, &clipboard, &PredefinedMenuItem::separator(app)?, &open, &folder, &hotkey, &PredefinedMenuItem::separator(app)?, &quit],
+        &[&capture, &record, &clipboard, &PredefinedMenuItem::separator(app)?, &open, &folder, &PredefinedMenuItem::separator(app)?, &quit],
     )?;
-    *app.state::<Capture>().hotkey_item.lock().unwrap() = Some(hotkey);
+    // Windows' own shortcut, offered only there
+    #[cfg(windows)]
+    {
+        let hotkey = CheckMenuItem::with_id(app, "hotkey", "Win+Shift+S captures with Foundation", true, hotkey_saved(app), None::<&str>)?;
+        menu.insert(&hotkey, 6)?;
+        *app.state::<Capture>().hotkey_item.lock().unwrap() = Some(hotkey);
+    }
 
     let mut tray = TrayIconBuilder::with_id("foundation")
         .tooltip("Foundation")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "capture" => begin(app),
+            // only Windows' shell grabs the screen itself; elsewhere the clipboard's own Capture asks the system
+            "capture" if cfg!(windows) => begin(app),
             // the browser asks which screen only after a press in the window that records: its Record is at the top
-            "record" | "clipboard" => show_widget(app, true),
+            "capture" | "record" | "clipboard" => clipboard::show(app, true),
             "open" => show_main(app),
             "folder" => {
                 use tauri_plugin_opener::OpenerExt;
@@ -622,7 +637,7 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| match event {
-            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => toggle_widget(tray.app_handle()),
+            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => clipboard::toggle(tray.app_handle()),
             TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => show_main(tray.app_handle()),
             _ => {}
         });
@@ -633,7 +648,7 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
     if carried::home().is_some() {
         // there is no main window to open it from
         open.set_enabled(false)?;
-        show_widget(app, true);
+        clipboard::show(app, true);
     }
 
     #[cfg(windows)]
@@ -944,6 +959,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_drag_always_has_a_picture_and_on_a_mac_it_is_the_cards_size() {
+        let mark = include_bytes!("../icons/128x128.png");
+        // PNG's own test value: the checksum of an empty IEND
+        assert_eq!(crc32(b"IEND"), 0xAE42_6082);
+        for none in [None, Some(vec![]), Some(b"not a picture".to_vec())] {
+            assert!(drag_picture(none).starts_with(&mark[..33]));
+        }
+        let out = drag_picture(Some(mark.to_vec()));
+        if cfg!(target_os = "macos") {
+            assert_eq!(&out[37..41], b"pHYs");
+            assert_eq!(u32::from_be_bytes(out[41..45].try_into().unwrap()), 5669);
+            assert_eq!(crc32(&out[37..50]).to_be_bytes(), out[50..54]);
+            assert_eq!(out[54..], mark[33..]);
+            // one that already says its size is left as it is
+            assert_eq!(at_half_size(out.clone()), out);
+        } else {
+            assert_eq!(out, mark);
+        }
+    }
+
+    #[test]
     fn only_a_captures_name_becomes_a_file() {
         assert_eq!(safe_name("Foundation 2026-12-17 143022.png"), Some("Foundation 2026-12-17 143022.png"));
         assert_eq!(safe_name("Foundation 2026-12-17 143022 (2).webm"), Some("Foundation 2026-12-17 143022 (2).webm"));
@@ -993,12 +1029,14 @@ mod tests {
         let (shots, clips) = (root.join("shots"), root.join("clips"));
         fs::create_dir_all(clips.join("c1")).unwrap();
         fs::create_dir_all(&shots).unwrap();
-        assert!(drag_files(&shots, &clips, "c1", "Foundation a.png").is_empty());
+        assert!(drag_files(&shots, &clips, "c1", "Foundation a.png", true).is_empty());
         fs::write(shots.join("Foundation a.png"), b"p").unwrap();
         fs::write(clips.join("c1").join("voice.webm"), b"v").unwrap();
         fs::write(clips.join("c1").join("thumb.png"), b"t").unwrap();
-        let files = drag_files(&shots, &clips, "c1", "Foundation a.png");
-        assert_eq!(files, vec![shots.join("Foundation a.png"), clips.join("c1").join("voice.webm")]);
+        fs::write(clips.join("c1").join("notes.md"), b"n").unwrap();
+        let picture_and_voice = vec![shots.join("Foundation a.png"), clips.join("c1").join("voice.webm")];
+        assert_eq!(drag_files(&shots, &clips, "c1", "Foundation a.png", false), picture_and_voice);
+        assert_eq!(drag_files(&shots, &clips, "c1", "Foundation a.png", true), [picture_and_voice, vec![clips.join("c1").join("notes.md")]].concat());
         let _ = fs::remove_dir_all(&root);
     }
 }

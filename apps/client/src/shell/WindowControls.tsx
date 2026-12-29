@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from "react";
 import { inDesktop } from "../update/updater";
+import { FLOWFORM } from "../backend/line";
 
 /** the height of the strip that moves the window: the top bar's */
 const BAR = 44;
@@ -32,6 +33,15 @@ if (inDesktop && typeof document !== "undefined") {
     e.preventDefault();
     quiet(win().then((w) => (e.detail === 2 ? w.toggleMaximize() : w.startDragging())));
   });
+  // in full screen a Mac puts its lights away, and the bar takes back the room it keeps for them
+  if (isMac)
+    void win()
+      .then(async (w) => {
+        const read = () => quiet(w.isFullscreen().then((full) => document.documentElement.classList.toggle("is-full-screen", full)));
+        read();
+        await w.onResized(read);
+      })
+      .catch(() => {});
 }
 
 /** Minimize, maximize (or restore) and close. `demo` draws them still, for #/design; `day` over the sign-in page. */
@@ -61,7 +71,7 @@ export function WindowControls({ demo = false, day = false }: { demo?: boolean; 
   const act = (fn: (w: Awaited<ReturnType<typeof win>>) => Promise<unknown>) => (demo ? undefined : () => quiet(win().then(fn)));
 
   return (
-    <div className={`window-controls${demo ? " is-demo" : ""}${day ? " f-day" : ""}`}>
+    <div className={`window-controls${demo ? " is-demo" : ""}${day && FLOWFORM ? " f-day" : ""}`}>
       <button className="win-btn" onClick={act((w) => w.minimize())} data-tip="Minimize" aria-label="Minimize" tabIndex={-1}>
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden>
           <path d="M0.5 5.5h9" />

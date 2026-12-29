@@ -7,6 +7,7 @@ body {
 }
 
 .boot {
+  position: relative;
   height: 100%;
   background: var(--color-void);
 }
@@ -362,7 +363,7 @@ button.tab,
 }
 /* a Mac keeps its own lights, at the left: the bar's inset makes room for them (and the top left group,
    sized from the same inset, still ends on the side menu's edge; spaces.css) */
-.is-mac .top-bar {
+.is-mac:not(.is-full-screen) .top-bar {
   --bar-inset: 84px;
 }
 .window-controls {
@@ -1177,10 +1178,12 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
 }
 .search-tile:hover .search-tile-name,
 .search-tile:focus-visible .search-tile-name,
+.search-tile.is-next .search-tile-name,
 .search-tile:focus-within .search-tile-name {
   opacity: 1;
 }
-.search-tile:hover {
+.search-tile:hover,
+.search-tile.is-next {
   box-shadow: 0 0 0 1.5px var(--color-pulse);
 }
 .search-row {
@@ -1197,6 +1200,9 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   text-align: left;
   cursor: grab;
   touch-action: none;
+}
+.search-row.is-next {
+  background: var(--color-pulse-dim);
 }
 @media (hover: hover) {
   .search-row:hover {
@@ -1937,6 +1943,12 @@ body.is-carrying * {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+/* the last place's tools fade where they stood while the row takes the new ones' width */
+.tool-run-in.is-leaving {
+  position: absolute;
+  width: max-content;
+  pointer-events: none;
 }
 /* the tools for where you are lie in a faint tray of their own, so they read as a set that comes and goes */
 .tool-run.is-place {
@@ -4024,6 +4036,37 @@ body.is-connecting .port-in.is-snap {
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
+/* the figure the code draws, the same one the browser's page draws beside it */
+.signin-code-figure {
+  align-self: flex-start;
+  width: min(100%, 176px);
+  margin-bottom: var(--space-4);
+  overflow: visible;
+}
+.signin-code-figure > circle {
+  fill: none;
+  stroke: var(--color-dim);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 0 1;
+}
+.signin-code-figure > .is-star {
+  fill: var(--color-pulse);
+  stroke: none;
+}
+.signin-code-figure > path {
+  fill: none;
+  stroke: var(--color-pulse);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: signin-figure var(--dur-rise) var(--ease-out-soft) both;
+}
+@keyframes signin-figure {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
 .signin-code-value {
   color: var(--color-frost);
   font: 600 var(--text-24) / 1.2 var(--font-code);
@@ -4050,6 +4093,50 @@ body.is-connecting .port-in.is-snap {
   font-size: var(--text-12);
   line-height: 1.45;
   text-wrap: pretty;
+}
+/* Foundation's own sign-in (login/ringField.ts): the form beside this year's ring, in the room's own light */
+.login-ring {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-behind);
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.login.is-ring {
+  isolation: isolate;
+  user-select: none;
+}
+.login.is-ring[data-ring-held],
+.login.is-ring[data-ring-held] .login-ring {
+  cursor: grabbing;
+}
+.login.is-ring .login-title {
+  margin-bottom: var(--space-6);
+  font-size: var(--text-40);
+}
+.login.is-ring .login-btn:not(.login-go) {
+  height: 44px;
+  border-color: transparent;
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+  font-size: var(--text-14);
+}
+@media (hover: hover) {
+  .login.is-ring .login-btn:not(.login-go):hover {
+    background: var(--color-volt);
+  }
+}
+.login.is-ring .login-or {
+  align-self: flex-start;
+  margin: 0;
+  padding-inline: 0;
+  min-height: var(--h-control);
+}
+.login-copy {
+  justify-content: center;
+  height: 40px;
 }
 .login-foot {
   position: absolute;

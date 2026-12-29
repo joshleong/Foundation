@@ -273,6 +273,10 @@ export function gridMarkdown(clip: Clip, transcript: boolean): string {
  * The notes file that travels with a clip when it's dragged out: the person's words first, then
  * what the capture is, so whatever it's dropped into (a chat with a model, a ticket) can read both.
  */
+/** whether its notes hold more than where a picture came from: something a person wrote, drew in words or said. A
+ * picture that has none is pulled into a chat as the picture alone */
+export const hasWords = (c: Clip) => c.kind !== "image" || !!c.note.trim() || !!c.voice || c.marks.some((m) => !!m.text?.trim());
+
 export function notesMarkdown(clip: Clip): string {
   const s = clip.source;
   const when = new Date(clip.at);

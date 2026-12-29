@@ -5,6 +5,7 @@
  */
 
 import { useSyncExternalStore } from "react";
+import type * as Y from "yjs";
 import { placedMap, placedOf, type PlacedDoc } from "@foundation/protocol";
 import { activeBoard, onBoardChange, type BoardSync } from "../sync/board";
 
@@ -12,11 +13,10 @@ const listeners = new Set<() => void>();
 let following: BoardSync | null = null;
 let stopMap: (() => void) | null = null;
 let stopBoards: (() => void) | null = null;
-/** read entries, by card id, for the board followed now (cleared on any change, so a snapshot is stable between) */
-let cache = new Map<string, PlacedDoc | null>();
+/** each stored entry as it was read: the same entry gives the same object, whoever asks and whether or not a card listens yet */
+const read = new WeakMap<object, PlacedDoc | null>();
 
 function changed() {
-  cache = new Map();
   for (const fn of listeners) fn();
 }
 
@@ -54,10 +54,14 @@ function subscribe(fn: () => void) {
 /** who put this card here, if the server said */
 export function placedBy(id: string): PlacedDoc | null {
   const b = activeBoard();
-  if (!b) return null;
-  if (b !== following) return placedOf(b.doc, id) ?? null;
-  if (!cache.has(id)) cache.set(id, placedOf(b.doc, id) ?? null);
-  return cache.get(id)!;
+  return b ? placedIn(b.doc, id) : null;
+}
+
+export function placedIn(doc: Y.Doc, id: string): PlacedDoc | null {
+  const entry: unknown = placedMap(doc).get(id);
+  if (!entry || typeof entry !== "object") return null;
+  if (!read.has(entry)) read.set(entry, placedOf(doc, id) ?? null);
+  return read.get(entry)!;
 }
 
 export const usePlacedBy = (id: string) => useSyncExternalStore(subscribe, () => placedBy(id));

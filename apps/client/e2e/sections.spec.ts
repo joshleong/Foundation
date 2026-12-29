@@ -26,6 +26,8 @@ async function expectClean(label: string) {
 async function tool(section: string, label: string) {
   const box = await sectionBox(page, section);
   const card = page.locator(`.section-card[data-section-id="${box.id}"]`);
+  // from far out a section shows no buttons: come in to it first, as a person does
+  await frame(page, "section", box.id);
   // a section's tools come out only from its menu (2026-12-09/10, SPEC §0.56): its head out first
   await openSectionTools(page, card);
   const btn = card.locator(`.section-head [aria-label="${label}"]`);

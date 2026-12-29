@@ -13,15 +13,20 @@
 //! the server is down, so the device's board copies keep working offline.
 
 mod board_output;
+mod browsers;
 mod camera_follow;
 mod capture;
 mod carried;
+mod clipboard;
 mod code_sessions;
+#[cfg(target_os = "macos")]
+mod full_screen;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
 mod send;
 mod server;
+mod shell_path;
 mod team_link;
 mod tucked;
 mod vault;
@@ -136,6 +141,8 @@ pub fn run() {
         .manage(code_sessions::CodeSessions::default())
         // the capture clipboard: the tray, the stage over a screen, Win+Shift+S (src/capture.rs)
         .manage(capture::Capture::default())
+        // the clipboard's own window: its place, its size and its glass (src/clipboard.rs)
+        .manage(clipboard::ClipboardWindow::default())
         // the window's size and place, kept between starts (src/window_size.rs)
         .manage(window_size::WindowSize::default())
         // the clipboard's vault: passwords and keys (src/vault.rs, docs/vault.md)
@@ -161,9 +168,11 @@ pub fn run() {
             capture::clip_save,
             capture::clip_drag,
             capture::clip_forget,
-            capture::clipboard_window,
+            clipboard::clipboard_window,
             capture::open_foundation,
-            send::send_open
+            send::send_open,
+            browsers::browser_profiles,
+            browsers::open_in_profile
         ])
         // Closing the window puts Foundation in the tray, where its clipboard and the capture
         // shortcut still answer; Quit is in the tray's menu. Without the tray (the port-taken
@@ -174,12 +183,18 @@ pub fn run() {
             {
                 window_size::changed(window.app_handle());
             }
+            if window.label() == capture::WIDGET && matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+                clipboard::changed(window.app_handle());
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // Closing a streamed grid ends it: it must never go on being shared from the tray.
                 if board_output::is(window.label()) || window.app_handle().tray_by_id("foundation").is_none() {
                     return;
                 }
                 api.prevent_close();
+                #[cfg(target_os = "macos")]
+                full_screen::hide(window);
+                #[cfg(not(target_os = "macos"))]
                 let _ = window.hide();
             }
         });
@@ -229,9 +244,13 @@ pub fn run() {
             // The port-taken page has no bar of its own, so it keeps the system's frame.
             #[cfg(not(target_os = "macos"))]
             let win = win.decorations(!port_free);
-            // a Mac keeps its own lights, laid over the bar's left end
+            // a Mac keeps its own lights, laid over the bar's left end and centred on its 44 px
             #[cfg(target_os = "macos")]
-            let win = if port_free { win.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true) } else { win };
+            let win = if port_free {
+                win.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(14.0, 24.0))
+            } else {
+                win
+            };
             // large on the first start, where it was left after that (window_size.rs); this size and
             // centring stand only if no screen is known
             let opening = window_size::opening(app.handle());
@@ -242,6 +261,8 @@ pub fn run() {
             // an update taken while Foundation sat in the tray comes back to the tray (tucked.rs)
             let win = if port_free && tucked::take_start_hidden(app.handle()) { win.visible(false) } else { win };
             let win = win.build()?;
+            #[cfg(target_os = "macos")]
+            full_screen::watch(&win);
             if let Some(o) = opening {
                 window_size::opened(app.handle(), &win, o);
             }
@@ -271,6 +292,11 @@ pub fn run() {
                     reopen(app, Some(link));
                 }
             }
+            // a click on the Dock's icon: the window may be closed to the menu bar, which macOS doesn't undo itself
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { .. } = &event {
+                reopen(app, None);
+            }
             // the window's last size and place, written as Foundation quits
             if let RunEvent::ExitRequested { .. } = event {
                 window_size::save(app);
@@ -284,13 +310,20 @@ pub fn run() {
 
 /// Shown when another program holds the window's port (or Windows has reserved it).
 fn port_taken_page(port: u16) -> String {
+    let find = if cfg!(windows) {
+        format!(
+            "<code>netstat -ano | findstr :{port}</code> shows what holds it, \
+             and <code>netsh int ipv4 show excludedportrange protocol=tcp</code> shows ports Windows has reserved."
+        )
+    } else {
+        format!("In a terminal, <code>lsof -nP -iTCP:{port} -sTCP:LISTEN</code> shows what holds it.")
+    };
     let html = format!(
         "<!doctype html><meta charset=utf-8><title>Foundation</title>\
          <body style=\"font:15px/1.5 system-ui,sans-serif;background:#0f1729;color:#dfe6f3;display:grid;place-items:center;height:100vh;margin:0\">\
          <div style=\"max-width:34em\"><h1 style=\"font-size:20px;font-weight:600\">Foundation can't open its window</h1>\
          <p>It serves its page from <code>http://localhost:{port}</code>, and something else on this computer is using that port.</p>\
-         <p>Close the other program and start Foundation again. On Windows, <code>netstat -ano | findstr :{port}</code> shows what holds it, \
-         and <code>netsh int ipv4 show excludedportrange protocol=tcp</code> shows ports Windows has reserved.</p></div>"
+         <p>Close the other program and start Foundation again. {find}</p></div>"
     );
     format!("data:text/html;charset=utf-8,{}", html.replace('%', "%25").replace('#', "%23").replace(' ', "%20").replace('"', "%22").replace('<', "%3C").replace('>', "%3E"))
 }

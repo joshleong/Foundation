@@ -445,7 +445,11 @@ impl Engine {
                     log::debug!("probe {addr}: {e}");
                 }
             }));
-        tokio::join!(multicast, discovery::scan(inner), extras);
+        let mine = discovery::local_v4();
+        let looked = discovery::Looked::new(&mine);
+        looked.tell(inner, false);
+        tokio::join!(multicast, discovery::scan(inner, &mine, &looked), extras);
+        looked.tell(inner, true);
     }
 
     /// Introduces this device to one address (`POST /register` over HTTPS) and lists what answers.
