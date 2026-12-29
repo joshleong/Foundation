@@ -76,6 +76,7 @@ import { FullscreenBar, useFullscreenCard } from "../components/Fullscreen";
 import { HostPage } from "./HostPage";
 import { RecordedPage, type OnPage } from "./RecordedPage";
 import { FLOWFORM } from "../backend/line";
+import { MeetingGlyph } from "./MeetingGlyph";
 import { FactoryTwinBody, RELOAD_FRAMES, TWIN_CONNECTOR } from "./FactoryTwinView";
 
 /**
@@ -296,10 +297,13 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   }
 
   const isModel = panel.panel === "file" && MODEL_EXT.test(fileOf(panel).name);
+  const isHuddle = panel.panel === "huddle" && !FLOWFORM;
   return (
     <ObjectFrame
       id={panel.id}
-      title={isModel ? panel.name : `${GLYPH[panel.panel]}  ${panel.name}`}
+      // a huddle's card is known by its icon, which is also what it is held by (the name is on its face)
+      byline={isHuddle ? <span className="huddle-mark" data-tip={panel.name}><MeetingGlyph name="huddle" /></span> : undefined}
+      title={isModel || isHuddle ? panel.name : `${GLYPH[panel.panel]}  ${panel.name}`}
       pos={pos}
       width={panel.w}
       float={panel.float}
@@ -320,7 +324,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       // a model's tools are what it is selected for: out with it, folded by its button. Its whole bar drags it, so
       // the marks at the head of it, which do nothing of their own, are left off
       trayStartsOpen={isModel}
-      grip={!isModel}
+      grip={!isModel && !isHuddle}
       // A full-screen model already has a FileTray inside its CAD viewer.
       tray={panel.panel === "file" && panel.status !== "running" && !(fullscreen && cad && MODEL_EXT.test(fileOf(panel).name))
         ? <FileTray panel={panel} paper={paper} />

@@ -108,14 +108,16 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
   // Resolve when the menu opens. There is no board-wide subscription for each quiet room.
   const transcript = expanded && portal && Object.values(getState().panels).find((p) => p.transcriptOf === portal);
   // its words are drawn by the page: the bar stands in front of where a card's letters are drawn (ink/surface.ts)
-  return <div ref={bar} className="meeting-footbar" data-far-rest data-ink-kept onKeyDown={(e) => {
+  return <>
+  {/* what the huddle is now, on the card's top line; its controls are the pill on the card's bottom edge */}
+  <div className="meeting-state" data-far-rest data-ink-kept>
+    {status}
+    {privateRoom && <span className="meeting-restricted"><IconLock />Invite only</span>}
+    {when && <span className="meeting-date">{when}</span>}
+  </div>
+  <div ref={bar} className="meeting-footbar" data-far-rest data-ink-kept onKeyDown={(e) => {
     if (expanded && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); }
   }}>
-    <div className="meeting-state">
-      {status}
-      {privateRoom && <span className="meeting-restricted"><IconLock />Invite only</span>}
-      {when && <span className="meeting-date">{when}</span>}
-    </div>
     <div className="meeting-pill" role="group" aria-label="Meeting controls">
       {children}
       {page !== "room" ? <button type="button" className="meeting-return" onClick={() => open("room")}>
@@ -152,7 +154,8 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
         </>}
       </div>}
     </div>
-  </div>;
+  </div>
+  </>;
 }
 
 function SaveReview({ room, view, close }: { room: HuddleRoom; view: RoomView; close: () => void }) {
