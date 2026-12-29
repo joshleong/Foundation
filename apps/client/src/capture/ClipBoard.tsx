@@ -3,33 +3,37 @@
  * like the foundation today page, but more glass morphism more icons, the record features should be
  * pinned to the top").
  *
- * The deck stands at the top whatever is under it: Capture, Record, Meeting, and what they use
- * (Deck.tsx), or the recording that is running (LiveTake.tsx). Under it, three tabs: Captures,
- * Recordings, Meetings. Press a picture to mark it up (ClipEditor.tsx), a recording or a meeting to
- * play it, read it, write on it and keep it on a grid (TalkView.tsx). Pull one off the board and it
- * goes where you drop it, with its notes. The same surface is the top bar's tool in Foundation's
- * window and the whole of the tray's window.
+ * The bar stands at the top whatever is under it: Capture, Record, Meeting (Deck.tsx), or the recording
+ * that is running (LiveTake.tsx), and at its right end the room's screens and the devices to send to.
+ * One of them at a time unfolds under it. Then the tabs: Captures, Recordings, Meetings, and Received and
+ * Vault where the shell has them. Press a picture to mark it up (ClipEditor.tsx), a recording or a meeting
+ * to play it, read it, write on it and keep it on a grid (TalkView.tsx). Pull one off the board and it goes
+ * where you drop it, with its notes; drop or paste a picture on the board and it is kept (dropIn.ts). The
+ * same surface is the top bar's tool in Foundation's window and the whole of the tray's window.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { VaultGlyph, VaultRoom, type VaultDoor } from "@foundation/vault";
 import "@foundation/vault/vault.css";
+import { Drawer, Tabs, Tick, Well } from "./Bits";
 import { useChoices } from "./choices";
-import { CLIP_MIME, clipLine, clipTitle, clock, dayTime, type Clip, type ClipKind, type FrameInfo } from "./clip";
+import { CLIP_MIME, clipLine, clipTitle, clock, dayTime, hasWords, type Clip, type ClipKind, type FrameInfo } from "./clip";
 import { ClipEditor } from "./ClipEditor";
 import { Deck } from "./Deck";
-import { CaptureGlyph, FolderGlyph, MeetingGlyph, NoteGlyph, ToGridGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
+import { mayBring, pictures, readBrought, type Brought } from "./dropIn";
+import { CaptureGlyph, DownloadGlyph, FolderGlyph, MeetingGlyph, NoteGlyph, ToGridGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
 import { useGridSync } from "./gridSync";
 import { LiveNotes, SureButton } from "./LiveTake";
 import { PageStage } from "./RecorderHost";
 import { boardShown, clearLanded, useLanded, useLive } from "./session";
 import { captureShell, dragClipOut, onShell, setHotkey, showClipboardWindow, startCapture, type ShellInfo } from "./shell";
-import { filesOf, removeClips, useClips, usePartUrl } from "./store";
+import { filesOf, getClips, removeClips, useClips, usePartUrl } from "./store";
 import { TalkView } from "./TalkView";
-import { grabWithPicker, keepPicture } from "./take";
+import { grabWithPicker, keepFiles, keepPicture } from "./take";
 import { ShibaRoom } from "../today/ShibaRoom";
 import { CloseGlyph, MicGlyph, PenGlyph, PlayGlyph, SendGlyph } from "../shell/glyphs";
-import { SendRail } from "../send/SendRail";
-import { ScreensPane } from "../screens/ScreensPane";
+import { SendRail, useReach } from "../send/SendRail";
+import { useAsked } from "../screens/ask";
+import { ScreenGlyph, ScreensPane, useRoomScreens } from "../screens/ScreensPane";
 import { ReceivedList } from "../send/Received";
 import { useSend } from "../send/store";
 
@@ -52,14 +56,32 @@ export function useCaptureShell(): ShellInfo | null {
 
 /** files for the browser's own drag, read ahead: a drag can't wait for them */
 const ready = new Map<string, File[]>();
-const warm = (clip: Clip) => void filesOf(clip).then((f) => ready.set(clip.id, f));
+const warm = (clip: Clip) => void filesOf(clip, hasWords(clip)).then((f) => ready.set(clip.id, f));
+
+/** a clip is being pulled off this board: let go on it again, it isn't something new */
+let pulling = false;
 
 /** what every clip on the board can do: be pressed open, and be pulled off it to where it is wanted */
 function useClipDrag(clip: Clip, native: boolean, onError: (text: string) => void) {
   const press = useRef<{ x: number; y: number; out: boolean } | null>(null);
-  const [out, setOut] = useState(false);
+  const [state, setState] = useState<"" | "out" | "landed">("");
+  const go = () => {
+    pulling = true;
+    setState("out");
+  };
+  const back = (landed: boolean) => {
+    pulling = false;
+    press.current = null;
+    setState(landed ? "landed" : "");
+  };
+  useEffect(() => {
+    if (state !== "landed") return;
+    const t = window.setTimeout(() => setState(""), 1400);
+    return () => window.clearTimeout(t);
+  }, [state]);
   return {
-    out,
+    is: `${state === "out" ? " is-out" : state === "landed" ? " is-landed" : ""}`,
+    landed: state === "landed",
     /** the pointer came up from a pull, not a press */
     pulled: () => !!press.current?.out,
     on: {
@@ -73,22 +95,27 @@ function useClipDrag(clip: Clip, native: boolean, onError: (text: string) => voi
         for (const f of ready.get(clip.id) ?? []) e.dataTransfer.items.add(f);
         e.dataTransfer.effectAllowed = "copy";
         // a tick later: Chromium ends a drag whose element is restyled while it is being picked up
-        window.setTimeout(() => setOut(true), 0);
+        window.setTimeout(go, 0);
       },
-      onDragEnd: () => setOut(false),
+      onDragEnd: (e: React.DragEvent) => back(e.dataTransfer.dropEffect !== "none"),
       onPointerDown: (e: React.PointerEvent) => {
         if (e.button === 0 && native) press.current = { x: e.clientX, y: e.clientY, out: false };
       },
       onPointerMove: (e: React.PointerEvent) => {
         const p = press.current;
         if (!p || p.out || Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return;
+        // the button came up where this page couldn't see it: the system had the pointer
+        if (!e.buttons) return void (press.current = null);
         p.out = true;
-        setOut(true);
-        void dragClipOut(clip.id, clip.name)
-          .catch((err) => onError(String(err)))
-          .finally(() => setOut(false));
+        go();
+        void dragClipOut(clip.id, clip.name, hasWords(clip))
+          .catch((err) => (onError(String(err)), false))
+          .then(back);
       },
-      onPointerUp: () => void (press.current = null),
+      // after a pull it is kept until the pull has ended: the press that comes with this is not one
+      onPointerUp: () => {
+        if (!press.current?.out) press.current = null;
+      },
     },
   };
 }
@@ -137,15 +164,25 @@ function Tags({ clip }: { clip: Clip }) {
   );
 }
 
+/** it was let go somewhere that took it */
+export const Landed = () => (
+  <span className="clip-landed" role="status" aria-label="Dropped">
+    <Tick size={22} />
+  </span>
+);
+
 function ClipCard({ clip, native, onOpen, onError }: CardProps) {
   const thumb = usePartUrl(clip.id, "thumb");
+  // one that has only just come is seen to come
+  const [fresh] = useState(() => Date.now() - clip.at < 3000);
   const drag = useClipDrag(clip, native, onError);
   const name = clip.kind === "image" ? clip.name : clipTitle(clip);
   return (
-    <div className={`clip${drag.out ? " is-out" : ""}`} data-clip={clip.id} data-clip-kind={clip.kind} role="listitem" {...drag.on}>
+    <div className={`clip${drag.is}${fresh ? " is-fresh" : ""}`} data-clip={clip.id} data-clip-kind={clip.kind} role="listitem" {...drag.on}>
       <button type="button" className="clip-face" onClick={() => !drag.pulled() && onOpen()} aria-label={`Open ${name}`}>
         {thumb ? <img src={thumb} alt="" draggable={false} /> : <span className="clip-blank" />}
         <Tags clip={clip} />
+        {drag.landed && <Landed />}
       </button>
       {clip.title && <b className="clip-title">{clip.title}</b>}
       <span className="clip-line" data-tip={clip.name}>
@@ -168,11 +205,9 @@ function MeetingRow({ clip, native, onOpen, onError }: CardProps) {
   const drag = useClipDrag(clip, native, onError);
   const first = clip.note.trim() || clip.moments?.[0]?.text || clip.lines?.[0]?.text;
   return (
-    <div className={`clip-row${drag.out ? " is-out" : ""}`} data-clip={clip.id} data-clip-kind="audio" role="listitem" {...drag.on}>
+    <div className={`clip-row${drag.is}`} data-clip={clip.id} data-clip-kind="audio" role="listitem" {...drag.on}>
       <button type="button" onClick={() => !drag.pulled() && onOpen()} aria-label={`Open ${clipTitle(clip)}`}>
-        <span className="clip-row-mark">
-          <MeetingGlyph size={18} />
-        </span>
+        <span className="clip-row-mark">{drag.landed ? <Tick size={18} /> : <MeetingGlyph size={18} />}</span>
         <span className="clip-row-words">
           <b>{clip.title?.trim() || "Meeting"}</b>
           <span className="clip-line">
@@ -192,7 +227,7 @@ const TABS: Array<{ id: Tab; name: string; glyph: React.ReactNode; empty: string
   { id: "image", name: "Captures", glyph: <CaptureGlyph size={14} />, empty: "No captures yet. Press Capture, pick from the screen, then mark it up or pull it onto the grid." },
   { id: "video", name: "Recordings", glyph: <VideoGlyph size={14} />, empty: "No recordings yet. Press Record, choose a screen, and talk it through." },
   { id: "audio", name: "Meetings", glyph: <MeetingGlyph size={14} />, empty: "No meetings yet. Press Meeting when one starts: it keeps your notes and writes down what is said." },
-  { id: "received", name: "Received", glyph: <SendGlyph size={14} />, empty: "" },
+  { id: "received", name: "Received", glyph: <DownloadGlyph size={14} />, empty: "" },
   { id: "vault", name: "Vault", glyph: <VaultGlyph size={14} />, empty: "" },
 ];
 const TAB_KEY = "foundation.clipboard.tab";
@@ -203,6 +238,103 @@ const savedTab = (): Tab => {
     return "image";
   }
 };
+
+/** what is unfolded under the bar */
+type Open = "options" | "screens" | "send" | null;
+const OPEN_KEY = "foundation.clipboard.options";
+const savedOpen = (): Open => {
+  try {
+    return localStorage.getItem(OPEN_KEY) === "1" ? "options" : null;
+  } catch {
+    return null;
+  }
+};
+
+/** a mark at the bar's right end, and what it unfolds. Something held over it opens it, to be dropped inside */
+function Beside({ id, name, tip, open, onOpen, glyph, count = 0, className = "" }: { id: string; name: string; tip: string; open: boolean; onOpen: (open: boolean) => void; glyph: React.ReactNode; count?: number; className?: string }) {
+  const held = useRef(0);
+  const leave = () => {
+    window.clearTimeout(held.current);
+    held.current = 0;
+  };
+  useEffect(() => leave, []);
+  return (
+    <button
+      type="button"
+      className={`cb-round cb-beside${open ? " is-on" : ""}${className}`}
+      aria-expanded={open}
+      aria-controls={id}
+      aria-label={name}
+      data-tip={tip}
+      onClick={() => onOpen(!open)}
+      onDragEnter={() => {
+        if (!open && !held.current) held.current = window.setTimeout(() => onOpen(true), 260);
+      }}
+      onDragLeave={leave}
+      onDrop={leave}
+    >
+      {glyph}
+      {count > 0 && <i>{count}</i>}
+    </button>
+  );
+}
+
+/** pictures dropped on the board, or pasted on it, are kept; where one is held over it, it says so */
+function useBringIn(host: React.RefObject<HTMLElement | null>, alone: boolean, onKept: () => void, onSaid: (text: string) => void) {
+  const [over, setOver] = useState(false);
+  const still = useRef(0);
+  const keep = async (brought: Brought) => {
+    // a clip let go on the board it came from, or on this one in the other window
+    const mine = new Set(getClips().map((c) => c.name));
+    if (pulling || brought.files.some((f) => mine.has(f.name))) return;
+    try {
+      const files = await pictures(brought);
+      if (!files.length) return;
+      const { kept, refused } = await keepFiles(files);
+      if (kept) onKept();
+      if (refused) onSaid(kept ? `${refused === 1 ? "One of them isn't a picture" : `${refused} of them aren't pictures`}, so only the rest were kept.` : "Only pictures are kept here. To send a file, open Send and drop it on a device.");
+    } catch (e) {
+      onSaid((e as Error).message);
+    }
+  };
+  const latest = useRef(keep);
+  latest.current = keep;
+  // a paste goes to what has the keyboard: the tray's window is all clipboard, the pane only where it was pressed
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const at = e.target as HTMLElement | null;
+      if (!e.clipboardData || at?.closest?.("input, textarea, [contenteditable=true]") || !(alone || host.current?.contains(document.activeElement))) return;
+      const brought = readBrought(e.clipboardData);
+      if (!brought.files.length && !brought.src) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void latest.current(brought);
+    };
+    window.addEventListener("paste", paste, true);
+    return () => window.removeEventListener("paste", paste, true);
+  }, [host, alone]);
+  useEffect(() => () => window.clearTimeout(still.current), []);
+  return {
+    over,
+    on: {
+      onDragOver: (e: React.DragEvent) => {
+        if (e.defaultPrevented || pulling || !mayBring(e.dataTransfer.types)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        setOver(true);
+        // a drag that leaves the window says so to nobody: it is over while it goes on saying it is
+        window.clearTimeout(still.current);
+        still.current = window.setTimeout(() => setOver(false), 220);
+      },
+      onDrop: (e: React.DragEvent) => {
+        setOver(false);
+        if (e.defaultPrevented) return;
+        e.preventDefault();
+        if (!pulling && mayBring(e.dataTransfer.types)) void keep(readBrought(e.dataTransfer));
+      },
+    },
+  };
+}
 
 /** Today's room behind the glass, drawn small and slowly: it listens while a recording does */
 function Room() {
@@ -239,12 +371,16 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
   const landed = useLanded();
   const shell = useCaptureShell();
   const native = !!shell?.native;
+  const pullsFiles = native || !!shell?.drag;
   const [choices, choose] = useChoices();
   const [chosen, setTabState] = useState<Tab>(savedTab);
   const [open, setOpen] = useState<string | null>(null);
+  const [unfolded, setUnfolded] = useState<Open>(savedOpen);
   const [grab, setGrab] = useState<{ info: FrameInfo; frame: HTMLCanvasElement } | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const send = useSend();
+  const reach = useReach();
+  const room = useRoomScreens(shown && !live && !shell?.carried, unfolded === "screens");
   const tabs = TABS.filter((t) => (t.id === "received" ? send.available : t.id === "vault" ? !!shell?.vault : true));
   // Received or Vault was chosen in the desktop app; in a browser tab they aren't there
   const tab: Tab = tabs.some((t) => t.id === chosen) ? chosen : "image";
@@ -258,6 +394,27 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
       /* a private window forgets it */
     }
   };
+
+  const unfold = useCallback((next: Open) => {
+    setUnfolded(next);
+    try {
+      localStorage.setItem(OPEN_KEY, next === "options" ? "1" : "0");
+    } catch {
+      /* a private window forgets it */
+    }
+  }, []);
+  /** a clip is opened: what was unfolded gives its height to it */
+  const openClip = (id: string) => {
+    setSaid(null);
+    setUnfolded(null);
+    setOpen(id);
+  };
+  // a grid's own menu asked for the room's screens (screens/ask.ts)
+  const asked = useAsked();
+  useEffect(() => void (asked && (setOpen(null), setUnfolded("screens"))), [asked]);
+
+  const bring = useBringIn(host, !area, () => (setOpen(null), setTab("image")), setSaid);
+  const counted = (t: Tab) => (t === "received" ? send.transfers.filter((x) => x.direction === "in" && x.state === "done").length : clips.filter((c) => c.kind === t).length);
 
   useEffect(() => {
     // Switching tools hides the pane but leaves its children mounted.
@@ -298,6 +455,7 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
     seen.current = landed.at;
     setSaid(landed.said);
     setTab(landed.kind);
+    setUnfolded(null);
     setOpen(landed.id);
   }, [landed]);
 
@@ -329,14 +487,45 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
   const back = () => setOpen(null);
 
   return (
-    <div ref={host} className="clipboard-board f-room" data-clipboard data-clipboard-tab={tab}>
+    <div ref={host} className={`clipboard-board f-room${bring.over ? " is-over" : ""}`} data-clipboard data-clipboard-tab={tab} {...bring.on}>
       {shown && <Room />}
       {head}
       <div className="cb-top">
-        <Deck shown={shown} native={native} compact={!!at || (tab === "vault" && !live)} canCapture={native || canAsk} hotkey={!!shell?.hotkey} area={area} choices={choices} choose={choose} onCapture={() => void capture()} />
+        <Deck
+          shown={shown}
+          native={native}
+          open={unfolded === "options"}
+          aside={!!at}
+          onOpen={(on) => unfold(on ? "options" : null)}
+          canCapture={native || canAsk}
+          hotkey={!!shell?.hotkey}
+          area={area}
+          choices={choices}
+          choose={choose}
+          onCapture={() => void capture()}
+          beside={
+            !shell?.carried && (
+              <>
+                {room.screens && <Beside id="cb-screens" name="Screens" tip="Put a grid on a screen in the room" glyph={<ScreenGlyph />} count={room.showing} open={unfolded === "screens"} onOpen={(on) => unfold(on ? "screens" : null)} />}
+                {send.available && (
+                  <Beside id="cb-send" name="Send to a device" tip={reach.receiving ? "Send to a device, or find one. Others can send to this one" : "Send to a device, or find one"} glyph={<SendGlyph />} count={reach.ready} className={`${reach.receiving ? " is-receiving" : ""}${reach.busy ? " is-busy" : ""}`} open={unfolded === "send"} onOpen={(on) => unfold(on ? "send" : null)} />
+                )}
+              </>
+            )
+          }
+        >
+          {!shell?.carried && (
+            <>
+              <Drawer id="cb-screens" open={unfolded === "screens"}>
+                <ScreensPane {...room} />
+              </Drawer>
+              <Drawer id="cb-send" open={unfolded === "send"}>
+                <SendRail />
+              </Drawer>
+            </>
+          )}
+        </Deck>
       </div>
-      {!live && !at && tab !== "vault" && !shell?.carried && <SendRail />}
-      {!live && !at && tab !== "vault" && !shell?.carried && <ScreensPane />}
       {said && (
         <p className="cb-said cb-notice" role="alert">
           <span>{said}</span>
@@ -351,18 +540,7 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
         at.kind === "image" ? <ClipEditor key={at.id} clip={at} onBack={back} /> : <TalkView key={at.id} clip={at} onBack={back} onSaid={setSaid} />
       ) : (
         <>
-          <div className="cb-tabs" role="tablist" aria-label="Clipboard">
-            {tabs.map((t) => {
-              const n = t.id === "received" ? send.transfers.filter((x) => x.direction === "in" && x.state === "done").length : clips.filter((c) => c.kind === t.id).length;
-              return (
-                <button key={t.id} type="button" role="tab" id={`cb-tab-${t.id}`} aria-controls="cb-tabpanel" aria-selected={tab === t.id} className="cb-tab" onClick={() => setTab(t.id)}>
-                  {t.glyph}
-                  <span>{t.name}</span>
-                  {n > 0 && <i>{n}</i>}
-                </button>
-              );
-            })}
-          </div>
+          <Tabs tabs={tabs.map((t) => ({ ...t, count: counted(t.id) }))} picked={tab} onPick={setTab} />
           {tab === "vault" ? (
             <div className="cb-vault" role="tabpanel" id="cb-tabpanel" aria-labelledby="cb-tab-vault">
               {vault ? <VaultRoom door={vault} address={address} /> : <VaultElsewhere />}
@@ -389,7 +567,7 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
             ) : (
               <div className={tab === "audio" ? "cb-rows" : "cb-clips"} role="list" aria-label={now.name}>
                 {here.map((c) => {
-                  const props = { clip: c, native, onOpen: () => (setSaid(null), setOpen(c.id)), onError: setSaid };
+                  const props = { clip: c, native: pullsFiles, onOpen: () => openClip(c.id), onError: setSaid };
                   return tab === "audio" ? <MeetingRow key={c.id} {...props} /> : <ClipCard key={c.id} {...props} />;
                 })}
               </div>
@@ -404,6 +582,7 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
           )}
         </>
       )}
+      {bring.over && <Well glyph={<CaptureGlyph size={22} />} />}
       {grab && <PageStage frame={grab.frame} info={grab.info} onPick={(p) => void keepPicture(grab.info, grab.frame, p).finally(() => setGrab(null))} onCancel={() => setGrab(null)} />}
     </div>
   );

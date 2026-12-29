@@ -5,6 +5,7 @@
  * way into the recording: press its time and it plays from there.
  */
 import { useEffect, useRef, useState } from "react";
+import { Check } from "./Bits";
 import { VOICES, clipTitle, clock, dayTime, type Clip, type Line } from "./clip";
 import { BackGlyph, CaptureGlyph, DownloadGlyph, NoteGlyph, ToGridGlyph, WordsGlyph } from "./glyphs";
 import { leaveGrid, listGrids, newRequest, putOnGrid, useSyncState, writeToGrid, type Grid } from "./gridSync";
@@ -112,10 +113,9 @@ function OnGridCard({ clip }: { clip: Clip }) {
             <input aria-label="Section" value={section} placeholder="Section" onChange={(e) => setSection(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
           </div>
           <div className="cb-row">
-            <label className="cb-keep">
-              <input type="checkbox" checked={transcript} onChange={(e) => setTranscript(e.target.checked)} />
-              <span>With the transcript</span>
-            </label>
+            <Check on={transcript} onChange={setTranscript}>
+              With the transcript
+            </Check>
             <button type="button" className="cb-act is-main" disabled={!grid || busy} onClick={() => void put()}>
               <ToGridGlyph />
               <span>{busy ? "Putting it there…" : "Put it there"}</span>

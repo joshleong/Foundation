@@ -10,7 +10,7 @@ import { clipFileName, clipId, sharedName, sourceOf, type Clip, type FrameInfo, 
 import { loadChoice, openOne } from "../lib/media";
 import { videoLayout, type InsetSize, type Position } from "./videoLayout";
 import { crop, thumbnail } from "./marks";
-import { addClip, getClips } from "./store";
+import { addClip, FileFailure, getClips } from "./store";
 import { audioMeter, type Meter } from "../notes/recorder";
 import { withWebmDuration } from "../utils/webmDuration";
 
@@ -53,6 +53,7 @@ const ICON_PX = 512;
 /** pictures and icons a person brings to the clipboard themselves; what isn't a picture is counted, not kept */
 export async function keepFiles(files: readonly File[]): Promise<{ kept: number; refused: number }> {
   let kept = 0;
+  let folder: FileFailure | null = null;
   for (const file of files.filter((f) => f.type.startsWith("image/")).slice(0, KEEP_AT_ONCE)) {
     const url = URL.createObjectURL(file);
     try {
@@ -71,12 +72,17 @@ export async function keepFiles(files: readonly File[]): Promise<{ kept: number;
       const clip: Clip = { id: clipId(at, salt()), kind: "image", at, width: rect.w, height: rect.h, name: clipFileName(at, "image", names()), title: file.name.replace(/\.[a-z0-9]+$/i, ""), source: { mode: "screen", title: file.name, rect, screen: rect, scale: 1 }, note: "", marks: [] };
       await addClip(clip, { original, image: original, thumb: await thumbnail(original) });
       kept++;
-    } catch {
-      /* a file that says it is a picture and can't be read as one */
+    } catch (e) {
+      // on the clipboard, and its folder refused it; anything else is a file that can't be read as the picture it says it is
+      if (e instanceof FileFailure) {
+        kept++;
+        folder = e;
+      }
     } finally {
       URL.revokeObjectURL(url);
     }
   }
+  if (folder) throw folder;
   return { kept, refused: files.length - kept };
 }
 

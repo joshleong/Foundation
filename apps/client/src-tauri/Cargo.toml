@@ -18,7 +18,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# macos-private-api: the clipboard's window stands on the system's glass (src/clipboard.rs), which needs a clear webview
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-opener = "2"
 tauri-plugin-localhost = "2"
 tauri-plugin-single-instance = "2"
@@ -39,7 +40,9 @@ gethostname = "0.5"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSOperation", "NSString"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSNotification", "NSOperation", "NSString"] }
+# the clipboard window's glass, dark whatever the system wears (src/clipboard.rs)
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAppearance", "NSGraphics", "NSResponder", "NSView", "NSVisualEffectView", "NSWindow"] }
 
 # the Job Object that ends the app's server with the app (src/server.rs)
 [target.'cfg(windows)'.dependencies]

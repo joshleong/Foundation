@@ -1,15 +1,17 @@
 /**
- * Send, in the Clipboard (docs/send.md): the devices you can send to, under the deck. Drop files on
- * a device, pull a clip onto it, or press it for the clipboard's words and a file picker. Receive
- * is this device's switch: until it is on, nothing here listens. `RailView` draws; `SendRail`
- * feeds it from the shell, and #/design feeds it a specimen.
+ * Send, in the Clipboard (docs/send.md): the devices you can send to, unfolded from the mark at the bar's right end.
+ * One field finds them: opening it searches this network for other Foundations, what is typed picks among those found,
+ * and an address typed is asked by itself. Drop files on a device, pull a clip onto it, or press it for the
+ * clipboard's words and a file picker. Receive is this device's switch: until it is on, nothing here listens.
+ * `RailView` draws; `SendRail` feeds it from the shell, and #/design feeds it a specimen.
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Tick } from "../capture/Bits";
 import { CLIP_MIME } from "../capture/clip";
 import { filesOf, getClips } from "../capture/store";
 import { CloseGlyph, ComputerGlyph, SendGlyph } from "../shell/glyphs";
-import { bytes, groupDevices, type Chip, type Groups, type Transfer } from "./model";
-import { addByAddress, lookAround, rename, sendTo, setReceiving, useSend, type Outgoing } from "./store";
+import { bytes, groupDevices, isAddress, lookLine, matching, type Chip, type Groups, type Look, type Transfer } from "./model";
+import { addByAddress, lookAround, lookOnce, rename, sendTo, setReceiving, useSend, type Outgoing } from "./store";
 import "./send.css";
 
 export const PhoneGlyph = ({ size = 16 }: { size?: number }) => (
@@ -19,9 +21,12 @@ export const PhoneGlyph = ({ size = 16 }: { size?: number }) => (
   </svg>
 );
 
-const LookGlyph = ({ size = 14 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round">
-    <path d="M8 8h.01M5.3 10.7a3.8 3.8 0 0 1 0-5.4M10.7 5.3a3.8 3.8 0 0 1 0 5.4M3.2 12.8a6.8 6.8 0 0 1 0-9.6M12.8 3.2a6.8 6.8 0 0 1 0 9.6" />
+/** a radar's rings: they go out one after another while the network is searched */
+export const LookGlyph = ({ size = 16 }: { size?: number }) => (
+  <svg className="send-radar" width={size} height={size} viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round">
+    <circle cx="8" cy="8" r="0.9" fill="currentColor" stroke="none" />
+    <path d="M5.3 10.7a3.8 3.8 0 0 1 0-5.4M10.7 5.3a3.8 3.8 0 0 1 0 5.4" />
+    <path d="M3.2 12.8a6.8 6.8 0 0 1 0-9.6M12.8 3.2a6.8 6.8 0 0 1 0 9.6" />
   </svg>
 );
 
@@ -29,6 +34,10 @@ export interface RailProps {
   alias: string;
   receiving: boolean;
   looking: boolean;
+  /** how far the search is; null before it has said */
+  look: Look | null;
+  /** a search has been made since this was opened */
+  looked: boolean;
   groups: Groups;
   /** the latest transfer out to each device, by fingerprint */
   outgoing: Record<string, Transfer>;
@@ -52,6 +61,7 @@ function Progress({ t }: { t: Transfer }) {
           <i style={{ width: `${Math.round(frac * 100)}%` }} />
         </span>
       )}
+      {t.state === "done" && <Tick size={12} />}
       <span>{word}</span>
     </span>
   );
@@ -123,12 +133,43 @@ function Group({ name, chips, props }: { name: string; chips: Chip[]; props: Rai
   );
 }
 
+const all = (g: Groups) => [...g.yours, ...g.team, ...g.nearby, ...g.tailnet];
+
+/** the search and the address, in one field */
+function Finder({ props, typed, setTyped, shown }: { props: RailProps; typed: string; setTyped: (v: string) => void; /** how many of the devices match */ shown: number }) {
+  const { looking, look, looked, groups } = props;
+  const add = isAddress(typed) && !shown;
+  return (
+    <form
+      className={`send-find${looking ? " is-looking" : ""}`}
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (add) return props.onAdd(typed.trim()), setTyped("");
+        if (!looking) props.onLook();
+      }}
+    >
+      <div className="send-field">
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Escape" && typed && (e.stopPropagation(), setTyped(""))} placeholder="Find a device, or type its address" aria-label="Find a device by its name, or type its address" spellCheck={false} autoComplete="off" autoCapitalize="off" />
+        <button type="submit" className="cb-act send-look" disabled={looking && !add} data-tip={add ? "Ask that address" : "Search this network for other Foundations"}>
+          {!add && <LookGlyph />}
+          <span>{add ? "Add" : "Search"}</span>
+        </button>
+        {looking && !!look?.of && <progress className="send-far" value={look.asked} max={look.of} aria-label="How much of the network was asked" />}
+      </div>
+      <p className="send-line" role="status">
+        {typed.trim() && !shown ? (add ? `No device here is called that. Add asks “${typed.trim()}” itself.` : "No device here is called that.") : lookLine(look, looking, all(groups).filter((c) => c.ready).length, looked)}
+      </p>
+    </form>
+  );
+}
+
 export function RailView(props: RailProps) {
-  const { groups, receiving, looking, alias, said } = props;
-  const [adding, setAdding] = useState(false);
+  const { receiving, alias, said } = props;
   const [naming, setNaming] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const none = !groups.yours.length && !groups.team.length && !groups.nearby.length && !groups.tailnet.length;
+  const [typed, setTyped] = useState("");
+  const groups = matching(props.groups, typed);
+  const near = (foundation: boolean) => groups.nearby.filter((c) => c.foundation === foundation);
   return (
     <section className="cb-send" aria-label="Send to a device">
       <header className="send-head">
@@ -145,7 +186,7 @@ export function RailView(props: RailProps) {
                 setNaming(false);
               }}
             >
-              <input name="alias" defaultValue={alias} autoFocus maxLength={64} aria-label="This device's name to others" onBlur={(e) => e.currentTarget.form?.requestSubmit()} onKeyDown={(e) => e.key === "Escape" && setNaming(false)} />
+              <input name="alias" defaultValue={alias} autoFocus maxLength={64} aria-label="This device's name to others" onBlur={(e) => e.currentTarget.form?.requestSubmit()} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setNaming(false))} />
             </form>
           ) : (
             <button type="button" className="send-me" data-tip="This device's name to others: press to change it" onClick={() => setNaming(true)}>
@@ -153,15 +194,13 @@ export function RailView(props: RailProps) {
             </button>
           )}
         </span>
-        <button type="button" className={`cb-round send-look${looking ? " is-looking" : ""}`} data-tip="Look for devices" aria-label="Look for devices" onClick={props.onLook} disabled={looking}>
-          <LookGlyph />
-        </button>
         <label className="send-switch" data-tip={receiving ? "Others can send to this device; you're asked each time" : "Nothing can reach this device until you turn this on"}>
           <input type="checkbox" role="switch" checked={receiving} onChange={(e) => props.onReceive(e.target.checked)} />
           <span aria-hidden />
           Receive
         </label>
       </header>
+      <Finder props={props} typed={typed} setTyped={setTyped} shown={all(groups).length} />
       {said && (
         <p className="send-said" role="alert">
           <span>{said}</span>
@@ -170,41 +209,25 @@ export function RailView(props: RailProps) {
           </button>
         </p>
       )}
-      {none ? (
-        <p className="send-empty">{looking ? "Looking for devices…" : "No devices yet. Turn on Receive on the device you want to reach, then look here."}</p>
-      ) : (
-        <>
-          <Group name="Yours" chips={groups.yours} props={props} />
-          <Group name="Your team's" chips={groups.team} props={props} />
-          <Group name="Nearby" chips={groups.nearby} props={props} />
-          <Group name="On your tailnet" chips={groups.tailnet} props={props} />
-        </>
-      )}
-      {adding ? (
-        <form
-          className="send-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const v = field.current?.value.trim();
-            if (v) props.onAdd(v);
-            setAdding(false);
-          }}
-        >
-          <input ref={field} autoFocus placeholder="192.168.1.20, office-pc, or a ts.net name" aria-label="A device's address" spellCheck={false} />
-          <button type="submit" className="cb-act">
-            Add
-          </button>
-          <button type="button" className="cb-x" aria-label="Cancel" onClick={() => setAdding(false)}>
-            <CloseGlyph size={12} />
-          </button>
-        </form>
-      ) : (
-        <button type="button" className="send-link" onClick={() => setAdding(true)}>
-          Add a device by its address
-        </button>
-      )}
+      <Group name="Yours" chips={groups.yours} props={props} />
+      <Group name="Your team's" chips={groups.team} props={props} />
+      <Group name="Foundation, nearby" chips={near(true)} props={props} />
+      <Group name="Other apps, nearby" chips={near(false)} props={props} />
+      <Group name="On your tailnet" chips={groups.tailnet} props={props} />
     </section>
   );
+}
+
+/** how many devices can be sent to now, and whether one is being sent something: what the bar's mark says */
+export function useReach(): { ready: number; busy: boolean; receiving: boolean; looking: boolean } {
+  const s = useSend();
+  const now = Date.now();
+  return {
+    ready: all(groupDevices(s.devices, s.team, [], s.identity?.fingerprint ?? null, now)).filter((c) => c.ready).length,
+    busy: s.transfers.some((t) => t.state === "moving" || t.state === "waiting"),
+    receiving: s.receiving,
+    looking: s.looking,
+  };
 }
 
 /** the rail, fed by the desktop shell; nothing where Send isn't */
@@ -220,8 +243,13 @@ export function SendRail() {
     for (const t of [...s.transfers].reverse()) if (t.direction === "out") o[t.peer.fingerprint] = t;
     return o;
   }, [s.transfers]);
-  if (!s.available || !s.identity) return null;
   const fail = (e: unknown) => setSaid(String(e instanceof Error ? e.message : e));
+  // opening it is the ask: it searches at once, unless it just has
+  const here = s.available && !!s.identity;
+  useEffect(() => {
+    if (here) void lookOnce().catch(fail);
+  }, [here]);
+  if (!here || !s.identity) return null;
   const send = (chip: Chip, items: Outgoing[]) => {
     if (!chip.fingerprint) return;
     setSaid(null);
@@ -233,6 +261,8 @@ export function SendRail() {
         alias={s.identity.alias}
         receiving={s.receiving}
         looking={s.looking}
+        look={s.look}
+        looked={s.lookedAt > 0}
         groups={groups}
         outgoing={outgoing}
         said={said}

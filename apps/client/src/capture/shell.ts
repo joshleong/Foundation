@@ -12,6 +12,10 @@ import type { FrameInfo } from "./clip";
 export interface ShellInfo {
   /** the shell grabs the screen itself and lays the stage over it */
   native: boolean;
+  /** a clip leaves this window as files, by the system's own drag */
+  drag?: boolean;
+  /** this window stands on the system's dark glass: the page may let the desktop through */
+  glass?: boolean;
   /** Win+Shift+S is Foundation's */
   hotkey: boolean;
   screenshots: string;
@@ -47,8 +51,8 @@ export const captureReady = () => invoke<void>("capture_ready");
 export const captureStrip = async (show: boolean, /** put away, a strip leaves its recording running */ recording = show) => (inShell ? invoke<void>("capture_strip", { show, recording }) : undefined);
 export const captureEnd = (showClipboard: boolean) => invoke<void>("capture_end", { showClipboard });
 export const setHotkey = (on: boolean) => invoke<void>("capture_set_hotkey", { on });
-/** `tab`: the one it opens on */
-export const showClipboardWindow = (show: boolean, tab?: string) => invoke<void>("clipboard_window", { show, tab: tab ?? null });
+/** `tab`: the one it opens on. `dock`: back down the screen's right side, as wide as it first was */
+export const showClipboardWindow = (show: boolean, tab?: string, dock = false) => invoke<void>("clipboard_window", { show, tab: tab ?? null, dock });
 export const openFoundation = () => invoke<void>("open_foundation");
 
 /** as much of a clip as goes over in one write; the shell takes no more than twice this */
@@ -73,7 +77,7 @@ export const saveToScreenshots = (name: string, blob: Blob) => save(blob, { "x-c
 export const saveClipPart = (id: string, part: "voice" | "notes" | "thumb", blob: Blob) => save(blob, { "x-clip-part": part, "x-clip-id": id });
 
 /** the system's own drag of a clip's files out of this window; true if it was dropped somewhere */
-export const dragClipOut = (id: string, name: string) => invoke<boolean>("clip_drag", { id, name });
+export const dragClipOut = (id: string, name: string, notes: boolean) => invoke<boolean>("clip_drag", { id, name, notes });
 export const forgetClipFiles = (id: string) => invoke<void>("clip_forget", { id });
 
 /** the vault, for the one window it is granted to (capabilities/vault.json) */

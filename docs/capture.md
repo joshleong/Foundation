@@ -12,11 +12,19 @@ screen as well as myself talking and taking notes as well … features that you 
 like product … granola like features where you can turn it on for transcriptions of meetings and
 notes and store them in a subtab … allow the notes to sync to a grid with notes in foundation."
 
+Josh, 2026-12-28: "a little translucent as well on windows … make sure it maintains contrast … resize-able
+… the received and vault are off screen … collapse the icons to fit the current width … more delight in the
+check marks the toggles the pressing of buttons the dragging and dropping … I should be able to drag that
+image into this chat and vice versa on macs … capture should be smaller icons at the top until it is
+expanded, as well as the send as feature".
+
 A capture is picked from the screen, lands on a clipboard, can be marked up, written on and talked
 over, and is pulled from there onto a grid or into another app. It is also written into the
 Screenshots folder. The same place records the screen with your voice, camera and notes, and takes
-notes in a meeting. Three starts stand at its top (**Capture**, **Record**, **Meeting**) and three
-tabs under them (**Captures**, **Recordings**, **Meetings**).
+notes in a meeting. One bar stands at its top: three marks (**Capture**, **Record**, **Meeting**), what
+they use behind *Recording options*, and at its right end **Screens** and **Send**. Each of the last three
+unfolds under the bar, one at a time; the options stay as they were left. Under it are the tabs:
+**Captures**, **Recordings**, **Meetings**, and **Received** and **Vault** where the shell has them.
 
 ## Where it is
 
@@ -24,11 +32,28 @@ tabs under them (**Captures**, **Recordings**, **Meetings**).
 |---|---|
 | The top bar's **Clipboard** tool | The board in the right-hand pane of Foundation's window (`shell/Tools.tsx`). Foundation line only; Beta's bar is as it was. |
 | The **tray icon** | Foundation in the taskbar's corner. A press opens the tray's window; its menu has New capture, Record the screen or a meeting, Clipboard, Open Foundation, Screenshots folder, the Win+Shift+S switch and Quit. A double press opens Foundation. |
-| The **tray's window** (`clipboard.html`) | The same board, 440 wide and as tall as the screen's work area, down its right side. Opens from the tray and after a capture. It has no Area switch: there is no room in it to pull one. |
+| The **tray's window** (`clipboard.html`) | The same board, 440 wide and as tall as the screen's work area, down its right side, until a person makes it their own ("The window", below). Opens from the tray and after a capture. It has no Area switch: there is no room in it to pull one. |
 | The **stage** (`capture.html`) | The screen under the pointer, held still, with a bar to choose Region, Window or Screen. Pictures only. While a recording runs the same window is a **strip** at the top of the screen: the time, a note, Pause, Stop, throw away. It is kept out of what is recorded, can be moved, and can be put away. |
 
 Closing Foundation's window leaves it in the tray; Quit is in the tray's menu. A second launch
 shows the window again, as before.
+
+## The window
+
+`src-tauri/src/clipboard.rs` says where it stands and what it is made of, the same on a Mac and on Windows.
+
+- **Its size is a person's.** Pulled wider it stays docked down the right side at that width; made shorter
+  or carried off, it comes back where it was left (`clipboard.json` in the app's data). A place on a screen
+  that is gone is docked again. A double press on its bar docks it. It is never under 320 × 420.
+- **Its ground is the system's dark glass**: macOS's under-window material, held dark by day too; Windows
+  11's acrylic (22H2 on, and solid while the window isn't the one in use, as Windows draws it). The shell
+  says so (`ShellInfo.glass`) and only then does the page let the desktop through, under the room's shade.
+  Everywhere else, an older Windows included, it keeps its solid ground.
+- **The words keep their contrast.** `e2e/clipboard-window.spec.ts` measures every word against the pixels
+  behind it, over the lightest any of macOS's dark materials drew (145 of 255; the one in use drew 87 over
+  the same backdrop), day and night: 4.5 to 1 or more.
+- **Every tab is in reach at every width** (`Bits.tsx`, `useTabs`): where the names don't all fit, the
+  picked tab keeps its name and the rest fold to their marks and counts, with their names on a roll-over.
 
 ## The clip
 
@@ -58,12 +83,23 @@ Each clip keeps its capture as taken (`original`) and the picture with its marks
 - the picture with its marks drawn in (or the video);
 - the voice note, if one was recorded;
 - a notes file (`notesMarkdown`): the person's note first, then any words written on the picture,
-  then what the capture is (file, time, size, how it was picked, the window and program).
+  then what the capture is (file, time, size, how it was picked, the window and program). A picture
+  with nothing written or said on it goes alone (`hasWords`): a chat is given the picture, not a file about it.
 
 Onto a grid they arrive as dropped files and become cards through the same intake as any dropped
 file (`lib/ingest.ts`): an upload that is archived, never deleted. In Foundation's desktop app the
-drag is the system's own (`clip_drag`), so it goes into any program that takes files. In a browser
-the page's drag carries the files to the grid in the same tab.
+drag is the system's own (`clip_drag`, on macOS as on Windows), so it goes into any program that takes
+files. Dropped where it was taken, the clip shows a tick. In a browser the page's drag carries the files to
+the grid in the same tab.
+
+## What can be dropped on it
+
+A picture dropped on the board from another app, a folder or a web page is kept as a clip, and so is one
+pasted while the board has the keyboard (`dropIn.ts`). While one is held over it, the whole board says
+where to let go. A page's picture that comes as an address is read once, over https only, with no cookies
+and no referrer; a site that refuses is said, with the way round it (copy, then paste). A clip let go on
+the board it came from is not kept twice. Anything but a picture is refused in words: files for another
+device go on that device, in Send. Held over Send's mark, a drag unfolds it.
 
 ## Files
 
@@ -180,7 +216,8 @@ the note on the grid it is not written over: the clipboard says so, and you choo
 - `apps/client/test/capture.test.ts`: names, picks, the notes file, a meeting's note on a grid, a stored clip read as untrusted, the phrase queue, which engine is chosen.
 - `apps/client/e2e/clipboard-recordings.spec.ts`: the whole job on a drawn screen and two made-up voices, with the transcriber stood in for: record, note, play back, keep a meeting, put its notes on a grid, a change there kept; every state left; the look at three widths, day and night.
 - `apps/server/test/clipboard-speech.test.ts`: who may have a phrase written down, and that nothing is kept.
-- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries, the BMP header, slices, where the strip stands.
+- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries and the picture under the pointer, the BMP header, slices, where the strip and the clipboard's window stand.
+- `apps/client/e2e/clipboard-window.spec.ts`: the window with a stand-in shell, day and night: the bar and what unfolds, tabs at five widths, contrast, a search, a drop in, a pull out, docking. `test/drop-in.test.ts`: which addresses are read.
 - `apps/client/e2e/capture.spec.ts`: the stage, the board and the editor in Chromium, day and night;
   in the app, a capture, a voice note, a pull onto the grid and a recording, on Chromium's stand-in
   screen and microphone.
