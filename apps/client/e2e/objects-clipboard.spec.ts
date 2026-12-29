@@ -47,7 +47,7 @@ for (const engine of ["chromium", "webkit"] as const) {
 
       await original.click({ button: "right" });
       const menu = page.locator(".context-menu");
-      await menu.getByRole("button", { name: /^Copy\s/ }).click();
+      await menu.getByRole("button", { name: /^Copy\s+(?!link)/ }).click();
       await expect(menu).toHaveCount(0);
       await page.mouse.click(x, y, { button: "right" });
       await menu.getByRole("button", { name: /Paste/ }).click();

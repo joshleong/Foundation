@@ -1,0 +1,19 @@
+/* The specimens of "Cards in the hand" on #/design (DelightCardsDemo.tsx): room round each for its tools. */
+.delight-sheet {
+  width: 240px;
+  margin-block: var(--space-6) var(--space-7);
+}
+.delight-sheet .note-inner {
+  --h: 150px;
+}
+.delight-marks {
+  display: grid;
+  grid-template-columns: repeat(10, 34px);
+  gap: var(--space-2);
+  color: var(--color-frost);
+}
+.delight-marks > span {
+  display: grid;
+  place-items: center;
+  height: 34px;
+}

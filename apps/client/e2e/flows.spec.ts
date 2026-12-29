@@ -259,7 +259,7 @@ test("7 · a wire's packets run when a value arrives, not while one is there; th
     // the app sends a new list: packets, for a moment
     await tool("send_to_port", { panel: APP, port: "parts", value: [{ part: `rotor ${when}`, qty: 9, vendor: "Spin" }, { part: "stator", qty: 9, vendor: "Spin" }] });
     await expect(pipe).toHaveClass(/is-sending/);
-    expect(await pipe.locator(".pipe-pulse").evaluate((el) => getComputedStyle(el).animationName)).toBe("pipe-flow");
+    await expect(ada.locator(".flow-layer .flow-train"), "what is on it travels (flow-motion.spec.ts)").toHaveCount(1);
     await ada.screenshot({ path: `${NEW}/04_grid-sending-${when}.png` });
     await expect.poll(() => sheetText(ada, TABLE)).toContain(`rotor ${when}`);
     const feed = ada.locator(`[data-table-feed="${TABLE}"]`);

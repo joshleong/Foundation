@@ -120,7 +120,7 @@ for (const [name, engine] of [["chromium", chromium], ["webkit", webkit]] as con
       expect(await once("undone from the grid")).toBe("alpha");
       await redo(2);
       expect(await once("redone from the grid")).toBe("alpha bravo charlie");
-      await words("Note 1").click();
+      await words("Note 1").dblclick(); // a double-click writes in a note (2026-12-28)
       await undo(1);
       await once("undone in the note again");
       await redo(1);

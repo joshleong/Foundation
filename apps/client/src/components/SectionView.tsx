@@ -12,7 +12,7 @@ import { LocalSectionChip } from "../panels/LocalView";
 import { openCouncil } from "../lib/councilOpen";
 import { Fragment, Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import type { GridTracks, SectionMode } from "@foundation/protocol";
+import { sectionInset, type GridTracks, type SectionMode } from "@foundation/protocol";
 import { SECTION_MODE_INFO, modeInfo } from "../lib/sectionModes";
 import { FlowBar, FlowScroller } from "./FlowScroll";
 import {
@@ -58,6 +58,7 @@ import {
 import { HAS_STANDS, boardStand } from "../lib/boardStep";
 import { useDockGuide } from "../lib/dockGuide";
 import { DockGuides } from "./DockGuides";
+import { NewSectionGhost, sectionPlace } from "./NewSectionGhost";
 import { FlowLattice } from "./FlowLattice";
 import { SectionLayoutEditor } from "./SectionLayoutEditor";
 import { Spring, presets } from "../physics/spring";
@@ -80,7 +81,7 @@ import "./far-detail.css";
 import "../ink/ink.css";
 import { SectionEmpty } from "../panels/SectionEmpty";
 import { SectionStartPicker, addSectionAs, startAt, type AddSide } from "./SectionStartPicker";
-import { isFirstSection, sectionStartKind, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
+import { isFirstSection, sectionStartKind, startsWith, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
 import { addChatPicker } from "../chat/gridChatPlace";
 import { SectionRewind } from "../panels/ReplayView";
 import { BuildMini, TimelinePast } from "../timeline/TimelinePast";
@@ -91,7 +92,7 @@ import { activeBoard } from "../sync/board";
 import { NOTE_PAGE_MIME, placeNote } from "../notes/noteSync";
 import { openContextMenu } from "./ContextMenu";
 import { pickedSectionsMenu, sectionBarMenuItems, sectionMenuItems } from "./sectionMenu";
-import { SectionFoot, SectionTools, SectionToolsGlyph, hasSectionFoot } from "./SectionTools";
+import { SectionFoot, SectionRun, SectionTools, SectionToolsGlyph, hasSectionFoot } from "./SectionTools";
 import { archivePlan, archiveSection, revealInFlow, inFlow, modeOf, pickSection, setSectionChrome, setSectionMode, sideOf } from "../state/store";
 import { cap, cardMenuItems, kindWord } from "./cardMenu";
 import { countRender } from "../state/renders";
@@ -646,10 +647,7 @@ export const SectionView = memo(function SectionView({
           </button>
         )}
         <span className="section-coords">
-          {colName(section.c0)}
-          {section.r0 + 1}
-          {(section.c1 !== section.c0 || section.r1 !== section.r0) &&
-            `:${colName(section.c1)}${section.r1 + 1}`}
+          {sectionPlace(section)}
         </span>
         {isGrid ? (
           <span className="section-count" data-tip={`A grid of ${kids.length} section${kids.length === 1 ? "" : "s"}`}>
@@ -668,6 +666,14 @@ export const SectionView = memo(function SectionView({
             (2026-12-10, Josh: "remove the archive button from the default top right of the section") */}
         {!mini && (
           <div className="sec-face-tools">
+            {!FLOWFORM && (
+              <SectionRun section={section} host={host} hostable={hostable} grid={isGrid}>
+                <button type="button" className="sec-run-tool" data-tip={`Neuron view: what flows into and out of ${section.name}, and what it could give`} aria-label={`Neuron view of ${section.name}`} data-sec-neuron onClick={() => openNeuron({ kind: "section", id: section.id })}>
+                  <NeuronGlyph size={16} />
+                  <span>Neuron</span>
+                </button>
+              </SectionRun>
+            )}
             {!host && !isGrid && (
               <LaySwitch
                 mode={mode}
@@ -755,10 +761,10 @@ export const SectionView = memo(function SectionView({
               <span className="section-rest">
                 {localKey && <LocalSectionChip projectKey={localKey} />}
                 <SectionCouncilChip sectionId={section.id} sectionName={section.name} />
-                <button type="button" className="sec-agents-chip sec-neuron-chip" data-tip={`Neuron view: what flows into and out of ${section.name}, and what it could give`} aria-label={`Neuron view of ${section.name}`} data-sec-neuron onClick={() => openNeuron({ kind: "section", id: section.id })}>
+                {FLOWFORM && <button type="button" className="sec-agents-chip sec-neuron-chip" data-tip={`Neuron view: what flows into and out of ${section.name}, and what it could give`} aria-label={`Neuron view of ${section.name}`} data-sec-neuron onClick={() => openNeuron({ kind: "section", id: section.id })}>
                   <NeuronGlyph size={16} />
                   In · out
-                </button>
+                </button>}
               </span>
             }
           />
@@ -1042,7 +1048,7 @@ export const SectionView = memo(function SectionView({
 
       {/* add-section affordances on all four edges (an opened section adds beside itself, in its own grid) */}
       {!mini && ADD_EDGES.map((e) => (
-        <AddSectionButton key={e.side} sectionId={section.id} side={e.side} label={e.label} />
+        <AddSectionButton key={e.side} section={section} rect={rect} zoom={zoomSpring} side={e.side} label={e.label} />
       ))}
     </motion.div>
   );
@@ -1142,7 +1148,8 @@ export const ADD_DELAY_MS = 300;
 const PICK_DRAG_PX = 6;
 const PICK_HOLD_MS = 420;
 const addSpring = { type: "spring", stiffness: 500, damping: 22 } as const;
-function AddSectionButton({ sectionId, side, label }: { sectionId: string; side: AddSide; label: string }) {
+function AddSectionButton({ section, rect, zoom, side, label }: { section: Section; rect: { w: number; h: number }; zoom: Spring; side: AddSide; label: string }) {
+  const sectionId = section.id;
   const pending = useRef<number | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const press = useRef<{ x: number; y: number; pointerId: number; hold: number } | null>(null);
@@ -1150,12 +1157,17 @@ function AddSectionButton({ sectionId, side, label }: { sectionId: string; side:
   const [armed, setArmed] = useState(false);
   const [picker, setPicker] = useState<{ held: boolean } | null>(null);
   const [hover, setHover] = useState<SectionStart | null>(null);
+  // the pointer or the keyboard is on it: the section it would make shows beside this one
+  const [over, setOver] = useState(false);
   const def = useSectionStartDefault();
   useEffect(() => () => {
     if (pending.current) window.clearTimeout(pending.current);
     if (press.current) window.clearTimeout(press.current.hold);
   }, []);
-  const add = (start: SectionStart) => addSectionAs(sectionId, side, start);
+  const add = (start: SectionStart) => {
+    setOver(false);
+    return addSectionAs(sectionId, side, start);
+  };
   const openPicker = () => {
     const p = press.current;
     if (!p) return;
@@ -1173,8 +1185,13 @@ function AddSectionButton({ sectionId, side, label }: { sectionId: string; side:
   const tip = `${label} · starts as ${sectionStartKind(def).title.toLowerCase()} · drag for more`;
   return (
     <>
+      {(over || armed || picker) && <BesideGhost section={section} rect={rect} zoom={zoom.value} side={side} start={hover ?? def} />}
       <motion.button
         ref={btn}
+        onPointerEnter={(e) => e.pointerType !== "touch" && setOver(true)}
+        onPointerLeave={() => setOver(false)}
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && setOver(true)}
+        onBlur={() => setOver(false)}
         className={`add-btn add-section-${side}${armed ? " is-armed" : ""}${picker ? " is-picking" : ""}`}
         whileHover={{ scale: 1.15 }}
         whileTap={{ scale: 0.8 }}
@@ -1273,6 +1290,27 @@ function AddSectionButton({ sectionId, side, label }: { sectionId: string; side:
   );
 }
 
+/** the section a + on an edge would make: as large as the track it copies, on that side, as tall or wide as this one */
+function BesideGhost({ section, rect, zoom, side, start }: { section: Section; rect: { w: number; h: number }; zoom: number; side: AddSide; start: SectionStart }) {
+  const { grid, sections } = getState();
+  const gap = sectionInset(grid) * 2;
+  const col = side === "right" || side === "left";
+  const after = side === "right" || side === "below";
+  const deep = (col ? grid.cols[after ? section.c1 : section.c0] : grid.rows[after ? section.r1 : section.r0]) - gap;
+  const at = after ? (col ? rect.w : rect.h) + gap - 1 : -gap - deep - 1;
+  const k = after ? (col ? section.c1 : section.r1) + 1 : col ? section.c0 : section.r0;
+  return (
+    <NewSectionGhost
+      side={side}
+      zoom={zoom}
+      box={col ? { left: at, top: -1, width: deep, height: rect.h } : { left: -1, top: at, width: rect.w, height: deep }}
+      span={col ? { c0: k, c1: k, r0: section.r0, r1: section.r1 } : { c0: section.c0, c1: section.c1, r0: k, r1: k }}
+      starts={startsWith(start)}
+      pushes={Object.values(sections).some((s) => (col ? s.c1 : s.r1) >= k)}
+    />
+  );
+}
+
 const glyph = { width: 13, height: 13, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
 /** fit to the screen: four corners framing the section (full screen is the outward arrows, Fullscreen.tsx) */
@@ -1315,7 +1353,7 @@ export function LaySwitch({ mode, onPick, disabled, cells, modes = SECTION_MODE_
             data-sec-layout-btn={more ? "" : undefined}
             onClick={() => (more ? cells.toggle() : on ? undefined : onPick(m.mode))}
           >
-            {FLOWFORM ? <LayGlyph mode={m.mode} /> : <ModeArt mode={m.mode} />}
+            {FLOWFORM ? <LayGlyph mode={m.mode} /> : <ModeArt mode={m.mode} size={22} />}
             <span>{m.label}</span>
             {more && (
               <svg className="sec-lay-chev" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -1363,22 +1401,6 @@ export function LayoutGlyph() {
       <path d="M8 3v10" />
     </svg>
   );
-}
-
-/** where a section is, as its header says it: "B2", or "B2:C3" */
-function sectionPlace(s: { c0: number; r0: number; c1: number; r1: number }): string {
-  const one = `${colName(s.c0)}${s.r0 + 1}`;
-  return s.c1 !== s.c0 || s.r1 !== s.r0 ? `${one}:${colName(s.c1)}${s.r1 + 1}` : one;
-}
-
-function colName(col: number): string {
-  let s = "";
-  let n = col;
-  do {
-    s = String.fromCharCode(65 + (n % 26)) + s;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return s;
 }
 
 /**

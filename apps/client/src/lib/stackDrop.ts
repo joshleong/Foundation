@@ -21,14 +21,18 @@ function takes(sourceId: string, targetId: string, face: Element, x: number, y: 
 
 export function stackDropFor(id: string): DropOnto {
   let target: { id: string; el: HTMLElement } | null = null;
+  let held: HTMLElement | null = null;
   const light = (next: { id: string; el: HTMLElement } | null) => {
     if (target?.el === next?.el) return;
     target?.el.classList.remove("is-stack-target");
     next?.el.classList.add("is-stack-target");
     target = next;
+    // and the one in the hand draws in a little over it, so what it is going onto shows (note-pile.css)
+    held?.classList.toggle("is-over-stack", !!next);
   };
   return {
     hover(x, y, self) {
+      held = self;
       if (getUi().role === "viewer") {
         light(null);
         return false;

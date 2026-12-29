@@ -63,24 +63,24 @@ export function placeItems(o: AnyObject): MenuItem[] {
     const side = sideOf(o, sec);
     out.push(
       { divider: true },
-      { row: "lies", icon: "◧", label: side === "left" ? "Unpin from the left" : "Pin left", short: "Pin left", hint: "At the section's left edge, its height: it stays while the rest scrolls", on: side === "left", action: () => setObjectSide(id, side === "left" ? null : "left") },
-      { row: "lies", icon: "◨", label: side === "right" ? "Unpin from the right" : "Pin right", short: "Pin right", hint: "At the section's right edge, its height: it stays while the rest scrolls", on: side === "right", action: () => setObjectSide(id, side === "right" ? null : "right") },
+      { row: "lies", mark: "pinLeft" as const, icon: "◧", label: side === "left" ? "Unpin from the left" : "Pin left", short: "Pin left", hint: "At the section's left edge, its height: it stays while the rest scrolls", on: side === "left", action: () => setObjectSide(id, side === "left" ? null : "left") },
+      { row: "lies", mark: "pinRight" as const, icon: "◨", label: side === "right" ? "Unpin from the right" : "Pin right", short: "Pin right", hint: "At the section's right edge, its height: it stays while the rest scrolls", on: side === "right", action: () => setObjectSide(id, side === "right" ? null : "right") },
     );
   }
   if (lies)
     out.push(
       { divider: true },
-      { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's cells: smaller cards move out of its way", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
-      { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
+      { row: "lies", mark: "cells" as const, icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's cells: smaller cards move out of its way", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
+      { row: "lies", mark: "float" as const, icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
     );
   // where cards lie over each other: a Free section, or a card unlocked in a Grid one (a Flow section's never do)
   if (mode === "free" || (mode === "grid" && !inGrid(o, sec)))
     out.push(
       { divider: true },
-      { row: "order", icon: "⤒", label: "Bring to front", short: "Front", hint: "In front of every card it lies over", action: () => raiseCard(id, "front") },
-      { row: "order", icon: "↑", label: "Bring forward", short: "Forward", hint: "In front of the next card up", action: () => raiseCard(id, "forward") },
-      { row: "order", icon: "↓", label: "Send backward", short: "Back", hint: "Behind the next card down", action: () => raiseCard(id, "backward") },
-      { row: "order", icon: "⤓", label: "Send to back", short: "To back", hint: "Behind every card it lies over", action: () => raiseCard(id, "back") },
+      { row: "order", mark: "toFront" as const, icon: "⤒", label: "Bring to front", short: "Front", hint: "In front of every card it lies over", action: () => raiseCard(id, "front") },
+      { row: "order", mark: "forward" as const, icon: "↑", label: "Bring forward", short: "Forward", hint: "In front of the next card up", action: () => raiseCard(id, "forward") },
+      { row: "order", mark: "backward" as const, icon: "↓", label: "Send backward", short: "Back", hint: "Behind the next card down", action: () => raiseCard(id, "backward") },
+      { row: "order", mark: "toBack" as const, icon: "⤓", label: "Send to back", short: "To back", hint: "Behind every card it lies over", action: () => raiseCard(id, "back") },
     );
   return out;
 }
@@ -154,7 +154,7 @@ function viewItems(o: AnyObject, viewer: boolean, pill: boolean): MenuItem[] {
   if (!viewer) {
     const place: MenuItem[] = [];
     const add = (it: Omit<MenuItem, "row">) => place.push({ ...it, row: "place" });
-    if (canPin(o)) add(o.pinned ? { icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
+    if (canPin(o)) add(o.pinned ? { mark: "unpin" as const, icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { mark: "pin" as const, icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
     if (isPanel(o) && isHostable(o.panel) && sec) {
       if (hosted) add({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
       else if (objectsInSection(o.sectionId).length === 1) add({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
@@ -234,7 +234,7 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   // pushed to the channels (2026-12-12, Josh: "for it to be shared and pushed to the channels"): a copy of it in one or
   // more conversations at once, with words of my own (chat/Share.tsx). A viewer shares too: it writes chat, not the grid
   const chat = getChat();
-  if (chatCan(chat.remote, chat.features, "share")) items.push({ icon: "↗", label: "Share to chat…", hint: "A copy of it in one or more ChatForm conversations", action: () => shareCard(id) });
+  if (chatCan(chat.remote, chat.features, "share")) items.push({ mark: "share" as const, icon: "↗", label: "Share to chat…", hint: "A copy of it in one or more ChatForm conversations", action: () => shareCard(id) });
   items.push(...saidItems(o));
   items.push(...viewItems(o, viewer, false));
 

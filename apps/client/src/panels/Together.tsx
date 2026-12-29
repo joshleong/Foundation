@@ -9,6 +9,8 @@ import { BODY, HEAD } from "../characters/PlainFigure";
 import { useEffect, useId, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { easings } from "@foundation/ui";
 import { firstName, togetherLooks, type FigureLook } from "./togetherLooks";
+import type { Arrangement, Spot } from "./ring";
+import type { Presence } from "./meetingActivity";
 import "./together.css";
 
 /** hair in the one ink, and where the light catches it */
@@ -54,8 +56,21 @@ export function TogetherFigure({ look }: { look: FigureLook }) {
   const ear = look.lean < 0 ? 31.5 : 68.5;
   return (
     <span className="together-figure" data-hue={look.hue} aria-hidden
-      style={{ "--fig-drop": look.drop, "--fig-tip": look.lean, "--fig-beat": (look.hue * 3 + look.hair * 5 + look.drop) % 11 } as CSSProperties}>
+      style={{ "--arm-x": look.hue % 2 ? "18%" : "82%", "--arm-way": look.hue % 2 ? -1 : 1, "--fig-drop": look.drop, "--fig-tip": look.lean, "--fig-beat": (look.hue * 3 + look.hair * 5 + look.drop) % 11 } as CSSProperties}>
       <span className="together-rise">
+        {/* one long arm, behind the shoulder: up and waving, a hand just over it, or down (together.css, data-presence) */}
+        <span className="together-arm">
+          <svg viewBox="0 0 100 150">
+            <g transform={look.hue % 2 ? "matrix(-1 0 0 1 100 0)" : undefined}>
+              <path className="together-limb" d="M78 104C89 88 91 62 88 27" />
+              <path className="together-limb-shade" d="M82 104C93 88 95 62 91.5 30" />
+              <g className="together-hand">
+                <path className="together-limb is-finger" d="M84.5 20 80.5 7.5M88 19 87.5 4.5M91.5 20 94.5 7M83.5 27 76.5 21.5" />
+                <ellipse className="together-fill" cx="88" cy="23.5" rx="6.4" ry="7.4" />
+              </g>
+            </g>
+          </svg>
+        </span>
         <svg className="together-body" viewBox="0 0 100 150">
           <Clay id={id} />
           <path className="together-fill" d={BODY} />
@@ -110,11 +125,15 @@ export interface TogetherSeatProps {
   /** how an invitation reached them, in place of "Invited" ("Emailed", "Seen") */
   word?: string;
   agent?: boolean;
+  /** where they are, for someone who isn't in the huddle: the dot by the name, and what their arm does */
+  presence?: Presence;
+  /** their place round a tall card's edges, in place of the row */
+  spot?: Spot;
   /** a press: without one the seat is someone standing here, not a control */
   press?: { label: string; tip: string; description?: string; disabled?: boolean; busy?: boolean; onPress(): void; data?: Record<string, string | undefined> };
 }
 
-export function TogetherSeat({ name, look, figure, on, label, standing, word, agent, press }: TogetherSeatProps) {
+export function TogetherSeat({ name, look, figure, on, label, standing, word, agent, presence, spot, press }: TogetherSeatProps) {
   const stand = useRef<HTMLSpanElement>(null);
   const was = useRef(standing);
   useEffect(() => {
@@ -131,27 +150,40 @@ export function TogetherSeat({ name, look, figure, on, label, standing, word, ag
   // the words for a state stay; an offer ("Invite", "Here") is there only while they are pointed at
   const kept = standing && standing !== "invite" && standing !== "here";
   const cls = "together-seat" + (on ? " is-on" : "") + (agent ? " is-agent" : "") + (press && !press.disabled ? " is-invitable" : "") + (standing ? " is-" + standing : "");
-  const style = (look ? { "--fig-drop": look.drop } : undefined) as CSSProperties | undefined;
+  // an offer opens beside the name; how an invitation stands is read over it
+  const offer = standing === "invite" || standing === "declined";
+  const style = {
+    ...(look ? { "--fig-drop": look.drop } : {}),
+    ...(spot ? { "--at-x": spot.x + "px", "--at-y": spot.y + "px", "--turn": spot.turn.toFixed(1) } : {}),
+  } as CSSProperties;
   const body = <>
     <span className="together-tag" data-far-rest>
       {standing && <span key={standing + (word ?? "")} className={"together-word" + (kept ? " is-kept" : "")}><span>{word ?? STANDING[standing]}</span></span>}
+      {presence && <i className="together-dot" aria-hidden />}
       <span className="together-name">{label ?? firstName(name)}</span>
     </span>
-    <span ref={stand} className="together-stand">{look ? <TogetherFigure look={look} /> : figure}</span>
+    <span ref={stand} className="together-stand">
+      {look ? <TogetherFigure look={look} /> : figure}
+      {press && offer && <span className="together-plus" data-far-rest aria-hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 3.5v9M3.5 8h9" /></svg>
+      </span>}
+    </span>
   </>;
-  if (!press) return <span className={cls} style={style} title={name} data-together={name}>{body}</span>;
+  if (!press) return <span className={cls} style={style} title={name} data-together={name} data-presence={presence}>{body}</span>;
   return (
     <button type="button" className={cls} style={style} aria-label={press.label} aria-description={press.description} aria-busy={press.busy || undefined}
-      data-tip={press.tip} data-together={name} aria-disabled={press.disabled || undefined}
+      data-tip={press.tip} data-together={name} data-presence={presence} aria-disabled={press.disabled || undefined}
       onClick={() => { if (!press.disabled) press.onPress(); }} {...press.data}>
       {body}
     </button>
   );
 }
 
-/** the row they stand in: `count` seats share its width, `size` fixes one figure's width, `wrap` lets a long row take a second line */
-export function Together({ children, label, size, count, wrap }: { children: ReactNode; label: string; size?: string; count?: number; wrap?: boolean }) {
-  const style = { ...(size ? { "--stand-w": size } : {}), ...(count ? { "--fig-n": count } : {}) } as CSSProperties;
+/** the row they stand in: `count` seats share its width, `size` fixes one figure's width, `wrap` lets a long row take a
+ *  second line, and `ring` stands them round the edges of what holds them (panels/ring.ts) */
+export function Together({ children, label, size, count, wrap, ring }: { children: ReactNode; label: string; size?: string; count?: number; wrap?: boolean; ring?: Arrangement }) {
+  const round = ring?.kind === "ring" ? ring : undefined;
+  const style = { ...(round ? { "--stand-w": round.size.toFixed(1) + "px" } : size ? { "--stand-w": size } : {}), ...(count ? { "--fig-n": count } : {}) } as CSSProperties;
   const row = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
@@ -170,7 +202,7 @@ export function Together({ children, label, size, count, wrap }: { children: Rea
     });
   };
   const over = (e: PointerEvent) => { if (e.pointerType === "mouse") look(e.clientX, e.clientY); };
-  return <div ref={row} className={"together" + (wrap ? " is-wrap" : "")} role="group" aria-label={label} style={style}
+  return <div ref={row} className={"together" + (round ? " is-ring" : wrap ? " is-wrap" : "")} role="group" aria-label={label} style={style}
     onPointerMove={over} onPointerLeave={() => look(null)}>{children}</div>;
 }
 
@@ -179,10 +211,11 @@ export function TogetherSpecimen() {
   const names = ["Ada Lovelace", "Kai Moreno", "Ivo Sato", "Noa Berg", "Tom Reyes", "Mira Chen", "Zoe Grove"];
   const looks = togetherLooks(names);
   const states: Standing[] = ["here", "here", "invite", "sending", "invited", "accepted", "declined"];
+  const where: (Presence | undefined)[] = [undefined, undefined, "here", "online", "offline", "online", "unknown"];
   return <div className="together-sample">
     <div className="together-sample-frame">
       <Together label="Every state of a figure" count={names.length}>
-        {names.map((name, i) => <TogetherSeat key={name} name={name} label={i ? undefined : "You"} look={looks[i]} standing={i ? states[i] : undefined}
+        {names.map((name, i) => <TogetherSeat key={name} name={name} label={i ? undefined : "You"} look={looks[i]} presence={where[i]} standing={i ? states[i] : undefined}
           on={!["invite", "declined"].includes(states[i])}
           press={i < 2 ? undefined : { label: name + ": " + STANDING[states[i]], tip: name, disabled: states[i] !== "invite" && states[i] !== "declined", onPress: () => {} }} />)}
       </Together>

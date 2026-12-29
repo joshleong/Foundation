@@ -598,14 +598,22 @@
   animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 420ms);
 }
 /* what rides a live one: the kind's own mark, small, in its tone */
-.neuron-vehicle use,
 .neuron-parked-car use {
   fill: var(--tone);
   stroke: var(--color-room-shade);
   stroke-width: 1;
 }
-.neuron-vehicle use {
-  scale: 0.6;
+.neuron-road .flow-line {
+  stroke-width: 2;
+}
+.neuron-road .flow-body {
+  stroke: var(--flow-body);
+  stroke-width: 5;
+  stroke-linecap: butt;
+}
+.neuron-road .flow-mark {
+  stroke: var(--color-room-shade);
+  stroke-width: 1;
 }
 .neuron-road-traffic {
   animation: neuron-fade-in 500ms var(--ease-out-soft) both;

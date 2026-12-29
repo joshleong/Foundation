@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { COLS, NAV_KEYS, PAGE_COLS, layoutMenu, menuPages, nextLine, nextSpot, placeMenu, type Counts, type LineSpot, type MenuCol, type MenuItem, type NavKey, type Spot, type Zone } from "./menuLayout";
+import { MenuGlyph, markOf } from "./menuGlyphs";
+import "./menu-glyphs.css";
+import { FLOWFORM } from "../backend/line";
 
 /**
  * App-wide right-click menu. Anyone can call openContextMenu(x, y, items);
@@ -105,15 +108,10 @@ export function onContextMenuOpen(fn: () => void): () => void {
   return () => void openers.delete(fn);
 }
 
-/** glyphs the row draws itself (a string icon that tints with the text; an emoji wouldn't take the bad colour) */
-function Glyph({ icon }: { icon?: string }) {
-  if (icon === "🗑")
-    return (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M2.8 4.4h10.4M6.4 4.4V2.9h3.2v1.5M4.2 4.4l.6 8.7h6.4l.6-8.7M6.8 7v3.6M9.2 7v3.6" />
-      </svg>
-    );
-  return <>{icon ?? ""}</>;
+/** an icon as its drawing (menuGlyphs.tsx); one with none is set as type. The Beta line keeps the characters. */
+function Glyph({ item }: { item: Pick<MenuItem, "icon" | "mark"> }) {
+  const mark = FLOWFORM && item.icon !== "🗑" ? undefined : markOf(item.icon, item.mark);
+  return mark ? <MenuGlyph mark={mark} /> : <>{item.icon ?? ""}</>;
 }
 
 /** a panel's mark on the menu's index: what you add, what is live, logic on the wires, the form tools */
@@ -212,16 +210,28 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
     item.action?.();
   };
   const cls = (item: MenuItem, base: string) => base + (item.danger ? " danger" : "") + (item.agent ? " is-agent" : "") + (item.disabled ? " disabled" : "") + (item.on ? " is-on" : "");
+  // a line's key is written after its name, two spaces on (`Remove  Del`): it stands at the line's end, quieter
+  const named = (label = "") => {
+    const [name, key] = FLOWFORM ? [label] : label.split("  ");
+    return key ? (
+      <>
+        {name}
+        <span className="menu-key">{key}</span>
+      </>
+    ) : (
+      label
+    );
+  };
   const row = (item: MenuItem, i: number, zone: Zone, line?: number) => (
     <button key={i} className={cls(item, "menu-item") + (item.face ? " has-face" : "")} data-zone={zone} data-line={line} data-at={0} data-tip={item.hint ?? (zone !== "top" && (item.label?.length ?? 0) > 12 ? item.label : undefined)} disabled={item.disabled} onClick={run(item)}>
-      <span className="menu-icon">{item.face ?? <Glyph icon={item.icon} />}</span>
+      <span className="menu-icon">{item.face ?? <Glyph item={item} />}</span>
       {item.sub ? (
         <span className="menu-two">
           <span className="menu-two-label">{item.label}</span>
           <span className="menu-two-sub">{item.sub}</span>
         </span>
       ) : zone === "top" ? (
-        item.label
+        named(item.label)
       ) : (
         <span className="menu-label">{item.label}</span>
       )}
@@ -242,7 +252,8 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
       aria-disabled={item.disabled || undefined}
       onClick={item.disabled ? undefined : run(item)}
     >
-      {item.short ?? item.glyph ?? <Glyph icon={item.icon} />}
+      {item.short && item.mark && !FLOWFORM && <MenuGlyph mark={item.mark} />}
+      {item.short ?? item.glyph ?? <Glyph item={item} />}
     </button>
   );
 
@@ -283,7 +294,7 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
           <div key={start} className="menu-tiles" role="group">
             {block.map((it, k) => (
               <button key={k} className={cls(it, "menu-item menu-tile")} data-zone="top" data-line={first + (k >> 1)} data-at={k & 1} data-tip={it.hint} disabled={it.disabled} aria-pressed={it.on === undefined ? undefined : it.on} onClick={run(it)}>
-                <span className="menu-icon">{it.glyph ?? <Glyph icon={it.icon} />}</span>
+                <span className="menu-icon">{it.glyph ?? <Glyph item={it} />}</span>
                 {it.label}
               </button>
             ))}

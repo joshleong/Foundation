@@ -1,0 +1,26 @@
+/* How a card feels in the hand (ObjectFrame.tsx; DESIGN.md §1.5 and §6): a sheet of paper on paper. Pointed
+   at, it keeps still, its shade too (e2e/corner-tools.spec.ts); let go, it lands on a spring instead of stopping dead; a button on
+   its tools gives under the finger. The Beta line keeps its own. */
+:root:not([data-line="beta"]) :is(.frame-anchor, .table-anchor:not(.is-pinned), .map-anchor):not(.dragging, .is-pressed, .is-stack-target) > :is(.frame-card, .table-card, .map-card) {
+  transition:
+    scale var(--dur-lift) var(--ease-settle),
+    rotate var(--dur-lift) var(--ease-settle),
+    translate var(--dur-pane) var(--ease-spring),
+    box-shadow var(--dur-pane) var(--ease-out-soft),
+    border-color var(--dur-land) var(--ease-land);
+}
+:root:not([data-line="beta"]) .card-pill > .icon-btn {
+  transition: scale var(--dur-press) var(--ease-out-soft);
+}
+:root:not([data-line="beta"]) .card-pill > .icon-btn:not(:disabled):active {
+  scale: 0.92;
+}
+:root:not([data-line="beta"]) .context-menu :is(.menu-item, .menu-iconbtn):not(:disabled, .disabled):active {
+  scale: 0.985;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-line="beta"]) :is(.frame-anchor, .table-anchor:not(.is-pinned), .map-anchor):not(.dragging, .is-pressed, .is-stack-target) > :is(.frame-card, .table-card, .map-card),
+  :root:not([data-line="beta"]) .card-pill > .icon-btn {
+    transition: none;
+  }
+}

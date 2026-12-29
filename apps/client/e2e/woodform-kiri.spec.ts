@@ -113,9 +113,7 @@ test("hosted: its lists named in two columns, each bay beside its row, and its p
   const cb = (await card.boundingBox())!;
   await page.mouse.move(cb.x + cb.width - 40, Math.min(cb.y + cb.height - 60, 840), { steps: 4 });
   await settle(page, 500);
-  await card.locator("[data-sec-menu]").first().click();
-  await settle(page, 700);
-  await card.locator('.section-foot [data-tool="vm"]').first().click();
+  await card.locator('[data-sec-run] [data-tool="vm"]').first().click();
   const pick = page.locator('.vm-menu .vm-choice[data-hosted="vision"]');
   await expect(pick).toBeVisible();
   const before = (await panels()).map((p) => p.id);

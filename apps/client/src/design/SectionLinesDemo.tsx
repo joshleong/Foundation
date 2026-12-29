@@ -48,7 +48,7 @@ function Bead({ road, caption }: { road: number; caption: string }) {
         {card(200 + half, h / 2 + half, "Orders")}
         <div className="gutter-trace gutter-trace-row" style={{ "--w": "1.5px", left: 0, top: h / 2, width: 400, animation: "none" } as CSSProperties} />
         <div className="gutter gutter-row" style={{ left: half, top: h / 2 - 7, width: 200 - road }}>
-          <LineBead axis="row" at={60} zoom={1} road={road} here={{ from: 0, size: 200 - road }} across={{ from: 0, size: 400 - road }} kept={false} onAdd={() => {}} />
+          <LineBead axis="row" at={60} zoom={1} pushes here={{ box: { left: 0, top: 7 + half, width: 200 - road, height: 100 - road }, span: { c0: 0, c1: 0, r0: 1, r1: 1 }, starts: "empty" }} across={{ box: { left: 0, top: 7 + half, width: 400 - road, height: 60 }, span: { c0: 0, c1: 1, r0: 1, r1: 1 }, starts: "empty" }} kept={false} onAdd={() => {}} />
         </div>
       </div>
       <figcaption style={{ marginTop: 8, fontSize: "var(--text-12)", color: "var(--color-mist)" }}>{caption}</figcaption>

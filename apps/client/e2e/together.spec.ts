@@ -109,7 +109,7 @@ test("two people writing cells of one table at once both land", async () => {
   await card.locator('[aria-label="Add a table"]').click();
   // and put them away again, the panel back to its full height (Esc from the head: the camera is on its way to the
   // new table, so nothing on the grid holds still to be pressed)
-  await card.locator(".section-head [data-sec-neuron]").focus();
+  await card.locator(".section-head .sec-archive").focus();
   await ada.keyboard.press("Escape");
   await settle(ada, 1000);
   const id = await ada.evaluate(() => Object.keys((window as unknown as { __foundation: { getState(): { tables: object } } }).__foundation.getState().tables)[0]);

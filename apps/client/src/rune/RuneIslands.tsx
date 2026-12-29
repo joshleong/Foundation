@@ -58,7 +58,7 @@ const IslandSection = memo(function IslandSection({ section, grid, engaged, read
   const writing = note && !isIsland(getState(), note) ? note.id : null;
   useLayoutEffect(() => {
     if (!writing) return;
-    editSlot.current?.querySelector<HTMLElement>('[data-rich-note][contenteditable="true"]')?.focus({ preventScroll: true });
+    editSlot.current?.querySelector<HTMLElement>('[data-rich-note]:is([data-held], [contenteditable="true"])')?.focus({ preventScroll: true });
     return () => {
       // Selection can change without a pointer press (keyboard, remote removal).
       const st = getState();

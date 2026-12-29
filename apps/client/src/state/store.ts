@@ -2211,14 +2211,18 @@ function openSection(at: LineStretch, size: number): string {
   return fresh.id;
 }
 
+/** the track a section put on a line opens: as large as the one before it, or a low band across the line */
+export function lineAddSize({ axis, line }: Pick<LineStretch, "axis" | "line">, across: boolean): number {
+  return across ? trackPx(state.grid, BAND_PX[axis]) : (axis === "col" ? state.grid.cols : state.grid.rows)[Math.max(0, line)];
+}
+
 /**
  * A section put on the line between two others (2026-12-23, the owner: "a section should be put between sections";
  * GridGutters' bead): in that stretch, as large as the one before it; or `across` as much of the line as no section
  * lies over, a low band. The camera stays: the person is looking at the line, and what is past it slides along.
  */
 export function addSectionOnLine(at: LineStretch, { across = false, start = "empty" }: { across?: boolean; start?: SectionStart } = {}): string {
-  const tracks = at.axis === "col" ? state.grid.cols : state.grid.rows;
-  const id = across ? openSection({ ...at, ...runOf(state.grid, Object.values(state.sections), at) }, trackPx(state.grid, BAND_PX[at.axis])) : openSection(at, tracks[Math.max(0, at.line)]);
+  const id = openSection(across ? { ...at, ...runOf(state.grid, Object.values(state.sections), at) } : at, lineAddSize(at, across));
   if (!across) fillSection(id, start);
   return id;
 }

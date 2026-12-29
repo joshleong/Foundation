@@ -17,6 +17,7 @@
  */
 
 import type { ReactNode } from "react";
+import type { MenuMark } from "./menuGlyphs";
 
 export type MenuGroup = MenuCol | "grid";
 /**
@@ -38,6 +39,8 @@ export interface MenuItem {
   agent?: boolean;
   label?: string;
   icon?: string;
+  /** its drawing by name, where the character stands for more than one thing (menuGlyphs.tsx) */
+  mark?: MenuMark;
   danger?: boolean;
   disabled?: boolean;
   action?: () => void;

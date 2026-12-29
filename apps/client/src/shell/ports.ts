@@ -11,6 +11,8 @@
  * a short straight road, and apps further apart by one long diagonal.
  */
 
+import type { CSSProperties } from "react";
+
 import { CHARACTER_TYPE, SECTION_COLLECT_PORT, SECTION_PORT, type LinkDoc } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { SECTION_HEADER, allObjects, getState, objectWorldRect, sectionBodyRect, sectionCardRect, sharedSection, type AnyObject, type PanelMeta } from "../state/store";
@@ -51,6 +53,9 @@ export const TYPE_TONE: Record<string, string> = {
 export function toneOf(type?: string) {
   return TYPE_TONE[type ?? "json"] ?? "var(--color-pulse)";
 }
+
+/** the style that gives a line, a mark or a card its type's tone: everything drawn under it reads `--wire-tone` */
+export const wireTone = (type?: string) => ({ "--wire-tone": toneOf(type) }) as CSSProperties;
 
 function otherEndY(l: LinkDoc, dir: "in" | "out") {
   const id = dir === "in" ? l.from.panel : l.to.panel;

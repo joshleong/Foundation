@@ -149,12 +149,12 @@ test("a bare note shows its title and pill on selection and responds to hovering
 test("words copied from one note keep their formatting in another; with Shift they arrive plain", async () => {
   const from = ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .note-rendered`);
   const to = ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .note-rendered`);
-  await from.locator("p").first().click();
+  await from.locator("p").first().dblclick(); // a double-click writes in a note (2026-12-28)
   // the line's start and end: on a Mac, Home and End scroll the page (⌘← and ⌘→ are the line's)
   await ada.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
   await ada.keyboard.press(process.platform === "darwin" ? "Meta+Shift+ArrowRight" : "Shift+End");
   await ada.keyboard.press(`${MOD}+C`);
-  await to.click();
+  await to.dblclick();
   await ada.keyboard.press(`${MOD}+A`);
   await ada.keyboard.press(`${MOD}+V`);
   await expect(to.locator("strong")).toHaveText("bold");
@@ -175,7 +175,7 @@ test("words copied from one note keep their formatting in another; with Shift th
 
 test("⌘C in a note with nothing selected copies its card, ⌘V pastes it; the card's menu has the three", async () => {
   const words = ada.locator(`.obj-slot[data-obj-id="${ids.bare}"] .note-rendered`);
-  await words.click();
+  await words.dblclick();
   await ada.keyboard.press("End");
   const before = (await notes(ada)).length;
   await ada.keyboard.press(`${MOD}+C`);
@@ -191,7 +191,7 @@ test("⌘C in a note with nothing selected copies its card, ⌘V pastes it; the 
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-header .grip`).click({ button: "right" });
   // (the three are the menu's own line of clipboard buttons, named with their keys; "Copy link" is another item)
   const menu = ada.locator(".context-menu");
-  await expect(menu.getByRole("button", { name: /^Copy\b/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /^Copy\b(?! link)/ })).toBeVisible();
   await expect(menu.getByRole("button", { name: /^Cut\b/ })).toBeVisible();
   await expect(menu.getByRole("button", { name: /^Paste\b(?! without)/ })).toBeVisible();
   await ada.screenshot({ path: `${SHOTS}/07_card-menu-night.png` });

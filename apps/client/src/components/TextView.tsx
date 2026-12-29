@@ -8,12 +8,17 @@ import { moveNote, removeNote, setTextLook, takeFreshNote, updateNoteText, type 
 import { getUi } from "../state/ui";
 import { countRender } from "../state/renders";
 import { ObjectFrame } from "./ObjectFrame";
+import { EditHint } from "./EditHint";
+import { MenuGlyph } from "./menuGlyphs";
+import { useEnterToEdit } from "../lib/enterToEdit";
+import { FLOWFORM } from "../backend/line";
 import { CardButton, CardMore, CardPill } from "./CardChrome";
 import { ExpandGlyph } from "./Fullscreen";
 import { ChannelNubs } from "./ChannelNubs";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { FONT_LABEL, INK_LABEL, LIST_LABEL, VOICE_LABEL } from "./textFormat";
 import "./text-view.css";
+import "./format-menus.css";
 
 /** text set under this is a bar once its section is drawn small, on Foundation Beta (far-detail.css) */
 const FAR_SMALL_TEXT = 28;
@@ -205,6 +210,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     updateNoteText(note.id, text);
   };
   const done = () => setEditing(false);
+  useEnterToEdit(!FLOWFORM && canWrite && isActive && !editing && !fmtMenu && !fxMenu && !picker, () => setEditing(true));
 
   // pulling the corner or an edge scales the words (the box follows them), as a slide's text box does
   const onResize = (dw: number, dh: number) => {
@@ -235,7 +241,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   };
 
   // a face or a list changes its box: whoever chose it keeps its size up to date
-  const format = (look: { font?: TextFont | null; voice?: TextVoice | null; ink?: MarkTone | null; list?: TextList | null }) => {
+  const format = (look: { px?: number; paper?: boolean; font?: TextFont | null; voice?: TextVoice | null; ink?: MarkTone | null; list?: TextList | null }) => {
     mine.current = true;
     setTextLook(note.id, look);
   };
@@ -270,10 +276,15 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
       )}
       moreItems={(button) => canWrite ? [
         { icon: "✦", label: "Effect", sub: note.fx ? FX_LABEL[note.fx] : undefined, action: () => setFxMenu(button) },
-        { icon: "▭", label: note.paper ? "Hide the background" : "Show the background", action: () => setTextLook(note.id, { paper: !note.paper }) },
+        { mark: note.paper ? "hideBack" : "showBack", icon: "▭", label: note.paper ? "Hide the background" : "Show the background", action: () => setTextLook(note.id, { paper: !note.paper }) },
       ] : []}
       bodyClass="text-body"
-      overlay={<ChannelNubs id={note.id} />}
+      overlay={
+        <>
+          <ChannelNubs id={note.id} />
+          {canWrite && !FLOWFORM && !editing && <EditHint below />}
+        </>
+      }
       cardClass={"text-card" + (note.paper ? " has-paper" : "") + (editing ? " is-editing" : "") + (!note.text && !editing ? " is-empty" : "")}
       data={{ text: note.id, ...(paper && { "card-paper": paper }) }}
     >
@@ -353,7 +364,11 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
       {fmtMenu &&
         createPortal(
           <TextPop anchor={fmtMenu} label="Format" onClose={() => setFmtMenu(null)}>
-            <FormatRows font={note.font} voice={note.voice} onVoice={(voice) => format({ voice })} ink={note.ink} list={list} onFont={(font) => format({ font })} onInk={(ink) => format({ ink })} onList={(to) => format({ list: to })} />
+            {FLOWFORM ? (
+              <FormatRows font={note.font} voice={note.voice} onVoice={(voice) => format({ voice })} ink={note.ink} list={list} onFont={(font) => format({ font })} onInk={(ink) => format({ ink })} onList={(to) => format({ list: to })} />
+            ) : (
+              <FormatSheet font={note.font} voice={note.voice} px={px} ink={note.ink} list={list} paper={note.paper} onLook={format} />
+            )}
           </TextPop>,
           document.body,
         )}
@@ -455,6 +470,103 @@ export function FormatRows({ font, voice, onVoice, ink, list, onFont, onInk, onL
           </button>
         ))}
       </div>
+    </>
+  );
+}
+
+/** the sizes the menu offers, in px: a label, a line, the size a Text starts at, a headline, a banner */
+const SIZES: [string, number][] = [["Small", 20], ["Medium", 32], ["Large", TEXT_PX], ["Larger", 80], ["Huge", 128]];
+
+type Look = { px?: number; paper?: boolean; font?: TextFont | null; voice?: TextVoice | null; ink?: MarkTone | null; list?: TextList | null };
+
+/** one part of the sheet: its name, what it is now, and the choices */
+function FormatPart({ name, now, children }: { name: string; now: string; children: ReactNode }) {
+  return (
+    <section className="format-part">
+      <div className="format-part-head">
+        {name}
+        <span>{now}</span>
+      </div>
+      <div className="format-choices" role="group" aria-label={name}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+const lineGlyph = { fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+/** a list as it will look: lines of words, each behind its mark */
+function ListMark({ list }: { list: TextList | null }) {
+  return (
+    <svg viewBox="0 0 18 18" aria-hidden {...lineGlyph}>
+      {list === null && <path d="M3 5h12M3 9h12M3 13h8" />}
+      {list === "bullet" && <path d="M7.5 5H15M7.5 9H15M7.5 13H12M3.5 5h.01M3.5 9h.01M3.5 13h.01" />}
+      {list === "bullet" && <path d="M3.5 5h.01M3.5 9h.01M3.5 13h.01" strokeWidth="2.6" />}
+      {list === "number" && <path d="M8 5h7M8 9h7M8 13h4M2.8 4.2L4 3.4v3.4M2.8 10.2c0-1.4 2.2-1.4 2.2-.1 0 .9-2.2 1.7-2.2 2.9H5" />}
+    </svg>
+  );
+}
+
+/**
+ * The Format sheet (2026-12-28, Josh: "the text box formatting menu is old and tired"): its face, size, voice, colour,
+ * list and ground, each part under a line of its own, every choice drawn as what it gives. A choice is made at once and
+ * the sheet stays, so one can be tried after another.
+ */
+export function FormatSheet({ font, voice, px = TEXT_PX, ink, list, paper, onLook }: { font?: TextFont; voice?: TextVoice; px?: number; ink?: MarkTone; list?: TextList; paper?: boolean; onLook?(look: Look): void }) {
+  const named = <T,>(rows: readonly (readonly [T, string, ...unknown[]])[], v: T) => rows.find(([k]) => k === v)?.[1] ?? "";
+  const size = SIZES.find(([, n]) => n === px)?.[0];
+  const pick = (on: boolean, cls = "") => ({ type: "button" as const, role: "menuitemradio", "aria-checked": on, className: `format-choice${cls}${on ? " is-on" : ""}` });
+  return (
+    <>
+      <FormatPart name="Font" now={named(FONT_LABEL, font ?? null)}>
+        {FONT_LABEL.map(([f, name]) => (
+          <button key={name} {...pick((font ?? null) === f, " text-format-face is-tall")} data-font={f ?? undefined} onClick={() => onLook?.({ font: f })}>
+            <span className="text-format-sample" aria-hidden>
+              Ag
+            </span>
+            <span className="text-format-name">{name}</span>
+          </button>
+        ))}
+      </FormatPart>
+      <FormatPart name="Size" now={size ?? `${Math.round(px)} px`}>
+        {SIZES.map(([name, n], i) => (
+          <button key={name} {...pick(px === n)} aria-label={`Size: ${name.toLowerCase()}`} data-tip={name} onClick={() => onLook?.({ px: n })}>
+            <span className="format-size" data-step={i} aria-hidden>
+              A
+            </span>
+          </button>
+        ))}
+      </FormatPart>
+      <FormatPart name="Voice" now={named(VOICE_LABEL, voice ?? null)}>
+        {VOICE_LABEL.map(([v, name]) => (
+          <button key={name} {...pick((voice ?? null) === v, " text-format-list")} onClick={() => onLook?.({ voice: v })}>
+            <span className="format-voice" data-voice={v ?? undefined}>
+              {name}
+            </span>
+          </button>
+        ))}
+      </FormatPart>
+      <FormatPart name="Colour" now={ink ? INK_LABEL[ink] : "Ink"}>
+        {[null, ...MARK_TONES].map((t) => (
+          <button key={t ?? "ink"} type="button" className={"format-ink" + ((ink ?? null) === t ? " is-on" : "")} data-tone={t ?? undefined} aria-pressed={(ink ?? null) === t} aria-label={`Colour: ${t ? INK_LABEL[t] : "ink"}`} data-tip={t ? INK_LABEL[t] : "Ink"} onClick={() => onLook?.({ ink: t })}>
+            <span aria-hidden>A</span>
+          </button>
+        ))}
+      </FormatPart>
+      <FormatPart name="List" now={named(LIST_LABEL, list ?? null)}>
+        {LIST_LABEL.map(([l, name]) => (
+          <button key={name} {...pick((list ?? null) === l, " text-format-list")} aria-label={name} data-tip={name} onClick={() => onLook?.({ list: l })}>
+            <ListMark list={l} />
+          </button>
+        ))}
+      </FormatPart>
+      <FormatPart name="Background" now={paper ? "Paper" : "None"}>
+        {[false, true].map((on) => (
+          <button key={String(on)} {...pick(!!paper === on)} aria-label={on ? "Background: paper" : "Background: none"} onClick={() => onLook?.({ paper: on })}>
+            <MenuGlyph mark={on ? "showBack" : "hideBack"} />
+          </button>
+        ))}
+      </FormatPart>
     </>
   );
 }

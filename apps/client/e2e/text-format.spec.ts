@@ -91,7 +91,7 @@ for (const scheme of ["dark", "light"] as const) {
     await expect(p.locator(".text-inner")).toHaveAttribute("data-font", "serif");
     expect(await p.locator(".text-words").evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Georgia|Palatino|Iowan/);
     const inkBefore = await p.locator(".text-words").evaluate((el) => getComputedStyle(el).color);
-    await menu.locator('.fmt-swatch[data-tone="info"]').click();
+    await menu.locator('.format-ink[data-tone="info"]').click();
     await expect(p.locator(".text-inner")).toHaveAttribute("data-ink", "info");
     expect(await p.locator(".text-words").evaluate((el) => getComputedStyle(el).color), "its colour changed").not.toBe(inkBefore);
     await menu.getByRole("menuitemradio", { name: "Bullets" }).click();

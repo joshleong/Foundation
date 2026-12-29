@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { CardPill, CardButton } from "../components/CardChrome";
-import { FlipGlyph, MoreDots, Picture, StackPile } from "../components/MediaView";
+import { StackIndex } from "../components/StackIndex";
+import { MoreDots, Picture, StackPile } from "../components/MediaView";
 import { ExpandGlyph } from "../components/Fullscreen";
 import { pileUnder, WHOLE, type Crop, type Fit } from "../lib/mediaStack";
 
@@ -53,11 +54,8 @@ function PictureCard({ w, h, pics, fit, crop, selected, lift, state, at = 0, onF
   const pill: ReactNode = (
     <CardPill full={<CardButton className="fs-open" label={many ? "See them all" : "See the picture"}><ExpandGlyph /></CardButton>}>
       {many && (
-        <button type="button" className="media-stack-count media-flip" aria-label={`Picture ${at + 1} of ${pics.length}: flip to the next`} onClick={onFlip}>
-          <FlipGlyph key={at} />
-          <b key={`n${at}`}>{at + 1}</b>
-          <i>/</i>
-          {pics.length}
+        <button type="button" className="stack-turn" aria-label={`Picture ${at + 1} of ${pics.length}: flip to the next`} onClick={onFlip}>
+          <StackIndex at={at} total={pics.length} />
         </button>
       )}
       <CardButton className="media-more" label="More">

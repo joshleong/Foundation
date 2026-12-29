@@ -128,6 +128,10 @@
   --color-people-blank-ink: color-mix(in srgb, var(--color-frost) 46%, var(--color-raise));
   --color-wire: var(--color-pulse);
   --color-wire-formula: var(--color-ok);
+  /* data in motion (2026-12-28): the two marks every line carries, an amber lead that says which way and a coral body
+     that says how much; the third wears its type's own tone. Seen only while something moves */
+  --flow-lead: color-mix(in srgb, #f0ab52 calc(var(--night-hard) * 100%), #dc9742);
+  --flow-body: color-mix(in srgb, #e2636c calc(var(--night-hard) * 100%), #cd505a);
 
   /* a city from above (2026-12-23, apps/client/src/city): two fixed palettes, painted to a canvas, the one cross-faded
      to the other with the orb. By day an aerial photograph on the grid's own paper; by night graphite, and every
@@ -426,6 +430,12 @@
   --lift-picked: -2px;
   /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
      "bring up the card a little bit and focus on it for a moment when the mouse hovers over") */
+  /* a hairline round a small picture or drawing, and the same inside an empty one: where a border would move what is in it */
+  /* a word said over a card, on a slip of its own */
+  --shadow-said: 0 0 0 var(--ring-w) var(--color-face-line), var(--shadow-sheet);
+  --shadow-line: 0 0 0 1px var(--color-line);
+  --shadow-line-strong: 0 0 0 1px var(--color-line-strong);
+  --shadow-line-in: inset 0 0 0 1px var(--color-line-strong);
   --shadow-hover: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 8%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--color-room-shade) calc(18% + 26% * var(--night)), transparent);
   --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
   /* and a faint light round it (2026-12-27, Josh: "gives a faint color around the object through a light or shadow"): the
