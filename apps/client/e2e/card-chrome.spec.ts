@@ -997,7 +997,9 @@ for (const scheme of ["light", "dark"] as const) {
 
     // The design page loads the models as they enter view. Finish the note checks before visiting CAD.
     p.setDefaultTimeout(30_000);
-    await p.goto("/#/design");
+    // (the cards' chapter alone, here and close up: the whole library is some 77,000 elements, and a slow runner spent
+    // over 30 s drawing it)
+    await p.goto("/#/design/cards");
     const demo = p.locator("[data-card-chrome]");
     await expect(demo).toBeAttached({ timeout: 30_000 });
     await demo.scrollIntoViewIfNeeded();
@@ -1079,7 +1081,7 @@ for (const scheme of ["light", "dark"] as const) {
     await z.request.post(`${CLIENT}/auth/dev`, { data: { name: "Ada Test", email: "ada@normal.dev" } });
     const q = await z.newPage();
     q.setDefaultTimeout(30_000);
-    await q.goto("/#/design");
+    await q.goto("/#/design/cards");
     const one = q.locator("[data-card-chrome] .frame-anchor").first();
     await expect(one).toBeAttached({ timeout: 30_000 });
     await one.scrollIntoViewIfNeeded();

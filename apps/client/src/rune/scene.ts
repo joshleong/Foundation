@@ -163,7 +163,7 @@ export function sectionParents(all: AppState["allSections"]) {
 export function isIsland(st: AppState, o: AnyObject, opts: IslandOptions = {}): boolean {
   if (o.folded || isPanel(o) || "sourceTableId" in o) return true;
   const active = st.focusLevel === "object" && st.activeObjectId === o.id;
-  if ("cols" in o) return active || !!o.filters?.some(Boolean) || !!o.marks?.length || !!o.colWidths?.some(Boolean) || !!o.rowHeights?.some(Boolean);
+  if ("cols" in o) return active || !!o.filters?.some(Boolean) || !!o.marks?.length || !!o.showRows || !!o.colWidths?.some(Boolean) || !!o.rowHeights?.some(Boolean);
   if ("media" in o) return o.media !== "image" || !!o.note || !!o.invert || !!o.crop || !!o.stack?.length || (!!o.fit && o.fit !== "cover") || !imageSrcOf(o, opts);
   return !!o.line || !!o.ref || !!o.rich || !!o.bare || (!!o.size && o.size !== "m")
     || (active && !opts.readOnly && opts.engaged === o.id);
