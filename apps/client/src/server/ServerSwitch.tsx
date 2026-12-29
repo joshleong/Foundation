@@ -29,6 +29,7 @@ import { ServerPanelView, type ServerPage, type ServerPanelProps } from "./Serve
 import { computerName, originOf, readGrids, serverRows, type GridsSeen, type ServerLook } from "./servers";
 import "./server.css";
 import "./servers.css";
+import { FLOWFORM } from "../backend/line";
 
 const FOLDER_KEY = "foundation-server-folder";
 /** which kind "This computer" offers (the person's last pick) */
@@ -468,7 +469,7 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
   // beside the search pane when it's open, not over its clipboard
   const right = 16 + (!day && ui.search ? ui.searchW : 0);
   return (
-    <div ref={root} className={`server-switch-place${bar ? " is-bar" : ""}${where === "pane" ? " is-pane" : ""}${day ? " f-day" : ""}`} style={bar ? undefined : { right }} data-server-where={where}>
+    <div ref={root} className={`server-switch-place${bar ? " is-bar" : ""}${where === "pane" ? " is-pane" : ""}${day && FLOWFORM ? " f-day" : ""}`} style={bar ? undefined : { right }} data-server-where={where}>
       <ServerSwitchView
         drop={where === "bar"}
         host={where === "pane" ? (host ?? null) : undefined}

@@ -39,13 +39,14 @@
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import type { UserInfo } from "@foundation/protocol";
+import { SIGN_IN_ALPHABET, type UserInfo } from "@foundation/protocol";
 import { config } from "./config.ts";
 import { all, db, one, run } from "./db.ts";
 import { createSession, fromLoopback, googleIdentity, googleSignIn, googleStart, googleUrlFor, hashToken, isServiceToken, setSessionCookie, signIn, upsertUser, userFromSessionHash } from "./auth.ts";
 import { HttpError, parseCookies, type Req } from "./http.ts";
 import { finishGrant, keepSession, takeGrant } from "./flowformfiles.ts";
 import { dropGoogleProof } from "./chatsession.ts";
+import { askPage, endPage, type SignInTone } from "./signinpage.ts";
 
 const ATTEMPT_TTL = 10 * 60_000; // flowform's own oauth_state lives 10 minutes
 /** a desktop sign-in, Google and the press included, is over in five minutes */
@@ -53,8 +54,6 @@ export const DESKTOP_TTL = 5 * 60_000;
 const ATTEMPT_COOKIE = "foundation_ff_attempt";
 /** the browser that finished Google holds this until it presses "This is me" or "Not me" */
 const CONFIRM_COOKIE = "foundation_ff_confirm";
-/** no 0/O, 1/I/L, 5/S or 2/Z to mix up when a code is read off one screen and checked on another */
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRTUVWXY346789";
 const STALLED_AFTER = 60_000; // /done asks flowform with a 10 s timeout; a minute without an answer means it never will
 
 /**
@@ -116,7 +115,7 @@ function saveAttempt(nonce: string, a: { mode: Attempt["mode"]; browserHash?: st
 /** eight characters from an alphabet with nothing to mix up, shown as ABCD-EFGH */
 export function signInCode(): string {
   let c = "";
-  for (let i = 0; i < 8; i++) c += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+  for (let i = 0; i < 8; i++) c += SIGN_IN_ALPHABET[randomInt(SIGN_IN_ALPHABET.length)];
   return `${c.slice(0, 4)}-${c.slice(4)}`;
 }
 
@@ -451,7 +450,7 @@ export function confirm(req: Req, res: ServerResponse, answer: "yes" | "no") {
       a.nonce_hash,
     );
     dropGoogleProof(a.nonce_hash);
-    return page(res, 200, "Nothing was signed in", "That app was not signed in. If you didn't start this, someone may have sent you the link: you can ignore it.");
+    return page(res, 200, "Nothing was signed in", "That app was not signed in. If you didn't start this, someone may have sent you the link: you can ignore it.", "quiet");
   }
   run("update flowform_attempts set confirmed_at = ?, confirm_hash = null where nonce_hash = ?", now, a.nonce_hash);
   return page(res, 200, "That app is signed in", "You can go back to the app and close this tab.");
@@ -498,7 +497,6 @@ export function poll(req: Req, res: ServerResponse) {
   return { status: "ok", user, ...signIn(res, user.id, bearer, finished.nonce_hash) };
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 /** these pages hold a press: never framed (clickjacking), no script, forms only to this server */
 const PAGE_HEADERS = {
   "content-type": "text/html; charset=utf-8",
@@ -508,38 +506,16 @@ const PAGE_HEADERS = {
   "x-frame-options": "DENY",
 };
 
-/**
- * desktop: after Google, before anything reaches the app. Server-rendered and minimal (inline styles, no
- * script): it says an app is asking to sign in as this person, shows the app's code, and asks.
- */
+/** desktop: after Google, before anything reaches the app: who is signing in, the app's code, and the press (signinpage.ts) */
 function confirmPage(res: ServerResponse, user: UserInfo, code: string) {
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sign in an app? · Foundation</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f3ec;color:#201e19;font:15px/1.5 "Hanken Grotesk",system-ui,sans-serif}
-@media (prefers-color-scheme:dark){body{background:#0a111f;color:#e6ecf7}}main{max-width:460px;padding:32px}
-h1{font-size:28px;letter-spacing:-.02em;margin:0 0 8px}p{margin:0 0 12px}.code{font:600 32px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.12em;margin:16px 0}
-form{display:inline}button{font:inherit;padding:10px 18px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;margin:8px 8px 0 0}
-button.yes{background:#201e19;color:#f6f3ec}@media (prefers-color-scheme:dark){button.yes{background:#e6ecf7;color:#0a111f}}</style></head>
-<body><main><h1>Sign in an app?</h1>
-<p>An app on a computer is asking to sign in to Foundation as <strong>${esc(user.name)}</strong> (${esc(user.email)}).</p>
-<p>That app shows a code on its own screen. This is the code:</p>
-<div class="code">${esc(code)}</div>
-<p>Press <em>This is me</em> only if you started this sign-in and the app in front of you shows this same code. If someone sent you this link, press <em>Not me</em>.</p>
-<form method="post" action="/auth/flowform/confirm/yes"><button class="yes" type="submit">This is me, sign that app in</button></form>
-<form method="post" action="/auth/flowform/confirm/no"><button type="submit">Not me</button></form>
-</main></body></html>`;
   res.writeHead(200, PAGE_HEADERS);
-  res.end(html);
+  res.end(askPage(user, code, "/auth/flowform/confirm"));
 }
 
 /** a plain page for a sign-in that ended in the browser (also Google's own callback: index.ts) */
-export function page(res: ServerResponse, status: number, title: string, body: string) {
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)} · Foundation</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f3ec;color:#201e19;font:15px/1.5 "Hanken Grotesk",system-ui,sans-serif}
-@media (prefers-color-scheme:dark){body{background:#0a111f;color:#e6ecf7}}main{max-width:420px;padding:32px}
-h1{font-size:28px;letter-spacing:-.02em;margin:0 0 8px}p{opacity:.75;margin:0}</style></head>
-<body><main><h1>${esc(title)}</h1><p>${esc(body)}</p></main></body></html>`;
+export function page(res: ServerResponse, status: number, title: string, body: string, tone: SignInTone = status < 400 ? "ok" : "bad") {
   res.writeHead(status, PAGE_HEADERS);
-  res.end(html);
+  res.end(endPage(title, body, tone));
 }
 
 /** every column that holds a Foundation user id (boards store names, not ids) */

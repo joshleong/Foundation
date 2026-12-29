@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from "react";
 import { inDesktop } from "../update/updater";
+import { FLOWFORM } from "../backend/line";
 
 /** the height of the strip that moves the window: the top bar's */
 const BAR = 44;
@@ -70,7 +71,7 @@ export function WindowControls({ demo = false, day = false }: { demo?: boolean; 
   const act = (fn: (w: Awaited<ReturnType<typeof win>>) => Promise<unknown>) => (demo ? undefined : () => quiet(win().then(fn)));
 
   return (
-    <div className={`window-controls${demo ? " is-demo" : ""}${day ? " f-day" : ""}`}>
+    <div className={`window-controls${demo ? " is-demo" : ""}${day && FLOWFORM ? " f-day" : ""}`}>
       <button className="win-btn" onClick={act((w) => w.minimize())} data-tip="Minimize" aria-label="Minimize" tabIndex={-1}>
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden>
           <path d="M0.5 5.5h9" />

@@ -46,6 +46,9 @@ import { motion } from "motion/react";
 import { durations, easings, isNight, setNight, springs } from "@foundation/ui";
 import { initAsciiWind2 } from "../login/asciiWind2";
 import { SignInCode } from "../login/SignInCode";
+import { DEMO_PROFILES } from "../login/demoProfiles";
+import { BrowserChoice } from "../login/BrowserChoice";
+import { Loading } from "../components/Loading";
 import { JobWhat } from "../panels/JobWhat";
 import { Mark } from "../brand/Mark";
 import { UpdateCard } from "../update/UpdateCard";
@@ -430,6 +433,7 @@ function matches(query: string, title: string, note: string): boolean {
 }
 const sectionId = (title: string) => `design-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
 
+/** made-up people, in made-up profiles (Which browser profile) */
 /**
  * The design language. As a page of its own (`#/design`) it is a library: chapters and their sections in a
  * menu on the left, a search over every title and note, and the sections themselves on the right
@@ -2125,7 +2129,7 @@ function DesignSections() {
       </Section>
 
       <Section title="Signing in an app" note="The desktop app (or a page on another site's server) signs in through Google in the system browser, like a device sign-in. While it waits it shows a code of eight, grouped in fours, from letters and digits that can't be mixed up (no 0/O, 1/I/L, 5/S, 2/Z), in code type, under the waiting line. After Google the browser lands on Foundation's own page (server-rendered, no script, never framed) that says, in plain words, an app on a computer is asking to sign in as this person, shows the same code large, and asks: This is me, sign that app in, or Not me. The app gets its session only after This is me, once; Not me ends it; the whole sign-in is over in five minutes.">
-        <div className="signin-demo f-day">
+        <div className="signin-demo">
           <div className="login-waiting" role="status">
             <span className="f-dot is-live" />
             <span>Finish signing in with Google in your browser.</span>
@@ -2134,6 +2138,24 @@ function DesignSections() {
             </button>
           </div>
           <SignInCode code="HM7Q-4KXT" />
+        </div>
+      </Section>
+
+      <Section title="Which browser profile" note="2026-12-28, Josh: “ask if possible which chrome client the user wants to login with.” In the desktop app the sign-in lists the profiles the browsers on this computer keep, each with the account it is signed in to; one press opens Google in that one. The one used last time is first, four show, the rest are one press away. The list is read on this computer and stays in the window. A web page can't see profiles, so there Use another Chrome profile makes a link to paste in the other one. These people are made up.">
+        <div className="signin-demo" data-design-profiles>
+          <BrowserChoice profiles={DEMO_PROFILES} last="chrome/Profile 2" onPick={() => {}} />
+        </div>
+      </Section>
+
+      <Section title="Loading" note="2026-12-28, Josh: “more procedural but also more thoughtful and playful.” A figure of three orbits drawn from the words it stands over, so a thing always waits under the same figure and no two share one. Each orbit has a bead of its own (a dot, a dash, an arrow) in ink, the accent or the cool tone, at its own pace. It comes in after a moment, so a quick load shows nothing, and a press spins it. It never says how far along it is. Small stands in a line, medium in a card, and the page's own is the one before Foundation opens.">
+        <div className="design-loading" data-design-loading>
+          <Loading size="small">Opening the note…</Loading>
+          <Loading size="small">Opening the replay…</Loading>
+          <Loading>Reading bracket.step…</Loading>
+          <Loading>Reading the model…</Loading>
+          <div className="design-loading-page">
+            <Loading size="page">Opening Foundation</Loading>
+          </div>
         </div>
       </Section>
 

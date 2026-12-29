@@ -18,6 +18,7 @@ import { noteLines, progressLabel, shortDate } from "./policy";
 import { checkForUpdate, closeCard, inDesktop, installUpdate, later, skipVersion, useUpdate, type UpdatePhase } from "./updater";
 import { floorInsets, useUi } from "../state/ui";
 import "./update.css";
+import { FLOWFORM } from "../backend/line";
 
 export interface UpdateCardProps {
   phase: UpdatePhase;
@@ -223,7 +224,7 @@ export function UpdateShelf({ day = false }: { day?: boolean }) {
     <AnimatePresence>
       {show && (
         <motion.div
-          className={`update-shelf${day ? " f-day" : ""}`}
+          className={`update-shelf${day && FLOWFORM ? " f-day" : ""}`}
           style={clear}
           initial={{ opacity: 0, y: -12, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}

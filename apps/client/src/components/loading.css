@@ -1,0 +1,93 @@
+/* Something on its way (components/Loading.tsx). It comes in after a moment, so a quick load shows nothing. */
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-mist);
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+  animation: loading-in var(--dur-pane) var(--dur-quick) var(--ease-out-soft) both;
+}
+.loading svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+  cursor: grab;
+}
+.loading.is-medium,
+.loading.is-page {
+  flex-direction: column;
+  gap: var(--space-4);
+  text-align: center;
+}
+.loading.is-medium svg {
+  width: 56px;
+  height: 56px;
+}
+.loading.is-page {
+  position: absolute;
+  inset: 0;
+  justify-content: center;
+}
+.loading.is-page svg {
+  width: 112px;
+  height: 112px;
+}
+.loading-orbit {
+  fill: none;
+  stroke: var(--color-line-strong);
+  vector-effect: non-scaling-stroke;
+}
+.loading-orbit.is-dotted {
+  stroke: var(--color-dim);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-dasharray: 0 1;
+}
+.loading-bead {
+  fill: var(--tone);
+}
+.loading-dash {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 16 84;
+}
+.loading .tone-0 {
+  --tone: var(--chart-1);
+}
+.loading .tone-1 {
+  --tone: var(--chart-5);
+}
+.loading .tone-2 {
+  --tone: var(--chart-2);
+}
+.is-small .loading-bead {
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: 1.7;
+}
+.is-small .loading-dash {
+  stroke-width: 7;
+}
+@keyframes loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* #/design: the three sizes side by side */
+.design-loading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-7);
+}
+.design-loading-page {
+  position: relative;
+  width: 280px;
+  height: 220px;
+  border-radius: var(--radius-pane);
+  background: var(--color-panel);
+}

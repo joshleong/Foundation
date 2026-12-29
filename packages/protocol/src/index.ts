@@ -1775,3 +1775,4 @@ export * from "./design.ts";
 
 export { belowMinimum, compareVersions, isVersion } from "./version.ts";
 export * from "./quick.ts";
+export * from "./signinfigure.ts";

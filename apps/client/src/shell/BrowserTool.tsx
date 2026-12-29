@@ -14,6 +14,7 @@
  * shortcuts stand down, and Esc twice or a click anywhere else gives them back.
  */
 
+import { Loading } from "../components/Loading";
 import { ErrorCard } from "../components/ErrorCard";
 import "./browser-tool.css";
 import { BrowserGlyph } from "./glyphs";
@@ -210,7 +211,7 @@ function HostBrowser() {
         data-browser-page
       >
         <canvas ref={canvas} className="btool-canvas" data-browser-canvas data-browser-painted={painted || undefined} />
-        {state === "open" && !painted && <p className="tool-note btool-wait">Opening the page…</p>}
+        {state === "open" && !painted && <p className="tool-note btool-wait"><Loading size="small">Opening the page…</Loading></p>}
         {held && <span className="btool-held">Keys go to this page · Esc Esc to leave</span>}
         {did && (
           <div className="btool-did" role="status" key={did.n} data-browser-agent-did>

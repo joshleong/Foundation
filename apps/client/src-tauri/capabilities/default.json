@@ -26,7 +26,9 @@
     "allow-start-meeting-models",
     "allow-code-sessions",
     "allow-open-code-session",
-    "allow-stop-local-server"
+    "allow-stop-local-server",
+    "allow-browser-profiles",
+    "allow-open-in-profile"
   ],
   "remote": {
     "urls": [
