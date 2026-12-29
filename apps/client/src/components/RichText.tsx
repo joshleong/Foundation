@@ -15,6 +15,9 @@
  * rewritten: markdown an agent or a person wrote by hand stays as they wrote
  * it until someone changes the words.
  *
+ * ⌘Z here is the note's own history (sync/board.ts noteUndoManager), never the browser's: that one is a single
+ * history for the whole page, so in one note it went on to take back another's words (2026-12-21).
+ *
  * Click to write. Escape puts the grid toolbar away. The expanded editor
  * keeps its ribbon in view. A viewer can read and follow links.
  *
@@ -25,6 +28,7 @@
 import { useInk } from "../ink/surface";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { UndoManager } from "yjs";
 import { FormatRow, type FormatItem } from "./FormatRow";
 import { NOTE_SIZES, type NoteSize } from "@foundation/protocol";
 import { setNoteSize, takeFreshNote, updateNoteText, type NoteMeta } from "../state/store";
@@ -34,6 +38,7 @@ import { uploadFile } from "../lib/api";
 import { focusBeforeMenu, openContextMenu, type MenuItem } from "./ContextMenu";
 import { cardMenuItems } from "./cardMenu";
 import { cardPastesInWords } from "../lib/cardClipboard";
+import { changeEnd, looseSpaces, mapCaret } from "../lib/caret";
 import { formatKey, IS_MAC, keys } from "../lib/keys";
 import { renderNote } from "../notes/blocks";
 import { NoteBlocks } from "../notes/BlockUi";
@@ -236,24 +241,49 @@ function placeCaret(root: HTMLElement, offset: number) {
   else window.getSelection()?.collapse(root, 0);
 }
 
-/**
- * Where a caret goes when the text around it changed under it: characters
- * written before it push it along, characters written after it leave it be
- * (the change is what lies between the longest shared start and end).
- */
-export function mapCaret(at: number, before: string, after: string): number {
-  const max = Math.min(before.length, after.length);
-  let p = 0;
-  while (p < max && before.charCodeAt(p) === after.charCodeAt(p)) p++;
-  let s = 0;
-  while (s < max - p && before.charCodeAt(before.length - 1 - s) === after.charCodeAt(after.length - 1 - s)) s++;
-  if (at <= p) return at;
-  if (at >= before.length - s) return at + (after.length - before.length);
-  return Math.min(after.length - s, Math.max(p, at));
-}
-
 /** the note's markdown as the editing surface holds it: no line breaks between blocks, so its text is only its words */
 const surfaceHtml = (md: string) => renderNote(md).replace(/>\n</g, "><");
+/** a surface's words, a space being a space whichever kind the browser typed */
+const wordsOf = (n: Node) => (n.textContent ?? "").replace(/\u00a0/g, " ");
+/** the words that markdown draws */
+function wordsDrawn(md: string): string {
+  const t = document.createElement("template");
+  t.innerHTML = surfaceHtml(md);
+  return wordsOf(t.content);
+}
+
+/** the line of the surface the caret is in: its bullet, or else its paragraph (a block of the surface's own) */
+function caretLine(root: HTMLElement, bullet = true): HTMLElement | null {
+  const at = window.getSelection()?.focusNode ?? null;
+  const li = bullet ? (at instanceof Element ? at : at?.parentElement)?.closest("li") : null;
+  if (li && root.contains(li)) return li;
+  let n: Node | null = at;
+  while (n && n.parentNode !== root) n = n.parentNode;
+  return n instanceof HTMLElement ? n : null;
+}
+
+/** the line the caret is on, when Enter made it and nothing is on it yet: the markdown holds no such line */
+function newLineAt(root: HTMLElement): HTMLElement | null {
+  const line = caretLine(root);
+  return line?.previousElementSibling && /^(P|DIV|LI)$/.test(line.tagName) && !line.textContent && !line.querySelector("img") ? line : null;
+}
+
+/** what was typed at the caret that the markdown doesn't hold yet goes back in: a new line with nothing on it, or spaces */
+function putLoose(root: HTMLElement, line: HTMLElement | null, spaces: string) {
+  const sel = window.getSelection();
+  if (!sel) return;
+  if (line) {
+    const above = caretLine(root, line.tagName === "LI");
+    if (above) above.after(line);
+    else root.append(line);
+    sel.collapse(line, 0);
+  }
+  if (!spaces) return;
+  // the kind that shows at the end of a line, as the browser types it
+  const typed = new Text("\u00a0".repeat(spaces.length));
+  sel.getRangeAt(0).insertNode(typed);
+  sel.collapse(typed, typed.length);
+}
 
 // ---------- the toolbar ----------
 
@@ -800,7 +830,7 @@ function ClearGlyph() {
 
 // ---------- the note's formatted text ----------
 
-export function RichNote({ note, words, page, selected = false }: { note: NoteMeta; /** its card is the selected one: its formatting is out before a caret is in it */ selected?: boolean; /** a card showing a note page (docs/notes.md): its words are the page's, written to the page's board */ words?: { text: string; write(md: string): void; readOnly: boolean }; /** this is a note page's body (a page block made in it goes inside it) */ page?: string | null }) {
+export function RichNote({ note, words, page, selected = false }: { note: NoteMeta; /** its card is the selected one: its formatting is out before a caret is in it */ selected?: boolean; /** a card showing a note page (docs/notes.md): its words are the page's, written to the page's board */ words?: { text: string; write(md: string): void; history(): UndoManager | null; readOnly: boolean }; /** this is a note page's body (a page block made in it goes inside it) */ page?: string | null }) {
   const text = words ? words.text : note.text;
   const el = useRef<HTMLDivElement>(null);
   const wordsRef = useRef(words);
@@ -817,6 +847,8 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
    */
   const drawn = useRef<string | null>(null);
   const wrote = useRef(false);
+  /** a step back or forward is being taken: the caret goes to what it changed */
+  const stepping = useRef(false);
   /** the paste on its way is the words alone (Shift was down with the V) */
   const plainPaste = useRef(false);
   /** pastes the words have taken: ⌘⇧V waits one turn for its paste event */
@@ -856,13 +888,22 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
     const host = el.current;
     if (!host || shown.current === text) return;
     const at = document.activeElement === host ? caretOffset(host) : null;
-    const before = host.textContent ?? "";
+    const before = wordsOf(host);
+    const typing = at !== null && !stepping.current;
+    const spaces = typing ? looseSpaces(at, before, wordsDrawn(shown.current ?? "")) : "";
+    const newLine = typing ? newLineAt(host) : null;
     host.innerHTML = surfaceHtml(text);
     shown.current = text;
     wrote.current = false;
     drawn.current = at !== null ? htmlToMarkdown(host) : null;
     // someone else wrote while the caret was here: it stays with the words it was among
-    if (at !== null) placeCaret(host, mapCaret(at, before, host.textContent ?? ""));
+    const now = wordsOf(host);
+    if (typing) {
+      const from = at - spaces.length;
+      placeCaret(host, mapCaret(from, before.slice(0, from) + before.slice(at), now));
+      putLoose(host, newLine, spaces);
+    } else if (at !== null) placeCaret(host, changeEnd(before, now));
+    stepping.current = false;
   }, [text]);
 
   // a note you just made is ready to type in (it arrives on everyone else's board without taking their caret)
@@ -883,6 +924,30 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
     if (wordsRef.current) wordsRef.current.write(md);
     else updateNoteText(note.id, md);
   }, [note.id]);
+
+  /** the words' history; asked for as the writing starts, so it holds all of it */
+  const history = useCallback(() => (wordsRef.current ? wordsRef.current.history() : (activeBoard()?.noteUndoManager(note.id) ?? null)), [note.id]);
+  /** a step back, or forward again: the words change under the surface, and it is drawn anew from them */
+  const stepBack = useCallback(
+    (redo: boolean) => {
+      commit();
+      const h = history();
+      stepping.current = !!(redo ? h?.redo() : h?.undo());
+    },
+    [commit, history],
+  );
+  // Undo and Redo from the app's or the browser's menu come as input events, not keys. The browser's own history never
+  // runs on the words: from a field with nothing left to undo it would go on to take back a note's
+  useEffect(() => {
+    if (!surface) return;
+    const before = (e: InputEvent) => {
+      if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") return;
+      e.preventDefault();
+      if (document.activeElement === surface) stepBack(e.inputType === "historyRedo");
+    };
+    surface.addEventListener("beforeinput", before);
+    return () => surface.removeEventListener("beforeinput", before);
+  }, [surface, stepBack]);
 
   useEffect(() => {
     if (!focused) return;
@@ -1093,6 +1158,7 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
         spellCheck
         onFocus={() => {
           setFocused(true);
+          history();
           if (!wrote.current && el.current) drawn.current = htmlToMarkdown(el.current);
           try {
             document.execCommand("defaultParagraphSeparator", false, "p");
@@ -1116,8 +1182,18 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
         }}
         // the board's one-key shortcuts and the grid's keys stand down while writing
         onKeyDown={(e) => {
+          // a new line is a step of its own, as it is from the grid (lib/keysHeld.ts carriesOn)
+          if (e.key === "Enter") {
+            commit();
+            history()?.stopCapturing();
+          }
           e.stopPropagation();
           if (e.key === "Escape") (e.currentTarget as HTMLElement).blur();
+          const z = e.key.toLowerCase();
+          if ((e.metaKey || e.ctrlKey) && !e.altKey && (z === "z" || (z === "y" && !e.metaKey))) {
+            e.preventDefault();
+            stepBack(z === "y" || e.shiftKey);
+          }
           // ⌘B / ⌘I / ⌘U (2026-12-04, Josh: "command b to bold in text mode"): ours, not the engine's. Chrome does
           // them itself, but the Mac app's WebKit only through a Format menu it doesn't have, so they did nothing there
           const fmtKey = formatKey(e);

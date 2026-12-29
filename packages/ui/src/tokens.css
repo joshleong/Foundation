@@ -794,6 +794,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   *::before,
   *::after {
     animation-duration: var(--dur-none) !important;
+    /* once, then the element's resting look: a 1 ms loop with no end restarts hundreds of times a second */
     animation-iteration-count: 1 !important;
     transition-duration: var(--dur-none) !important;
   }

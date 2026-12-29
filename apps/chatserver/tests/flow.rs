@@ -1194,6 +1194,41 @@ async fn the_new_routes_are_there_and_answer_only_the_signed_in() {
     assert!(exposed.contains("x-image-level") && exposed.contains("etag"), "{exposed}");
 }
 
+/// RUSTSEC-2026-0650's own example: JSON that wraps itself in serde_json's private raw-value marker, layer in layer
+fn wrapped_in_raw_values(layers: usize) -> String {
+    let mut nested = "1".to_string();
+    for _ in 0..layers {
+        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120)).replace('\\', "\\u005c").replace('"', "\\u0022");
+        nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    nested
+}
+
+/// needs no Postgres: the routes that read any JSON refuse such a body as they would any other, and go on answering
+#[tokio::test]
+async fn a_body_wrapped_in_raw_values_is_refused_like_any_other() {
+    let base = instance_without_a_database(config("unused")).await;
+    let c = reqwest::Client::new();
+    let body = wrapped_in_raw_values(150);
+    assert!(body.len() < 2 * 1024 * 1024, "under the body limit, so it is the JSON that is refused: {}", body.len());
+    for path in [
+        "/api/boards",
+        "/api/boards/import",
+        "/api/boards/studio",
+        "/api/boards/studio/people",
+        "/api/boards/studio/members",
+        "/api/boards/studio/archive",
+        "/api/boards/studio/agents",
+        "/api/boards/studio/agents/role",
+        "/api/boards/studio/agents/remove",
+    ] {
+        let post = |body: String| c.post(format!("{base}{path}")).header("content-type", "application/json").body(body).send();
+        let res = post(body.clone()).await.unwrap_or_else(|e| panic!("{path}: no answer: {e}"));
+        assert!(res.status().is_client_error(), "{path}: {}", res.status());
+        assert_eq!(post("{}".into()).await.unwrap().status().as_u16(), 401, "{path}: still answering, and only the signed in");
+    }
+}
+
 /// needs no Postgres: the exchange decides who a token is before it touches the database
 #[tokio::test]
 async fn the_exchange_refuses_everything_that_isnt_googles_word_for_us() {

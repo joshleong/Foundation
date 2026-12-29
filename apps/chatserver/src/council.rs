@@ -65,6 +65,7 @@ fn seat_alias(v: &Value) -> Result<String> {
 }
 
 pub async fn add(State(st): State<St>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {
+    let user = require_user(&st, &headers).await?;
     let key = field(&body, "agent")?;
     let agent = catalog().find(|a| a["key"] == key).ok_or_else(|| not_found("No such agent"))?;
     if !body["model"].is_null() {
@@ -72,19 +73,21 @@ pub async fn add(State(st): State<St>, headers: HeaderMap, Path(id): Path<String
     }
     let alias = body.get("alias").filter(|v| *v != "").map(seat_alias).transpose()?;
     let role = body.get("role").map(seat_role).transpose()?.unwrap_or("builder");
-    change(&st, &headers, &id, &body, Change::Add { agent, alias, role }).await
+    change(&st, &user, &id, &body, Change::Add { agent, alias, role }).await
 }
 
 pub async fn role(State(st): State<St>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {
+    let user = require_user(&st, &headers).await?;
     let action = Change::Role { seat: field(&body, "seat")?, role: seat_role(&body["role"])? };
-    change(&st, &headers, &id, &body, action).await
+    change(&st, &user, &id, &body, action).await
 }
 
 pub async fn remove(State(st): State<St>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {
+    let user = require_user(&st, &headers).await?;
     if body["confirm"] != true {
         return Err(bad("Confirm removing this seat."));
     }
-    change(&st, &headers, &id, &body, Change::Remove { seat: field(&body, "agent")? }).await
+    change(&st, &user, &id, &body, Change::Remove { seat: field(&body, "agent")? }).await
 }
 
 fn seat_name(all: &Value, alias: Option<String>, name: &str) -> Result<String> {
@@ -171,8 +174,7 @@ fn edit(doc: &Doc, user: &User, place: &str, action: Change<'_>) -> Result<(Valu
 }
 
 // The same grid row lock as socket updates, including the receipt check and the authoritative roster edit.
-async fn change(st: &St, headers: &HeaderMap, board: &str, body: &Value, action: Change<'_>) -> Result<Json<Value>> {
-    let user = require_user(st, headers).await?;
+async fn change(st: &St, user: &User, board: &str, body: &Value, action: Change<'_>) -> Result<Json<Value>> {
     let place = field(body, "place")?;
     let request = field(body, "request_id")?;
     let operation = match action {
@@ -186,10 +188,10 @@ async fn change(st: &St, headers: &HeaderMap, board: &str, body: &Value, action:
     }
     let mut tx = st.db.begin().await?;
     let locked = sqlx::query("select id from grid_boards where id=$1 and archived_at is null for update").bind(board).fetch_optional(&mut *tx).await?;
-    if locked.is_none() || !visible_on(&mut *tx, &user, board).await? {
+    if locked.is_none() || !visible_on(&mut *tx, user, board).await? {
         return Err(not_found("No such grid"));
     }
-    require_writer(role_on(&mut *tx, &user, board).await?, "this grid")?;
+    require_writer(role_on(&mut *tx, user, board).await?, "this grid")?;
     let prior: Option<(String, Value)> =
         sqlx::query_as("select fingerprint, response from grid_council_requests where board_id=$1 and user_id=$2 and request_id=$3")
             .bind(board)
@@ -206,7 +208,7 @@ async fn change(st: &St, headers: &HeaderMap, board: &str, body: &Value, action:
 
     let (doc, _) = read_grid(&mut *tx, board).await?.ok_or_else(|| not_found("No such grid"))?;
     let capture = crate::grids::history::Capture::begin(&mut tx, board, &doc).await?;
-    let (response, bytes) = edit(&doc, &user, place, action)?;
+    let (response, bytes) = edit(&doc, user, place, action)?;
     let mut seq: Option<i64> = None;
     if let Some(bytes) = bytes {
         capture.commit(&mut tx, board, &doc, Some(&user.id)).await?;

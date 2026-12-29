@@ -153,9 +153,8 @@ test("a picture card dropped on a cell moves into it: the card is gone, the cell
   const box = (await card.locator(".frame-card, .media-card").first().boundingBox())!;
   await page.mouse.click(box.x + box.width - 6, box.y + box.height / 2);
   await settle(page, 500);
-  const grip = card.locator(".frame-header .grip, .grip").first();
-  const from = (await grip.boundingBox()) ?? { x: box.x + 20, y: box.y + 10, width: 0, height: 0 };
-  await dragTo(mid(from), mid((await cellAt(3, 1).boundingBox())!));
+  // a picture has no bar: it is carried by itself
+  await dragTo({ x: box.x + 20, y: box.y + 20 }, mid((await cellAt(3, 1).boundingBox())!));
   await expect.poll(async () => (await st()).media[pic], { message: "the card went into the cell" }).toBeUndefined();
   expect(await raw(3, 1)).toMatch(/^img::Rail photo::data:image\/png/);
   await expect(cellAt(3, 1).locator("img.cell-img")).toHaveCount(1);
@@ -180,9 +179,9 @@ test("a picture pulled from one row's cell to another's moves there", async () =
 
 test("a picture copied from a cell pastes into another cell, and onto the section as a card", async () => {
   await cellAt(3, 3).click();
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+c");
   await cellAt(3, 4).click();
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press("ControlOrMeta+v");
   await expect.poll(() => raw(3, 4)).toMatch(/^img::Rail photo::/);
   expect(await raw(3, 3), "a copy leaves it where it was").toMatch(/^img::Rail photo::/);
   // onto the section: the pointer on its bare paper, the grid holding the keys
@@ -196,7 +195,7 @@ test("a picture copied from a cell pastes into another cell, and onto the sectio
   }, [sec.x, sec.y, sec.width, sec.height] as const);
   await page.mouse.click(spot.x, spot.y);
   await settle(page, 300);
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press("ControlOrMeta+v");
   await expect.poll(async () => Object.values((await st()).media).filter((m) => m.name === "Rail photo").length).toBe(1);
   await settle(page, 600);
   await page.mouse.move(4, 450);

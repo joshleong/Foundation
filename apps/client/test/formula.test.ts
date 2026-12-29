@@ -286,6 +286,13 @@ test("money in a cell is its amount, as a chart reads it; two currencies never b
   is("=Costs!B6*2", "#VALUE");
   is("=Costs!B2=Costs!C2", "FALSE");
   is("=COUNT(Costs!B2,Costs!C2)", 2);
+  // the same over a range taken cell by cell: a sign or a sum keeps to one currency, a rate may change it
+  is("=SUM(-Costs!B2:B5)", -11900);
+  is("=SUM(Costs!B2:B4*2)", 24400);
+  is("=SUM(-Costs!B2:C2)", "#VALUE");
+  is("=SUM(Costs!B2:C2+0)", "#VALUE");
+  is("=SUM(Costs!B2:B2+Costs!C2:C2)", "#VALUE");
+  is("=SUM(Costs!B2:C2*2)", 8410);
   // a cell that isn't money reads as it did
   is("=SUM(Costs!C6,3)", 3);
 });

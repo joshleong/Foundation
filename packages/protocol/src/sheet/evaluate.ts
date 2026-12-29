@@ -103,41 +103,17 @@ function nameValue(ref: NameRef, ctx: EvalContext): NameValue {
   return ctx.getName(ref);
 }
 
-export function evaluate(node: AstNode, ctx: EvalContext): CellValue {
-  switch (node.kind) {
-    case "num":
-      return node.value;
-    case "str":
-      return node.value;
-    case "ref":
-      return ctx.getCell(node.ref);
-    case "name": {
-      const v = nameValue(node.ref, ctx);
-      if (!Array.isArray(v)) return v;
-      if (v.length === 1) return v[0];
-      throw new FormulaError("#VALUE", "a list outside a function: wrap it in SUM, COUNT, JOIN");
-    }
-    case "range":
-      throw new FormulaError("#VALUE", "range outside function");
-    case "unary":
-      return unary(node.op, evaluate(node.operand, ctx));
-    case "binary":
-      return binary(node.op, evaluate(node.left, ctx), evaluate(node.right, ctx));
-    case "call":
-      return callFunction(node.name, node.args, ctx);
-  }
-}
-
-function unary(op: string, v: CellValue): number {
+/** one value under a sign */
+function negated(op: string, v: CellValue): number {
   const n = toNum(v);
   return op === "-" ? -n : n;
 }
 
-/** what an operator makes of two values: one place, whether a formula is read as a value or as a list */
-function binary(op: string, lv: CellValue, rv: CellValue): CellValue {
-  if (op === "&") return toStr(lv) + toStr(rv);
+/** two values under an operator */
+function combined(op: string, left: CellValue, right: CellValue): CellValue {
+  if (op === "&") return toStr(left) + toStr(right);
   if (["=", "<>", "<", ">", "<=", ">="].includes(op)) {
-    const cmp = compare(lv, rv);
+    const cmp = compare(left, right);
     switch (op) {
       case "=":
         return cmp === 0;
@@ -153,9 +129,9 @@ function binary(op: string, lv: CellValue, rv: CellValue): CellValue {
         return cmp >= 0;
     }
   }
-  const l = toNum(lv);
-  const r = toNum(rv);
-  if (op === "+" || op === "-") oneCurrency([lv, rv]);
+  const l = toNum(left);
+  const r = toNum(right);
+  if (op === "+" || op === "-") oneCurrency([left, right]);
   switch (op) {
     case "+":
       return l + r;
@@ -175,49 +151,89 @@ function binary(op: string, lv: CellValue, rv: CellValue): CellValue {
   throw new FormulaError("#ERR", `bad op ${op}`);
 }
 
-/**
- * An argument read as a list, element by element, as an array formula reads it: a range or a name's list
- * stays a list, and an operator between a list and one value, or two lists of one length, gives a list
- * ((A2:A9="Open")*C2:C9). Anything else is its one value.
- */
-function arrayOf(node: AstNode, ctx: EvalContext): CellValue[] {
+export function evaluate(node: AstNode, ctx: EvalContext): CellValue {
   switch (node.kind) {
-    case "range":
-    case "name":
-      return listOf(node, ctx);
-    case "unary":
-      return arrayOf(node.operand, ctx).map((v) => unary(node.op, v));
-    case "binary": {
-      const l = arrayOf(node.left, ctx);
-      const r = arrayOf(node.right, ctx);
-      if (l.length !== r.length && l.length !== 1 && r.length !== 1) throw new FormulaError("#VALUE", "lists of different lengths");
-      const n = Math.max(l.length, r.length);
-      return Array.from({ length: n }, (_, i) => binary(node.op, l[l.length === 1 ? 0 : i], r[r.length === 1 ? 0 : i]));
+    case "num":
+      return node.value;
+    case "str":
+      return node.value;
+    case "ref":
+      return ctx.getCell(node.ref);
+    case "name": {
+      const v = nameValue(node.ref, ctx);
+      if (!Array.isArray(v)) return v;
+      if (v.length === 1) return v[0];
+      throw new FormulaError("#VALUE", "a list outside a function: wrap it in SUM, COUNT, JOIN");
     }
-    default:
-      return [evaluate(node, ctx)];
+    case "range":
+      throw new FormulaError("#VALUE", "range outside function");
+    case "unary":
+      return negated(node.op, evaluate(node.operand, ctx));
+    case "binary":
+      return combined(node.op, evaluate(node.left, ctx), evaluate(node.right, ctx));
+    case "call":
+      return callFunction(node.name, node.args, ctx);
   }
 }
 
-/** one argument as a list: a range's cells, a name's list, or the one value */
-function listOf(a: AstNode | undefined, ctx: EvalContext): CellValue[] {
-  if (!a) throw new FormulaError("#ERR", "missing argument");
-  if (a.kind === "range") return ctx.getRange(a.range);
-  if (a.kind === "name") {
-    const v = nameValue(a.ref, ctx);
-    return Array.isArray(v) ? v : [v];
-  }
-  return [evaluate(a, ctx)];
+/** a block of values, row by row */
+interface Block {
+  w: number;
+  h: number;
+  cells: CellValue[];
 }
+
+/**
+ * An argument as a block: a range's cells, a name's list (one column), and arithmetic or a comparison over them cell by
+ * cell, so (A2:A9="Open")*C2:C9 is eight numbers. One value, row or column goes with every cell across from it. Only a
+ * function takes a block: in a cell of its own, a range still has no single value. What comes out carries no currency, so
+ * a block that is signed, added to or taken from is in one; × and ÷ may turn one currency into another.
+ */
+function blockOf(a: AstNode | undefined, ctx: EvalContext): Block {
+  if (!a) throw new FormulaError("#ERR", "missing argument");
+  switch (a.kind) {
+    case "range": {
+      const cells = ctx.getRange(a.range);
+      const w = a.range.c1 - a.range.c0 + 1;
+      return { w, h: Math.ceil(cells.length / w), cells };
+    }
+    case "name": {
+      const v = nameValue(a.ref, ctx);
+      const cells = Array.isArray(v) ? v : [v];
+      return { w: 1, h: cells.length, cells };
+    }
+    case "unary": {
+      const b = blockOf(a.operand, ctx);
+      oneCurrency(b.cells);
+      return { ...b, cells: b.cells.map((v) => negated(a.op, v)) };
+    }
+    case "binary": {
+      const l = blockOf(a.left, ctx);
+      const r = blockOf(a.right, ctx);
+      if (a.op === "+" || a.op === "-") oneCurrency([...l.cells, ...r.cells]);
+      const along = (m: number, n: number) => {
+        if (m === n || n === 1) return m;
+        if (m === 1) return n;
+        throw new FormulaError("#VALUE", "ranges of different sizes");
+      };
+      const w = along(l.w, r.w);
+      const h = along(l.h, r.h);
+      const at = (b: Block, x: number, y: number) => b.cells[(b.h === 1 ? 0 : y) * b.w + (b.w === 1 ? 0 : x)] ?? null;
+      const cells: CellValue[] = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push(combined(a.op, at(l, x, y), at(r, x, y)));
+      return { w, h, cells };
+    }
+    default:
+      return { w: 1, h: 1, cells: [evaluate(a, ctx)] };
+  }
+}
+
+const listOf = (a: AstNode | undefined, ctx: EvalContext): CellValue[] => blockOf(a, ctx).cells;
 
 /** an argument as rows of cells (a range keeps its shape; a list is one column) */
 function gridOf(a: AstNode | undefined, ctx: EvalContext): CellValue[][] {
-  const flat = listOf(a, ctx);
-  if (a?.kind !== "range") return flat.map((v) => [v]);
-  const w = a.range.c1 - a.range.c0 + 1;
-  const rows: CellValue[][] = [];
-  for (let i = 0; i < flat.length; i += w) rows.push(flat.slice(i, i + w));
-  return rows;
+  const { w, h, cells } = blockOf(a, ctx);
+  return Array.from({ length: h }, (_, y) => cells.slice(y * w, y * w + w));
 }
 
 function argValues(args: AstNode[], ctx: EvalContext): CellValue[] {
@@ -330,7 +346,7 @@ export const FUNCTIONS: Record<string, { fn: Fn; args: string; about: string }> 
   STDEV: { fn: (a, c) => Math.sqrt(variance(nums(a, c))), args: "values…", about: "Sample standard deviation" },
   SUMPRODUCT: {
     fn: (a, c) => {
-      const lists = a.map((x) => arrayOf(x, c));
+      const lists = a.map((x) => listOf(x, c));
       const n = Math.max(0, ...lists.map((l) => l.length));
       if (lists.some((l) => l.length !== n)) throw new FormulaError("#VALUE", "lists of different lengths");
       let total = 0;

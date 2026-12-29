@@ -158,6 +158,28 @@ test("the change log is kept while HEAD stays where it is, and read again when i
   assert.deepEqual(second.commits.map((c) => c.subject), ["second", "first"]);
 });
 
+test("the change log says which release a commit was cut as, from the checkout's own tags", async () => {
+  const { changelog } = await import("../src/changelog.ts");
+  const { execFileSync } = await import("node:child_process");
+  const repo = mkdtempSync(join(tmpdir(), "foundation-changelog-tags-"));
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args], { cwd, windowsHide: true, stdio: "pipe" });
+  git(repo, "init", "-q");
+  for (const m of ["one", "two", "three"]) git(repo, "commit", "-q", "--allow-empty", "-m", m);
+  git(repo, "tag", "v0.3.9", "HEAD~2");
+  git(repo, "tag", "vendor", "HEAD~1");
+  const said = async (cwd: string) => (await changelog(5, cwd)).commits.map((c) => [c.subject, c.release]);
+  // a branch or another tag on a commit is not a release
+  assert.deepEqual(await said(repo), [["three", undefined], ["two", undefined], ["one", "0.3.9"]]);
+  // a release's tag comes with a later fetch, HEAD where it was; an annotated one too, and in a worktree
+  git(repo, "tag", "-a", "v0.3.10", "-m", "0.3.10");
+  assert.deepEqual(await said(repo), [["three", "0.3.10"], ["two", undefined], ["one", "0.3.9"]]);
+  const tree = join(mkdtempSync(join(tmpdir(), "foundation-changelog-tree-")), "tree");
+  git(repo, "worktree", "add", "-q", tree);
+  assert.deepEqual((await said(tree))[0], ["three", "0.3.10"]);
+  git(repo, "tag", "v0.3.11", "HEAD~1");
+  assert.deepEqual((await said(tree))[1], ["two", "0.3.11"]);
+});
+
 test("a statement is compiled once and kept by its SQL", async () => {
   const { keptStatements, one, run, all } = await import("../src/db.ts");
   run("create table if not exists kept_probe (k text primary key, v integer)");

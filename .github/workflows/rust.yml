@@ -52,8 +52,13 @@ jobs:
           CHATSERVER_TEST_REQUIRE_DB: "1"
         run: cargo test --locked --no-fail-fast
 
+  # on both systems it is released for: each has code the other never compiles
   shell:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
       run:

@@ -154,3 +154,30 @@ for (const scheme of ["dark", "light"] as const) {
     await kai.close();
   });
 }
+
+test("an emoji goes in at the caret, and the next letter after it, however soon it is typed", async ({ browser }) => {
+  const ada = await signIn(browser, "Ada Text", "ada-text-caret@normal.dev", "dark");
+  const grid = ((await (await ada.request.post(`${CLIENT}/api/boards`, { data: { name: `Caret ${Date.now().toString(36)}` } })).json()) as { id: string }).id;
+  const a = await ada.newPage();
+  await a.goto(`/?board=${grid}`);
+  await waitLive(a);
+  await addTextFromTools(a);
+  const field = a.locator(".text-card .text-field");
+  await expect(field).toBeFocused();
+  await a.keyboard.type("Launch day");
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(6, 6));
+  const pill = await selectCard(a.locator(".obj-slot:has(.text-card)").first());
+  await pill.locator(".text-emoji-btn").click();
+  await a.locator(".chat-emoji-search").fill("rocket");
+  // the whole set's own cell: the few shown until it has loaded are taken away under the press as it arrives.
+  // Read once the emoji is in and before another frame is drawn: on a busy computer that frame came after the next letters
+  const at = await a.locator('.chat-emoji-cell[aria-label="rocket"]').evaluate(async (cell: HTMLElement) => {
+    cell.click();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    const f = document.querySelector<HTMLTextAreaElement>(".text-card .text-field")!;
+    return { before: f.value.slice(0, f.selectionStart), after: f.value.slice(f.selectionEnd) };
+  });
+  expect(at.before).toMatch(/^Launch\p{Extended_Pictographic}$/u);
+  expect(at.after).toBe(" day");
+  await ada.close();
+});

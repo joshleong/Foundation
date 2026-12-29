@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HAND_BACK, HAND_OVER, WORDS_GONE, WORDS_WHOLE, drawnAsInk, inkLook, stroke } from "../src/ink/look";
-import { fitText, wordSpans, splitWhere } from "../src/ink/marks";
+import { fitText, linesOf, wordSpans, splitWhere } from "../src/ink/marks";
 import { paintMarks } from "../src/ink/paint";
 
 const letters = (s: string) => s.length * 10;
@@ -61,4 +61,36 @@ test("a word broken at its hyphen is a piece on each line, so the next line star
 
 test("letters that can still be read have no stroke through them", () => {
   assert.equal(inkLook(5).strokes, 0);
+});
+
+test("a wrapped note's lines are the page's, in the Mac app's WebKit too", () => {
+  // "The company's shared grid." at 120 px wide, pre-wrap, as WKWebView on macOS 26.6 answers (each letter 7 px here):
+  // a range that starts a line has an empty box at the end of the line above. Chromium gives only the second.
+  const raw = "The company's shared grid.";
+  const starts = [0, 14]; // where each line starts
+  const box = (left: number, top: number, width: number) => ({ left, top, width, right: left + width, height: 20 });
+  const page = (empty: boolean) => (from: number, to: number) => {
+    const line = from >= starts[1] ? 1 : 0;
+    const own = box((from - starts[line]) * 7, line * 20, (to - from) * 7);
+    return empty && line === 1 && from === starts[1] ? [box(98, 0, 0), own] : [own];
+  };
+  for (const empty of [false, true]) {
+    const lines = linesOf(raw, page(empty), 6);
+    assert.deepEqual(lines.map((l) => raw.slice(l.from, l.to)), ["The company's", "shared grid."]);
+    assert.deepEqual(lines.map((l) => [l.left, l.top, l.right]), [[0, 0, 91], [0, 20, 84]]);
+  }
+});
+
+test("a word broken over two lines is a piece on each, and an emoji's half breaks nothing", () => {
+  const raw = "roll-\u{1F44D}up";
+  // "roll-" on the first line, the rest on the second; the emoji is two units, the second with no width
+  const rects = (from: number, to: number) => {
+    const out = [];
+    for (const [a, b, top] of [[0, 5, 0], [5, raw.length, 20]]) {
+      const [f, t] = [Math.max(a, from), Math.min(b, to)];
+      if (f < t) out.push({ left: (f - a) * 7, top, right: (t - a) * 7, width: from === 6 && to === 7 ? 0 : (t - f) * 7, height: 20 });
+    }
+    return out;
+  };
+  assert.deepEqual(linesOf(raw, rects, 6).map((l) => raw.slice(l.from, l.to)), ["roll-", "\u{1F44D}up"]);
 });

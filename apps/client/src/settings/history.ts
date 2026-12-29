@@ -98,12 +98,6 @@ export function tally(releases: HistoryRelease[]): { releases: number; changes: 
   return { releases: releases.length, changes, since: releases.length ? dayKey(releases[releases.length - 1].date) : null, days };
 }
 
-/** each release's commit, short, to the version cut from it: the Code face marks where releases were cut */
-export function releaseAt(releases: HistoryRelease[]): (hash: string) => string | null {
-  const map = new Map(releases.map((r) => [r.sha, r.version]));
-  return (hash) => map.get(hash.slice(0, 7)) ?? null;
-}
-
 /** the commits newer than a release, from a newest-first log (none when the release's commit isn't in it) */
 export function sinceRelease<T extends { hash: string }>(commits: T[], sha: string | null | undefined): T[] {
   if (!sha) return [];

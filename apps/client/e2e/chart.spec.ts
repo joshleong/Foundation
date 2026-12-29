@@ -102,7 +102,7 @@ test("a cell is edited in the table and the bar moves, for everyone on the grid"
   await settle(page, 1400);
   const cell = live(page, table).getByText("$10M", { exact: true });
   await cell.dblclick();
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("$30M");
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await tall(bar(at, 0))) / (await tall(bar(at, 2))), { timeout: 8000 }).toBeCloseTo(0.75, 1);

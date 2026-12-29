@@ -8,7 +8,8 @@
  *
  * The stack itself is the board's (sync/board.ts `undo`): only what you did, never a teammate's or an agent's
  * work. A press or a key starts a new step, so a drag is one step however many frames it took, and a move
- * right after a removal is a step of its own.
+ * right after a removal is a step of its own. The letters of a phrase are one step too (`carriesOn`): from the
+ * grid, a note's words come back a phrase at a time.
  *
  * The keys are the grid's only when nothing else has them: in a note, a cell, a field, a chat box or a
  * machine's shell, ⌘Z and Backspace are that text's own.
@@ -18,7 +19,7 @@ import { activeBoard } from "../sync/board";
 import { getObject, getState } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { kindWord, removeCard } from "../components/cardMenu";
-import { holdsKeys } from "./keysHeld";
+import { carriesOn, holdsKeys, type TextKey } from "./keysHeld";
 import { keys } from "./keys";
 
 /** something that takes typing has the keys (a field, a note's editor, a rich text box) */
@@ -47,8 +48,14 @@ export function redoGrid(): boolean {
 
 /** bind the keys; `onGrid` says whether a grid is what's on screen. Returns the unbinding. */
 export function installGridKeys(onGrid: () => boolean): () => void {
-  // every new press or key closes the step before it
-  const step = () => activeBoard()?.gridStep();
+  // every new press or key closes the step before it, but for the letters of one phrase
+  let last: TextKey | null = null;
+  const step = (e?: Event) => {
+    const k = e instanceof KeyboardEvent ? { text: textHas(e.target) ? e.target : null, key: e.key, mod: e.metaKey || e.ctrlKey } : null;
+    const on = !!k && carriesOn(last, k);
+    last = k;
+    if (!on) activeBoard()?.gridStep();
+  };
   const onKey = (e: KeyboardEvent) => {
     if (e.repeat && e.key !== "z" && e.key !== "Z") return;
     if (e.defaultPrevented || !onGrid() || holdsKeys(e.target) || textHas(e.target)) return;
