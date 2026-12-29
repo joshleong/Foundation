@@ -61,6 +61,7 @@ test("a wall is paired, shown a grid, follows a person's view and their Present,
   await expect(page.locator("[data-obj-id]")).toHaveCount(3);
 
   await page.getByRole("button", { name: "Open Clipboard" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
   await page.getByRole("button", { name: "Pair a screen" }).click();
   await page.getByLabel("The code on the screen").fill(code.toLowerCase());
   await page.getByLabel("What to call this screen").fill("Review wall");

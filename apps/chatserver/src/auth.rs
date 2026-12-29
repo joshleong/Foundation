@@ -220,8 +220,9 @@ pub async fn config_route(State(st): State<St>) -> Json<Value> {
         // Foundation's own Google sign-in can sign ChatForm in (POST /auth/exchange with its ID token: exchange.rs)
         "exchange": !st.cfg.exchange_audiences().is_empty(),
         "features": FEATURES,
-        // the most one file may be, in bytes (files.rs): the app says so before sending
+        // the most one file sent whole may be, in bytes (files.rs); a bigger one goes in parts (big_files.rs)
         "maxUpload": crate::files::FILE_MAX,
+        "fileParts": crate::big_files::said(),
         "server": "chatform-rust",
         "version": env!("CARGO_PKG_VERSION"),
     }))

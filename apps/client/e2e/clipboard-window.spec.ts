@@ -1,0 +1,355 @@
+/**
+ * The clipboard's own window (2026-12-28), in a real browser with a stand-in for the desktop shell, which says what
+ * the real one says: that it stands on glass, that its clips leave as files, that other devices answer a search.
+ *  - at rest the bar is one row of marks; its options, the screens and the devices unfold under it, one at a time;
+ *  - every tab can be reached at every width, and the picked one keeps its name;
+ *  - opening Send searches the network, says how far it is, and lists Foundation before other apps; a name typed picks
+ *    among them, an address typed is asked by itself;
+ *  - a picture dropped or pasted is kept, one let go on the board it came from is not kept twice, and one pulled off
+ *    leaves by the shell's own drag;
+ *  - on the brightest desktop the words keep their contrast.
+ * Evidence: docs/evidence/2026-12-28_clipboard-window/.
+ */
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { settle } from "./helpers";
+
+const SHOTS = "../../docs/evidence/2026-12-28_clipboard-window";
+mkdirSync(SHOTS, { recursive: true });
+
+type Shell = { calls: Array<[string, unknown]>; emit(event: string, payload: unknown): void; land(dropped: boolean): void };
+const shellOf = (page: Page) => page.evaluate(() => (window as unknown as { shell: Shell }).shell.calls);
+
+/** a desktop shell that has everything, and does nothing: what the page asks of it is written down */
+async function standIn(page: Page, { night = true, glass = true }: { night?: boolean; glass?: boolean } = {}) {
+  await page.addInitScript(
+    ([night, glass]) => {
+      localStorage.setItem("foundation-night", night ? "1" : "0");
+      const heard = new Map<number, (e: unknown) => void>();
+      const events = new Map<string, number[]>();
+      let ids = 0;
+      let landed: ((dropped: boolean) => void) | null = null;
+      const calls: Shell["calls"] = [];
+      type Shell = { calls: Array<[string, unknown]>; emit(event: string, payload: unknown): void; land(dropped: boolean): void };
+      const emit = (event: string, payload: unknown) => events.get(event)?.forEach((id) => heard.get(id)?.({ event, id, payload }));
+      const send = (payload: unknown) => emit("foundation-send", payload);
+      const device = (c: string, alias: string, deviceType: string, foundation: string | null) => ({ fingerprint: c.repeat(64), alias, deviceModel: null, deviceType, foundation, addr: `192.168.1.${c.charCodeAt(0)}:53317`, foundBy: "scan", encrypted: true, lastSeen: Date.now() });
+      const look = async () => {
+        const networks = ["192.168.1.0/24"];
+        for (let asked = 0; asked < 253; asked += 23) {
+          send({ kind: "looking", asked, of: 253, networks, done: false });
+          if (asked === 92) send({ kind: "device", device: device("p", "Pixel 8", "mobile", null) });
+          if (asked === 138) send({ kind: "device", device: device("w", "Workshop PC", "desktop", "0.3.257") });
+          if (asked === 184) send({ kind: "device", device: device("k", "Kai's laptop", "desktop", "0.3.257") });
+          await new Promise((r) => setTimeout(r, 110));
+        }
+        send({ kind: "looking", asked: 253, of: 253, networks, done: true });
+      };
+      const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
+        capture_shell: () => ({ native: false, drag: true, glass, hotkey: false, screenshots: "/Users/ada/Pictures/Screenshots", vault: true, carried: false }),
+        "plugin:event|listen": ({ event, handler }) => (events.set(event as string, [...(events.get(event as string) ?? []), handler as number]), ++ids),
+        "plugin:event|unlisten": () => undefined,
+        "plugin:send|state": () => ({ identity: { fingerprint: "s".repeat(64), alias: "Ada's Mac", deviceModel: "Mac", deviceType: "desktop", port: 53317 }, receiving: true, devices: [], transfers: [], addresses: ["192.168.1.20"], saveDir: "/Users/ada/Downloads/Foundation" }),
+        "plugin:send|tailnet": () => [],
+        "plugin:send|look_around": () => void look(),
+        "plugin:send|add": ({ address }) => ({ ...device("t", String(address), "desktop", "0.3.257"), foundBy: "typed" }),
+        "plugin:send|receive": ({ on }) => on,
+        clip_save: () => "/Users/ada/Pictures/Screenshots/x.png",
+        clip_drag: () => new Promise<boolean>((r) => (landed = r)),
+        clip_forget: () => undefined,
+        capture_strip: () => undefined,
+        clipboard_window: () => undefined,
+      };
+      const w = window as unknown as { shell: Shell; __TAURI_INTERNALS__: unknown; __TAURI_EVENT_PLUGIN_INTERNALS__: unknown };
+      w.shell = { calls, emit, land: (dropped) => landed?.(dropped) };
+      w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+      w.__TAURI_INTERNALS__ = {
+        metadata: { currentWindow: { label: "clipboard" }, currentWebview: { label: "clipboard", windowLabel: "clipboard" } },
+        transformCallback: (fn: (e: unknown) => void) => (heard.set(++ids, fn), ids),
+        unregisterCallback: () => {},
+        invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
+          if (!answers[cmd]) throw new Error(`no ${cmd} in this stand-in`);
+          if (cmd !== "plugin:event|listen") calls.push([cmd, args instanceof Uint8Array ? args.length : args]);
+          return answers[cmd](args);
+        },
+      };
+    },
+    [night, glass] as const,
+  );
+}
+
+/**
+ * what the system's glass draws behind the page. `light` is the lightest any of macOS's dark materials drew on this
+ * machine (its HUD's, 145 of 255; the one the window uses drew 87 over the same backdrop): the hardest for white words
+ */
+const desktop = (page: Page, look: "light" | "picture") =>
+  page.addStyleTag({ content: `html.is-glass { background: ${look === "light" ? "rgb(145 146 145)" : "linear-gradient(150deg, #1e3a4c, #7d6450 45%, #4c3240 70%, #1d242e)"} !important; }` });
+
+/** every word on the board against what is drawn right behind it, by WCAG's measure; the ones under `least` */
+async function faint(page: Page, least: number) {
+  const words = await page.evaluate(() => {
+    const out: Array<{ text: string; x: number; y: number; colour: string }> = [];
+    const seen = document.createTreeWalker(document.querySelector("[data-clipboard]")!, NodeFilter.SHOW_TEXT);
+    for (let n = seen.nextNode(); n; n = seen.nextNode()) {
+      const el = n.parentElement!;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      const css = getComputedStyle(el);
+      if (!n.textContent!.trim() || r.width < 3 || r.bottom > innerHeight || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest("[disabled], .clip-face, [inert]")) continue;
+      // just before the first letter, where its ground is and it isn't
+      out.push({ text: n.textContent!.trim().slice(0, 40), x: r.left - 1.5, y: r.top + r.height / 2, colour: css.color });
+    }
+    return out;
+  });
+  const shot = (await page.screenshot()).toString("base64");
+  const measured = await page.evaluate(
+    async ([shot, words]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${shot}`;
+      await img.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
+      const g = c.getContext("2d", { willReadFrequently: true })!;
+      const px = (x: number, y: number) => [...g.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3);
+      const lum = (v: number[]) => v.map((n) => n / 255).map((n) => (n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)).reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
+      return words.map((w) => {
+        g.drawImage(img, 0, 0);
+        const ground = px(w.x, w.y);
+        // the word's own colour, with what is see-through in it, laid on that ground
+        g.fillStyle = `rgb(${ground.join(" ")})`;
+        g.fillRect(0, 0, 4, 4);
+        g.fillStyle = w.colour;
+        g.fillRect(0, 0, 4, 4);
+        const [hi, lo] = [lum(ground), lum(px(1, 1))].sort((a, b) => b - a);
+        return { text: w.text, ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100 };
+      });
+    },
+    [shot, words] as const,
+  );
+  expect(measured.length).toBeGreaterThan(5);
+  return { least: Math.min(...measured.map((m) => m.ratio)), under: measured.filter((m) => m.ratio < least) };
+}
+
+/** pictures drawn here, let go on the board the way another app lets go of files */
+async function bring(page: Page, how: "drop" | "paste", names: string[]) {
+  await page.evaluate(
+    async ([how, names]) => {
+      const data = new DataTransfer();
+      for (const [i, name] of names.entries()) {
+        const c = Object.assign(document.createElement("canvas"), { width: 640, height: 400 + i * 90 });
+        const g = c.getContext("2d")!;
+        g.fillStyle = ["#d8e2dc", "#24405c", "#8d5b4c", "#e9c46a"][i % 4];
+        g.fillRect(0, 0, 640, c.height);
+        g.fillStyle = "#fff";
+        for (let r = 0; r < 5; r++) g.fillRect(40, 50 + r * 60, 180 + ((r * 97 + i * 53) % 340), 26);
+        data.items.add(new File([await new Promise<Blob>((ok) => c.toBlob((b) => ok(b!), "image/png"))], name, { type: "image/png" }));
+      }
+      const board = document.querySelector("[data-clipboard]")!;
+      if (how === "paste") return void board.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      board.dispatchEvent(new DragEvent("dragover", { dataTransfer: data, bubbles: true, cancelable: true }));
+      board.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+    },
+    [how, names] as const,
+  );
+}
+
+async function open(page: Page, width: number, options?: Parameters<typeof standIn>[1]) {
+  await standIn(page, options);
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto("/clipboard.html");
+  const board = page.locator("[data-clipboard]");
+  await expect(board.getByRole("button", { name: "Send to a device" })).toBeVisible();
+  return board;
+}
+
+const tabNames = (board: Locator) => board.getByRole("tab").evaluateAll((tabs) => tabs.map((t) => [t.getAttribute("aria-label")!.replace(/ \d+$/, ""), (t.querySelector(".cb-tab-name") as HTMLElement).offsetWidth > 4] as const));
+
+for (const night of [true, false]) {
+  const name = night ? "night" : "day";
+  test(`over the lightest glass every word still reads, ${name}`, async ({ page }) => {
+    const board = await open(page, 440, { night });
+    await desktop(page, "light");
+    await bring(page, "drop", ["Frame A.png", "Frame B.png"]);
+    await expect(board.locator("[data-clip]")).toHaveCount(2);
+    await page.mouse.move(2, 890);
+    const seen: Record<string, number> = {};
+    for (const what of ["at rest", "Recording options", "Send to a device"]) {
+      if (what !== "at rest") await board.getByRole("button", { name: what }).first().click();
+      if (what === "Send to a device") await expect(board.getByText("3 devices here now")).toBeVisible();
+      await page.mouse.move(2, 890);
+      await settle(page);
+      const { least, under } = await faint(page, 4.5);
+      expect(under, what).toEqual([]);
+      seen[what] = least;
+    }
+    console.log(`least contrast, ${name}:`, JSON.stringify(seen));
+    await page.screenshot({ path: `${SHOTS}/07_lightest-glass-${name}.png` });
+  });
+
+  test(`one row at rest, and what unfolds from it, ${name}`, async ({ page }) => {
+    const board = await open(page, 440, { night });
+    await desktop(page, "picture");
+    await bring(page, "drop", ["Frame A.png", "Frame B.png", "Frame C.png", "Frame D.png"]);
+    await expect(board.locator("[data-clip]")).toHaveCount(4);
+    await settle(page);
+    const shot = (n: string) => page.screenshot({ path: `${SHOTS}/${n}-${name}.png` });
+    await shot("01_at-rest");
+    expect((await board.locator(".cb-top").boundingBox())!.height).toBeLessThan(48);
+    // its three starts are there to press before anything is unfolded
+    for (const start of ["capture-new", "record", "meeting"]) await expect(board.locator(`[data-${start}]`)).toBeVisible();
+
+    await board.getByRole("button", { name: "Recording options" }).click();
+    await expect(board.getByRole("button", { name: "Your microphone" })).toBeVisible();
+    await board.getByRole("button", { name: "The computer's sound" }).click();
+    await settle(page);
+    await shot("02_options");
+    for (const start of ["capture-new", "record", "meeting"]) await expect(board.locator(`[data-${start}]`)).toHaveCount(1);
+    const keep = board.getByRole("checkbox", { name: "Keep a meeting's sound" });
+    await expect(keep).toBeChecked();
+    await keep.click();
+    await expect(keep).not.toBeChecked();
+
+    // one at a time: Send takes its place
+    await board.getByRole("button", { name: "Send to a device" }).click();
+    await expect(board.getByText(/^Searching 192\.168\.1\.x: \d+ of 253$/)).toBeVisible();
+    await expect(board.getByRole("button", { name: "Your microphone" })).toHaveCount(0);
+    await expect(board.locator('[data-device^="pp"]')).toBeVisible();
+    await shot("03_searching");
+    await expect(board.getByText("3 devices here now")).toBeVisible();
+    await settle(page);
+    await shot("04_found");
+    await board.getByRole("button", { name: "Send to a device" }).first().click();
+    await expect(board.locator(".cb-send")).toHaveCount(0);
+  });
+}
+
+test("every tab is in reach at every width, and the picked one keeps its name", async ({ page, browserName }) => {
+  const board = await open(page, 440);
+  await desktop(page, "picture");
+  // Playwright's WebKit keeps no pictures between two pages of a test (the Mac app's does): there the tabs have no counts
+  if (browserName !== "webkit") {
+    await bring(page, "drop", ["Frame A.png", "Frame B.png"]);
+    await expect(board.locator("[data-clip]")).toHaveCount(2);
+  }
+  for (const width of [320, 360, 440, 560, 760]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const pick of ["Captures", "Meetings", "Vault"]) {
+      await board.getByRole("tab", { name: new RegExp(`^${pick}`) }).click();
+      await settle(page, 450);
+      const right = (await board.locator(".cb-tabs").boundingBox())!;
+      const last = (await board.getByRole("tab").last().boundingBox())!;
+      expect(last.x + last.width, `${pick} at ${width}`).toBeLessThanOrEqual(right.x + right.width + 0.5);
+      const names = await tabNames(board);
+      expect(names.map(([n]) => n)).toEqual(["Captures", "Recordings", "Meetings", "Received", "Vault"]);
+      const named = names.filter(([, shown]) => shown).map(([n]) => n);
+      // all of them, or the picked one alone
+      expect(named, `at ${width}`).toEqual(width >= 560 ? names.map(([n]) => n) : [pick]);
+    }
+    await board.getByRole("tab", { name: /^Captures/ }).click();
+    await settle(page, 450);
+    await page.screenshot({ path: `${SHOTS}/05_width-${width}.png`, clip: { x: 0, y: 0, width, height: 420 } });
+    // nothing on the bar or the tabs runs past the window either
+    const past = await board.evaluate((el) => [...el.querySelectorAll<HTMLElement>(".cw-head *, .cb-top *, .cb-tabs *")].filter((x) => !x.closest("svg, .cb-tab-name") && x.getBoundingClientRect().right > innerWidth + 0.5).map((x) => x.className));
+    expect(past, `at ${width}`).toEqual([]);
+  }
+});
+
+test("Send finds a device by its name, and asks an address that is typed", async ({ page }) => {
+  const board = await open(page, 440);
+  await board.getByRole("button", { name: "Send to a device" }).click();
+  await expect(board.getByText("3 devices here now")).toBeVisible();
+  // Foundation first, then other apps
+  await expect(board.locator(".send-eyebrow")).toHaveText(["Foundation, nearby", "Other apps, nearby"]);
+  const field = board.getByRole("textbox", { name: /Find a device/ });
+  await field.fill("work");
+  await expect(board.locator("[data-device]")).toHaveCount(1);
+  await expect(board.locator("[data-device]")).toContainText("Workshop PC");
+  await field.fill("192.168.1.77");
+  await expect(board.getByText("Add asks “192.168.1.77” itself.")).toBeVisible();
+  await field.press("Enter");
+  await expect(board.locator("[data-device]")).toHaveCount(4);
+  expect((await shellOf(page)).filter(([c]) => c === "plugin:send|add")).toEqual([["plugin:send|add", { address: "192.168.1.77" }]]);
+  // opening it again so soon doesn't search again; pressing Search does
+  const looks = async () => (await shellOf(page)).filter(([c]) => c === "plugin:send|look_around").length;
+  await board.getByRole("button", { name: "Send to a device" }).first().click();
+  await board.getByRole("button", { name: "Send to a device" }).first().click();
+  await settle(page, 400);
+  expect(await looks()).toBe(1);
+  await board.getByRole("button", { name: "Search" }).click();
+  await expect.poll(looks).toBe(2);
+});
+
+test("a picture comes in by a drop or a paste, and goes out by the system's drag", async ({ page }) => {
+  const board = await open(page, 440);
+  await desktop(page, "picture");
+  await bring(page, "drop", ["Frame A.png"]);
+  await bring(page, "paste", ["Frame B.png"]);
+  const clips = board.locator("[data-clip]");
+  await expect(clips).toHaveCount(2);
+  const drags = async () => (await shellOf(page)).filter(([c]) => c === "clip_drag");
+
+  // held over the board, it says where to let go; gone again, it says nothing
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["x"], "x.png", { type: "image/png" }));
+    document.querySelector("[data-clipboard]")!.dispatchEvent(new DragEvent("dragover", { dataTransfer: data, bubbles: true, cancelable: true }));
+  });
+  await expect(board.locator(".cb-well")).toBeVisible();
+  await expect(board.locator(".cb-well")).toHaveCount(0);
+
+  // pulled a little it leaves, once, and its place waits for it
+  const at = (await clips.first().locator(".clip-face").boundingBox())!;
+  await page.mouse.move(at.x + 60, at.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 90, at.y + 80, { steps: 4 });
+  await expect(clips.first()).toHaveClass(/is-out/);
+  expect(await drags()).toHaveLength(1);
+  // with nothing written on it, the picture goes alone
+  const { name, notes } = (await drags())[0][1] as { name: string; notes: boolean };
+  expect(notes).toBe(false);
+  await page.mouse.up();
+  // let go on the board it came from: it is here already
+  await bring(page, "drop", [name]);
+  await page.evaluate(() => (window as unknown as { shell: Shell }).shell.land(true));
+  await expect(clips.first().getByRole("status", { name: "Dropped" })).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/06_landed.png`, clip: { x: 0, y: 0, width: 440, height: 480 } });
+  await expect(clips.first().getByRole("status")).toHaveCount(0);
+  await bring(page, "drop", [name]);
+  await settle(page, 400);
+  await expect(clips).toHaveCount(2);
+  // the pull was not a press: nothing opened
+  await expect(board.locator(".clip-editor")).toHaveCount(0);
+  // and a press still is one
+  await clips.first().locator(".clip-face").click();
+  await expect(board.locator(".clip-editor")).toBeVisible();
+});
+
+test("with no glass behind it the window keeps its own ground, and a double press on its bar docks it", async ({ page }) => {
+  const board = await open(page, 440, { glass: false });
+  await expect(page.locator("html")).not.toHaveClass(/is-glass/);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await board.locator(".cw-head b").dblclick();
+  await expect.poll(async () => (await shellOf(page)).filter(([c]) => c === "clipboard_window")).toEqual([["clipboard_window", { show: true, tab: null, dock: true }]]);
+});
+
+for (const night of [true, false]) {
+  const name = night ? "night" : "day";
+  test(`the design page shows its parts, ${name}`, async ({ page }) => {
+    await page.addInitScript((n) => localStorage.setItem("foundation-night", n), night ? "1" : "0");
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/?rafshim#/design/cards");
+    const parts = page.locator("[data-capture-demo-parts]");
+    await parts.scrollIntoViewIfNeeded();
+    // folded where they don't fit, and every one of them inside its row
+    const rows = await parts.locator(".cb-tabs").evaluateAll((all) => all.map((row) => ({ folded: row.hasAttribute("data-folded"), past: [...row.children].some((t) => t.getBoundingClientRect().right > row.getBoundingClientRect().right + 0.5) })));
+    expect(rows).toEqual([{ folded: false, past: false }, { folded: true, past: false }, { folded: true, past: false }]);
+    await settle(page);
+    await parts.screenshot({ path: `${SHOTS}/08_parts-${name}.png` });
+    const send = page.locator('[data-send-demo="room"]');
+    await send.scrollIntoViewIfNeeded();
+    await expect(send.getByText("Searching 192.168.1.x: 132 of 253")).toHaveCount(2);
+    await expect(send.getByText(/^Nothing answered\./)).toBeVisible();
+    await settle(page);
+    await send.screenshot({ path: `${SHOTS}/09_send-${name}.png` });
+  });
+}

@@ -198,6 +198,13 @@ pub enum Event {
     Receiving {
         on: bool,
     },
+    /// Look around, as it goes: how many addresses of this device's own networks were asked.
+    Looking {
+        asked: u32,
+        of: u32,
+        networks: Vec<String>,
+        done: bool,
+    },
 }
 
 /// A machine on this person's tailnet (`tailscale status --json`).

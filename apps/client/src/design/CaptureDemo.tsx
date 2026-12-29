@@ -5,7 +5,9 @@
  */
 import { useEffect, useState } from "react";
 import type { FrameInfo, PickMode, Rect } from "../capture/clip";
-import { ClipBoard } from "../capture/ClipBoard";
+import { Check, Tabs, Well, type TabOf } from "../capture/Bits";
+import { ClipBoard, Landed } from "../capture/ClipBoard";
+import { CaptureGlyph, DownloadGlyph, MeetingGlyph, VideoGlyph } from "../capture/glyphs";
 import { LiveControls, LiveNotes, LiveStrip } from "../capture/LiveTake";
 import { RecorderHost } from "../capture/RecorderHost";
 import type { LiveTake } from "../capture/session";
@@ -50,7 +52,7 @@ function paintScreen(): HTMLCanvasElement {
 }
 
 const LIVE: LiveTake = {
-  id: "demo", kind: "video", phase: "recording", ms: 84_000, count: 3, mic: true, sound: true, camera: false, me: 0.62, others: 0.2, engine: "server", said: null, missed: 0,
+  id: "demo", kind: "video", phase: "recording", ms: 84_000, count: 3, mic: true, sound: true, camera: false, me: 0.62, others: 0.2, engine: "server", unwritten: false, said: null, missed: 0,
   note: "Walkthrough of the new budget sheet for the board.",
   moments: [
     { id: "a", at: 12_000, text: "Totals row is wrong for March", tag: "note" },
@@ -85,6 +87,47 @@ function LiveState({ live, native }: { live: LiveTake; native?: boolean }) {
       </div>
       <div className="cb-scroll">
         <LiveNotes live={live} />
+      </div>
+    </div>
+  );
+}
+
+const TABS: TabOf<string>[] = [
+  { id: "image", name: "Captures", glyph: <CaptureGlyph size={14} />, count: 12 },
+  { id: "video", name: "Recordings", glyph: <VideoGlyph size={14} />, count: 3 },
+  { id: "audio", name: "Meetings", glyph: <MeetingGlyph size={14} />, count: 0 },
+  { id: "received", name: "Received", glyph: <DownloadGlyph size={14} />, count: 1 },
+];
+
+/** the window's smaller parts, to press: tabs at the widths it is pulled to, a check, a clip that landed, a drop */
+function Parts({ picture }: { picture: string }) {
+  const [tab, setTab] = useState("image");
+  const [on, setOn] = useState(true);
+  return (
+    <div className="capture-demo-parts" data-capture-demo-parts>
+      {["560", "400", "280"].map((width) => (
+        <div key={width} className="clipboard-board f-room" data-width={width}>
+          <div className="cb-room" />
+          <Tabs tabs={TABS} picked={tab} onPick={setTab} />
+          <div className="capture-demo-part">
+            <Check on={on} onChange={setOn}>
+              Keep a meeting's sound
+            </Check>
+          </div>
+        </div>
+      ))}
+      <div className="clipboard-board f-room">
+        <div className="cb-room" />
+        <div className="capture-demo-part clip is-landed">
+          <span className="clip-face">
+            <img src={picture} alt="" />
+            <Landed />
+          </span>
+        </div>
+      </div>
+      <div className="clipboard-board f-room">
+        <div className="cb-room" />
+        <Well glyph={<CaptureGlyph size={22} />} />
       </div>
     </div>
   );
@@ -149,6 +192,8 @@ export function CaptureDemo() {
           <figcaption>A meeting: the person and the others, written down as they speak</figcaption>
         </figure>
       </div>
+      <Parts picture={screen.url} />
+      <p className="capture-demo-words">Its parts, to press: every tab stays in reach at 560, 400 and 280 px, a check, a clip dropped somewhere that took it, and a picture held over the board.</p>
       <div className="capture-demo-row" data-capture-demo-phases>
         {(["choosing", "counting", "recording", "paused", "saving"] as const).map((phase) => (
           <div key={phase} className="cb-pill f-room">

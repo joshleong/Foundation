@@ -61,6 +61,7 @@ for (const theme of ["day", "night"]) test(`an unopened grid keeps its own read-
   expect(new URL(output.url()).searchParams.get("board")).toEqual(display);
   // the same window is a row under Screens, among the room's displays, and is run from there too
   await page.getByRole("button", { name: "Open Clipboard" }).click();
+  await page.getByRole("button", { name: "Screens", exact: true }).click();
   const listed = page.locator(`[data-stream-row="${display}"]`);
   await expect(listed).toContainText("Streaming, as you marked it");
   await listed.getByRole("button", { name: "View" }).click();

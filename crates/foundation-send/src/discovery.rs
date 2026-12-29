@@ -1,20 +1,25 @@
 //! Finding devices: multicast announcements, a scan of the local /24s, and single probes.
 //! Everything found is only a suggestion (docs/send.md rule 4).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use socket2::{Domain, Protocol, SockRef, Socket, Type};
-use tokio::net::UdpSocket;
+use tokio::net::{TcpStream, UdpSocket};
 
 use crate::wire::{self, InfoDto};
-use crate::{client, now_ms, Device, DeviceType, Error, FoundBy, Inner, PROBE_TIMEOUT};
+use crate::{
+    client, now_ms, server, Device, DeviceType, Error, Event, FoundBy, Inner, PROBE_TIMEOUT,
+};
 
 const SCAN_TIMEOUT: Duration = Duration::from_millis(600);
 const SCAN_PARALLEL: usize = 48;
+/// A scan says how far it is once for this many addresses.
+const TELL_EVERY: u32 = 12;
 /// How long Look around listens for multicast answers when this device isn't receiving.
 const LISTEN_FOR: Duration = Duration::from_secs(8);
 
@@ -92,32 +97,87 @@ pub(crate) async fn probe(
     Ok(device)
 }
 
-/// Probes every other host of each private /24 this device is on. Never public or tailnet ranges.
-pub(crate) async fn scan(inner: &Inner) {
-    let mine = local_v4();
-    let own: HashSet<Ipv4Addr> = mine.iter().copied().collect();
-    let mut nets = HashSet::new();
-    for ip in mine.iter().filter(|ip| private_v4(**ip)) {
-        let o = ip.octets();
-        nets.insert([o[0], o[1], o[2]]);
+/// The networks a scan asks: each private /24 this device is on. Never public or tailnet ranges.
+pub(crate) fn networks(mine: &[Ipv4Addr]) -> Vec<[u8; 3]> {
+    let mut nets: Vec<[u8; 3]> = mine
+        .iter()
+        .filter(|ip| private_v4(**ip))
+        .map(|ip| [ip.octets()[0], ip.octets()[1], ip.octets()[2]])
+        .collect();
+    nets.sort();
+    nets.dedup();
+    nets
+}
+
+/// How far a Look around is, told as `Event::Looking`.
+pub(crate) struct Looked {
+    networks: Vec<String>,
+    of: u32,
+    asked: AtomicU32,
+}
+
+impl Looked {
+    pub fn new(mine: &[Ipv4Addr]) -> Looked {
+        let nets = networks(mine);
+        Looked {
+            of: targets(mine).len() as u32,
+            networks: nets
+                .iter()
+                .map(|n| format!("{}.{}.{}.0/24", n[0], n[1], n[2]))
+                .collect(),
+            asked: AtomicU32::new(0),
+        }
     }
-    let targets: Vec<Ipv4Addr> = nets
+
+    pub fn tell(&self, inner: &Inner, done: bool) {
+        inner.emit(Event::Looking {
+            asked: self.asked.load(Ordering::SeqCst),
+            of: self.of,
+            networks: self.networks.clone(),
+            done,
+        });
+    }
+}
+
+/// Every other host of those networks.
+fn targets(mine: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
+    networks(mine)
         .into_iter()
         .flat_map(|n| (1..=254u8).map(move |h| Ipv4Addr::new(n[0], n[1], n[2], h)))
-        .filter(|ip| !own.contains(ip))
-        .collect();
+        .filter(|ip| !mine.contains(ip))
+        .collect()
+}
+
+/// Asks every other host of each private /24 this device is on.
+pub(crate) async fn scan(inner: &Inner, mine: &[Ipv4Addr], looked: &Looked) {
+    let targets = targets(mine);
     log::debug!("scanning {} addresses", targets.len());
     futures_util::stream::iter(targets)
         .for_each_concurrent(SCAN_PARALLEL, |ip| async move {
-            let _ = probe(
-                inner,
-                SocketAddr::from((ip, wire::DEFAULT_PORT)),
-                FoundBy::Scan,
-                SCAN_TIMEOUT,
-            )
-            .await;
+            ask(inner, IpAddr::V4(ip), wire::DEFAULT_PORT).await;
+            if (looked.asked.fetch_add(1, Ordering::SeqCst) + 1).is_multiple_of(TELL_EVERY) {
+                looked.tell(inner, false);
+            }
         })
         .await;
+}
+
+/// One host: `port`, and where something is there, the three after it (a device whose port another
+/// app holds listens on the next that is free: `server::bind`). An address that says nothing within
+/// `SCAN_TIMEOUT` is empty, and is left at that.
+async fn ask(inner: &Inner, ip: IpAddr, port: u16) {
+    let first =
+        tokio::time::timeout(SCAN_TIMEOUT, TcpStream::connect(SocketAddr::new(ip, port))).await;
+    let from = match first {
+        Ok(Ok(_)) => 0,
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => 1,
+        _ => return,
+    };
+    let ports = (from..server::PORTS).filter_map(|i| port.checked_add(i));
+    futures_util::future::join_all(
+        ports.map(|p| probe(inner, SocketAddr::new(ip, p), FoundBy::Scan, PROBE_TIMEOUT)),
+    )
+    .await;
 }
 
 /// The socket that hears the multicast group: 0.0.0.0:53317, shared, joined on every interface.
@@ -257,6 +317,60 @@ pub(crate) async fn listen(inner: Arc<Inner>, sock: UdpSocket, respond: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn inner(alias: &str, dir: &std::path::Path, port: u16) -> crate::Engine {
+        let cfg = crate::Config {
+            alias: alias.into(),
+            device_model: None,
+            device_type: DeviceType::Desktop,
+            port,
+            identity_dir: dir.join("id"),
+            save_dir: dir.join("in"),
+            version: "0.3.0".into(),
+            multicast: false,
+        };
+        crate::Engine::new(cfg, Arc::new(|_| {})).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_device_whose_port_was_taken_is_found_on_the_next() {
+        // another app has the port, so the device listens on the one after it
+        let other = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+        let port = other.local_addr().unwrap().port();
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let device = inner("B", b.path(), port);
+        device.start_receiving().await.unwrap();
+        assert_ne!(device.identity().port, port);
+        let me = inner("A", a.path(), 1);
+        let here = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        ask(&me.inner, here, port).await;
+        assert_eq!(me.devices()[0].fingerprint, device.identity().fingerprint);
+        assert_eq!(me.devices()[0].found_by, FoundBy::Scan);
+        // and where nothing holds the port at all
+        drop(other);
+        let me = inner("C", tempfile::tempdir().unwrap().path(), 1);
+        ask(&me.inner, here, port).await;
+        assert_eq!(me.devices().len(), 1);
+    }
+
+    #[test]
+    fn a_scan_asks_each_private_network_once_and_never_itself() {
+        let mine = [
+            Ipv4Addr::new(192, 168, 1, 20),
+            Ipv4Addr::new(192, 168, 1, 21),
+            Ipv4Addr::new(100, 64, 0, 9),
+            Ipv4Addr::new(8, 8, 8, 8),
+        ];
+        assert_eq!(networks(&mine), vec![[192, 168, 1]]);
+        let asked = targets(&mine);
+        assert_eq!(asked.len(), 252);
+        assert!(asked.iter().all(|ip| private_v4(*ip) && !mine.contains(ip)));
+        let looked = Looked::new(&mine);
+        assert_eq!(
+            (looked.of, looked.networks),
+            (252, vec!["192.168.1.0/24".to_string()])
+        );
+    }
 
     #[test]
     fn ranges() {
