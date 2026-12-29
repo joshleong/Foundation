@@ -91,7 +91,7 @@ test.beforeAll(async ({ browser }) => {
 
 test("1 - a folded note keeps its shortcuts and the pill opens its formatting row", async () => {
   const p = ada.page;
-  await p.locator(`[data-rich-note="${note}"]`).click();
+  await p.locator(`[data-rich-note="${note}"]`).dblclick();
   await pick(p, note, "fan");
   const card = p.locator(".frame-card.note-card", { has: p.locator(`[data-rich-note="${note}"]`) });
   const toggle = card.locator(".card-pill [data-format-toggle]");

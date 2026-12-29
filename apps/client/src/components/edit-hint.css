@@ -80,7 +80,7 @@
 
 /* The top of a note is where a hand takes it: under the pointer the strip darkens a little, its two bars draw out and
    the room between its name and its maker shows its grain. Nothing in it moves. */
-:root:not([data-line="beta"]) .frame-card.note-card > .frame-header::before {
+:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header::before {
   content: "";
   position: absolute;
   z-index: var(--z-behind);
@@ -90,7 +90,7 @@
   opacity: 0;
   transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
-:root:not([data-line="beta"]) .frame-card.note-card > .frame-header::after {
+:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header::after {
   content: "";
   order: 1;
   flex: 1;
@@ -101,25 +101,25 @@
   opacity: 0;
   transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
-:root:not([data-line="beta"]) .frame-card.note-card > .frame-header > :is(.card-maker, .agent-pill) {
+:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header > :is(.card-maker, .agent-pill) {
   order: 2;
 }
-.frame-card.note-card > .frame-header > .grip > span {
+.frame-card.note-card:not(.is-bare) > .frame-header > .grip > span {
   transition: scale var(--dur-pane) var(--ease-spring);
 }
-.frame-anchor:is(.is-pressed, .dragging) > .frame-card.note-card > .frame-header::before,
-.frame-anchor:is(.is-pressed, .dragging) > .frame-card.note-card > .frame-header::after {
+.frame-anchor:is(.is-pressed, .dragging) > .frame-card.note-card:not(.is-bare) > .frame-header::before,
+.frame-anchor:is(.is-pressed, .dragging) > .frame-card.note-card:not(.is-bare) > .frame-header::after {
   opacity: 1;
 }
 @media (hover: hover) {
-  .frame-anchor:hover > .frame-card.note-card > .frame-header::before,
-  .frame-anchor:hover > .frame-card.note-card > .frame-header::after {
+  .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header::before,
+  .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header::after {
     opacity: 1;
   }
-  :root:not([data-line="beta"]) .frame-anchor:hover > .frame-card.note-card > .frame-header > .grip {
+  :root:not([data-line="beta"]) .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header > .grip {
     opacity: 0.9;
   }
-  :root:not([data-line="beta"]) .frame-anchor:hover > .frame-card.note-card > .frame-header > .grip > span {
+  :root:not([data-line="beta"]) .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header > .grip > span {
     scale: 1.2 1;
   }
 }

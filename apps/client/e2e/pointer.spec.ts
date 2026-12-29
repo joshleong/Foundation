@@ -256,11 +256,15 @@ test("1 · a press on a card's body is the body's own at 1.0, 0.6 and 0.3 with M
     await ada.keyboard.press("Escape");
     await settle(ada, 300);
 
-    // ---- a note: a drag across its words selects them; the card and the grid stay
+    // ---- a note being written in (Enter; unopened, its words are the card's to be picked up by, 2026-12-28): a drag
+    // across its words selects them; the card and the grid stay
     await show(ada, ids.Words, z);
     const nb = { o: await obj(ada, ids.Words), w: await world(ada) };
     await ada.mouse.move(...(Object.values(await mid(card(ada, ids.Words))).slice(0, 2) as [number, number]), { steps: 4 });
     await settle(ada, 500);
+    await ada.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ activeObjectId: id, focusLevel: "object" }), ids.Words);
+    await ada.keyboard.press("Enter");
+    await expect(slot(ada, ids.Words).locator(".rich-text")).toBeFocused();
     const line = (await slot(ada, ids.Words).locator(".note-rendered p").first().boundingBox())!;
     await drag(ada, { x: line.x + 3 * z, y: line.y + line.height * 0.3 }, { x: Math.min(line.width - 8 * z, 260 * z), y: 0 });
     const picked = await ada.evaluate(() => getSelection()?.toString() ?? "");
@@ -268,7 +272,7 @@ test("1 · a press on a card's body is the body's own at 1.0, 0.6 and 0.3 with M
     expect("The bearing seat is reamed to H7 and the press fit holds at sixty degrees.").toContain(picked.trim());
     expect(await obj(ada, ids.Words)).toEqual(nb.o);
     expect(await world(ada)).toBe(nb.w);
-    await ada.evaluate(() => getSelection()?.removeAllRanges());
+    await ada.keyboard.press("Escape");
 
     // ---- a table: a click picks the cell
     await show(ada, ids.Sheet, z);
