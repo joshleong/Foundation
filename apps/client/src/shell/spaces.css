@@ -2242,5 +2242,15 @@ html[data-theme="room"] .pane-more-menu {
   outline-offset: calc(-1 * var(--focus-w));
 }
 @media (pointer: coarse) {
-  .pane-view { min-width: var(--touch-min); height: var(--touch-min); }
+  .pane-view { flex-shrink: 0; min-width: var(--touch-min); height: var(--touch-min); }
+  /* a finger's marks need most of a phone's width: the tray and its margins go first, and under 312 px (a tablet's side
+     menu) the strip scrolls, so no mark ever lies over the next one or over New */
+  @container pane (max-width: 389px) {
+    .side-pane .pane-pick.has-views { padding-inline: var(--space-2); }
+    .pane-views { padding-inline: 0; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none; }
+  }
+  /* there is more past its edge: the edge fades, short of the last mark's own drawing */
+  @container pane (max-width: 311px) {
+    .pane-views { mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
+  }
 }

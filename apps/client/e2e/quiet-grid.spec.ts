@@ -178,3 +178,42 @@ for (const scheme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("under a finger the lists' marks are 44 px, no name is squeezed and nothing lies over New, down to the narrowest phone and a tablet's menu", async ({ browser }) => {
+  for (const width of [320, 360, 375, 393, 430, 720]) {
+    const { page, context } = await person(browser, "Ada Lovelace", "ada-quiet-touch@normal.dev", "company", { viewport: { width, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    try {
+      await waitLive(page);
+      await page.locator(".top-bar .pane-fold").tap();
+      await expect(page.locator(".side-pane .pane-views")).toBeVisible();
+      await settle(page, 700);
+      const read = () => page.evaluate(() => {
+        const box = (e: Element) => e.getBoundingClientRect();
+        const views = [...document.querySelectorAll<HTMLElement>(".side-pane .pane-view")];
+        const strip = box(document.querySelector(".side-pane .pane-views")!);
+        return {
+          narrowest: Math.min(...views.map((v) => box(v).width)),
+          over: views.filter((v, i) => views[i + 1] && box(v).right > box(views[i + 1]!).left + 0.5).length,
+          squeezed: views.filter((v) => v.matches(".is-named") && (box(v.querySelector(".pane-view-name")!).right > box(v).right - 4 || box(v.querySelector("svg")!).left < box(v).left + 4)).length,
+          past: Math.round(Math.max(...views.map((v) => box(v).right)) - strip.right),
+          gap: box(document.querySelector(".side-pane .pane-new")!).left - strip.right,
+          on: ((b) => b.left >= strip.left - 0.5 && b.right <= strip.right + 0.5)(box(document.querySelector(".side-pane .pane-view.is-on")!)),
+        };
+      });
+      const at = await read();
+      expect(at.narrowest, `${width}: a finger's mark`).toBeGreaterThanOrEqual(44);
+      expect(at.over, `${width}: no mark over the next`).toBe(0);
+      expect(at.squeezed, `${width}: a name has its room`).toBe(0);
+      expect(at.gap, `${width}: New stands clear of the strip`).toBeGreaterThanOrEqual(0);
+      // a phone shows them all; a tablet's narrow menu scrolls to the one that shows
+      if (width < 720) expect(at.past, `${width}: every mark in the strip`).toBeLessThanOrEqual(0);
+      else {
+        await page.locator(".side-pane .pane-view.is-on").press("End");
+        await settle(page, 500);
+        expect((await read()).on, "the last list's mark is brought into view").toBe(true);
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});

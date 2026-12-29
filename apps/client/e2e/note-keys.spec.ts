@@ -93,22 +93,30 @@ function suite(browserName: "chromium" | "webkit") {
       await own?.close();
     });
 
-    test("1 · written in, the note's bottom edge and corners sit under its toolbar, and pulling the corner keeps the caret", async () => {
+    test("1 · written in, the note's corner stands clear above its toolbar, and pulling it keeps the caret", async () => {
       const words = ada.locator(`[data-rich-note="${id}"]`);
       await words.click();
       await expect(words).toHaveClass(/is-writing/);
-      // the toolbar slides down out of the card's foot (DESIGN §5 Card chrome): read it once it has landed
+      // the toolbar lands over the card's foot, 8 px of it (DESIGN §5 Card chrome, 2026-12-18): read it once it has
       const barSel = `.obj-slot[data-obj-id="${id}"] .rich-bar-slot.is-under .rich-bar`;
       const cardSel = `.obj-slot[data-obj-id="${id}"] .frame-card`;
-      await expect.poll(async () => (await rect(ada, barSel)).y - ((await rect(ada, cardSel)).y + (await rect(ada, cardSel)).h), { timeout: 4000 }).toBeGreaterThan(-2);
+      const scale = await ada.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".world")!).transform).a);
+      const over = async () => {
+        const card = await rect(ada, cardSel);
+        return (card.y + card.h - (await rect(ada, barSel)).y) / scale;
+      };
+      await expect.poll(over, { timeout: 4000 }).toBeLessThan(10);
+      expect(await over(), "it overlaps the foot").toBeGreaterThan(6);
+      const card = await rect(ada, cardSel);
       const bar = await rect(ada, barSel);
       const corner = await rect(ada, `.obj-slot[data-obj-id="${id}"] .map-resize`);
       const bottom = await rect(ada, `.obj-slot[data-obj-id="${id}"] .frame-edge.is-s`);
       expect(corner.display).not.toBe("none");
       expect(bottom.display).not.toBe("none");
-      // the corner's square reaches 2 px past the box's foot, the edge's band straddles it
-      expect(Math.abs(corner.bottom - bar.bottom)).toBeLessThan(4);
-      expect(Math.abs(bottom.y + bottom.h / 2 - bar.bottom)).toBeLessThan(3);
+      // the corner's square is whole above the toolbar, at the card's right edge; the edge's band straddles the foot
+      expect(corner.bottom, "clear of the toolbar").toBeLessThanOrEqual(bar.y + 1);
+      expect(bar.y - corner.bottom, "and just above it").toBeLessThan(12 * scale);
+      expect(Math.abs(bottom.y + bottom.h / 2 - (card.y + card.h))).toBeLessThan(3);
       await ada.screenshot({ path: `${SHOTS}/01_${browserName}_writing-corner-under-toolbar-night.png` });
 
       const before = await note(ada, id);

@@ -10,8 +10,8 @@
  *                 council, which the Ask line folded into: its "speak to all" is the line now
  */
 
-import { AnimatePresence, motion } from "motion/react";
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useActiveBoard } from "./Presence";
 import { VoiceDesk } from "./VoiceDesk";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
@@ -31,6 +31,9 @@ import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav
 import { SearchPop } from "./SearchPane";
 import { TalkButton, askGrid, cancelTalk, syncGridSeats } from "./Talk";
 import type { CouncilScope } from "../lib/councilOpen";
+import { ModeArt } from "../components/ModeArt";
+import { ToolArt } from "../components/ToolArt";
+import { MediaTray } from "./MediaTray";
 
 /** control by hand (hands/): a part of its own, fetched with the bar; the Beta line has none */
 const HandsButton = FLOWFORM ? null : lazy(() => import("../hands/Hands").then((m) => ({ default: m.HandsButton })));
@@ -69,6 +72,20 @@ const placeOf = (st: AppState) => {
   return { level: st.focusLevel, sectionId: st.activeSectionId, objectId: st.activeObjectId, mode: modeOf(sec), hosted: !!sec?.host };
 };
 
+/**
+ * One place's tools, coming or going. The ones going leave the row by a class of their own: Motion's popLayout does it
+ * with a stylesheet put into the page and taken out again, and WebKit restyles the whole document for each (a 90-118 ms
+ * frame in the middle of a zoom, 2026-12-21).
+ */
+function PlaceRun({ children }: { children: ReactNode }) {
+  const here = useIsPresent();
+  return (
+    <motion.div className={`tool-run-in${here ? "" : " is-leaving"}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
+      {children}
+    </motion.div>
+  );
+}
+
 /** the tool pill, bottom centre */
 export function ToolPill({ far }: { far: boolean }) {
   const ui = useUi();
@@ -79,19 +96,35 @@ export function ToolPill({ far }: { far: boolean }) {
   const here = contextTools(place);
   // the run on the left changes as the place does: a new set slides in, the old one out
   const placeKey = `${far ? "far" : at.level}:${at.level === "object" ? at.objectId : at.level === "section" ? at.sectionId : ""}`;
-  const add = (id: ToolId) => GRID_TOOLS[id].run(at.sectionId);
-  return <ToolStrip place={far ? "far" : at.level} placeKey={placeKey} here={here} bar={viewer ? [] : bar} favs={viewer ? [] : favs} viewer={viewer} add={add} />;
+  // the media tool opens its tray, over the section that was in use when it was pressed (Beta's goes to the file picker)
+  const [tray, setTray] = useState<{ el: HTMLElement; sectionId: string } | null>(null);
+  const add = (id: ToolId, from?: HTMLElement) => {
+    if (id !== "media" || FLOWFORM || !from) return GRID_TOOLS[id].run(at.sectionId);
+    setTray((t) => (t ? null : { el: from, sectionId: at.sectionId }));
+  };
+  const strip = <ToolStrip place={far ? "far" : at.level} placeKey={placeKey} here={here} bar={viewer ? [] : bar} favs={viewer ? [] : favs} viewer={viewer} add={add} trayOpen={!!tray} />;
+  if (FLOWFORM) return strip;
+  return (
+    <>
+      {strip}
+      <MediaTray anchor={tray?.el ?? null} sectionId={tray?.sectionId ?? at.sectionId} close={() => setTray(null)} />
+    </>
+  );
 }
+
+/** the modes a section is laid out in keep the models they have on the section itself */
+const PLACE_ART: Partial<Record<string, "grid" | "flow" | "free">> = { "lay-grid": "grid", "lay-flow": "flow", "lay-free": "free" };
 
 interface StripProps extends ToolbarPrefs {
   here: PlaceTool[];
   place: string;
   placeKey?: string;
   viewer?: boolean;
-  add?: (id: ToolId) => void;
+  add?: (id: ToolId, from?: HTMLElement) => void;
+  trayOpen?: boolean;
 }
 
-export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, add }: StripProps) {
+export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, add, trayOpen = false }: StripProps) {
   const strip = useRef<HTMLDivElement>(null);
   const [slots, setSlots] = useState(1);
   useLayoutEffect(() => {
@@ -146,26 +179,34 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
     ]);
   };
   const tool = (id: ToolId, where: "bar" | "fav") => (
-    <button key={`${where}-${id}`} type="button" className="tool-btn" aria-label={GRID_TOOLS[id].label} data-tip={GRID_TOOLS[id].tip} data-tool-id={id} data-tool-where={where} onClick={() => add?.(id)} onContextMenu={add ? (e) => toolMenu(e, id) : undefined}>
-      <span className="tool-glyph" aria-hidden>
-        {GRID_TOOLS[id].glyph}
-      </span>
+    <button key={`${where}-${id}`} type="button" className="tool-btn" aria-label={GRID_TOOLS[id].label} data-tip={id === "media" && trayOpen ? undefined : GRID_TOOLS[id].tip} data-tool-id={id} data-tool-where={where} {...(id === "media" && !FLOWFORM && { "aria-haspopup": "dialog", "aria-expanded": trayOpen })} onClick={(e) => add?.(id, e.currentTarget)} onContextMenu={add ? (e) => toolMenu(e, id) : undefined}>
+      {FLOWFORM ? (
+        <span className="tool-glyph" aria-hidden>
+          {GRID_TOOLS[id].glyph}
+        </span>
+      ) : (
+        <ToolArt tool={id} size={32} />
+      )}
     </button>
   );
   return (
     <div ref={strip} className="tool-pill f-glass" role="toolbar" aria-label="Tools" data-tool-pill data-place={place}>
       {visible.length > 0 && (
         <div className="tool-run is-place" aria-label="For where you are" data-tool-run="place">
-          <AnimatePresence initial={false} mode="popLayout">
-            <motion.div key={placeKey} className="tool-run-in" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
+          <AnimatePresence initial={false}>
+            <PlaceRun key={placeKey}>
               {visible.map((t) => (
                 <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
-                  <span className="tool-glyph" aria-hidden>
-                    {t.glyph}
-                  </span>
+                  {!FLOWFORM && PLACE_ART[t.id] ? (
+                    <ModeArt mode={PLACE_ART[t.id]!} size={24} />
+                  ) : (
+                    <span className="tool-glyph" aria-hidden>
+                      {t.glyph}
+                    </span>
+                  )}
                 </button>
               ))}
-            </motion.div>
+            </PlaceRun>
           </AnimatePresence>
         </div>
       )}

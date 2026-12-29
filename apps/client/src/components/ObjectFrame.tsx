@@ -69,6 +69,8 @@ interface Props {
   trayStartsOpen?: boolean;
   /** dropped onto another card's face, it goes into that card (a picture onto a picture: a stack; MediaView.tsx) */
   dropOnto?: DropOnto;
+  /** drawn behind the card, in its place (the notes lying under it) */
+  behind?: ReactNode;
   /** its name can be changed on its bar: a double-click on the name turns it into a field (Enter keeps, Esc drops) */
   onRename?(name: string): void;
 }
@@ -137,6 +139,7 @@ export function ObjectFrame({
   tray,
   trayStartsOpen = false,
   dropOnto,
+  behind,
   onRename,
 }: Props) {
   const [trayOpen, setTrayOpen] = useState(trayStartsOpen);
@@ -432,6 +435,7 @@ export function ObjectFrame({
       style={{ width }}
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
+      {!folded && !fullscreen && behind}
       <motion.div
         ref={cardRef}
         className={"frame-card fs-able" + (expandedFile ? " is-expanded-file" : "") + (isActive ? " ctx-active" : "") + (cardClass ? ` ${cardClass}` : "")}

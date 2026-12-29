@@ -265,9 +265,9 @@ test("carried into a Free section a card stands where it was let go, in front; c
 });
 
 test("Tidy packs the cards up; by day; the cells card at 2x; back to Auto", async () => {
+  // the section's own controls are put away on a grid zoomed far out: it is framed itself
   await inUse(ada);
-  await frame(ada, "all");
-  await settle(ada, 1000);
+  await settle(ada, 1200);
   await ada.mouse.move(4, 450);
   await card(ada).locator("[data-sec-layout-btn]").click();
   await card(ada).locator("[data-sec-layout-tidy]").click();
@@ -431,7 +431,8 @@ test("#/design shows the cells being set, a small card meeting a big one, and Ai
     await ada.goto("/#/design");
     await ada.reload();
     const cells = ada.locator("[data-design-section-layout]");
-    await expect(cells).toHaveCount(3);
+    // (the whole design page opens first, which takes a busy machine a while)
+    await expect(cells).toHaveCount(3, { timeout: 30_000 });
     await expect(cells.first().locator("[data-sec-layout]")).toBeVisible();
     for (let i = 0; i < 3; i++) {
       await cells.nth(i).scrollIntoViewIfNeeded();

@@ -4,6 +4,7 @@
  *
  *   ⌘C / Ctrl+C   copy the selected card
  *   ⌘X / Ctrl+X   copy it and remove it, the way Delete does (⌘Z puts it back; a card that asks first still asks)
+ *   ⌘D / Ctrl+D   a copy of the selected card beside it; the clipboard keeps what it has
  *   ⌘V / Ctrl+V   paste copies (new ids, no wires) into the section under the pointer, else the one you're in
  *
  * The copy is held here and in localStorage. The OS clipboard gets its words and a marker, `foundation-cards:<n>`.
@@ -35,11 +36,11 @@
 import { parseYouTube } from "./youtube";
 import { openUrlAsPanel } from "../shell/CommandBar";
 import { activeBoard } from "../sync/board";
-import { getObject, getState, leafSection, putCards, revealInFlow, sectionAtWorld, sectionById, sectionCardRect, sectionFit, uid, CONTENT_PAD, SECTION_HEADER, type AnyObject, type MediaMeta } from "../state/store";
+import { getObject, getState, leafSection, pileOrder, putCards, revealInFlow, sectionAtWorld, sectionById, sectionCardRect, sectionFit, uid, CONTENT_PAD, SECTION_HEADER, type AnyObject, type MediaMeta } from "../state/store";
 import { camera, toWorld } from "../state/camera";
 import { getUi, toast } from "../state/ui";
 import { IMG_PREFIX, workbook } from "../engine/workbook";
-import { clipOf, markerOf, parseMarker, pasteCards, type Clip } from "../state/cardClip";
+import { clipOf, markerOf, parseMarker, pasteCards, type Clip, type ClipCard } from "../state/cardClip";
 import { clipActs, kindWord, removeCard } from "../components/cardMenu";
 import { liftToFront } from "./flowCarry";
 import { gridPointAt } from "./ingest";
@@ -81,12 +82,28 @@ function textHas(t: EventTarget | null): boolean {
 }
 
 /** the page, the grid or a card's own frame has the keys, not a control inside a card that keeps its own (a table's cells) */
-function gridOrCard(t: EventTarget | null): boolean {
+export function gridOrCard(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   if (!el || el === document.body || el === document.documentElement) return true;
   // the shell's <main> takes focus from a click on anything in it that takes none itself (a card's bar, the grid)
   if (el.matches?.(".grid-viewport, .grid-world, #main-content")) return true;
-  return !!el.closest?.(".frame-anchor") && !el.closest("[tabindex]:not(.frame-anchor), iframe");
+  // a model's own gizmo and sliders take the arrow keys and Enter, never a copy (2026-12-27, Josh: "CAD objects and most
+  // objects should be copyable with keyboard shortcuts"): turning a part left it with a card no key could copy
+  if (el.closest?.(".cad-gizmo, .cad-stage, [role='slider']")) return true;
+  // looked for inside the card only: <main> takes focus too, and counting it left every button on a card without the keys
+  const card = el.closest?.(".frame-anchor");
+  const keeps = el.closest?.("[tabindex]:not(.frame-anchor), iframe");
+  return !!card && !(keeps && card.contains(keeps));
+}
+
+/** what is highlighted on the page belongs to another card than this element's: nobody is about to copy it */
+function letGoOfWords(pressed: Element) {
+  const s = window.getSelection();
+  const n = s && !s.isCollapsed ? s.anchorNode : null;
+  const from = n instanceof Element ? n : n?.parentElement;
+  if (!s || !from) return;
+  const card = pressed.closest("[data-obj-id]");
+  if (!card || !card.contains(from)) s.removeAllRanges();
 }
 
 /** text the person selected on the page: ⌘C is for that */
@@ -141,12 +158,13 @@ function wordsOf(o: AnyObject): string {
 }
 
 /**
- * where a paste really goes: WebKit aims it at text that still holds a selection after it lost focus (a note left
- * with Esc); that text isn't being written in, so the paste is whatever has focus's
+ * where a paste really goes: a browser aims it at text that still holds a selection after it lost focus (a note left
+ * with Esc, a table's cell after a press on the paper beside it); the keys are elsewhere by then, so the paste is
+ * whatever has focus's
  */
 function aimOf(t: EventTarget | null): EventTarget | null {
   const el = t as HTMLElement | null;
-  const box = el?.closest?.<HTMLElement>("[contenteditable]:not([contenteditable='false']), input, textarea");
+  const box = el?.closest?.<HTMLElement>("[contenteditable]:not([contenteditable='false']), input, textarea, [tabindex]");
   if (!box || box.contains(document.activeElement)) return t;
   return document.activeElement ?? document.body;
 }
@@ -194,6 +212,35 @@ export function heldPictureRaw(marker: string | null | undefined): string | null
   return `${IMG_PREFIX}${one.card.name.replace(/::/g, ":") || "picture"}::${one.card.src}`;
 }
 
+/** the card, and the notes lying under it, as clips (the top one last), or why it can't be copied */
+function clipsOf(o: AnyObject): { cards: ClipCard[]; under: string[] } | { refuse: string } {
+  const cells: Record<string, string> = {};
+  if ("cols" in o) for (const [k, c] of workbook.getTable(o.id)?.cells ?? []) if (c.raw) cells[k] = c.raw;
+  const r = clipOf(o, cells, activeBoard()?.cadNotes(o.id));
+  if ("refuse" in r) return r;
+  const under = "text" in o ? pileOrder(o.id).slice(1) : [];
+  const beneath = under.flatMap((id) => {
+    const n = getObject(id);
+    const c = n && clipOf(n);
+    return c && "clip" in c ? [c.clip] : [];
+  });
+  return { cards: [...beneath, r.clip], under };
+}
+
+/** a copy of the card beside it, the way a paste puts one there, without touching the clipboard */
+function duplicate(o: AnyObject) {
+  if (getUi().role === "viewer") return toast("View only: copies need someone who can edit this board", "warn");
+  const r = clipsOf(o);
+  if ("refuse" in r) return toast(r.refuse, "warn");
+  activeBoard()?.gridStep();
+  const pasted = pasteCards(r.cards, { sectionId: o.sectionId, at: null }, { round: 1, now: Date.now(), id: uid, tableNames: Object.values(getState().tables).map((t) => t.name) });
+  putCards(pasted, o.sectionId);
+  for (const p of pasted) if (p.drawn) activeBoard()?.bringCadNotes(p.card.id, p.drawn);
+  const mine = pasted[pasted.length - 1]!.card;
+  liftToFront(mine.id);
+  revealInFlow(mine.id);
+}
+
 /** copy a card into Foundation's clipboard (cut: and remove it); the marker and its words, or null */
 function copyCard(o: AnyObject | null, cut: boolean): { marker: string; words: string } | null {
   if (!o) return null;
@@ -201,14 +248,13 @@ function copyCard(o: AnyObject | null, cut: boolean): { marker: string; words: s
     toast("View only: you can copy cards here, not cut them", "warn");
     return null;
   }
-  const cells: Record<string, string> = {};
-  if ("cols" in o) for (const [k, c] of workbook.getTable(o.id)?.cells ?? []) if (c.raw) cells[k] = c.raw;
-  const r = clipOf(o, cells, activeBoard()?.cadNotes(o.id));
+  // a pile of notes is copied whole
+  const r = clipsOf(o);
   if ("refuse" in r) {
     toast(r.refuse, "warn");
     return null;
   }
-  const clip: Clip = { n: Date.now(), board: activeBoard()?.boardId ?? "", cards: [r.clip] };
+  const clip: Clip = { n: Date.now(), board: activeBoard()?.boardId ?? "", cards: r.cards };
   held = clip;
   superseded = false;
   store(clip);
@@ -218,6 +264,7 @@ function copyCard(o: AnyObject | null, cut: boolean): { marker: string; words: s
   if (cut) {
     activeBoard()?.gridStep();
     const gone = removeCard(o.id);
+    if (gone) for (const id of r.under) removeCard(id);
     toast(gone ? `Cut ${name} · ${keys("mod+V")} pastes it, ${keys("mod+Z")} puts it back` : `Copied ${name}: it asks before it goes`);
   } else toast(`Copied ${name} · ${keys("mod+V")} pastes it`);
   return { marker: markerOf(clip.n), words };
@@ -291,7 +338,7 @@ function paste(clip: Clip, at = pointerTarget()) {
     revealInFlow(p.card.id);
     if (p.drawn) activeBoard()?.bringCadNotes(p.card.id, p.drawn);
   }
-  const one = pasted.length === 1 ? pasted[0].card : null;
+  const one = pasted.length === 1 || clip.cards.some((c) => c.kind === "note" && c.card.under) ? pasted[pasted.length - 1]!.card : null;
   toast(`Pasted ${one ? one.name || kindWord(one) : `${pasted.length} cards`}${clip.cards.some((c) => c.kind === "panel" && c.card.feed) ? " · unlinked from its app: it keeps its last model" : ""}`);
 }
 
@@ -420,6 +467,22 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
     if (menu) void read();
     else setTimeout(read, 0);
   };
+  // Ctrl+A on the grid used to paint every word on the page, and that highlight then took every ⌘C after it
+  const onAll = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a" && !e.defaultPrevented && free(e.target, onGrid)) e.preventDefault();
+  };
+  // ⌘D / Ctrl+D: a copy beside it, and what is on the clipboard stays there
+  const onDouble = (e: KeyboardEvent) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented || e.key.toLowerCase() !== "d") return;
+    const o = selected();
+    if (!o || !free(e.target, onGrid)) return;
+    e.preventDefault();
+    duplicate(o);
+  };
+  const onPress = (e: PointerEvent) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (e.button === 0 && t?.closest(".grid-viewport")) letGoOfWords(t);
+  };
   const onKey = (e: KeyboardEvent) => {
     const mod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
     if (!mod || e.repeat || e.defaultPrevented || e.key.toLowerCase() !== "v") return;
@@ -444,8 +507,18 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
   window.addEventListener("beforepaste", beforePaste, true);
   window.addEventListener("keydown", onCopyKey, true);
   window.addEventListener("keydown", onKey);
+  window.addEventListener("keydown", onAll);
+  window.addEventListener("keydown", onDouble);
+  window.addEventListener("pointerdown", onPress, true);
+  clipActs.duplicate = (id) => {
+    const o = getObject(id);
+    if (o) duplicate(o);
+  };
   return () => {
-    clipActs.copy = clipActs.paste = clipActs.canPaste = undefined;
+    clipActs.copy = clipActs.paste = clipActs.canPaste = clipActs.duplicate = undefined;
+    window.removeEventListener("keydown", onAll);
+    window.removeEventListener("keydown", onDouble);
+    window.removeEventListener("pointerdown", onPress, true);
     window.removeEventListener("pointermove", move);
     window.removeEventListener("copy", copy, true);
     window.removeEventListener("cut", cut, true);

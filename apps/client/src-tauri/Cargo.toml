@@ -35,6 +35,12 @@ foundation-send-tauri = { path = "../../../crates/foundation-send-tauri" }
 foundation-vault-tauri = { path = "../../../crates/foundation-vault-tauri" }
 gethostname = "0.5"
 
+# macOS's word that a window has left full screen (src/full_screen.rs): the versions Tauri already brings
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSOperation", "NSString"] }
+
 # the Job Object that ends the app's server with the app (src/server.rs)
 [target.'cfg(windows)'.dependencies]
 # the window's saved notification permission (src/notify_permission.rs): the same crates wry uses

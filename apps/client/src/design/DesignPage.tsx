@@ -41,7 +41,7 @@ import { Group, Row, Seg } from "../settings/SettingsSpace";
 import { EgressView, type EgressState } from "../shell/EgressSettings";
 import "../panels/system-cards.css";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { DESIGN_CHAPTERS, type DesignChapter } from "@foundation/protocol";
+import { DESIGN_CHAPTERS, type CrewLook, type DesignChapter } from "@foundation/protocol";
 import { motion } from "motion/react";
 import { durations, easings, isNight, setNight, springs } from "@foundation/ui";
 import { initAsciiWind2 } from "../login/asciiWind2";
@@ -62,6 +62,8 @@ import { WindowControls } from "../shell/WindowControls";
 import { SunGlyph, MicGlyph, SearchGlyph } from "../shell/glyphs";
 import { DEFAULT_BAR } from "../shell/gridTools";
 import { ToolStrip } from "../shell/GridToolbar";
+import { MediaTrayBody } from "../shell/MediaTray";
+import { ToolArt, type ToolArtId } from "../components/ToolArt";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
@@ -2901,9 +2903,9 @@ function SectionCrewDemo() {
 
 function CrewDemo() {
   const faces = useDemoFaces();
-  const cursor = (name: string, hue: number, doing: string, x: number, y: number, extra = "", lead?: string) => (
+  const cursor = (name: string, hue: number, doing: string, x: number, y: number, extra = "", lead?: string, look: CrewLook | null = null) => (
     <div className={`crew-cursor is-placed${extra}`} style={{ transform: `translate3d(${x}px, ${y}px, 0)`, ["--crew" as string]: `var(--color-crew-${hue})` }}>
-      <CrewMark name={name} character={faces[name]} leadName={lead} doing={doing} />
+      <CrewMark name={name} character={faces[name]} leadName={lead} doing={doing} look={look} />
     </div>
   );
   const row = (name: string, hue: number, doing: string, status = "working", mine = true, extra?: string) => (
@@ -2949,6 +2951,14 @@ function CrewDemo() {
         </div>
         <div className="effect-label">Cursors at 100 %: Wren aiming at the table it's filling, Kestrel (a helper Wren called in), Basalt done and leaving, Vega pointing at a cell (the laser)</div>
       </div>
+      <div className="crew-demo-looks" data-design-looks>
+        {(["thinking", "reading", "scanning", "surveying", "writing", "answering", "listening", "elsewhere"] as const).map((look, i) => (
+          <div key={look} className="crew-demo-look">
+            {cursor(["Wren", "Kestrel", "Basalt", "Vega"][i % 4]!, i % 6, look, 170, 170, "", undefined, look)}
+          </div>
+        ))}
+      </div>
+      <div className="effect-label">What a cursor's shape says: thinking, reading a card, scanning a section, surveying the grid, writing, answering, listening in a huddle, and a step that isn't about this grid</div>
       <div className="crew-demo-col">
         <div className="crew-guide crew-follow f-glass" style={{ ["--crew" as string]: "var(--color-crew-1)" }}>
           <span className="crew-guide-dot" />
@@ -3336,7 +3346,7 @@ function CouncilDemo() {
           title="Supply"
           kind="section"
           seats={[
-            { ...seats[0]!, id: "pair-lead", doing: "reading “Parts”", act: "read", mood: "thinking", plan: null, thought: undefined },
+            { ...seats[0]!, id: "pair-lead", doing: "reading “Parts”", act: "read", look: "reading", mood: "thinking", plan: null, thought: undefined },
             { ...seats[2]!, id: "pair-help", name: "Kimi", status: "working", mood: "working", leadName: "Garnet", hue: 3, crewId: "demo-kimi", doing: "changing “Parts”", act: "write", thought: "Three suppliers quote in weeks; I'll put them in days so the column sorts.", started: Date.now() - 30_000, plan: { goal: "Lead times for the parts", steps: [{ text: "Ask FactoryForm", status: "done" }, { text: "Fill the column", status: "active" }] } },
           ]}
           canAsk
@@ -4486,6 +4496,18 @@ function ToolbarSpecimens() {
           </div>
         </div>
       ))}
+      {/* each model large, and the tray the media one opens into */}
+      <div className="design-tool-art" data-design-tool-art>
+        {(["note", "text", "table", "map", "media", "voice", "video", "area", "app", "slack", "huddle"] as ToolArtId[]).map((id) => (
+          <button key={id} type="button" className="mt-way" aria-label={id}>
+            <ToolArt tool={id} size={64} />
+            <span>{id}</span>
+          </button>
+        ))}
+      </div>
+      <div className="media-tray is-still" data-design-media-tray>
+        <MediaTrayBody sectionId="" close={() => {}} />
+      </div>
     </div>
   );
 }

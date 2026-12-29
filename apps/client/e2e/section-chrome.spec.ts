@@ -136,7 +136,9 @@ test("the name row has a divider and lifts without outlining the selected sectio
   const section = card(id);
   const header = section.locator(":scope > .section-header");
   const other = (await sectionIds()).find((key) => key !== id)!;
+  await near(other);
   await card(other).locator(":scope > .section-header .section-coords").click();
+  await near(id);
   await park();
   await expect(header).toHaveCSS("border-bottom-style", "solid");
   await expect(header).toHaveCSS("border-bottom-width", "1px");

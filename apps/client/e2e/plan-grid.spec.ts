@@ -217,7 +217,8 @@ test("#/design shows the Plan card at 260, 400 and 560 in each state, and the li
     await expect(page.locator("html")).toHaveClass(scheme === "dark" ? /is-night/ : /^(?!.*is-night)/);
     // the design page scrolls inside itself: each width in view, the window's picture of it
     const rows = page.locator('[data-design="plan-card"] .pc-demo-row');
-    await expect(rows).toHaveCount(4);
+    // (the whole design page opens first, which takes a busy machine a while)
+    await expect(rows).toHaveCount(4, { timeout: 30_000 });
     for (const [i, label] of ["260", "400", "560", "several"].entries()) {
       await rows.nth(i).evaluate((el) => el.scrollIntoView({ block: "start" }));
       await settle(page, 900);

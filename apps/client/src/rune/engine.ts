@@ -19,6 +19,8 @@ export interface RuneBuild {
   profile: string;
   bytes: number;
   builtAt: string;
+  /** built to take its scripts from the dev server (scripts.ts); never a release */
+  hot?: boolean;
 }
 
 export interface RuneStatus {

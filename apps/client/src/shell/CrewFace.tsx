@@ -47,6 +47,22 @@ export function useCrewFaces(): ReadonlyMap<string, RosterCharacter> {
   }, [crew, posted, roster, shared]);
 }
 
+/** the pictures of the agents sitting in huddles here (their presence's id): what their council seat wears, else what the meeting shows */
+export function useSeatFaces(seats: ReadonlyArray<{ id: string; name: string }>, doc: Y.Doc | undefined): ReadonlyMap<string, RosterCharacter> {
+  const roster = useRoster();
+  const key = seats.map((s) => `${s.id}\u0001${s.name}`).join("\u0000");
+  return useMemo(() => {
+    if (!CREW_FACES || !key || !doc || !roster.characters.length) return NONE;
+    const out = new Map<string, RosterCharacter>();
+    for (const part of key.split("\u0000")) {
+      const [id, name] = part.split("\u0001") as [string, string];
+      const face = faceThen(name, doc, roster) ?? meetingSeats(roster, [name])[name];
+      if (face) out.set(id, face);
+    }
+    return out;
+  }, [key, doc, roster]);
+}
+
 /** the character an agent's cursor wore at a moment in the past (undefined: nothing is known for that name) */
 export function faceThen(name: string, doc: Y.Doc, roster: Roster, meeting?: readonly string[]): RosterCharacter | undefined {
   const chosen = roster.avatars[name];

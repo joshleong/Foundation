@@ -1,7 +1,7 @@
 import { inkWords } from "../ink/surface";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { usePaperColor } from "../lib/cardPaper";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { onLook } from "@foundation/ui";
 import { MARK_TONES, TEXT_PX, type MarkTone, type TextFont, type TextFx, type TextList, type TextVoice } from "@foundation/protocol";
 import { moveNote, removeNote, setTextLook, takeFreshNote, updateNoteText, type NoteMeta } from "../state/store";
@@ -221,10 +221,17 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     const base = editing ? draft : note.text;
     const at = editing && el ? (el.selectionStart ?? base.length) : base.length;
     const end = editing && el ? (el.selectionEnd ?? at) : at;
-    write(base.slice(0, at) + char + base.slice(end));
-    caret.current = at + char.length;
-    if (!editing) setEditing(true);
-    else requestAnimationFrame(() => input.current?.setSelectionRange(at + char.length, at + char.length));
+    const next = base.slice(0, at) + char + base.slice(end);
+    const after = at + char.length;
+    if (!editing) {
+      write(next);
+      caret.current = after;
+      setEditing(true);
+      return;
+    }
+    // the caret goes after it at once: put there a frame later, it jumped back over what had been typed meanwhile
+    flushSync(() => write(next));
+    input.current?.setSelectionRange(after, after);
   };
 
   // a face or a list changes its box: whoever chose it keeps its size up to date

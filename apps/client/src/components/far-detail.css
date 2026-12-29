@@ -205,9 +205,10 @@
   background: inherit;
   min-height: var(--card-bar-h);
 }
-/* the small name row under a label rests: the label says it */
-[data-far] .frame-card:has(> .far-name) > .frame-header {
-  visibility: hidden;
+/* the small name row under a label is not drawn, since the label says it, but it still takes the press: a card is
+   carried by its label, as a table is. A card in use wears no label, so its row is drawn */
+[data-far] .frame-card:not(.ctx-active, :focus-within, :fullscreen, .is-expanded-file):has(> .far-name) > .frame-header {
+  opacity: 0;
 }
 /* ---------- the steps (lib/farDetail.ts nameStep, nameScale; test/far-detail.test.ts holds the two together) ---------- */
 [data-far-hk="1"] > .section-header > .section-name { --far-hk: 1.12; }

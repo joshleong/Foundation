@@ -27,6 +27,8 @@ use tauri::{AppHandle, Manager, State};
 pub const SERVER_PORT: u16 = 4410;
 /// Node's own SQLite has full-text search (FTS5) from 22.16; the server dies at boot without it.
 const NODE_NEEDS: (u32, u32) = (22, 16);
+/// how a person gets one here
+const NODE_FROM: &str = if cfg!(windows) { "winget install OpenJS.NodeJS.LTS" } else { "the installer from nodejs.org" };
 
 #[derive(Default)]
 pub struct LocalServer(Mutex<Slot>);
@@ -108,12 +110,21 @@ fn parse_node(v: &str) -> Option<(u32, u32)> {
     Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
 }
 
+/// Node from the PATH the person's terminal has (shell_path.rs)
+fn node() -> Command {
+    let mut cmd = Command::new("node");
+    if let Some(path) = crate::shell_path::get() {
+        cmd.env("PATH", path);
+    }
+    cmd
+}
+
 fn node_version() -> Result<String, String> {
-    let out = hidden(&mut Command::new("node"))
+    let out = hidden(&mut node())
         .arg("-v")
         .stdin(Stdio::null())
         .output()
-        .map_err(|_| "Node isn't installed on this computer, or isn't on its PATH. Install Node 22.16 or newer (winget install OpenJS.NodeJS.LTS), then open Foundation again.".to_string())?;
+        .map_err(|_| format!("Node isn't installed on this computer, or isn't on its PATH. Install Node {}.{} or newer ({NODE_FROM}), then open Foundation again.", NODE_NEEDS.0, NODE_NEEDS.1))?;
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
@@ -121,7 +132,7 @@ fn node_version() -> Result<String, String> {
 fn check_folder(folder: &str) -> Result<PathBuf, String> {
     let root = PathBuf::from(folder.trim());
     if !root.is_absolute() {
-        return Err("Give the folder's full path, like C:\\Dev\\Foundation.".into());
+        return Err(format!("Give the folder's full path, like {}.", if cfg!(windows) { "C:\\Dev\\Foundation" } else { "/Users/you/Foundation" }));
     }
     let pkg = fs::read_to_string(root.join("package.json")).map_err(|_| format!("{} isn't a Foundation checkout (no package.json).", root.display()))?;
     let named = serde_json::from_str::<serde_json::Value>(&pkg).ok().and_then(|v| v.get("name").and_then(|n| n.as_str()).map(str::to_owned));
@@ -281,8 +292,10 @@ fn builtin_home(app: &AppHandle) -> Result<PathBuf, String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn start_local_server(app: AppHandle, state: State<'_, LocalServer>, kind: Kind, folder: Option<String>) -> Result<Status, String> {
+    // asked before the lock: it can wait on the person's shell, and the window's thread asks for the status
+    crate::shell_path::get();
     let mut slot = state.0.lock().unwrap_or_else(|e| e.into_inner());
     reap(&mut slot);
     // already answering (npm run dev, or ours): use it, never a second one on the same port
@@ -303,7 +316,7 @@ pub fn start_local_server(app: AppHandle, state: State<'_, LocalServer>, kind: K
                 Some(n) if n >= NODE_NEEDS => {}
                 _ => {
                     return Err(format!(
-                        "Foundation's server needs Node {}.{} or newer (its search needs SQLite's FTS5), and this computer has {}. Install it with winget install OpenJS.NodeJS.LTS, or start the built-in server instead.",
+                        "Foundation's server needs Node {}.{} or newer (its search needs SQLite's FTS5), and this computer has {}. Install it ({NODE_FROM}), or start the built-in server instead.",
                         NODE_NEEDS.0,
                         NODE_NEEDS.1,
                         if v.is_empty() { "an unknown version".to_string() } else { v }
@@ -312,7 +325,7 @@ pub fn start_local_server(app: AppHandle, state: State<'_, LocalServer>, kind: K
             }
             let out = crate::server::open_log(&log)?;
             let err = out.try_clone().map_err(|e| e.to_string())?;
-            let mut cmd = Command::new("node");
+            let mut cmd = node();
             cmd.args(["--import", "tsx", "apps/server/src/index.ts"])
                 .current_dir(&root)
                 .env("FOUNDATION_PORT", SERVER_PORT.to_string())

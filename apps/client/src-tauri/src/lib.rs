@@ -17,11 +17,14 @@ mod camera_follow;
 mod capture;
 mod carried;
 mod code_sessions;
+#[cfg(target_os = "macos")]
+mod full_screen;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
 mod send;
 mod server;
+mod shell_path;
 mod team_link;
 mod tucked;
 mod vault;
@@ -180,6 +183,9 @@ pub fn run() {
                     return;
                 }
                 api.prevent_close();
+                #[cfg(target_os = "macos")]
+                full_screen::hide(window);
+                #[cfg(not(target_os = "macos"))]
                 let _ = window.hide();
             }
         });
@@ -229,9 +235,13 @@ pub fn run() {
             // The port-taken page has no bar of its own, so it keeps the system's frame.
             #[cfg(not(target_os = "macos"))]
             let win = win.decorations(!port_free);
-            // a Mac keeps its own lights, laid over the bar's left end
+            // a Mac keeps its own lights, laid over the bar's left end and centred on its 44 px
             #[cfg(target_os = "macos")]
-            let win = if port_free { win.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true) } else { win };
+            let win = if port_free {
+                win.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(14.0, 24.0))
+            } else {
+                win
+            };
             // large on the first start, where it was left after that (window_size.rs); this size and
             // centring stand only if no screen is known
             let opening = window_size::opening(app.handle());
@@ -242,6 +252,8 @@ pub fn run() {
             // an update taken while Foundation sat in the tray comes back to the tray (tucked.rs)
             let win = if port_free && tucked::take_start_hidden(app.handle()) { win.visible(false) } else { win };
             let win = win.build()?;
+            #[cfg(target_os = "macos")]
+            full_screen::watch(&win);
             if let Some(o) = opening {
                 window_size::opened(app.handle(), &win, o);
             }
@@ -271,6 +283,11 @@ pub fn run() {
                     reopen(app, Some(link));
                 }
             }
+            // a click on the Dock's icon: the window may be closed to the menu bar, which macOS doesn't undo itself
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { .. } = &event {
+                reopen(app, None);
+            }
             // the window's last size and place, written as Foundation quits
             if let RunEvent::ExitRequested { .. } = event {
                 window_size::save(app);
@@ -284,13 +301,20 @@ pub fn run() {
 
 /// Shown when another program holds the window's port (or Windows has reserved it).
 fn port_taken_page(port: u16) -> String {
+    let find = if cfg!(windows) {
+        format!(
+            "<code>netstat -ano | findstr :{port}</code> shows what holds it, \
+             and <code>netsh int ipv4 show excludedportrange protocol=tcp</code> shows ports Windows has reserved."
+        )
+    } else {
+        format!("In a terminal, <code>lsof -nP -iTCP:{port} -sTCP:LISTEN</code> shows what holds it.")
+    };
     let html = format!(
         "<!doctype html><meta charset=utf-8><title>Foundation</title>\
          <body style=\"font:15px/1.5 system-ui,sans-serif;background:#0f1729;color:#dfe6f3;display:grid;place-items:center;height:100vh;margin:0\">\
          <div style=\"max-width:34em\"><h1 style=\"font-size:20px;font-weight:600\">Foundation can't open its window</h1>\
          <p>It serves its page from <code>http://localhost:{port}</code>, and something else on this computer is using that port.</p>\
-         <p>Close the other program and start Foundation again. On Windows, <code>netstat -ano | findstr :{port}</code> shows what holds it, \
-         and <code>netsh int ipv4 show excludedportrange protocol=tcp</code> shows ports Windows has reserved.</p></div>"
+         <p>Close the other program and start Foundation again. {find}</p></div>"
     );
     format!("data:text/html;charset=utf-8,{}", html.replace('%', "%25").replace('#', "%23").replace(' ', "%20").replace('"', "%22").replace('<', "%3C").replace('>', "%3E"))
 }

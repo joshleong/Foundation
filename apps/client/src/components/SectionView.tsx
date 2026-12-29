@@ -11,7 +11,7 @@ import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { openNeuron } from "../neuron/open";
 import { LocalSectionChip } from "../panels/LocalView";
 import { openCouncil } from "../lib/councilOpen";
-import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { GridTracks, SectionMode } from "@foundation/protocol";
 import { SECTION_MODE_INFO, modeInfo } from "../lib/sectionModes";
@@ -56,6 +56,7 @@ import {
   splitSection,
   useSection,
 } from "../state/store";
+import { HAS_STANDS, boardStand } from "../lib/boardStep";
 import { useDockGuide } from "../lib/dockGuide";
 import { DockGuides } from "./DockGuides";
 import { FlowLattice } from "./FlowLattice";
@@ -127,6 +128,13 @@ export function onCardContextMenu(e: React.MouseEvent, id: string) {
   const at = e.currentTarget as HTMLElement;
   openContextMenu(e.clientX, e.clientY, items, { kind: o ? cap(kindWord(o)) : "Card", name: o?.name || undefined, el: at.querySelector(".frame-card") ?? at.closest(".frame-card") ?? at });
 }
+
+/** what a section's body hangs from while the board changes step (lib/boardStep.ts); where no step is that dear, nothing */
+const Stand = !HAS_STANDS ? Fragment : function Stand({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => boardStand(ref.current!), []);
+  return <div ref={ref} className="section-stand">{children}</div>;
+};
 
 export const SectionView = memo(function SectionView({
   section,
@@ -877,6 +885,7 @@ export const SectionView = memo(function SectionView({
       />
 
       {/* the nested grid, fitted to the body — the wheel goes straight through to the board */}
+      <Stand>
       <div className="section-body" onPointerDownCapture={onBodyPointerDown} onScroll={onBodyScroll} onFocus={onBodyFocus}>
         {isGrid && (
           <MiniGrid
@@ -1027,6 +1036,7 @@ export const SectionView = memo(function SectionView({
           </button>
         )}
       </div>
+      </Stand>
 
       {/* the hosted app fills the section; its ports sit on the section's edges */}
       {host && (

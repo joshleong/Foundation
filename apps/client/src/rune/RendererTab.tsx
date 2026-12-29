@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { PARITY, PARITY_WORD, parityCounts, type Parity } from "./parity";
+import { errorLine, useScripts, type ScriptState } from "./scripts";
 import { setEngine, useEngine, useRuneStatus, webgpuHere, type Engine, type RuneBuild } from "./engine";
 import "./rune.css";
 
@@ -25,6 +26,29 @@ function useBuild(): RuneBuild | null | undefined {
     };
   }, []);
   return build;
+}
+
+/** dev only: the scripts Rune's look is written in, as the running wasm has them (scripts.ts) */
+function ScriptsRow({ scripts }: { scripts: ScriptState }) {
+  return (
+    <div className="services-row">
+      <span className={`f-dot ${scripts.error ? "is-warn" : "is-ok"}`} />
+      <span className="services-name">Scripts</span>
+      <span className="services-detail">
+        Live from <code>apps/rune/ui</code> · generation {scripts.generation}
+        {scripts.error && (
+          <>
+            {" "}· <code>{errorLine(scripts.error)}</code>
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function LiveScripts() {
+  const scripts = useScripts();
+  return scripts && <ScriptsRow scripts={scripts} />;
 }
 
 export function RendererTab() {
@@ -79,6 +103,7 @@ export function RendererTab() {
             )}
           </span>
         </div>
+        {import.meta.env.DEV && <LiveScripts />}
         {engine === "rune" && status.state === "failed" && (
           <div className="services-row">
             <span className="f-dot is-warn" />
@@ -139,6 +164,12 @@ export function RuneDesign() {
           </span>
         ))}
       </div>
+      {import.meta.env.DEV && (
+        <div className="services-list rune-facts">
+          <ScriptsRow scripts={{ generation: 3, components: [], error: null }} />
+          <ScriptsRow scripts={{ generation: 3, components: [], error: { file: "board.rhai", line: 12, message: "Variable not found: frots" } }} />
+        </div>
+      )}
     </div>
   );
 }

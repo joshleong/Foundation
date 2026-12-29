@@ -28,6 +28,8 @@ import { shiftRaw } from "../sheets/sheetOps";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NotePoint, type NoteSide, type NoteSize, type PanelDoc, type MarkTone, type TableFeed, type TextFont, type TextVoice, type TextFx, type TextList } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
+import { nextName } from "../lib/nextName";
+import { canPile, onMiddle, pileUnderNote, topOf, turned } from "../lib/notePile";
 import { addToStack, applyPatch, canStack, pictures, setView, showPicture, stepStack, takeOut, type PictureView } from "../lib/mediaStack";
 
 let idCounter = 0;
@@ -134,6 +136,9 @@ export interface NoteMeta extends ObjectBase {
   /** a margin note that stands open beside its card, and the place on it it points at (protocol marginnotes.ts) */
   beside?: NoteSide;
   at?: NotePoint;
+  /** a note lying in a pile: the note on top, and its place below it (protocol NoteDoc.under; lib/notePile.ts) */
+  under?: string;
+  underAt?: number;
 }
 
 export interface MediaMeta extends ObjectBase {
@@ -422,8 +427,17 @@ export function objectsInSection(sectionId: string): AnyObject[] {
     ...Object.values(st.media),
     ...Object.values(st.panels),
   ];
-  // a margin note is drawn on its card's edge (shell/TrailMarks.tsx), not in the flow, while that card is here
-  return all.filter((o) => o.sectionId === sectionId && !(("about" in o && o.about && getObject(o.about)))).map(shown);
+  return all.filter((o) => o.sectionId === sectionId && !isTucked(o)).map(shown);
+}
+
+/**
+ * A note that is not a card of its section for now: one on another card's margin, drawn on that card's edge
+ * (shell/TrailMarks.tsx) while it is here, or one lying in a pile, under the note on top (lib/notePile.ts).
+ */
+const isNoteCard = (o: AnyObject): o is NoteMeta => "text" in o && !("panel" in o);
+export function isTucked(o: AnyObject): boolean {
+  if (!isNoteCard(o)) return false;
+  return !!(o.about && getObject(o.about)) || !!(o.under && topOf(o, state.notes));
 }
 
 /** a card as this window shows it: a folded table someone here is looking into is an open one, to its section too */
@@ -694,6 +708,10 @@ function flowAt(
   // the notes standing beside cards: a recording's own, and a margin note there is never a card of the flow
   const standing = standersOf(recorded ?? state.notes);
   if (recorded && !FLOWFORM) all = all.filter((o) => !("about" in o && o.about && recorded.some((c) => c.id === o.about)));
+  if (recorded) {
+    const notes = Object.fromEntries(recorded.filter(isNoteCard).map((n) => [n.id, n]));
+    all = all.filter((o) => !(isNoteCard(o) && o.under && topOf(o, notes)));
+  }
   if (as) all = all.map((o) => (o.id === as.id ? ({ ...o, float: as.float, side: as.side } as AnyObject) : o));
   // the two sides first: each a column from the top, the section's height shared between its cards
   let x0 = 0;
@@ -1038,15 +1056,16 @@ export function scrollFlow(sectionId: string, dy: number): boolean {
 export function stackAimAt(id: string, px: number, py: number): boolean {
   const o = getObject(id);
   const sec = o ? sectionById(o.sectionId) : null;
-  if (!o || !("media" in o) || !sec || modeOf(sec) !== "grid") return false;
+  if (!o || !("media" in o || "text" in o) || !sec || modeOf(sec) !== "grid") return false;
   const f = sectionFlow(sec.id);
   const card = sectionBaseRect(sec.virtual ? state.grid : (state.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
   const bodyH = card.h - 2 - SECTION_HEADER;
   const rest = flowAt(sec, f.availW, Number.isFinite(bodyH) ? bodyH / Math.max(0.05, f.fit) - CONTENT_PAD * 2 : Infinity, { id, float: false });
   return objectsInSection(sec.id).some((t) => {
-    if (t.id === id || !("media" in t)) return false;
+    if (t.id === id || ("media" in o ? !("media" in t) : !canPile(id, t.id, state.notes))) return false;
     const p = rest.pos.get(t.id);
     const s = rest.size.get(t.id);
+    if (p && s && "text" in t) return onMiddle({ x: px, y: py }, { ...p, ...s });
     return !!p && !!s && px >= p.x && px <= p.x + s.w && py >= p.y && py <= p.y + s.h;
   });
 }
@@ -1572,6 +1591,23 @@ export function setSyncHook(fn: typeof syncHook) {
   syncHook = fn;
 }
 
+/** the store as it starts: one blank section, no cards (an empty grid is seeded from this, never from the last one) */
+export function blankStore() {
+  const id = uid("sec");
+  applyRemote({
+    level: null,
+    allSections: { [id]: { ...firstSection, id } },
+    grids: { [ROOT]: DEFAULT_GRID },
+    archivedSections: {},
+    tables: {},
+    maps: {},
+    notes: {},
+    media: {},
+    panels: {},
+    links: {},
+  });
+}
+
 export function applyRemote(partial: Partial<AppState>) {
   applyingRemote = true;
   try {
@@ -1995,6 +2031,10 @@ export function levelUp() {
 // ---------- snap / focus ----------
 
 export function requestSnap(target: SnapTarget) {
+  // a note asked for by name (a search, a link, an agent's pointing) that lies in a pile: its pile is where it is
+  const n = target.kind === "object" ? state.notes[target.id] : undefined;
+  const top = n && topOf(n, state.notes);
+  if (top) target = { ...target, id: top.id } as SnapTarget;
   set({ snapRequest: { ...target, nonce: Math.random() } });
 }
 
@@ -2068,7 +2108,8 @@ export function neighborSection(fromId: string, dir: "left" | "right" | "up" | "
 
 // ---------- section actions ----------
 
-let sectionCount = 1;
+/** a grid starts with its first section, so a new one is at least its second */
+const nextSectionName = () => nextName("Section", Object.values(state.sections), 2);
 
 /**
  * Split a section like a spreadsheet: if it spans multiple tracks, hand the
@@ -2080,10 +2121,9 @@ export function splitSection(sectionId: string, dir: "h" | "v") {
   if (!s) return;
   const grid: GridTracks = { ...state.grid, cols: [...state.grid.cols], rows: [...state.grid.rows] };
   const sections: Record<string, Section> = { ...state.sections };
-  sectionCount++;
   const fresh: Section = {
     id: uid("sec"),
-    name: `Section ${sectionCount}`,
+    name: nextSectionName(),
     c0: 0,
     r0: 0,
     c1: 0,
@@ -2161,8 +2201,7 @@ export function addSectionAdjacent(
 /** a fresh section on a new track opened on a line (protocol tracks.ts); the one in use now */
 function openSection(at: LineStretch, size: number): string {
   const open = openTrack(state.grid, Object.values(state.sections), at, size);
-  sectionCount++;
-  const fresh: Section = { id: uid("sec"), name: `Section ${sectionCount}`, ...open.span };
+  const fresh: Section = { id: uid("sec"), name: nextSectionName(), ...open.span };
   set({ grid: open.grid, sections: Object.fromEntries([...open.sections, fresh].map((s) => [s.id, s])), activeSectionId: fresh.id, focusLevel: "section", activeObjectId: null });
   return fresh.id;
 }
@@ -2525,10 +2564,9 @@ export function moveSectionToEdge(id: string, edge: BoardEdge) {
 /** create a fresh section in an uncovered grid cell, started as the person's default (lib/sectionStart.ts) */
 export function createSectionAt(c: number, r: number, start: SectionStart = sectionStartDefault()) {
   if (sectionCovering(c, r)) return;
-  sectionCount++;
   const fresh: Section = {
     id: uid("sec"),
-    name: `Section ${sectionCount}`,
+    name: nextSectionName(),
     c0: c,
     c1: c,
     r0: r,
@@ -3051,6 +3089,7 @@ export function moveObjectToSection(id: string, sectionId: string, at?: { wx: nu
     [found.key]: { ...(state[found.key] as Record<string, AnyObject>), [id]: { ...found.obj, sectionId, ...pos } },
     ...(inView ? { activeSectionId: sectionId, activeObjectId: id } : {}),
   } as Partial<AppState>);
+  bringPile(id, found.obj.sectionId, sectionId);
   // a card carried into another section is news to whoever reads that as a move (the Plan grid: plan/planLive.ts)
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("foundation:carried", { detail: { id, from: found.obj.sectionId, to: sectionId } }));
 }
@@ -3095,6 +3134,7 @@ export function gatherCards(ids: string[], sectionId: string, how: QuickHow): st
     });
   }
   set({ flowCarry: null, ...patch } as Partial<AppState>);
+  for (const o of cards) bringPile(o.id, o.sectionId, to);
   // as a hand's carry says it (moveObjectToSection)
   if (typeof window !== "undefined") for (const o of cards) if (o.sectionId !== to) window.dispatchEvent(new CustomEvent("foundation:carried", { detail: { id: o.id, from: o.sectionId, to } }));
   return cards.map((o) => o.id);
@@ -3103,8 +3143,7 @@ export function gatherCards(ids: string[], sectionId: string, how: QuickHow): st
 /** a fresh, empty section in an uncovered cell, without moving the camera (a card is about to land in it) */
 export function newSectionAt(c: number, r: number): string | null {
   if (sectionCovering(c, r) || c < 0 || r < 0 || c >= state.grid.cols.length || r >= state.grid.rows.length) return null;
-  sectionCount++;
-  const fresh: Section = { id: uid("sec"), name: `Section ${sectionCount}`, c0: c, c1: c, r0: r, r1: r };
+  const fresh: Section = { id: uid("sec"), name: nextSectionName(), c0: c, c1: c, r0: r, r1: r };
   set({ sections: { ...state.sections, [fresh.id]: fresh } });
   return fresh.id;
 }
@@ -3117,9 +3156,8 @@ export function newSectionAt(c: number, r: number): string | null {
 export function newSectionAtEdge(edge: BoardEdge): string {
   const grid: GridTracks = { ...state.grid, cols: [...state.grid.cols], rows: [...state.grid.rows] };
   const sections: Record<string, Section> = { ...state.sections };
-  sectionCount++;
   const id = uid("sec");
-  const name = `Section ${sectionCount}`;
+  const name = nextSectionName();
   if (edge === "left" || edge === "right") {
     if (edge === "left") {
       grid.cols.unshift(trackPx(grid, DEFAULT_COL_W));
@@ -3152,7 +3190,6 @@ function unhostFor(sectionId: string): Partial<AppState> {
   return { sections: { ...state.sections, [sectionId]: { ...sec, host: undefined } } };
 }
 
-let noteCount = 0;
 /** the note this window just made empty: its maker's caret goes in it (nobody else's does) */
 let freshNote: string | null = null;
 export function takeFreshNote(id: string): boolean {
@@ -3169,11 +3206,10 @@ export function takeFreshNote(id: string): boolean {
  */
 export function addNote(sectionId: string, text?: string, opts: { focus?: boolean; float?: boolean; x?: number; y?: number } = {}): NoteMeta {
   sectionId = leafSection(sectionId); // a section that is a grid of sections: its first one
-  noteCount++;
   const meta: NoteMeta = {
     id: uid("note"),
     sectionId,
-    name: `Note ${noteCount}`,
+    name: nextName("Note", Object.values(state.notes)),
     x: opts.x ?? 0,
     y: opts.y ?? 0,
     w: NOTE_W,
@@ -3195,15 +3231,13 @@ export function addNote(sectionId: string, text?: string, opts: { focus?: boolea
  * A Text (components/TextView.tsx) opens with its maker's caret in it.
  * Its box is sized by its words; `w` and `h` are kept for the section's flow and follow what it measures.
  */
-let textCount = 0;
 export function addText(sectionId: string, opts: { text?: string; focus?: boolean; float?: boolean; x?: number; y?: number; px?: number; fx?: TextFx } = {}): NoteMeta {
   sectionId = leafSection(sectionId);
-  textCount++;
   const px = opts.px ?? TEXT_PX;
   const meta: NoteMeta = {
     id: uid("text"),
     sectionId,
-    name: `Text ${textCount}`,
+    name: nextName("Text", Object.values(state.notes)),
     x: opts.x ?? 0,
     y: opts.y ?? 0,
     w: Math.round(px * 6),
@@ -3355,8 +3389,7 @@ const sectionShownH = (sec: Section, fit: number) => {
 export function addNoteAbout(cardId: string, text: string, at?: NotePoint): NoteMeta | null {
   const card = getObject(cardId);
   if (!card || !text) return null;
-  noteCount++;
-  const meta: NoteMeta = { id: uid("note"), sectionId: card.sectionId, name: `Note ${noteCount}`, x: 0, y: 0, w: NOTE_W, h: NOTE_H, text, float: false, bornAt: Date.now(), about: cardId, ...(at ? { beside: "auto" as const, at } : {}) };
+  const meta: NoteMeta = { id: uid("note"), sectionId: card.sectionId, name: nextName("Note", Object.values(state.notes)), x: 0, y: 0, w: NOTE_W, h: NOTE_H, text, float: false, bornAt: Date.now(), about: cardId, ...(at ? { beside: "auto" as const, at } : {}) };
   set({ notes: { ...state.notes, [meta.id]: meta } });
   return meta;
 }
@@ -3376,9 +3409,87 @@ export function updateNoteText(id: string, text: string) {
 }
 
 export function removeNote(id: string) {
+  const pile = pileUnderNote(id, state.notes);
+  // the top of a pile goes and the next one takes its place
+  if (pile.length) liftOffPile(id);
   const { [id]: gone, ...rest } = state.notes;
   if (!gone) return;
   set({ notes: rest, ...focusCleanup(id) });
+}
+
+// ---------- a pile of notes (lib/notePile.ts) ----------
+
+/** where a card stands, and how large: what the top of a pile hands to the note that takes its place */
+const STANDS = ["x", "y", "w", "h", "float", "free", "side", "cell", "flowAt", "modePlace", "z"] as const;
+function standingAs(n: NoteMeta, at: NoteMeta): NoteMeta {
+  const next = { ...n } as Record<string, unknown>;
+  for (const k of STANDS) {
+    if (at[k] === undefined) delete next[k];
+    else next[k] = at[k];
+  }
+  return next as unknown as NoteMeta;
+}
+
+/** write a pile in this order, its top first, standing where `at` stands */
+function pileIn(order: string[], at: NoteMeta): Record<string, NoteMeta> {
+  const [top, ...rest] = order;
+  const { under: _u, underAt: _a, folded: _f, ...own } = state.notes[top!]!;
+  const notes = { ...state.notes, [top!]: standingAs(own, at) };
+  rest.forEach((id, i) => (notes[id] = { ...notes[id]!, under: top!, underAt: i, sectionId: at.sectionId }));
+  return notes;
+}
+
+/** the pile's order, its top first (a lone note is a pile of one) */
+export const pileOrder = (topId: string): string[] => [topId, ...pileUnderNote(topId, state.notes).map((n) => n.id)];
+
+/** note `sourceId`, with what lies under it, put on note `targetId` and its pile: it is the top one now */
+export function stackNote(targetId: string, sourceId: string): boolean {
+  if (!canPile(sourceId, targetId, state.notes)) return false;
+  const target = state.notes[targetId]!;
+  set({
+    notes: pileIn([...pileOrder(sourceId), ...pileOrder(targetId)], target),
+    activeObjectId: sourceId,
+    activeSectionId: target.sectionId,
+    focusLevel: "object",
+  });
+  return true;
+}
+
+/** turn a pile: the next note comes up (+1), or the bottom one (-1) */
+export function turnPile(topId: string, step: number): string | null {
+  const order = pileOrder(topId);
+  if (order.length < 2) return null;
+  const next = turned(order, step);
+  set({ notes: pileIn(next, state.notes[topId]!), ...(state.activeObjectId === topId ? { activeObjectId: next[0]! } : {}) });
+  return next[0]!;
+}
+
+/** the top note comes off its pile, a card of its own again; the next one takes the pile's place */
+export function liftOffPile(topId: string): string | null {
+  const [, ...rest] = pileOrder(topId);
+  if (!rest.length) return null;
+  set({ notes: pileIn(rest, state.notes[topId]!) });
+  return rest[0]!;
+}
+
+/** every note of a pile a card again: each finds a place of its own, stepped off the top one where cards lie freely */
+export function spreadPile(topId: string) {
+  const top = state.notes[topId];
+  const [, ...rest] = pileOrder(topId);
+  if (!top || !rest.length) return;
+  const notes = { ...state.notes };
+  rest.forEach((id, i) => {
+    const { under: _u, underAt: _a, cell: _c, modePlace: _m, flowAt: _o, ...own } = notes[id]!;
+    notes[id] = { ...own, float: top.float, x: top.x + (top.w + 24) * (i + 1), y: top.y };
+  });
+  set({ notes });
+}
+
+/** the pile under a note goes with it into another section */
+function bringPile(topId: string, from: string, to: string) {
+  if (from === to) return;
+  const with_ = Object.values(state.notes).filter((n) => n.under === topId && n.sectionId === from);
+  if (with_.length) set({ notes: { ...state.notes, ...Object.fromEntries(with_.map((n) => [n.id, { ...n, sectionId: to }])) } });
 }
 
 export function moveNote(id: string, x: number, y: number) {
@@ -4069,18 +4180,16 @@ export function setColumnType(id: string, col: number, type: ColumnType) {
 
 const MAP_W = 640;
 const MAP_H = 440;
-let mapCount = 0;
 
 export function createMap(sectionId: string, atX?: number, atY?: number): MapMeta {
   sectionId = leafSection(sectionId); // a section that is a grid of sections: its first one
   const id = uid("map");
-  mapCount++;
   // a new map stands alone: it shows its own places, and a table is connected only by a person's choice
   // (2026-12-09, Josh: "The map object shouldn't automatically connect to a table")
   const meta: MapMeta = {
     id,
     sectionId,
-    name: `Map ${mapCount}`,
+    name: nextName("Map", Object.values(state.maps)),
     x: atX ?? 0,
     y: atY ?? 0,
     w: MAP_W,

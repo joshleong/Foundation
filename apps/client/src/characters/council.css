@@ -486,6 +486,12 @@
   outline-offset: calc(-1 * var(--focus-w));
 }
 /* its name, whole: the bar is as wide as the name needs (up to 220) */
+/* what it is on right now, in its cursor's own shapes (shell/LookMark.tsx) */
+.council-look {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
 .council-mark-name {
   flex: 0 1 auto;
   min-width: 0;

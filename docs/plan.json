@@ -108,6 +108,15 @@
   ],
   "cards": [
     {
+      "id": "rune-look-in-script",
+      "title": "Rune's look in Rhai scripts, reloaded on save without a Rust build",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "doing",
+      "body": "Josh, 2026-12-26: hot reload changes to Rune's interface without a full Rust rebuild. The look moves to Rhai scripts (`apps/rune/ui/*.rhai`) that build Rune's elements; gestures, fields, the paper and the store's bridge stay Rust, and `view.rs` stays as the fallback and the oracle. The plan is `docs/rune-script.md`. In the dev server a saved script is handed to the running wasm (`src/rune/scripts.ts`), with no page reload; a release carries its scripts inside it. Done when a saved script redraws a board in the browser with the camera and selection kept, a broken one leaves the last good look and says its file and line, the scripted and native views match on a fixture board, and the cost on 300 notes is measured."
+    },
+    {
       "id": "settings-server-contrast",
       "title": "The selected Settings row keeps the server address and icons legible",
       "kind": "bug",
@@ -475,7 +484,7 @@
       "milestone": "polish",
       "area": "design",
       "status": "review",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token.\n\n2026-12-17, done: the global reduced-motion rule also sets each animation to run once, so a loop rests on its still style, and its length is the token `--dur-none` (1 ms, so end events still fire). In Chromium with reduced motion on, `#/design` had 169 animations still looping (each at 1 ms a turn) with the old rule and 0 with the new; a grid had none either way; with reduced motion off the loops run as before (298 on `#/design`). Held by a test in `apps/client/test/usability.test.ts`. Each loop was not looked at one by one.",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token.\n\n2026-12-17, done: the global reduced-motion rule also sets each animation to run once, so a loop rests on its still style, and its length is the token `--dur-none` (1 ms, so end events still fire). In Chromium with reduced motion on, `#/design` had 169 animations still looping (each at 1 ms a turn) with the old rule and 0 with the new; a grid had none either way; with reduced motion off the loops run as before (298 on `#/design`). Held by a test in `apps/client/test/usability.test.ts`. Each loop was not looked at one by one.\n\nBuilt 2026-12-21: the global rule runs each animation once; `reduced-motion.spec.ts` finds no loop on the company grid or the design page (28 kinds before); `--dur-linger`. Loops with no specimen on the design page were not seen one by one, though the rule covers them.",
       "issue": 370
     },
     {
@@ -565,7 +574,7 @@
       "milestone": "primitives",
       "area": "tables",
       "status": "review",
-      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`=SUMPRODUCT((A2:A21=\"Open\")*(C2:C21))` gives #VALUE (`packages/protocol/src/sheet/evaluate.ts`); the agents used COUNTIFS and SUMIFS instead. A person coming from a spreadsheet will type this.\n\nA comparison over a range gives an array of true and false, and arithmetic on arrays goes element by element. Check against formula.js's own cases. The server and the client give the same value (`test/table-sheet.test.ts`).\n\n2026-12-17, done: an argument of SUMPRODUCT is read as a list element by element, so a comparison over a range gives trues and falses and arithmetic on lists goes element by element; one function holds what each operator means, for a value and for a list. `=SUMPRODUCT((Parts!D2:D5=\"open\")*(Parts!B2:B5))` gives 12, by header too; a double minus counts the trues; trues alone count as zero, as in Excel; lists of different lengths are #VALUE. Checked: `apps/client/test/formula.test.ts` (the new case, which failed with #VALUE before) and `table-sheet.test.ts`; the server's sheet tests use the same evaluator.",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`=SUMPRODUCT((A2:A21=\"Open\")*(C2:C21))` gives #VALUE (`packages/protocol/src/sheet/evaluate.ts`); the agents used COUNTIFS and SUMIFS instead. A person coming from a spreadsheet will type this.\n\nA comparison over a range gives an array of true and false, and arithmetic on arrays goes element by element. Check against formula.js's own cases. The server and the client give the same value (`test/table-sheet.test.ts`).\n\n2026-12-17, done: an argument of SUMPRODUCT is read as a list element by element, so a comparison over a range gives trues and falses and arithmetic on lists goes element by element; one function holds what each operator means, for a value and for a list. `=SUMPRODUCT((Parts!D2:D5=\"open\")*(Parts!B2:B5))` gives 12, by header too; a double minus counts the trues; trues alone count as zero, as in Excel; lists of different lengths are #VALUE. Checked: `apps/client/test/formula.test.ts` (the new case, which failed with #VALUE before) and `table-sheet.test.ts`; the server's sheet tests use the same evaluator.\n\nBuilt 2026-12-21: `blockOf` in `evaluate.ts` (a column across a block, one value with every cell, blanks as zero, different sizes #VALUE), one evaluator for the server and the client. It follows Excel's rules as we know them; it was not compared with Excel or with formula.js's own cases. `IF` over a range still gives #VALUE. Merged 2026-12-23: main and this work had each built it; `blockOf` is the one kept, held to both sets of tests.",
       "issue": 325
     },
     {
@@ -1188,6 +1197,15 @@
       "issue": 230
     },
     {
+      "id": "mac-app-check",
+      "title": "The Mac app in its own window: agents found from the Dock, the window back, full screen, notes drawn small",
+      "kind": "bug",
+      "milestone": "ship",
+      "area": "desktop",
+      "status": "review",
+      "body": "Josh, 2026-12-28: \"Pull the latest and make sure this works for mac well\". Found in a check copy of the release build on an Apple silicon Mac, and fixed: opened from the Dock the server couldn't find Claude Code (a bare PATH); a closed window didn't come back from the Dock; closing in full screen left a black screen; full screen kept the lights' gap; notes drawn small broke words in the middle; the tray offered Windows-only things. SPEC §3 and §7, docs/evidence/2026-12-28_mac-check/. Left for a person on a Mac: the microphone and camera (media-notes-mac), and the trackpad under real fingers (mac-trackpad-zoom)."
+    },
+    {
       "id": "mac-session-checks",
       "title": "For Josh's personal account, on the MacBook: the checks only a Mac can run (WebKit frames, the Mac app's notes, a remote desktop from the Mac)",
       "kind": "plan",
@@ -1204,7 +1222,7 @@
       "milestone": "polish",
       "area": "perf",
       "status": "review",
-      "body": "frames.spec.ts measures Edge (WebView2) only; the Mac app is WebKit and was 20× slower than Chromium on the same board until 2026-11-24 (§0.16). Seed a Character studio with characters, inspiration and wired pipeline nodes, and measure pan, zoom and pan at far zoom in Playwright's WebKit (installed 27.2). Then the last 40 → 60 fps at far zoom: the wires drawn into one canvas when far, or cards' DOM culled off screen. The probe scripts are in docs/evidence/2026-11-24_mac-studio-perf/scripts/. 2026-11-27: the harness is built (e2e/webkit-frames.spec.ts: a seeded studio, at rest, pan, zoom, pan after, pan fitted; it holds 60 fps when run on macOS with PERF_GPU=1). Run here on Windows WebKit it records only: that port composites the whole page in software every frame, so its numbers aren't the Mac's (docs/evidence/2026-11-27_webkit-frames/). Needs: run it on the Mac, then the far-zoom work if it fails there. 2026-12-01: run on the Mac (docs/evidence/2026-12-01_webkit-frames/), headed at 2× as the app draws: rest and pan at the opening zoom hold 60, zoom out and in is 41–48 fps (p95 54–84 ms) and pan with the board fitted 49–50 (p95 ~60 ms), so it fails; the spec counted frames twice when measures ran back to back (fixed). Next: the far-zoom work. 2026-12-07: built, Review (docs/evidence/2026-12-07_webkit-frames/). The cost was neither the wires nor the cards: a layer scaled down by a transform is still painted at full size, about thirty times the pixels shown at 18 % on a 2× screen. Under 45 % the board takes CSS zoom at a step of ½, ¼ or ⅛ and the transform carries the rest (camera.ts rasterStep). The spec passes on the Mac three runs of three: pan board-fitted p95 60 → 18 ms, zoom 54 → 19–21 ms. Open: one 160–240 ms frame as the step falls; words wrap a little differently in WebKit under 45 %; not run in the installed Mac app.",
+      "body": "frames.spec.ts measures Edge (WebView2) only; the Mac app is WebKit and was 20× slower than Chromium on the same board until 2026-11-24 (§0.16). Seed a Character studio with characters, inspiration and wired pipeline nodes, and measure pan, zoom and pan at far zoom in Playwright's WebKit (installed 27.2). Then the last 40 → 60 fps at far zoom: the wires drawn into one canvas when far, or cards' DOM culled off screen. The probe scripts are in docs/evidence/2026-11-24_mac-studio-perf/scripts/. 2026-11-27: the harness is built (e2e/webkit-frames.spec.ts: a seeded studio, at rest, pan, zoom, pan after, pan fitted; it holds 60 fps when run on macOS with PERF_GPU=1). Run here on Windows WebKit it records only: that port composites the whole page in software every frame, so its numbers aren't the Mac's (docs/evidence/2026-11-27_webkit-frames/). Needs: run it on the Mac, then the far-zoom work if it fails there. 2026-12-01: run on the Mac (docs/evidence/2026-12-01_webkit-frames/), headed at 2× as the app draws: rest and pan at the opening zoom hold 60, zoom out and in is 41–48 fps (p95 54–84 ms) and pan with the board fitted 49–50 (p95 ~60 ms), so it fails; the spec counted frames twice when measures ran back to back (fixed). Next: the far-zoom work. 2026-12-07: built, Review (docs/evidence/2026-12-07_webkit-frames/). The cost was neither the wires nor the cards: a layer scaled down by a transform is still painted at full size, about thirty times the pixels shown at 18 % on a 2× screen. Under 45 % the board takes CSS zoom at a step of ½, ¼ or ⅛ and the transform carries the rest (camera.ts rasterStep). The spec passes on the Mac three runs of three: pan board-fitted p95 60 → 18 ms, zoom 54 → 19–21 ms. Open: one 160–240 ms frame as the step falls; words wrap a little differently in WebKit under 45 %; not run in the installed Mac app. 2026-12-21: the zoom had slipped to a p95 of 26-49 ms and is back at 19 (limit 25): docs/evidence/2026-12-21_webkit-zoom/. Left: the repaint at a step, one frame of 120-230 ms. 2026-12-27: cards drawn from marks had taken the zoom to a p95 of 41-51 ms; WebKit now repaints one a frame while the camera moves, 24-30 ms: docs/evidence/2026-12-27_webkit-zoom-marks/. 2026-12-28: the repaint at a step is spread, a section a frame once the camera rests: the longest frame of a zoom 169-209 -> 76-99 ms, and notes no longer change their lines as the board zooms: docs/evidence/2026-12-28_webkit-zoom-step/. Left: the board's own layout at a step (about 80 ms), and a run in the installed Mac app.",
       "issue": 244
     },
     {
@@ -3573,7 +3591,7 @@
       "milestone": "ship",
       "area": "desktop",
       "status": "needs-you",
-      "body": "src-tauri/Info.plist now says why Foundation wants the microphone and camera, which macOS requires; it has not been built or signed. A person on a Mac: install the next build, record a voice note and a video note, join a huddle. If macOS refuses, the signed app also needs entitlements for audio input and the camera.",
+      "body": "src-tauri/Info.plist says why Foundation wants the microphone and camera, which macOS requires, and the released app carries both (checked 2026-12-28 in 0.3.255). It is ad-hoc signed without the hardened runtime, so it needs no entitlements for them; signed with a Developer ID and notarized, it will need audio input and camera. Left, for a person on a Mac: record a voice note and a video note, join a huddle, and say yes when macOS asks.",
       "issue": 261
     },
     {
@@ -4427,13 +4445,13 @@
       "body": "2026-12-21, Josh: Archived grids sat left of the other icons and opened as a menu; the grids' grab handles were drawn; no line parted the sort from the grids.\n\nNow Archived grids is a group head in the grids' columns and opens in the panel as rows with Restore; no grip is drawn; a hairline sits under the field and sort. Evidence: `docs/evidence/2026-12-21_side-pane-archived/`."
     },
     {
-     "id": "huddle-steady",
-     "title": "A huddle steady at every zoom, camera controls that fit, quicker spoken answers, the modes as models",
-     "kind": "plan",
-     "milestone": "polish",
-     "area": "design",
-     "status": "review",
-     "body": "2026-12-26, Josh: the huddle stable when zooming out and before a call; the agent's answer quicker; the camera's controls smaller and larger with the pulled-out video, which starts larger; Grid, Flow and Free as small models with room.\n\nEvidence: `docs/evidence/2026-12-26_huddle-steady/`.\n\nOpen: a real microphone, a graphics card and a real Insta360; computers set up from an older copy of the voice models need `register.mjs` again."
+      "id": "huddle-steady",
+      "title": "A huddle steady at every zoom, camera controls that fit, quicker spoken answers, the modes as models",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "2026-12-26, Josh: the huddle stable when zooming out and before a call; the agent's answer quicker; the camera's controls smaller and larger with the pulled-out video, which starts larger; Grid, Flow and Free as small models with room.\n\nEvidence: `docs/evidence/2026-12-26_huddle-steady/`.\n\nOpen: a real microphone, a graphics card and a real Insta360; computers set up from an older copy of the voice models need `register.mjs` again."
     },
     {
       "id": "card-bars",
@@ -4568,7 +4586,61 @@
       "milestone": "polish",
       "area": "grid",
       "status": "review",
-      "body": "Josh, 2026-12-27: “more icons per grid to indicate alive status, who was in there recently who owns it and on what server”, “don't really show anything but the title of the section until rolling over”, and “a more ribbon like interface”.\n\nBuilt: signs on each grid's row that fold as the menu narrows, a section that is its name until it is pointed at, a slower two-row ribbon with the council and what goes in and out, a softer landing with one ripple, a smaller mode pill, and text that no longer breaks when zoomed out in the Mac app. Checked in `docs/evidence/2026-12-27_quiet-grid/`.\n\nLeft: a look in the installed app; handing a grid to another owner."
+      "body": "Josh, 2026-12-27: “more icons per grid to indicate alive status, who was in there recently who owns it and on what server”, “don't really show anything but the title of the section until rolling over”, and “a more ribbon like interface”.\n\nBuilt: signs on each grid's row that fold as the menu narrows, a section that is its name until it is pointed at, a slower two-row ribbon with the council and what goes in and out, a softer landing with one ripple, and a smaller mode pill. Checked in `docs/evidence/2026-12-27_quiet-grid/`. Text that broke apart when zoomed out in the Mac app was asked for with these, and is fixed by mac-app-check.\n\nLeft: a look in the installed app; handing a grid to another owner."
+    },
+    {
+      "id": "physical-polish",
+      "title": "Cards in the hand: piles of notes, no blue on words, copy by the keys, the bar's tools as models, a glass media tray",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-27: \"being able to stack notes, make sure the selection doesn't highlight the note body with blue, but gives a faint color around the object through a light or shadow\". Built: SPEC §3, docs/evidence/2026-12-27_physical-polish/. For a person to check: how a pile feels to turn and take apart, and the screen area from the tray in the desktop app."
+    },
+    {
+      "id": "agent-cursors",
+      "title": "Agents' cursors on the board while they sit in a huddle or work from the council: where they look, thinking, scanning",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Josh, 2026-12-27: \"have cursors for the agents on the board when they join the huddle, showing where their attention is, have them move and animate, change to thinking, or scanning larger area with a flash light like animation, morphing into different visualizations, add that to the council harness too\". Built: SPEC §3, docs/evidence/2026-12-27_agent-looks/. For a person to check: a real model at work in a huddle, and whether the light is the right strength. Left: a listening agent looking at the card being talked about; looks in replay."
+    },
+    {
+      "id": "table-rich",
+      "title": "Tables that feel rich: kinds of data shown as what they are, icons on rows and columns, and motion as an agent fills or reads them",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "next",
+      "body": "Josh, 2026-12-27: \"Tables need more UI and animation love, filling out, looking at a section, large copy and paste from the agent. And also ability to format different data types, icons on the rows and columns to make it feel like a rich table\". To do: a kind for a column (text, number, money, date, person, link, status, progress) with its mark in the head; cells an agent writes arriving as a wave in the order written; the block it reads lit; a large paste landing by rows. Shares its attention data with agent-cursors."
+    },
+    {
+      "id": "clipboard-area-recording",
+      "title": "Record a picked area straight from the media tray, and the clipboard able to drive the computer and Foundation",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "desktop",
+      "status": "needs-you",
+      "body": "Josh, 2026-12-27: \"I want to be able to select an area to record. I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". The clipboard already records a picked area; the tray only takes a still one. Needs Josh: where the Skydive work lives (no repository or notes by that name were found on this computer), and its licence. Control of the computer starts only on a person's press."
+    },
+    {
+      "id": "underlay-flow",
+      "title": "What passes under the boards: data flowing between cards, seen beneath the grid and in the neuron view",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "wires",
+      "status": "next",
+      "body": "Josh, 2026-12-27: \"the neuron view and flowing data interactions of our apps are next, I want this same level of detail to be applied to what passes underneath the boards so people can see and understand how things are interconnected\". To do: start from the wires and ports there are; only data that really moved is shown moving; hold the frame budget (SPEC §5)."
+    },
+    {
+      "id": "progressive-cards",
+      "title": "Cards and menus that show more as you come closer: progressive pictures on objects, menus that lead with what the card can do now",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-27: \"a new style with higher physicality and simpler primitive designs, but still have context menus that progressively show more interesting features\". To do: per kind of card, what is shown far, near and picked; the menu's first page from what the card holds. Goes with progressive visualisations on objects."
     }
   ]
 }

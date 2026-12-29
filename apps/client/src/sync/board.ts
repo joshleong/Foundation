@@ -44,8 +44,8 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
-import { BOARD_SCHEMA, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, NOTE_BODY, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
-import { ROOT, applyRemote, getState, seeMoved, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
+import { BOARD_SCHEMA, readTracks, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, NOTE_BODY, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
+import { ROOT, applyRemote, blankStore, getState, seeMoved, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
 import { workbook } from "../engine/workbook";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
 import { toSectionDoc } from "./records";
@@ -105,6 +105,8 @@ export interface PeerState {
   focus?: string | null;
   /** one of the crew: a visible agent the server runs (apps/server/src/crew.ts) */
   crew?: CrewPresence;
+  /** an agent seated in an open huddle here (apps/server/src/seatpresence.ts) */
+  seat?: import("@foundation/protocol").SeatPresence;
 }
 
 export interface CrewPresence {
@@ -125,6 +127,10 @@ export interface CrewPresence {
   doing: string;
   /** the tool step it is on reads or writes the grid; null between steps, absent from an older server */
   act?: import("@foundation/protocol").CrewAct | null;
+  /** what its attention is on, for its cursor to show; absent from an older server */
+  look?: import("@foundation/protocol").CrewLook | null;
+  /** the huddle seat it works for: one cursor for both */
+  huddleSeat?: string;
   /** where it's aiming; cell ("B3") or port when it points at something precise (point_at) */
   target: { id: string; kind: "object" | "section"; cell?: string; port?: string } | null;
   /** bring the person `to` (the asker) to `target`; a new nonce is a new ask */
@@ -544,6 +550,8 @@ class BoardSync {
     // the This computer grid is laid by the server as it finds projects: never seeded from the store's starter. A note
     // page has no sections either, and isn't new: its board is only read
     if (m.sections.size === 0 && !m.objects.has(NOTE_BODY) && seed && !this.readOnly && this.boardId !== LOCAL_GRID_ID) {
+      // the store still holds the grid that was open before this one: its sections and cards are not this one's
+      if (storeOf !== null && storeOf !== this.boardId) blankStore();
       this.pushAll(getState());
     } else {
       this.pullGrid();
@@ -552,6 +560,7 @@ class BoardSync {
       this.pullLinks();
       this.pullCells(null);
     }
+    storeOf = this.boardId;
     setSyncHook((next, prev) => this.push(next, prev));
     // from here on, what this device changes on the grid can be taken back (and put again): see undo()
     this.gridUndo = new Y.UndoManager([m.grid, m.sections, m.objects, m.links, m.cells, m.noteText, m.cadNotes], {
@@ -696,9 +705,9 @@ class BoardSync {
 
   // ---------- doc → store ----------
 
+  /** a grid that never had its columns or rows changed stores none: the standard ones, never those of the grid open before it */
   private pullGrid() {
-    const tracks = boardMaps(this.doc).grid.get("tracks");
-    if (tracks) applyRemote({ grids: { ...getState().grids, [ROOT]: tracks } });
+    applyRemote({ grids: { ...getState().grids, [ROOT]: readTracks(this.doc) } });
   }
 
   /** every section, at every depth; a section with a grid of its own brings its tracks (the store derives what's in view) */
@@ -871,9 +880,9 @@ class BoardSync {
    * so taking a step back can't undo a teammate's work. It sits on the board's
    * Y.Doc: an undo is an ordinary change to the shared board (everyone sees the
    * card come back), and the store follows it the way it follows a remote
-   * edit. Writing in a note keeps its own stack (noteUndoManager), so the
-   * grid's never takes back a keystroke. A new press or key starts a new step
-   * (gridStep); the frames of one drag or resize are one.
+   * edit. In a note ⌘Z is the note's own (noteUndoManager); from the grid its
+   * words come back a phrase at a time, never a keystroke. A new press or key
+   * starts a new step (gridStep); the frames of one drag or resize are one.
    */
   private gridUndo: Y.UndoManager | null = null;
 
@@ -929,7 +938,9 @@ class BoardSync {
    * Undo (or redo) in a note takes back only what *you* typed there: other
    * people's words stay. One stack per note, kept while the board is open
    * (across closing and reopening the editor); keystrokes within half a second
-   * are one step. The editor adds its own origin to it while it's open.
+   * are one step. Both of the note's editors use it: the formatted words
+   * (RichText.tsx) write through the store, as LOCAL, and the markdown editor
+   * adds its own origin to it while it's open.
    */
   noteUndoManager(id: string): Y.UndoManager | null {
     const t = boardMaps(this.doc).noteText.get(id);
@@ -1161,6 +1172,8 @@ function fromObjectDoc(o: ObjectDoc, doc: Y.Doc): AnyObject {
 // ---------- the active board ----------
 
 let current: BoardSync | null = null;
+/** the grid whose sections and cards the store holds; null until one is wired (it holds the starter section) */
+let storeOf: string | null = null;
 const boardListeners = new Set<() => void>();
 
 export function joinBoard(boardId: string, user: UserInfo): BoardSync {

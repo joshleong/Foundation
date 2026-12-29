@@ -53,6 +53,10 @@ pub fn builtin_command(resources: &Path, home: &Path, log: &Path, port: u16, win
         .env_remove("FOUNDATION_PUBLIC_URL")
         .stdout(Stdio::from(out))
         .stderr(Stdio::from(err));
+    // what it starts for a person (Claude Code, gh, T3) is found where their terminal finds it
+    if let Some(path) = crate::shell_path::get() {
+        cmd.env("PATH", path);
+    }
     Ok(cmd)
 }
 

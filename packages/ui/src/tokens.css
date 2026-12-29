@@ -430,6 +430,12 @@
   --shadow-place: inset 0 0 0 1.5px color-mix(in srgb, var(--color-pulse) 50%, transparent), 0 18px 30px -14px color-mix(in srgb, var(--color-room-shade) calc(30% + 34% * var(--night)), transparent), 0 4px 10px -4px color-mix(in srgb, var(--color-room-shade) calc(14% + 26% * var(--night)), transparent);
   --shadow-hover: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 8%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--color-room-shade) calc(18% + 26% * var(--night)), transparent);
   --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
+  /* and a faint light round it (2026-12-27, Josh: "gives a faint color around the object through a light or shadow"): the
+     accent by day, white in the dark, soft at its edge and never a line */
+  --glow-picked: 0 0 18px 1px color-mix(in srgb, var(--color-pulse) calc(24% - 8% * var(--night)), transparent), 0 0 44px 6px color-mix(in srgb, var(--color-pulse) calc(12% - 5% * var(--night)), transparent);
+  --shadow-lit: var(--glow-picked), var(--shadow-picked);
+  /* words picked out to copy or write over: a tint they stay legible in, never the engine's own blue */
+  --words-picked: color-mix(in srgb, var(--color-pulse) 20%, transparent);
   --ring-w: 1px;
   --ring-ink: color-mix(in srgb, var(--color-frost) 42%, transparent);
   --pick-ring: inset 0 0 0 var(--ring-w) var(--ring-ink);
@@ -790,6 +796,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   *::before,
   *::after {
     animation-duration: var(--dur-none) !important;
+    /* once, then the element's resting look: a 1 ms loop with no end restarts hundreds of times a second */
     animation-iteration-count: 1 !important;
     transition-duration: var(--dur-none) !important;
   }

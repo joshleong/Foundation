@@ -25,7 +25,8 @@ export interface PaneView<V extends string> {
   drop?: Partial<Pick<React.HTMLAttributes<HTMLElement>, "onDragOver" | "onDragLeave" | "onDrop">>;
 }
 
-/** a mark on its own, and what stands between it and its name (spaces.css ".pane-view") */
+/** what a mark takes beside its name, and what stands between the two (spaces.css ".pane-view"). On its own it is as
+ *  wide as the page says: a finger's is larger, and a name takes the room that is left in it first */
 const MARK = 26;
 const NAME_GAP = 8;
 
@@ -38,8 +39,10 @@ function useNamed(views: PaneView<string>[], now: string, strip: React.RefObject
     const fit = () => {
       const css = getComputedStyle(el);
       const room = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
-      const names = Object.fromEntries([...el.querySelectorAll<HTMLElement>("[data-pane-seg]")].map((b) => [b.dataset.paneSeg!, Math.ceil(b.querySelector<HTMLElement>(".pane-view-name")!.offsetWidth) + NAME_GAP]));
-      const next = namedViews(ids.split(" "), now, { room, mark: MARK, names });
+      const marks = [...el.querySelectorAll<HTMLElement>("[data-pane-seg]")];
+      const mark = Math.max(MARK, parseFloat(getComputedStyle(marks[0]!).minWidth) || 0);
+      const names = Object.fromEntries(marks.map((b) => [b.dataset.paneSeg!, Math.max(0, MARK + NAME_GAP + b.querySelector<HTMLElement>(".pane-view-name")!.offsetWidth - mark)]));
+      const next = namedViews(ids.split(" "), now, { room, mark, names });
       setNamed((was) => (was.size === next.size && [...next].every((id) => was.has(id)) ? was : next));
     };
     fit();
@@ -49,6 +52,13 @@ function useNamed(views: PaneView<string>[], now: string, strip: React.RefObject
     for (const name of el.querySelectorAll(".pane-view-name")) ro.observe(name);
     return () => ro.disconnect();
   }, [ids, now, strip]);
+  // a strip too narrow for its marks scrolls (a finger's marks in a tablet's side menu): the one that shows is in view
+  useLayoutEffect(() => {
+    const el = strip.current;
+    const on = el?.querySelector<HTMLElement>(`[data-pane-seg="${now}"]`);
+    if (!el || !on || el.scrollWidth <= el.clientWidth) return;
+    el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, [now, named, strip]);
   return named;
 }
 

@@ -41,6 +41,7 @@ import { isPerson, requirePerson, requireUser } from "./auth.ts";
 import { meetingHelpers, type MeetingSeat } from "@foundation/protocol";
 import { addressedAgent, callsByName, meetingTarget, helperReply, micCheck, seatOptions, workOptions, type SeatRequest } from "./meetingSeats.ts";
 import { workReply, workTarget } from "./meetingWork.ts";
+import { showSeats } from "./seatpresence.ts";
 import { generateVoice, keepVoice, readVoice, recognizeSpeech, voiceForInvite, voiceOptions } from "./meetingVoice.ts";
 import { canSeeBoard, requireBoard } from "./members.ts";
 import { canWrite, requireWriter } from "./roles.ts";
@@ -531,7 +532,7 @@ function settle(room: Room) {
       if (room.turn?.name === seat.name) room.turn.ctrl.abort();
       room.agents.delete(seat.name);
       if (room.sessionId) logEvent(room.sessionId, "agent-out", seat.name);
-      broadcast(room, agentsWire(room));
+      tellSeats(room);
     }
   }
   const hidden = isPrivateMeeting(room.boardId, room.huddleId);
@@ -575,7 +576,7 @@ function endSession(room: Room) {
   if (room.agents.size) {
     for (const seat of room.agents.values()) pinAgent(room, seat, null);
     room.agents.clear();
-    broadcast(room, agentsWire(room));
+    tellSeats(room);
   }
   room.stopFollowing?.();
   room.stopFollowing = undefined;
@@ -1253,11 +1254,21 @@ function agentsWire(room: Room) {
   return { t: "agents" as const, agents: [...room.agents.values()].map(({ byId, portal, ...seat }) => seat) };
 }
 
+/** everyone in the room hears who is seated and what each is doing; an open meeting's seats are on the grid too */
+function tellSeats(room: Room) {
+  broadcast(room, agentsWire(room));
+  if (room.home !== "board") return;
+  const panel = huddlePanel(room.boardId, room.huddleId);
+  // the rule for grid work (meetingWork.ts): a private or team-only meeting's seats are its members' alone. A review is a reading
+  const open = !!panel && panel.home !== "chat" && !room.review && !panel.meeting?.private && !panel.meeting?.teamSection && !isPrivateMeeting(room.boardId, room.huddleId);
+  showSeats(room.boardId, room.huddleId, open ? [...room.agents.values()] : []);
+}
+
 function setSeat(room: Room, name: string, state: Seat["state"]) {
   const s = room.agents.get(name);
   if (!s || s.state === state) return;
   s.state = state;
-  broadcast(room, agentsWire(room));
+  tellSeats(room);
 }
 
 // A review is a recorded reading of the person's submitted turns. It has no
@@ -1354,7 +1365,7 @@ export function openAgentReview(board: string, portal: string, user: UserInfo, s
     if (!isPrivateMeeting(board, portal))
       editBoard(board, "huddle", (doc) => setHuddleState(doc, portal, { people: [], liveSince: Date.now() }));
     for (const c of room.conns.values()) sendReview(room, c);
-    broadcast(room, agentsWire(room));
+    tellSeats(room);
     setRecording(room, true, user.name);
     addSystemLine(room, "Agent review · Local voices are reading submitted turns. No microphones or cameras are recorded.");
   } catch (e) {
@@ -1416,7 +1427,7 @@ export function seatAgent(user: UserInfo, boardId: string, huddleId: string, nam
     const speech = voice === "elevenlabs" ? " · AI voice via ElevenLabs" : voice === "kokoro" ? " · local AI voice" : "";
     if (room.sessionId) addSystemLine(room, `${user.name} invited ${clean}${role}${speech}`);
   }
-  broadcast(room, agentsWire(room));
+  tellSeats(room);
   if (room.home === "chat") syncChat(room);
   return { agents: agentsWire(room).agents };
 }
@@ -1431,7 +1442,7 @@ function stopAgents(room: Room, by: string) {
   room.turn = null;
   for (const s of room.agents.values()) s.state = "listening";
   broadcast(room, { t: "agent-hush" });
-  broadcast(room, agentsWire(room));
+  tellSeats(room);
   if (room.sessionId) addSystemLine(room, `${by} stopped the agent`);
 }
 

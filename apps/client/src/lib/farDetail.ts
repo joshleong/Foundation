@@ -23,6 +23,7 @@ import { inkFit } from "../ink/surface";
 import { prefersReducedMotion } from "../physics/spring";
 import { camera, onCamera, paintsScaledLayersInFull } from "../state/camera";
 import { CONTENT_PAD } from "../state/store";
+import { whenStill } from "./still";
 import { GESTURE_GAP_MS } from "./wheel";
 
 /** drawn under this, a card rests its tools and wears its name; it comes back a little above, so a zoom resting here doesn't flicker */
@@ -150,7 +151,6 @@ function mark(e: Entry, scale: number, fade: boolean) {
 function watchScale() {
   const defer = paintsScaledLayersInFull();
   let scale = camera.scale;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let rest: ReturnType<typeof setTimeout> | undefined;
   // the sections off the screen, one at a time
   const catchUp = (left: Entry[]) => {
@@ -165,6 +165,7 @@ function watchScale() {
     clearTimeout(rest);
     rest = setTimeout(() => catchUp([...sections.values()]), REST_MS);
   };
+  const settled = whenStill(GESTURE_GAP_MS, paint);
   // the scale the wait was last started at: a zoom's last hundredth, drawn over a third of a second, does not hold it back
   let waited = 0;
   const unsubscribe = onCamera((c) => {
@@ -175,11 +176,11 @@ function watchScale() {
     waited = scale;
     // Changing the look at every step repaints the entire section in WebKit.
     // Let the camera move immediately, then style the labels once at the final scale.
-    clearTimeout(timer);
-    timer = setTimeout(paint, GESTURE_GAP_MS);
+    // Rest is counted in frames drawn (lib/still.ts): the board's own repaint outlasts a timer.
+    settled.moved();
   });
   return () => {
-    clearTimeout(timer);
+    settled.stop();
     clearTimeout(rest);
     unsubscribe();
   };
