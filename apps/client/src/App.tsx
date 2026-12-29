@@ -5,6 +5,7 @@ import type { UserInfo } from "@foundation/protocol";
 import { initNight } from "@foundation/ui";
 import "@foundation/ui/tokens.css";
 import { Login } from "./login/Login";
+import { FirstPhoto } from "./login/PhotoOffer";
 import { restoreMeeting } from "./login/meetingReturn";
 import { CalendarConnect } from "./settings/CalendarConnect";
 import { MeetingDoor } from "./panels/MeetingDoor";
@@ -27,7 +28,7 @@ import "./panels/live.css";
 import "./shell/crew.css";
 import "./shell/spaces.css";
 import { initScrollbars } from "./lib/scrollbars";
-import { ME_EVENT } from "./shell/Profile";
+import { ME_EVENT } from "./shell/photo";
 import "./settings/settings.css";
 // a phone's rules come last, over every surface's own (shell/phone.css)
 import "./shell/phone.css";
@@ -78,6 +79,8 @@ function App() {
   /** the sign-in page is still dissolving over the shell */
   const [veil, setVeil] = useState(arrive);
   const [askCalendar, setAskCalendar] = useState(false);
+  /** signed in here, in this window: a new person is offered a picture (login/PhotoOffer.tsx) */
+  const [justIn, setJustIn] = useState(false);
 
   // a new photo (shell/Profile.tsx) is who's signed in, a little changed
   useEffect(() => {
@@ -149,6 +152,7 @@ function App() {
     <>
       {user && <Shell user={user} route={preview ? "#/board" : route} titleActive={!signedOut} />}
       {!FLOWFORM && user && !signedOut && askCalendar && <CalendarConnect key={user.id} onDismiss={() => setAskCalendar(false)} />}
+      {!FLOWFORM && user && !signedOut && justIn && <FirstPhoto key={`photo ${user.id}`} user={user} waits={route.startsWith("#/settings")} />}
       {!FLOWFORM && user && !signedOut && <MeetingDoor />}
       {(preview || !user || veil) && (
         <Login
@@ -161,6 +165,7 @@ function App() {
           onGone={() => {
             setVeil(false);
             setAskCalendar(true);
+            setJustIn(true);
             // signing in from the preview goes in
             if (preview) window.location.hash = "";
           }}

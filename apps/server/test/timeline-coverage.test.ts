@@ -32,8 +32,7 @@ const vic = auth.upsertUser("vic@formindustries.com", "Vic Viewer");
 run("update users set role = 'viewer' where id = ?", vic.id);
 
 function grid(name: string) {
-  const id = uid("grid");
-  createBoardRow(id, name, "sys");
+  const id = createBoardRow(name);
   const section = editBoard(id, "system", (d) => {
     boardMaps(d).grid.set("tracks", { cols: [560], rows: [600] });
     return appendSection(d, "Bench");
@@ -106,6 +105,20 @@ test("sections: a mode set, a resize told once for a drag, archived and brought 
   const mode = h.act((m) => section(m, other, { mode: "flow" }));
   assert.deepEqual(words(mode), [["section.mode", "set the section “Parts” to Flow"]]);
   assert.deepEqual([mode[0].section, mode[0].data?.mode, mode[0].data?.was], [other, "flow", "grid"]);
+  assert.deepEqual(words(h.act((m) => section(m, other, { mode: "free", free: true }))), [["section.mode", "set the section “Parts” to Free"]]);
+  // the cards a mode lays out again are part of that one act; a card whose own settings changed with it is still told
+  const laid = h.act((m) => {
+    for (const id of ["m1", "m2"]) m.objects.set(id, { id, kind: "note", sectionId: other, name: id, x: 0, y: 0, w: 200, h: 120, float: false, bornAt: 1 } as never);
+  });
+  assert.equal(laid.length, 2);
+  const again = h.act((m) => {
+    section(m, other, { mode: "flow", free: undefined });
+    for (const id of ["m1", "m2"]) {
+      const { free: _free, ...o } = m.objects.get(id)! as unknown as Record<string, unknown>;
+      m.objects.set(id, { ...o, x: 40, y: 80, flowAt: 3, modePlace: { sec: other, free: { x: 0, y: 0 } }, ...(id === "m2" ? { color: "sand" } : {}) } as never);
+    }
+  });
+  assert.deepEqual(words(again).sort(), [["card.edit", "edited “m2”"], ["section.mode", "set the section “Parts” to Flow"]]);
   assert.deepEqual(words(h.act((m) => section(m, other, { mode: "free", free: true }))), [["section.mode", "set the section “Parts” to Free"]]);
   assert.deepEqual(words(h.act((m) => section(m, other, { c1: 1 }))), [["section.resize", "resized the section “Parts”"]]);
   assert.deepEqual(words(h.act((m) => section(m, other, { c1: 2 }))), [], "the rest of the same drag");

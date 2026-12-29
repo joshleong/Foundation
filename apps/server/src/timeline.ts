@@ -742,10 +742,10 @@ const KIND_WORD: Record<string, string> = { note: "a note", table: "a table", ma
 const kindWord = (k: string) => KIND_WORD[k] ?? `a ${k} card`;
 const q = (s: unknown) => `“${clip(s, 60) || "untitled"}”`;
 /** what about a card counts as an edit of its settings (not where it sits, its size, its name or section) */
-const LAYOUT = new Set(["x", "y", "w", "h", "float", "cell", "bornAt", "name", "sectionId", "z", "under", "underAt"]);
-function settingsChanged(a: Record<string, unknown>, b: Record<string, unknown>) {
+const LAYOUT = new Set(["x", "y", "w", "h", "float", "cell", "bornAt", "name", "sectionId", "z", "under", "underAt", "flowAt", "modePlace"]);
+function settingsChanged(a: Record<string, unknown>, b: Record<string, unknown>, moded = false) {
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (LAYOUT.has(k)) continue;
+    if (LAYOUT.has(k) || (moded && (k === "side" || k === "free"))) continue;
     if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return true;
   }
   return false;
@@ -770,7 +770,7 @@ function eventsFromChanges(l: Live, changes: Change[]) {
   for (const c of changes) {
     if (!c.tx) continue;
     let act = acts.get(c.tx);
-    if (!act) acts.set(c.tx, (act = { changes: [], said: new Set() }));
+    if (!act) acts.set(c.tx, (act = { changes: [], said: new Set(), moded: new Set() }));
     act.changes.push(c);
   }
   const read = new Set<Act>();
@@ -813,12 +813,14 @@ function eventFromChange(l: Live, c: Change, live: ReturnType<typeof boardMaps> 
       ev({ section: was.section, kind: "card.remove", object: was.id, text: `removed ${kindWord(was.kind)} ${q(was.name)}`, data: { card: was.kind, name: was.name, ...sn(was.section) } });
     } else if (c.action === "update" && now && was) {
       const base = { card: now.kind, name: now.name };
+      // its section was set to another mode: every card in it is laid out again, and that is the one act
+      const moded = now.section !== null && now.section === was.section && !!act?.moded.has(now.section);
       if (now.section !== was.section) ev({ section: now.section, kind: "card.move", object: now.id, text: `moved ${q(now.name)} to ${q(secName(now.section) ?? "another section")}`, data: { ...base, from: was.section, ...sn(now.section) } });
       // dragged or resized inside its section: a person's or an agent's hand, not the server laying cards out
-      else if (a.kind !== "system" && !born.has(now.id) && !act?.said.has(now.id) && placeChanged(now.raw, was.raw)) placeOnce(c, l.id, now, was, a);
+      else if (a.kind !== "system" && !born.has(now.id) && !moded && !act?.said.has(now.id) && placeChanged(now.raw, was.raw)) placeOnce(c, l.id, now, was, a);
       if (now.name !== was.name) ev({ section: now.section, kind: "card.rename", object: now.id, text: `renamed ${q(was.name)} to ${q(now.name)}`, data: { ...base, was: was.name } });
       if (now.note && !was.note) noteEvent(c, l.id, now, a, secName(now.section));
-      else if (a.kind !== "system" && !born.has(now.id) && settingsChanged(now.raw, was.raw)) editOnce(c, l.id, now, a, quiet);
+      else if (a.kind !== "system" && !born.has(now.id) && settingsChanged(now.raw, was.raw, moded)) editOnce(c, l.id, now, a, quiet);
     }
   } else if (c.t === "edit") {
     if (born.has(c.id)) return;
@@ -870,11 +872,14 @@ const MODE_WORD: Record<SectionMode, string> = { grid: "Grid", flow: "Flow", fre
 interface Act {
   changes: Change[];
   said: Set<string>;
+  /** the sections it set to another mode */
+  moded: Set<string>;
   /** a row or a column was made in it */
   track?: "row" | "column";
 }
 
 function actEvents(l: Live, act: Act, live: ReturnType<typeof boardMaps> | null, born: Set<string>) {
+  for (const c of act.changes) if (c.t === "sec" && c.action === "update" && sectionModeFrom(c.now) !== sectionModeFrom(c.was)) act.moded.add(c.id);
   pileEvents(l, act, live, born);
   const tracks = act.changes.filter((c) => c.t === "grid" && c.id === "tracks").map((c) => ({ c, section: null as string | null, now: tracksOf(c.now), was: tracksOf(c.was) ?? (c.was === undefined ? ONE_CELL : null) }));
   const secs = act.changes.filter((c) => c.t === "sec");

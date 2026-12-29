@@ -1,0 +1,494 @@
+/* The tall timeline's story (docs/timeline.md §3, timeline/StoryStrip.tsx): what happened, in order, on one line under the
+   lanes. The line and its stops are the drawing; a preview is a small piece of paper. Tokens only; violet only for agents. */
+
+.tl-band.is-tall {
+  gap: var(--space-3);
+}
+.tl-band.is-tall .tl-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* the moment takes the height the lanes and the story make */
+.tl-band.is-tall .tl-moment {
+  height: 0;
+  min-height: 100%;
+}
+.tl-band.is-tall .tl-moment-list {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+.tl-story {
+  position: relative;
+  display: flex;
+  gap: var(--space-5);
+  margin: 0;
+  padding: var(--space-1) var(--space-1) var(--space-3);
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+.tl-story-none {
+  padding-block: var(--space-4);
+}
+
+/* a stop: its icon on the line with the time, the preview, then who */
+.tl-stop {
+  flex: none;
+  width: 176px;
+  transition: opacity var(--dur-press) var(--ease-out-soft);
+}
+.tl-stop.is-later {
+  opacity: 0.45;
+}
+.tl-stop > button {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.35 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.tl-stop > button:focus-visible {
+  outline: none;
+}
+.tl-stop-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 24px;
+  color: var(--color-dim);
+  font-size: var(--text-11);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* the line runs on to the next stop */
+.tl-stop-line::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-right: calc(-1 * var(--space-5));
+  background: var(--color-line-strong);
+}
+.tl-stop:last-child .tl-stop-line::after {
+  margin-right: 0;
+}
+.tl-stop-day {
+  color: var(--color-mist);
+  font-weight: 600;
+}
+.tl-stop-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-mist);
+}
+.tl-stop.is-agent .tl-stop-icon {
+  color: var(--color-agent);
+}
+/* where the playhead is: the one filled stop */
+.tl-stop.is-now .tl-stop-icon {
+  background: var(--color-frost);
+  box-shadow: none;
+  color: var(--color-on-fill);
+}
+.tl-stop.is-now time {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+
+/* the preview */
+.tl-look {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 104px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  color: var(--color-mist);
+}
+.tl-look > * {
+  min-width: 0;
+}
+.tl-stop.is-now .tl-look {
+  box-shadow: 0 0 0 1px var(--color-pulse);
+}
+.tl-stop > button:focus-visible .tl-look {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
+}
+@media (hover: hover) {
+  .tl-stop > button:hover .tl-stop-words {
+    color: var(--color-frost);
+  }
+  .tl-stop:not(.is-now) > button:hover .tl-look {
+    box-shadow: 0 0 0 1px var(--color-line-strong);
+  }
+}
+.tl-stop-who {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: 33px;
+}
+.tl-stop-who > .face,
+.tl-stop-who > .chat-figure {
+  flex: none;
+}
+.tl-stop-words {
+  min-width: 0;
+  padding-top: 1px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.tl-stop-words b {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+.tl-stop-words b.is-agent {
+  color: var(--color-agent);
+}
+
+/* cards: one fills the preview; two or three stand side by side */
+.tl-look-cards {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.tl-look-cards:not(.is-1) {
+  padding: var(--space-3);
+}
+.tl-look-cards > * {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.tl-look-cards.is-gone > * {
+  opacity: 0.5;
+}
+.tl-look-cards:not(.is-1) > :is(.tl-look-paper, .tl-look-card, .tl-look-pic, .tl-look-table) {
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+}
+.tl-look-more {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-frost);
+  color: var(--color-on-fill);
+  font: 600 var(--text-11) / 18px var(--font-sans);
+}
+.tl-look-cards.is-gone > .tl-look-more {
+  opacity: 1;
+}
+.tl-look-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tl-look-paper {
+  display: block;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-frost);
+  font-size: var(--text-11);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.tl-look-cards.is-1 > .tl-look-paper {
+  font-size: var(--text-12);
+}
+.tl-look-cards:not(.is-1) > .tl-look-paper {
+  padding: var(--space-2) var(--space-3);
+}
+.tl-look-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+.tl-look-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-11);
+}
+.tl-look-table {
+  display: grid;
+  align-content: start;
+  padding: var(--space-3) 0 0 var(--space-3);
+}
+.tl-look-table > span {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border-bottom: 1px solid var(--color-line);
+}
+.tl-look-table i {
+  height: 21px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 var(--text-11) / 21px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.tl-look-table > span:first-child i {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+
+/* a pile: the sheets under the top one, each at a tilt of its own; taken apart, they stand clear of it */
+.tl-look-pile {
+  position: relative;
+  width: 104px;
+  height: 66px;
+}
+.tl-look-pile > * {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+.tl-look-pile > i:nth-child(1) { rotate: -4deg; translate: -3px 4px; }
+.tl-look-pile > i:nth-child(2) { rotate: 3deg; translate: 4px 5px; }
+.tl-look-pile > i:nth-child(3) { rotate: -1.5deg; translate: 0 7px; }
+.tl-look-pile > .tl-look-paper { padding: var(--space-2) var(--space-3); }
+.tl-look-pile.is-open { width: 78px; height: 54px; }
+.tl-look-pile.is-open > .tl-look-paper { translate: -28px -10px; rotate: -3deg; }
+.tl-look-pile.is-open > i:nth-child(1) { translate: 28px 10px; rotate: 3deg; }
+
+/* a section, laid out the way its mode lays it out */
+.tl-look-section {
+  display: flex;
+  flex-direction: column;
+  width: 128px;
+  height: 76px;
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+  overflow: hidden;
+}
+.tl-look-title {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-frost);
+  font: 600 var(--text-11) / 1.2 var(--font-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-look-body {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.tl-look-body > i {
+  border-radius: var(--space-1);
+  background: var(--color-line-strong);
+}
+.tl-look-section.is-grid i:nth-child(1) { grid-row: span 2; }
+.tl-look-section.is-grid i:nth-child(4) { grid-column: 2 / span 2; }
+.tl-look-section.is-grid i:nth-child(3) { opacity: 0.6; }
+.tl-look-section.is-flow .tl-look-body { display: flex; flex-wrap: wrap; align-content: flex-start; }
+.tl-look-section.is-flow i { height: 13px; width: 28px; }
+.tl-look-section.is-flow i:nth-child(2) { width: 44px; }
+.tl-look-section.is-flow i:nth-child(3) { width: 20px; }
+.tl-look-section.is-flow i:nth-child(4) { width: 52px; }
+.tl-look-section.is-free i { position: absolute; width: 30px; height: 17px; }
+.tl-look-section.is-free i:nth-child(1) { left: 10px; top: 8px; }
+.tl-look-section.is-free i:nth-child(2) { left: 50px; top: 22px; }
+.tl-look-section.is-free i:nth-child(3) { left: 84px; top: 6px; }
+.tl-look-section.is-free i:nth-child(4) { display: none; }
+.tl-look-section:is(.is-gone, .is-away) { opacity: 0.6; }
+.tl-look-section.is-away { transform: scaleY(0.62); }
+
+/* rows and columns: the new one filled */
+.tl-look-track {
+  display: flex;
+  gap: var(--space-2);
+  width: 108px;
+  height: 62px;
+}
+.tl-look-track.is-row { flex-direction: column; }
+.tl-look-track.is-room { gap: var(--space-5); }
+.tl-look-track > i {
+  flex: 1;
+  border-radius: var(--radius-paper);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+.tl-look-track > .is-new {
+  background: var(--color-mist);
+  box-shadow: none;
+}
+
+/* a wire between two names */
+.tl-look-wire {
+  display: grid;
+  grid-template-rows: auto 22px auto;
+  width: 144px;
+}
+.tl-look-wire > span {
+  justify-self: start;
+  max-width: 84%;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line);
+  color: var(--color-frost);
+  font: 500 var(--text-11) / 22px var(--font-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-look-wire > span:last-child { justify-self: end; }
+.tl-look-wire svg { width: 100%; height: 100%; }
+.tl-look-wire path {
+  fill: none;
+  stroke: var(--color-wire);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.tl-look-wire.is-cut path {
+  stroke: var(--color-dim);
+  stroke-dasharray: 3 4;
+}
+
+/* what was said, run, or left to be played */
+.tl-look-words,
+.tl-look-command,
+.tl-look-kept {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3) var(--space-4);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--text-12);
+  line-height: 1.45;
+}
+.tl-look-words { color: var(--color-frost); }
+.tl-look-command {
+  font-family: var(--font-code);
+  font-size: var(--text-11);
+}
+.tl-look-kept {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--color-dim);
+}
+.tl-look-wave {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.tl-look-bars {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 44px;
+}
+.tl-look-bars > i {
+  width: 2px;
+  border-radius: var(--space-1);
+  background: var(--color-mist);
+}
+.tl-look-ms {
+  font-size: var(--text-11);
+  font-variant-numeric: tabular-nums;
+}
+.tl-look-clip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.tl-look-drawing { color: var(--color-dim); }
+
+/* people together: their faces overlap, each on the paper it lies on */
+.tl-faces {
+  display: inline-flex;
+}
+.tl-faces > * {
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-panel);
+}
+.tl-faces > * + * {
+  margin-left: calc(-1 * var(--space-3));
+}
+.tl-faces-more {
+  display: grid;
+  place-items: center;
+  background: var(--color-raise);
+  color: var(--color-mist);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+}
+.tl-meeting-card .tl-faces {
+  margin-top: var(--space-2);
+}
+
+/* what someone did, on the corner of their face */
+.tl-badged {
+  position: relative;
+  line-height: 0;
+}
+.tl-badge {
+  position: absolute;
+  right: calc(-1 * var(--space-2));
+  bottom: calc(-1 * var(--space-2));
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line);
+  color: var(--color-frost);
+}
+.tl-tip-who > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-moss);
+}
+
+/* a short window keeps some of its grid: a smaller strip */
+.tl-band.is-short .tl-look { height: 72px; }
+.tl-band.is-short .tl-stop { width: 148px; }
+.tl-band.is-short .tl-look-section { height: 58px; }
+.tl-band.is-short .tl-look-pile { height: 44px; }
+@container tl (max-width: 420px) {
+  .tl-stop { width: 152px; }
+}

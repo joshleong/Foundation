@@ -8,21 +8,14 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
-import { api, ApiError, authHeaders, logout, rememberMe, serverUrl, SERVER_NAME } from "../lib/api";
+import { api, logout, SERVER_NAME } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { initials, useActiveBoard } from "./Presence";
 import { FLOWFORM } from "../backend/line";
 import { shareGridOffset, utcLabel } from "../lib/gridOffset";
 import { toast } from "../state/ui";
-import { refreshFaces } from "../lib/faces";
-
-/** who's signed in changed here (a new photo): App takes it from this event */
-export const ME_EVENT = "foundation:me";
-function announce(user: UserInfo) {
-  rememberMe(user);
-  window.dispatchEvent(new CustomEvent<UserInfo>(ME_EVENT, { detail: user }));
-  refreshFaces();
-}
+import { PhotoOffer } from "../login/PhotoOffer";
+import { announce, uploadPhoto } from "./photo";
 
 /** your photo, or your initials on your colour */
 export function MeAvatar({ user, size = 26, className = "me-avatar" }: { user: UserInfo; size?: number; className?: string }) {
@@ -32,18 +25,6 @@ export function MeAvatar({ user, size = 26, className = "me-avatar" }: { user: U
       {src ? <img src={src} alt="" draggable={false} /> : initials(user.name)}
     </span>
   );
-}
-
-async function uploadPhoto(file: File): Promise<UserInfo> {
-  const res = await fetch(serverUrl("/api/me/photo"), {
-    method: "POST",
-    credentials: "include",
-    headers: { ...authHeaders(), "content-type": file.type || "application/octet-stream" },
-    body: file,
-  });
-  const body = (await res.json().catch(() => ({}))) as { user?: UserInfo; error?: string };
-  if (!res.ok || !body.user) throw new ApiError(res.status, body.error ?? "That photo didn't upload");
-  return body.user;
 }
 
 const ROLE: Record<UserInfo["role"], string> = { admin: "Admin", member: "Member", viewer: "Viewer" };
@@ -62,6 +43,7 @@ export function ProfileFoot({ user, grid }: { user: UserInfo; grid: string }) {
   const minutes = -new Date().getTimezoneOffset();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pictures, setPictures] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
 
@@ -131,6 +113,11 @@ export function ProfileFoot({ user, grid }: { user: UserInfo; grid: string }) {
                 initial={board.awareness.getLocalState()?.gridOffset?.userId === user.id}
                 onChange={on => shareGridOffset(board, on ? minutes : null)} />}
             <div className="profile-actions">
+              {!FLOWFORM && (
+                <button type="button" className="f-pill" onClick={() => (setOpen(false), setPictures(true))} disabled={busy} data-profile-pictures>
+                  Choose a picture
+                </button>
+              )}
               {user.photo && (
                 <button type="button" className="f-pill" onClick={() => void remove()} disabled={busy}>
                   Remove photo
@@ -150,6 +137,7 @@ export function ProfileFoot({ user, grid }: { user: UserInfo; grid: string }) {
           </motion.div>
         )}
       </AnimatePresence>
+      {pictures && <PhotoOffer user={user} onClose={() => setPictures(false)} />}
       <button type="button" className={`pane-me-button${open ? " is-open" : ""}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Your profile" title={user.email} data-me>
         <MeAvatar user={user} />
         <span className="pane-me">

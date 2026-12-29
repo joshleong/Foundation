@@ -26,7 +26,9 @@ import { chatServerName } from "../chat/serverLogic";
 import { aroundPlayhead, count, madeGlyph, messageSource, momentAround, whenWords, type Said, type TimelineFilter } from "./logic";
 import { frameEvent } from "./Lanes";
 import { usePlayhead, type Timeline } from "./model";
-import { MadeChip, TimelineSamples, TlFace } from "./Who";
+import { EventIcon } from "./EventIcon";
+import { eventIcon } from "./story";
+import { MadeChip, TimelineFaces, TimelineSamples, TlFace } from "./Who";
 
 const KIND_WORD: Record<string, string> = { "chat.ask": "asked", "chat.answer": "answered" };
 
@@ -110,7 +112,7 @@ export function Moment({ tl, seek, filter = "", compact = false, onReplay }: { t
           <button key={e.id} type="button" className={`tl-said${e.id === nearest ? " is-now" : ""}`}
             onClick={() => (seek(e.at), frameEvent(e))} data-tl-said={e.kind}>
             <time>{clock(e.at)}</time>
-            {e.kind === "card.add" ? <MadeChip e={e} glyph={madeGlyph(e.data?.card, e.data?.name)} size={32} /> : <TlFace actor={e.actor} />}
+            {e.kind === "card.add" ? <MadeChip e={e} glyph={madeGlyph(e.data?.card, e.data?.name)} size={32} /> : <span className="tl-badged"><TlFace actor={e.actor} /><span className="tl-badge"><EventIcon icon={eventIcon(e)} size={10} /></span></span>}
             <span className="tl-said-main">
               <b className={e.actor.kind === "agent" ? "is-agent" : undefined}>{e.actor.name}</b> {e.text}
               {e.withheld && <span className="tl-withheld">{e.withheld}</span>}
@@ -138,6 +140,7 @@ export function Moment({ tl, seek, filter = "", compact = false, onReplay }: { t
                 <time>{clockText(s.event.end! - s.at)}</time>
               </span>
               <span className="tl-said-body">{s.text}</span>
+              {Array.isArray(s.event.data?.people) && <TimelineFaces names={s.event.data.people.filter((p): p is string => typeof p === "string")} size={20} />}
             </span>
           </button>
         ) : (

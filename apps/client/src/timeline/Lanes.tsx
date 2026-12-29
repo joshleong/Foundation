@@ -11,6 +11,8 @@ import { TIMELINE_LANE_NAMES, type TimelineEvent, type TimelineLane } from "@fou
 import { getState, requestSnap } from "../state/store";
 import { chipOverlays, densityLevels, faceOverlays, hitMark, hitOverlay, layoutLanes, madeGlyph, madeOverlays, marksOf, messageSource, stepEvent, stepMs, tOf, tickLabel, ticks, whenWords, xOf, type Overlay } from "./logic";
 import { CameraGlyph } from "../shell/glyphs";
+import { EventIcon } from "./EventIcon";
+import { eventIcon } from "./story";
 import { usePlayhead, type Playhead, type Timeline } from "./model";
 import { LaneIcon, MadeChip, MadeDrawing, TlFace } from "./Who";
 
@@ -350,6 +352,7 @@ function TipBody({ e, hidden = 0 }: { e: TimelineEvent; hidden?: number }) {
       )}
       <span className="tl-tip-who">
         {e.actor.kind !== "system" && <TlFace actor={e.actor} size={28} />}
+        <EventIcon icon={eventIcon(e)} />
         <span className="tl-tip-head">
           <b className={e.actor.kind === "agent" ? "is-agent" : undefined}>{e.actor.name}</b> {e.text}
         </span>
