@@ -47,6 +47,26 @@ for (const when of ["day", "night"] as const) {
     const p = await box(pill);
     await page.screenshot({ path: `${SHOTS}/bar-${when}.png`, clip: { x: p.x - 8, y: p.y - 8, width: p.width + 16, height: p.height + 16 } });
 
+    // pointed at, each does what its tool does; with less motion asked for, none moves
+    const moving = (i: number) => tools.nth(i).evaluate((e) => [e, ...e.querySelectorAll("*")].filter((x) => getComputedStyle(x).animationName !== "none").length);
+    for (let i = 0; i < 6; i++) {
+      expect(await moving(i), "still at rest").toBe(0);
+      await tools.nth(i).hover();
+      await expect.poll(() => moving(i)).toBeGreaterThan(0);
+      await page.mouse.move(4, 400);
+    }
+
+    // the section fills the window: the next one's words are still inside it
+    const next = card.locator(".add-section-right");
+    const n = await box(next);
+    await page.mouse.move(n.x - 20, n.y + n.height / 2, { steps: 3 });
+    await next.hover();
+    await settle(page, 500);
+    const wide = page.viewportSize()!.width;
+    for (const w of await page.locator(".new-section-ghost .nsg-words > *").evaluateAll((els) => els.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right; }))) expect(w).toBeLessThanOrEqual(wide);
+    await page.screenshot({ path: `${SHOTS}/beside-${when}.jpg`, quality: 88, scale: "css" });
+    await page.mouse.move(4, 400);
+
     // a + by the keyboard: the section it would make, then the press makes that one
     const plus = card.locator(".add-section-below");
     await plus.focus();

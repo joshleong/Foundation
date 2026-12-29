@@ -81,7 +81,7 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   expect(last).toBeGreaterThan(0);
 
   // More opens the sheet: one tile per folded tool, the first one focused, on the screen inside the window
-  // (360 since 2026-12-28: the neuron view left the head for the face, so at 440 there is room for all of it)
+  // (at 360: at 440 all of it had room already, before the neuron view left the head, and there was no More to press)
   id = await widen(page, 360);
   await openHead(page, card);
   const n = (await fit(page, id)).more;
