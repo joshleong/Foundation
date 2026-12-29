@@ -1,5 +1,6 @@
 import { nameStep } from "../lib/farDetail";
 import { lineup, ROOM, type Lineup } from "./lineup";
+import { arrange, ringFits, RING_ROOM } from "./ring";
 import { useActiveBoard } from "../shell/Presence";
 import { useSpareFaces } from "./useSpareFaces";
 import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
@@ -8,12 +9,12 @@ import { GRID_PLACE, ROLES } from "@foundation/protocol";
 import { useCrew } from "../lib/crewWatch";
 import { useJoinedRoom, useLiveAgents } from "../lib/huddle";
 import { useMeetingCouncil } from "./useMeetingCouncil";
-import { agentActivity } from "./meetingActivity";
+import { agentActivity, PRESENCE, type Presence } from "./meetingActivity";
 import { usePanel } from "../state/store";
 import { workSection } from "./meetingCouncil";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { HuddlePeople, useInvite, type TrayInvite } from "../shell/HuddleTray";
-import { TogetherSeat, type Standing } from "./Together";
+import { STANDING, TogetherSeat, type Standing } from "./Together";
 import { usePaperColor } from "../lib/cardPaper";
 import { FLOWFORM } from "../backend/line";
 import { inDesktopApp } from "../backend/native";
@@ -24,6 +25,7 @@ import { IconClose, IconDownload, IconLock, IconSearch } from "../chat/Icons";
 import { DeviceChip } from "./DeviceChip";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
+import { AgentGlyph } from "../shell/glyphs";
 import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph } from "./callGlyphs";
 
 export function DesktopDownload() {
@@ -60,8 +62,11 @@ export type QuickAgent = { name: string; council?: { place: string; seatId: stri
 type Agent = QuickAgent & { detail: string; face?: RosterCharacter; active?: boolean; action?: string; home?: string };
 const helpers: Agent[] = ["Sage", "Piper"].map(name => ({ name, detail: "Meeting helper" }));
 
-function Suggestions({ board, portal, start, liveOnly, me }: Place & { start?: (agent: QuickAgent) => void; liveOnly?: boolean; me: string }) {
-  const invite = useInvite(board, portal, []);
+/** how many people the lobby offers in all: its list scrolls, and a tall card has room to stand them */
+const MOST = 40;
+
+function Suggestions({ board, portal, start, children }: Place & { start?: (agent: QuickAgent) => void; children: (offer: Offer) => ReactNode }) {
+  const invite = useInvite(board, portal, [], false, MOST);
   const active = useActiveBoard();
   const section = workSection(board, active, usePanel(portal));
   const crew = useCrew();
@@ -79,12 +84,104 @@ function Suggestions({ board, portal, start, liveOnly, me }: Place & { start?: (
   const choices = start && section ? [...council, ...helpers] : [];
   const faces = meetingSeats(roster, choices.map(h => h.name));
   const agents = choices.map(h => ({ ...h, face: faces[h.name] }));
-  return <InviteLine me={me} invite={invite && typeof invite !== "string" ? invite : undefined} agents={agents} start={start} local={liveOnly} />;
+  return children({ invite: invite && typeof invite !== "string" ? invite : undefined, agents });
 }
+
+/** who could be asked in: people through ChatForm, agents by a muted start */
+type Offer = { invite?: TrayInvite; agents: Agent[] };
+
+/** the lobby's own size, before any zoom: how its people stand is decided by it */
+function useLobbySize(of: RefObject<HTMLElement | null>) {
+  const [size, set] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const lobby = of.current?.closest<HTMLElement>(".meeting-lobby");
+    if (!lobby) return;
+    const read = () => set(was => was.width === lobby.clientWidth && was.height === lobby.clientHeight ? was :
+      { width: lobby.clientWidth, height: lobby.clientHeight });
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(lobby);
+    return () => ro.disconnect();
+  }, [of]);
+  return size;
+}
+
+/** an open sheet closes on Esc (focus back on what opened it) and on a press or focus elsewhere */
+function useDismiss(open: boolean, close: () => void, group: RefObject<HTMLElement | null>, trigger: RefObject<HTMLElement | null>) {
+  const shut = useRef(close);
+  shut.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: Event) => {
+      if (!group.current?.contains(event.target as Node)) shut.current();
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      shut.current();
+      trigger.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", key, true);
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("focusin", away, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("focusin", away, true);
+    };
+  }, [open, group, trigger]);
+}
+
+/** everyone who could be asked in, as a list: the same presses as the people standing on the card */
+function InviteList({ invite, agents, start }: Offer & { start?: (agent: QuickAgent) => void }) {
+  const [open, setOpen] = useState(false);
+  const group = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useDismiss(open, () => setOpen(false), group, trigger);
+  const people = invite?.rows ?? [];
+  if (!people.length && !agents.length) return null;
+  const mark = (p: Presence | undefined) => p && <i className="together-dot" data-presence={p} aria-hidden />;
+  return <div className="meeting-invites" ref={group}>
+    <button type="button" ref={trigger} className="meeting-act" aria-label="Invite list" data-lobby-invites
+      aria-expanded={open} aria-controls={open ? id : undefined} data-tip="Everyone you can invite" onClick={() => setOpen(!open)}>
+      <MeetingGlyph name="list" /><span>Invite list</span>
+    </button>
+    {open && <div id={id} className="meeting-invite-list wheel-own" role="group" aria-label="Invite list">
+      {people.length > 0 && <ul aria-label="People">
+        {people.map(r => {
+          const standing = invite!.standing(r.id);
+          const asks = standing === "invite" || standing === "declined";
+          const presence = invite!.presence?.(r.id);
+          const said = [presence && PRESENCE[presence], r.active || r.detail === "in ChatForm" ? undefined : r.detail, r.zone].filter(Boolean).join(" · ");
+          return <li key={r.id}>
+            {mark(presence)}
+            <span className="meeting-invite-who"><b>{r.name}</b><small>{said || r.detail}</small></span>
+            {asks ? <button type="button" className="f-pill" aria-label={(standing === "declined" ? "Ask again: " : "Invite ") + r.name}
+              onClick={() => invite!.onInvite(r)}>{standing === "declined" ? "Ask again" : "Invite"}</button> :
+              <span className={"meeting-invite-said is-" + standing}>{STANDING[standing]}</span>}
+          </li>;
+        })}
+      </ul>}
+      {agents.length > 0 && <ul aria-label="Agents">
+        {agents.map(({ name, council, detail }) => <li key={agentKey({ name, council })}>
+          <span className="meeting-invite-agent" aria-hidden><AgentGlyph size={14} /></span>
+          <span className="meeting-invite-who"><b>{name}</b><small>{detail}</small></span>
+          <button type="button" className="f-pill is-agent" aria-label={"Start muted with " + name} data-tip="Joins with mic and camera off"
+            onClick={() => start?.({ name, council })}>Add</button>
+        </li>)}
+      </ul>}
+    </div>}
+  </div>;
+}
+
+const agentKey = (a: QuickAgent) => JSON.stringify([a.council?.place, a.council?.seatId, a.name]);
 
 /**
  * You, then the people and agents who could join, standing together (panels/Together.tsx); a press on one invites
- * them. Six stand at first; Show all brings the rest onto more lines, with a field to find one by name.
+ * them. Six stand at first (more on a tall card, which has them round its edges: panels/ring.ts); Show all brings the
+ * rest, with a field to find one by name.
  */
 function InviteLine({ me, invite, agents, start, local }: { me: string; invite?: TrayInvite; agents: Agent[]; start?: (agent: QuickAgent) => void; local?: boolean }) {
   const effect = local ? "Starts the local model on this computer. Your requests can add cards here." :
@@ -98,17 +195,22 @@ function InviteLine({ me, invite, agents, start, local }: { me: string; invite?:
   const total = people.length + agents.length;
   // whoever stands here keeps their place while the offers behind them change
   const was = useRef<Lineup | null>(null);
-  const agentKey = (a: Agent) => JSON.stringify([a.council?.place, a.council?.seatId, a.name]);
-  const row = lineup(was.current, people.map(p => p.id), agents.map(agentKey));
+  const box = useRef<HTMLDivElement>(null);
+  const { width, height } = useLobbySize(box);
+  const room = ringFits(width, height) ? RING_ROOM : ROOM;
+  const stood = useRef(room);
+  if (stood.current !== room) { stood.current = room; was.current = null; }
+  const row = lineup(was.current, people.map(p => p.id), agents.map(agentKey), room);
   const settled = useSettled(row.people.length + ":" + row.agents.length);
   useEffect(() => { if (settled) was.current = row; });
   const standing = <T,>(all: T[], ids: string[], id: (t: T) => string) => ids.flatMap(i => all.find(t => id(t) === i) ?? []);
   const visiblePeople = term ? people.filter(matches) : expanded ? people : standing(people, row.people, p => p.id);
   const visibleAgents = term ? agents.filter(matches) : expanded ? agents : standing(agents, row.agents, agentKey);
   const count = visiblePeople.length + visibleAgents.length;
+  const ring = arrange(count + 1, width, height, RING_TOP);
   const spares = useSpareFaces(agents.map(a => a.name), agents.some(a => !a.face));
-  return <div className="meeting-suggestions" data-settled={settled || undefined}>
-    {total > ROOM && <div className="meeting-suggestions-foot" data-far-rest>
+  return <div className="meeting-suggestions" ref={box} data-settled={settled || undefined}>
+    {total > room && <div className="meeting-suggestions-foot" data-far-rest>
       {(expanded || term) && <div className="meeting-invite-search">
         <IconSearch />
         <input ref={search} type="text" aria-label="Find a suggestion" placeholder="Find by name"
@@ -122,10 +224,10 @@ function InviteLine({ me, invite, agents, start, local }: { me: string; invite?:
       {!term && <button type="button" className="huddle-link" aria-expanded={expanded}
         onClick={() => expand(!expanded)}>{expanded ? "Show fewer" : "Show all " + total}</button>}
     </div>}
-    <HuddlePeople me={me} label="Suggested people" more={visibleAgents.length} wrap={count > ONE_ROW}
+    <HuddlePeople me={me} label="Suggested people" more={visibleAgents.length} wrap={count > ONE_ROW} ring={ring}
       invite={invite ? { ...invite, rows: visiblePeople } : null}>
-      {visibleAgents.map(({ council, name, detail, face, active, action, home }) =>
-        <TogetherSeat agent standing="invite" name={name} key={JSON.stringify([council?.place, council?.seatId, name])}
+      {visibleAgents.map(({ council, name, detail, face, active, action, home }, i) =>
+        <TogetherSeat agent standing="invite" name={name} key={agentKey({ name, council })} spot={ring.kind === "ring" ? ring.spots[i + 1] : undefined}
           figure={<CouncilSilhouette character={face ?? spares[name]} />}
           press={{
             label: "Start muted to invite " + name,
@@ -153,27 +255,33 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
   invitation?: React.ReactNode;
 }) {
   const paper = usePaperColor(true);
-  return <div className="meeting-lobby wheel-own" data-card-paper={paper}>
-    <div className="meeting-intro">
-      {/* the name holds its place at its own size; what is read is drawn over it and grows as the card is drawn smaller */}
-      <strong className="meeting-title" data-name={name}><span className="huddle-grown" data-ink-kept>{name}</span></strong>
-      {invitation}
+  const lobby = (offer: Offer) => <>
+    <div className="meeting-head" data-card-paper={paper}>
+      <div className="meeting-quick" data-far-rest role="group" aria-label="Huddle options">
+        {council && <button type="button" className="meeting-act is-agent" onClick={council} aria-label={liveOnly ? "Start with agents" : "Set up review"}
+          data-tip={liveOnly ? "Start with mic and camera off, then choose agents" : "Set up an agent review"}>
+          <AgentGlyph /><span>{liveOnly ? "Start with agents" : "Set up review"}</span></button>}
+        {previous && <button type="button" className="meeting-act" onClick={previous} aria-label="Previous huddles" data-tip="Previous huddles">
+          <MeetingGlyph name="clock" /><span>Previous huddles</span></button>}
+        {capture && <label className="meeting-act meeting-record-choice" data-tip="Record my media locally: section changes, your notes and agent replies stay on this device. Include your own camera, mic and shared screen too.">
+          <input type="checkbox" aria-label="Record my media locally" checked={capture.media} onChange={e => capture.change(e.target.checked)} />
+          <MeetingGlyph name="record" /><span>Record my media locally</span>
+        </label>}
+        {!sample && <DesktopDownload />}
+        <InviteList {...offer} start={start} />
+      </div>
     </div>
-    <div className="meeting-quick" data-far-rest role="group" aria-label="Huddle options">
-      {council && <button type="button" className="huddle-link is-agent" onClick={council}
-        data-tip={liveOnly ? "Start with mic and camera off, then choose agents" : "Set up an agent review"}>
-        {liveOnly ? "Start with agents" : "Set up review"}</button>}
-      {previous && <button type="button" className="huddle-link" onClick={previous}>Previous huddles</button>}
-      {capture && <label className="meeting-record-choice" data-tip="Section changes, your notes and agent replies stay on this device. Include your own camera, mic and shared screen too.">
-        <input type="checkbox" checked={capture.media} onChange={e => capture.change(e.target.checked)} />
-        Record my media locally
-      </label>}
-      {!sample && <DesktopDownload />}
+    <div className="meeting-lobby wheel-own" data-card-paper={paper}>
+      <div className="meeting-intro">
+        {/* the name holds its place at its own size; what is read is drawn over it and grows as the card is drawn smaller */}
+        <strong className="meeting-title" data-name={name}><span className="huddle-grown" data-ink-kept>{name}</span></strong>
+        {invitation}
+      </div>
+      <InviteLine me={me} {...offer} start={start} local={liveOnly} />
     </div>
-    {privateRoom || (!invite && !place) ? <InviteLine me={me} agents={[]} /> :
-      invite ? <InviteLine me={me} invite={invite} agents={[{ name: "Wren", detail: "Working on this Grid", active: true, action: "Reading the Grid" }, ...helpers]} /> :
-      place && <Suggestions {...place} me={me} start={start} liveOnly={liveOnly} />}
-  </div>;
+  </>;
+  if (invite) return lobby({ invite, agents: [{ name: "Wren", detail: "Working on this Grid", active: true, action: "Reading the Grid" }, ...helpers] });
+  return privateRoom || !place ? lobby({ agents: [] }) : <Suggestions {...place} start={start}>{lobby}</Suggestions>;
 }
 
 /** the row has been the same for a moment (or long enough was waited): it comes in once, whole, instead of one by one */
@@ -191,6 +299,8 @@ function useSettled(key: string) {
   return settled;
 }
 
+/** what the ring leaves clear at the top: the card's icon and actions, and "Show all" under them */
+const RING_TOP = 176;
 /** past this many they stand on more than one line */
 const ONE_ROW = 14;
 
@@ -224,27 +334,7 @@ export function JoinControls({ devices, change, liveOnly, privateRoom, access, s
   const panel = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const group = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: Event) => {
-      if (!group.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const close = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      event.preventDefault();
-      setOpen(false);
-      trigger.current?.focus({ preventScroll: true });
-    };
-    window.addEventListener("keydown", close, true);
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("focusin", away, true);
-    return () => {
-      window.removeEventListener("keydown", close, true);
-      document.removeEventListener("pointerdown", away, true);
-      document.removeEventListener("focusin", away, true);
-    };
-  }, [open]);
+  useDismiss(open, () => setOpen(false), group, trigger);
 
   return <div className="meeting-devices" role="group" aria-label="Devices when joining">
     <div className="huddle-ctl-anchor" ref={group}>
@@ -299,16 +389,26 @@ export function FarLobbySpecimen() {
   </div>;
 }
 
-export function LobbySpecimen({ far }: { far?: boolean }) {
+/** `#/design`: a tall card with many people, who stand round its edges */
+export function RingSpecimen() {
+  return <LobbySpecimen many />;
+}
+
+const CROWD: [name: string, presence: Presence][] = [["Kai Moreno", "here"], ["Ivo Sato", "online"], ["Lea Okafor", "here"], ["Noa Berg", "offline"], ["Tom Reyes", "online"],
+  ["Mira Chen", "offline"], ["Zoe Grove", "here"], ["Sol Adeyemi", "offline"], ["Jun Park", "unknown"], ["Ana Ruiz", "offline"], ["Max Weber", "online"], ["Isla Quinn", "offline"]];
+
+export function LobbySpecimen({ far, many }: { far?: boolean; many?: boolean }) {
   const [media, setMedia] = useState(false);
   const [devices, change] = useState<DeviceChoiceOnJoin>({ mic: false, cam: true });
   const [invited, setInvited] = useState<Record<string, Standing>>({ 1: "accepted" });
   const name = "Airform design review";
-  return <div className={"meeting-stack-sample " + (far ? "is-far" : "meeting-example-lobby")}>
+  return <div className={"meeting-stack-sample " + (far ? "is-far" : many ? "is-ring-sample" : "meeting-example-lobby")}>
     <div className="huddle-body meeting-room meeting-stack">
       <MeetingLobby name={name} me="Ada Lovelace" sample capture={{ media, change: setMedia }}
         previous={() => {}} council={() => {}} liveOnly invite={{
-          rows: ["Kai Moreno", "Ivo Sato", "Lea Okafor"].map((name, i) =>
+          presence: id => CROWD[+id][1],
+          rows: many ? CROWD.map(([name, presence], i) => ({ id: String(i), name, kind: "person", detail: "in ChatForm", active: presence === "here" || presence === "online" })) :
+            ["Kai Moreno", "Ivo Sato", "Lea Okafor"].map((name, i) =>
             ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "On this Grid"][i],
               active: i === 2, zone: i === 2 ? "UTC+2" : undefined })),
           standing: id => invited[id] ?? "invite", onInvite: r => setInvited({ ...invited, [r.id]: "invited" }),

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
 import { Doc, encodeStateAsUpdate } from "yjs";
 import { gridOffsets, shareGridOffset, utcLabel } from "../src/lib/gridOffset";
-import { agentActivity, inviteActivity } from "../src/panels/meetingActivity";
+import { agentActivity, inviteActivity, presenceOf } from "../src/panels/meetingActivity";
 
 const member = { id: "seat-a", name: "Claude", alias: "Mira", key: "claude" };
 const crew = {
@@ -90,4 +90,15 @@ test("only current Grid, account and ChatForm presence can display a shared offs
   assert.deepEqual(inviteActivity(person, ["ada"], [{ id: "other", name: "Ada" }], offsets), { ...person, active: true, detail: "Online" });
   assert.deepEqual(inviteActivity(person, ["ada"], here, new Map()), { ...person, active: true, detail: "On this Grid" });
   assert.deepEqual(inviteActivity(person, [], here, offsets), person);
+});
+
+test("where someone is comes only from who is online and who this person may see on the grid", () => {
+  const here = [{ id: "kai" }];
+  assert.equal(presenceOf("kai", ["kai", "lea"], here), "here");
+  assert.equal(presenceOf("lea", ["kai", "lea"], here), "online");
+  assert.equal(presenceOf("ivo", ["kai", "lea"], here), "offline");
+  // seen on the grid but not online in ChatForm: the row never says more than the two lists agree on
+  assert.equal(presenceOf("kai", [], here), "offline");
+  // nothing heard yet: not known, and not called away
+  assert.equal(presenceOf("kai", null, here), "unknown");
 });
