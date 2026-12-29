@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { playFlow, trainOn } from "../shell/flowPlayer";
 import { LOOP_S, type Amount, type Score } from "../shell/flowScore";
-import { toneOf } from "../shell/ports";
+import { wireTone } from "../shell/ports";
 import { vehicleOf } from "../neuron/vehicles";
 import "../shell/flow.css";
 
@@ -28,7 +28,7 @@ const scoreOfLine = (g: SVGGElement): Score => ({ kind: vehicleOf(g.dataset.type
 
 function Line({ d, type, amount }: { d: string; type: string; amount: Amount }) {
   return (
-    <g className="flow-demo-line" data-type={type} data-amount={amount} style={{ ["--wire-tone" as string]: toneOf(type) }}>
+    <g className="flow-demo-line" data-type={type} data-amount={amount} style={wireTone(type)}>
       <path className="flow-demo-road" d={d} />
       <g className="flow-demo-host" />
     </g>

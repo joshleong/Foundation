@@ -27,7 +27,7 @@ import { useActiveBoard } from "./Presence";
 import { toWorld, camera, FAR_ZOOM } from "../state/camera";
 import { polyline, route, typesCompatible, type P, type Rect } from "./wireGeometry";
 import { allCrossings, publishRoutes, routesVersion, unpublishRoutes } from "./routeRegistry";
-import { endPanel, portLayout, portPoint, sectionEndRect, toneOf } from "./ports";
+import { endPanel, portLayout, portPoint, sectionEndRect, toneOf, wireTone } from "./ports";
 import { PipeParts, restWidth, writeRoute, writeTunnel } from "./PipeParts";
 import { wirePlan, type PlannedRoute } from "./wirePlan";
 import { anchorsOf, anchorsVersion, subscribeAnchors } from "./portAnchors";
@@ -614,7 +614,7 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
         data-city-way={kinds.get(l.id)}
         // how the data gets onto it (shell/wireWay.ts): said in its tooltip; every line is solid
         data-way={wayOf(state.panels[l.from.panel])}
-        style={{ ["--wire-tone" as string]: toneOf(type) }}
+        style={wireTone(type)}
         ref={(el) => {
           if (el) groups.current.set(l.id, el);
           else groups.current.delete(l.id);
@@ -687,7 +687,7 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
         }}
       >
         {links.filter((l) => !kinds.has(l.id)).map(drawn)}
-        {d && <path ref={ghost} className={`pipe-ghost${d.snap ? " is-snapped" : ""}`} style={{ ["--wire-tone" as string]: toneOf(d.type) }} />}
+        {d && <path ref={ghost} className={`pipe-ghost${d.snap ? " is-snapped" : ""}`} style={wireTone(d.type)} />}
       </svg>
       {hasWays && (
         <svg className="port-layer is-lifted" width={size.w} height={size.h} style={{ overflow: "visible" }}>
@@ -801,7 +801,7 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
       </span>
       <ValueSample value={sourceValueOf(link.from)} />
       <span className="wire-way" data-wire-way={wayOf(from)}>
-        <svg width="28" height="6" aria-hidden className="pipe" data-way={wayOf(from)} style={{ ["--wire-tone" as string]: toneOf(type) }}>
+        <svg width="28" height="6" aria-hidden className="pipe" data-way={wayOf(from)} style={wireTone(type)}>
           <path className="pipe-wire is-key" d="M2 3H26" />
         </svg>
         {WAY_WORDS[wayOf(from)]}

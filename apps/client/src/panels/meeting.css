@@ -538,7 +538,7 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
   .meeting-lobby { --dock-through: 100vh; }
 }
 @container meeting (min-width: 440px) {
-  :is(.frame-card:not(.is-expanded-file, :fullscreen), .meeting-stack-sample) .meeting-lobby { --dock-h: calc(var(--meeting-bar-h, 0px) - min(calc(var(--meeting-bar-h, 0px) / 2), 25px)); }
+  :is(.frame-card:not(.is-expanded-file):not(:fullscreen), .meeting-stack-sample) .meeting-lobby { --dock-h: calc(var(--meeting-bar-h, 0px) - min(calc(var(--meeting-bar-h, 0px) / 2), 25px)); }
 }
 /* a bar as wide as the card hides their feet: they end behind it */
 @container meeting (max-width: 398px) {

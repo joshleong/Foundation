@@ -91,7 +91,7 @@
   height: 24px;
   border-radius: 50%;
   background: var(--color-raise);
-  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  box-shadow: var(--shadow-line-in);
   color: var(--color-mist);
 }
 .tl-stop.is-agent .tl-stop-icon {
@@ -124,7 +124,7 @@
   min-width: 0;
 }
 .tl-stop.is-now .tl-look {
-  box-shadow: 0 0 0 1px var(--color-pulse);
+  box-shadow: var(--pick-ring-out);
 }
 .tl-stop > button:focus-visible .tl-look {
   outline: var(--focus-ring);
@@ -135,7 +135,7 @@
     color: var(--color-frost);
   }
   .tl-stop:not(.is-now) > button:hover .tl-look {
-    box-shadow: 0 0 0 1px var(--color-line-strong);
+    box-shadow: var(--shadow-line-strong);
   }
 }
 .tl-stop-who {
@@ -276,7 +276,7 @@
   box-sizing: border-box;
   border-radius: var(--radius-paper);
   background: var(--color-raise);
-  box-shadow: 0 0 0 1px var(--color-line);
+  box-shadow: var(--shadow-line);
 }
 .tl-look-pile > i:nth-child(1) { rotate: -4deg; translate: -3px 4px; }
 .tl-look-pile > i:nth-child(2) { rotate: 3deg; translate: 4px 5px; }
@@ -294,7 +294,7 @@
   height: 76px;
   border-radius: var(--radius-card);
   background: var(--color-raise);
-  box-shadow: 0 0 0 1px var(--color-line-strong);
+  box-shadow: var(--shadow-line-strong);
   overflow: hidden;
 }
 .tl-look-title {
@@ -346,7 +346,7 @@
 .tl-look-track > i {
   flex: 1;
   border-radius: var(--radius-paper);
-  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  box-shadow: var(--shadow-line-in);
 }
 .tl-look-track > .is-new {
   background: var(--color-mist);
@@ -365,7 +365,7 @@
   padding: 0 var(--space-3);
   border-radius: var(--radius-paper);
   background: var(--color-raise);
-  box-shadow: 0 0 0 1px var(--color-line);
+  box-shadow: var(--shadow-line);
   color: var(--color-frost);
   font: 500 var(--text-11) / 22px var(--font-sans);
   overflow: hidden;
@@ -444,7 +444,7 @@
 .tl-faces > * {
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--color-panel);
+  outline: 2px solid var(--color-panel);
 }
 .tl-faces > * + * {
   margin-left: calc(-1 * var(--space-3));
@@ -475,7 +475,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--color-raise);
-  box-shadow: 0 0 0 1px var(--color-line);
+  box-shadow: var(--shadow-line);
   color: var(--color-frost);
 }
 .tl-tip-who > svg {

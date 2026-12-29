@@ -19,7 +19,7 @@ import { activeBoard } from "../sync/board";
 import { toast } from "../state/ui";
 import { ago, useNow } from "./MachineViewBits";
 import { ErrorCard } from "../components/ErrorCard";
-import { toneOf } from "../shell/ports";
+import { wireTone } from "../shell/ports";
 import { usePortAnchors } from "../shell/portAnchors";
 
 const board = () => activeBoard()?.boardId ?? "company";
@@ -243,7 +243,7 @@ export function HostedLines({
         )}
       </span>
     ));
-  const mark = (type: string, open = false) => <i className={`hosted-mark${open ? " is-open" : ""}`} style={{ ["--wire-tone" as string]: toneOf(type) }} aria-hidden />;
+  const mark = (type: string, open = false) => <i className={`hosted-mark${open ? " is-open" : ""}`} style={wireTone(type)} aria-hidden />;
   return (
     <div className={`machine-io machine-hosted${before ? " is-before" : ""}`} onPointerDown={(e) => e.stopPropagation()}>
       {!before && (
