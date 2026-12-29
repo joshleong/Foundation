@@ -13,6 +13,7 @@
 //! the server is down, so the device's board copies keep working offline.
 
 mod board_output;
+mod browsers;
 mod camera_follow;
 mod capture;
 mod carried;
@@ -166,7 +167,9 @@ pub fn run() {
             capture::clip_forget,
             capture::clipboard_window,
             capture::open_foundation,
-            send::send_open
+            send::send_open,
+            browsers::browser_profiles,
+            browsers::open_in_profile
         ])
         // Closing the window puts Foundation in the tray, where its clipboard and the capture
         // shortcut still answer; Quit is in the tray's menu. Without the tray (the port-taken

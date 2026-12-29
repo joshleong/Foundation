@@ -7,7 +7,7 @@ use axum::{
     Json,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
-    response::Response,
+    response::{IntoResponse, Response},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -394,18 +394,13 @@ pub async fn post(st: &St, c: &ChannelRow, author: Author<'_>, p: NewPost<'_>) -
 
 pub async fn home(State(st): State<St>, headers: HeaderMap) -> Result<Response> {
     let action = match crate::auth::user_from(&st, &headers).await? {
-        Some((user, _)) if user.role == "admin" => r#"<a href="/admin/access">Manage sign-in access</a>"#,
-        Some(_) => "Signed in",
-        None => r#"<a href="/auth/google/start">Sign in with Google</a>"#,
+        Some((user, _)) if user.role == "admin" => r#"<a class="press yes" href="/admin/access">Manage sign-in access</a>"#,
+        Some(_) => r#"<p>You're signed in here.</p>"#,
+        None => r#"<a class="press yes" href="/auth/google/start">Sign in with Google</a>"#,
     };
-    let html = format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>Foundation server</title><link rel="stylesheet" href="/grid/assets/tokens.css"><link rel="stylesheet" href="/admin/access.css">
-        <main><h1>Foundation server</h1><p>Open Foundation and connect to <code>{}</code> to use this server's shared grids and conversations. On a phone, <a href="/m">open ChatForm</a> here.</p>
-        <p>{action} · <a href="/api/health">Server health</a></p></main></html>"#,
-        crate::auth::html_escape(&st.cfg.public_url)
-    );
-    Ok(crate::access::server_page(html))
+    let mut res = crate::signin_page::door(&st.cfg.public_url, action).into_response();
+    crate::auth::page_headers(&mut res);
+    Ok(res)
 }
 
 pub async fn health(State(st): State<St>) -> Json<Value> {

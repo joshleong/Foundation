@@ -4632,6 +4632,15 @@
       "area": "design",
       "status": "next",
       "body": "Josh, 2026-12-27: \"a new style with higher physicality and simpler primitive designs, but still have context menus that progressively show more interesting features\". To do: per kind of card, what is shown far, near and picked; the menu's first page from what the card holds. Goes with progressive visualisations on objects."
+    },
+    {
+      "id": "sign-in-ring",
+      "title": "Signing in and waiting, redrawn, and which Chrome profile to sign in with",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-28: \"I don't love the sign in pages on the server ... make login more enjoyable both on the desktop client and the web ... ask if possible which chrome client the user wants to login with\". Done: the year ring, the browser's pages on both servers, the profile list in the desktop app (a link to copy on the web), loading figures. To look at: a real Google sign-in from the installed app into each of two profiles. docs/evidence/2026-12-28_sign-in-and-loading/"
     }
   ]
 }
