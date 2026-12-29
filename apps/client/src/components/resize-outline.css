@@ -1,0 +1,49 @@
+/* The line round a card whose edge is under the pointer (ResizeOutline.tsx; DESIGN.md §5 Card chrome). It fades in over
+   the card's own edge and takes no press; while the card is being pulled the glass band stands there instead. */
+.resize-outline {
+  position: absolute;
+  z-index: var(--z-tray);
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.resize-outline > path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-frost) 52%, transparent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.resize-outline[data-on] {
+  opacity: 1;
+}
+:is(.frame-anchor, .table-anchor, .map-anchor):is(.is-resizing, .dragging) > * > .resize-outline {
+  opacity: 0;
+}
+
+/* the tools' own outer corner pulls the card too: their right end and the end of their foot, never a button's face */
+.pill-resize {
+  position: absolute;
+  z-index: var(--z-tray);
+  right: calc(var(--tools-end, 0px) - var(--card-tools-out) / var(--tools-scale, 1) - var(--space-2));
+  bottom: calc(var(--space-3) - var(--card-tools-h) - var(--space-2));
+  zoom: var(--tools-scale, 1);
+  width: var(--space-7);
+  height: calc(var(--card-tools-h) + var(--space-2));
+  clip-path: polygon(calc(100% - var(--space-3)) 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - var(--space-3)), calc(100% - var(--space-3)) calc(100% - var(--space-3)));
+  cursor: nwse-resize;
+  touch-action: none;
+  user-select: none;
+}
+[data-tools-inside] > .pill-resize,
+[data-tools-overflow] > .pill-resize,
+:is(.dragging, .is-confirming) > * > .pill-resize {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .resize-outline {
+    transition: none;
+  }
+}

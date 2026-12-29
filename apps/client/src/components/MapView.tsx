@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardBar, CardButton, CardMore, CardPill, CardRestore, CardTray, isCardControl } from "./CardChrome";
+import { ResizeOutline } from "./ResizeOutline";
+import { FLOWFORM } from "../backend/line";
 import { openCardMore } from "./cardMenu";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -652,6 +654,12 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
             onPointerCancel={onResizeUp}
             onLostPointerCapture={onResizeUp}
           />
+        )}
+        {canWrite && !folded && !fullscreen && !FLOWFORM && (
+          <>
+            {isActive && <div className="pill-resize" aria-hidden onPointerDown={onResizeDown} onPointerMove={onResizeMove} onPointerUp={onResizeUp} onPointerCancel={onResizeUp} onLostPointerCapture={onResizeUp} />}
+            <ResizeOutline />
+          </>
         )}
       </motion.div>
     </div>

@@ -148,10 +148,10 @@ export function usePictureCut({ id, pic, clear, drawn, host }: { id: string; pic
   const menu: MenuItem[] = FLOWFORM || !src.startsWith("/files/")
     ? []
     : pic.cutFrom
-      ? [{ icon: "▣", label: "Put the background back", action: () => (activeBoard()?.gridStep(), void setMediaCut(id, src, null)) }]
+      ? [{ mark: "background", icon: "▣", label: "Put the background back", action: () => (activeBoard()?.gridStep(), void setMediaCut(id, src, null)) }]
       : clear
         ? []
-        : [{ icon: "◍", label: "Remove background", action: () => void make({ of: src, phase: "cutting", shadow: true, gaps: false, also: [] }) }];
+        : [{ mark: "cutout", icon: "◍", label: "Remove background", action: () => void make({ of: src, phase: "cutting", shadow: true, gaps: false, also: [] }) }];
 
   return {
     on,

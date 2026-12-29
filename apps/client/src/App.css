@@ -2109,7 +2109,9 @@ body.rewiring {
 .frame-card .rich-text.is-writing {
   box-shadow: none;
 }
-:root:not([data-line="beta"]) .frame-card.ctx-active .rich-text:is(:focus-visible, .is-writing) {
+/* from the first moment too (2026-12-28, Josh: "a sharp blue outline … when creating"): a new note has its caret before
+   its card is the picked one, so this never waits for that */
+:root:not([data-line="beta"]) .frame-card :is(.rich-text:is(:focus-visible, .is-writing), .note-cm:focus-within) {
   outline-color: transparent;
 }
 /* the words' own menu is open (ContextMenu.tsx MenuScope): the words' ground takes a faint wash, so it reads as the

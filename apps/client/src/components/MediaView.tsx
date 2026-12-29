@@ -17,6 +17,7 @@ import {
   CONTENT_PAD,
 } from "../state/store";
 import { ObjectFrame } from "./ObjectFrame";
+import { StackIndex } from "./StackIndex";
 import { useUi } from "../state/ui";
 import { stackDropFor } from "../lib/stackDrop";
 import {
@@ -397,8 +398,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
           ? []
           : [
               ...(many ? [{ icon: "⇱", label: "Take this picture out", action: () => void takeFromStack(item.id, at) }] : []),
-              { icon: "◱", label: fit === "cover" ? "Fit whole" : "Fill the frame", action: () => setMediaView(item.id, at, { fit: fit === "cover" ? "contain" : "cover" }) },
-              { icon: "⌗", label: "Crop…", action: startCrop },
+              { mark: "fitWhole", icon: "◱", label: fit === "cover" ? "Fit whole" : "Fill the frame", action: () => setMediaView(item.id, at, { fit: fit === "cover" ? "contain" : "cover" }) },
+              { mark: "crop", icon: "⌗", label: "Crop…", action: startCrop },
               ...(pic.crop ? [{ icon: "↺", label: "Uncrop", action: () => setMediaView(item.id, at, { crop: null }) }] : []),
               ...cut.menu,
               ...(canInvert ? [{ icon: "◐", label: pic.invert ? "Show as it is" : "Invert on dark", action: () => setMediaView(item.id, at, { invert: !pic.invert }) }] : []),
@@ -434,6 +435,10 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     </span>
   ) : cut.on ? (
     cut.acts
+  ) : many && !FLOWFORM ? (
+    <button type="button" className="stack-turn" data-media-count={all.length} data-media-act="flip" aria-label={`Picture ${at + 1} of ${all.length}: flip to the next`} data-tip="Flip to the next (→)" onClick={() => turn(1)}>
+      <StackIndex at={at} total={all.length} />
+    </button>
   ) : many ? (
     <button
       type="button"

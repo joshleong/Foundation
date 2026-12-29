@@ -126,10 +126,10 @@
 
 /* ---------- a picture held over another: the one that would take it lights, and says so ---------- */
 
-.frame-anchor.is-stack-target > .frame-card.media-card {
+:root[data-line="beta"] .frame-anchor.is-stack-target > .frame-card.media-card {
   box-shadow: 0 0 0 2.5px var(--color-pulse);
 }
-.frame-anchor.is-stack-target .media-host::after {
+:root[data-line="beta"] .frame-anchor.is-stack-target .media-host::after {
   content: "Stack";
   position: absolute;
   z-index: var(--z-tools);

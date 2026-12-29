@@ -1,0 +1,68 @@
+/* The menus a step larger, with their own icons (menuGlyphs.tsx; 2026-12-28, Josh: "make the context menu a little bit
+   larger … redesign the icons to make the functions more apparent"). The Beta line keeps its size and its characters. */
+.menu-glyph {
+  display: block;
+  flex: none;
+}
+:root:not([data-line="beta"]) .context-menu {
+  min-width: 236px;
+}
+:root:not([data-line="beta"]) .context-menu .menu-item {
+  height: 34px;
+  gap: 10px;
+  font-size: var(--text-14);
+}
+:root:not([data-line="beta"]) .context-menu .menu-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  font-size: var(--text-13);
+  opacity: 0.82;
+}
+:root:not([data-line="beta"]) .context-menu .menu-item:is(:hover, :focus-visible) .menu-icon {
+  opacity: 1;
+}
+:root:not([data-line="beta"]) .context-menu.is-grouped {
+  width: 272px;
+}
+:root:not([data-line="beta"]) .context-menu .menu-page {
+  min-height: 136px;
+  grid-auto-rows: 34px;
+}
+:root:not([data-line="beta"]) .context-menu .menu-page > .menu-item {
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+  font-size: var(--text-13);
+}
+:root:not([data-line="beta"]) .context-menu .menu-iconbtn {
+  width: 34px;
+  height: 34px;
+}
+:root:not([data-line="beta"]) .context-menu .menu-iconbtn.is-word {
+  width: auto;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+}
+:root:not([data-line="beta"]) .context-menu .menu-iconbtn > svg {
+  width: 18px;
+  height: 18px;
+}
+:root:not([data-line="beta"]) .context-menu .menu-tile {
+  font-size: var(--text-13);
+}
+/* under the pointer the drawing gives a little toward what it does */
+.menu-item .menu-glyph,
+.menu-iconbtn > .menu-glyph {
+  transition: scale var(--dur-quick) var(--ease-spring);
+}
+@media (hover: hover) {
+  :is(.menu-item, .menu-iconbtn):hover .menu-glyph {
+    scale: 1.1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-item .menu-glyph,
+  .menu-iconbtn > .menu-glyph {
+    transition: none;
+  }
+}

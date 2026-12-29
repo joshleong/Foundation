@@ -17,6 +17,8 @@ import { closeExpandedFile } from "../lib/cardUse";
 import { useCardLook } from "../lib/cardLook";
 import { Settle } from "./Settle";
 import { CardTrail } from "../shell/TrailMarks";
+import { ResizeOutline } from "./ResizeOutline";
+import "./card-feel.css";
 
 /** which edge or corner is pulled: east, south, west, and the two bottom corners */
 type ResizeDir = "e" | "s" | "w" | "sw" | "se";
@@ -54,7 +56,9 @@ interface Props {
   /** for `icons` chrome: a click on the card's body (a video plays or pauses) */
   onTap?(): void;
   /** a double-click on a card picked up anywhere (it holds the press, so the double-click lands on the card itself) */
-  onOpen?(): void;
+  onOpen?(e: { clientX: number; clientY: number; currentTarget: HTMLElement }): void;
+  /** a card of words: with the mouse it is picked up anywhere on its face, as well as by its bar (NoteView.tsx) */
+  grabFace?: boolean;
   /** what its full screen button says it opens ("See the picture"); Full screen when not given */
   fullLabel?: string;
   /** full screen: an address to open in a tab from its bar */
@@ -69,6 +73,8 @@ interface Props {
   trayStartsOpen?: boolean;
   /** dropped onto another card's face, it goes into that card (a picture onto a picture: a stack; MediaView.tsx) */
   dropOnto?: DropOnto;
+  /** the top card of a pile: a tab at its top edge, and what comes apart as it is drawn off (then it is in the hand) */
+  peel?: { label: string; hint: string; off(): void };
   /** drawn behind the card, in its place (the notes lying under it) */
   behind?: ReactNode;
   /** its name can be changed on its bar: a double-click on the name turns it into a field (Enter keeps, Esc drops) */
@@ -132,6 +138,7 @@ export function ObjectFrame({
   chrome = "bar",
   onTap,
   onOpen,
+  grabFace,
   openUrl,
   fullLabel,
   confirmRemove,
@@ -140,6 +147,7 @@ export function ObjectFrame({
   trayStartsOpen = false,
   dropOnto,
   behind,
+  peel,
   onRename,
 }: Props) {
   const [trayOpen, setTrayOpen] = useState(trayStartsOpen);
@@ -234,7 +242,7 @@ export function ObjectFrame({
       if (e.button !== 0) return;
       // full screen, nothing moves; a viewer's card stays where it is
       if (fullscreen || getUi().role === "viewer") return;
-      if (isCardControl(e.target)) return;
+      if (isCardControl(e.target) && !(e.currentTarget as HTMLElement).matches(".pile-tab")) return;
       e.stopPropagation();
       setActiveObject(id);
       const d = dragRef.current;
@@ -245,6 +253,20 @@ export function ObjectFrame({
       d.startY = e.clientY;
       d.origX = spring.x.goal;
       d.origY = spring.y.goal;
+      // By its face the press may still be a tick, a link's or the first of a double-click: the card gives under it, and
+      // comes up into the hand (and takes the pointer) once it is carried.
+      if ((e.currentTarget as HTMLElement).classList.contains("frame-body")) {
+        rootRef.current?.classList.add("is-pressed");
+        const up = () => {
+          window.removeEventListener("pointerup", up);
+          window.removeEventListener("pointercancel", up);
+          rootRef.current?.classList.remove("is-pressed");
+          if (!d.moved) d.active = false;
+        };
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
+        return;
+      }
       rootRef.current?.classList.add("dragging");
       if (cardRef.current) cardRef.current.style.scale = String(LIFT);
       try {
@@ -261,6 +283,14 @@ export function ObjectFrame({
       if (!d.moved) {
         if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return; // still a tap
         d.moved = true;
+        if (rootRef.current?.classList.contains("is-pressed")) {
+          rootRef.current.classList.remove("is-pressed");
+          rootRef.current.classList.add("dragging");
+          if (cardRef.current) cardRef.current.style.scale = String(LIFT);
+          try {
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          } catch { /* synthetic */ }
+        }
         const was = getObject(id);
         // in an organized section a card in the flow stays in it while carried: the others make room where it would
         // land, and it lands there (2026-12-12, Josh: "I don't see a ghost of the place where the object will land or
@@ -421,6 +451,40 @@ export function ObjectFrame({
     onLostPointerCapture: onResizeUp,
   };
 
+  // the tab of a pile's top card: a short pull takes the card off, and from there it is carried like any other
+  const [peeling, setPeeling] = useState(false);
+  const pull = useRef<{ x: number; y: number; id: number } | null>(null);
+  const tabEnd = (e: React.PointerEvent) => {
+    pull.current = null;
+    setPeeling(false);
+    onHeaderUp(e);
+  };
+  const tabHandlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      pull.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch { /* synthetic */ }
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const p = pull.current;
+      if (p && p.id === e.pointerId) {
+        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return;
+        pull.current = null;
+        setPeeling(true);
+        peel?.off();
+        onHeaderDown(e);
+        dragRef.current.startX = p.x;
+        dragRef.current.startY = p.y;
+      }
+      onHeaderMove(e);
+    },
+    onPointerUp: tabEnd,
+    onPointerCancel: tabEnd,
+  };
+
   const dragHandlers = {
     onPointerDown: onHeaderDown,
     onPointerMove: onHeaderMove,
@@ -462,7 +526,7 @@ export function ObjectFrame({
             ? (e) => {
                 if ((e.target as Element).closest("button, .frame-edge, .fs-bar") || dragRef.current.dragged) return;
                 e.stopPropagation();
-                onOpen();
+                onOpen(e);
               }
             : undefined
         }
@@ -554,11 +618,22 @@ export function ObjectFrame({
           )}
         </AnimatePresence>
         {/* minimized: the content stays mounted (a page keeps its place, a terminal its shell), just not shown */}
-        <div className={"frame-body " + (bodyClass ?? "")} hidden={folded}>
+        <div
+          className={"frame-body " + (bodyClass ?? "")}
+          hidden={folded}
+          // a finger on a card pans the paper, as before: the mouse and the pen pick it up
+          {...(grabFace && !fullscreen && { ...dragHandlers, onPointerDown: (e: React.PointerEvent) => e.pointerType !== "touch" && onHeaderDown(e) })}
+        >
           {children}
         </div>
         {/* its name, for when the section is drawn too small to read its words (lib/farDetail.ts, far-detail.css) */}
         {farName && !folded && !fullscreen && <span className="far-name" aria-hidden>{title}</span>}
+        {(peel || peeling) && !folded && !fullscreen && (
+          <button type="button" className="pile-tab" aria-label={peel?.label ?? title} data-pile-take {...tabHandlers}>
+            <i />
+            {peel && <span aria-hidden>{peel.hint}</span>}
+          </button>
+        )}
         {!fullscreen && (isActive || folded) && (
           <CardPill
             getScale={getScale}
@@ -582,6 +657,8 @@ export function ObjectFrame({
             {float && <div className="frame-edge is-w" data-dir="w" aria-hidden {...resizeHandlers} />}
             {float && <div className="frame-edge is-sw" data-dir="sw" aria-hidden {...resizeHandlers} />}
             <div className="map-resize" data-dir="se" {...resizeHandlers} data-tip="Resize" />
+            {isActive && !FLOWFORM && <div className="pill-resize" data-dir="se" aria-hidden {...resizeHandlers} />}
+            {!FLOWFORM && getUi().role !== "viewer" && <ResizeOutline />}
           </>
         )}
       </motion.div>

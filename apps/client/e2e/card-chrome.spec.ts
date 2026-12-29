@@ -964,7 +964,7 @@ for (const scheme of ["light", "dark"] as const) {
     // writing keeps the title inside and adds the toolbar below
     await frame(p, ids.Short);
     await hover(p, ids.Short);
-    await slot(p, ids.Short).locator(".note-rendered").click();
+    await slot(p, ids.Short).locator(".note-rendered").dblclick();
     await expect(slot(p, ids.Short).locator(".rich-bar")).toBeVisible();
     await settle(p, 500);
     await p.screenshot({ path: `${RISE_SHOTS}/11_note-writing-${tone}.png` });

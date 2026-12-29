@@ -95,7 +95,7 @@ function suite(browserName: "chromium" | "webkit") {
 
     test("1 · written in, the note's bottom edge and corners sit under its toolbar, and pulling the corner keeps the caret", async () => {
       const words = ada.locator(`[data-rich-note="${id}"]`);
-      await words.click();
+      await words.dblclick();
       await expect(words).toHaveClass(/is-writing/);
       // the toolbar slides down out of the card's foot (DESIGN §5 Card chrome): read it once it has landed
       const barSel = `.obj-slot[data-obj-id="${id}"] .rich-bar-slot.is-under .rich-bar`;
@@ -201,7 +201,7 @@ function suite(browserName: "chromium" | "webkit") {
 
       // writing in it, nothing picked: ⌘C is the note's; words picked: ⌘C is the words'
       const words = ada.locator(`[data-rich-note="${id}"]`);
-      await words.click();
+      await words.dblclick();
       await expect(words).toHaveClass(/is-writing/);
       await ada.keyboard.press(`${MOD}+c`);
       await expect(toast(ada)).toContainText("Copied Draft");

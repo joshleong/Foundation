@@ -71,7 +71,7 @@ test.beforeAll(async ({ browser }) => {
 
 test("1 · the style picker is a menu of marks, each style as itself; Checklist makes a box to tick", async () => {
   const words = page.locator(`[data-rich-note="${id}"]`);
-  await words.click();
+  await words.dblclick();
   await pick(page, id, "Order filament");
   const btn = page.locator(".rich-kind-btn");
   await expect(btn).toHaveAttribute("data-kind", "p");

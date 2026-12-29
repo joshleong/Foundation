@@ -175,7 +175,7 @@ test("words copied from one note keep their formatting in another; with Shift th
 
 test("⌘C in a note with nothing selected copies its card, ⌘V pastes it; the card's menu has the three", async () => {
   const words = ada.locator(`.obj-slot[data-obj-id="${ids.bare}"] .note-rendered`);
-  await words.click();
+  await words.dblclick();
   await ada.keyboard.press("End");
   const before = (await notes(ada)).length;
   await ada.keyboard.press(`${MOD}+C`);
