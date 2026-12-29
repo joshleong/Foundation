@@ -29,6 +29,7 @@ import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type Hu
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
 import { nextName } from "../lib/nextName";
+import { canPile, onMiddle, pileUnderNote, topOf, turned } from "../lib/notePile";
 import { addToStack, applyPatch, canStack, pictures, setView, showPicture, stepStack, takeOut, type PictureView } from "../lib/mediaStack";
 
 let idCounter = 0;
@@ -135,6 +136,9 @@ export interface NoteMeta extends ObjectBase {
   /** a margin note that stands open beside its card, and the place on it it points at (protocol marginnotes.ts) */
   beside?: NoteSide;
   at?: NotePoint;
+  /** a note lying in a pile: the note on top, and its place below it (protocol NoteDoc.under; lib/notePile.ts) */
+  under?: string;
+  underAt?: number;
 }
 
 export interface MediaMeta extends ObjectBase {
@@ -423,8 +427,17 @@ export function objectsInSection(sectionId: string): AnyObject[] {
     ...Object.values(st.media),
     ...Object.values(st.panels),
   ];
-  // a margin note is drawn on its card's edge (shell/TrailMarks.tsx), not in the flow, while that card is here
-  return all.filter((o) => o.sectionId === sectionId && !(("about" in o && o.about && getObject(o.about)))).map(shown);
+  return all.filter((o) => o.sectionId === sectionId && !isTucked(o)).map(shown);
+}
+
+/**
+ * A note that is not a card of its section for now: one on another card's margin, drawn on that card's edge
+ * (shell/TrailMarks.tsx) while it is here, or one lying in a pile, under the note on top (lib/notePile.ts).
+ */
+const isNoteCard = (o: AnyObject): o is NoteMeta => "text" in o && !("panel" in o);
+export function isTucked(o: AnyObject): boolean {
+  if (!isNoteCard(o)) return false;
+  return !!(o.about && getObject(o.about)) || !!(o.under && topOf(o, state.notes));
 }
 
 /** a card as this window shows it: a folded table someone here is looking into is an open one, to its section too */
@@ -695,6 +708,10 @@ function flowAt(
   // the notes standing beside cards: a recording's own, and a margin note there is never a card of the flow
   const standing = standersOf(recorded ?? state.notes);
   if (recorded && !FLOWFORM) all = all.filter((o) => !("about" in o && o.about && recorded.some((c) => c.id === o.about)));
+  if (recorded) {
+    const notes = Object.fromEntries(recorded.filter(isNoteCard).map((n) => [n.id, n]));
+    all = all.filter((o) => !(isNoteCard(o) && o.under && topOf(o, notes)));
+  }
   if (as) all = all.map((o) => (o.id === as.id ? ({ ...o, float: as.float, side: as.side } as AnyObject) : o));
   // the two sides first: each a column from the top, the section's height shared between its cards
   let x0 = 0;
@@ -1039,15 +1056,16 @@ export function scrollFlow(sectionId: string, dy: number): boolean {
 export function stackAimAt(id: string, px: number, py: number): boolean {
   const o = getObject(id);
   const sec = o ? sectionById(o.sectionId) : null;
-  if (!o || !("media" in o) || !sec || modeOf(sec) !== "grid") return false;
+  if (!o || !("media" in o || "text" in o) || !sec || modeOf(sec) !== "grid") return false;
   const f = sectionFlow(sec.id);
   const card = sectionBaseRect(sec.virtual ? state.grid : (state.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
   const bodyH = card.h - 2 - SECTION_HEADER;
   const rest = flowAt(sec, f.availW, Number.isFinite(bodyH) ? bodyH / Math.max(0.05, f.fit) - CONTENT_PAD * 2 : Infinity, { id, float: false });
   return objectsInSection(sec.id).some((t) => {
-    if (t.id === id || !("media" in t)) return false;
+    if (t.id === id || ("media" in o ? !("media" in t) : !canPile(id, t.id, state.notes))) return false;
     const p = rest.pos.get(t.id);
     const s = rest.size.get(t.id);
+    if (p && s && "text" in t) return onMiddle({ x: px, y: py }, { ...p, ...s });
     return !!p && !!s && px >= p.x && px <= p.x + s.w && py >= p.y && py <= p.y + s.h;
   });
 }
@@ -2008,6 +2026,10 @@ export function levelUp() {
 // ---------- snap / focus ----------
 
 export function requestSnap(target: SnapTarget) {
+  // a note asked for by name (a search, a link, an agent's pointing) that lies in a pile: its pile is where it is
+  const n = target.kind === "object" ? state.notes[target.id] : undefined;
+  const top = n && topOf(n, state.notes);
+  if (top) target = { ...target, id: top.id } as SnapTarget;
   set({ snapRequest: { ...target, nonce: Math.random() } });
 }
 
@@ -3062,6 +3084,7 @@ export function moveObjectToSection(id: string, sectionId: string, at?: { wx: nu
     [found.key]: { ...(state[found.key] as Record<string, AnyObject>), [id]: { ...found.obj, sectionId, ...pos } },
     ...(inView ? { activeSectionId: sectionId, activeObjectId: id } : {}),
   } as Partial<AppState>);
+  bringPile(id, found.obj.sectionId, sectionId);
   // a card carried into another section is news to whoever reads that as a move (the Plan grid: plan/planLive.ts)
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("foundation:carried", { detail: { id, from: found.obj.sectionId, to: sectionId } }));
 }
@@ -3106,6 +3129,7 @@ export function gatherCards(ids: string[], sectionId: string, how: QuickHow): st
     });
   }
   set({ flowCarry: null, ...patch } as Partial<AppState>);
+  for (const o of cards) bringPile(o.id, o.sectionId, to);
   // as a hand's carry says it (moveObjectToSection)
   if (typeof window !== "undefined") for (const o of cards) if (o.sectionId !== to) window.dispatchEvent(new CustomEvent("foundation:carried", { detail: { id: o.id, from: o.sectionId, to } }));
   return cards.map((o) => o.id);
@@ -3380,9 +3404,87 @@ export function updateNoteText(id: string, text: string) {
 }
 
 export function removeNote(id: string) {
+  const pile = pileUnderNote(id, state.notes);
+  // the top of a pile goes and the next one takes its place
+  if (pile.length) liftOffPile(id);
   const { [id]: gone, ...rest } = state.notes;
   if (!gone) return;
   set({ notes: rest, ...focusCleanup(id) });
+}
+
+// ---------- a pile of notes (lib/notePile.ts) ----------
+
+/** where a card stands, and how large: what the top of a pile hands to the note that takes its place */
+const STANDS = ["x", "y", "w", "h", "float", "free", "side", "cell", "flowAt", "modePlace", "z"] as const;
+function standingAs(n: NoteMeta, at: NoteMeta): NoteMeta {
+  const next = { ...n } as Record<string, unknown>;
+  for (const k of STANDS) {
+    if (at[k] === undefined) delete next[k];
+    else next[k] = at[k];
+  }
+  return next as unknown as NoteMeta;
+}
+
+/** write a pile in this order, its top first, standing where `at` stands */
+function pileIn(order: string[], at: NoteMeta): Record<string, NoteMeta> {
+  const [top, ...rest] = order;
+  const { under: _u, underAt: _a, folded: _f, ...own } = state.notes[top!]!;
+  const notes = { ...state.notes, [top!]: standingAs(own, at) };
+  rest.forEach((id, i) => (notes[id] = { ...notes[id]!, under: top!, underAt: i, sectionId: at.sectionId }));
+  return notes;
+}
+
+/** the pile's order, its top first (a lone note is a pile of one) */
+export const pileOrder = (topId: string): string[] => [topId, ...pileUnderNote(topId, state.notes).map((n) => n.id)];
+
+/** note `sourceId`, with what lies under it, put on note `targetId` and its pile: it is the top one now */
+export function stackNote(targetId: string, sourceId: string): boolean {
+  if (!canPile(sourceId, targetId, state.notes)) return false;
+  const target = state.notes[targetId]!;
+  set({
+    notes: pileIn([...pileOrder(sourceId), ...pileOrder(targetId)], target),
+    activeObjectId: sourceId,
+    activeSectionId: target.sectionId,
+    focusLevel: "object",
+  });
+  return true;
+}
+
+/** turn a pile: the next note comes up (+1), or the bottom one (-1) */
+export function turnPile(topId: string, step: number): string | null {
+  const order = pileOrder(topId);
+  if (order.length < 2) return null;
+  const next = turned(order, step);
+  set({ notes: pileIn(next, state.notes[topId]!), ...(state.activeObjectId === topId ? { activeObjectId: next[0]! } : {}) });
+  return next[0]!;
+}
+
+/** the top note comes off its pile, a card of its own again; the next one takes the pile's place */
+export function liftOffPile(topId: string): string | null {
+  const [, ...rest] = pileOrder(topId);
+  if (!rest.length) return null;
+  set({ notes: pileIn(rest, state.notes[topId]!) });
+  return rest[0]!;
+}
+
+/** every note of a pile a card again: each finds a place of its own, stepped off the top one where cards lie freely */
+export function spreadPile(topId: string) {
+  const top = state.notes[topId];
+  const [, ...rest] = pileOrder(topId);
+  if (!top || !rest.length) return;
+  const notes = { ...state.notes };
+  rest.forEach((id, i) => {
+    const { under: _u, underAt: _a, cell: _c, modePlace: _m, flowAt: _o, ...own } = notes[id]!;
+    notes[id] = { ...own, float: top.float, x: top.x + (top.w + 24) * (i + 1), y: top.y };
+  });
+  set({ notes });
+}
+
+/** the pile under a note goes with it into another section */
+function bringPile(topId: string, from: string, to: string) {
+  if (from === to) return;
+  const with_ = Object.values(state.notes).filter((n) => n.under === topId && n.sectionId === from);
+  if (with_.length) set({ notes: { ...state.notes, ...Object.fromEntries(with_.map((n) => [n.id, { ...n, sectionId: to }])) } });
 }
 
 export function moveNote(id: string, x: number, y: number) {

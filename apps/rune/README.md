@@ -13,7 +13,8 @@ what Rune draws the same as the web renderer, what differs, and what isn't there
 
 ```sh
 npm run rune:build            # release -> apps/client/public/rune/ (not checked in)
-npm run rune:build -- --dev   # quicker to build, about twice the size
+npm run rune:build -- --dev   # quicker to build, about twice the size, and hot
+npm run rune:build -- --hot   # release, and hot
 ```
 
 Needs rustup (`rust-toolchain.toml` pins the toolchain Rune pins, with the wasm target) and the
@@ -26,6 +27,12 @@ cargo install wasm-bindgen-cli --version 0.2.129 --locked
 The first build compiles Rune and wgpu (about three minutes here); after that an edit rebuilds
 in about twenty seconds. `npm run build:desktop` runs it first (`--if-able`: without the toolchain
 it says so and that build has no Rune). Without a build the app says so and stays on the web renderer.
+
+**Changing how it looks needs no build.** With a hot build and `npm run dev`, save a file in
+`ui/` and the running board takes it: no Rust build, no page reload. A script that doesn't compile
+leaves the last good look up and says its file and line in the console and in Settings → Renderer.
+Only the dev server's client hands scripts over (`apps/client/src/rune/scripts.ts`), and
+`build:desktop` refuses a hot build left in `public/rune`.
 
 ## How it fits
 
@@ -81,6 +88,11 @@ camera.ts (one camera, both engines) ──▶ setCamera ──▶ two Live valu
   with its last value before asking a canvas to resolve the colour. A theme transition
   replaces those entries. Pointer lighting reads the canvas bounds once per frame.
 
+- **The look is in script** (`ui/*.rhai`, docs/rune-script.md): the grid's frame, the empty cells,
+  sections and cards are Rhai functions that build Rune's elements, and `src/script/` runs them.
+  `view.rs` draws the same parts natively: it takes over any that fail, and
+  `tests/script_parity.rs` holds the two to the same picture. The scripts are inside every build; a
+  build with the `hot` feature also takes new ones while it runs.
 - **The client decides, Rune draws.** What a section's toolbar or a card's bar offers, and what
   each button does, is `apps/client/src/rune/tools.ts` (the web toolbar's own list). Rune is
   handed `{ id, icon, tone }`, draws the icon (`view.rs` `icon`) and reports the id.
@@ -91,7 +103,9 @@ camera.ts (one camera, both engines) ──▶ setCamera ──▶ two Live valu
 ## Adding a part
 
 1. Put what it needs in the scene (`scene.ts` and `scene.rs`, and bump `SCENE_VERSION` in both).
-2. Draw it in `view.rs` with the web renderer's own values (name where each comes from).
+2. Draw it in `view.rs` with the web renderer's own values (name where each comes from), and in
+   `ui/*.rhai` the same (a field a script reads needs its getter in `script/handles.rs`, and to be
+   counted in `script/version.rs`, which doesn't build until it is). `cargo test` compares them.
 3. Report any new interaction through `bridge.rs` and handle it in `host.ts` with a store action.
 4. Check it beside the web renderer (`e2e/rune.spec.ts` takes both engines' pictures of one
    board), then move its row in `parity.ts`. A row turns to *Same* only after that.

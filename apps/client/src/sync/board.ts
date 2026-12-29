@@ -105,6 +105,8 @@ export interface PeerState {
   focus?: string | null;
   /** one of the crew: a visible agent the server runs (apps/server/src/crew.ts) */
   crew?: CrewPresence;
+  /** an agent seated in an open huddle here (apps/server/src/seatpresence.ts) */
+  seat?: import("@foundation/protocol").SeatPresence;
 }
 
 export interface CrewPresence {
@@ -125,6 +127,10 @@ export interface CrewPresence {
   doing: string;
   /** the tool step it is on reads or writes the grid; null between steps, absent from an older server */
   act?: import("@foundation/protocol").CrewAct | null;
+  /** what its attention is on, for its cursor to show; absent from an older server */
+  look?: import("@foundation/protocol").CrewLook | null;
+  /** the huddle seat it works for: one cursor for both */
+  huddleSeat?: string;
   /** where it's aiming; cell ("B3") or port when it points at something precise (point_at) */
   target: { id: string; kind: "object" | "section"; cell?: string; port?: string } | null;
   /** bring the person `to` (the asker) to `target`; a new nonce is a new ask */

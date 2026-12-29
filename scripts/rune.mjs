@@ -4,7 +4,10 @@
 // says Rune; without a build it says so and keeps the web renderer.
 //
 //   npm run rune:build          release (small; what a desktop build should carry)
-//   npm run rune:build -- --dev fast to build, about twice the size
+//   npm run rune:build -- --dev fast to build, about twice the size, and hot
+//   npm run rune:build -- --hot release, and hot
+//                               (hot: the dev server can hand it apps/rune/ui/*.rhai as they are saved,
+//                               docs/rune-script.md; a desktop build never is)
 //   --if-able                   what the desktop build runs: without the Rust toolchain it says so and
 //                               goes on (that app has no Rune and stays on the web renderer)
 //
@@ -19,6 +22,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const crate = join(root, "apps", "rune");
 const out = join(root, "apps", "client", "public", "rune");
 const dev = process.argv.includes("--dev");
+const hot = dev || process.argv.includes("--hot");
 const ifAble = process.argv.includes("--if-able");
 
 const manifest = readFileSync(join(crate, "Cargo.toml"), "utf8");
@@ -42,6 +46,13 @@ if (ifAble && (cargo.status !== 0 || have.status !== 0 || have.stdout.trim() !==
 Rune renderer: not built (needs rustup and wasm-bindgen ${bindgen}; found ${cargo.status === 0 ? cargo.stdout.trim() : "no cargo"}, ${have.status === 0 ? have.stdout.trim() : "no wasm-bindgen"}).
 This build has no Rune: Settings → Renderer will say so and the web renderer draws.
 `);
+  // a hot build left from development can be handed scripts: it never goes into an app (docs/rune-script.md)
+  let left = null;
+  try { left = JSON.parse(readFileSync(join(out, "rune.json"), "utf8")); } catch {}
+  if (left?.hot) {
+    console.error("apps/client/public/rune holds a hot build (npm run rune:build -- --dev). Remove that folder, or build it again without --dev or --hot.");
+    process.exit(2);
+  }
   process.exit(0);
 }
 if (have.status !== 0 || have.stdout.trim() !== `wasm-bindgen ${bindgen}`) {
@@ -50,7 +61,7 @@ if (have.status !== 0 || have.stdout.trim() !== `wasm-bindgen ${bindgen}`) {
 }
 
 const profile = dev ? "dev" : "release";
-run("cargo", ["build", "--target", "wasm32-unknown-unknown", ...(dev ? [] : ["--release"])], crate);
+run("cargo", ["build", "--target", "wasm32-unknown-unknown", ...(dev ? [] : ["--release"]), ...(hot ? ["--features", "hot"] : [])], crate);
 const wasm = join(crate, "target", "wasm32-unknown-unknown", dev ? "debug" : "release", "foundation_rune.wasm");
 mkdirSync(out, { recursive: true });
 run("wasm-bindgen", [wasm, "--target", "web", "--out-dir", out, "--out-name", "foundation_rune", "--no-typescript"], root);
@@ -61,5 +72,5 @@ mkdirSync(join(out, "fonts"), { recursive: true });
 for (const f of fonts) cpSync(join(crate, "fonts", f), join(out, "fonts", f));
 
 const bytes = statSync(join(out, "foundation_rune_bg.wasm")).size;
-writeFileSync(join(out, "rune.json"), JSON.stringify({ rune: rev, profile, bytes, fonts: fonts.length, builtAt: new Date().toISOString() }, null, 2) + "\n");
-console.log(`\nRune renderer (${profile}, Rune ${rev.slice(0, 8)}): ${(bytes / 1048576).toFixed(1)} MB -> apps/client/public/rune/`);
+writeFileSync(join(out, "rune.json"), JSON.stringify({ rune: rev, profile, hot, bytes, fonts: fonts.length, builtAt: new Date().toISOString() }, null, 2) + "\n");
+console.log(`\nRune renderer (${profile}${hot ? ", hot" : ""}, Rune ${rev.slice(0, 8)}): ${(bytes / 1048576).toFixed(1)} MB -> apps/client/public/rune/`);

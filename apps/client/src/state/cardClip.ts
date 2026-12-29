@@ -133,8 +133,11 @@ export function pasteCards(
   const ids = new Map<string, string>();
   const prefix = { table: "table", note: "note", map: "map", media: "media", panel: "pnl" } as const;
   for (const c of clips) ids.set(c.card.id, opts.id(prefix[c.kind]));
-  return clips.map((c, i) => {
-    const place = placeFor(c.card, target, i, opts.round);
+  // notes lying under one copied with them land where it does: only what is seen steps down from the card before
+  const tucked = (c: ClipCard) => c.kind === "note" && !!c.card.under && ids.has(c.card.under);
+  let step = 0;
+  return clips.map((c) => {
+    const place = placeFor(c.card, target, tucked(c) ? step : step++, opts.round);
     // Old clipboard entries can carry the source cell, which takes precedence over x and y in Grid mode.
     const { cell: _cell, flowAt: _flowAt, modePlace: _modePlace, z: _z, ...source } = c.card;
     const card = { ...source, ...place, id: ids.get(c.card.id)!, bornAt: opts.now };
@@ -142,6 +145,10 @@ export function pasteCards(
       const name = copyName(c.card.name, names);
       names.push(name);
       return { card: { ...(card as TableMeta), name }, cells: { ...c.cells } };
+    }
+    if (c.kind === "note" && c.card.under) {
+      const { under, underAt, ...own } = card as NoteMeta;
+      return { card: tucked(c) ? { ...own, under: ids.get(under!)!, underAt } : own };
     }
     if (c.kind === "map" && c.card.sourceTableId && ids.has(c.card.sourceTableId)) return { card: { ...(card as MapMeta), sourceTableId: ids.get(c.card.sourceTableId)! } };
     if (c.kind === "panel" && c.card.chart?.table && ids.has(c.card.chart.table)) return { card: { ...(card as PanelMeta), chart: { ...c.card.chart, table: ids.get(c.card.chart.table)! } } };

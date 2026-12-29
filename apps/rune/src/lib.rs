@@ -8,11 +8,13 @@
 pub mod bridge;
 pub mod paper;
 pub mod scene;
+pub mod script;
 pub mod view;
 
 #[cfg(target_arch = "wasm32")]
 mod web {
     use std::cell::RefCell;
+    use std::rc::Rc;
 
     use rune::{App, AppHandle, AppSpec, ImageCache, Live, Tx, Waker, WindowOptions};
     use wasm_bindgen::prelude::*;
@@ -20,6 +22,7 @@ mod web {
     use crate::bridge;
     use crate::paper::{self, Paper};
     use crate::scene::{SCENE_VERSION, Scene};
+    use crate::script::Ui;
     use crate::view::{Board, view};
 
     thread_local! {
@@ -27,11 +30,15 @@ mod web {
         /// The paper's place, moved a hair to ask for a frame when only the paper changed (its light, its
         /// grain): Rune draws when a live value moves, and not for an update that changed nothing.
         static NUDGE: Live<[f32; 2]> = Live::new([0.0, 0.0]);
+        /// The scripts that draw the board, kept across mounts: ones a dev server handed over stay.
+        static UI: Rc<Ui> = Rc::default();
         static HANDLE: RefCell<Option<AppHandle<Board>>> = const { RefCell::new(None) };
     }
 
     fn init() -> Board {
-        CAMERA.with(|(pan, zoom)| Board::new(pan.clone(), zoom.clone(), NUDGE.with(Live::clone)))
+        let mut board = CAMERA.with(|(pan, zoom)| Board::new(pan.clone(), zoom.clone(), NUDGE.with(Live::clone)));
+        board.ui = UI.with(Rc::clone);
+        board
     }
 
     fn setup(board: &mut Board, waker: Waker) {
@@ -99,6 +106,31 @@ mod web {
             if animated { tx.animated() } else { tx.instant() }
         });
         Ok(())
+    }
+
+    /// New scripts for the board, `{"file.rhai": "source"}`: "" when they compiled and draw from the
+    /// next view, else what is wrong (`script::ScriptError`) while the last good ones keep drawing.
+    #[cfg(feature = "hot")]
+    #[wasm_bindgen(js_name = setScripts)]
+    pub fn set_scripts(json: String) -> String {
+        use crate::script::ScriptError;
+        let swapped = serde_json::from_str(&json)
+            .map_err(|e| ScriptError { file: String::new(), line: 0, message: e.to_string() })
+            .and_then(|files| UI.with(|ui| ui.set_scripts(&files)));
+        match swapped {
+            Ok(()) => {
+                update_tx(|_, tx| tx.instant());
+                String::new()
+            }
+            Err(e) => serde_json::to_string(&e).unwrap_or(e.message),
+        }
+    }
+
+    /// Which scripts draw, and what went wrong since they were taken (`script::Status`).
+    #[cfg(feature = "hot")]
+    #[wasm_bindgen(js_name = scriptStatus)]
+    pub fn script_status() -> String {
+        serde_json::to_string(&UI.with(|ui| ui.status())).unwrap_or_default()
     }
 
     /// The camera, every frame it moves: draws without re-running the view.

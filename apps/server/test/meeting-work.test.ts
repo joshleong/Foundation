@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { appendSection, boardMaps, BOARD, GRID_PLACE, type HuddleWire, type PostedAgent } from "@foundation/protocol";
+import { appendSection, boardMaps, BOARD, GRID_PLACE, type HuddleWire, type PostedAgent, type SeatPresence } from "@foundation/protocol";
 import { callsByName, workOptions } from "../src/meetingSeats.ts";
 
 process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-meeting-work-"));
@@ -117,4 +117,47 @@ for (const name of ["Sage", "Wren"]) test(name + " can run the actual board tool
   assert.equal(task.section_id, r.section);
   assert.equal(task.crew_name, name);
   assert.doesNotMatch(task.prompt, /unrelated/);
+});
+
+type Aw = { user?: { name: string }; seat?: SeatPresence; crew?: { huddleSeat?: string; hue: number } };
+const presences = (board: string) => [...getBoard(board).awareness.getStates().values()] as Aw[];
+const seatsOn = (board: string) => presences(board).flatMap((s) => (s.seat ? [s.seat] : []));
+
+test("a seated agent is on the grid while it sits, a run it starts carries its seat, and it leaves with the huddle", async t => {
+  const r = room(t);
+  const host = r.connect(ada);
+  r.post(GRID_PLACE);
+  r.invite("Wren", { gridWork: true, council: { place: GRID_PLACE, seatId: "seat1" } });
+  const [seat] = seatsOn(r.board);
+  assert.deepEqual({ huddle: seat.huddle, look: seat.look, by: seat.by }, { huddle: r.portal, look: "listening", by: "Ada" });
+  const looks = new Set<string>();
+  const runs = new Set<string>();
+  getBoard(r.board).awareness.on("change", () => {
+    for (const s of seatsOn(r.board)) looks.add(s.look);
+    for (const s of presences(r.board)) if (s.crew) runs.add(`${s.crew.huddleSeat} ${s.crew.hue}`);
+  });
+  host.say('Wren, make a section called "Parts" with a table of parts.', "typed");
+  await reply(host.heard);
+  assert.ok(looks.has("thinking") && looks.has("answering"));
+  assert.deepEqual([...runs], [`${seat.id} ${seat.hue}`], "the run and the seat are one agent, in one colour");
+  seatAgent(ada, r.board, r.portal, "Wren", true);
+  assert.equal(seatsOn(r.board).length, 0, "let go");
+  r.invite("Sage", sage);
+  assert.equal(seatsOn(r.board).length, 1);
+  host.close();
+  assert.equal(seatsOn(r.board).length, 0, "the huddle ended");
+});
+
+test("a private or team-only meeting's seats are never on the grid", t => {
+  const r = room(t);
+  r.connect(ada);
+  run("insert into grid_meetings(board,portal,draft) values(?,?,?)", r.board, r.portal, JSON.stringify({ private: true, organizerId: ada.id }));
+  r.invite("Piper", { helper: "Piper" });
+  assert.equal(seatsOn(r.board).length, 0);
+  const team = room(t);
+  team.connect(ada);
+  const panel = team.objects.get(team.portal)!;
+  team.objects.set(team.portal, { ...panel, meeting: { startsAt: 1, durationMinutes: 30, teamSection: true } } as typeof panel);
+  team.invite("Piper", { helper: "Piper" });
+  assert.equal(seatsOn(team.board).length, 0);
 });

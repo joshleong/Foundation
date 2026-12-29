@@ -29,6 +29,11 @@ pub fn tint(c: Rgba, pct: f32) -> Color {
     color([c[0], c[1], c[2], c[3] * pct / 100.0])
 }
 
+/// `color-mix(in srgb, a part, b)`: `part` of `a`, the rest `b`.
+pub fn mix(a: Rgba, b: Rgba, part: f32) -> Color {
+    color(std::array::from_fn(|i| a[i] * part + b[i] * (1.0 - part)))
+}
+
 #[derive(Deserialize, Clone, Default, PartialEq, Debug)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Scene {

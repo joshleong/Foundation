@@ -1,0 +1,91 @@
+/* The bottom bar's tools as small models (components/ToolArt.tsx; DESIGN.md "The bar's tools as models"). The tones and
+   the line are the modes' own (modeArt.css); the block a tool is about stands in the select colour. Tokens only. */
+.tool-model .mode-block path { stroke-width: 0.8; }
+.tool-model .is-lit .mode-top { fill: color-mix(in srgb, var(--color-pulse) 34%, var(--art-paper)); }
+.tool-model .is-lit .mode-left { fill: color-mix(in srgb, var(--color-pulse) 62%, var(--art-paper)); }
+.tool-model .is-lit .mode-right { fill: color-mix(in srgb, var(--color-pulse) 84%, var(--art-paper)); }
+.tool-model .is-lit path { stroke: var(--color-pulse); }
+.tool-model .mode-block .tool-ink {
+  fill: none;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+}
+.tool-model .is-lit .tool-ink { stroke: var(--color-on-fill); }
+
+/* ---------- what each does, while it is pointed at (or reached by the keyboard) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+@media (hover: hover) {
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model { --go: calc(2.4 * var(--dur-rise)) var(--ease-out-soft) infinite both; }
+  /* the pencil goes along each line as it is written */
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="note"] .is-1 { animation: art-pencil var(--go); }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="note"] .tool-ink { animation: art-write var(--go); }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="note"] .tool-ink:nth-of-type(5) { animation-delay: 0.22s; }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="note"] .tool-ink:nth-of-type(6) { animation-delay: 0.44s; }
+  /* the picture leaves its tray, and the next one comes up into it */
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="media"] .is-3 { animation: art-send var(--go); }
+  /* the pin is taken up and dropped */
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="map"] .is-lit { animation: art-drop var(--go); }
+  /* the cells fill down from the header, a row at a time */
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="table"] .mode-block:not(.is-lit) { animation: art-lift var(--go); }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="table"] :is(.is-4, .is-6) { animation-delay: 0.12s; }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="table"] :is(.is-5, .is-7) { animation-delay: 0.24s; }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="table"] .is-8 { animation-delay: 0.36s; }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="voice"] .mode-block { transform-box: fill-box; transform-origin: 50% 100%; animation: art-level var(--dur-rise) var(--ease-move) infinite alternate both; }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="voice"] :is(.is-1, .is-3) { animation-direction: alternate-reverse; }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="slack"] :is(.is-0, .is-1) { animation: art-along var(--go); }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="slack"] :is(.is-2, .is-3) { animation: art-across var(--go); }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="huddle"] :is(.is-0, .is-1) { animation: art-lift var(--go); }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="huddle"] .is-lit { animation: art-lift var(--go); animation-delay: 0.4s; }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model:is([data-tool-art="app"], [data-tool-art="area"], [data-tool-art="text"]) .is-lit { animation: art-float var(--dur-rise) var(--ease-move) infinite alternate both; }
+  button:is(:hover, :focus-visible, [aria-expanded="true"]) > .tool-model[data-tool-art="video"] .is-lit { animation: art-zoom var(--dur-rise) var(--ease-move) infinite alternate both; }
+}
+}
+@keyframes art-write {
+  0% { stroke-dashoffset: 1; }
+  30%, 100% { stroke-dashoffset: 0; }
+}
+@keyframes art-pencil {
+  0% { transform: translate(-1px, -7px); }
+  20% { transform: translate(5px, -3.4px); }
+  26% { transform: translate(-3.4px, -5.4px); }
+  44% { transform: translate(2.6px, -1.8px); }
+  50% { transform: translate(-5.8px, -4px); }
+  66% { transform: translate(-2.2px, -1.8px); }
+  84%, 100% { transform: translate(0, 0); }
+}
+@keyframes art-send {
+  0%, 12% { transform: translateY(0); opacity: 1; }
+  44% { transform: translateY(-9px); opacity: 0; }
+  45% { transform: translateY(5px); opacity: 0; }
+  76%, 100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes art-drop {
+  0%, 52%, 100% { transform: translateY(0); }
+  22% { transform: translateY(-4.6px); }
+  38% { transform: translateY(0.8px); }
+}
+@keyframes art-lift {
+  0%, 40%, 100% { transform: translateY(0); }
+  16% { transform: translateY(-2.8px); }
+}
+@keyframes art-level {
+  from { transform: scaleY(0.55); }
+  to { transform: scaleY(1.12); }
+}
+@keyframes art-along {
+  0%, 50%, 100% { transform: translate(0, 0); }
+  22% { transform: translate(2.4px, 1.4px); }
+}
+@keyframes art-across {
+  0%, 50%, 100% { transform: translate(0, 0); }
+  22% { transform: translate(-2.4px, 1.4px); }
+}
+@keyframes art-float {
+  from { transform: translateY(0.6px); }
+  to { transform: translateY(-2.4px); }
+}
+@keyframes art-zoom {
+  from { transform: translate(-1.6px, -0.9px); }
+  to { transform: translate(1px, 0.6px); }
+}

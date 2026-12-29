@@ -428,6 +428,14 @@ export interface NoteDoc extends ObjectBaseDoc, NoteV7Fields {
   beside?: NoteSide;
   /** the place on that card it points at, as shares of the card's width and height; unset, the card itself */
   at?: NotePoint;
+  /**
+   * A note lying in a pile (2026-12-27): the note on top of it, which is drawn for the pile. A client that doesn't know
+   * piles draws it as the ordinary card it is; so does one that does, whenever that top note is gone, in another
+   * section or under another itself.
+   */
+  under?: string;
+  /** its place below the top one, the nearest first */
+  underAt?: number;
 }
 /** the most a margin note says */
 export const MARGIN_NOTE_CHARS = 280;

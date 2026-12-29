@@ -26,7 +26,7 @@
   box-shadow: var(--shadow-sheet);
 }
 .frame-card.text-card.has-paper:is(.ctx-active, [data-menu-for]) {
-  box-shadow: var(--shadow-picked);
+  box-shadow: var(--shadow-lit);
 }
 
 .text-inner {

@@ -45,6 +45,41 @@ export async function keepPicture(info: FrameInfo, frame: CanvasImageSource, pic
   return clip;
 }
 
+/** the most pictures brought onto the clipboard at once: it holds CLIP_MAX, and the oldest make room */
+const KEEP_AT_ONCE = 10;
+/** an SVG says no size, or a tiny one: it is drawn at least this large */
+const ICON_PX = 512;
+
+/** pictures and icons a person brings to the clipboard themselves; what isn't a picture is counted, not kept */
+export async function keepFiles(files: readonly File[]): Promise<{ kept: number; refused: number }> {
+  let kept = 0;
+  for (const file of files.filter((f) => f.type.startsWith("image/")).slice(0, KEEP_AT_ONCE)) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const [nw, nh] = [img.naturalWidth || ICON_PX, img.naturalHeight || ICON_PX];
+      const up = file.type === "image/svg+xml" ? Math.max(1, ICON_PX / Math.max(nw, nh)) : 1;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(nw * up);
+      canvas.height = Math.round(nh * up);
+      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const rect = { x: 0, y: 0, w: canvas.width, h: canvas.height };
+      const original = await crop(canvas, 0, 0, rect.w, rect.h);
+      const at = Date.now();
+      const clip: Clip = { id: clipId(at, salt()), kind: "image", at, width: rect.w, height: rect.h, name: clipFileName(at, "image", names()), title: file.name.replace(/\.[a-z0-9]+$/i, ""), source: { mode: "screen", title: file.name, rect, screen: rect, scale: 1 }, note: "", marks: [] };
+      await addClip(clip, { original, image: original, thumb: await thumbnail(original) });
+      kept++;
+    } catch {
+      /* a file that says it is a picture and can't be read as one */
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  return { kept, refused: files.length - kept };
+}
+
 /** put a picture on the system clipboard; refuses quietly where the page may not */
 export async function copyPicture(png: Blob): Promise<void> {
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
