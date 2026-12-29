@@ -285,7 +285,7 @@ test("a note's byline stays clear of its text with and without paper, even after
     await leave();
     for (const bare of [false, true]) {
       if (bare) {
-        await words.click();
+        await words.dblclick();
         await note.locator("[data-card-more]").click();
         await page.locator(".context-menu").getByRole("button", { name: /Hide the background/ }).click();
         await leave();

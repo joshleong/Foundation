@@ -48,6 +48,8 @@ import { useFullscreenCard } from "./Fullscreen";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { shortcodeAt } from "../chat/emoji";
 import { useFormatBarOpen } from "../lib/formatBar";
+import { FLOWFORM } from "../backend/line";
+import "./format-menus.css";
 
 // ---------- formatted text → markdown ----------
 
@@ -660,8 +662,8 @@ export function BlockKindRows({ current, at = -1, onAt, onPick }: { current: Blo
   );
 }
 
-/** the style menu's height (nine rows of 35 and its padding), to tell whether it fits under its button */
-const MENU_H = 9 * 35 + 12;
+/** the style menu's height (nine rows, the room round its two lines and its padding), to tell whether it fits under its button */
+const MENU_H = FLOWFORM ? 9 * 35 + 12 : 9 * 40 + 2 * 13 + 18;
 
 function BlockPicker({ current, onPick }: { current: BlockKind; onPick: (k: (typeof BLOCK_KINDS)[number]) => void }) {
   const [open, setOpen] = useState(false);
@@ -676,7 +678,7 @@ function BlockPicker({ current, onPick }: { current: BlockKind; onPick: (k: (typ
     if (!open || !btnRef.current) return setPlace(null);
     const r = btnRef.current.getBoundingClientRect();
     const room = window.innerHeight - floorInsets().bottom - 8;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - 240));
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - (FLOWFORM ? 240 : 280)));
     setPlace(r.bottom + 4 + MENU_H > room ? { left, bottom: window.innerHeight - r.top + 4 } : { left, top: r.bottom + 4 });
   }, [open]);
   const now = BLOCK_KINDS.find((k) => k.id === current) ?? BLOCK_KINDS[0];
@@ -830,6 +832,29 @@ function ClearGlyph() {
 
 // ---------- the note's formatted text ----------
 
+/**
+ * A note's words are one thing to pick up until they are being written in (2026-12-28, Josh: "the whole text box should
+ * be grabbable … double click to edit, or press enter to edit"): a card's words stand held (`data-held`), and this puts
+ * the caret in them, where they were pressed or at their end. A page's, a reader's or a full screen's words are not
+ * held, and this leaves them be.
+ */
+export function writeInNote(card: Element | null | undefined, at?: { clientX: number; clientY: number }): boolean {
+  const host = card?.querySelector<HTMLElement>("[data-rich-note][data-held]");
+  if (!host || host.contains(document.activeElement)) return false;
+  host.contentEditable = "true"; // now, so the caret can be placed in them; React says the same once it is written in
+  host.focus({ preventScroll: true });
+  const spot = at && document.caretRangeFromPoint?.(at.clientX, at.clientY);
+  const sel = window.getSelection();
+  if (spot && host.contains(spot.startContainer)) {
+    sel?.removeAllRanges();
+    sel?.addRange(spot);
+  } else {
+    sel?.selectAllChildren(host);
+    sel?.collapseToEnd();
+  }
+  return true;
+}
+
 export function RichNote({ note, words, page, selected = false }: { note: NoteMeta; /** its card is the selected one: its formatting is out before a caret is in it */ selected?: boolean; /** a card showing a note page (docs/notes.md): its words are the page's, written to the page's board */ words?: { text: string; write(md: string): void; history(): UndoManager | null; readOnly: boolean }; /** this is a note page's body (a page block made in it goes inside it) */ page?: string | null }) {
   const text = words ? words.text : note.text;
   const el = useRef<HTMLDivElement>(null);
@@ -865,6 +890,10 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
   // writer the complete ribbon without changing that preference.
   const barOpen = useFormatBarOpen();
   const expanded = useFullscreenCard() === note.id || (!!surface && !card);
+  /** its card is picked up by its words until they are written in (writeInNote) */
+  const held = !FLOWFORM && canWrite && !!card && !expanded;
+  /** the press on its way is a finger's: a tap writes, as it did (a finger does not pick a card up by its face) */
+  const byTouch = useRef(false);
   const barShown = canWrite && (expanded || ((focused || selected) && barOpen));
   /** where the caret was in the text, for a toolbar control that takes the focus (the style picker, the link field) */
   const range = useRef<Range | null>(null);
@@ -1042,6 +1071,15 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
     if (!canWrite) return openContextMenu(e.clientX, e.clientY, card, { kind: "Note", name, el: words?.closest(".frame-card") ?? words });
     // writing before the press (the press itself may have put the caret here on its way to the menu)
     const writing = !!words && focusBeforeMenu() === words;
+    // held words take no caret from the press: the menu acts on the line under the pointer
+    if (held && words && document.activeElement !== words) {
+      const spot = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+      if (spot && words.contains(spot.startContainer)) {
+        range.current = spot;
+        sel?.removeAllRanges();
+        sel?.addRange(spot);
+      }
+    }
     const before = writing ? range.current : null;
     const m = readMarks();
     const picked = !!range.current && !range.current.collapsed;
@@ -1148,17 +1186,35 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
         }}
         className={`note-rendered rich-text${focused ? " is-writing" : ""}`}
         onContextMenu={onContextMenu}
-        contentEditable={canWrite}
+        contentEditable={canWrite && (!held || focused)}
+        // held, it can still be reached with Tab, and by whatever gives it the caret
+        tabIndex={held ? 0 : undefined}
+        data-held={held ? "" : undefined}
+        onPointerDown={(e) => (byTouch.current = e.pointerType === "touch")}
+        onMouseDown={(e) => {
+          if (!held || document.activeElement === e.currentTarget) return;
+          // the press is the card's: no caret, no words picked out; whoever was writing elsewhere has let go
+          e.preventDefault();
+          (document.activeElement as HTMLElement | null)?.blur?.();
+        }}
         suppressContentEditableWarning
         role="textbox"
         aria-multiline
         aria-label={note.name}
-        data-placeholder={canWrite ? "Type here" : ""}
+        data-placeholder={!canWrite ? "" : held && !focused ? "Double-click to write" : "Type here"}
         data-rich-note={note.id}
         spellCheck
-        onFocus={() => {
+        onFocus={(e) => {
           setFocused(true);
           history();
+          if (held) {
+            e.currentTarget.contentEditable = "true";
+            const sel = window.getSelection();
+            if (!sel?.anchorNode || !e.currentTarget.contains(sel.anchorNode)) {
+              sel?.selectAllChildren(e.currentTarget);
+              sel?.collapseToEnd();
+            }
+          }
           if (!wrote.current && el.current) drawn.current = htmlToMarkdown(el.current);
           try {
             document.execCommand("defaultParagraphSeparator", false, "p");
@@ -1266,10 +1322,11 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
         onClick={(e) => {
           const a = (e.target as HTMLElement).closest("a[href]") as HTMLAnchorElement | null;
           // a link opens for a reader, and with ⌘/Ctrl for a writer (a plain click places the caret)
-          if (a && (!canWrite || e.metaKey || e.ctrlKey)) {
+          const resting = held && document.activeElement !== e.currentTarget;
+          if (a && (!canWrite || resting || e.metaKey || e.ctrlKey)) {
             e.preventDefault();
             void openExternal(a.href);
-          }
+          } else if (resting && byTouch.current) writeInNote(e.currentTarget.parentElement, e);
         }}
       />
       <NoteBlocks surface={surface} canWrite={canWrite} commit={commit} page={page} />

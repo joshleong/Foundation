@@ -55,3 +55,18 @@ export function onMiddle(p: { x: number; y: number }, box: { x: number; y: numbe
   const fy = (p.y - box.y) / box.h;
   return fx >= 0.2 && fx <= 0.8 && fy >= 0.12 && fy <= 0.88;
 }
+
+/**
+ * Which of the pile's notes is on top, from 0, counted from the one made first. A turn takes the pile round, so the
+ * count goes up by one with each and comes back to the first (the index on its button, StackIndex.tsx).
+ */
+export function placeInPile(order: { id: string; bornAt?: number }[]): number {
+  if (order.length < 2) return 0;
+  let first = 0;
+  order.forEach((n, i) => {
+    const f = order[first]!;
+    const [a, b] = [n.bornAt ?? 0, f.bornAt ?? 0];
+    if (a < b || (a === b && n.id < f.id)) first = i;
+  });
+  return (order.length - first) % order.length;
+}

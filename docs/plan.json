@@ -4650,6 +4650,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-28: \"I don't love the sign in pages on the server ... make login more enjoyable both on the desktop client and the web ... ask if possible which chrome client the user wants to login with\". Done: the year ring, the browser's pages on both servers, the profile list in the desktop app (a link to copy on the web), loading figures. To look at: a real Google sign-in from the installed app into each of two profiles. docs/evidence/2026-12-28_sign-in-and-loading/"
+    },
+    {
+      "id": "physical-delight",
+      "title": "Physical delight: cards, sections, the huddle, data in motion, the timeline",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-28: \"Let's bring back some of those delightful physical details to the cards and all the primitives like this\". Built: SPEC §3, docs/evidence/2026-12-28_flow-motion/ and the four 2026-12-28_delight-* folders. For a person to check: a real huddle's people in the ring, how a pile feels to pull apart, the installed app, and frame rate on a real GPU. Not done: Rhai scripts driving the motion."
     }
   ]
 }

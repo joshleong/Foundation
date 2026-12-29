@@ -431,6 +431,8 @@
   /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
      "bring up the card a little bit and focus on it for a moment when the mouse hovers over") */
   /* a hairline round a small picture or drawing, and the same inside an empty one: where a border would move what is in it */
+  /* a word said over a card, on a slip of its own */
+  --shadow-said: 0 0 0 var(--ring-w) var(--color-face-line), var(--shadow-sheet);
   --shadow-line: 0 0 0 1px var(--color-line);
   --shadow-line-strong: 0 0 0 1px var(--color-line-strong);
   --shadow-line-in: inset 0 0 0 1px var(--color-line-strong);

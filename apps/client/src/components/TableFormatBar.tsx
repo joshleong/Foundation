@@ -127,7 +127,7 @@ function usePopover(height: number) {
 }
 
 function ColourPicker({ ink, fill, onPatch }: { ink?: MarkTone; fill?: MarkTone; onPatch(p: CellFormatPatch): void }) {
-  const { open, setOpen, btnRef, place } = usePopover(118);
+  const { open, setOpen, btnRef, place } = usePopover(136);
   const row = (key: "ink" | "fill", label: string, now?: MarkTone) => (
     <div className="fmt-swatches" role="group" aria-label={label}>
       <span className="fmt-swatches-label">{label}</span>

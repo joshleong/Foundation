@@ -1,0 +1,107 @@
+/* A pile's index (StackIndex.tsx; DESIGN.md §5 "A pile of notes"): one over the other, on a sheet of its own. */
+.stack-index {
+  position: relative;
+  flex: none;
+  display: block;
+  width: var(--space-6);
+  height: var(--space-6);
+  border: var(--ring-w) solid var(--color-line-strong);
+  border-radius: var(--radius-paper);
+  /* the bar runs from the foot of the left side to the head of the right one, as in a fraction set by hand */
+  background:
+    linear-gradient(
+      to bottom right,
+      transparent calc(50% - 0.6px),
+      color-mix(in srgb, var(--color-frost) 42%, transparent) calc(50% - 0.6px) calc(50% + 0.6px),
+      transparent calc(50% + 0.6px)
+    ),
+    var(--color-raise);
+  color: var(--color-frost);
+  font: 650 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+.stack-index > :is(b, i) {
+  position: absolute;
+  font-style: normal;
+  font-weight: inherit;
+}
+.stack-index > b {
+  top: var(--space-1);
+  left: 3px;
+  animation: stack-index-turn var(--dur-pane) var(--ease-spring);
+}
+.stack-index > i {
+  right: 3px;
+  bottom: var(--space-1);
+  color: var(--color-mist);
+}
+/* two figures: a little more sheet, the same type */
+.stack-index[data-wide] {
+  width: 30px;
+}
+@keyframes stack-index-turn {
+  from {
+    translate: 0 70%;
+    opacity: 0;
+  }
+}
+/* the button that holds it: the sheet is what is pressed */
+.stack-turn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  height: var(--card-button);
+  min-width: var(--card-button);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  cursor: pointer;
+}
+.stack-turn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+.stack-turn > .stack-index {
+  transition:
+    translate var(--dur-quick) var(--ease-spring),
+    scale var(--dur-press) var(--ease-out-soft);
+}
+/* pressed on: the sheet comes up off the ones behind it, which show at its foot */
+.stack-turn::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - var(--space-4));
+  top: calc(50% - var(--space-4));
+  width: var(--space-6);
+  height: var(--space-6);
+  border: var(--ring-w) solid var(--color-line-strong);
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  opacity: 0;
+  transition:
+    opacity var(--dur-quick) var(--ease-out-soft),
+    translate var(--dur-quick) var(--ease-spring);
+}
+@media (hover: hover) {
+  .stack-turn:hover::before {
+    opacity: 1;
+    translate: var(--space-1) var(--space-1);
+  }
+  .stack-turn:hover > .stack-index {
+    translate: -1px -1px;
+  }
+}
+.stack-turn:active > .stack-index {
+  scale: 0.94;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stack-index > b {
+    animation: none;
+  }
+  .stack-turn > .stack-index,
+  .stack-turn::before {
+    transition: none;
+  }
+}

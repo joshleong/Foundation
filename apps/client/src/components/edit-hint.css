@@ -1,0 +1,137 @@
+/* What says a card of words is picked up whole, and how it is written in (EditHint.tsx, NoteView.tsx, TextView.tsx;
+   DESIGN.md §5 Card chrome). The Beta line has none of it. */
+.edit-hint {
+  position: absolute;
+  z-index: var(--z-tools);
+  left: var(--space-3);
+  bottom: var(--space-5);
+  display: grid;
+  pointer-events: none;
+}
+.edit-hint.is-below {
+  left: 50%;
+  bottom: auto;
+  top: calc(100% + var(--space-3));
+  translate: -50% 0;
+}
+.edit-hint > span {
+  grid-area: 1 / 1;
+  justify-self: start;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-said);
+  color: var(--color-mist);
+  font: 500 var(--text-11) / 1.35 var(--font-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 0 var(--space-2);
+  transition:
+    opacity var(--dur-quick) var(--ease-out-soft),
+    translate var(--dur-pane) var(--ease-spring);
+}
+.edit-hint.is-below > span {
+  justify-self: center;
+}
+.edit-hint kbd {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-paper);
+  background: color-mix(in srgb, var(--color-frost) 9%, transparent);
+  color: var(--color-frost);
+  font: inherit;
+  font-weight: 600;
+}
+.frame-anchor:is(.is-pressed, .dragging) > .frame-card > .edit-hint > .edit-hint-press,
+.frame-anchor:not(.is-pressed, .dragging, .is-resizing) > .frame-card.ctx-active > .edit-hint > .edit-hint-key {
+  opacity: 1;
+  translate: 0 0;
+}
+@media (hover: hover) {
+  .frame-anchor:not(.is-resizing):hover > .frame-card:not(.ctx-active) > .edit-hint > .edit-hint-press {
+    opacity: 1;
+    translate: 0 0;
+    transition-delay: 0.35s;
+  }
+}
+/* written in, on its way into another card, seen from afar, shown to a room: nothing to say */
+.frame-card:is(:has(.rich-text.is-writing), .is-editing, :fullscreen) > .edit-hint,
+.frame-anchor.is-over-stack > .frame-card > .edit-hint,
+:is([data-far], .is-presenting, .carry-ghost) .edit-hint {
+  display: none;
+}
+
+/* its words are the card's until they are written in: a hand over them, no letters picked out by a press */
+.rich-text[data-held][contenteditable="false"] {
+  user-select: none;
+  cursor: grab;
+}
+.rich-text[data-held][contenteditable="false"] a {
+  cursor: pointer;
+}
+.frame-anchor.dragging .rich-text[data-held] {
+  cursor: grabbing;
+}
+
+/* a note only pointed at is one thing to pick up: its paragraphs' own handles come once it is picked */
+.frame-card.note-card:not(.ctx-active):has(.rich-text[data-held]):not(:has(.note-page)) .note-block-handle {
+  display: none;
+}
+
+/* The top of a note is where a hand takes it: under the pointer the strip darkens a little, its two bars draw out and
+   the room between its name and its maker shows its grain. Nothing in it moves. */
+:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header::before {
+  content: "";
+  position: absolute;
+  z-index: var(--z-behind);
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-frost) 5%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header::after {
+  content: "";
+  order: 1;
+  flex: 1;
+  min-width: 0;
+  height: var(--space-4);
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-frost) 34%, transparent) 0.8px, transparent 1.2px) 0 0 / 6px 6px;
+  mask: linear-gradient(to right, transparent, currentColor var(--space-6), currentColor calc(100% - var(--space-6)), transparent);
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header > :is(.card-maker, .agent-pill) {
+  order: 2;
+}
+.frame-card.note-card:not(.is-bare) > .frame-header > .grip > span {
+  transition: scale var(--dur-pane) var(--ease-spring);
+}
+.frame-anchor:is(.is-pressed, .dragging) > .frame-card.note-card:not(.is-bare) > .frame-header::before,
+.frame-anchor:is(.is-pressed, .dragging) > .frame-card.note-card:not(.is-bare) > .frame-header::after {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header::before,
+  .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header::after {
+    opacity: 1;
+  }
+  :root:not([data-line="beta"]) .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header > .grip {
+    opacity: 0.9;
+  }
+  :root:not([data-line="beta"]) .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header > .grip > span {
+    scale: 1.2 1;
+  }
+}
+/* pressed by its face, the sheet gives a little before it comes up into the hand */
+.frame-anchor.is-pressed > .frame-card {
+  scale: 0.994;
+  transition: scale var(--dur-press) var(--ease-out-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .edit-hint > span,
+  .frame-card.note-card > .frame-header > .grip > span,
+  .frame-anchor.is-pressed > .frame-card {
+    transition: none;
+  }
+}

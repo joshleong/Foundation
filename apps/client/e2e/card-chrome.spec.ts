@@ -345,9 +345,8 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   await expect(s.locator(".card-pill")).toBeHidden();
   await pick(ada, ids.Long);
   await expect(s.locator(".card-pill")).toBeVisible();
-  // (the press put the caret in its words: Esc gives the caret back and the note stays picked, with its formatting out
-  // below it as long as it is (2026-12-22, Josh: "a expanded menu by default"); the formatting is checked further down)
-  await ada.keyboard.press("Escape");
+  // (the press picked it and put no caret in its words (2026-12-28), and its formatting is out below it as long as it is
+  // picked (2026-12-22, Josh: "a expanded menu by default"); the formatting is checked further down)
   await expect(s.locator(".note-rendered")).not.toHaveClass(/is-writing/);
   await expect(s.locator(".rich-bar")).toBeVisible();
   await settle(ada, 500);
@@ -407,7 +406,7 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   });
   const still = await words();
   await hover(ada, ids.Short);
-  await text.click();
+  await text.dblclick(); // a double-click writes in a note (2026-12-28)
   await expect(text).toHaveClass(/is-writing/);
   const toolbar = w.locator(".rich-bar");
   await expect(toolbar).toBeVisible();
@@ -964,7 +963,7 @@ for (const scheme of ["light", "dark"] as const) {
     // writing keeps the title inside and adds the toolbar below
     await frame(p, ids.Short);
     await hover(p, ids.Short);
-    await slot(p, ids.Short).locator(".note-rendered").click();
+    await slot(p, ids.Short).locator(".note-rendered").dblclick();
     await expect(slot(p, ids.Short).locator(".rich-bar")).toBeVisible();
     await settle(p, 500);
     await p.screenshot({ path: `${RISE_SHOTS}/11_note-writing-${tone}.png` });

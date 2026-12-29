@@ -44,6 +44,7 @@ import { camera as viewport, FAR_ZOOM, largeBoardStep, PAINTS_WHOLE, paintsScale
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
+import { FLOWFORM } from "../backend/line";
 import { HudRight, HudSearch, ToolPill } from "../shell/GridToolbar";
 import { useCouncilOpen } from "../lib/councilOpen";
 import { PeerCursors } from "../shell/Presence";
@@ -1130,6 +1131,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       const hitSection = hit && !hit.object && hit.section ? st.sections[hit.section] : null;
       // a Text is written in where it stands: framed, one line would fill the screen (TextView's double-click)
       if (!hit && obj && "line" in obj && obj.line && getUi().role !== "viewer") return;
+      // so is a note, by its words (the card says "Double-click to edit"); from too far off to read them, it comes up first
+      if (!FLOWFORM && !hit && !t.closest("[data-far]") && t.closest(".frame-body")?.querySelector("[data-rich-note][data-held]")) return;
       if (hitSection) {
         rect = sectionFocusRect(st.grid, hitSection);
         target = { kind: "section", id: hitSection.id };

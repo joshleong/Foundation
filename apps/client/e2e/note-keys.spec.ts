@@ -95,7 +95,7 @@ function suite(browserName: "chromium" | "webkit") {
 
     test("1 · written in, the note's corner stands clear above its toolbar, and pulling it keeps the caret", async () => {
       const words = ada.locator(`[data-rich-note="${id}"]`);
-      await words.click();
+      await words.dblclick();
       await expect(words).toHaveClass(/is-writing/);
       // the toolbar lands over the card's foot, 8 px of it (DESIGN §5 Card chrome, 2026-12-18): read it once it has
       const barSel = `.obj-slot[data-obj-id="${id}"] .rich-bar-slot.is-under .rich-bar`;
@@ -209,7 +209,7 @@ function suite(browserName: "chromium" | "webkit") {
 
       // writing in it, nothing picked: ⌘C is the note's; words picked: ⌘C is the words'
       const words = ada.locator(`[data-rich-note="${id}"]`);
-      await words.click();
+      await words.dblclick();
       await expect(words).toHaveClass(/is-writing/);
       await ada.keyboard.press(`${MOD}+c`);
       await expect(toast(ada)).toContainText("Copied Draft");

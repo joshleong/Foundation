@@ -52,7 +52,7 @@ test("what a person does with the band open is on it within seconds, and plays b
 
   // 1. she writes in the note
   const words = p.locator(`.obj-slot[data-obj-id="${note}"] .note-rendered`);
-  await words.click();
+  await words.dblclick();
   await p.keyboard.press("End");
   await p.keyboard.type(" and a second thought");
   await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -137,7 +137,7 @@ test("a note being written is one box: its bar on its top edge, its toolbar on i
     await words.locator("p").hover();
     await settle(p, 500);
     const y0 = await firstLine();
-    await words.locator("p").click();
+    await words.locator("p").dblclick();
     const card = slot.locator(".frame-card");
     const head = slot.locator(".frame-header");
     const toggle = card.locator("[data-format-toggle]");

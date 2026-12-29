@@ -198,6 +198,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test("1 · a press on a card's body is the body's own at 1.0, 0.6 and 0.3 with More, Remove / Keep, words and cells", async () => {
+  test.setTimeout(180_000); // three zooms of every kind of card: 84 s of the usual 90 on a busy machine
   const requestRemoval = async (slot: Locator) => {
     const pill = await selectCard(slot);
     const more = await mid(pill.locator("[data-card-more]"));
@@ -256,11 +257,15 @@ test("1 · a press on a card's body is the body's own at 1.0, 0.6 and 0.3 with M
     await ada.keyboard.press("Escape");
     await settle(ada, 300);
 
-    // ---- a note: a drag across its words selects them; the card and the grid stay
+    // ---- a note being written in (Enter; unopened, its words are the card's to be picked up by, 2026-12-28): a drag
+    // across its words selects them; the card and the grid stay
     await show(ada, ids.Words, z);
     const nb = { o: await obj(ada, ids.Words), w: await world(ada) };
     await ada.mouse.move(...(Object.values(await mid(card(ada, ids.Words))).slice(0, 2) as [number, number]), { steps: 4 });
     await settle(ada, 500);
+    await ada.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ activeObjectId: id, focusLevel: "object" }), ids.Words);
+    await ada.keyboard.press("Enter");
+    await expect(slot(ada, ids.Words).locator(".rich-text")).toBeFocused();
     const line = (await slot(ada, ids.Words).locator(".note-rendered p").first().boundingBox())!;
     await drag(ada, { x: line.x + 3 * z, y: line.y + line.height * 0.3 }, { x: Math.min(line.width - 8 * z, 260 * z), y: 0 });
     const picked = await ada.evaluate(() => getSelection()?.toString() ?? "");
@@ -268,7 +273,7 @@ test("1 · a press on a card's body is the body's own at 1.0, 0.6 and 0.3 with M
     expect("The bearing seat is reamed to H7 and the press fit holds at sixty degrees.").toContain(picked.trim());
     expect(await obj(ada, ids.Words)).toEqual(nb.o);
     expect(await world(ada)).toBe(nb.w);
-    await ada.evaluate(() => getSelection()?.removeAllRanges());
+    await ada.keyboard.press("Escape");
 
     // ---- a table: a click picks the cell
     await show(ada, ids.Sheet, z);
@@ -614,7 +619,7 @@ test.fixme("3 · a section's menu: the council, Add and Live side by side, the g
   expect(Math.abs(a.y - l.y), "side by side").toBeLessThan(1);
   expect(l.x).toBeGreaterThan(a.x + a.width - 1);
   expect(a.y).toBeGreaterThan((await box(first)).y + 20);
-  const texts = async (c: Locator) => (await c.locator(".menu-item").allInnerTexts()).map((t) => t.replace(/^\S+\s+/, "").trim());
+  const texts = async (c: Locator) => c.locator(".menu-item").evaluateAll((els) => els.map((el) => [...el.childNodes].filter((n) => !(n instanceof Element && n.matches(".menu-icon"))).map((n) => n.textContent).join("").trim())); // its icon is a drawing, not a first word
   expect(await texts(cols.nth(0))).toEqual(["Note", "Voice or video note…", "Table", "Map", "Image, video or file…", "App or web page…"]);
   expect(await texts(cols.nth(1))).toEqual(["Agents card", "Huddle", "ChatForm channel", "Slack channel", "Docker VM · light", "Kiri VM · medium", "QEMU VM · heavy", "Kubernetes cluster", "Character: 3D", "Character: mesh avatar", "Collection", "Character pipeline", "All agents on this grid"]);
 
