@@ -32,8 +32,10 @@ import { Spring, type SpringConfig } from "../physics/spring";
 import type { NeuronEnd, NeuronLane, NeuronMake, NeuronModel, NeuronSubject, NeuronSystem, NeuronTemplate } from "./model";
 import type { WireEntry } from "./history";
 import { clampTo, curvePath, fieldBottom, floatNodes, portYs, type P } from "./roads";
-import { vehicleOf, VEHICLE_SHAPES } from "./vehicles";
+import { vehicleOf, VEHICLE_SHAPES, type Vehicle } from "./vehicles";
 import { fieldsOf } from "./carries";
+import { playFlow } from "../shell/flowPlayer";
+import { LOOP_S, amountOf, type Amount } from "../shell/flowScore";
 import { ShibaRoom } from "../today/ShibaRoom";
 import { DataFigure } from "./DataFigure";
 import { CentreView } from "./CentreView";
@@ -285,6 +287,8 @@ interface NodeSpec {
   road: RoadKind;
   /** how many fields its road carries (one strand each); one when unset */
   fields?: number;
+  /** how much is on it (flowScore.ts), when that is known */
+  amount?: Amount | null;
   /** what its road says just before it meets the column */
   label: { type?: string; title: string; says?: string; bad?: boolean; busy?: boolean };
   attrs?: Record<string, string>;
@@ -425,6 +429,7 @@ function nodesOf(p: NeuronFrameProps, opened: string[], onClose: (id: string) =>
       tone: toneOf(l.type),
       road: live || state === "ok" || state === "working" ? "live" : "idle",
       fields: fieldsOf(l.value),
+      amount: amountOf(l.value),
       label: { type: l.type, title: l.label || l.port, says: work?.text ?? (live ? peek(l.value) : "nothing on it yet"), bad: state === "error", busy: state === "working" },
       attrs: { "data-neuron-lane": l.id, "data-neuron-type": l.type },
       body: (
@@ -892,6 +897,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
     </div>
   );
   const linkEls = useRef(new Map<string, SVGPathElement>());
+  const roadsEl = useRef<SVGSVGElement>(null);
 
   const stage = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -1292,7 +1298,28 @@ export function NeuronFrame(p: NeuronFrameProps) {
     </div>
   );
 
-  const roads = nodes.map((n, i) => ({ id: n.id, tone: n.tone, road: n.road, side: n.side, i, label: n.label, fields: n.fields ?? 1, vehicle: vehicleOf(n.label.type) }));
+  // the live roads run for as long as they are looked at, each a little behind the one above it
+  useEffect(() => {
+    const svg = roadsEl.current;
+    if (!svg) return;
+    // a view scrolled off the screen rests
+    let seen = true;
+    const eye = new IntersectionObserver((es) => (seen = es[es.length - 1].isIntersecting));
+    eye.observe(svg);
+    const stop = playFlow(svg, {
+      resting: () => !seen,
+      awake: ".neuron-road.is-live",
+      path: ".neuron-road-core",
+      host: ".neuron-road-traffic",
+      score: (road) => ({ kind: road.dataset.vehicle as Vehicle, amount: (Number(road.dataset.amount) || null) as Amount | null }),
+      phase: (road) => (Number(road.style.getPropertyValue("--i")) * 0.53 + 0.4) % LOOP_S,
+    });
+    return () => {
+      eye.disconnect();
+      stop();
+    };
+  }, [narrow, m.missing]);
+  const roads = nodes.map((n, i) => ({ id: n.id, tone: n.tone, road: n.road, side: n.side, i, label: n.label, fields: n.fields ?? 1, amount: n.amount ?? null, vehicle: vehicleOf(n.label.type) }));
   const hotRoad = hot ? roads.find((r) => r.id === hot) : undefined;
   wordsOf.current = new Map(roads.map((r) => [r.id, { type: r.label.type, title: r.label.title, says: r.label.says, key: `${r.label.type ?? ""}|${r.label.title}|${r.label.says ?? ""}` }]));
 
@@ -1331,9 +1358,9 @@ export function NeuronFrame(p: NeuronFrameProps) {
             style={colW ? ({ "--col-w": `${colW}px` } as React.CSSProperties) : undefined}
             data-neuron-stage={narrow ? "folded" : "open"}
           >
-            {/* the roads: under the nodes, over the paper. Vehicles run on the live ones, under each road's deck */}
+            {/* the roads: under the nodes, over the paper. What is on the live ones runs along them */}
             {!narrow && (
-              <svg className="neuron-roads" aria-hidden>
+              <svg ref={roadsEl} className="neuron-roads" aria-hidden>
                 <defs>
                   {/* the vehicles' shapes, one per kind of data: drawn once, used by every road */}
                   {Object.entries(VEHICLE_SHAPES).map(([k, d]) => (
@@ -1355,24 +1382,17 @@ export function NeuronFrame(p: NeuronFrameProps) {
                       style={{ "--tone": r.tone, "--i": r.i } as React.CSSProperties}
                       data-road={r.id}
                       data-vehicle={r.vehicle}
+                      data-amount={r.amount ?? undefined}
                     >
                       {/* a road that carries several fields is a bundle of them, one strand each */}
                       {strandsOf(r.fields).map((k) => (
                         <path key={k} className="neuron-road-strand" pathLength={1} style={{ "--k": k } as React.CSSProperties} />
                       ))}
-                      {r.road === "live" && (
-                        <g className="neuron-road-traffic">
-                          {[0, 1, 2].map((k) => (
-                            <g key={k} className="neuron-vehicle">
-                              <use href={`#${uid}-v-${r.vehicle}`} />
-                              <animateMotion dur="4.2s" begin={`${(-k * 1.4 - r.i * 0.53).toFixed(2)}s`} repeatCount="indefinite" rotate="auto">
-                                <mpath href={`#${core}`} />
-                              </animateMotion>
-                            </g>
-                          ))}
-                        </g>
-                      )}
                       <path id={core} className="neuron-road-core" pathLength={r.road === "maybe" ? undefined : 1} markerMid={r.road === "maybe" ? undefined : `url(#${uid}-way)`} />
+                      {r.road === "live" && (
+                        // what rides it is drawn by the player (shell/flowPlayer.ts), as on the grid's own lines
+                        <g className="neuron-road-traffic" />
+                      )}
                       <path className="neuron-road-hit" onPointerEnter={() => setHot(r.id)} onPointerLeave={() => setHot((h) => (h === r.id ? null : h))} />
                       {/* its words: set and fitted to its lead by draw() (fitWords); the full words are the callout's */}
                       <g className="neuron-road-text" data-neuron-label={r.id} data-words={`${r.label.type ? `${r.label.type} · ` : ""}${r.label.title}${r.label.says ? ` — ${r.label.says}` : ""}`}>

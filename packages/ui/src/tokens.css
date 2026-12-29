@@ -128,6 +128,10 @@
   --color-people-blank-ink: color-mix(in srgb, var(--color-frost) 46%, var(--color-raise));
   --color-wire: var(--color-pulse);
   --color-wire-formula: var(--color-ok);
+  /* data in motion (2026-12-28): the two marks every line carries, an amber lead that says which way and a coral body
+     that says how much; the third wears its type's own tone. Seen only while something moves */
+  --flow-lead: color-mix(in srgb, #f0ab52 calc(var(--night-hard) * 100%), #dc9742);
+  --flow-body: color-mix(in srgb, #e2636c calc(var(--night-hard) * 100%), #cd505a);
 
   /* a city from above (2026-12-23, apps/client/src/city): two fixed palettes, painted to a canvas, the one cross-faded
      to the other with the orb. By day an aerial photograph on the grid's own paper; by night graphite, and every

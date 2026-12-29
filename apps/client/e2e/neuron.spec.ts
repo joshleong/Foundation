@@ -100,13 +100,15 @@ test.afterAll(async () => {
 });
 
 test("1 · #/design: lanes by type, packets only where something flows, a connector's lists, a page that isn't live; day and night", async () => {
+  // the design page is long, and it is opened twice
+  test.setTimeout(300_000);
   for (const when of ["day", "night"] as const) {
     await ada.evaluate((n) => localStorage.setItem("foundation-night", n), when === "day" ? "0" : "1");
     await ada.goto("/#/design");
     await ada.reload();
     expect(await ada.evaluate(() => document.documentElement.classList.contains("is-night"))).toBe(when === "night");
     const demo = ada.locator('[data-design-neuron="section"]');
-    await demo.scrollIntoViewIfNeeded();
+    await demo.scrollIntoViewIfNeeded({ timeout: 60_000 });
     const view = demo.locator(".neuron");
     await expect(view.locator("[data-neuron-stage]")).toHaveAttribute("data-neuron-stage", "open");
     await expect(view.locator('[data-neuron-side="in"] .neuron-node.is-lane')).toHaveCount(2);
@@ -131,8 +133,8 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     expect(await view.locator("g.neuron-road.is-maybe .neuron-road-core").evaluateAll((ps) => ps.every((p) => !p.getAttribute("marker-mid")))).toBe(true);
     expect(await view.locator("g.neuron-road.is-maybe .neuron-road-start-dot").evaluateAll((ds) => ds.every((d) => getComputedStyle(d).fill === "none"))).toBe(true);
     // vehicles ride only a road whose source holds a value (the note's text isn't a panel's output), in its type's shape
-    await expect(view.locator('g.neuron-road[data-road="in:l1"] .neuron-vehicle')).toHaveCount(3);
-    await expect(view.locator('g.neuron-road[data-road="in:l2"] .neuron-vehicle')).toHaveCount(0);
+    await expect(view.locator('g.neuron-road[data-road="in:l1"] .flow-train')).toHaveCount(1);
+    await expect(view.locator('g.neuron-road[data-road="in:l2"] .flow-train')).toHaveCount(0);
     await expect(view.locator('g.neuron-road[data-road="in:l1"]')).toHaveAttribute("data-vehicle", "disc");
     await expect(view.locator('g.neuron-road[data-road="in:l2"]')).toHaveAttribute("data-vehicle", "capsule");
     // a live road is a bundle of threads; a wired one with nothing on it a few; a potential one none (its own dotted line)
@@ -161,7 +163,7 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     const bar = view.locator(".council-bar").first();
     expect(await bar.evaluate((e) => getComputedStyle(e).backdropFilter)).toContain("blur");
     expect(await bar.evaluate((e) => getComputedStyle(e).color)).toMatch(/^(rgba?\(255, 255, 255|color\(srgb 1 1 1)/);
-    const at = () => view.locator('g.neuron-road[data-road="in:l1"] .neuron-vehicle').first().evaluate((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; });
+    const at = () => view.locator('g.neuron-road[data-road="in:l1"] .flow-mark.is-kind').getAttribute("transform");
     const p0 = await at();
     await settle(ada, 400);
     expect(await at(), "a vehicle drives").not.toBe(p0);
@@ -328,7 +330,7 @@ test("2 · a section's header opens it: council, a wire as a lane, open ports, C
   await expect(lane.locator(".flow-sample td").first()).toHaveText("bolt M6");
   const wire = await lane.getAttribute("data-neuron-lane");
   await expect(view.locator(`[data-neuron-label="in:${wire}"]`)).toHaveAttribute("data-words", /3 of 3 rows → Parts/);
-  await expect(view.locator(`g.neuron-road[data-road="in:${wire}"] .neuron-vehicle`)).toHaveCount(3);
+  await expect(view.locator(`g.neuron-road[data-road="in:${wire}"] .flow-train`)).toHaveCount(1);
   await expect(view.locator(`g.neuron-road[data-road="in:${wire}"]`)).toHaveAttribute("data-vehicle", "hex");
   await expect(view.locator('[data-neuron-side="out"] .neuron-node.is-lane')).toHaveCount(0);
   // its open ports: the connector's in, a node with a faint road; its out, a tap on the node's edge

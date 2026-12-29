@@ -84,6 +84,7 @@ import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
 import { TOOLS } from "../shell/Tools";
 import { LinesSpecimen } from "./LinesSpecimen";
+import { FlowMotionSpecimen } from "./FlowMotionSpecimen";
 import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
 import { PipeRest } from "../shell/PipeParts";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
@@ -939,6 +940,7 @@ function DesignSections() {
 
       <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one system of lines that rests under the sections: about 1 px on the screen, there at its two ends and nearly gone between, with a small dot where it leaves and arrives. A line meets the side that faces the other card, runs in the gaps and never through a card; several into one card make one trunk that ends once; cards that touch get a short link. The pointer on a card lights its own lines and leaves the rest; on an input or output (a port's pill, or a line's dot) it also lifts the layer over the cards and steps the rest back to 10 %.">
         <LinesSpecimen />
+        <FlowMotionSpecimen />
         <ChannelSpecimen />
         <SheetSpecimen />
       </Section>

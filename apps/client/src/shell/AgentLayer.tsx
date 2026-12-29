@@ -36,6 +36,10 @@ import { parsePairs, pickedCardOf, portWiresSlice, useStoreSlice } from "../stat
 import type { BoardSync } from "../sync/board";
 import { coveredChips, foldedChips, type ChipBox, type PaperRect } from "../lib/chipPile";
 import { arrivedAt, arrivedWords, isSending, noteOutputs } from "./deliveries";
+import { playFlow } from "./flowPlayer";
+import { FLOWFORM } from "../backend/line";
+import { pipeFlow } from "./pipeFlow";
+import { scoreOf } from "./flowScore";
 import { WAY_WORDS, wayOf } from "./wireWay";
 
 const SNAP_RADIUS = 32;
@@ -565,7 +569,16 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
   // and the wires of a picked card brighten where they are, under the sections
   const lifts = (l: LinkDoc) => isHot(l) && !(hover?.paper && hover.id === l.id);
   const lifted = useLift(Boolean(selected) || d !== null || links.some(lifts));
-  if (links.length === 0 && !d && agentFocus.size === 0) return null;
+  const shown = !(links.length === 0 && !d && agentFocus.size === 0);
+  // what the lit lines carry, in motion (flowScore.ts); Beta's lines keep the one they had
+  useEffect(() => {
+    if (FLOWFORM || !shown || !layer.current) return;
+    return playFlow(layer.current, pipeFlow((g) => {
+      const from = getState().links[g.dataset.wire ?? ""]?.from;
+      return scoreOf(from && portType(from.panel, from.port), from && sourceValueOf(from));
+    }));
+  }, [shown]);
+  if (!shown) return null;
   const state = getState();
   const hovered = hover ? state.links[hover.id] : undefined;
 
