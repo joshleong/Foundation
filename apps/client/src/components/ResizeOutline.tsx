@@ -18,12 +18,14 @@ export function ResizeOutline({ shown = false }: { /** always out: `#/design`'s 
     const host = svg.current;
     const card = host?.parentElement;
     if (!host || !card) return;
-    const draw = () => {
+    let gone = false;
+    const draw = (again = true) => {
       const face = card.getBoundingClientRect();
       const k = face.width / card.offsetWidth || 1;
       const look = getComputedStyle(card);
       const box: Box = { x: 0, y: 0, w: card.offsetWidth, h: card.offsetHeight, r: parseFloat(look.borderTopLeftRadius) || 0 };
-      const pill = card.querySelector<HTMLElement>(":scope > .card-pill")?.getBoundingClientRect();
+      const hung = card.querySelector<HTMLElement>(":scope > .card-pill");
+      const pill = hung?.getBoundingClientRect();
       const tools: Box | null = pill?.width
         ? { x: (pill.left - face.left) / k, y: (pill.top - face.top) / k, w: pill.width / k, h: pill.height / k, r: pill.height / k / 2 }
         : null;
@@ -31,12 +33,18 @@ export function ResizeOutline({ shown = false }: { /** always out: `#/design`'s 
       host.style.left = `${-card.clientLeft}px`;
       host.style.top = `${-card.clientTop}px`;
       line.current?.setAttribute("d", unionOutline(grown(box, 1.5), tools && grown(tools, 1.5)));
+      // tools still on their way in are measured once more where they come to rest
+      const coming = again ? (hung?.getAnimations() ?? []) : [];
+      if (coming.length) void Promise.allSettled(coming.map((a) => a.finished)).then(() => gone || draw(false));
     };
     if (shown) {
       draw();
-      const seen = new ResizeObserver(draw);
+      const seen = new ResizeObserver(() => draw());
       seen.observe(card);
-      return () => seen.disconnect();
+      return () => {
+        gone = true;
+        seen.disconnect();
+      };
     }
     const onGrip = (e: Event) => e.target instanceof Element && e.target.matches(GRIPS) && e.target.parentElement === card;
     const over = (e: PointerEvent) => {
@@ -50,6 +58,7 @@ export function ResizeOutline({ shown = false }: { /** always out: `#/design`'s 
     card.addEventListener("pointerover", over);
     card.addEventListener("pointerout", out);
     return () => {
+      gone = true;
       card.removeEventListener("pointerover", over);
       card.removeEventListener("pointerout", out);
     };

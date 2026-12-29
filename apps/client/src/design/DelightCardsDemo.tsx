@@ -14,7 +14,7 @@ import "../components/note-pile.css";
 /** a note held still, in the grid's own markup */
 function Sheet({ name, line, state = "", picked, outline, pile, onTurn, at = 0 }: { name: string; line: string; state?: string; picked?: boolean; outline?: boolean; pile?: string[]; onTurn?(): void; at?: number }) {
   return (
-    <div className={`frame-anchor chrome-bar oncall-static ${state}`} style={{ width: 240 }}>
+    <div className={`frame-anchor chrome-bar oncall-static ${state}`} style={{ width: 240, marginBlock: "var(--space-6) var(--space-7)" }}>
       {pile && <NotePile ids={pile} />}
       <div className={"frame-card note-card" + (picked ? " ctx-active" : "")}>
         <CardBar title={name} />

@@ -198,6 +198,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test("1 · a press on a card's body is the body's own at 1.0, 0.6 and 0.3 with More, Remove / Keep, words and cells", async () => {
+  test.setTimeout(180_000); // three zooms of every kind of card: 84 s of the usual 90 on a busy machine
   const requestRemoval = async (slot: Locator) => {
     const pill = await selectCard(slot);
     const more = await mid(pill.locator("[data-card-more]"));

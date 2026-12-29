@@ -357,7 +357,11 @@ for (const tag of ["day", "night"] as const) {
       await settle(page, 600);
       const wide = await demo.evaluate((el) => el.scrollWidth - el.clientWidth);
       expect(wide, "nothing in it runs past its side").toBeLessThanOrEqual(1);
-      await demo.screenshot({ path: `${SHOTS}/13_design-page-${tag}.png` });
+      const cards = demo.locator(".adapt-row").first();
+      await cards.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await page.mouse.move(2, 450);
+      await settle(page, 600);
+      await cards.screenshot({ path: `${SHOTS}/13_design-page-${tag}.png` });
     });
   });
 }
