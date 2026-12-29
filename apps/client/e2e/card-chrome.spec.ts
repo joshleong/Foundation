@@ -926,10 +926,9 @@ for (const scheme of ["light", "dark"] as const) {
     // A resting note, a selected note, the file toolbar and a section.
     await frame(p, ids.Long);
     await p.screenshot({ path: `${CARRIER_SHOTS}/01_card-at-rest-${tone}.png` });
-    // (a note's bar comes with its selection, 2026-12-09; Esc gives the caret back and the note stays picked, its
-    // formatting out below it, 2026-12-22, as in 2)
+    // (a note's bar comes with its selection, 2026-12-09, and its formatting is out below it, 2026-12-22; the press puts
+    // no caret in its words, 2026-12-28, as in 2)
     await pick(p, ids.Long);
-    await p.keyboard.press("Escape");
     await expect(slot(p, ids.Long).locator(".note-rendered")).not.toHaveClass(/is-writing/);
     await expect(slot(p, ids.Long).locator(".rich-bar")).toBeVisible();
     await settle(p, 500);

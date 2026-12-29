@@ -100,7 +100,7 @@ for (const scheme of ["light", "dark"] as const) {
     await ada.mouse.move(4, 450);
     await snap(ada, "section", blank.id);
     await settle(ada, 1500);
-    await ada.locator(`.section-card[data-section-id="${blank.id}"] .sec-neuron-chip`).first().evaluate((el) => (el as HTMLElement).click());
+    await ada.locator(`.section-card[data-section-id="${blank.id}"]`).getByRole("button", { name: "Neuron view of Blank" }).evaluate((el) => (el as HTMLElement).click());
     const view = ada.locator(".neuron").first();
     await expect(view.locator('[data-neuron-side="in"] [data-neuron-template]')).toHaveCount(3);
     await expect(view.locator('[data-neuron-side="out"] [data-neuron-template]')).toHaveCount(3);
