@@ -28,6 +28,8 @@ import type { AgentEvent, AgentGridView, SearchHit, UserInfo } from "@foundation
 import { CLIENT_VERSION } from "./version";
 import { FLOWFORM } from "../backend/line";
 import * as beta from "../backend/apiFlowform";
+import { readWhole, uploadInParts } from "./bigFiles";
+import { fetchCapabilities } from "./capabilities";
 import { ApiError } from "../backend/errors";
 
 export { ApiError } from "../backend/errors";
@@ -284,8 +286,17 @@ export interface UploadedFile {
 }
 
 /** Upload with progress (XHR — fetch can't report upload progress). */
-export function uploadFile(file: File, board: string, onProgress?: (f: number) => void): Promise<UploadedFile> {
+export async function uploadFile(file: File, board: string, onProgress?: (f: number) => void): Promise<UploadedFile> {
   if (FLOWFORM) return beta.uploadFile<UploadedFile>(file, board, onProgress);
+  const { fileParts } = await fetchCapabilities();
+  if (fileParts && file.size > fileParts.part) {
+    return uploadInParts<UploadedFile>(file, {
+      board,
+      type: file.type || guessMime(file.name),
+      onProgress,
+      to: { url: serverUrl, headers: authHeaders(), cookie: true, failed: (status, body) => new ApiError(status, body?.error ?? (status ? "upload failed" : "network error")) },
+    });
+  }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", serverUrl(`/api/files?board=${encodeURIComponent(board)}&name=${encodeURIComponent(file.name)}`));
@@ -345,7 +356,10 @@ export function followRun(id: string, onEvent: (e: AgentEvent) => void, signal: 
 /** fetch a file of this server's (`/files/…`) with this device's session, wherever the server is */
 export function fetchFile(path: string, init: RequestInit = {}) {
   if (FLOWFORM) return beta.fetchFile(path, init);
-  return fetch(path.startsWith("/") ? serverUrl(path) : path, { credentials: "include", ...init, headers: { ...authHeaders(), ...(init.headers ?? {}) } });
+  const get = (range?: string) =>
+    fetch(path.startsWith("/") ? serverUrl(path) : path, { credentials: "include", ...init, headers: { ...authHeaders(), ...(init.headers ?? {}), ...(range ? { range } : {}) } });
+  // someone who asked for a range gets that range
+  return new Headers(init.headers).has("range") ? get() : readWhole(get);
 }
 
 /**

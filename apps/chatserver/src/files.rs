@@ -3,8 +3,8 @@
 //! `{ file: { id, name, mime, size, width, height, url: "/files/<id>", … } }`; `GET /files/<id>` serves them; a message
 //! is posted with `files: [ids]` and carries `files: ChatFile[]` (with `w`/`h` for pictures, so nothing shifts).
 //!
-//! - **Kept in Postgres** (`chat_files.bytes`): a function on Vercel has no disk. One file holds at most 4 MB
-//!   (Vercel's request body limit is 4.5 MB).
+//! - **Kept in Postgres** (`chat_files.bytes`): a function on Vercel has no disk. One request carries at most 4 MB
+//!   (Vercel's limit is 4.5 MB, each way); a bigger file goes up and comes down in parts (`big_files.rs`).
 //! - **Who may open one**: whoever uploaded it, and anyone who can read a message (not removed) that carries it.
 //!   Nobody else, admins included; to them it answers like a missing file.
 //! - **Archived, never deleted**: there is no route that removes a file, and removing a message keeps its files' rows.
@@ -36,7 +36,7 @@ use crate::{
     util::{new_id, now_ms},
 };
 
-/// one file: 4 MB (Vercel refuses a request body over 4.5 MB before this server sees it)
+/// one request's file: 4 MB (Vercel refuses a request body over 4.5 MB before this server sees it)
 pub const FILE_MAX: usize = 4 * 1024 * 1024;
 /// files on one message (packages/protocol CHAT_FILES_MAX)
 pub const FILES_MAX: usize = 12;
@@ -195,11 +195,11 @@ pub fn make_variant(bytes: &[u8], tier: u32) -> Option<Variant> {
 }
 
 #[derive(sqlx::FromRow)]
-struct Meta {
-    id: String,
+pub struct Meta {
+    pub id: String,
     name: String,
     mime: String,
-    size: i64,
+    pub size: i64,
     sha256: String,
     uploaded_by: String,
     created_at: i64,
@@ -209,9 +209,9 @@ struct Meta {
     /// the grid it was put on (grids.rs); none for a ChatForm file
     board_id: Option<String>,
 }
-const META_COLS: &str = "id, name, mime, size, sha256, uploaded_by, created_at, archived_at, width, height, board_id";
+pub const META_COLS: &str = "id, name, mime, size, sha256, uploaded_by, created_at, archived_at, width, height, board_id";
 
-fn file_json(m: &Meta) -> Value {
+pub fn file_json(m: &Meta) -> Value {
     json!({
         "id": m.id, "board_id": m.board_id.as_deref().unwrap_or("chat"), "name": m.name, "mime": m.mime, "size": m.size, "sha256": m.sha256,
         "uploaded_by": m.uploaded_by, "created_at": m.created_at, "archived_at": m.archived_at, "about": null,
@@ -226,16 +226,15 @@ pub struct UploadQuery {
 }
 
 fn too_big() -> Error {
-    http(StatusCode::PAYLOAD_TOO_LARGE, "That file is too big for this chat server: a file here holds at most 4 MB.")
+    http(StatusCode::PAYLOAD_TOO_LARGE, "That file is too big for this chat server: a file sent whole holds at most 4 MB.")
 }
 
-/// POST /api/files?board=chat&name=<name>, the raw bytes as the body, their type as Content-Type
-pub async fn upload(State(st): State<St>, headers: HeaderMap, Query(q): Query<UploadQuery>, req: Request) -> Result<Json<Value>> {
-    let user = require_user(&st, &headers).await?;
+/// where a new file goes (none: ChatForm; else the grid), if this person may put one there
+pub async fn may_add(st: &St, user: &User, board: Option<&str>) -> Result<Option<String>> {
     // ChatForm's files, or a grid's: on a grid, only someone who may change that grid adds to it
-    let grid: Option<String> = match q.board.as_deref() {
+    let grid: Option<String> = match board {
         Some("chat") => None,
-        Some(b) => match crate::grids::may_write(&st, &user, b).await? {
+        Some(b) => match crate::grids::may_write(st, user, b).await? {
             Some(true) => Some(b.to_string()),
             Some(false) => return Err(forbidden("View only: you can read that grid but not add files to it.")),
             None => return Err(bad("board: chat, or a grid on this server that you can see")),
@@ -245,6 +244,24 @@ pub async fn upload(State(st): State<St>, headers: HeaderMap, Query(q): Query<Up
     if user.role == "viewer" {
         return Err(forbidden("View only: your account can't add files"));
     }
+    Ok(grid)
+}
+
+/// a file's name as it is kept
+pub fn clean_name(said: &str) -> String {
+    let name: String = said.chars().filter(|c| !c.is_control()).take(240).collect();
+    if name.trim().is_empty() { "untitled".to_string() } else { name }
+}
+
+/// the same bytes from the same person in the same place are one file; from someone else, their own
+pub async fn same_file(db: impl sqlx::PgExecutor<'_>, sha: &str, user: &User, grid: &Option<String>) -> Result<Option<Meta>> {
+    Ok(sqlx::query_as(&format!("select {META_COLS} from chat_files where sha256 = $1 and uploaded_by = $2 and board_id is not distinct from $3 and archived_at is null order by created_at limit 1")).bind(sha).bind(&user.id).bind(grid).fetch_optional(db).await?)
+}
+
+/// POST /api/files?board=chat&name=<name>, the raw bytes as the body, their type as Content-Type
+pub async fn upload(State(st): State<St>, headers: HeaderMap, Query(q): Query<UploadQuery>, req: Request) -> Result<Json<Value>> {
+    let user = require_user(&st, &headers).await?;
+    let grid = may_add(&st, &user, q.board.as_deref()).await?;
     // read to just past the limit and no further (the answer is in words either way)
     let body = axum::body::to_bytes(req.into_body(), FILE_MAX + 1).await.map_err(|_| too_big())?;
     if body.len() > FILE_MAX {
@@ -253,13 +270,10 @@ pub async fn upload(State(st): State<St>, headers: HeaderMap, Query(q): Query<Up
     if body.is_empty() {
         return Err(bad("empty file"));
     }
-    let name: String = q.name.unwrap_or_default().chars().filter(|c| !c.is_control()).take(240).collect();
-    let name = if name.trim().is_empty() { "untitled".to_string() } else { name };
+    let name = clean_name(&q.name.unwrap_or_default());
     let mime = stored_mime(headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or(""));
     let sha: String = Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
-    // the same bytes from the same person are one file; from someone else, their own
-    let same: Option<Meta> = sqlx::query_as(&format!("select {META_COLS} from chat_files where sha256 = $1 and uploaded_by = $2 and board_id is not distinct from $3 and archived_at is null order by created_at limit 1")).bind(&sha).bind(&user.id).bind(&grid).fetch_optional(&st.db).await?;
-    if let Some(m) = same {
+    if let Some(m) = same_file(&st.db, &sha, &user, &grid).await? {
         return Ok(Json(json!({ "file": file_json(&m) })));
     }
     let dims = if mime.starts_with("image/") { probe(&body) } else { None };
@@ -352,7 +366,7 @@ fn etag_matches(headers: &HeaderMap, etag: &str) -> bool {
     })
 }
 
-fn set(h: &mut HeaderMap, k: &'static str, v: &str) {
+pub fn set(h: &mut HeaderMap, k: &'static str, v: &str) {
     if let Ok(v) = HeaderValue::from_str(v) {
         h.insert(k, v);
     }
@@ -448,6 +462,9 @@ pub async fn serve(State(st): State<St>, headers: HeaderMap, Path(id): Path<Stri
         set(&mut h, "x-image-natural-width", &w.to_string());
         set(&mut h, "x-image-natural-height", &hh.to_string());
     }
+    if m.size > FILE_MAX as i64 {
+        return crate::big_files::serve(&st, &m, range.as_deref(), h).await;
+    }
     let size = m.size.max(0) as u64;
     if let Some(Some(r)) = range.as_deref().map(|r| byte_range(r, size)) {
         let Ok((start, end)) = r else {
@@ -481,8 +498,8 @@ async fn variant(st: &St, m: &Meta, tier: u32) -> Result<Option<Variant>> {
         let mime = if k.mime == "image/png" { "image/png" } else { "image/jpeg" };
         return Ok(Some(Variant { mime, width: k.width as u32, height: k.height as u32, natural: (k.natural_width as u32, k.natural_height as u32), alpha: k.alpha, bytes: k.bytes }));
     }
-    let (bytes,): (Vec<u8>,) = sqlx::query_as("select bytes from chat_files where id = $1").bind(&m.id).fetch_one(&st.db).await?;
     let Ok(_permit) = st.decodes.acquire().await else { return Ok(None) };
+    let bytes = crate::big_files::whole(st, m).await?;
     let made = tokio::task::spawn_blocking(move || make_variant(&bytes, tier)).await.ok().flatten();
     let Some(v) = made else { return Ok(None) };
     sqlx::query("insert into chat_file_variants (sha256, w, mime, width, height, natural_width, natural_height, alpha, bytes) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict do nothing")

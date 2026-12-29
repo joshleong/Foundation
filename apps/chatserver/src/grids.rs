@@ -518,6 +518,7 @@ pub async fn capabilities(State(st): State<St>) -> Json<Value> {
         "timeline": true,
         "gridImportHistory": true,
         "gridImportMedia": true,
+        "fileParts": crate::big_files::said(),
         "tools": false,
     }))
 }
@@ -531,7 +532,7 @@ pub async fn server_info(State(st): State<St>, headers: HeaderMap) -> Result<Jso
         "you": "elsewhere",
         "serves": ["grids", "files", "chat"],
         // what a Foundation server of its own has and this one doesn't, for the server panel
-        "limits": "This server shares Grids, live Huddles, saved reviews, Council seats, files (4 MB each) and ChatForm. A local companion runs invited Council members. Grid edits have a shared timeline. Search and machines need a full Foundation server.",
+        "limits": "This server shares Grids, live Huddles, saved reviews, Council seats, files (256 MB each) and ChatForm. A local companion runs invited Council members. Grid edits have a shared timeline. Search and machines need a full Foundation server.",
         "signIn": { "google": st.cfg.google_ready(), "invite": false, "email": false },
         "secure": st.cfg.public_url.starts_with("https://"),
     });
