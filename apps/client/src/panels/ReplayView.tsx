@@ -17,6 +17,7 @@
  * stream only), so every tile's sound on is the room once, never doubled. The sound switch mutes them all.
  */
 
+import { Loading } from "../components/Loading";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
@@ -1010,7 +1011,7 @@ export function GridPlayback({ data, clock, sound, srcFor, small }: Pick<StagePr
 export function SessionReplay({ sessionId, readOnly = false, autoPlay = false, startAt }: { sessionId: string; readOnly?: boolean; autoPlay?: boolean; startAt?: number | null }) {
   // A meeting can still be receiving its last uploads when someone opens history.
   const { data, why, locked } = useReplay(sessionId, readOnly);
-  if (!data) return <div className="rp-wrap">{why ? <p className="rp-note">{locked ? "This session isn't one you can replay." : why}</p> : <p className="rp-note">Opening the replay…</p>}</div>;
+  if (!data) return <div className="rp-wrap">{why ? <p className="rp-note">{locked ? "This session isn't one you can replay." : why}</p> : <p className="rp-note"><Loading size="small">Opening the replay…</Loading></p>}</div>;
   return <SessionReplayView data={data} still={readOnly} autoPlay={autoPlay} startAt={startAt} />;
 }
 
@@ -1128,7 +1129,7 @@ const dayName = (at: number) => {
 export function ReplayBody({ panel }: { panel: PanelMeta }) {
   const { data, locked, why } = useReplay(panel.sessionId);
   if (locked || (!data && why)) return <ClockCardLocked why={locked ? null : why} />;
-  if (!data) return <div className="rp-clock is-loading">Opening the replay…</div>;
+  if (!data) return <div className="rp-clock is-loading"><Loading size="small">Opening the replay…</Loading></div>;
   return <ClockCard panel={panel} data={data} />;
 }
 

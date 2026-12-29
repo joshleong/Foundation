@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
+    signin_page::Tone,
     St,
     error::{Error, Result, bad, forbidden, http},
     util::{color_for, hash_token, new_id, now_ms, random_token},
@@ -285,13 +286,18 @@ pub fn page_headers(res: &mut Response) {
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
 }
 
-/// a plain page for a sign-in that ended in the browser (its words are escaped here)
+/// a plain page for a sign-in that ended in the browser (its words are escaped there: signin_page.rs)
 pub fn page_with(status: StatusCode, title: &str, body: &str) -> Response {
-    let (title, body) = (html_escape(title), html_escape(body));
-    let html = format!(
-        "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>{title}</title><body style=\"font:15px/1.5 system-ui;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#222\"><h1 style=\"font-size:20px\">{title}</h1><p>{body}</p></body>"
-    );
-    let mut res = (status, html).into_response();
+    end_page(status, title, body, if status.is_success() { Tone::Ok } else { Tone::Bad })
+}
+
+/// one where the person said no, so nothing was done
+pub fn quiet_page(title: &str, body: &str) -> Response {
+    end_page(StatusCode::OK, title, body, Tone::Quiet)
+}
+
+fn end_page(status: StatusCode, title: &str, body: &str, tone: Tone) -> Response {
+    let mut res = (status, crate::signin_page::end(title, body, tone)).into_response();
     page_headers(&mut res);
     res
 }

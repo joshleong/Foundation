@@ -9,6 +9,7 @@
  * reads; the title and the words stay theirs to look at.
  */
 
+import { Loading } from "../components/Loading";
 import { useEffect, useState } from "react";
 import { useFullGridServer } from "../lib/capabilities";
 import { NOTE_BODY } from "@foundation/protocol";
@@ -125,7 +126,7 @@ export function NotePage({ space, onRename }: { space: BoardRow; onRename(name: 
           }}
         />
         <div className="note-inner note-page-body" data-size={body?.size ?? "m"}>
-          {body ? <RichNote note={{ ...body, name: space.name }} page={space.id} /> : <div className="note-page-wait">Opening the note…</div>}
+          {body ? <RichNote note={{ ...body, name: space.name }} page={space.id} /> : <div className="note-page-wait"><Loading size="small">Opening the note…</Loading></div>}
         </div>
       </div>
     </div>
@@ -201,7 +202,7 @@ export function GridNoteFull({ board, noteId, gridName }: { board: string; noteI
           {note?.name ?? "A note"}
         </div>
         <div className="note-inner note-page-body" data-size={note?.size ?? "m"}>
-          {note ? <RichNote note={note} /> : <div className="note-page-wait">{st.sections && Object.keys(st.sections).length ? "This note isn't on the grid any more." : "Opening the note…"}</div>}
+          {note ? <RichNote note={note} /> : <div className="note-page-wait">{st.sections && Object.keys(st.sections).length ? "This note isn't on the grid any more." : <Loading size="small">Opening the note…</Loading>}</div>}
         </div>
       </div>
     </div>

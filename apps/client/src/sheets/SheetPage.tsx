@@ -20,6 +20,7 @@
  * Rows are drawn only where they are looked at, so a pulled list of two thousand rows scrolls as a short one.
  */
 
+import { Loading } from "../components/Loading";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { cellFormatAt, formatCellNumber, toCsv } from "@foundation/protocol";
 import { workbook, parseFileRaw, parseImageRaw, isLinkRaw, type Precedent } from "../engine/workbook";
@@ -83,7 +84,7 @@ export function SheetPage({ board, tableId, gridName }: { board: string; tableId
           <BackToGrid onClick={close} />
         </div>
       </header>
-      {table ? <Sheet key={tableId} board={board} table={table} st={st} close={close} scroller={scroller} /> : <div className="note-page-wait sheet-wait">{Object.keys(st.sections).length ? "This table isn't on the grid any more." : "Opening the table…"}</div>}
+      {table ? <Sheet key={tableId} board={board} table={table} st={st} close={close} scroller={scroller} /> : <div className="note-page-wait sheet-wait">{Object.keys(st.sections).length ? "This table isn't on the grid any more." : <Loading size="small">Opening the table…</Loading>}</div>}
       <SheetTabs board={board} st={st} current={tableId} />
     </div>
   );

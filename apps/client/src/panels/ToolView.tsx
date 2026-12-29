@@ -7,6 +7,7 @@
  * from the card and the server's state, never stored.
  */
 
+import { Loading } from "../components/Loading";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { askedParams, boardMaps, CAD_IN_PORT, toolStatus, type ToolDoc, type ToolParamSpec, type ToolRunFile, type ToolRunState, type ToolSpec, type ToolStatus } from "@foundation/protocol";
 import { addLink, addPanel, getState, updatePanel, type PanelMeta } from "../state/store";
@@ -374,14 +375,14 @@ function FilePeek({ file, onBack }: { file: ToolRunFile; onBack: () => void }) {
       {err ? (
         <div className="ftool-peek-err">Couldn't open it: {err}</div>
       ) : svg ? (
-        pic ? <img className="ftool-peek-pic" src={pic} alt={file.name} draggable={false} /> : <div className="ftool-peek-wait">Opening…</div>
+        pic ? <img className="ftool-peek-pic" src={pic} alt={file.name} draggable={false} /> : <div className="ftool-peek-wait"><Loading>{`Opening ${file.name}…`}</Loading></div>
       ) : text !== null ? (
         <pre className="ftool-peek-text" data-tool-peek-text>
           {text}
           {file.bytes > 65536 ? `\n… the first 64 KB of ${sizeOf(file.bytes)}: Download has all of it` : ""}
         </pre>
       ) : (
-        <div className="ftool-peek-wait">Opening…</div>
+        <div className="ftool-peek-wait"><Loading>{`Opening ${file.name}…`}</Loading></div>
       )}
     </div>
   );
