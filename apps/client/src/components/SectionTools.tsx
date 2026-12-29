@@ -407,7 +407,7 @@ function RunTools({ section, hostable, open, className, words }: { section: Sect
 }
 
 /** an app or page: a window with its bar */
-function AppGlyph() {
+export function AppGlyph() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <rect x="1.75" y="2.5" width="12.5" height="11" rx="1.75" />

@@ -82,7 +82,7 @@ import { SectionLayoutEditor } from "../components/SectionLayoutEditor";
 import { arrange, carryTo, cellAtPx, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
 import type { FlowLattice as Lattice } from "../state/store";
 import type { GridPlace, SectionLayout } from "@foundation/protocol";
-import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
+import { AppGlyph, ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
 import { TOOLS } from "../shell/Tools";
@@ -4429,23 +4429,41 @@ function SectionRibbonSpecimens() {
         <span className="section-coords">{place}</span>
         <span className="section-count">3</span>
         <div className="sec-face-tools">
+          {!FLOWFORM && (
+            <span className="sec-run">
+              <span className="sec-run-tool">
+                <NeuronGlyph size={16} />
+                <span>Neuron</span>
+              </span>
+              <span className="sec-run-tool">
+                <span className="sec-foot-glyph"><AppGlyph /></span>
+                <span>App</span>
+              </span>
+              <span className="sec-run-tool">
+                <span className="sec-foot-glyph"><VmGlyph /></span>
+                <span>VM</span>
+              </span>
+            </span>
+          )}
           <span className="sec-face-btn sec-menu is-on">
             <SectionToolsGlyph />
           </span>
         </div>
       </div>
       {head(more)}
-      <div className="section-foot is-out">
-        <span className="sec-foot-tool">
-          <span className="sec-foot-glyph">
-            <VmGlyph />
+      {FLOWFORM && (
+        <div className="section-foot is-out">
+          <span className="sec-foot-tool">
+            <span className="sec-foot-glyph">
+              <VmGlyph />
+            </span>
+            VM
           </span>
-          VM
-        </span>
-        <span className="sec-foot-tool">
-          <span className="sec-foot-glyph">◳</span>Open an app
-        </span>
-      </div>
+          <span className="sec-foot-tool">
+            <span className="sec-foot-glyph">◳</span>Open an app
+          </span>
+        </div>
+      )}
     </div>
   );
   return (
@@ -4454,8 +4472,8 @@ function SectionRibbonSpecimens() {
         {section(960, 240, "Design", "B1")}
         <div className="effect-label">
           A press on its menu, top right (only the menu; the pointer resting on it puts nothing out): the head pushes in from the panel's
-          top, one line (its shape · what you add · its marks · Archive and Delete), and the foot from its bottom, both inside the section; what's on
-          it zooms out from its top a little, no further than 98% (what's left runs under the foot), easing in and settling, no spring. The menu again, or
+          top, one line (its shape · what you add · its marks · Archive and Delete), inside the section; what it opens into (Neuron, App, VM) is on its face, one press each; what's on
+          it zooms out from its top a little, no further than 98%, easing in and settling, no spring. The menu again, or
           Esc, puts it away
         </div>
       </div>
