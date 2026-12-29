@@ -87,7 +87,7 @@ test("with less motion asked for, nothing on the bar moves", async ({ browser })
   await open(browser, false);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await media().hover();
-  expect(await media().locator(".mode-block").evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName))).toEqual(Array(6).fill("none"));
+  expect(await media().locator(".tool-model *").evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).animationName))])).toEqual(["none"]);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect.poll(() => media().locator(".mode-block.is-3").evaluate((e) => getComputedStyle(e).animationName)).toBe("art-send");
+  await expect.poll(() => media().locator(".art-accent").evaluate((e) => getComputedStyle(e).animationName)).toBe("art-rise");
 });

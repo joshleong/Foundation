@@ -81,7 +81,8 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   expect(last).toBeGreaterThan(0);
 
   // More opens the sheet: one tile per folded tool, the first one focused, on the screen inside the window
-  id = await widen(page, 440);
+  // (at 360: at 440 all of it had room already, before the neuron view left the head, and there was no More to press)
+  id = await widen(page, 360);
   await openHead(page, card);
   const n = (await fit(page, id)).more;
   await card.locator("[data-sec-more]").click();
@@ -150,12 +151,12 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await settle(page, 400);
 
   // one button for all of it, none of the old two
-  // (since 2026-12-09 it stands on the section's foot bar, with Open an app)
-  const vm = card.locator('.section-foot [data-tool="vm"], .section-tools [data-tool="vm"]');
+  // (since 2026-12-28 it stands on the section's face, with its neuron view and App)
+  const vm = card.locator('[data-sec-run] [data-tool="vm"], .section-tools [data-tool="vm"]');
   await expect(vm).toHaveCount(1);
   await openHead(page, card);
   await settle(page, 500);
-  await expect(card.locator('.section-tools [aria-label*="WildOS"], .section-foot [aria-label*="WildOS"]')).toHaveCount(0);
+  await expect(card.locator('.section-tools [aria-label*="WildOS"], [data-sec-run] [aria-label*="WildOS"]')).toHaveCount(0);
 
   const panels = () => page.evaluate(() => Object.values((window as any).__foundation.getState().panels).filter((p: any) => p.panel === "machine").map((p: any) => ({ id: p.id, engine: p.machine?.engine ?? null, wantVm: Boolean(p.machine?.wantVm) })));
   const before = (await panels()).map((p) => p.id);

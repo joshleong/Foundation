@@ -3,26 +3,30 @@
  * there, between the two neighbours, and what is past the line slides along (store.ts addSectionOnLine).
  *
  * One bead stands on the lit line a little way from the pointer and stays put while the pointer comes to it, clear of
- * the knob that drags the line. Where the line runs on past these two neighbours a second one puts a low section
- * across all of it: a band between one part of the grid and the next. Resting on either lights the stretch of road
- * the new section would open in, so what it does is seen before it's pressed.
+ * the knob that drags the line. Where the line runs on past these two neighbours a second one, for a low section
+ * across all of it, comes out of the first while the pointer or the keyboard is on it (2026-12-28, Josh: "the new
+ * section row add I think should show up when you roll over the plus button"). Either one shows the section it would
+ * make, at its size and in its place, before it is pressed (NewSectionGhost.tsx).
  *
  * It is drawn in the line's own grab area (GridGutters), in screen px at any zoom. Never drawn for a viewer.
  */
 
 import { useState, type CSSProperties } from "react";
+import { NewSectionGhost, type GhostSpan } from "./NewSectionGhost";
 import "./line-bead.css";
 
 type Axis = "col" | "row";
 type What = "here" | "across";
+/** the section a + would make: its face in the grab area's own px, its place, what it starts with */
+export interface LineAdd { box: { left: number; top: number; width: number; height: number }; span: GhostSpan; starts: string }
 
 export function LineBead({
   axis,
   at,
   zoom,
-  road,
   here,
   across,
+  pushes,
   kept,
   onAdd,
 }: {
@@ -30,11 +34,11 @@ export function LineBead({
   /** along the grab area, world px */
   at: number;
   zoom: number;
-  /** the room between the sections either side, world px */
-  road: number;
-  /** what each would take, along the grab area, world px; `across` only where it is more than `here` */
-  here: { from: number; size: number };
-  across: { from: number; size: number } | null;
+  /** what each would make; `across` only where it is more than `here` */
+  here: LineAdd;
+  across: LineAdd | null;
+  /** there are sections past the line, which slide along */
+  pushes: boolean;
   /** its line is picked: it stays, and the keys work */
   kept: boolean;
   onAdd: (what: What) => void;
@@ -67,10 +71,7 @@ export function LineBead({
   return (
     <>
       {ghost && (
-        <div
-          className="line-bead-ghost"
-          style={col ? { top: ghost.from, height: ghost.size, width: road, left: `calc(50% - ${road / 2}px)` } : { left: ghost.from, width: ghost.size, height: road, top: `calc(50% - ${road / 2}px)` }}
-        />
+        <NewSectionGhost key={over} side={col ? "right" : "below"} zoom={zoom} pushes={pushes} name={over === "across" ? (col ? "New column" : "New row") : undefined} {...ghost} />
       )}
       <div className={`line-bead line-bead-${axis}${kept ? " is-kept" : ""}`} style={{ [col ? "top" : "left"]: at, "--px": `${1 / zoom}px` } as CSSProperties}>
         {bead("here", col ? "Add a section between these two columns" : "Add a section between these two rows", "Enter")}

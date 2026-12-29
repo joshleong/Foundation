@@ -382,6 +382,7 @@ import { TimelineDemo } from "../timeline/TimelineDesign";
 import { DelightTimelineDemo } from "./DelightTimelineDemo";
 import { TextDemo } from "./TextDemo";
 import { SectionLinesDemo, TableFoldDemo } from "./SectionLinesDemo";
+import { NewSectionDemo } from "./NewSectionDemo";
 import { BackToGrid } from "../components/BackToGrid";
 
 const SURFACES = ["void", "abyss", "panel", "raise", "carrier", "carrier-faint", "carrier-grab", "face-line"];
@@ -2178,6 +2179,7 @@ function DesignSections() {
 
       <Section title="Section lines" note="2026-12-07, Josh: “a thinner blue line … very light and possibly dashed when showing over a section that is inbetween it, and it should be contiguous”. The line a resize moves is a guide, not an object: one hairline, 1.5 px on the screen at any zoom, from the boundary's first track to its last, over the sections and their cards and under its knob. Solid in the road between sections (--adjust-line, the focus colour at 60 %); across a section that spans it, dashed 4 on 4 off and lighter (--adjust-line-through, 30 %). No ring, no glow, no scaling, and nothing else lights with it. Picked to move with others it is the same hairline in --select with a soft 1.5 px edge. Night: the same line in the room's white.">
         <SectionLinesDemo />
+        <NewSectionDemo />
       </Section>
 
       <Section title="A table, folded" note="A table's bar carries a chevron at its head, after the grip (2026-12-23, the owner: tables can be collapsed). Pressed, the sheet goes: its height and ink ease together over --dur-pane and the card narrows to 464 at most, five cells of the grid. Folded, the bar says the table's name and, at its right in mist 12, its size in words. Folding is the table's own, for everyone; a viewer opens one for themself and nothing is written. What reads it (a chart, a map, a formula) goes on reading. A section's menu folds or opens all of its tables. Reduced motion: at once.">
