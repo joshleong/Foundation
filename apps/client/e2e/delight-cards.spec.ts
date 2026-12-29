@@ -338,5 +338,16 @@ for (const tag of ["day", "night"] as const) {
       await expect(card(t).locator("textarea.text-field")).toBeFocused();
       await page.keyboard.press("Escape");
     });
+
+    test("7 · #/design shows them", async () => {
+      await page.goto("/#/design");
+      const demo = page.locator("[data-delight-cards-demo]");
+      await expect(demo).toBeVisible({ timeout: 60_000 });
+      await demo.scrollIntoViewIfNeeded();
+      await settle(page, 600);
+      const wide = await demo.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(wide, "nothing in it runs past its side").toBeLessThanOrEqual(1);
+      await demo.screenshot({ path: `${SHOTS}/13_design-page-${theme}.png` });
+    });
   });
 }
