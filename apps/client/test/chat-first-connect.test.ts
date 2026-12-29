@@ -7,10 +7,11 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import type { ChatMessage, ChatPage } from "@foundation/protocol";
+import { loadNext } from "./loadHook.ts";
 
 const hooks = registerHooks({
   load(url, ctx, next) {
-    const r = next(url, ctx);
+    const r = loadNext(url, ctx, next);
     // Vite's own: nothing is set in this build
     return url.includes("/client/src/") && r.source ? { ...r, source: String(r.source).replaceAll("import.meta.env", "({})") } : r;
   },

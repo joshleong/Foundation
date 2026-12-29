@@ -62,7 +62,7 @@ async function useTools(c) {
   }
 }
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 const { WebSocketServer } = createRequire(import.meta.url)("ws");
 let line = "";
@@ -97,7 +97,8 @@ const upsert = (t) => {
   if (t.archived) send("orchestration.subscribeShell", [{ kind: "thread.removed", sequence: 1, location: "active", threadId: t.id }, { kind: "thread.updated", sequence: 2, location: "archive", thread: shell(t) }]);
   else send("orchestration.subscribeShell", [{ kind: "thread.updated", sequence: 1, location: "active", thread: shell(t) }]);
 };
-const record = (c) => { dispatched.push(c); writeFileSync(join(DIR, "dispatch.json"), JSON.stringify(dispatched)); };
+// whole or not there: a test reads it while it is written
+const record = (c) => { dispatched.push(c); const f = join(DIR, "dispatch.json"); writeFileSync(`${f}.part`, JSON.stringify(dispatched)); renameSync(`${f}.part`, f); };
 /** a project, a thread's first turn, its next turn, its stop: what each contract's commands come down to. An error's message, or nothing */
 const did = {
   project(c) {

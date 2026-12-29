@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { encodeTake } from "@foundation/protocol";
 import * as Y from "yjs";
+import { loadNext } from "./loadHook.ts";
 
 // The server and device store are stand-ins. Use the real capability parsing, FRT1 reader and playhead.
 const mocks = {
@@ -54,13 +53,7 @@ test("shared Grid history owns the range and playback, even without access to Hu
   const hooks = registerHooks({ load(url, ctx, next) {
     const mock = Object.entries(mocks).find(([id]) => url.endsWith(`/src/${id}.ts`));
     if (mock) return { format: "module", source: mock[1], shortCircuit: true };
-    // Node 22.18 gives a CommonJS package (react) no source here and then refuses that: hand it the file
-    try {
-      return next(url, ctx);
-    } catch (e) {
-      if ((e as { code?: string }).code !== "ERR_INVALID_RETURN_PROPERTY_VALUE" || !url.startsWith("file:")) throw e;
-      return { format: "commonjs", source: readFileSync(fileURLToPath(url)), shortCircuit: true };
-    }
+    return loadNext(url, ctx, next);
   } });
   t.after(() => hooks.deregister());
   const m = await import("../src/timeline/model.ts");
