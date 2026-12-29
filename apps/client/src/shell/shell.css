@@ -1177,10 +1177,12 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
 }
 .search-tile:hover .search-tile-name,
 .search-tile:focus-visible .search-tile-name,
+.search-tile.is-next .search-tile-name,
 .search-tile:focus-within .search-tile-name {
   opacity: 1;
 }
-.search-tile:hover {
+.search-tile:hover,
+.search-tile.is-next {
   box-shadow: 0 0 0 1.5px var(--color-pulse);
 }
 .search-row {
@@ -1197,6 +1199,9 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   text-align: left;
   cursor: grab;
   touch-action: none;
+}
+.search-row.is-next {
+  background: var(--color-pulse-dim);
 }
 @media (hover: hover) {
   .search-row:hover {
@@ -1937,6 +1942,12 @@ body.is-carrying * {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+/* the last place's tools fade where they stood while the row takes the new ones' width */
+.tool-run-in.is-leaving {
+  position: absolute;
+  width: max-content;
+  pointer-events: none;
 }
 /* the tools for where you are lie in a faint tray of their own, so they read as a set that comes and goes */
 .tool-run.is-place {

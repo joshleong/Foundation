@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-expect-error: a plain .mjs script, imported for its pure parts
 import { historyEntry, historyFile, shownSubject } from "../../../scripts/release.mjs";
-import { byDay, parseDescribe, releaseAt, sinceRelease, standing, tally, type HistoryRelease } from "../src/settings/history";
+import { byDay, parseDescribe, sinceRelease, standing, tally, type HistoryRelease } from "../src/settings/history";
 import { compareVersions } from "../src/settings/releases";
 
 const file = JSON.parse(readFileSync(new URL("../../../docs/releases.json", import.meta.url), "utf8")) as { releases: HistoryRelease[] };
@@ -68,12 +68,9 @@ test("the app finds itself: a CI build by its stamp, a checkout by the tag it is
   assert.equal(standing("0.3.0", null, []).kind, "unknown");
 });
 
-test("the history by day, its tally, where releases were cut and what a checkout hasn't released", () => {
+test("the history by day, its tally and what a checkout hasn't released", () => {
   assert.deepEqual(byDay(H).map((d) => [d.day, d.releases.length]), [["2026-11-26", 2], ["2026-11-25", 1]]);
   assert.deepEqual(tally(H), { releases: 3, changes: 3, since: "2026-11-25", days: 2 });
-  const at = releaseAt(H);
-  assert.equal(at(`${H[1].sha}99999`), "0.3.55");
-  assert.equal(at("fffffff"), null);
   const commits = [{ hash: "aaaaaaa1" }, { hash: "bbbbbbb2" }, { hash: `${H[0].sha}c` }, { hash: "ddddddd" }];
   assert.deepEqual(sinceRelease(commits, H[0].sha), commits.slice(0, 2));
   assert.deepEqual(sinceRelease(commits, "0000000"), []);

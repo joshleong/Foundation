@@ -396,6 +396,7 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
   useEffect(() => {
     let raf = 0;
     const lastD = new Map<string, string>();
+    const chipsSeen = new WeakMap<HTMLElement, { key: string; words: string; w: number; h: number }>();
     const written = new Map<string, PlannedRoute>();
     const thin = restWidth();
     let lastPlan = -1;
@@ -435,7 +436,8 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
         const f = roads.get(l.id);
         g.style.display = f ? "" : "none";
         // a card may have come under its chip
-        if (f?.among) delete chips.current.get(l.id)?.dataset.key;
+        const under = f?.among && chips.current.get(l.id);
+        if (under) chipsSeen.delete(under);
         if (!f || written.get(l.id) === f) continue;
         written.set(l.id, f);
         writeRoute(g, f);
@@ -459,49 +461,63 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
       }
       // the chips ride their wires at a constant size on screen
       const k = 1 / (camera.scale || 1);
+      const far = camera.scale < FAR_ZOOM;
       let restack = false;
       for (const [id, chip] of chips.current) {
         const g = groups.current.get(id);
         const hidden = !g || g.style.display === "none" || chip.dataset.x === undefined;
-        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden},${chip.dataset.run},${chip.textContent},${chip.className}`;
-        if (chip.dataset.key === key) continue;
-        chip.dataset.key = key;
+        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden},${chip.dataset.run},${chip.textContent},${chip.className},${far}`;
+        const seen = chipsSeen.get(chip) ?? { key: "", words: "", w: 0, h: 0 };
+        if (seen.key === key) continue;
+        seen.key = key;
+        chipsSeen.set(chip, seen);
         restack = true;
-        chip.style.display = hidden ? "none" : "";
+        const display = hidden ? "none" : "";
+        if (chip.style.display !== display) chip.style.display = display;
         // the words' size on screen is the same at any zoom: measured when they change, unfolded (data attributes,
         // not classes: React owns the chip's class and would take them off at its next render)
         const words = chip.textContent ?? "";
-        if (!hidden && (chip.dataset.words !== words || !Number(chip.dataset.w))) {
+        if (!hidden && (seen.words !== words || !seen.w)) {
           delete chip.dataset.mark;
           const span = chip.firstElementChild as HTMLElement | null;
-          chip.dataset.words = words;
-          chip.dataset.w = String(span?.offsetWidth ?? 0);
-          chip.dataset.h = String(span?.offsetHeight ?? 0);
+          seen.words = words;
+          seen.w = span?.offsetWidth ?? 0;
+          seen.h = span?.offsetHeight ?? 0;
         }
         // a wire shorter than its chip and 16 px shows its chip only when it or a port it lands on is pointed at
         // (DESIGN §5.1): at rest a chip never sits on a card. Its width on the paper is its screen width over the zoom
         // and one whose line runs in a gap too low for it does the same, unless it has something to say
-        const w = Number(chip.dataset.w ?? 0) * k;
-        const on = { x: Number(chip.dataset.x) - w / 2, y: Number(chip.dataset.y) - (CHIP_LIFT + Number(chip.dataset.h ?? 0)) * k, w, h: Number(chip.dataset.h ?? 0) * k };
-        const covers = chipRank(chip) < 2 && written.get(id)?.among?.some((r) => overlaps(on, r));
-        if (!hidden && (Number(chip.dataset.run ?? 0) < w + 16 * k || covers)) chip.dataset.short = "";
-        else delete chip.dataset.short;
+        const w = seen.w * k;
+        const h = seen.h * k;
+        const on = { x: Number(chip.dataset.x) - w / 2, y: Number(chip.dataset.y) - CHIP_LIFT * k - h, w, h };
+        const covers = chipRank(chip) < 2 && Boolean(written.get(id)?.among?.some((r) => overlaps(on, r)));
+        const short = !hidden && (Number(chip.dataset.run ?? 0) < w + 16 * k || covers);
+        if (short !== (chip.dataset.short !== undefined)) {
+          if (short) chip.dataset.short = "";
+          else delete chip.dataset.short;
+        }
+        // one nobody sees stays where it was: each is a layer WebKit repaints at every step of a zoom, seen or not
+        // (2026-12-21). It is placed on the frame it shows
+        if (!chipSpeaks(chip, far)) continue;
         chip.style.transform = `translate3d(${chip.dataset.x}px, ${chip.dataset.y}px, 0) scale(${k})`;
       }
       // chips whose words would lie on each other: the most important keeps its words, the others fold to their dot
       if (restack) {
         const boxes: ChipBox[] = [];
         for (const [id, chip] of chips.current) {
-          if (!chipShown(chip)) continue;
-          const w = Number(chip.dataset.w) * k;
-          const h = Number(chip.dataset.h) * k;
+          const seen = chipsSeen.get(chip);
+          if (!seen || !chipShown(chip, far)) continue;
+          const w = seen.w * k;
+          const h = seen.h * k;
           boxes.push({ id, x: Number(chip.dataset.x) - w / 2, y: Number(chip.dataset.y) - CHIP_LIFT * k - h, w, h, rank: chipRank(chip) });
         }
         // words that would lie on a card or a section's name row fold first, and no longer hold a place among the rest
-        const covered = coveredChips(boxes, paperRects());
+        const covered = coveredChips(boxes, boxes.length ? paperRects() : []);
         const folded = foldedChips(boxes.filter((b) => !covered.has(b.id)), CHIP_GAP * k);
         for (const [id, chip] of chips.current) {
-          if (folded.has(id) || covered.has(id)) chip.dataset.mark = "";
+          const mark = folded.has(id) || covered.has(id);
+          if (mark === (chip.dataset.mark !== undefined)) continue;
+          if (mark) chip.dataset.mark = "";
           else delete chip.dataset.mark;
         }
       }
@@ -814,12 +830,16 @@ function paperRects(): PaperRect[] {
   return out;
 }
 
-/** is a chip's pill on screen now (flow.css: a quiet chip at rest, and a short wire's chip, wait for the pointer) */
-function chipShown(chip: HTMLElement): boolean {
-  if (chip.style.display === "none" || chip.style.visibility === "hidden") return false;
+/** has a chip something to show (flow.css): its wire is pointed at, or it has news and the board isn't drawn small */
+function chipSpeaks(chip: HTMLElement, far: boolean): boolean {
   const c = chip.classList;
-  if (c.contains("is-hot")) return true;
-  return chip.dataset.short === undefined && !(c.contains("is-idle") && !c.contains("is-fresh"));
+  return c.contains("is-hot") || (!far && (c.contains("is-fresh") || !c.contains("is-idle")));
+}
+
+/** is a chip's pill on screen now: a short wire's waits for the pointer */
+function chipShown(chip: HTMLElement, far: boolean): boolean {
+  if (chip.style.display === "none" || chip.style.visibility === "hidden" || !chipSpeaks(chip, far)) return false;
+  return chip.dataset.short === undefined || chip.classList.contains("is-hot");
 }
 
 /** which chip keeps its words where two would meet: the wire pointed at, then news (working, waiting, failed), then what's on a wire */

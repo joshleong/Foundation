@@ -22,6 +22,7 @@ import {
   sectionRestRect,
   setSectionClock,
   startSectionEase,
+  tablePixelSize,
   type NoteMeta,
 } from "../src/state/store";
 
@@ -119,4 +120,28 @@ test("opening a section: its rect eases with the card, so wires travel with it i
   assert.deepEqual(sectionCardRect(getState().grid, S()), mid);
   now += 600;
   assert.deepEqual(sectionCardRect(getState().grid, S()), base);
+});
+
+test("a table wider than its section is drawn smaller, whole: its section never cuts its last columns or rows", () => {
+  for (const [w, h] of [[570, 450], [420, 340], [900, 450], [1200, 900]]) {
+    const S = { id: "S", name: "S", c0: 0, r0: 0, c1: 0, r1: 0 };
+    applyRemote({
+      grids: { "": { cols: [w], rows: [h] } },
+      allSections: { S },
+      notes: {},
+      // a new table: 4 columns, 8 rows
+      tables: { t: { id: "t", sectionId: "S", name: "T", x: 0, y: 0, float: false, bornAt: 1, cols: 4, rows: 8 } },
+      maps: {},
+      media: {},
+      panels: {},
+    });
+    const body = sectionBaseRect(getState().grid, getState().sections.S);
+    const r = objectWorldRect(getState().tables.t)!;
+    const own = tablePixelSize(getState().tables.t);
+    const f = sectionFlow("S");
+    assert.equal(body.w, w - 40, "the section is the size this case is about");
+    assert.equal(Math.round(r.w / f.fit), own.w, `${w}: its drawn width is its cells'`);
+    assert.ok(r.x + r.w <= body.x + body.w + 0.5, `${w}: its last column is inside`);
+    assert.ok(r.y + r.h <= body.y + body.h + 0.5, `${w}: its last row is inside`);
+  }
 });

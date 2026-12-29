@@ -158,12 +158,13 @@ function wordsOf(o: AnyObject): string {
 }
 
 /**
- * where a paste really goes: WebKit aims it at text that still holds a selection after it lost focus (a note left
- * with Esc); that text isn't being written in, so the paste is whatever has focus's
+ * where a paste really goes: a browser aims it at text that still holds a selection after it lost focus (a note left
+ * with Esc, a table's cell after a press on the paper beside it); the keys are elsewhere by then, so the paste is
+ * whatever has focus's
  */
 function aimOf(t: EventTarget | null): EventTarget | null {
   const el = t as HTMLElement | null;
-  const box = el?.closest?.<HTMLElement>("[contenteditable]:not([contenteditable='false']), input, textarea");
+  const box = el?.closest?.<HTMLElement>("[contenteditable]:not([contenteditable='false']), input, textarea, [tabindex]");
   if (!box || box.contains(document.activeElement)) return t;
   return document.activeElement ?? document.body;
 }

@@ -124,13 +124,16 @@ for (const scheme of ["dark", "light"] as const) {
     await rowIns.click();
     await expect.poll(async () => (await tables(page))[0].rows).toBe(8);
 
-    // ---- the bumps: out of the strips while the table is under the pointer ----
+    // ---- the bumps: out of the strips while the table is picked (2026-12-18, the corner tools) ----
     await page.mouse.move(4, 450);
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      (window as unknown as { __foundation: Store }).__foundation.setState({ activeObjectId: null });
+    });
     await settle(page, 300);
     const colBump = anchor.locator('[data-table-add="col"]');
     expect(Number(await colBump.evaluate((el) => getComputedStyle(el).opacity)), "tucked away at rest").toBe(0);
-    await card.hover({ position: { x: 60, y: 120 } });
+    await card.click({ position: { x: 60, y: 120 } });
     await settle(page, 300);
     expect(Number(await colBump.evaluate((el) => getComputedStyle(el).opacity))).toBe(1);
     const bump = (await colBump.boundingBox())!;

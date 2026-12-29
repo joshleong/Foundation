@@ -801,6 +801,26 @@ body.is-connecting .sec-face-tools,
   border-radius: 0 0 var(--radius-pane) var(--radius-pane);
 }
 
+/* what the body hangs from in the Mac's engine, in its place and size (lib/boardStep.ts). Its scale is written at rest
+   too: WebKit paints all that is on it again when it goes from no transform to one */
+.section-stand {
+  position: absolute;
+  inset: 42px 0 0 0;
+  transform: scale(1);
+  transform-origin: 0 0;
+  will-change: transform;
+  z-index: var(--z-content);
+}
+:where(.section-stand) > .section-body {
+  inset: 0;
+}
+/* Running text on the board breaks its lines plainly in the Mac's engine: `pretty` broke a paragraph anew at every step
+   the board is painted at (four lines at full size, six at a quarter), so notes shuffled their words as the board
+   zoomed. Three classes, to stand over each card's own rule. Titles keep `balance`, which held still. */
+.section-stand.section-stand.section-stand :is(p, li, blockquote, dd) {
+  text-wrap-style: auto;
+}
+
 /* A section that is a grid of sections draws that grid in miniature in its
    body (SectionView MiniGrid): its sections, scaled to fit, as a preview.
    Double-click opens it full-screen. The sections inside keep their own paper. */
@@ -5076,7 +5096,8 @@ body.is-file-drag :is(iframe, webview, embed, object) {
     translate var(--dur-quick) var(--ease-out-soft),
     clip-path var(--dur-quick) var(--ease-out-soft);
 }
-.section-card.is-chrome-open:not(.is-mini, .expanded) > .section-body:not(:has(.hosted-app)) {
+.section-card.is-chrome-open:not(.is-mini, .expanded) > .section-body:not(:has(.hosted-app)),
+.section-card.is-chrome-open:not(.is-mini, .expanded) > :where(.section-stand) > .section-body:not(:has(.hosted-app)) {
   translate: 0 var(--sec-head, 48px);
   clip-path: inset(0 0 calc(var(--sec-head, 48px) + 48px) 0);
 }

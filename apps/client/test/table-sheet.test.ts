@@ -200,3 +200,37 @@ test("the functions added after formula.js", () => {
   assert.equal(Math.round(calc("=NPV(0.1, 100, 100)") as number), 174);
   assert.equal(calc("=STDEV.S(2, 4, 4, 4, 5, 5, 7, 9)") !== "#NAME", true);
 });
+
+test("arithmetic and comparisons over ranges go cell by cell inside a function", () => {
+  const wb = new Workbook();
+  wb.addTable("p", "Parts", 3, 5);
+  [
+    ["Status", "Qty", "Cost"],
+    ["Open", "4", "10"],
+    ["Done", "9", "2"],
+    ["open", "6", "0.5"],
+    ["", "", ""],
+  ].forEach((row, r) => row.forEach((raw, c) => wb.setCell("p", c, r, raw)));
+  wb.addTable("s", "Sums", 1, 60);
+  let at = 0;
+  const calc = (f: string) => {
+    const r = at++;
+    wb.setCell("s", 0, r, f);
+    const cell = wb.getCell("s", 0, r);
+    return cell?.error ?? cell?.value;
+  };
+  assert.equal(calc('=SUMPRODUCT((Parts!A2:A5="Open")*(Parts!B2:B5))'), 10);
+  assert.equal(calc('=SUMPRODUCT((Parts!A2:A5="Open")*(Parts!B2:B5>5))'), 1, "two conditions");
+  assert.equal(calc('=SUMPRODUCT(--(Parts!A2:A5="Open"), Parts!B2:B5, Parts!C2:C5)'), 43);
+  assert.equal(calc('=SUMPRODUCT(Parts!A2:A5="Open")'), 0, "true and false alone are not numbers, as in Excel");
+  assert.equal(calc("=SUM(Parts!B2:B4*Parts!C2:C4)"), 61);
+  assert.equal(calc("=SUM(Parts!Qty*Parts!Cost)"), 61, "named columns");
+  assert.equal(calc("=MAX(Parts!B2:B4*2)"), 18, "one value with every cell");
+  assert.equal(calc("=SUM(Parts!B2:C4*Parts!B2:B4)"), 16 + 81 + 36 + 40 + 18 + 3, "one column across a block");
+  assert.equal(calc("=SUM(Parts!B2:B4*Parts!C2:C3)"), "#VALUE", "different sizes");
+  assert.equal(calc("=SUM(1/Parts!B2:B5)"), "#DIV/0", "a blank is zero");
+  assert.equal(calc("=Parts!B2:B4*2"), "#VALUE", "a block has no single value in a cell");
+  // a cell it reads changes: it follows
+  wb.setCell("p", 0, 2, "Open");
+  assert.equal(wb.getCell("s", 0, 0)?.value, 19);
+});

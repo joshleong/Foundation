@@ -1,5 +1,6 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
 import { cardWheel, wheelPixels } from "../lib/cardScroll";
+import { emptyCardIn } from "../lib/sectionStart";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
 import { installScrollHint, noteCardScroll } from "../lib/scrollHint";
 import { NOTCH_WAIT_MS, gestureAction, guessGesture, newGesture, notePan, pinchStep, startPinch, touchGesture, wheelMode } from "../lib/wheel";
@@ -38,6 +39,7 @@ import { sectionInset } from "@foundation/protocol";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
 import { ScreenLead } from "../screens/ScreenLead";
+import { boardSteps } from "../lib/boardStep";
 import { camera as viewport, FAR_ZOOM, largeBoardStep, PAINTS_WHOLE, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
@@ -126,7 +128,7 @@ export const FLOOR_FADE = 56;
 
 /**
  * What "frame this section" should show: the cards it holds (plus its header)
- * when they're a small part of it, the middle of it when it's empty, the whole
+ * when they're a small part of it, the "Bring work here" card when it's empty and shows one, the whole
  * card otherwise — so sparse sections come up close enough to read.
  */
 export function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s: Parameters<typeof sectionCardRect>[1]): Rect {
@@ -139,6 +141,8 @@ export function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s:
     .map((o) => objectWorldRect(o))
     .filter((r): r is NonNullable<typeof r> => Boolean(r));
   if (objs.length === 0) {
+    // blank: from its top-left corner, where its name is (the middle of it is an empty screen)
+    if (!emptyCardIn(s.id, Object.values(getState().sections))) return { ...card, w: Math.min(card.w, 1600), h: Math.min(card.h, 1200) };
     const w = Math.min(card.w, 1000);
     const h = Math.min(card.h, 700);
     return { x: card.x + (card.w - w) / 2, y: card.y + (card.h - h) / 2, w, h };
@@ -259,6 +263,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : large ? largeBoardStep(zoom.value, raster.current, moving) : 1;
         if (q !== raster.current) {
           raster.current = q;
+          boardSteps(q);
           el.style.zoom = q === 1 ? "" : String(q);
         }
         el.style.transform = q === 1 ? `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})` : `translate3d(${camera.x.value / q}px, ${camera.y.value / q}px, 0) scale(${zoom.value / q})`;

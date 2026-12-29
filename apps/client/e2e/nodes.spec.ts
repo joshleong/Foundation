@@ -200,6 +200,15 @@ test("2 · note → split → filter → table, wired by dragging ports", async 
   await ada.mouse.move(p.x - 30, p.y, { steps: 3 });
   await ada.mouse.move(p.x, p.y, { steps: 6 });
   await expect(chip.locator("span")).toBeVisible();
+  // it wasn't moved while nobody saw it (AgentLayer): shown, it stands on its own wire, at its size on screen
+  const onWire = await chip.evaluate((el) => {
+    const path = document.getElementById(`clip-${(el as HTMLElement).dataset.link}`)?.closest(".pipe")?.querySelector("path[data-route]");
+    const c = el.getBoundingClientRect();
+    const w = path?.getBoundingClientRect();
+    return { off: w ? Math.max(w.left - c.left, c.left - w.right, w.top - c.top, c.top - w.bottom) : NaN, scale: new DOMMatrix(getComputedStyle(el).transform).a * new DOMMatrix(getComputedStyle(document.querySelector(".world")!).transform).a };
+  });
+  expect(onWire.off, "on its wire (px)").toBeLessThan(2);
+  expect(onWire.scale, "drawn at its size on screen").toBeCloseTo(1, 1);
   await settle(ada, 400);
   await ada.screenshot({ path: `${SHOTS}/02_wired-note-split-filter-table-night.jpg`, type: "jpeg", quality: 80 });
 });

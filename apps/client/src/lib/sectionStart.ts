@@ -115,3 +115,6 @@ export function isFirstSection<S extends { id: string; r0: number; c0: number }>
   for (const s of siblings) if (!first || s.r0 < first.r0 || (s.r0 === first.r0 && s.c0 < first.c0)) first = s;
   return !first || first.id === id;
 }
+
+/** whether an empty section shows the "Bring work here" card */
+export const emptyCardIn = <S extends { id: string; r0: number; c0: number }>(id: string, siblings: S[]): boolean => emptyWhere === "every" || isFirstSection(id, siblings);

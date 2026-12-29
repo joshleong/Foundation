@@ -10,8 +10,8 @@
  *                 council, which the Ask line folded into: its "speak to all" is the line now
  */
 
-import { AnimatePresence, motion } from "motion/react";
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useActiveBoard } from "./Presence";
 import { VoiceDesk } from "./VoiceDesk";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
@@ -71,6 +71,20 @@ const placeOf = (st: AppState) => {
   const sec = st.sections[leafSection(st.activeSectionId)];
   return { level: st.focusLevel, sectionId: st.activeSectionId, objectId: st.activeObjectId, mode: modeOf(sec), hosted: !!sec?.host };
 };
+
+/**
+ * One place's tools, coming or going. The ones going leave the row by a class of their own: Motion's popLayout does it
+ * with a stylesheet put into the page and taken out again, and WebKit restyles the whole document for each (a 90-118 ms
+ * frame in the middle of a zoom, 2026-12-21).
+ */
+function PlaceRun({ children }: { children: ReactNode }) {
+  const here = useIsPresent();
+  return (
+    <motion.div className={`tool-run-in${here ? "" : " is-leaving"}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
+      {children}
+    </motion.div>
+  );
+}
 
 /** the tool pill, bottom centre */
 export function ToolPill({ far }: { far: boolean }) {
@@ -179,8 +193,8 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
     <div ref={strip} className="tool-pill f-glass" role="toolbar" aria-label="Tools" data-tool-pill data-place={place}>
       {visible.length > 0 && (
         <div className="tool-run is-place" aria-label="For where you are" data-tool-run="place">
-          <AnimatePresence initial={false} mode="popLayout">
-            <motion.div key={placeKey} className="tool-run-in" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
+          <AnimatePresence initial={false}>
+            <PlaceRun key={placeKey}>
               {visible.map((t) => (
                 <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
                   {!FLOWFORM && PLACE_ART[t.id] ? (
@@ -192,7 +206,7 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
                   )}
                 </button>
               ))}
-            </motion.div>
+            </PlaceRun>
           </AnimatePresence>
         </div>
       )}

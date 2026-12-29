@@ -15,20 +15,23 @@ export interface Commit {
   author: string;
   subject: string;
   body: string;
+  /** the version cut from it, by the checkout's own v* tag ("0.3.216") */
+  release?: string;
 }
 
 const SEP = "\x1f";
 const END = "\x1e";
 
-/** parse `git log --format=%H%x1f%cI%x1f%an%x1f%s%x1f%b%x1e` */
+/** parse `git log --format=%H%x1f%cI%x1f%an%x1f%s%x1f%b%x1f%D%x1e` */
 export function parseLog(out: string): Commit[] {
   return out
     .split(END)
     .map((r) => r.replace(/^\s+/, ""))
     .filter(Boolean)
     .map((r) => {
-      const [hash, at, author, subject, body = ""] = r.split(SEP);
-      return { hash, at, author, subject, body: body.trim() };
+      const [hash, at, author, subject, body = "", refs = ""] = r.split(SEP);
+      const release = /\btag: v(\d+\.\d+\.\d+)(?:,|\s*$)/.exec(refs)?.[1];
+      return { hash, at, author, subject, body: body.trim(), ...(release && { release }) };
     })
     .filter((c) => /^[0-9a-f]{7,40}$/.test(c.hash ?? ""));
 }
@@ -39,7 +42,8 @@ export type Changelog = { available: boolean; branch?: string; commits: Commit[]
  * Where the checkout's HEAD stands, without starting git: the size and time of HEAD's own log, which git
  * appends to on every commit, checkout, merge, reset, pull and branch rename. `.git` is looked for from
  * `cwd` upward; in a worktree it is a file naming the real folder. Null when it can't be told (no checkout,
- * a log that is switched off): then nothing is kept and git is asked every time.
+ * a log that is switched off): then nothing is kept and git is asked every time. The tags are in it too: a
+ * release's tag arrives with a later fetch, HEAD where it was.
  */
 export function headMark(cwd: string): string | null {
   try {
@@ -49,7 +53,7 @@ export function headMark(cwd: string): string | null {
       if (st) {
         const gitDir = st.isDirectory() ? dot : resolve(dir, /^gitdir:\s*(.+)$/m.exec(readFileSync(dot, "utf8"))?.[1].trim() ?? "");
         const log = statSync(join(gitDir, "logs", "HEAD"));
-        return `${gitDir}|${log.size}|${log.mtimeMs}`;
+        return `${gitDir}|${log.size}|${log.mtimeMs}|${tagMark(gitDir)}`;
       }
       if (dirname(dir) === dir) return null;
     }
@@ -58,7 +62,14 @@ export function headMark(cwd: string): string | null {
   }
 }
 
-/** the last answer for each folder and length, kept while HEAD stays where it was (git took 50 ms a request; profiled 2026-11-20) */
+/** when a tag last came or went: the folder of loose ones and the packed file (a worktree's are in the main checkout) */
+function tagMark(gitDir: string): string {
+  const pointer = join(gitDir, "commondir");
+  const common = statSync(pointer, { throwIfNoEntry: false }) ? resolve(gitDir, readFileSync(pointer, "utf8").trim()) : gitDir;
+  return ["refs/tags", "packed-refs"].map((f) => statSync(join(common, f), { throwIfNoEntry: false })?.mtimeMs ?? 0).join("|");
+}
+
+/** the last answer for each folder and length, kept while HEAD and the tags stay where they were (git took 50 ms a request; profiled 2026-11-20) */
 const kept = new Map<string, { mark: string; log: Changelog }>();
 
 export async function changelog(limit = 60, cwd = process.cwd()): Promise<Changelog> {
@@ -78,7 +89,7 @@ function readLog(n: number, cwd: string): Promise<Changelog> {
   const git = (args: string[]) =>
     // git reads the checkout and needs nothing beyond the allowlist (it finds its settings in the home folder)
     new Promise<string>((ok, no) => execFileChild("git", args, childOptions<ExecFileOptions>({ extras: [] }, { cwd, windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 8000 }), (e, out) => (e ? no(e) : ok(out))));
-  return Promise.all([git(["log", `-n${n}`, `--format=%H${SEP}%cI${SEP}%an${SEP}%s${SEP}%b${END}`]), git(["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")])
+  return Promise.all([git(["log", `-n${n}`, "--decorate-refs=refs/tags/v*", `--format=%H${SEP}%cI${SEP}%an${SEP}%s${SEP}%b${SEP}%D${END}`]), git(["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")])
     .then(([log, branch]) => ({ available: true, branch: branch.trim() || undefined, commits: parseLog(log) }))
     .catch((e: Error) => ({ available: false, commits: [], why: /not a git repository/i.test(e.message) ? "This server isn't running from a git checkout." : "git couldn't be read here." }));
 }
