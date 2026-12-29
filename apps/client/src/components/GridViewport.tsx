@@ -39,6 +39,7 @@ import { sectionInset } from "@foundation/protocol";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
 import { ScreenLead } from "../screens/ScreenLead";
+import { boardSteps } from "../lib/boardStep";
 import { camera as viewport, FAR_ZOOM, largeBoardStep, PAINTS_WHOLE, paintsScaledLayersInFull, noteHand, publishCamera, publishPointer, rasterStep, setCameraDriver, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
@@ -262,6 +263,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : large ? largeBoardStep(zoom.value, raster.current, moving) : 1;
         if (q !== raster.current) {
           raster.current = q;
+          boardSteps(q);
           el.style.zoom = q === 1 ? "" : String(q);
         }
         el.style.transform = q === 1 ? `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})` : `translate3d(${camera.x.value / q}px, ${camera.y.value / q}px, 0) scale(${zoom.value / q})`;

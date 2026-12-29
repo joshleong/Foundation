@@ -41,7 +41,7 @@
   position: absolute;
   inset: 0 -4px;
 }
-.section-card:hover > .section-body > .flow-bar,
+.section-card:hover .section-body > .flow-bar,
 .flow-bar:has(.is-pulled) {
   opacity: 1;
 }
