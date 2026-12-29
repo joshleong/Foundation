@@ -148,7 +148,15 @@ As the Node server's (`src/files.rs`):
 - `?w=64|256|512|1024|2048` gives a JPEG, PNG or WebP scaled down to that width tier (JPEG, or PNG with alpha),
   made on first ask and kept in Postgres, with the Node server's `x-image-*` headers. A picture no wider than the
   tier, a GIF, or a picture over 64 megapixels (refused before decoding) is served as it is.
-- **Kept in Postgres**, 4 MB a file (Vercel refuses a request over 4.5 MB): a bigger one is refused in words (413).
+- **Kept in Postgres.** Vercel refuses a request over 4.5 MB, and an answer over it, so one request carries at most
+  4 MB and a bigger file, up to 256 MB, goes both ways in parts (`src/big_files.rs`):
+  `POST /api/files/parts { board, name, mime, size, request_id }` → `{ upload: { id, part, have } }`, then
+  `PUT /api/files/parts/<id>/<n>` for each, then `POST /api/files/parts/<id>/finish` → `{ file }`. The same `request_id`
+  again resumes. An upload is no file until it is finished; one left unfinished for a day is cleared. `GET /files/<id>`
+  of such a file answers a range with at most one part, and without a range 416 and its size. `fileParts` in
+  `/api/capabilities` and `/auth/config` says a server does this.
+- **Room.** Where Neon says how big the database may grow (`neon.max_cluster_size`), a file that would leave under
+  48 MB is refused in words (507), so uploads can't stop grids and messages being saved.
 - **Who may open one**: its uploader, and anyone who can read a message, not removed, that carries it. Nobody else,
   admins included. **Archived, never deleted**: no route removes a file, and removing a message keeps its row and
   its files.
@@ -259,7 +267,8 @@ on Vercel.
 - Joining a huddle in a phone's browser: `/grid/huddle/<board>/<huddle>` only opens the desktop app.
 - Starring and notify settings, channel topics after creation, archiving, exporting a channel, the threads list,
   agents (and their mentions), huddles, portals and bridges, the Slack import: Foundation's own server only.
-- Files: nothing over 4 MB (so most video is out until files move to object storage); no text is read out of
+- Files: nothing over 256 MB; a phone page, and a grid brought in from another server, still take 4 MB a file; object
+  storage would be a better home for much video than Postgres; no text is read out of
   documents for search; CAD summaries and grid files stay on Foundation's own server. Width tiers are made on the
   function itself, and a very large picture's first tier takes a moment and memory.
 - Link previews are read in a task that outlives the request. Vercel may pause an instance once it has answered and
