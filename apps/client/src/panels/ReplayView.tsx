@@ -23,6 +23,8 @@ import { motion } from "motion/react";
 import * as Y from "yjs";
 import { boardMaps, chartOf, loopFileFrom, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
+import { vectorArtFrom, vectorNodesOf } from "@foundation/protocol";
+import { VectorFace } from "../vector/VectorFace";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { meetingAudio } from "../lib/meetingAudio";
@@ -640,7 +642,7 @@ function cardSize(o: ObjectDoc, flow?: SectionFlow) {
   return { w: (flow?.wide.get(o.id) ?? size.w) * scale, h: (flow?.tall.get(o.id) ?? size.h) * scale };
 }
 
-const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", image: "▨", video: "▶", file: "▯", huddle: "◐", app: "◳", link: "↗", machine: "▣", agent: "✦", replay: "◷", chat: "#", grid: "▦" };
+const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", image: "▨", video: "▶", file: "▯", huddle: "◐", app: "◳", link: "↗", machine: "▣", agent: "✦", replay: "◷", chat: "#", grid: "▦", vector: "✎" };
 
 const NO_STANDS: Stand[] = [];
 
@@ -712,6 +714,15 @@ function OldCard({ o, doc, size, scale, moment, paper }: { o: ObjectDoc; doc: Y.
         <ChartFace title={o.name} data={chartOf(doc, o).data} w={o.w} h={o.h} />
       </div>
     );
+  // a drawing as it was: that document's shapes (a separate display reads no file but its own, so its pictures stay out)
+  if (o.kind === "panel" && o.panel === "vector") {
+    const shapes = vectorNodesOf(doc, o.id);
+    return (
+      <div className="rp-card is-vector" data-rp-card={o.name}>
+        <VectorFace nodes={paper ? shapes.filter((n) => !n.fills?.some((f) => f.kind === "image")) : shapes} art={vectorArtFrom(o.art)} name={o.name} />
+      </div>
+    );
+  }
   const shown = o.kind === "panel" && o.panel === "file" && paper?.file(o);
   if (shown) return shown;
   if (!paper && o.kind === "panel" && o.panel === "file" && o.fileId && MODEL_EXT.test(o.name))

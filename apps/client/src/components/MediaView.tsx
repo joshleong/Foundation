@@ -49,6 +49,7 @@ import { BEARER, fetchFile } from "../lib/api";
 import { followGridVideo } from "../lib/gridVideo";
 import { useLoopTurn } from "../lib/loops";
 import { FLOWFORM } from "../backend/line";
+import { drawingFromMedia } from "../vector/drawings";
 import { LoopFace, LoopPress } from "./LoopFace";
 import { useImageOpen } from "./ImageView";
 import { onCamera } from "../state/camera";
@@ -401,6 +402,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
               { icon: "⌗", label: "Crop…", action: startCrop },
               ...(pic.crop ? [{ icon: "↺", label: "Uncrop", action: () => setMediaView(item.id, at, { crop: null }) }] : []),
               ...cut.menu,
+              ...(!FLOWFORM && image && pic.src.startsWith("/files/") ? [{ icon: "✎", label: "Edit as a drawing", hint: "Words and shapes over it, on a card of its own", action: () => void drawingFromMedia(item.id, pic) }] : []),
               ...(canInvert ? [{ icon: "◐", label: pic.invert ? "Show as it is" : "Invert on dark", action: () => setMediaView(item.id, at, { invert: !pic.invert }) }] : []),
               { divider: true as const },
             ]),

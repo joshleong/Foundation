@@ -4571,6 +4571,15 @@
       "body": "Josh, 2026-12-26, “Fix both”: a total over $ amounts came to 0, and a table could lie up to 30 px over the next card.\n\nA formula reads an amount as a chart does, and never adds two currencies. A table takes every cell it reaches; a card against it steps one cell aside, or down when its row is full. Checked in `docs/evidence/2026-12-26_table-money/`.\n\nLeft: sorting, filtering and colouring by a money column still read it as words."
     },
     {
+      "id": "drawings",
+      "title": "Drawings: vector shapes, words and pictures edited on the grid, Figma files read into them, long tables that open",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-28: \"add new primitives like vector format primitives that we can use to edit the logos and the images with text\". Built: SPEC §3, docs/drawings.md, docs/evidence/2026-12-28_drawings/. For a person: which old Figma imports to put away, opening the new grids on the team's server, and a look at each against Figma."
+    },
+    {
       "id": "physical-polish",
       "title": "Cards in the hand: piles of notes, no blue on words, copy by the keys, the bar's tools as models, a glass media tray",
       "kind": "plan",

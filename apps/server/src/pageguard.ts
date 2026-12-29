@@ -14,7 +14,7 @@ import { NOTE_BODY, boardMaps } from "@foundation/protocol";
 
 const held = (doc: Y.Doc) => {
   const m = boardMaps(doc);
-  return [m.sections, m.objects, m.noteText, m.cells, m.links, m.arrows, m.cadNotes] as Y.Map<unknown>[];
+  return [m.sections, m.objects, m.noteText, m.cells, m.links, m.arrows, m.cadNotes, m.vectors] as Y.Map<unknown>[];
 };
 
 /** run `write` on a note page's document, in a transaction of `origin`'s; true when it brought something that was taken out */

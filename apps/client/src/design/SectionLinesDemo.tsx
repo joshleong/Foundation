@@ -17,7 +17,7 @@ function Grid({ picked, caption }: { picked?: boolean; caption: string }) {
   // the same two numbers the grid sets, at a zoom of 1
   const w = { "--w": "1.5px", "--dash": "4px" } as CSSProperties;
   return (
-    <figure style={{ margin: 0 }} data-section-lines-demo={picked ? "picked" : "hot"}>
+    <figure className="section-lines-figure" data-section-lines-demo={picked ? "picked" : "hot"}>
       <div className="section-lines-demo" style={{ position: "relative", width: 400, height: 200, borderRadius: "var(--radius-pane)", overflow: "hidden" }}>
         <div className="grid-frame" style={{ inset: 0 }} />
         <div className="grid-line-v" style={{ left: 200, height: 200 }} />
@@ -39,7 +39,7 @@ function Bead({ road, caption }: { road: number; caption: string }) {
   const h = 200 + road;
   const card = (left: number, top: number, name: string) => <div className="section-card" style={{ left, top, width: 200 - half * 2, height: (h - road * 2) / 2 }}><span style={label}>{name}</span></div>;
   return (
-    <figure style={{ margin: 0 }} data-line-bead-demo={road}>
+    <figure className="section-lines-figure" data-line-bead-demo={road}>
       <div className="section-lines-demo" style={{ position: "relative", width: 400, height: h, borderRadius: "var(--radius-pane)", overflow: "hidden" }}>
         <div className="grid-frame" style={{ inset: 0 }} />
         {card(half, half, "Stock")}

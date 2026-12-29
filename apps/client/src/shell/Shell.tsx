@@ -72,6 +72,7 @@ import { ToBeImplemented, ToBeImplementedPane } from "../backend/ToBeImplemented
 import { RoomState } from "../backend/RoomState";
 import { FLOWFORM } from "../backend/line";
 
+const VectorEditorLayer = lazy(() => import("../vector/VectorEditor").then((m) => ({ default: m.VectorEditorLayer })));
 const Today = lazy(() => import("../today/Today").then((m) => ({ default: m.Today })));
 const ChatForm = lazy(() => import("../chat/ChatForm").then((m) => ({ default: m.ChatForm })));
 const SettingsSpace = lazy(() => import("../settings/SettingsSpace").then((m) => ({ default: m.SettingsSpace })));
@@ -454,6 +455,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       {onGrid && <Suspense fallback={null}><NeuronLayer /></Suspense>}
       {/* a picture or a video, full: it zooms in out of its card (components/ImageView.tsx) */}
       {onGrid && <ImageViewLayer />}
+      {/* a drawing, open to edit (vector/VectorEditor.tsx) */}
+      {onGrid && !FLOWFORM && <Suspense fallback={null}><VectorEditorLayer /></Suspense>}
       <ContextMenuView />
       <CommandBar />
       {full && <PlanTellLine />}

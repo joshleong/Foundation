@@ -18,13 +18,13 @@
  */
 
 import { openNeuron } from "../neuron/open";
-import { isHostable, pageInBrowser, type NotePoint } from "@foundation/protocol";
+import { isHostable, pageInBrowser, TABLE_SHOWN, type NotePoint } from "@foundation/protocol";
 import { toggleFullscreen } from "../lib/cardUse";
 import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
 import { makeNotePage } from "../notes/noteSync";
 import { IS_MAC, keys } from "../lib/keys";
-import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, modeOf, objectsInSection, sideOf, raiseCard, removeObject, requestSnap, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
+import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, modeOf, objectsInSection, sideOf, raiseCard, removeObject, requestSnap, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, setTableShown, updatePanel, type AnyObject } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { openContextMenu, type MenuItem } from "./ContextMenu";
@@ -36,6 +36,7 @@ import { getChat } from "../chat/model";
 import { placedBy, placedWords } from "../lib/placedBy";
 import { noteMenuItems } from "../shell/CardNotes";
 import { textFormatItems } from "./textFormat";
+import { FLOWFORM } from "../backend/line";
 
 /**
  * Copy, cut and paste of cards, for the menus (lib/cardClipboard.ts fills these in when it binds the keys; it reads
@@ -88,7 +89,7 @@ export const clipActs: { copy?(id: string, cut: boolean): void; paste?(at?: { x:
 
 /** what a card is called in a sentence */
 export function kindWord(o: AnyObject): string {
-  if (isPanel(o)) return o.panel === "app" ? "app" : o.panel === "link" ? "page" : o.panel === "file" ? "file" : o.panel === "machine" ? "machine" : o.panel;
+  if (isPanel(o)) return o.panel === "app" ? "app" : o.panel === "link" ? "page" : o.panel === "file" ? "file" : o.panel === "machine" ? "machine" : o.panel === "vector" ? "drawing" : o.panel;
   if ("cols" in o) return "table";
   if ("sourceTableId" in o) return "map";
   if ("text" in o) return o.line ? "text" : "note";
@@ -139,10 +140,14 @@ function viewItems(o: AnyObject, viewer: boolean, pill: boolean): MenuItem[] {
   if (pill) items.push({ icon: "⛶", label: "Frame it", action: () => requestSnap({ kind: "object", id }) });
   items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
   if (!pill) items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
-  if (!viewer && !hosted && !o.pinned && !("media" in o) && !("line" in o && o.line) && !(pill && o.folded)) {
+  if (!viewer && !hosted && !o.pinned && !("media" in o) && !(isPanel(o) && o.panel === "vector") && !("line" in o && o.line) && !(pill && o.folded)) {
     if ("cols" in o) items.push(o.folded ? { icon: "▾", label: "Open the table", action: () => setObjectFolded(id, false) } : { icon: "▸", label: "Fold to its bar", action: () => setObjectFolded(id, true) });
     else items.push(o.folded ? { icon: "▢", label: "Restore", action: () => setObjectFolded(id, false) } : { icon: "▁", label: "Minimize", action: () => setObjectFolded(id, true) });
   }
+
+  // a long table stands short, its other rows a press away
+  if (!FLOWFORM && !viewer && !pill && "cols" in o && !o.folded && !o.pinned && (o.showRows || o.rows > TABLE_SHOWN))
+    items.push(o.showRows ? { icon: "≡", label: "Always show every row", action: () => setTableShown(id, { showRows: null }) } : { icon: "≡", label: `Show the first ${TABLE_SHOWN} rows`, hint: "The rest are one press away, under them", action: () => setTableShown(id, { showRows: TABLE_SHOWN }) });
 
   // where it sits, as one line of icons that name themselves on roll-over (2026-12-09, Josh: "the docking functionality
   // in the context menu can just be a horizontal list of icons instead of pushing down the whole context menu")

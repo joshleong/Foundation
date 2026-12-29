@@ -58,6 +58,8 @@ import { keepAgentsCard } from "./SectionAgents";
 import { setUi } from "../state/ui";
 import type { MenuGroup, MenuItem } from "./menuLayout";
 import { addChatPicker } from "../chat/gridChatPlace";
+import { FLOWFORM } from "../backend/line";
+import { newDrawing } from "../vector/drawings";
 import { pingAboutSection } from "../chat/ping";
 import { clipActs } from "./cardMenu";
 import { keys } from "../lib/keys";
@@ -126,6 +128,7 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     ...(getUi().role === "viewer" ? [] : [{ icon: "◉", label: "Record note", action: () => openNoteRecorder(section.id) }]),
     { icon: "⊞", label: "Table", action: () => createTable(section.id) },
     { icon: "◍", label: "Map", action: () => createMap(section.id) },
+    ...(FLOWFORM || getUi().role === "viewer" ? [] : [{ icon: "✎", label: "Drawing", hint: "Shapes, lines, words and pictures you can edit", action: () => newDrawing(section.id) }]),
     { icon: "⇪", label: "Media", action: () => upload() },
     {
       icon: "◳",
