@@ -622,7 +622,8 @@ export function ObjectFrame({
           className={"frame-body " + (bodyClass ?? "")}
           hidden={folded}
           // a finger on a card pans the paper, as before: the mouse and the pen pick it up
-          {...(grabFace && !fullscreen && { ...dragHandlers, onPointerDown: (e: React.PointerEvent) => e.pointerType !== "touch" && onHeaderDown(e) })}
+          // and words being written in are the caret's: a drag over them picks words out
+          {...(grabFace && !fullscreen && { ...dragHandlers, onPointerDown: (e: React.PointerEvent) => e.pointerType !== "touch" && !(e.target as HTMLElement).isContentEditable && onHeaderDown(e) })}
         >
           {children}
         </div>

@@ -163,6 +163,16 @@ for (const tag of ["day", "night"] as const) {
       await expect(words("n2")).toBeFocused();
       await page.keyboard.type("ZZ");
       await expect.poll(async () => (await state()).notes.n2!.text).toMatch(/^As?k? ?t?h?e?ZZ/);
+      // a drag over words being written in picks words out, and the note stays where it is
+      const lay = (await state()).notes.n2!;
+      await page.mouse.move(p.x + 4, p.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(p.x + 110, p.y + 8, { steps: 8 });
+      await page.mouse.up();
+      expect((await page.evaluate(() => getSelection()!.toString())).length).toBeGreaterThan(3);
+      await settle(page, 300);
+      const lies = (await state()).notes.n2!;
+      expect([lies.x, lies.y]).toEqual([lay.x, lay.y]);
       await page.keyboard.press("Escape");
       // a box is ticked without writing
       await away();
@@ -347,7 +357,7 @@ for (const tag of ["day", "night"] as const) {
       await settle(page, 600);
       const wide = await demo.evaluate((el) => el.scrollWidth - el.clientWidth);
       expect(wide, "nothing in it runs past its side").toBeLessThanOrEqual(1);
-      await demo.screenshot({ path: `${SHOTS}/13_design-page-${theme}.png` });
+      await demo.screenshot({ path: `${SHOTS}/13_design-page-${tag}.png` });
     });
   });
 }

@@ -406,7 +406,7 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   });
   const still = await words();
   await hover(ada, ids.Short);
-  await text.click();
+  await text.dblclick(); // a double-click writes in a note (2026-12-28)
   await expect(text).toHaveClass(/is-writing/);
   const toolbar = w.locator(".rich-bar");
   await expect(toolbar).toBeVisible();
