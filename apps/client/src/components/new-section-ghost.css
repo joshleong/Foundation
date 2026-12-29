@@ -42,6 +42,10 @@
   white-space: nowrap;
 }
 .nsg-words b { font-weight: 600; font-size: calc(16 * var(--px)); }
+.new-section-ghost[data-new-section="right"] { justify-items: start; }
+.new-section-ghost[data-new-section="left"] { justify-items: end; }
+.new-section-ghost[data-new-section="right"] .nsg-words { justify-content: flex-start; text-align: left; }
+.new-section-ghost[data-new-section="left"] .nsg-words { justify-content: flex-end; text-align: right; }
 .new-section-ghost[data-room="line"] .nsg-words { flex-wrap: nowrap; }
 .new-section-ghost[data-room="line"] b { font-size: calc(12 * var(--px)); }
 .nsg-place { color: var(--color-pulse); font-weight: 600; font-variant-numeric: tabular-nums; }
