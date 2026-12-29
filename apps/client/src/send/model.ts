@@ -59,7 +59,15 @@ export type SendEvent =
   | { kind: "device"; device: Device }
   | { kind: "deviceGone"; fingerprint: string }
   | { kind: "transfer"; transfer: Transfer }
-  | { kind: "receiving"; on: boolean };
+  | { kind: "receiving"; on: boolean }
+  | ({ kind: "looking" } & Look & { done: boolean });
+
+/** a search of this device's own networks: how many of their addresses were asked */
+export interface Look {
+  asked: number;
+  of: number;
+  networks: string[];
+}
 
 export interface SendInfo {
   identity: Identity;
@@ -98,6 +106,8 @@ export interface Chip {
   /** the device to send to; null when it isn't reachable now */
   fingerprint: string | null;
   name: string;
+  /** the other side is Foundation, as it says itself */
+  foundation: boolean;
   /** whose it is, when the server says so (a registered fingerprint), never from the network */
   owner: TeamDevice["owner"] | null;
   mine: boolean;
@@ -115,7 +125,8 @@ export interface Groups {
   /** this person's own devices, then the team's */
   yours: Chip[];
   team: Chip[];
-  /** found on the network and not registered by anyone: the name is the device's own */
+  /** found on the network and not registered by anyone: the name is the device's own. Foundation's own first, then
+      other LocalSend apps */
   nearby: Chip[];
   /** tailnet peers with no device answering */
   tailnet: Chip[];
@@ -156,6 +167,7 @@ export function groupDevices(seen: readonly Device[], team: readonly TeamDevice[
         key: t.fingerprint,
         fingerprint: d ? t.fingerprint : null,
         name: t.alias,
+        foundation: true,
         owner: t.owner,
         mine: t.mine,
         deviceType: t.deviceType,
@@ -168,11 +180,12 @@ export function groupDevices(seen: readonly Device[], team: readonly TeamDevice[
   const registered = new Set(team.map((t) => t.fingerprint));
   const nearby: Chip[] = [...byFp.values()]
     .filter((d) => !registered.has(d.fingerprint))
-    .sort((a, b) => b.lastSeen - a.lastSeen)
+    .sort((a, b) => Number(!!b.foundation) - Number(!!a.foundation) || Number(live(b)) - Number(live(a)) || a.alias.localeCompare(b.alias))
     .map((d) => ({
       key: d.fingerprint,
       fingerprint: d.fingerprint,
       name: d.alias,
+      foundation: !!d.foundation,
       owner: null,
       mine: false,
       deviceType: d.deviceType,
@@ -188,6 +201,7 @@ export function groupDevices(seen: readonly Device[], team: readonly TeamDevice[
       key: `tailnet:${p.ip}`,
       fingerprint: null,
       name: p.name,
+      foundation: false,
       owner: null,
       mine: false,
       deviceType: /ios|android/i.test(p.os ?? "") ? "mobile" : "desktop",
@@ -211,6 +225,29 @@ export function probesFor(team: readonly TeamDevice[], tailnet: readonly Tailnet
   for (const t of team) if (t.fingerprint !== self) for (const ip of t.addresses) out.set(`${ip}:${t.port}`, { ip, port: t.port, foundBy: "known" });
   for (const p of tailnet) if (!p.isSelf && p.online && p.ip && !out.has(`${p.ip}:53317`)) out.set(`${p.ip}:53317`, { ip: p.ip, port: 53317, foundBy: "tailnet" });
   return [...out.values()];
+}
+
+/** the groups with only what a person is typing for: a device by its name, or its person's */
+export function matching(g: Groups, typed: string): Groups {
+  const want = typed.trim().toLowerCase();
+  if (!want) return g;
+  const keep = (chips: Chip[]) => chips.filter((c) => c.name.toLowerCase().includes(want) || !!c.owner?.name.toLowerCase().includes(want));
+  return { yours: keep(g.yours), team: keep(g.team), nearby: keep(g.nearby), tailnet: keep(g.tailnet) };
+}
+
+/** whether what was typed could be a device's address: an IP, a computer's name, a tailnet name, with or without a port */
+export const isAddress = (typed: string) => /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i.test(typed.trim());
+
+/** what the search says of itself. Only what it did: how far it is, and what answered */
+export function lookLine(look: Look | null, looking: boolean, found: number, everLooked: boolean): string {
+  const devices = found === 1 ? "1 device" : `${found} devices`;
+  if (looking) {
+    if (!look?.of) return "Searching…";
+    const where = look.networks.length === 1 ? look.networks[0].replace(/\.0\/24$/, ".x") : `${look.networks.length} networks`;
+    return look.asked < look.of ? `Searching ${where}: ${look.asked} of ${look.of}` : "Waiting for the last answers";
+  }
+  if (found) return `${devices} here now`;
+  return everLooked ? "Nothing answered. Open Foundation on the other device, turn on its Receive, then search again." : "Finds Foundation on your network, where its Receive is on.";
 }
 
 /** "3 photos", "a file", "some words", "2 files and some words" */

@@ -112,14 +112,14 @@ export function usePartUrl(id: string | null, part: ClipPart): string | null {
 }
 
 /** what a drag of this clip carries, as files: the capture, its voice note, its notes */
-export async function filesOf(clip: Clip): Promise<File[]> {
+export async function filesOf(clip: Clip, notes = true): Promise<File[]> {
   const main = clip.kind === "audio" ? null : await partOf(clip.id, clip.kind === "video" ? "video" : "image");
   const voice = clip.voice ? await partOf(clip.id, "voice") : null;
   const stem = clip.name.replace(/\.[a-z0-9]+$/i, "");
   return [
     ...(main ? [new File([main], clip.name, { type: clip.kind === "video" ? "video/webm" : "image/png", lastModified: clip.at })] : []),
     ...(voice ? [new File([voice], `${stem} voice.webm`, { type: "audio/webm", lastModified: clip.at })] : []),
-    new File([notesMarkdown(clip)], `${stem} notes.md`, { type: "text/markdown", lastModified: clip.at }),
+    ...(notes ? [new File([notesMarkdown(clip)], `${stem} notes.md`, { type: "text/markdown", lastModified: clip.at })] : []),
   ];
 }
 

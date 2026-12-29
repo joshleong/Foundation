@@ -30,6 +30,8 @@ export function Tip() {
     let target: HTMLElement | null = null;
     let timer = 0;
     let lastShown = 0;
+    /** pressed, a thing has been found: its name waits until the pointer has left it, off what the press opened */
+    let pressed: HTMLElement | null = null;
 
     const hide = () => {
       window.clearTimeout(timer);
@@ -55,7 +57,8 @@ export function Tip() {
     const onOver = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
       const t = (e.target as Element | null)?.closest?.<HTMLElement>("[data-tip]") ?? null;
-      if (t === target) return;
+      if (t !== pressed) pressed = null;
+      if (t === target || pressed) return;
       const wasOn = el.classList.contains("is-on");
       hide();
       target = t;
@@ -74,8 +77,13 @@ export function Tip() {
 
     const onFocusOut = () => hide();
 
+    const onDown = (e: PointerEvent) => {
+      hide();
+      pressed = (e.target as Element | null)?.closest?.<HTMLElement>("[data-tip]") ?? null;
+    };
+
     document.addEventListener("pointerover", onOver, true);
-    document.addEventListener("pointerdown", hide, true);
+    document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("focusin", onFocusIn, true);
     document.addEventListener("focusout", onFocusOut, true);
     window.addEventListener("wheel", hide, { capture: true, passive: true });
@@ -84,7 +92,7 @@ export function Tip() {
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("pointerover", onOver, true);
-      document.removeEventListener("pointerdown", hide, true);
+      document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("focusin", onFocusIn, true);
       document.removeEventListener("focusout", onFocusOut, true);
       window.removeEventListener("wheel", hide, true);

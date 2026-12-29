@@ -16,6 +16,7 @@ mod board_output;
 mod camera_follow;
 mod capture;
 mod carried;
+mod clipboard;
 mod code_sessions;
 #[cfg(target_os = "macos")]
 mod full_screen;
@@ -139,6 +140,8 @@ pub fn run() {
         .manage(code_sessions::CodeSessions::default())
         // the capture clipboard: the tray, the stage over a screen, Win+Shift+S (src/capture.rs)
         .manage(capture::Capture::default())
+        // the clipboard's own window: its place, its size and its glass (src/clipboard.rs)
+        .manage(clipboard::ClipboardWindow::default())
         // the window's size and place, kept between starts (src/window_size.rs)
         .manage(window_size::WindowSize::default())
         // the clipboard's vault: passwords and keys (src/vault.rs, docs/vault.md)
@@ -164,7 +167,7 @@ pub fn run() {
             capture::clip_save,
             capture::clip_drag,
             capture::clip_forget,
-            capture::clipboard_window,
+            clipboard::clipboard_window,
             capture::open_foundation,
             send::send_open
         ])
@@ -176,6 +179,9 @@ pub fn run() {
                 && matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) | tauri::WindowEvent::CloseRequested { .. })
             {
                 window_size::changed(window.app_handle());
+            }
+            if window.label() == capture::WIDGET && matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+                clipboard::changed(window.app_handle());
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // Closing a streamed grid ends it: it must never go on being shared from the tray.

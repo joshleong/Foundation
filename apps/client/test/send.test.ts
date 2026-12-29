@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeItems, groupDevices, probesFor, upsertTransfer, type Device, type TailnetPeer, type TeamDevice, type Transfer } from "../src/send/model.ts";
+import { describeItems, groupDevices, isAddress, lookLine, matching, probesFor, upsertTransfer, type Device, type TailnetPeer, type TeamDevice, type Transfer } from "../src/send/model.ts";
 
 const NOW = 1_800_000_000_000;
 const fp = (c: string) => c.repeat(64);
@@ -94,4 +94,35 @@ test("events replace a transfer's older copy, newest first", () => {
   const t = (id: string, at: number, state: Transfer["state"]): Transfer => ({ id, direction: "in", peer: { fingerprint: fp("a"), alias: "A", deviceType: "desktop" }, items: [], state, sent: 0, total: 0, error: null, savedTo: [], at });
   const list = upsertTransfer(upsertTransfer(upsertTransfer([], t("1", 1, "asking")), t("2", 2, "asking")), t("1", 1, "done"));
   assert.deepEqual(list.map((x) => [x.id, x.state]), [["2", "asking"], ["1", "done"]]);
+});
+
+test("nearby, Foundation comes before other apps", () => {
+  const g = groupDevices([device("a", { alias: "A phone", foundation: null }), device("z", { alias: "Workshop PC" }), device("k", { alias: "Kai's laptop" })], [], [], null, NOW);
+  assert.deepEqual(g.nearby.map((c) => [c.name, c.foundation]), [["Kai's laptop", true], ["Workshop PC", true], ["A phone", false]]);
+});
+
+test("what is typed picks among the devices, by name or by whose they are", () => {
+  const g = groupDevices([device("a"), device("w", { alias: "Workshop PC" }), device("p", { alias: "Pixel" })], [team("a", { alias: "Phone" })], [], null, NOW);
+  const names = (typed: string) => Object.values(matching(g, typed)).flat().map((c) => c.name);
+  assert.deepEqual(names(" WORK "), ["Workshop PC"]);
+  assert.deepEqual(names("kai"), ["Phone"]);
+  assert.deepEqual(names("nobody"), []);
+  assert.equal(matching(g, "  "), g);
+});
+
+test("an address is an IP or a computer's name, with or without a port, and nothing with a path", () => {
+  for (const yes of ["192.168.1.7", "192.168.1.7:53318", "workshop-pc", "workshop.tailb45fad.ts.net", " nuc "]) assert.equal(isAddress(yes), true, yes);
+  for (const no of ["", "Kai's laptop", "two words", "http://192.168.1.7", "nuc/", "-x", "nuc:123456"]) assert.equal(isAddress(no), false, no);
+});
+
+test("the search says only what it did", () => {
+  const look = (asked: number, networks = ["192.168.1.0/24"]) => ({ asked, of: 253, networks });
+  assert.equal(lookLine(null, true, 0, false), "Searching…");
+  assert.equal(lookLine(look(12), true, 1, false), "Searching 192.168.1.x: 12 of 253");
+  assert.equal(lookLine(look(12, ["192.168.1.0/24", "10.0.0.0/24"]), true, 0, false), "Searching 2 networks: 12 of 253");
+  assert.equal(lookLine(look(253), true, 0, true), "Waiting for the last answers");
+  assert.equal(lookLine(look(253), false, 1, true), "1 device here now");
+  // nothing found is never "no devices": one with its Receive off can't be seen
+  assert.match(lookLine(look(253), false, 0, true), /^Nothing answered\..*turn on its Receive/);
+  assert.match(lookLine(null, false, 0, false), /where its Receive is on/);
 });
