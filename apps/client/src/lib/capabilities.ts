@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { FLOWFORM } from "../backend/line";
+import { filePartsOf, type FileParts } from "./bigFiles";
 
 export type LocalFeature =
   | "terminal"
@@ -47,6 +48,8 @@ export interface ServerCapabilities {
   activeGrids?: boolean;
   /** A shared council can hold seats without running agents. */
   gridCouncil?: "roster";
+  /** A file bigger than a part goes to this server in parts (lib/bigFiles.ts); absent, files go whole. */
+  fileParts?: FileParts;
   images: {
     serverLevels: boolean;
     widths: number[];
@@ -107,6 +110,7 @@ export async function fetchCapabilities(force = false): Promise<ServerCapabiliti
       timeline: raw.timeline === true,
       activeGrids: raw.activeGrids === true,
       gridCouncil: raw.gridCouncil === "roster" ? "roster" : undefined,
+      fileParts: filePartsOf(raw),
       images: {
         serverLevels: raw.images?.serverLevels ?? true,
         widths: Array.isArray(raw.images?.widths) && raw.images!.widths.length > 0 ? raw.images!.widths : DEFAULT_CAPABILITIES.images.widths,

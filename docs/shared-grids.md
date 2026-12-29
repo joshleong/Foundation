@@ -19,7 +19,7 @@ the Foundation app (bearer) ──▶ chosen shared server                      
                                    ├─ /auth/*            sign in (Google; the app's device-style flow)
                                    ├─ /api/boards…       list, create, rename, roles, epoch, presence, history
                                    ├─ /sync/:board       the grid's live socket (y-protocols, as Foundation's)
-                                   ├─ /api/files, /files a grid's files (4 MiB each), ChatForm's files
+                                   ├─ /api/files, /files a grid's files (256 MiB each, in parts), ChatForm's
                                    ├─ /api/chat…, /chat  ChatForm, as before
                                    ▼
                                  Postgres: grid_boards (one merged Yjs copy per grid), grid_updates (the log since),
@@ -54,6 +54,7 @@ server also runs the tools and services listed under [What it does not do](#what
    On close, `4001` means access changed or the Grid was archived. `4002` means a different epoch,
    so the client sets the device's copy aside. `1011` means the server could not read or save a change.
 6. A file: `POST /api/files?board=<grid>&name=<name>` with the raw bytes → `{ file: { id, url, … } }`; `GET /files/:id`.
+   Over 4 MiB, `POST /api/files/parts` and the client's `lib/bigFiles.ts`.
 
 `apps/chatserver/tests/grids.mjs` is a complete client in 150 lines of the app's own libraries; start there.
 
@@ -199,7 +200,8 @@ The shared server has these limits.
   ChatForm channel huddles, server-side call recording and general Grid tools require the full Foundation server. Shared Council members can create notes and review checklists through the local companion.
 - **Who placed a card** is not recorded. The server updates live huddles and council seats. Other server-owned maps
   such as a machine's asks are preserved without updates.
-- **Files** are limited to 4 MiB each in Postgres, including files brought in with a Grid.
+- **Files** are kept in Postgres: 256 MiB each, sent and read in 4 MiB parts
+  ([how](../apps/chatserver/README.md)). A file brought in with a Grid must still fit in 4 MiB.
 - **Pages and apps as tabs, sub-grid cards**: a new space here is a grid or a presentation. Filing a grid inside
   another sets its parent; the card that stands for it on the parent is not drawn by this server.
 - **A browser on its own**: the server serves no Foundation page. People use the desktop app.

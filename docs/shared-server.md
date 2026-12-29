@@ -21,7 +21,7 @@ bytes, because a function has no disk. Instances find each other through Postgre
 | Entry | `api/chatform.rs` wraps the router in `vercel_runtime`'s `VercelLayer`; `vercel.json` sends every path to it | the same file's other branch: a plain `axum::serve` |
 | Database | Neon Postgres; pooled address for queries, unpooled for `LISTEN` (`config.rs` `database_urls`, with `CHATFORM_DATABASE_PREFIX`) | any Postgres 14+; one address serves both |
 | Sockets | end at the function's time limit (300 s Hobby); the app reconnects, possibly to another instance | long-lived; the same reconnect path is simply used less |
-| Files | Postgres `bytea`, 4 MiB per file | the same store works with a larger limit or a separate object store |
+| Files | Postgres `bytea`, 256 MiB per file in 4 MiB parts | the same store works with a larger limit or a separate object store |
 | Address and sign-in | `CHATFORM_PUBLIC_URL`, else Vercel's production address; Google's callback is `<public url>/auth/google/callback` | `CHATFORM_PUBLIC_URL` |
 
 **What is provider-specific in the core today**, and should move behind the adapter before a second host:
@@ -33,7 +33,7 @@ bytes, because a function has no disk. Instances find each other through Postgre
    dev login available if someone set `CHATFORM_DEV_LOGIN=1`, so this is a security-relevant refactor, not a
    rename: it needs its own tests and review. Not done here.
 2. The plain server binds `127.0.0.1` only. A container host needs a bind address setting.
-3. Limits that are Vercel's (4 MB uploads, the socket lifetime in the `limits` sentence of `/api/server-info`)
+3. Limits that are Vercel's (4 MB a request, the socket lifetime in the `limits` sentence of `/api/server-info`)
    are constants; they should be read from the adapter.
 
 Nothing else in the core names Vercel. The order to do it in: split `on_vercel` (with tests), add the bind
@@ -50,7 +50,7 @@ The app learns this from the server, never from its address: `/api/capabilities`
 | Area | On this branch | Not here |
 |---|---|---|
 | Sign-in | Google (browser and the app's code-and-press flow), sessions hashed, one-time socket tickets; grids and ChatForm share the one sign-in | invitations, Flowform sign-in, agent tokens |
-| Grids | Yjs sync across instances, offline reconciliation, per-grid roles and restrictions, files up to 4 MiB each, archive/restore, document export, admin import with history and files | kinds beyond grid and deck, kept grids, the plan grid |
+| Grids | Yjs sync across instances, offline reconciliation, per-grid roles and restrictions, files up to 256 MiB each, archive/restore, document export, admin import with history and files | kinds beyond grid and deck, kept grids, the plan grid |
 | ChatForm | channels, DMs, threads, reactions, search, files, pins, link previews, mentions, who-is-where | huddles, agents, share/saved/files lists, export, bridges (Slack, WhatsApp) |
 | Grid huddles | open Grid panels, live roster, camera and mic, screen share, portal positions, Sage and Piper, live notes and deliberately saved reviews | private and guest meetings, media relay, server-side call recordings |
 | Team section | ChatForm knock page, WebRTC negotiation, section presence across instances, one reviewed calendar invitation | a media relay (TURN/SFU), recording |
