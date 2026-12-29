@@ -1,0 +1,47 @@
+/* A section that isn't there yet (NewSectionGhost.tsx): raised paper seen through, a dashed edge in the select colour,
+   opening out of the line or edge its + is on. `--px` is one screen px in the grid's own. */
+.new-section-ghost {
+  position: absolute;
+  z-index: var(--z-content);
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(10 * var(--px));
+  overflow: hidden;
+  border: calc(1.5 * var(--px)) dashed var(--color-pulse);
+  border-radius: var(--radius-pane);
+  background: color-mix(in srgb, var(--color-raise) 90%, transparent);
+  color: var(--color-frost);
+  font: 500 calc(13 * var(--px)) / 1.35 var(--font-sans);
+  text-align: center;
+  pointer-events: none;
+  animation: nsg-open var(--dur-pane) var(--ease-out-soft) backwards;
+}
+.new-section-ghost[data-new-section="right"] { --from: inset(0 100% 0 0 round var(--radius-pane)); }
+.new-section-ghost[data-new-section="left"] { --from: inset(0 0 0 100% round var(--radius-pane)); }
+.new-section-ghost[data-new-section="below"] { --from: inset(0 0 100% 0 round var(--radius-pane)); }
+.new-section-ghost[data-new-section="above"] { --from: inset(100% 0 0 0 round var(--radius-pane)); }
+@keyframes nsg-open {
+  from { clip-path: var(--from); }
+  to { clip-path: inset(0 round var(--radius-pane)); }
+}
+.nsg-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: calc(8 * var(--px));
+  white-space: nowrap;
+}
+.nsg-words b { font-weight: 600; font-size: calc(16 * var(--px)); }
+.new-section-ghost[data-room="line"] .nsg-words { flex-wrap: nowrap; }
+.new-section-ghost[data-room="line"] b { font-size: calc(12 * var(--px)); }
+.nsg-place { color: var(--color-pulse); font-weight: 600; font-variant-numeric: tabular-nums; }
+.nsg-more { flex-basis: 100%; color: var(--color-mist); font-variant-numeric: tabular-nums; }
+.nsg-moves { color: var(--color-mist); font-size: calc(12 * var(--px)); }
+/* it lies over the section beside it, so its own section comes forward while it shows */
+.section-card:has(> .new-section-ghost) { z-index: var(--z-pane); }
+@media (prefers-reduced-motion: reduce) {
+  .new-section-ghost { animation: none; }
+}

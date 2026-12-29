@@ -1,22 +1,22 @@
-/* Grid, Flow and Free as small models (components/ModeArt.tsx; DESIGN.md "A section's modes"). Three tones of the ink they
-   stand in and one line, as a part is drawn; lit in the select colour while pointed at. Tokens only. */
+/* Grid, Flow and Free as small models (components/ModeArt.tsx; DESIGN.md "A section's modes"). Solid, in the bar's one
+   ink (toolArt.css): its top whole, its sides a step and two steps back; lit in the select colour while pointed at. Tokens only. */
 .mode-art {
-  --art-ink: var(--color-mist);
+  --art-ink: color-mix(in srgb, var(--color-frost) calc(80% + 20% * var(--night)), var(--color-raise));
   --art-paper: var(--color-raise);
-  --art-line: var(--art-ink);
+  --art-line: var(--art-paper);
   flex: none;
   display: block;
   overflow: visible;
 }
 .mode-block path {
   stroke: var(--art-line);
-  stroke-width: 0.9;
+  stroke-width: 0.6;
   stroke-linejoin: round;
   transition: fill var(--dur-quick) var(--ease-out-soft), stroke var(--dur-quick) var(--ease-out-soft);
 }
-.mode-top { fill: var(--art-paper); }
-.mode-left { fill: color-mix(in srgb, var(--art-ink) 22%, var(--art-paper)); }
-.mode-right { fill: color-mix(in srgb, var(--art-ink) 52%, var(--art-paper)); }
+.mode-top { fill: var(--art-ink); }
+.mode-left { fill: color-mix(in srgb, var(--art-ink) 62%, var(--art-paper)); }
+.mode-right { fill: color-mix(in srgb, var(--art-ink) 38%, var(--art-paper)); }
 /* in force: solid, in the ink that goes on the fill, its edges cut in the fill */
 .is-on > .mode-art {
   --art-line: var(--color-pulse);

@@ -27,10 +27,10 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import type { Spring } from "../physics/spring";
 import { clickPick, dragLines, dragNearEdge, edgeSegments, extendPick, grabbableLines, gutterRuns, gutterSegments, type LinePick } from "../lib/gridLines";
 import { runOf, type GridTracks } from "@foundation/protocol";
-import { sectionStartDefault } from "../lib/sectionStart";
-import { addSectionOnLine, getState, resizeTracks, trackBounds, type Section } from "../state/store";
+import { sectionStartDefault, startsWith } from "../lib/sectionStart";
+import { addSectionOnLine, lineAddSize, getState, resizeTracks, trackBounds, type Section } from "../state/store";
 import { setUi, useUi } from "../state/ui";
-import { LineBead } from "./LineBead";
+import { LineBead, type LineAdd } from "./LineBead";
 
 type Axis = "col" | "row";
 const NUDGE = 10;
@@ -277,6 +277,18 @@ export function GridGutters({
           const long = off[g.to + 1] - off[g.from] - inset * 2;
           const stay = kept && spotKey(kept) === key && picked(g.axis, g.index) ? kept : null;
           const bead = !writes ? null : spot && spotKey(spot) === key ? spot : stay;
+          // what each + would make: a track opened on the line, the section standing in it
+          const making = (from: number, to: number, across: boolean): LineAdd => {
+            const deep = lineAddSize({ axis: g.axis, line: g.index }, across) - inset * 2;
+            const k = g.index + 1;
+            const wide = off[to + 1] - off[from] - inset * 2;
+            const at = { a: 7 + inset, b: off[from] - off[g.from] };
+            return {
+              box: col ? { left: at.a, top: at.b, width: deep, height: wide } : { left: at.b, top: at.a, width: wide, height: deep },
+              span: col ? { c0: k, c1: k, r0: from, r1: to } : { c0: from, c1: to, r0: k, r1: k },
+              starts: startsWith(across ? "empty" : sectionStartDefault()),
+            };
+          };
           const run = bead ? runOf(grid, sections, { axis: g.axis, line: g.index, from: g.from, to: g.to }) : g;
           return (
             <div
@@ -341,9 +353,9 @@ export function GridGutters({
                   axis={g.axis}
                   at={Math.min(bead.at, long)}
                   zoom={zoom.value}
-                  road={inset * 2}
-                  here={{ from: 0, size: long }}
-                  across={run.from < g.from || run.to > g.to ? { from: off[run.from] - off[g.from], size: off[run.to + 1] - off[run.from] - inset * 2 } : null}
+                  here={making(g.from, g.to, false)}
+                  across={run.from < g.from || run.to > g.to ? making(run.from, run.to, true) : null}
+                  pushes={sections.some((s) => (col ? s.c1 : s.r1) > g.index)}
                   kept={!!stay}
                   onAdd={(what) => add({ ...g, at: 0 }, what === "across")}
                 />

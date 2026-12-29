@@ -32,7 +32,7 @@ import { SearchPop } from "./SearchPane";
 import { TalkButton, askGrid, cancelTalk, syncGridSeats } from "./Talk";
 import type { CouncilScope } from "../lib/councilOpen";
 import { ModeArt } from "../components/ModeArt";
-import { ToolArt } from "../components/ToolArt";
+import { ToolArt, isPlaceArt } from "../components/ToolArt";
 import { MediaTray } from "./MediaTray";
 
 /** control by hand (hands/): a part of its own, fetched with the bar; the Beta line has none */
@@ -99,7 +99,7 @@ export function ToolPill({ far }: { far: boolean }) {
 }
 
 /** the modes a section is laid out in keep the models they have on the section itself */
-const PLACE_ART: Partial<Record<string, "grid" | "flow" | "free">> = { "lay-grid": "grid", "lay-flow": "flow", "lay-free": "free" };
+const PLACE_ART: Partial<Record<string, "grid" | "flow" | "free">> = { "lay-grid": "grid", "lay-flow": "flow", "lay-free": "free", grid: "grid" };
 
 interface StripProps extends ToolbarPrefs {
   here: PlaceTool[];
@@ -171,7 +171,7 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
           {GRID_TOOLS[id].glyph}
         </span>
       ) : (
-        <ToolArt tool={id} size={32} />
+        <ToolArt tool={id} size={30} />
       )}
     </button>
   );
@@ -184,7 +184,9 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
               {visible.map((t) => (
                 <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
                   {!FLOWFORM && PLACE_ART[t.id] ? (
-                    <ModeArt mode={PLACE_ART[t.id]!} size={24} />
+                    <ModeArt mode={PLACE_ART[t.id]!} size={26} />
+                  ) : !FLOWFORM && isPlaceArt(t.id) ? (
+                    <ToolArt tool={t.id} size={24} />
                   ) : (
                     <span className="tool-glyph" aria-hidden>
                       {t.glyph}

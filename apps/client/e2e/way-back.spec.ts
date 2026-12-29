@@ -119,16 +119,14 @@ test("1 · a picture full: Back has the keyboard; Esc, Back and the paper around
 test("2 · the neuron view: Esc and Back each leave, the keyboard back on the press that opened it", async () => {
   await snap("section", section);
   const sec = page.locator(`.section-card[data-section-id="${section}"]`);
-  // "In · out" is among the section's marks, out with its tools from its menu
-  const chip = sec.locator(".section-head [data-sec-neuron]");
+  // the neuron view is on the section's face, one press (2026-12-28)
+  const chip = sec.locator(".section-header [data-sec-neuron]");
   for (const leave of ["Esc", "Back"] as const) {
     const before = await here();
-    if ((await sec.getAttribute("data-chrome")) !== "open") await sec.locator("[data-sec-menu]").click();
-    await expect(sec).toHaveAttribute("data-chrome", "open");
     await expect(chip).toBeVisible();
     await chip.click();
     const opener = await keyboard();
-    expect(opener, "the press that opened it holds the keyboard").toContain("sec-neuron-chip");
+    expect(opener, "the press that opened it holds the keyboard").toContain("sec-run-tool");
     await expect(page.locator(".neuron [data-neuron-stage]")).toBeVisible();
     await settle(page, 900);
     if (leave === "Esc") {
@@ -217,8 +215,7 @@ test("5 · by day: the same pill on the sheet, the neuron view and a note", asyn
   await day.evaluate((id) => (window as unknown as { __foundation: Store }).__foundation.setState({ snapRequest: { kind: "section", id, nonce: Math.random() } }), section);
   await settle(day, 1300);
   const sec = day.locator(`.section-card[data-section-id="${section}"]`);
-  await sec.locator("[data-sec-menu]").click();
-  await sec.locator(".section-head [data-sec-neuron]").click();
+  await sec.locator(".section-header [data-sec-neuron]").click();
   await expect(day.locator("[data-neuron-close]")).toHaveText(/Back to the grid/);
   await settle(day, 900);
   await day.screenshot({ path: `${SHOTS}/05_neuron-view-day.png` });

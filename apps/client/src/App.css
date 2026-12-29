@@ -342,24 +342,6 @@ body.is-connecting .section-card {
   }
 }
 
-/* with its models (components/ModeArt.tsx; 2026-12-26, Josh: "give them room to breathe a bit"): taller picks, more room
-   either side of each word, and between the switch and the tools beside it */
-.sec-face-lay.has-art { margin-right: var(--space-4); gap: var(--space-2); }
-.has-art > .sec-face-lay-opt {
-  height: 30px;
-  gap: var(--space-3);
-  padding: 0 var(--space-5) 0 var(--space-4);
-}
-@container sechead (max-width: 700px) {
-  .has-art > .sec-face-lay-opt:not(.is-on) { padding: 0 var(--space-3); }
-  .has-art > .sec-face-lay-opt:not(.is-on) > span { display: none; }
-}
-@container sechead (max-width: 440px) {
-  .sec-face-lay.has-art { margin-right: var(--space-2); gap: 0; }
-  .has-art > .sec-face-lay-opt { gap: var(--space-2); padding: 0 var(--space-3); }
-  .has-art > .sec-face-lay-opt:not(.is-on) { padding: 0 var(--space-2); }
-}
-
 /* the organized grid, drawn under the cards (FlowLattice.tsx): its shelves, the edge it wraps at, and the next
    card's slot. Shown while the section is in use, while a card is carried in it, and while the pointer is on Grid */
 .flow-lattice {

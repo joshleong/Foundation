@@ -29,7 +29,7 @@ test("a JetKVM is picked from the tailnet and opens in a window of its own", asy
 
   const card = page.locator(".section-card").first();
   await openSectionTools(page, card);
-  const vm = card.locator('.section-foot [data-tool="vm"]').first();
+  const vm = card.locator('[data-sec-run] [data-tool="vm"]').first();
   if (await vm.isVisible()) await vm.click();
   else await card.locator("[data-sec-more]").click();
   const choice = page.locator('.vm-choice[data-vm="tailnet"], .tool-tile[data-vm="tailnet"]').first();

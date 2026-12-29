@@ -115,3 +115,6 @@ export function isFirstSection<S extends { id: string; r0: number; c0: number }>
   for (const s of siblings) if (!first || s.r0 < first.r0 || (s.r0 === first.r0 && s.c0 < first.c0)) first = s;
   return !first || first.id === id;
 }
+
+/** what a section started this way holds, in the words after "starts" */
+export const startsWith = (start: SectionStart): string => ({ empty: "empty", table: "with a table", note: "with a note", map: "with a map", app: "with an app you pick" })[start];

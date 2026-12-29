@@ -150,12 +150,12 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await settle(page, 400);
 
   // one button for all of it, none of the old two
-  // (since 2026-12-09 it stands on the section's foot bar, with Open an app)
-  const vm = card.locator('.section-foot [data-tool="vm"], .section-tools [data-tool="vm"]');
+  // (since 2026-12-28 it stands on the section's face, with its neuron view and App)
+  const vm = card.locator('[data-sec-run] [data-tool="vm"], .section-tools [data-tool="vm"]');
   await expect(vm).toHaveCount(1);
   await openHead(page, card);
   await settle(page, 500);
-  await expect(card.locator('.section-tools [aria-label*="WildOS"], .section-foot [aria-label*="WildOS"]')).toHaveCount(0);
+  await expect(card.locator('.section-tools [aria-label*="WildOS"], [data-sec-run] [aria-label*="WildOS"]')).toHaveCount(0);
 
   const panels = () => page.evaluate(() => Object.values((window as any).__foundation.getState().panels).filter((p: any) => p.panel === "machine").map((p: any) => ({ id: p.id, engine: p.machine?.engine ?? null, wantVm: Boolean(p.machine?.wantVm) })));
   const before = (await panels()).map((p) => p.id);

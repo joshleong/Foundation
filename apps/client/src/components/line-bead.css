@@ -54,13 +54,22 @@
   outline: var(--focus-ring);
   outline-offset: calc(2 * var(--px));
 }
-/* where the section would open: the road, for as far as it would run */
-.line-bead-ghost {
-  position: absolute;
-  border-radius: var(--radius-paper);
-  background: var(--color-pulse-dim);
-  pointer-events: none;
-  animation: line-bead-in var(--dur-quick) var(--ease-out-soft);
+/* the one across the whole line comes out of the first */
+.line-bead-add.is-across {
+  opacity: 0;
+  scale: 0.6;
+  transition: opacity var(--dur-quick) var(--ease-out-soft), scale var(--dur-pane) var(--ease-spring);
+}
+.line-bead:focus-within > .is-across,
+.line-bead.is-kept > .is-across {
+  opacity: 1;
+  scale: 1;
+}
+@media (hover: hover) {
+  .line-bead:hover > .is-across {
+    opacity: 1;
+    scale: 1;
+  }
 }
 /* the knob that drags the line gives way while a bead is the thing under the pointer */
 .gutter:has(.line-bead:hover) .gutter-knob {
@@ -73,8 +82,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .line-bead,
-  .line-bead-ghost {
+  .line-bead {
     animation: none;
+  }
+  .line-bead-add.is-across {
+    transition: none;
   }
 }

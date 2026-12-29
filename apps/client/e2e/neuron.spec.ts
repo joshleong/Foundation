@@ -308,12 +308,10 @@ test("2 · a section's header opens it: council, a wire as a lane, open ports, C
   await waitLive(ada);
   await frameSection(ada, SEC);
   await settle(ada, 1200);
-  // its menu puts its head out, and the head says so beside its council (2026-12-09, SPEC §0.56: a section's marks
-  // are on its head, behind its menu; at rest the name row wears neither)
+  // it stands on the section's face, one press, with an app and a VM (2026-12-28, Josh: "back to the top level again")
   const sec = ada.locator(`.section-card[data-section-id="${SEC}"]`);
-  await expect(sec.locator(".section-header [data-sec-neuron]")).toHaveCount(0);
-  await openSectionTools(ada, sec);
-  const mark = sec.locator(".section-head [data-sec-neuron]");
+  const mark = sec.locator(".section-header [data-sec-neuron]");
+  await expect(sec.locator("[data-sec-neuron]"), "once, not on its head too").toHaveCount(1);
   await expect(mark).toBeVisible();
   await mark.click();
   const view = ada.locator(".neuron:not(.is-inline)");
