@@ -150,7 +150,7 @@ export function buildScript(frames: Pick<TakeFrames, "base" | "updates">, now: Y
 // ---------- who did what ----------
 
 /** what is shown happening: the changes the document itself made. Tool calls and reads are behind the scenes, and a section moving is only the others making room for a new one */
-const STEP_KINDS = new Set(["card.add", "card.remove", "card.move", "card.place", "card.rename", "card.edit", "section.add", "section.remove", "section.rename", "wire.add", "wire.remove", "note.audio", "note.video"]);
+const STEP_KINDS = new Set(["card.add", "card.remove", "card.move", "card.place", "card.rename", "card.edit", "card.pile", "card.unpile", "section.mode", "section.archive", "section.restore", "section.add", "section.remove", "section.rename", "wire.add", "wire.remove", "note.audio", "note.video"]);
 
 export interface Who {
   /** the same worker, step to step */
