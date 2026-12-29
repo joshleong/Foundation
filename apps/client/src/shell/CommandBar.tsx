@@ -6,6 +6,7 @@
  */
 
 import { FLOWFORM } from "../backend/line";
+import { newDrawing } from "../vector/drawings";
 import { foundCity } from "../city/found";
 import { MeetingSetup } from "./MeetingSetup";
 import { openNeuron } from "../neuron/open";
@@ -243,6 +244,7 @@ export function CommandBar() {
         : []),
       ...(sec && !FLOWFORM && getUi().role !== "viewer" ? [{ id: city ? "city-named" : "city", glyph: "◍", label: city ? `Found a city: “${city}”` : "Found a city", hint: "ground for this grid's agents to settle and build on, seen from above", run: () => void foundCity(sec, city) }] : []),
       { id: "table", glyph: "⊞", label: "Add a table", run: () => void createTable(sec) },
+      ...(sec && !FLOWFORM && getUi().role !== "viewer" ? [{ id: "drawing", glyph: "✎", label: "Add a drawing", hint: "shapes, lines, words and pictures you can edit", run: () => newDrawing(sec) }] : []),
       // logic nodes (lib/logicNodes.ts): one per op, its about as the hint
       ...(sec && getUi().role !== "viewer" ? NODE_OP_LIST.map((op) => ({ id: `node-${op}`, glyph: NODE_OPS[op].glyph, label: `Add a ${NODE_OPS[op].label.toLowerCase()} node`, hint: NODE_OPS[op].about, run: () => void addNode(sec, op) })) : []),
       // Vision's tools (lib/formTools.ts): one per tool the server's runner lists, once read

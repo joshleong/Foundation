@@ -44,7 +44,7 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
-import { BOARD_SCHEMA, readTracks, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, NOTE_BODY, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
+import { dropVectors, readTracks, setVectorNodes, vectorMap, vectorNodesOf, type VectorNode, BOARD_SCHEMA, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, NOTE_BODY, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
 import { ROOT, applyRemote, blankStore, getState, seeMoved, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
 import { workbook } from "../engine/workbook";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
@@ -70,6 +70,7 @@ export function setFlowformRoomsForTests(open: OpenRoom | null) {
 const flowformBoards = () => !!flowformOverride || (FLOWFORM && inDesktopApp());
 
 const NONE_DRAWN: CadNote[] = [];
+const NO_SHAPES: VectorNode[] = [];
 const LOCAL = Symbol("local");
 /** this device's own housekeeping (a legacy note given its shared text): local, but not a step anyone can undo */
 const QUIET = Symbol("quiet");
@@ -253,6 +254,17 @@ class BoardSync {
     m.cadNotes.observe(() => {
       this.drawn = null;
       for (const fn of this.drawnListeners) fn();
+    });
+    m.vectors.observeDeep((events) => {
+      const cards = new Set<string>();
+      for (const e of events) {
+        if (e.target === m.vectors) for (const k of (e as Y.YMapEvent<unknown>).keysChanged) cards.add(k);
+        else if (typeof e.path[0] === "string") cards.add(e.path[0]);
+      }
+      for (const card of cards) {
+        this.shapes.delete(card);
+        for (const fn of this.shapeListeners.get(card) ?? []) fn();
+      }
     });
     void this.start();
   }
@@ -563,7 +575,7 @@ class BoardSync {
     storeOf = this.boardId;
     setSyncHook((next, prev) => this.push(next, prev));
     // from here on, what this device changes on the grid can be taken back (and put again): see undo()
-    this.gridUndo = new Y.UndoManager([m.grid, m.sections, m.objects, m.links, m.cells, m.noteText, m.cadNotes], {
+    this.gridUndo = new Y.UndoManager([m.grid, m.sections, m.objects, m.links, m.cells, m.noteText, m.cadNotes, m.vectors], {
       trackedOrigins: new Set([LOCAL]),
       captureTimeout: 800,
     });
@@ -668,6 +680,7 @@ class BoardSync {
             m.objects.set(id, toObjectDoc(o));
             // a new table's cell map is made with it, in this same change (see tableCellMap)
             if (slice === "tables" && !was) tableCellMap(this.doc, id);
+            if (slice === "panels" && !was && (o as { panel?: string }).panel === "vector") vectorMap(this.doc, id);
           }
         }
         for (const id of Object.keys(b)) {
@@ -676,7 +689,10 @@ class BoardSync {
             this.changes.removing(this.doc, id);
           m.objects.delete(id);
           if (slice === "notes") m.noteText.delete(id);
-          if (slice === "panels") dropCadNotes(this.doc, id);
+          if (slice === "panels") {
+            dropCadNotes(this.doc, id);
+            dropVectors(this.doc, id);
+          }
         }
       }
       if (next.links !== prev.links) {
@@ -1000,6 +1016,39 @@ class BoardSync {
   bringCadNotes(card: string, notes: readonly CadNote[]) {
     if (this.readOnly || !notes.length) return;
     this.doc.transact(() => notes.forEach((n) => setCadNote(this.doc, card, n)), LOCAL);
+  }
+
+  // ---------- the shapes of a drawing (protocol vectors.ts) ----------
+
+  private shapes = new Map<string, VectorNode[]>();
+  private shapeListeners = new Map<string, Set<() => void>>();
+
+  /** a drawing's shapes, back to front: the same list until one of them changes */
+  vectorNodes(card: string): VectorNode[] {
+    let list = this.shapes.get(card);
+    if (!list) {
+      list = vectorNodesOf(this.doc, card);
+      this.shapes.set(card, list.length ? list : (list = NO_SHAPES));
+    }
+    return list;
+  }
+  onVectorNodes(card: string, fn: () => void) {
+    const set = this.shapeListeners.get(card) ?? new Set();
+    this.shapeListeners.set(card, set.add(fn));
+    return () => {
+      set.delete(fn);
+      if (!set.size && this.shapeListeners.get(card) === set) this.shapeListeners.delete(card);
+    };
+  }
+  /** write shapes and take others away, a step of its own for ⌘Z; false when this device can't write the board */
+  putVectors(card: string, put: readonly VectorNode[], drop: readonly string[] = [], step = true): boolean {
+    if (this.readOnly) {
+      viewOnlyNotice(!!this.flowform);
+      return false;
+    }
+    if (step) this.gridStep();
+    this.doc.transact(() => setVectorNodes(this.doc, card, put, drop), LOCAL);
+    return true;
   }
 
   // ---------- carets in notes ----------

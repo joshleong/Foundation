@@ -16,6 +16,8 @@ import { getUi, toast } from "../state/ui";
 import { toWorld } from "../state/camera";
 import { PREVIEW_LIMIT, queueUpload, setCardUpload } from "./uploads";
 import { keepLocalCopy } from "./fileSrc";
+import { FLOWFORM } from "../backend/line";
+import { drawingFromSvg } from "../vector/drawings";
 
 /** a dropped folder brings at most this many files (the rest are named in a notice) */
 export const FOLDER_MAX = 400;
@@ -99,6 +101,16 @@ export async function ingest(sectionId: string, files: FileList | File[], opts: 
     const path = opts.paths?.[i];
     const probe = probes[i];
     let id: string;
+    // an SVG comes in as a drawing its shapes can be edited in; the file itself is kept as every upload is
+    if (!FLOWFORM && /\.svg$/i.test(file.name)) {
+      const drawn = await drawingFromSvg(sectionId, file.name, await file.text(), { focus }).catch(() => null);
+      if (drawn) {
+        made.push(queueUpload(file, board, { sectionId, path }).then(() => {}, (e: Error) => toast(`${file.name} is a drawing here, but the file itself wasn't kept: ${e.message}`, "warn")));
+        if (opts.at) placeAtWorld(drawn.id, opts.at.x + 28 * (i % 8), opts.at.y + 28 * (i % 8));
+        if (list.length > 1) await tick();
+        continue;
+      }
+    }
     if (probe) {
       const kind = file.type.startsWith("video/") ? "video" : "image";
       const m = addMedia(sectionId, probe.src, kind, file.name, probe.w, probe.h, { focus });

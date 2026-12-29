@@ -11,7 +11,7 @@ import {
 import { usePaperColor } from "../lib/cardPaper";
 import { TableFeed } from "./TableFeed";
 import { CardBar, CardButton, CardMore, CardPill, isCardControl } from "./CardChrome";
-import { TableFoldToggle, tableSizeWords, useTableFold } from "./TableFold";
+import { TableFoldToggle, TableFoot, tableSizeWords, useTableFold } from "./TableFold";
 import { openCardMore } from "./cardMenu";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardTrail } from "../shell/TrailMarks";
@@ -19,7 +19,7 @@ import { SheetGlyph } from "../sheets/GridTablesTree";
 import { useWayBack } from "../lib/wayBack";
 import { BackToGrid } from "./BackToGrid";
 import { getUi, setUi, toast } from "../state/ui";
-import { COLUMN_TYPES, columnTypeOf, growToMerges, isTicked, mergeAt, parsePlaceRaw, passesTest, placeRaw, readMarks, readMerges, type CellMark, type ColumnType } from "@foundation/protocol";
+import { COLUMN_TYPES, columnTypeOf, growToMerges, isTicked, mergeAt, parsePlaceRaw, passesTest, placeRaw, readMarks, readMerges, tableRowsShown, type CellMark, type ColumnType } from "@foundation/protocol";
 import { pressCellPicture } from "./cellPictureDrag";
 import { heldPictureRaw, holdPicture, MARKER_TYPE } from "../lib/cardClipboard";
 import { TableRules, type RuleKind } from "./TableRules";
@@ -68,6 +68,7 @@ import {
   setTableHeaderRow,
   sortTableRows,
   visibleRows,
+  canShort,
   tablePixelSize,
 } from "../state/store";
 import {
@@ -179,7 +180,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const fmtOpen = useFormatBarOpen();
   const typeOf = (c: number): ColumnType => columnTypeOf(table.colTypes, c);
   /** the rows it shows (a column's filter hides the rest) and the grid line each is drawn on */
-  const vis = visibleRows(table);
+  // a filter's rows, and of those the ones a long table shows while it is short (the foot shows the rest)
+  const passing = visibleRows(table);
+  const vis = tableRowsShown(table) < table.rows ? passing.slice(0, tableRowsShown(table)) : passing;
   const lineOf = new Map(vis.map((r, i) => [r, i + 2]));
   const header = hasHeaderRow(table);
   const marks = readMarks(table.marks);
@@ -371,7 +374,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       }
       setEditing(null);
       if (move !== "none") {
-        const shown = visibleRows(table);
+        const shown = visibleRows(table).slice(0, tableRowsShown(table));
         const m = mergeAt(merges, col, row);
         if (move === "right" || move === "left") {
           const to = Math.max(0, Math.min(table.cols - 1, move === "right" ? (m?.c1 ?? col) + 1 : col - 1));
@@ -458,9 +461,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   };
   /** the picked block as tab-separated text (rows a filter hides are left out, as they are out of sight) */
   const rangeText = (g: Range) => {
+    const all = new Set(passing);
     const rows: string[][] = [];
     for (let r = g.r0; r <= g.r1; r++) {
-      if (!lineOf.has(r)) continue;
+      if (!all.has(r)) continue;
       const row: string[] = [];
       for (let c = g.c0; c <= g.c1; c++) row.push(rawAt(c, r));
       rows.push(row);
@@ -1332,7 +1336,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         }}
       />
     ) : null;
-  const hidden = table.rows - vis.length;
+  const hidden = table.rows - passing.length;
   const canFormat = canWrite && !table.folded && vis.length > 0;
   const hasTarget = shownIn.length > 0;
 
@@ -1483,12 +1487,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             <button type="button" className="table-bump is-col" style={{ height: COLHEAD_H }} aria-label="Add a column" data-tip="Add a column" data-table-add="col" onClick={() => resizeTable(table.id, table.cols + 1, table.rows)} disabled={table.cols >= 26}>
               <PlusGlyph />
             </button>
-            <button type="button" className="table-bump is-row" style={{ width: ROWNUM_W }} aria-label="Add a row" data-tip="Add a row" data-table-add="row" onClick={() => resizeTable(table.id, table.cols, table.rows + 1)} disabled={table.rows >= 200}>
+            <button type="button" className="table-bump is-row" style={{ width: ROWNUM_W }} aria-label="Add a row" data-tip="Add a row" data-table-add="row" onClick={() => resizeTable(table.id, table.cols, table.rows + 1)} disabled={table.rows >= 200 || vis.length < passing.length}>
               <PlusGlyph />
             </button>
           </>
         )}
         </div>
+        {canShort(table) && !table.folded && <TableFoot table={table} canWrite={canWrite} />}
         {rules && !table.folded && (
           <TableRules table={table} kind={rules.kind} col={rules.col} at={rules.at} checkbox={typeOf(rules.col) === "checkbox"} onClose={closeRules} />
         )}

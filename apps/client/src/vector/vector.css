@@ -1,0 +1,418 @@
+/* A drawing: its card, and the editor over the grid (VectorEditor.tsx). On tokens only; the drawing's own colours are its own. */
+.vector-card {
+  position: relative;
+  user-select: none;
+  width: 100%;
+  height: 100%;
+}
+.vector-card > svg {
+  display: block;
+  /* a shape mixes with its own drawing, never with the grid under it */
+  isolation: isolate;
+}
+/* a picture on its way */
+.vector-waiting {
+  fill: var(--color-line);
+}
+.vector-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-dim);
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+  text-align: center;
+  pointer-events: none;
+}
+/* the drawing is the card: nothing of the card's own under or round it */
+.panel-card.kind-vector > .panel-body,
+.panel-card.kind-vector > .panel-body > .panel-inner {
+  padding: 0;
+  background: none;
+}
+
+.vector-editor {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-image-view);
+  display: grid;
+  grid-template: 56px minmax(0, 1fr) / 232px minmax(0, 1fr) 256px;
+  background: var(--color-void);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+}
+.vector-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+.vector-name {
+  flex: 0 1 220px;
+  min-width: 60px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  color: inherit;
+  font: 600 var(--text-13) / 1.4 var(--font-sans);
+  text-overflow: ellipsis;
+}
+.vector-tools,
+.vector-view {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.vector-tools {
+  margin-inline: auto;
+}
+.vector-tools .top-btn[aria-pressed="true"] {
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+}
+.vector-zoom {
+  min-width: 52px;
+  border: 0;
+  background: none;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.vector-layers,
+.vector-side {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--color-panel);
+}
+.vector-layers {
+  border-right: 1px solid var(--color-line);
+}
+.vector-side {
+  padding: 0 var(--space-3) var(--space-5);
+  border-left: 1px solid var(--color-line);
+}
+.vector-layers h2,
+.vector-side h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--color-mist);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+}
+.vector-layers h2 {
+  padding-inline: var(--space-3);
+}
+.vector-layers ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vector-row {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding-inline: var(--space-2);
+}
+.vector-row[aria-selected="true"] {
+  background: var(--color-pulse-dim);
+}
+.vector-row[data-hidden] .vector-row-name {
+  color: var(--color-dim);
+}
+.vector-row button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.vector-in {
+  flex: none;
+  width: 14px;
+}
+.vector-fold {
+  flex: none;
+  width: 18px;
+  padding: 0;
+}
+.vector-row-name {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vector-row-name > span {
+  display: inline-block;
+  width: 16px;
+  color: var(--color-dim);
+}
+.vector-eye {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  opacity: 0;
+}
+.vector-eye[aria-pressed="true"],
+.vector-eye:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .vector-row:hover .vector-eye {
+    opacity: 1;
+  }
+}
+.vector-more {
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-mist);
+  font: inherit;
+  cursor: pointer;
+}
+
+.vector-stage {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+.vector-stage:not([data-tool="pick"]) {
+  cursor: crosshair;
+}
+.vector-sheet {
+  position: absolute;
+  outline: 1px solid var(--color-line-strong);
+}
+.vector-sheet > svg {
+  display: block;
+  overflow: visible;
+  isolation: isolate;
+}
+.vector-over {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.vector-over .is-pick,
+.vector-over .is-guide,
+.vector-over .is-band {
+  fill: none;
+  stroke: var(--color-pulse);
+  stroke-width: 1.25;
+}
+.vector-over .is-faint {
+  stroke-opacity: 0.55;
+}
+/* read on a sheet of the outline's own colour too (white on white, at night) */
+.vector-over .is-pick {
+  filter: drop-shadow(0 0 1px var(--color-abyss));
+}
+.vector-over .is-guide {
+  stroke: var(--color-bad);
+  stroke-width: 1;
+}
+.vector-over .is-band {
+  fill: var(--color-pulse-dim);
+}
+.vector-leg {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 10;
+  pointer-events: stroke;
+  cursor: copy;
+}
+.vector-knob {
+  fill: var(--color-raise);
+  stroke: var(--color-pulse);
+  stroke-width: 1.25;
+  pointer-events: all;
+}
+.vector-knob:not([cursor]) {
+  cursor: move;
+}
+.vector-knob.is-on {
+  fill: var(--color-pulse);
+}
+.vector-knob.is-turn:not([cursor]) {
+  cursor: grab;
+}
+.vector-knob.is-still {
+  pointer-events: none;
+}
+.vector-typing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 1px solid var(--color-pulse);
+  background: none;
+  overflow: hidden;
+  resize: none;
+  transform-origin: 0 0;
+}
+
+.vector-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+.vector-num,
+.vector-color,
+.vector-choice,
+.vector-font,
+.vector-words {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 28px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  color: inherit;
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.vector-num,
+.vector-color {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+}
+.vector-num:focus-within,
+.vector-color:focus-within {
+  border-color: var(--color-pulse);
+}
+.vector-num > span {
+  flex: none;
+  min-width: 12px;
+  color: var(--color-dim);
+}
+.vector-blend {
+  margin-top: var(--space-2);
+}
+.vector-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  text-align: left;
+  cursor: pointer;
+}
+.vector-choice > i {
+  color: var(--color-dim);
+  font-style: normal;
+}
+.vector-num input,
+.vector-hex {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.vector-color input[type="color"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.vector-font,
+.vector-words {
+  padding: var(--space-1) var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.vector-words {
+  min-height: 64px;
+  resize: vertical;
+}
+.vector-paint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px 24px;
+  align-items: start;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.vector-stops {
+  display: grid;
+  gap: var(--space-1);
+}
+.vector-swatches {
+  display: flex;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.vector-swatches svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.vector-swatches button {
+  overflow: hidden;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+.vector-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-block: var(--space-2);
+}
+.vector-acts [aria-pressed="true"] {
+  color: var(--color-pulse);
+}
+.vector-hint {
+  margin-top: var(--space-3);
+  color: var(--color-mist);
+}
+.vector-remove {
+  margin-top: var(--space-4);
+}
+@media (width < 860px) {
+  .vector-editor {
+    grid-template: 56px minmax(0, 1fr) 38% / minmax(0, 1fr);
+  }
+  .vector-layers {
+    display: none;
+  }
+  .vector-side {
+    border-left: 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .vector-bar {
+    overflow-x: auto;
+  }
+}
