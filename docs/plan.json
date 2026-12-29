@@ -1197,6 +1197,15 @@
       "issue": 230
     },
     {
+      "id": "team-big-files",
+      "title": "Pictures and videos over 4 MB upload to the team's server, and play back",
+      "kind": "bug",
+      "milestone": "ship",
+      "area": "server",
+      "status": "doing",
+      "body": "Josh, 2026-12-28: \"Images and videos are having a hard time uploading, can you investigate fix, and upload these to the shared grid we are testing on.\" Found: Vercel refuses a request over 4.5 MB before the server sees it, so the app said \"network error\" and Retry could never work. Files up to 256 MB now go up and come down in 4 MB parts (apps/chatserver/src/big_files.rs, apps/client/src/lib/bigFiles.ts), resumed by Retry. Done when it is deployed and the seven files are on the Form Industries grid."
+    },
+    {
       "id": "mac-app-check",
       "title": "The Mac app in its own window: agents found from the Dock, the window back, full screen, notes drawn small",
       "kind": "bug",

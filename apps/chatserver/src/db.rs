@@ -310,7 +310,7 @@ create table if not exists grid_email_roles (
   role text not null,
   primary key (board_id, email)
 );
-"#, include_str!("grid_history.sql"), include_str!("grid_media.sql"), include_str!("reach.sql"));
+"#, include_str!("grid_history.sql"), include_str!("grid_media.sql"), include_str!("reach.sql"), include_str!("big_files.sql"));
 
 pub async fn migrate(db: &PgPool) -> Result<(), sqlx::Error> {
     // two instances starting at once mustn't race on the same create
