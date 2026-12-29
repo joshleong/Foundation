@@ -44,10 +44,18 @@ export const TIMELINE_KINDS = {
   "card.place": { lane: "changes", span: false }, // dragged or resized inside its section; one per card and actor for each stretch
   "card.rename": { lane: "changes", span: false },
   "card.edit": { lane: "changes", span: false }, // its words, cells or settings; one per card and person for each stretch of work
+  "card.pile": { lane: "changes", span: false }, // a note put on others, a pile turned to another note, or gathered
+  "card.unpile": { lane: "changes", span: false }, // a note taken off its pile, or the pile spread out
   "section.add": { lane: "changes", span: false },
   "section.remove": { lane: "changes", span: false },
   "section.rename": { lane: "changes", span: false },
   "section.move": { lane: "changes", span: false },
+  "section.mode": { lane: "changes", span: false }, // Grid, Flow or Free
+  "section.resize": { lane: "changes", span: false }, // it covers more or fewer cells; one per person for each stretch
+  "section.archive": { lane: "changes", span: false }, // off the grid, every card kept
+  "section.restore": { lane: "changes", span: false },
+  "grid.track": { lane: "changes", span: false }, // a row or column added or removed with no section of its own
+  "grid.resize": { lane: "changes", span: false }, // a row or column made larger or smaller, or the room between sections; one per person for each stretch
   "wire.add": { lane: "changes", span: false },
   "wire.remove": { lane: "changes", span: false },
   "build.commit": { lane: "changes", span: false }, // a commit in a This computer project's checkout, seen by the watch (localdev.ts)
@@ -56,6 +64,8 @@ export const TIMELINE_KINDS = {
   "chat.ask": { lane: "chat", span: false }, // a person's ask to an agent here
   "chat.answer": { lane: "chat", span: false }, // what the agent said back
   huddle: { lane: "chat", span: true },
+  "huddle.join": { lane: "people", span: false }, // read from the huddle's own record, only for those who may see it
+  "huddle.leave": { lane: "people", span: false },
   // who was here
   "person.here": { lane: "people", span: true },
   // agents, in the open
@@ -134,7 +144,11 @@ export interface TimelineEvent {
    * More, by kind, only for readers who may have it:
    *  - chat.message: `TimelineChatMessageData`
    *  - chat.ask / chat.answer: `{ body }` (the words)
-   *  - huddle: { name?, startedAt, endedAt, transcriptLines } across all visits to sections
+   *  - huddle: { name?, startedAt, endedAt, transcriptLines, people } across all visits to sections
+   *  - huddle.join / huddle.leave: { name? } the huddle's name
+   *  - section.mode: `{ name, mode, was }` · section.add: `{ name, track? }` ("row" or "column", when one was made for it)
+   *  - card.pile: `{ card, name, how: "on" | "turn", count }` · card.unpile: `{ card, name, how: "off" | "spread", count }`
+   *  - grid.track / grid.resize: `{ track: "row" | "column" | "room" }`
    *  - note.audio / note.video: `{ note: MediaNoteInfo }`
    *  - agent.tool: `{ tool, ok }` · agent.code: `{ lines }` · terminal: `{ command?, exit? }`
    *  - card.*: `{ card: "note" | "table" | "media" | "map" | <panel kind>, name }`

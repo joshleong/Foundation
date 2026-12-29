@@ -29,6 +29,8 @@ export const PREFS = {
   computer_use: { values: ["ask", "never"], default: "ask" },
   /** a note's and a table's formatting row, open or folded to its one button on the card's bar (client lib/formatBar.ts) */
   "format.bar": { values: ["folded", "open"], default: "open" },
+  /** the grid's timeline: its lanes alone, or tall with the story of what happened under them (client timeline/size.ts) */
+  "timeline.size": { values: ["lanes", "tall"], default: "lanes" },
 } as const satisfies Record<string, { values: readonly string[]; default: string }>;
 
 export type PrefKey = keyof typeof PREFS;
