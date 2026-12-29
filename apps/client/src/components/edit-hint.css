@@ -73,6 +73,11 @@
   cursor: grabbing;
 }
 
+/* a note only pointed at is one thing to pick up: its paragraphs' own handles come once it is picked */
+.frame-card.note-card:not(.ctx-active):has(.rich-text[data-held]):not(:has(.note-page)) .note-block-handle {
+  display: none;
+}
+
 /* The top of a note is where a hand takes it: under the pointer the strip darkens a little, its two bars draw out and
    the room between its name and its maker shows its grain. Nothing in it moves. */
 :root:not([data-line="beta"]) .frame-card.note-card > .frame-header::before {

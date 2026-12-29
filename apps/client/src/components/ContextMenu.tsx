@@ -210,6 +210,18 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
     item.action?.();
   };
   const cls = (item: MenuItem, base: string) => base + (item.danger ? " danger" : "") + (item.agent ? " is-agent" : "") + (item.disabled ? " disabled" : "") + (item.on ? " is-on" : "");
+  // a line's key is written after its name, two spaces on (`Remove  Del`): it stands at the line's end, quieter
+  const named = (label = "") => {
+    const [name, key] = FLOWFORM ? [label] : label.split("  ");
+    return key ? (
+      <>
+        {name}
+        <span className="menu-key">{key}</span>
+      </>
+    ) : (
+      label
+    );
+  };
   const row = (item: MenuItem, i: number, zone: Zone, line?: number) => (
     <button key={i} className={cls(item, "menu-item") + (item.face ? " has-face" : "")} data-zone={zone} data-line={line} data-at={0} data-tip={item.hint ?? (zone !== "top" && (item.label?.length ?? 0) > 12 ? item.label : undefined)} disabled={item.disabled} onClick={run(item)}>
       <span className="menu-icon">{item.face ?? <Glyph item={item} />}</span>
@@ -219,7 +231,7 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
           <span className="menu-two-sub">{item.sub}</span>
         </span>
       ) : zone === "top" ? (
-        item.label
+        named(item.label)
       ) : (
         <span className="menu-label">{item.label}</span>
       )}

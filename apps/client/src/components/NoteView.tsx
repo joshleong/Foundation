@@ -121,7 +121,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
     ...(canWrite && pile.length
       ? [
           { icon: "⇱", label: "Take this note off", action: () => void liftOffPile(note.id) },
-          { mark: "spread", icon: "⊞", label: `Spread the pile out (${pile.length + 1})`, action: () => spreadPile(note.id) },
+          { mark: "spread" as const, icon: "⊞", label: `Spread the pile out (${pile.length + 1})`, action: () => spreadPile(note.id) },
           { divider: true as const },
         ]
       : []),

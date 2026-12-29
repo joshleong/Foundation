@@ -58,6 +58,13 @@
   white-space: nowrap;
   cursor: pointer;
 }
+/* over the faces and lists' older looks, so every part rests and rounds the same */
+:root:not([data-line="beta"]) .text-fx-menu .format-choice:not(.is-on) {
+  background-color: color-mix(in srgb, var(--color-frost) 4%, transparent);
+}
+:root:not([data-line="beta"]) .text-fx-menu .format-choice {
+  border-radius: var(--radius-card);
+}
 .format-choice.is-tall {
   min-height: 60px;
 }
@@ -85,8 +92,8 @@
   outline-offset: calc(-1 * var(--focus-w));
 }
 @media (hover: hover) {
-  .format-choice:not(.is-on):hover {
-    background: color-mix(in srgb, var(--color-frost) 9%, transparent);
+  :root:not([data-line="beta"]) .text-fx-menu .format-choice:not(.is-on):hover {
+    background-color: color-mix(in srgb, var(--color-frost) 9%, transparent);
   }
 }
 /* a voice, written in itself */

@@ -239,7 +239,7 @@ export function ObjectFrame({
 
   const onHeaderDown = useCallback(
     (e: React.PointerEvent) => {
-      if (e.button !== 0) return;
+      if (e.button > 0) return; // -1: the move that pulls a card off its pile, its press already down
       // full screen, nothing moves; a viewer's card stays where it is
       if (fullscreen || getUi().role === "viewer") return;
       if (isCardControl(e.target) && !(e.currentTarget as HTMLElement).matches(".pile-tab")) return;

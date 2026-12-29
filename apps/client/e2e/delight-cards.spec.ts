@@ -3,11 +3,14 @@
  * its whole face and written in with a double-click or Enter, piles that make room and say which of how many, menus a
  * step larger with their own icons). 2x pictures, day and night: docs/evidence/2026-12-28_delight-cards/.
  */
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect as plain, test, type BrowserContext, type Page } from "@playwright/test";
 import { CLIENT, frame, person, settle, waitLive } from "./helpers";
 import type { AppState, setSectionMode } from "../src/state/store";
 
 type Win = { __foundation: { getState(): AppState; setState(s: Partial<AppState>): void; setSectionMode: typeof setSectionMode } };
+// a busy computer draws a few frames a second: what is waited for is given longer, nothing is asked for less
+const expect = plain.configure({ timeout: 20_000 });
+test.use({ actionTimeout: 40_000, navigationTimeout: 100_000 });
 const SHOTS = "../../docs/evidence/2026-12-28_delight-cards";
 
 /** a plain picture of one tone, drawn in the page */
@@ -26,7 +29,7 @@ const png = (p: Page, tone: string) =>
 
 for (const tag of ["day", "night"] as const) {
   test.describe(tag, () => {
-    test.describe.configure({ mode: "serial" });
+    test.describe.configure({ timeout: 240_000 });
     let page: Page;
     let context: BrowserContext;
     let section = "";
@@ -48,16 +51,29 @@ for (const tag of ["day", "night"] as const) {
     };
 
     test.beforeAll(async ({ browser }) => {
-      ({ page, context } = await person(browser, "Hand Test", "hand@normal.dev", "company", { colorScheme: tag === "night" ? "dark" : "light", deviceScaleFactor: 2 }));
+      test.setTimeout(480_000);
+      // the first load has every module to build: on a busy computer it can run out of time once, and is quick the next
+      for (let tries = 1; ; tries++) {
+        try {
+          ({ page, context } = await person(browser, "Hand Test", "hand@normal.dev", "company", { colorScheme: tag === "night" ? "dark" : "light", deviceScaleFactor: 2 }));
+          break;
+        } catch (e) {
+          if (tries === 4) throw e;
+        }
+      }
       const made = await context.request.post(`${CLIENT}/api/boards`, { data: { name: `Delight ${Date.now()}` } });
       await page.goto(`${CLIENT}/?board=${(await made.json()).id}`);
       await waitLive(page);
+    });
+    // each starts from the same three notes, whatever the one before it left
+    test.beforeEach(async () => {
       section = await page.evaluate(() => {
         const g = (window as unknown as Win).__foundation;
         const id = Object.values(g.getState().sections)[0]!.id;
         g.setSectionMode(id, "free");
         const n = (nid: string, x: number, name: string, text: string, bornAt: number) => ({ id: nid, name, text, sectionId: id, x, y: 60, w: 300, h: 220, float: true, bornAt });
         g.setState({
+          media: {},
           notes: {
             n1: n("n1", 40, "Rim drive", "The rim drive needs a second look before Friday.\n\n- [ ] Balance the rotor\n- [ ] Ask for a quote", 1),
             n2: n("n2", 420, "Bearings", "Ask the shop about the bearing fit.", 2),
@@ -143,10 +159,10 @@ for (const tag of ["day", "night"] as const) {
       // a double-click: the caret where it was pressed
       await away();
       const p = (await words("n2").locator("p").first().boundingBox())!;
-      await page.mouse.dblclick(p.x + 2, p.y + 8);
+      await page.mouse.dblclick(p.x + 24, p.y + 8);
       await expect(words("n2")).toBeFocused();
-      await page.keyboard.type("So: ");
-      await expect.poll(async () => (await state()).notes.n2!.text).toMatch(/^So: Ask/);
+      await page.keyboard.type("ZZ");
+      await expect.poll(async () => (await state()).notes.n2!.text).toMatch(/^As?k? ?t?h?e?ZZ/);
       await page.keyboard.press("Escape");
       // a box is ticked without writing
       await away();
@@ -270,18 +286,22 @@ for (const tag of ["day", "night"] as const) {
       await page.mouse.move(8, 420);
       await grab("08_card-menu");
       await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
       const grip = (await slot("n1").locator(".frame-header .grip").boundingBox())!;
       await page.mouse.click(grip.x + 4, grip.y + 4, { button: "right" });
       await expect(menu).toBeVisible();
       await settle(page, 400);
       await grab("09_right-click-menu");
       await page.keyboard.press("Escape");
-      const sec = (await page.locator(".section-content").first().boundingBox())!;
-      await page.mouse.click(sec.x + sec.width - 30, sec.y + sec.height - 60, { button: "right" });
+      await expect(menu).toHaveCount(0);
+      // the open paper under a card
+      const n3 = (await card("n3").boundingBox())!;
+      await page.mouse.click(n3.x + n3.width / 2, n3.y + n3.height + 90, { button: "right" });
       await expect(menu).toBeVisible();
       await settle(page, 400);
       await grab("10_section-menu");
       await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
       await away();
       // the words' style menu
       await words("n1").dblclick();

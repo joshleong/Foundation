@@ -21,7 +21,7 @@
  * - #/design, day and night.
  */
 
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { CLIENT, frame, person, settle, noteMenuPick, openSectionTools } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-15_one-interface/section-agents";
@@ -108,11 +108,12 @@ test("a section's head wears its council's mark and the way to open it as a grid
   const menu = ada.locator(".context-menu");
   await expect(menu).toBeVisible();
   // the menu is paged (2026-12-09/10, menuLayout.ts): its top rows, then one panel at a time under an index of dots
-  const clean = (ts: string[]) => ts.map((t) => t.replace(/^\S+\s+/, "").trim());
+  // a line's words: its icon is a drawing, not a first word
+  const clean = (lines: Locator) => lines.evaluateAll((els) => els.map((el) => [...el.childNodes].filter((n) => !(n instanceof Element && n.matches(".menu-icon"))).map((n) => n.textContent).join("").trim()));
   const pages = menu.locator(".menu-pages");
   await expect(pages).toBeVisible();
   const n = Number(await pages.getAttribute("data-menu-pages"));
-  const top = clean(await menu.locator(".menu-item:not(.menu-page .menu-item)").allInnerTexts());
+  const top = await clean(menu.locator(".menu-item:not(.menu-page .menu-item)"));
   // it leads with Ping, which reaches a person or an agent (2026-12-09, Josh: "the ping feature should be able to ping
   // humans and agents so no need to have the council feature in the context menu", sectionMenu.ts)
   expect(top[0]).toBe("Ping…");
@@ -121,7 +122,7 @@ test("a section's head wears its council's mark and the way to open it as a grid
   for (let i = 0; i < n; i++) {
     await menu.locator(`[data-menu-dot="${i}"]`).click();
     await expect(pages).toHaveAttribute("data-menu-page", String(i));
-    labels.push(...clean(await menu.locator(".menu-page .menu-item").allInnerTexts()));
+    labels.push(...(await clean(menu.locator(".menu-page .menu-item"))));
     agentRows += await menu.locator(".menu-page .menu-item.is-agent").count();
     // it fits the window, whatever its page
     const m = (await menu.boundingBox())!;

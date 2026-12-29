@@ -52,6 +52,8 @@ export const DRAWINGS = {
   cells: { d: "M2.4 2.4h11.2v11.2H2.4zM8 2.4v11.2M2.4 8h11.2", f: "M2.4 2.4H8V8H2.4z" },
   float: { d: "M5.4 2.4h8.2v8.2H5.4zM2.4 6.2v.01M2.4 9v.01M2.4 11.6v2h2M7 13.6h.01M9.8 13.6h.01", f: "M5.4 2.4h8.2v8.2H5.4z" },
   toFront: { d: "M5 5h8.6v8.6H5zM2.4 9.4v-7h7", f: "M5 5h8.6v8.6H5z" },
+  forward: { d: "M2.4 7.4h11.2v6H2.4zM8 5.2V1.8M5.9 3.7L8 1.6l2.1 2.1", f: "M2.4 7.4h11.2v6H2.4z" },
+  backward: { d: "M2.4 2.6h11.2v6H2.4zM8 10.8v3.4M5.9 12.3L8 14.4l2.1-2.1" },
   toBack: { d: "M2.4 2.4H11V11H2.4zM13.6 6.6v7h-7" },
   fill: { d: `${CARD}M6.2 6.4L4.2 8l2 1.6M9.8 6.4l2 1.6-2 1.6`, f: CARD },
   asCard: { d: "M2 3h12v10H2zM4.4 5.4h4.8v3.8H4.4z", f: "M4.4 5.4h4.8v3.8H4.4z" },

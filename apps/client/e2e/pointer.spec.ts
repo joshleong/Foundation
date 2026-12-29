@@ -614,7 +614,7 @@ test.fixme("3 · a section's menu: the council, Add and Live side by side, the g
   expect(Math.abs(a.y - l.y), "side by side").toBeLessThan(1);
   expect(l.x).toBeGreaterThan(a.x + a.width - 1);
   expect(a.y).toBeGreaterThan((await box(first)).y + 20);
-  const texts = async (c: Locator) => (await c.locator(".menu-item").allInnerTexts()).map((t) => t.replace(/^\S+\s+/, "").trim());
+  const texts = async (c: Locator) => c.locator(".menu-item").evaluateAll((els) => els.map((el) => [...el.childNodes].filter((n) => !(n instanceof Element && n.matches(".menu-icon"))).map((n) => n.textContent).join("").trim())); // its icon is a drawing, not a first word
   expect(await texts(cols.nth(0))).toEqual(["Note", "Voice or video note…", "Table", "Map", "Image, video or file…", "App or web page…"]);
   expect(await texts(cols.nth(1))).toEqual(["Agents card", "Huddle", "ChatForm channel", "Slack channel", "Docker VM · light", "Kiri VM · medium", "QEMU VM · heavy", "Kubernetes cluster", "Character: 3D", "Character: mesh avatar", "Collection", "Character pipeline", "All agents on this grid"]);
 

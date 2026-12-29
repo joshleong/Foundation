@@ -123,7 +123,7 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     // a line of words set large, where you clicked (2026-12-12: here, not on the bottom bar)
     { icon: "T", label: "Text", action: () => addText(section.id, at(TEXT_PX * 6, TEXT_PX * 1.4)) },
     // a voice or video note opens the recorder (notes/); never a viewer's
-    ...(getUi().role === "viewer" ? [] : [{ mark: "record", icon: "◉", label: "Record note", action: () => openNoteRecorder(section.id) }]),
+    ...(getUi().role === "viewer" ? [] : [{ mark: "record" as const, icon: "◉", label: "Record note", action: () => openNoteRecorder(section.id) }]),
     { icon: "⊞", label: "Table", action: () => createTable(section.id) },
     { icon: "◍", label: "Map", action: () => createMap(section.id) },
     { icon: "⇪", label: "Media", action: () => upload() },
@@ -139,8 +139,8 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     ...tag("live", [
     { heading: "Live: people, agents" },
     { icon: "✦", label: "Agents card", agent: true, action: () => keepAgentsCard(section.id, at(380, 440)) },
-    { mark: "pane", icon: "◨", label: "Agents", action: () => openAgentsPane(section.id) },
-    { mark: "huddle", icon: "◐", label: "Huddle", action: () => addPanel(section.id, { panel: "huddle", name: "Huddle", ...at(560, 420) }) },
+    { mark: "pane" as const, icon: "◨", label: "Agents", action: () => openAgentsPane(section.id) },
+    { mark: "huddle" as const, icon: "◐", label: "Huddle", action: () => addPanel(section.id, { panel: "huddle", name: "Huddle", ...at(560, 420) }) },
     { icon: "#", label: "Chat channel", hint: "A ChatForm conversation, on the grid", action: () => void addChatPicker(section.id, at(CHAT_CARD.w, CHAT_CARD.h)) },
     { icon: "#", label: "Slack channel", action: () => addPanel(section.id, { panel: "slack", name: "Slack", ...at(420, 520) }) },
     ...tellSlack,
@@ -157,7 +157,7 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     ...tag("make", [
     { heading: "Characters, collections" },
     { icon: "☺", label: "3D character", action: () => void newCharacter(section.id, "model") },
-    { mark: "mesh", icon: "☺", label: "Mesh", hint: "A character as a mesh", action: () => void newCharacter(section.id, "mesh") },
+    { mark: "mesh" as const, icon: "☺", label: "Mesh", hint: "A character as a mesh", action: () => void newCharacter(section.id, "mesh") },
     { icon: "❖", label: "Collection", action: () => addCollection(section.id, at(360, 420)) },
     { icon: "⇢", label: "Pipeline", hint: "The character pipeline: its nodes and a collection, laid in this section", action: () => void addCharacterPipeline(section) },
     ]),
@@ -174,7 +174,7 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
           ...(gridOfSection(host)
             ? [
                 { icon: "▦", label: "Open the grid", action: () => openGrid(gridOfSection(host)!) },
-                { mark: "putBack", icon: "⤓", label: "Put the grid back into this section…", action: () => askGrid(section.id, "back") },
+                { mark: "putBack" as const, icon: "⤓", label: "Put the grid back into this section…", action: () => askGrid(section.id, "back") },
               ]
             : isOpen
               ? []
@@ -184,10 +184,10 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
         ? [{ icon: "⤡", label: "Back up a level", action: () => levelUp() }]
         : [{ icon: "⤢", label: isGrid ? "Open its grid" : "Open as its own grid", action: () => (isGrid ? openLevel(section.id) : openAsGrid(section.id, host)) }]),
     { icon: "⌬", label: "Neuron view: what flows in and out", action: () => openNeuron({ kind: "section", id: section.id }) },
-    { mark: "addLeft", icon: "←", label: "Insert section left", action: () => addSectionAs(section.id, "left", sectionStartDefault()) },
-    { mark: "addRight", icon: "→", label: "Insert section right", action: () => addSectionAs(section.id, "right", sectionStartDefault()) },
-    { mark: "addAbove", icon: "↑", label: "Insert section above", action: () => addSectionAs(section.id, "above", sectionStartDefault()) },
-    { mark: "addBelow", icon: "↓", label: "Insert section below", action: () => addSectionAs(section.id, "below", sectionStartDefault()) },
+    { mark: "addLeft" as const, icon: "←", label: "Insert section left", action: () => addSectionAs(section.id, "left", sectionStartDefault()) },
+    { mark: "addRight" as const, icon: "→", label: "Insert section right", action: () => addSectionAs(section.id, "right", sectionStartDefault()) },
+    { mark: "addAbove" as const, icon: "↑", label: "Insert section above", action: () => addSectionAs(section.id, "above", sectionStartDefault()) },
+    { mark: "addBelow" as const, icon: "↓", label: "Insert section below", action: () => addSectionAs(section.id, "below", sectionStartDefault()) },
     { icon: "◫", label: "Split column", action: () => splitSection(section.id, "h") },
     { icon: "⬓", label: "Split row", action: () => splitSection(section.id, "v") },
     ...(host
@@ -223,7 +223,7 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
       : grid
         ? [
             { icon: "▦", label: "Open the grid", action: () => openGrid(grid) },
-            { mark: "putBack", icon: "⤓", label: "Put the grid back…", action: () => askGrid(id, "back") },
+            { mark: "putBack" as const, icon: "⤓", label: "Put the grid back…", action: () => askGrid(id, "back") },
           ]
         : [{ icon: "▦", label: isGrid ? "Open its grid" : "Open as its own grid", action: () => (isGrid ? openLevel(id) : host ? askGrid(id) : openAsGrid(id, host)) }]),
     ...(host || isGrid || viewer
@@ -233,12 +233,12 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
           { heading: "How its cards lie" },
           ...SECTION_MODE_INFO.map((m) => ({ icon: m.mark, label: m.label, on: modeOf(section) === m.mode, hint: m.tip, row: "lay", short: m.label, action: () => setSectionMode(id, m.mode) })),
           // re-organizing is a press, never what a switch of mode does (2026-12-14, Josh); each mode keeps its own places
-          { mark: "tidy", icon: "▤", label: "Tidy", hint: TIDY_HINT[modeOf(section)], action: () => tidySection(id) },
+          { mark: "tidy" as const, icon: "▤", label: "Tidy", hint: TIDY_HINT[modeOf(section)], action: () => tidySection(id) },
           ...foldItems(id),
         ]),
     { divider: true as const },
     { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "section", id }) },
-    { mark: "pane", icon: "◨", label: "Agents", action: () => openAgentsPane(id) },
+    { mark: "pane" as const, icon: "◨", label: "Agents", action: () => openAgentsPane(id) },
     ...(host
       ? [{ icon: "◱", label: "Show as a card", action: () => setSectionHost(id, null) }]
       : hostable
@@ -251,10 +251,10 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
           { heading: "Split and insert" },
           { icon: "◫", label: "Split into two columns", row: "shape", action: () => splitSection(id, "h") },
           { icon: "⬓", label: "Split into two rows", row: "shape", action: () => splitSection(id, "v") },
-          { mark: "addLeft", icon: "←", label: "Insert a section left", row: "shape", gap: true, action: () => addSectionAs(id, "left", sectionStartDefault()) },
-          { mark: "addRight", icon: "→", label: "Insert a section right", row: "shape", action: () => addSectionAs(id, "right", sectionStartDefault()) },
-          { mark: "addAbove", icon: "↑", label: "Insert a section above", row: "shape", action: () => addSectionAs(id, "above", sectionStartDefault()) },
-          { mark: "addBelow", icon: "↓", label: "Insert a section below", row: "shape", action: () => addSectionAs(id, "below", sectionStartDefault()) },
+          { mark: "addLeft" as const, icon: "←", label: "Insert a section left", row: "shape", gap: true, action: () => addSectionAs(id, "left", sectionStartDefault()) },
+          { mark: "addRight" as const, icon: "→", label: "Insert a section right", row: "shape", action: () => addSectionAs(id, "right", sectionStartDefault()) },
+          { mark: "addAbove" as const, icon: "↑", label: "Insert a section above", row: "shape", action: () => addSectionAs(id, "above", sectionStartDefault()) },
+          { mark: "addBelow" as const, icon: "↓", label: "Insert a section below", row: "shape", action: () => addSectionAs(id, "below", sectionStartDefault()) },
           { divider: true as const },
           { icon: "☐", label: "Pick  Shift+click", hint: "Pick it with others, to merge or split them", action: () => pickSection(id) },
           // off the grid with every card kept, restored from the grid's ⓘ; not an opened section's (2026-12-09)
@@ -299,7 +299,7 @@ export function pickedSectionsMenu(ids: string[]): MenuItem[] {
   const plan = mergePlan(ids);
   const n = ids.length;
   return [
-    { mark: "merge", icon: "▭", label: "why" in plan ? `Merge into one: ${plan.why.toLowerCase()}` : `Merge ${n}`, disabled: "why" in plan, action: () => void mergeSections(ids) },
+    { mark: "merge" as const, icon: "▭", label: "why" in plan ? `Merge into one: ${plan.why.toLowerCase()}` : `Merge ${n}`, disabled: "why" in plan, action: () => void mergeSections(ids) },
     { icon: "◫", label: "Split columns", action: () => splitSections(ids, "h") },
     { icon: "⬓", label: "Split rows", action: () => splitSections(ids, "v") },
     { divider: true },

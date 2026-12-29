@@ -622,11 +622,11 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         toast("Press a cell, here or in another table, to point at it. A card dragged onto a cell brings in what it says.");
       },
     },
-    { tiles: "insert", mark: "clock", icon: "▦", label: "Today", hint: "Today's date, as it is now", disabled: !canWrite, action: () => workbook.setCell(table.id, col, row, new Date().toISOString().slice(0, 10)) },
+    { tiles: "insert", mark: "clock" as const, icon: "▦", label: "Today", hint: "Today's date, as it is now", disabled: !canWrite, action: () => workbook.setCell(table.id, col, row, new Date().toISOString().slice(0, 10)) },
     { tiles: "insert", icon: "⌁", label: "Link", hint: "An address that opens", disabled: !canWrite, action: () => beginEdit(col, row, "https://") },
     {
       tiles: "insert",
-      mark: "picture", icon: "▣",
+      mark: "picture" as const, icon: "▣",
       label: "Picture",
       hint: "A picture from this computer, kept as an upload to this grid",
       disabled: !canWrite,
@@ -677,11 +677,11 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     const cols = g.c1 - g.c0 + 1;
     const out: MenuItem[] = [];
     if (!isCell(g)) {
-      if (rows > 1 && cols > 1) out.push({ mark: "merge", icon: "⊞", label: "Merge all", hint: "One cell across the block; the top-left keeps its words", disabled: !canWrite, action: doMerge(g, "all") });
+      if (rows > 1 && cols > 1) out.push({ mark: "merge" as const, icon: "⊞", label: "Merge all", hint: "One cell across the block; the top-left keeps its words", disabled: !canWrite, action: doMerge(g, "all") });
       if (rows > 1) out.push({ icon: "⇕", label: cols > 1 ? "Merge rows in each column" : "Merge rows", hint: "Each column's cells down the block become one", disabled: !canWrite, action: doMerge(g, cols > 1 ? "rows" : "all") });
       if (cols > 1) out.push({ icon: "⇔", label: rows > 1 ? "Merge across each row" : "Merge across", hint: "Each row's cells across the block become one", disabled: !canWrite, action: doMerge(g, rows > 1 ? "cols" : "all") });
     }
-    if (touchesMerge(g)) out.push({ mark: "splitColumns", icon: "⊟", label: "Unmerge", hint: "Back to single cells; the words stay in the top-left one", disabled: !canWrite, action: () => unmergeTableCells(table.id, g) });
+    if (touchesMerge(g)) out.push({ mark: "splitColumns" as const, icon: "⊟", label: "Unmerge", hint: "Back to single cells; the words stay in the top-left one", disabled: !canWrite, action: () => unmergeTableCells(table.id, g) });
     return out.length ? [{ divider: true }, ...out] : [];
   };
   const refused = (done: boolean) => {
@@ -708,10 +708,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         ...mergeItems(g),
         ...(isCell(g) ? [{ divider: true as const }, ...insertItems(g.c0, g.r0)] : []),
         { divider: true },
-        { row: "rows", mark: "addAbove", icon: "↑", label: `Insert ${count(rows, "a row", "rows")} above`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r0, rows) },
-        { row: "rows", mark: "addBelow", icon: "↓", label: `Insert ${count(rows, "a row", "rows")} below`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r1 + 1, rows) },
-        { row: "rows", mark: "addLeft", icon: "←", label: `Insert ${count(cols, "a column", "columns")} left`, gap: true, disabled: !canWrite, action: () => insertTableCols(table.id, g.c0, cols) },
-        { row: "rows", mark: "addRight", icon: "→", label: `Insert ${count(cols, "a column", "columns")} right`, disabled: !canWrite, action: () => insertTableCols(table.id, g.c1 + 1, cols) },
+        { row: "rows", mark: "addAbove" as const, icon: "↑", label: `Insert ${count(rows, "a row", "rows")} above`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r0, rows) },
+        { row: "rows", mark: "addBelow" as const, icon: "↓", label: `Insert ${count(rows, "a row", "rows")} below`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r1 + 1, rows) },
+        { row: "rows", mark: "addLeft" as const, icon: "←", label: `Insert ${count(cols, "a column", "columns")} left`, gap: true, disabled: !canWrite, action: () => insertTableCols(table.id, g.c0, cols) },
+        { row: "rows", mark: "addRight" as const, icon: "→", label: `Insert ${count(cols, "a column", "columns")} right`, disabled: !canWrite, action: () => insertTableCols(table.id, g.c1 + 1, cols) },
         { divider: true },
         { icon: "✕", label: rows === 1 ? `Delete row ${g.r0 + 1}` : `Delete rows ${g.r0 + 1}–${g.r1 + 1}`, disabled: !canWrite || table.rows <= rows, action: () => deleteTableRows(table.id, g.r0, rows) },
         { icon: "✕", label: cols === 1 ? `Delete column ${colToName(g.c0)}` : `Delete columns ${colToName(g.c0)}–${colToName(g.c1)}`, disabled: !canWrite || table.cols <= cols, action: () => deleteTableCols(table.id, g.c0, cols) },
@@ -804,8 +804,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       e.clientX,
       e.clientY,
       [
-        { row: "ins", mark: "addAbove", icon: "↑", label: `Insert ${count(n, "a row", "rows")} above`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r0, n) },
-        { row: "ins", mark: "addBelow", icon: "↓", label: `Insert ${count(n, "a row", "rows")} below`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r1 + 1, n) },
+        { row: "ins", mark: "addAbove" as const, icon: "↑", label: `Insert ${count(n, "a row", "rows")} above`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r0, n) },
+        { row: "ins", mark: "addBelow" as const, icon: "↓", label: `Insert ${count(n, "a row", "rows")} below`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r1 + 1, n) },
         { row: "ins", icon: "⤒", label: `Move ${these} up`, gap: true, disabled: !canWrite || g.r0 === 0, action: moveTo(g.r0 - 1) },
         { row: "ins", icon: "⤓", label: `Move ${these} down`, disabled: !canWrite || g.r1 >= table.rows - 1, action: moveTo(g.r0 + 1) },
         { row: "ins", icon: "⇈", label: `Move ${these} to the top`, disabled: !canWrite || g.r0 === (header ? 1 : 0), action: moveTo(header ? 1 : 0) },

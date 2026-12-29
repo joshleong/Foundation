@@ -398,8 +398,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
           ? []
           : [
               ...(many ? [{ icon: "⇱", label: "Take this picture out", action: () => void takeFromStack(item.id, at) }] : []),
-              { mark: "fitWhole", icon: "◱", label: fit === "cover" ? "Fit whole" : "Fill the frame", action: () => setMediaView(item.id, at, { fit: fit === "cover" ? "contain" : "cover" }) },
-              { mark: "crop", icon: "⌗", label: "Crop…", action: startCrop },
+              { mark: "fitWhole" as const, icon: "◱", label: fit === "cover" ? "Fit whole" : "Fill the frame", action: () => setMediaView(item.id, at, { fit: fit === "cover" ? "contain" : "cover" }) },
+              { mark: "crop" as const, icon: "⌗", label: "Crop…", action: startCrop },
               ...(pic.crop ? [{ icon: "↺", label: "Uncrop", action: () => setMediaView(item.id, at, { crop: null }) }] : []),
               ...cut.menu,
               ...(canInvert ? [{ icon: "◐", label: pic.invert ? "Show as it is" : "Invert on dark", action: () => setMediaView(item.id, at, { invert: !pic.invert }) }] : []),

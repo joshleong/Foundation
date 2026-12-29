@@ -39,9 +39,21 @@
   height: 34px;
 }
 :root:not([data-line="beta"]) .context-menu .menu-iconbtn.is-word {
+  flex: 1;
+  flex-direction: column;
   width: auto;
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
+  height: 48px;
+  gap: 5px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-11);
+}
+/* a line's key, at its end */
+.menu-key {
+  margin-left: auto;
+  padding-left: var(--space-5);
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
 }
 :root:not([data-line="beta"]) .context-menu .menu-iconbtn > svg {
   width: 18px;
