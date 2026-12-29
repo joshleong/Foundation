@@ -160,6 +160,7 @@ fn settings_file(app: &AppHandle) -> Option<PathBuf> {
 }
 
 /// Win+Shift+S is taken only after a person switched it on; the choice is kept beside the app's data.
+#[cfg(windows)]
 fn hotkey_saved(app: &AppHandle) -> bool {
     settings_file(app)
         .and_then(|f| fs::read_to_string(f).ok())
@@ -593,22 +594,28 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
     let clipboard = MenuItem::with_id(app, "clipboard", "Clipboard", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Foundation", true, None::<&str>)?;
     let folder = MenuItem::with_id(app, "folder", "Screenshots folder", true, None::<&str>)?;
-    let hotkey = CheckMenuItem::with_id(app, "hotkey", "Win+Shift+S captures with Foundation", cfg!(windows), hotkey_saved(app), None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Foundation", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&capture, &record, &clipboard, &PredefinedMenuItem::separator(app)?, &open, &folder, &hotkey, &PredefinedMenuItem::separator(app)?, &quit],
+        &[&capture, &record, &clipboard, &PredefinedMenuItem::separator(app)?, &open, &folder, &PredefinedMenuItem::separator(app)?, &quit],
     )?;
-    *app.state::<Capture>().hotkey_item.lock().unwrap() = Some(hotkey);
+    // Windows' own shortcut, offered only there
+    #[cfg(windows)]
+    {
+        let hotkey = CheckMenuItem::with_id(app, "hotkey", "Win+Shift+S captures with Foundation", true, hotkey_saved(app), None::<&str>)?;
+        menu.insert(&hotkey, 6)?;
+        *app.state::<Capture>().hotkey_item.lock().unwrap() = Some(hotkey);
+    }
 
     let mut tray = TrayIconBuilder::with_id("foundation")
         .tooltip("Foundation")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "capture" => begin(app),
+            // only Windows' shell grabs the screen itself; elsewhere the clipboard's own Capture asks the system
+            "capture" if cfg!(windows) => begin(app),
             // the browser asks which screen only after a press in the window that records: its Record is at the top
-            "record" | "clipboard" => show_widget(app, true),
+            "capture" | "record" | "clipboard" => show_widget(app, true),
             "open" => show_main(app),
             "folder" => {
                 use tauri_plugin_opener::OpenerExt;

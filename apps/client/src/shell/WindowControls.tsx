@@ -32,6 +32,15 @@ if (inDesktop && typeof document !== "undefined") {
     e.preventDefault();
     quiet(win().then((w) => (e.detail === 2 ? w.toggleMaximize() : w.startDragging())));
   });
+  // in full screen a Mac puts its lights away, and the bar takes back the room it keeps for them
+  if (isMac)
+    void win()
+      .then(async (w) => {
+        const read = () => quiet(w.isFullscreen().then((full) => document.documentElement.classList.toggle("is-full-screen", full)));
+        read();
+        await w.onResized(read);
+      })
+      .catch(() => {});
 }
 
 /** Minimize, maximize (or restore) and close. `demo` draws them still, for #/design; `day` over the sign-in page. */

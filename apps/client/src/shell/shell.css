@@ -362,7 +362,7 @@ button.tab,
 }
 /* a Mac keeps its own lights, at the left: the bar's inset makes room for them (and the top left group,
    sized from the same inset, still ends on the side menu's edge; spaces.css) */
-.is-mac .top-bar {
+.is-mac:not(.is-full-screen) .top-bar {
   --bar-inset: 84px;
 }
 .window-controls {
