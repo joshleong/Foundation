@@ -99,6 +99,36 @@ export function splitWhere(from: number, to: number, top: (i: number) => number)
   return out;
 }
 
+type LetterBox = Pick<DOMRect, "left" | "top" | "right" | "width" | "height">;
+
+/**
+ * The lines words stand on: each its letters [from, to) and its box. `rects` is a range's own answer (getClientRects).
+ * WebKit in the Mac app gives a range that starts a wrapped line of `pre-wrap` text, as a note's is, an empty box at
+ * the end of the line above as well: a box with no width holds no letters. Two tops within `near` are one line.
+ */
+export function linesOf(raw: string, rects: (from: number, to: number) => Iterable<LetterBox>, near: number) {
+  const boxes = (from: number, to: number) => [...rects(from, to)].filter((r) => r.width > 0);
+  const lines: Array<{ from: number; to: number; left: number; top: number; right: number; height: number }> = [];
+  for (const m of raw.matchAll(/\S+/g)) {
+    const end = m.index + m[0].length;
+    const word = boxes(m.index, end);
+    // half of a pair has no width of its own: it stands where the letter before it does
+    let was = word[0]?.top ?? 0;
+    const top = (i: number) => (was = boxes(i, i + 1)[0]?.top ?? was);
+    // a word broken over two lines ("roll-up", a long address) is a piece on each
+    const pieces = word.length < 2 ? [[m.index, end]] : splitWhere(m.index, end, top);
+    for (const [from, to] of pieces) {
+      const on = boxes(from, to);
+      if (!on.length) continue;
+      const right = Math.max(...on.map((b) => b.right));
+      const line = lines.at(-1);
+      if (line && Math.abs(on[0].top - line.top) < near) Object.assign(line, { to, right });
+      else lines.push({ from, to, left: Math.min(...on.map((b) => b.left)), top: on[0].top, right, height: on[0].height });
+    }
+  }
+  return lines;
+}
+
 let pen: CanvasRenderingContext2D | null = null;
 function measurer(font: string, spacing: string) {
   pen ??= document.createElement("canvas").getContext("2d")!;
@@ -236,34 +266,16 @@ export function readMarks(root: HTMLElement, words = false): InkMarks | null {
       runs.push(new Run(said, (r.left - box.left) * k, middle ?? ((r.top + r.bottom) / 2 - box.top) * k, w, s.size, s.font, s.color, s.spacing));
     };
     range.selectNodeContents(node);
-    const lines = range.getClientRects();
-    const text = node.nodeValue!.replace(/\s+/g, " ");
-    if (lines.length === 1) return add(text.trim(), lines[0], mid);
-    // words on several lines: each line is a run of the words that stand on it
-    let line: { from: number; to: number; r: DOMRect } | null = null;
+    const whole = [...range.getClientRects()].filter((r) => r.width > 0);
     const raw = node.nodeValue!;
-    const flush = () => line && add(raw.slice(line.from, line.to).replace(/\s+/g, " "), line.r, null);
-    const at = (from: number, to: number) => {
+    if (whole.length === 1) return add(raw.replace(/\s+/g, " ").trim(), whole[0], mid);
+    // words on several lines: each line is a run of the words that stand on it
+    const rects = (from: number, to: number) => {
       range.setStart(node, from);
       range.setEnd(node, to);
-      return range;
+      return range.getClientRects();
     };
-    // a word broken over two lines ("roll-up", a long address) is a piece on each
-    const pieces = [...raw.matchAll(/\S+/g)].flatMap((m) => {
-      const to = m.index + m[0].length;
-      return at(m.index, to).getClientRects().length < 2 ? [[m.index, to]] : splitWhere(m.index, to, (i) => at(i, i + 1).getBoundingClientRect().top);
-    });
-    for (const [from, to] of pieces) {
-      const r = at(from, to).getBoundingClientRect();
-      if (line && Math.abs(r.top - line.r.top) * k < s.size * 0.4) {
-        line.to = to;
-        line.r = new DOMRect(line.r.left, line.r.top, r.right - line.r.left, line.r.height);
-      } else {
-        flush();
-        line = { from, to, r };
-      }
-    }
-    flush();
+    for (const l of linesOf(raw, rects, (s.size * 0.4) / k)) add(raw.slice(l.from, l.to).replace(/\s+/g, " "), new DOMRect(l.left, l.top, l.right - l.left, l.height), null);
   };
   visit(root, "", box, null);
   // words drawn over the page would show through a head that stays while its rows scroll under it
