@@ -56,7 +56,7 @@ const FILES: Transfer = {
 };
 const MOVING: Transfer = { ...ASK, id: "moving", state: "moving", sent: 5_100_000 };
 
-function Rail({ width }: { width: number }) {
+function Rail({ width, alone }: { width: number; /** no device answers: still asking, or asked them all */ alone?: "looking" | "looked" }) {
   const [receiving, setReceiving] = useState(true);
   const [said, setSaid] = useState<string | null>(width === 560 ? "Kai's MacBook didn't answer. It may be asleep, or its Receive is off." : null);
   return (
@@ -64,9 +64,11 @@ function Rail({ width }: { width: number }) {
       <RailView
         alias={width === 260 ? "Josh's MacBook Pro" : "Josh's laptop"}
         receiving={receiving}
-        looking={false}
-        groups={groupDevices(SEEN, TEAM, TAILNET, null, NOW)}
-        outgoing={OUTGOING}
+        looking={alone ? alone === "looking" : width === 400}
+        look={{ asked: alone === "looked" ? 253 : 132, of: 253, networks: ["192.168.1.0/24"] }}
+        looked
+        groups={alone ? groupDevices([], [], [], null, NOW) : groupDevices(SEEN, TEAM, TAILNET, null, NOW)}
+        outgoing={alone ? {} : OUTGOING}
         said={said}
         onReceive={setReceiving}
         onLook={() => {}}
@@ -93,6 +95,8 @@ export function SendDemo() {
           <Rail width={260} />
         </div>
         <div className="send-demo-row">
+          <Rail width={400} alone="looking" />
+          <Rail width={400} alone="looked" />
           <div className="cb-rows" style={{ width: 400 }}>
             <ReceivedRow t={MOVING} from="Josh's iPhone" onOpen={() => {}} onCancel={() => {}} />
             <ReceivedRow t={WORDS} from="Kai's MacBook (Kai)" onOpen={() => {}} onCancel={() => {}} />

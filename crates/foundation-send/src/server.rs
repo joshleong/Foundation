@@ -47,10 +47,13 @@ impl ServerHandle {
     }
 }
 
+/// How many ports a device may be on: the usual one, and the three after it.
+pub(crate) const PORTS: u16 = 4;
+
 /// Binds `port`, or the next three if it's taken.
 pub(crate) async fn bind(port: u16) -> Result<(TcpListener, u16), Error> {
     let mut why = String::new();
-    for p in (0..4u16).filter_map(|i| port.checked_add(i)) {
+    for p in (0..PORTS).filter_map(|i| port.checked_add(i)) {
         match TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], p))).await {
             Ok(l) => {
                 let real = l.local_addr().map(|a| a.port()).unwrap_or(p);

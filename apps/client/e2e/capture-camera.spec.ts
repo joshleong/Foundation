@@ -81,6 +81,7 @@ for (const split of [false, true]) {
   test(`a camera ${split ? "beside" : "over"} a still screen survives the saved video and thumbnail`, async ({ page }) => {
     const { board, press, record, states } = await setup(page);
     expect(await states()).toEqual([]);
+    await press("Recording options");
     await press("Your camera, in recordings");
     const device = board.getByRole("combobox", { name: "Camera device" });
     await expect(device).toContainText("room camera");
@@ -114,6 +115,7 @@ for (const split of [false, true]) {
 
 test("denied camera blocks the take until recovery and discard releases both sources", async ({ page }) => {
   const { board, press, record, states } = await setup(page, true);
+  await press("Recording options");
   await press("Your camera, in recordings");
   await expect(board.getByRole("alert")).toContainText("blocked");
   await expect(board.locator("[data-record]")).toBeDisabled();
@@ -132,6 +134,7 @@ test("denied camera blocks the take until recovery and discard releases both sou
 
 test("unplugging the camera keeps the partial clip and stops the screen", async ({ page }) => {
   const { board, press, record, states } = await setup(page);
+  await press("Recording options");
   await press("Your camera, in recordings");
   await record();
   await expect(board.getByRole("button", { name: "Stop and keep" })).toBeVisible();

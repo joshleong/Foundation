@@ -68,6 +68,15 @@ export const FolderGlyph = (p: P) => (
   </G>
 );
 
+/** options: two sliders, whose knobs change ends when what they stand for is open (capture.css) */
+export const OptionsGlyph = (p: P) => (
+  <G {...p}>
+    <path d="M2.4 5.200h11.200M2.4 10.800h11.200" />
+    <circle className="knob" cx="5.400" cy="5.200" r="1.700" />
+    <circle className="knob is-low" cx="10.600" cy="10.800" r="1.700" />
+  </G>
+);
+
 // ---------- recordings, meetings and what is written about them
 
 export const PauseGlyph = (p: P) => (

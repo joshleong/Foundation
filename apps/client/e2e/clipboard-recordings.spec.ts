@@ -296,6 +296,7 @@ test("every state can be left: the picker, the area, the countdown, the recordin
   await tool.getByRole("button", { name: "Back to the clipboard" }).click();
 
   // begun again, then thrown away: one press asks, the second does it, and nothing new is kept
+  await tool.getByRole("button", { name: "Recording options" }).click();
   await tool.getByRole("button", { name: "Record a part of the screen" }).click();
   await tool.locator("[data-record]").click();
   await expect(tool.locator("[data-live]")).toHaveAttribute("data-live", "choosing");
@@ -319,9 +320,13 @@ test("the browser's own Stop sharing keeps the recording; a picker closed says n
   await sources(page, { prefs: { countdown: 0 } });
   await page.route("**/api/meeting-voice", (r) => r.fulfill({ json: { whisper: false, kokoro: false } }));
   const tool = await open(page);
+  await tool.getByRole("button", { name: "Recording options" }).click();
   await expect(tool.locator("[data-engine]")).toContainText("Whisper isn't installed here");
+  await tool.getByRole("button", { name: "Recording options" }).click();
   await tool.locator("[data-record]").click();
   await expect(tool.locator("[data-live]")).toHaveAttribute("data-live", "recording");
+  // the options were folded away: the recording itself says it
+  await expect(tool.locator("[data-live]")).toContainText("Nothing is being written down: Whisper isn't installed here.");
   await page.waitForTimeout(1500);
   await page.evaluate(() => {
     const t = (window as unknown as { held: Held }).held.tracks.find((x) => x.kind === "video")!;
@@ -347,7 +352,7 @@ for (const night of [true, false]) {
     for (const w of [560, 400, 320]) {
       await page.evaluate((w) => { document.querySelector<HTMLElement>('[data-tool="capture"]')!.style.width = `${w}px`; }, w);
       await settle(page, 700);
-      const spill = await tool.evaluate((el) => [...el.querySelectorAll<HTMLElement>(".cb-top *, .cb-tabs *")].filter((x) => !x.closest("svg, .sr-only") && x.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5).map((x) => x.className));
+      const spill = await tool.evaluate((el) => [...el.querySelectorAll<HTMLElement>(".cb-top *, .cb-tabs *")].filter((x) => !x.closest("svg, .sr-only, .cb-tab-name") && x.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5).map((x) => x.className));
       expect(spill).toEqual([]);
       await tool.screenshot({ path: `${SHOTS}/20_${name}-${w}.png` });
     }

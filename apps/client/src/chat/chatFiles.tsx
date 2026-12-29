@@ -16,10 +16,12 @@
 import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { FLOWFORM } from "../backend/line";
 import { ApiError, authHeaders, serverUrl, uploadFile, type UploadedFile } from "../lib/api";
+import { filePartsOf, readWhole, uploadInParts } from "../lib/bigFiles";
+import { fetchCapabilities } from "../lib/capabilities";
 import { fileLink, useFileSrc } from "../lib/fileSrc";
 import { peekExactImage, putCachedImage, readL2Image, retainCachedImage, scheduleImageFetch, snapServerTier, withWidthParam, writeL2Image, type CachedImageEntry, type ImageTier } from "../lib/imageCache";
 import { ProgressiveImage } from "../components/ProgressiveImage";
-import { CHAT_REMOTE, CHAT_SERVER, CHAT_SERVER_NAME, chatAuthHeaders, chatConfig } from "./server";
+import { CHAT_REMOTE, CHAT_SERVER, CHAT_SERVER_NAME, chatAuthHeaders, chatConfig, type ChatServerConfig } from "./server";
 import { tooBigBefore, uploadFailure, uploadLimitOf } from "./serverLogic";
 
 /** a path this module may ask the chat server for: one of its files, and nothing that could be another address */
@@ -28,22 +30,19 @@ const isChatFilePath = (src: string) => src.startsWith("/files/") && !src.starts
 /** read one of the chat server's files with its bearer (on Foundation's own server: the archive, as ever) */
 function fetchRemote(path: string, init: RequestInit = {}): Promise<Response> {
   if (!isChatFilePath(path)) return Promise.reject(new Error("not a chat file"));
-  return fetch(`${CHAT_SERVER}${path}`, { ...init, credentials: "omit", headers: { ...chatAuthHeaders(), ...(init.headers ?? {}) } });
+  return readWhole((range) => fetch(`${CHAT_SERVER}${path}`, { ...init, credentials: "omit", headers: { ...chatAuthHeaders(), ...(init.headers ?? {}), ...(range ? { range } : {}) } }));
 }
 
 // ---------------------------------------------------------------- uploads
 
-let limitAsked: Promise<number | null> | null = null;
+let configAsked: Promise<ChatServerConfig | null> | null = null;
 /** the limit a refusal named ("at most 4 MB"): the next file over it is told before a byte goes */
 let limitLearned: number | null = null;
 /** the most the chat server takes in one file: what its `/auth/config` says (asked once), else what a refusal has said */
 async function remoteLimit(): Promise<number | null> {
-  limitAsked ??= chatConfig().then(
-    (c) => uploadLimitOf(c),
-    () => null,
-  );
-  return (await limitAsked) ?? limitLearned;
+  return uploadLimitOf(await remoteConfig()) ?? limitLearned;
 }
+const remoteConfig = () => (configAsked ??= chatConfig().catch(() => null));
 
 /** where a chat upload goes, as a person would say it */
 export const CHAT_FILES_WHERE = CHAT_REMOTE ? CHAT_SERVER_NAME : "Foundation's archive";
@@ -95,6 +94,24 @@ export async function chatUpload(file: File, onProgress?: (f: number) => void, s
     }
   }
   const path = `/api/files?board=chat&name=${encodeURIComponent(file.name || "pasted")}`;
+  // a server that takes a big file in parts (lib/bigFiles.ts), wherever ChatForm is
+  const parts = CHAT_REMOTE ? filePartsOf(await remoteConfig()) : (await fetchCapabilities()).fileParts;
+  if (parts && file.size > parts.part) {
+    const over = tooBigBefore(file, parts.max, CHAT_FILES_WHERE);
+    if (over) throw new ApiError(413, over);
+    return uploadInParts<UploadedFile>(file, {
+      board: "chat",
+      type: typeOf(file),
+      onProgress,
+      stop,
+      to: {
+        url: CHAT_REMOTE ? (p) => `${CHAT_SERVER}${p}` : serverUrl,
+        headers: CHAT_REMOTE ? chatAuthHeaders() : authHeaders(),
+        cookie: !CHAT_REMOTE,
+        failed: (status, body) => new ApiError(status, stop?.aborted ? "stopped" : uploadFailure(file, status, body, CHAT_FILES_WHERE)),
+      },
+    });
+  }
   if (!CHAT_REMOTE) return send(serverUrl(path), file, { type: typeOf(file), headers: authHeaders(), cookie: true, onProgress, stop, failed: (status, body) => uploadFailure(file, status, body, CHAT_FILES_WHERE) });
   const limit = await remoteLimit();
   const before = tooBigBefore(file, limit, CHAT_FILES_WHERE);

@@ -70,11 +70,15 @@ no upload, so a transfer of only text is `done` the moment it is accepted.
 
 | Way | When | What it does |
 |---|---|---|
-| **Multicast** | Receive on, and each **Look around** | Announces on 224.0.0.167:53317; answers others' announcements with `POST /register` (or a multicast reply). |
-| **Scan** | Each **Look around**; the iPhone's main way | `POST /register` to every address of each private /24 this device is on, 48 at a time, 600 ms each. |
-| **Tailnet** | Each **Look around**, desktop | Reads `tailscale status --json` (the CLI, found as the server's `tailnet.ts` finds it) and probes each online peer's tailnet address on :53317. Peers that don't answer are listed as *on your tailnet, not receiving*. |
-| **Known** | Opening Send, and each **Look around** | The devices registered on the Foundation server by your team (`GET /api/devices`): probes each address it gave. And the Foundation devices this one has met, at their last address (`known.json` beside the identity, 40 at most): how the iPhone, whose shell can't read the team's list, finds the office PC over the tailnet again. |
-| **Typed** | **Add by address** | Probes an address a person types: an IP, a computer's name or a `*.ts.net` name. |
+| **Multicast** | Receive on, and each **Search** | Announces on 224.0.0.167:53317; answers others' announcements with `POST /register` (or a multicast reply). |
+| **Scan** | Each **Search**; the iPhone's main way | `POST /register` to every address of each private /24 this device is on, 48 at a time, 600 ms each. A computer that is there and has nothing on :53317 is asked on the three ports after it, where a second app on one computer lands. The page is told how far it is (`looking`: asked, of, which networks, done). |
+| **Tailnet** | Each **Search**, desktop | Reads `tailscale status --json` (the CLI, found as the server's `tailnet.ts` finds it) and probes each online peer's tailnet address on :53317. Peers that don't answer are listed as *on your tailnet, not receiving*. |
+| **Known** | Opening Send, and each **Search** | The devices registered on the Foundation server by your team (`GET /api/devices`): probes each address it gave. And the Foundation devices this one has met, at their last address (`known.json` beside the identity, 40 at most): how the iPhone, whose shell can't read the team's list, finds the office PC over the tailnet again. |
+| **Typed** | An address in the same field, and **Add** | Probes an address a person types: an IP, a computer's name or a `*.ts.net` name. |
+
+Unfolding Send searches by itself, unless one ended within the last minute. A device whose Receive is off
+listens to nothing (rule 1) and cannot be found, so a search that finds nothing says what to turn on there.
+macOS asks a person once whether Foundation may use the local network, the first time it searches.
 
 ## Your team's devices (the server)
 
@@ -106,10 +110,12 @@ native side as `redeem.js` is), so the session never leaves the webview.
 
 ## Where a person sees it
 
-- **Desktop: the Clipboard tool.** A device rail under the deck: each device as a chip (glyph by
-  type, its name, who it belongs to, a dot for receiving). Drop files on a chip, drag a clip onto
-  it, or press it to send the clipboard's text or pick files. **Receive** is a switch at the
-  rail's end. What arrives lands in a **Received** tab: pictures and videos become clips (so they
+- **Desktop: the Clipboard tool.** A mark at the right end of its bar, with how many devices are here now
+  and a dot while this one receives. It unfolds to one field that picks among the devices by name, searches
+  the network, or asks an address typed into it; then each device as a chip (glyph by type, its name, who it
+  belongs to): yours, your team's, Foundation nearby, other apps nearby, the tailnet. Drop files on a chip, drag a clip onto
+  it, or press it to send the clipboard's text or pick files. **Receive** is a switch beside
+  this device's name. What arrives lands in a **Received** tab: pictures and videos become clips (so they
   can be marked up, dragged out or put on a grid), other files are listed with Open and Show in
   folder, text is copied to the clipboard and shown.
 - **iPhone: a Send tab** in the shell (beside Foundation and Code): Camera, Photos, Files and

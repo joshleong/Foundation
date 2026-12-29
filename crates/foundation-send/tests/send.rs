@@ -579,6 +579,23 @@ async fn look_around_probes_the_extra_addresses() {
         .find(|d| d.fingerprint == b.fingerprint())
         .expect("B found");
     assert_eq!(d.found_by, FoundBy::Known);
+    // it says how far it is as it goes, and that it is over: every address was asked by then
+    let looks: Vec<(u32, u32, bool)> = a
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            Event::Looking {
+                asked, of, done, ..
+            } => Some((*asked, *of, *done)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(looks.first().unwrap().0, 0);
+    let (asked, of, done) = *looks.last().unwrap();
+    assert!(done && asked == of);
+    assert_eq!(looks.iter().filter(|l| l.2).count(), 1);
 }
 
 // --- small helpers so the identity test needs no extra crates ---

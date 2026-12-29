@@ -115,6 +115,7 @@ export function LiveControls({ live, native = false }: { live: LiveTake; /** in 
       )}
       {native && phase === "choosing" && <p className="cb-quiet">The window that asks calls Foundation by its address, {location.host}: it is this app on this computer, not a web page.</p>}
       {live.said && <p className="cb-said">{live.said}</p>}
+      {going && live.unwritten && (live.mic || live.sound) && <p className="cb-quiet">Nothing is being written down: Whisper isn't installed here. The sound is kept and can be written down later.</p>}
       {native && going && (!meeting || live.sound) && <p className="cb-quiet">“{location.host} is sharing” at the foot of your screen is Foundation on this computer. You can hide that bar. Its Stop sharing ends this {meeting ? "meeting" : "recording"} and keeps it.</p>}
     </section>
   );

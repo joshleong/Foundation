@@ -72,7 +72,7 @@ fn write(app: &AppHandle, saved: &Saved) {
     }
 }
 
-fn rect_of(m: &Monitor) -> Rect {
+pub fn rect_of(m: &Monitor) -> Rect {
     let a = m.work_area();
     Rect { x: a.position.x, y: a.position.y, width: a.size.width, height: a.size.height }
 }
@@ -197,17 +197,23 @@ pub fn save(app: &AppHandle) {
     }
 }
 
-/// Starts the writer: `changed` wakes it, and it writes once the window has been still for `QUIET`
-/// (reading the window then, when moves, sizes and maximizing have settled).
-pub fn watch(app: AppHandle) {
+/// A thread that runs `save` once what wakes it has been still for `QUIET` (the window is read then,
+/// when moves, sizes and maximizing have settled).
+pub fn settle(save: impl Fn() + Send + 'static) -> Sender<()> {
     let (tx, rx) = channel::<()>();
-    *app.state::<WindowSize>().wake.lock().unwrap() = Some(tx);
     std::thread::spawn(move || {
         while rx.recv().is_ok() {
             while rx.recv_timeout(QUIET).is_ok() {}
-            save(&app);
+            save();
         }
     });
+    tx
+}
+
+/// Starts the main window's writer: `changed` wakes it.
+pub fn watch(app: AppHandle) {
+    let writer = app.clone();
+    *app.state::<WindowSize>().wake.lock().unwrap() = Some(settle(move || save(&writer)));
 }
 
 /// The main window moved or changed size.

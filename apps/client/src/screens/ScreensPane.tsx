@@ -220,27 +220,45 @@ export function ScreensView(p: ScreensViewProps) {
   );
 }
 
+export interface RoomScreens {
+  /** null on the Beta line, for a viewer, and until the server has answered */
+  screens: Screen[] | null;
+  /** how many have a grid on them now, this computer's own windows included */
+  showing: number;
+  refresh(): void;
+}
+
+/** the room's screens, asked for while the board is on show: often while the pane is open, now and then for its mark */
+export function useRoomScreens(shown: boolean, open: boolean): RoomScreens {
+  // an answer that doesn't come leaves the last one: the mark and what is open under it don't blink out
+  const [screens, setScreens] = useState<Screen[] | null>(null);
+  const often = open || screens === null;
+  const refresh = useCallback(() => void listScreens().then(setScreens, () => {}), []);
+  useEffect(() => {
+    if (FLOWFORM || !shown) return;
+    refresh();
+    // online and what each shows change on the screens' side
+    const t = setInterval(refresh, often ? 5000 : 30_000);
+    return () => clearInterval(t);
+  }, [refresh, shown, often]);
+  const windows = useOutputs().length;
+  return { screens, showing: windows + (screens ?? []).filter((s) => s.showing).length, refresh };
+}
+
 /** the pane, fed by this server; on the Beta line and for a viewer, nothing */
-export function ScreensPane() {
+export function ScreensPane({ screens, refresh }: Omit<RoomScreens, "showing">) {
   const all = useGrids();
   const grids = all.filter(isListedGrid);
-  const [screens, setScreens] = useState<Screen[] | null>(null);
   const lead = useLead();
   const asked = useAsked();
   const outputs = useOutputs();
   const [pairing, setPairing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const refresh = useCallback(() => void listScreens().then(setScreens, () => setScreens(null)), []);
   useEffect(() => {
-    if (FLOWFORM) return;
     if (!all.length) void loadGrids().catch(() => {});
-    refresh();
-    // online and what each shows change on the screens' side: asked again while the pane is open
-    const t = setInterval(refresh, 5000);
-    return () => clearInterval(t);
-  }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (FLOWFORM || screens === null) return null;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (screens === null) return null;
   const run = async (key: string, f: () => Promise<unknown>) => {
     setBusy(key);
     setSaid(null);
