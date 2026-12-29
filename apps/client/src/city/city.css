@@ -63,6 +63,9 @@
   width: 100%;
   height: 100%;
 }
+.city-face {
+  container: city / size;
+}
 .city-none,
 .city-open {
   margin: auto;
@@ -134,9 +137,16 @@
 /* over a card's own title, which stands at its foot */
 .city-face .city-open {
   left: var(--space-5);
-  top: var(--space-5);
+  right: calc(var(--space-5) + 9ch);
+  top: calc(var(--card-bar-h) + var(--space-3));
   translate: none;
   text-align: left;
+}
+/* On short cards the hint would cover the name. Keep the way in. */
+@container city (height < 200px) {
+  .city-open {
+    display: none;
+  }
 }
 /* not yet stood where its citizen is */
 [data-citizen]:not([style]) {
@@ -161,10 +171,11 @@
 .city-plate.is-open > .city-enter:focus-visible {
   opacity: 1;
 }
+/* Selecting the city can bring its tools inside the bottom corner during the press. */
 .city-enter {
   position: absolute;
   right: var(--space-5);
-  bottom: var(--space-5);
+  top: calc(var(--card-bar-h) + var(--space-3));
 }
 
 /* names beside the citizens as they walk */
@@ -463,6 +474,7 @@
   margin-top: var(--space-1);
 }
 .city-link {
+  min-height: var(--hit-min);
   padding: 0;
   color: var(--color-mist);
   font-size: var(--text-12);

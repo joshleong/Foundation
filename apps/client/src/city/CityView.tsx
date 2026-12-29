@@ -33,9 +33,10 @@ import {
 import { agoWords } from "../components/SectionAgents";
 import { useFullscreenCard } from "../components/Fullscreen";
 import { api } from "../lib/api";
-import { toggleFullscreen } from "../lib/cardUse";
+import { fullscreenCard, toggleFullscreen } from "../lib/cardUse";
 import { usePosted } from "../lib/posted";
-import { getState, type PanelMeta } from "../state/store";
+import { useStoreSlice } from "../state/slices";
+import { getObject, getState, hostOf, isTucked, requestSnap, setActiveObject, type PanelMeta } from "../state/store";
 import { toast, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { useCity, useWays, type WayOut } from "./cities";
@@ -326,6 +327,32 @@ function CityInside({ city, from, onVisit, onPick }: { city: City; from: Look; o
   );
 }
 
+/** A memory can outlive its card, or the card can move off the current Grid level. */
+function memoryTarget(id: string) {
+  const card = getObject(id);
+  if (!card || !getState().sections[card.sectionId] || isTucked(card)) return null;
+  const host = hostOf(card.sectionId);
+  return host && host.id !== id ? null : card;
+}
+
+function MemoryCard({ city, id }: { city: string; id: string }) {
+  const name = useStoreSlice(() => memoryTarget(id)?.name ?? null);
+  if (name === null) return null;
+  const show = async () => {
+    const board = activeBoard();
+    if (!board || fullscreenCard() !== city || !memoryTarget(id)) return;
+    await toggleFullscreen(city);
+    if (activeBoard() !== board || fullscreenCard() || !memoryTarget(id)) return;
+    setActiveObject(id);
+    requestSnap({ kind: "object", id });
+  };
+  return (
+    <button type="button" className="city-link" aria-label={name ? `Show on Grid, ${name}` : "Show on Grid"} onClick={show}>
+      Show on Grid
+    </button>
+  );
+}
+
 function CitySide({ city, name, ways, actions, onGo }: { city: City; name: string; ways: readonly WayOut[]; actions?: React.ReactNode; onGo: (b: CityBuilding) => void }) {
   const [of, setOf] = useState<string | null>(null);
   const names = useMemo(() => new Map(city.citizens.map((c) => [c.id, c.name])), [city.citizens]);
@@ -391,6 +418,7 @@ function CitySide({ city, name, ways, actions, onGo }: { city: City; name: strin
                 {m.with?.length ? ` with ${list(m.with.map(who))}` : ""} · {agoWords(m.at)}
               </small>
               <p>{m.text}</p>
+              {m.card && <MemoryCard city={city.id} id={m.card} />}
               {place && (
                 <button type="button" className="city-link" onClick={() => onGo(place)}>
                   {place.name}

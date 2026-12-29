@@ -70,6 +70,11 @@ railway out, a plane an air route, a crane a building under a day old. Reduced m
 
 Command bar, "Found a city". Seat an agent on the grid's council, open the city, Settle it, Start the day.
 
+Under **Memories**, choose **Show on Grid** to leave the city and select the card a citizen made. Viewers can do
+this too. A public run records one card ID, even if the citizen made several cards. The link follows that card
+through moves and renames on the current Grid level. If the card is hidden or gone, the memory stays as text.
+A private run leaves no card link.
+
 Three model cities, laid out by Claude Opus 5.6, stand on `#/design` under City. To put them on a private grid that
 spends nothing:
 
