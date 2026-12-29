@@ -215,6 +215,9 @@ test("the name is edited in place: a click opens it, Enter keeps, Esc drops", as
 test("its neuron view, an app and a VM are one press each on its face; the VM's menu starts nothing by itself", async () => {
   await park();
   const box = await sectionBox(page, "Design");
+  // close enough to read: zoomed far out a header is its name alone (far-detail.css)
+  await page.evaluate((id) => (window as unknown as { __foundation: { setState(x: object): void } }).__foundation.setState({ snapRequest: { kind: "section", id, nonce: Math.random() } }), box.id);
+  await settle(page, 1300);
   const run = card(box.id).locator(".section-header [data-sec-run]");
   await expect(card(box.id)).toHaveAttribute("data-chrome", "rest");
   await run.locator('[data-tool="vm"]').click();
@@ -227,6 +230,8 @@ test("its neuron view, an app and a VM are one press each on its face; the VM's 
   await expect(page.locator(".cmd")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".cmd")).toHaveCount(0);
+  await frame(page, "all");
+  await settle(page, 1000);
 });
 
 test("Archive takes a section off the grid with every card kept; the grid's ⓘ lists it and Restore brings it back", async () => {
