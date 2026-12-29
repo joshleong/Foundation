@@ -68,7 +68,28 @@ jobs:
 
       - name: Design and interaction browser specs
         timeout-minutes: 15
-        run: npm run e2e -w @foundation/client -- rings.spec.ts way-back.spec.ts card-chrome.spec.ts carrier.spec.ts section-lines.spec.ts
+        run: npm run e2e -w @foundation/client -- rings.spec.ts way-back.spec.ts carrier.spec.ts section-lines.spec.ts
+
+  # the cards' own bars and tools: ten of the design specs' fifteen minutes, so they run beside them
+  cards-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium for Playwright
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Card browser specs
+        timeout-minutes: 15
+        run: npm run e2e -w @foundation/client -- card-chrome.spec.ts
 
   # cards drawn by their size, spoken commands and hands: beside the design specs, which fill their own time
   grid-e2e:
