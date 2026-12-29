@@ -87,7 +87,7 @@ for (const when of ["day", "night"] as const) {
     await expect(ghost).toHaveAttribute("data-new-section", "below");
     await settle(page, 500);
     const promised = await box(ghost);
-    await page.screenshot({ path: `${SHOTS}/next-row-${when}.png`, scale: "css" });
+    await page.screenshot({ path: `${SHOTS}/next-row-${when}.jpg`, quality: 88, scale: "css" });
     const before = Object.keys((await state(page)).sections);
     await here.click();
     await expect.poll(async () => Object.keys((await state(page)).sections).length).toBe(3);
@@ -124,6 +124,6 @@ test("the row's + is out only while the first is under the pointer or the keyboa
   await across.hover();
   await expect(page.locator(".new-section-ghost")).toContainText("New row");
   await settle(page, 500);
-  await page.screenshot({ path: `${SHOTS}/across-night.png` });
+  await page.screenshot({ path: `${SHOTS}/across-night.jpg`, quality: 88, scale: "css" });
   await context.close();
 });
