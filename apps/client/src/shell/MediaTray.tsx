@@ -111,7 +111,7 @@ export function MediaTrayBody({ sectionId, close, onGrab }: { sectionId: string;
       <div className="mt-ways">
         {ways.map((w) => (
           <button key={w.name} type="button" className="mt-way" data-tray-way={w.art} data-tip={w.tip} onClick={w.run}>
-            <ToolArt tool={w.art} size={44} />
+            <ToolArt tool={w.art} size={24} />
             <span>{w.name}</span>
           </button>
         ))}

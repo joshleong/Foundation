@@ -28,7 +28,20 @@ async function look(page: Page, scale: number) {
     const wy = (r.top - camera.top - camera.y) / camera.scale;
     w.__foundation.setState({ snapRequest: { kind: "view", x: 60 - camera.left - wx * s, y: 90 - camera.top - wy * s, scale: s, nonce: Math.random() } });
   }, scale);
-  await settle(page, 1600);
+  // the camera is at rest there: on a slow machine it was still on its way after a second and a half, and the cells were
+  // measured in one place and pictured in another
+  const at = () => page.evaluate(async () => {
+    const { camera } = (await import(/* @vite-ignore */ "/src/state/camera.ts" as string)) as { camera: { x: number; y: number; scale: number } };
+    return { x: camera.x, y: camera.y, scale: camera.scale };
+  });
+  await expect.poll(async () => {
+    const was = await at();
+    await settle(page, 200);
+    const now = await at();
+    return Math.abs(now.scale - scale) < 0.001 && now.x === was.x && now.y === was.y;
+  }, { timeout: 20_000, message: `the camera comes to rest at ${scale}` }).toBe(true);
+  // and its cards are painted for it
+  await settle(page, 600);
 }
 
 /** how far the ink in each cell stands from the cell's middle, in cell px, and where its left edge is */

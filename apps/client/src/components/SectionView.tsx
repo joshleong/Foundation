@@ -78,8 +78,10 @@ import { ingest, ingestDrop } from "../lib/ingest";
 import "../lib/fileDrag";
 import { farFit, watchFar } from "../lib/farDetail";
 import "./far-detail.css";
+if (FLOWFORM) void import("./far-detail-beta.css");
 import "../ink/ink.css";
 import { SectionEmpty } from "../panels/SectionEmpty";
+import { Arriving } from "./Silhouette";
 import { SectionStartPicker, addSectionAs, startAt, type AddSide } from "./SectionStartPicker";
 import { isFirstSection, sectionStartKind, startsWith, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
 import { addChatPicker } from "../chat/gridChatPlace";
@@ -952,7 +954,9 @@ export const SectionView = memo(function SectionView({
                 style={k ? { left: CONTENT_PAD + at.x, top: CONTENT_PAD + at.y, transform: `scale(${k})` } : ({ left: CONTENT_PAD, top: CONTENT_PAD, "--rank": rank.get(o.id) ?? 0 } as React.CSSProperties)}
                 onContextMenu={mini ? undefined : (e) => onCardContextMenu(e, o.id)}
               >
-                {child}
+                <Arriving o={o} pos={pos}>
+                  {child}
+                </Arriving>
               </div>
             );
             if (isPanel(o))

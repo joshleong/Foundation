@@ -213,3 +213,35 @@ tools: chat_share (a card or a message, as the agent, within what its person see
 ```
 
 The card copy is `chatcards.ts` (`cardShare`, `cardFromBoard`, table cells as their computed values); `placeFrom` in `chat.ts` reads a place field by field. A card's picture or clip is kept only when it is a file of that same grid (or of none), recorded in `chat_card_files`; `GET /files/:id` opens it for a reader of a message that carries it (`canSeeCardFile`), for reading only: archiving a grid's file still needs the grid. Account names are unique across archived ones too, never a person's first name and never `here` or `channel`. Accounts are `chataccounts.ts` and list in `chatAgents()` as kind `account`; their `about` reaches the turn through `accountBrief`.
+
+## 8. A window for ChatForm (2026-12-30)
+
+### Windows setup
+
+On a new interactive installation of Foundation, the Windows setup wizard offers an unchecked ChatForm option. The EXE asks on the welcome page. The MSI asks after folder selection. This adds desktop and Start menu shortcuts to the same installed executable, with only the argument `--chatform`. A silent update adds no prompt. From the running window you can choose **Pin to taskbar**. People who skipped setup can use **Open as app** from chat or **Open ChatForm** from the tray.
+
+The first ChatForm launch keeps the main window hidden. A second launch shows the same conversation. Foundation owns updates and the tray. The ChatForm window uses its own icon, Windows app ID and relaunch command. The two windows share the local origin. A sign-in change prompts a session check. On Windows the two windows coordinate sounds and notifications with a short-lived per-message lock when Web Locks are available.
+
+Only the main window can request a conversation path. ChatForm can ask Foundation to come forward, open general settings or go to a grid, section or object by ID. The command accepts no URL, tokens, card body or executable argument. Access to the grid is still checked by Foundation.
+
+### Browser installation
+
+On Foundation, **Open as app** opens `/chatform/index.html#/chat` with the current conversation or thread when possible. In Edge or Chrome on localhost or HTTPS, choose **Install**, then right-click the running ChatForm icon and choose **Pin to taskbar**. The web app has its own manifest identity, launcher icons, unread badge and shortcuts. Foundation still serves the app. Keep the desktop host running when using its localhost address. A browser profile separate from the desktop webview can require its own sign-in. The installer and pin are the person's choices.
+
+The two windows use the same ChatForm components and server selection. In the same browser profile and origin they share sign-in, sign-out, the last channel and drafts. Drafts are text only, keyed by server, person, conversation and thread. Editing in two windows keeps the most recent change. A login return carries only a checked chat path or grid identifiers and expires after ten minutes. Notifications prefer the open conversation window.
+
+### The people in a huddle
+
+The sign-in group, invitation row, ring and camera-off tiles share one model. To regenerate the neutral lighting and silhouettes from the three-dimensional shapes, run `node --experimental-strip-types scripts/huddle-clay.mjs`. The 3D surfaces join the shoulder and upper arm before projection. The arm turns at the same elbow used in the sculpt. The hand follows a little later. CSS supplies the person's colours and expressions and respects reduced motion. The legacy Beta figures are unchanged.
+
+### Joining
+
+At local ChatForm sign-in, click anywhere on **Join the Form Industries team** or use Tab and Space. The check mark shows the pending choice. The browser redirect saves it before navigating. A desktop sign-in or an email sign-in applies it when sign-in succeeds. A separate custom server keeps its own setting. To change it later, go to **Settings → General**. Use the team Google account. The ChatForm menu explains how to join this server. Copying instructions grants no access and sends no invitation. The profile button opens the huddle portrait editor. It offers eight colours from navy through sky and gold through pale yellow. Eyes, glasses and the swatch check use light ink on the blues and navy on the lighter colours. Uploaded profile pictures stay as saved. **Use avatar** on Foundation uploads a PNG as the person's profile picture, and **Skip** preserves the old one. A separate chat server keeps the selected look on this device for its own signed-in person only.
+
+### Questions
+
+On Foundation, open **More** in a joined open or private channel and choose a ready agent. The membership update saves the choice in `chat_members.listener_json`. Only this member receives the preference event. Leaving removes it. A new top-level question ending with ? or ？ shows who would see the recent messages and offers **Skip once**. Sending includes the selected agent reference. The server checks the person's session, membership, request ID and current runtime against the stored choice before using the existing mention and thread path. A stale or unavailable selection fails the send. Explicit mentions take precedence. There is no audio capture, polling for questions, or turn from edits, history, bridges, agent messages or replies. The separate Form Industries chat service does not run these Foundation agents.
+
+### A place on the grid
+
+`GET /api/chat/grid-preview?board=<id>&focus=<id>` reads as the person who presses **Preview here** or **See latest**. Omit focus for a grid outline. The Foundation server checks access, reads the current document or reconstructs a closed one in memory, and returns a bounded card or outline with private, no-store caching. Missing and inaccessible destinations have the same response. The result stays local to the reader. The original shared copy is still used for forwards and dragging. **Open in Foundation** frames the card or section, keeping a separate chat window open. On a separate chat service the relative grid reference assumes both people use the same Foundation server.

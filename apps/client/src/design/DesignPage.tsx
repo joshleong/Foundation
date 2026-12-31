@@ -383,6 +383,7 @@ import { TimelineDemo } from "../timeline/TimelineDesign";
 import { DelightTimelineDemo } from "./DelightTimelineDemo";
 import { TextDemo } from "./TextDemo";
 import { DrawingDemo } from "./DrawingDemo";
+import { PluginsDemo } from "./PluginsDemo";
 import { SectionLinesDemo, TableFoldDemo } from "./SectionLinesDemo";
 import { NewSectionDemo } from "./NewSectionDemo";
 import { BackToGrid } from "../components/BackToGrid";
@@ -2191,6 +2192,9 @@ function DesignSections() {
 
       <Section title="A drawing, and a long table" note="2026-12-28, Josh: “vector format primitives that we can use to edit the logos and the images with text”. A drawing is a card with no bar and no ground: its shapes, words and pictures are the card. A double press opens it over the grid (vector/VectorEditor.tsx): tools in the bar, layers at the left, what is picked at the right, the sheet between. The picked outline, handles and guides are --select; the drawing's own colours are content, the same day and night. A table past 20 rows shows its first 12 and a foot that says how many there are; pressed, every row is there for everyone, or only for the person looking when they can't write.">
         <DrawingDemo />
+      </Section>
+      <Section title="Plugins for drawings" note="2026-12-30, Josh: “plugins that you can install into the vector tool on the right side panel, much like figma has a store of plugins”. A plugin is one small script (docs/plugins.md): it says which dials it has, the panel draws them, and it draws shapes. What it made stays a group whose dials can be turned again. A drawing can stand on a bag, a bottle or a tin: drag beside it to turn the thing, drag what is on it to move it. The panel is on tokens; what a plugin draws is content, the same day and night.">
+        <PluginsDemo />
       </Section>
 
       <Section title="A card's menu, pinned and minimized" note="Right-click any card: its name, then Frame it, Full screen and Minimize; Pin to the section or Unpin (a table), Let it fill the section or Show as a card (an app), Float or Dock; Inputs and outputs… (the right pane: every port with its type, what is on it now in full, and each card it is wired to); Open as a tab (an app); Copy a link; Remove in the bad colour, last. A viewer gets the ones that change nothing. A table's cells keep their own menu. Pinned, a table leaves the flow and spans its section on the section's own paper: no card under it, its rules only, at the section's exact width; the flow's cards lie over it. A section a person adds starts with one. Minimized, a card is its bar alone (40 tall), always showing, with ▢ to restore.">
@@ -4508,9 +4512,9 @@ function SectionRibbonSpecimens() {
 /** the bottom bar's three places, still (shell/GridToolbar.tsx draws the live one): far out, a section in use, a card picked */
 function ToolbarSpecimens() {
   const places: Array<{ name: string; tools: Array<[string, string]> }> = [
-    { name: "far out", tools: [["⊕", "A new section"], ["▦", "See the whole grid"], ["▷", "Present"]] },
-    { name: "a section", tools: [["≡", "The section's tools"], ["⌬", "Neuron view"], ["⤢", "Fill the screen with it"]] },
-    { name: "a card", tools: [["✥", "Free float"], ["⌬", "Neuron view"], ["⤢", "Full screen"]] },
+    { name: "far out", tools: [["section", "A new section"], ["all", "See the whole grid"], ["present", "Present"]] },
+    { name: "a section", tools: [["tools", "The section's tools"], ["neuron", "Neuron view"], ["lay-grid", "Grid"], ["lay-flow", "Flow"], ["lay-free", "Free"], ["frame", "Fill the screen with it"]] },
+    { name: "a card", tools: [["float", "Free float"], ["pin-left", "Pin left"], ["pin-right", "Pin right"], ["neuron", "Neuron view"], ["full", "Full screen"]] },
   ];
   return (
     <div className="design-hud" data-design-hud>
@@ -4523,7 +4527,7 @@ function ToolbarSpecimens() {
           </div>
           <ToolStrip
             place={pl.name}
-            here={pl.tools.map(([glyph, label]) => ({ id: label, label, glyph, run: () => {} }))}
+            here={pl.tools.map(([id, label]) => ({ id, label, glyph: "", on: id === "lay-grid", run: () => {} }))}
             bar={DEFAULT_BAR}
             favs={i === 2 ? ["table", "voice"] : []}
           />
@@ -4546,11 +4550,11 @@ function ToolbarSpecimens() {
           </div>
         </div>
       ))}
-      {/* each model large, and the tray the media one opens into */}
+      {/* each icon large, and the tray the media one opens into */}
       <div className="design-tool-art" data-design-tool-art>
         {(["note", "text", "table", "map", "media", "voice", "video", "area", "record-area", "app", "slack", "huddle"] as ToolArtId[]).map((id) => (
           <button key={id} type="button" className="mt-way" aria-label={id}>
-            <ToolArt tool={id} size={64} />
+            <ToolArt tool={id} size={32} />
             <span>{id}</span>
           </button>
         ))}

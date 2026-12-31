@@ -174,6 +174,20 @@ function styleOf(el: Element): Style {
   };
 }
 
+/** what is left of a box inside another: a clipped word in a list that scrolls is cut by both */
+export function within(a: DOMRect, b: DOMRect): DOMRect {
+  const x = Math.max(a.left, b.left);
+  const y = Math.max(a.top, b.top);
+  return new DOMRect(x, y, Math.max(0, Math.min(a.right, b.right) - x), Math.max(0, Math.min(a.bottom, b.bottom) - y));
+}
+
+/** it stands straight: turned (a card settling in, a note askew on its pile) its box on the screen has another shape, and
+ *  every cell in it is read a little higher or lower than the one before */
+export function upright(w: number, h: number, box: { width: number; height: number }): boolean {
+  // (under a pixel from one side to the other: an element's own size is told to the whole px, so never quite none)
+  return Math.abs(box.width * h - box.height * w) <= 0.75 * Math.max(w, h);
+}
+
 /** how far from the middle of its line a letter can reach, in ems */
 const REACH = 0.8;
 
@@ -225,7 +239,7 @@ export function readMarks(root: HTMLElement, words = false): InkMarks | null {
       return;
     }
     const from = runs.length;
-    const inner = s.clips ? r : clip;
+    const inner = s.clips ? within(clip, r) : clip;
     if (s.middle) {
       const b = s.edges.find((e) => e[0] === "b")?.[1] ?? 0;
       const t = s.edges.find((e) => e[0] === "t")?.[1] ?? 0;

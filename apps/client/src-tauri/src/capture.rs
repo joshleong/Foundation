@@ -644,6 +644,10 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
         let hotkey = CheckMenuItem::with_id(app, "hotkey", "Win+Shift+S captures with Foundation", true, hotkey_saved(app), None::<&str>)?;
         menu.insert(&hotkey, 6)?;
         *app.state::<Capture>().hotkey_item.lock().unwrap() = Some(hotkey);
+        if crate::chat_window::available(app) {
+            let chat = MenuItem::with_id(app, "chatform", "Open ChatForm", true, None::<&str>)?;
+            menu.insert(&chat, 5)?;
+        }
     }
 
     let mut tray = TrayIconBuilder::with_id("foundation")
@@ -656,6 +660,8 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
             // the browser asks which screen only after a press in the window that records: its Record is at the top
             "capture" | "record" | "clipboard" => clipboard::show(app, true),
             "open" => show_main(app),
+            #[cfg(windows)]
+            "chatform" => crate::chat_window::launch(app),
             "folder" => {
                 use tauri_plugin_opener::OpenerExt;
                 let dir = screenshots_dir(app);

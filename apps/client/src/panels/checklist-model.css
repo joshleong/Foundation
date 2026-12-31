@@ -243,9 +243,9 @@
     0 0 0 3.5px var(--tone);
 }
 .ckmodel-callout b {
-  font-family: var(--font-grid);
   font-size: var(--text-11);
-  font-weight: 600;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -315,8 +315,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-grid);
-  font-size: var(--text-11);
+  font-size: var(--text-12);
   color: var(--color-dim);
 }
 .ckmodel-parts button[data-tone="fail"] .ckmodel-part-why {

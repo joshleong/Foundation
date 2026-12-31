@@ -18,6 +18,9 @@
 import { CHAT_MESSAGE_MIME, draggedOf } from "./chatDrop";
 import { AgentTurn, type AgentTurnActions } from "./AgentTurn";
 import { AccountProposalCard, CardCopy, ForwardedBlock } from "./CardCopy";
+import { GridReference } from "./GridReference";
+import { gridLinksIn } from "./gridLinks";
+import { SERVER } from "../lib/api";
 import { ANSWERS, isInvitation, type Answer } from "../panels/inviteLogic";
 import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -354,13 +357,24 @@ function Author({ m, onAgent }: { m: ChatMessage; onAgent?(name: string, anchor:
 }
 
 function Body({ m, me, srcOf, liveHuddle, actions }: { m: ChatMessage; me?: MessageMe; srcOf?: (f: ChatFile) => string; liveHuddle?: ChatHuddleState | null; actions?: MessageActions }) {
+  const interactive = !FLOWFORM && !srcOf && !!actions?.openPlace;
+  const picture = srcOf ? (s: string) => srcOf({ id: s, name: "", mime: "image/png", size: 0 }) : undefined;
+  const references = (text: string, shared?: ChatMessage["place"]) => {
+    if (!interactive) return null;
+    const links = gridLinksIn(text, window.location.origin, SERVER);
+    const key = (p: NonNullable<ChatMessage["place"]>) => JSON.stringify([me?.id, m.id, p.board, p.object ?? p.section]);
+    const places = shared ? [shared, ...links.filter((p) => key(p) !== key(shared))] : links;
+    return places.map((place) => (
+      <GridReference key={key(place)} place={place} onOpen={({ board, object, section, label }) => actions?.openPlace?.({ ...m, place: { board, object, section, label } })} />
+    ));
+  };
   return (
     <>
       {m.type === "huddle" && <HuddleCard message={m} live={liveHuddle} onJoin={actions?.joinHuddle} />}
       {m.type === "link" && m.place?.card && m.text && <Words text={m.text} mine={me?.handle} edited={!!m.editedAt} />}
-      {m.type === "link" && m.place?.card && <CardCopy card={m.place.card} place={m.place} onOpen={actions?.openPlace ? () => actions.openPlace!(m) : undefined} srcOf={srcOf ? (s) => srcOf({ id: s, name: "", mime: "image/png", size: 0 }) : undefined} />}
+      {!interactive && m.type === "link" && m.place?.card && <CardCopy card={m.place.card} place={m.place} onOpen={actions?.openPlace ? () => actions.openPlace!(m) : undefined} srcOf={picture} />}
       {actions?.react && isInvitation(m, me?.id, Date.now()) && <InviteAnswer m={m} me={me!.name} react={actions.react} only={actions.reactions} />}
-      {m.type === "link" && m.place && !m.place.card && (
+      {!interactive && m.type === "link" && m.place && !m.place.card && (
         <button type="button" className="chat-place" onClick={() => actions?.openPlace?.(m)} disabled={!actions?.openPlace}>
           <span className="chat-place-glyph" aria-hidden>
             ▦
@@ -373,17 +387,19 @@ function Body({ m, me, srcOf, liveHuddle, actions }: { m: ChatMessage; me?: Mess
       )}
       {m.type === "account" && m.account && <AccountProposalCard by={m.author.name} account={m.account} onAnswer={actions?.answerAccount ? (create) => actions.answerAccount!(m, create) : undefined} />}
       {m.text && m.type !== "account" && !(m.type === "link" && m.place?.card) && <Words text={m.text} mine={me?.handle} edited={!!m.editedAt} />}
+      {(m.type === "text" || m.type === "link") && references(m.text, m.place)}
       {(m.turn || m.ask) && <AgentTurn m={m} me={me?.id} actions={actions} />}
       {m.forwarded && (
         <ForwardedBlock
           fwd={m.forwarded}
           onOpen={actions?.openForwarded ? () => actions.openForwarded!(m) : undefined}
-          onOpenPlace={actions?.openForwardedPlace ? () => actions.openForwardedPlace!(m) : undefined}
-          srcOf={srcOf ? (s) => srcOf({ id: s, name: "", mime: "image/png", size: 0 }) : undefined}
-        />
+        >
+          {references(m.forwarded.text, m.forwarded.place)}
+          {!interactive && m.forwarded.place?.card && <CardCopy card={m.forwarded.place.card} place={m.forwarded.place} onOpen={actions?.openForwardedPlace ? () => actions.openForwardedPlace!(m) : undefined} srcOf={picture} />}
+        </ForwardedBlock>
       )}
       <ChatFiles files={m.files} srcOf={srcOf} />
-      <LinkPreviews previews={m.previews} />
+      <LinkPreviews previews={interactive ? m.previews?.filter((p) => !gridLinksIn(p.url, window.location.origin, SERVER).length) : m.previews} />
       {m.outbound && <DraftBar message={m} live={!!actions} />}
     </>
   );

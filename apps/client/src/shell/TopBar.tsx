@@ -30,6 +30,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { isRail, isSheets, setUi, togglePane, useUi } from "../state/ui";
 import { TopMore } from "./TopMore";
 import { PresenceStack, useBoardTick } from "./Presence";
+import { warmBoard } from "../sync/board";
 import { SpaceGlyph } from "./SpaceGlyph";
 import { GridStreamMark } from "../presentation/Stream";
 import { KIND_NAME, type BoardRow, type SpaceKind } from "../lib/grids";
@@ -232,6 +233,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
                   <button
                     type="button"
                     className="tab-main"
+                    onPointerEnter={() => !on && void warmBoard(b.id)}
                     onClick={() => (!on || place.kind !== "grid" || ui.noteOpen?.board === b.id || ui.tableOpen?.board === b.id) && onSwitch(b.id)}
                     onDoubleClick={() => !viewer && on && setRenaming(b.id)}
                     data-tip={on ? `${b.name} · ${KIND_NAME[kind]} · double-click to rename` : `${b.name} · ${KIND_NAME[kind]}`}

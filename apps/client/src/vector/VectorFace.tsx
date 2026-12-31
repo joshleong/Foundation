@@ -169,7 +169,9 @@ function Words({ n, id }: { n: VectorNode; id: string }) {
   const t = n.text!;
   const lines = useMemo(() => layText(t, n.w, n.h), [t, n.w, n.h]);
   const anchor = t.align === "center" ? "middle" : t.align === "right" ? "end" : undefined;
-  const x = t.align === "center" ? n.w / 2 : t.align === "right" ? n.w : 0;
+  // a browser counts the space after the last letter too: set to the right or the middle, that space isn't the words'
+  const after = t.letter ?? 0;
+  const x = t.align === "center" ? (n.w + after) / 2 : t.align === "right" ? n.w + after : 0;
   const words = (ink: string, a: number | undefined) => (
     <text fontFamily={faceOf(t.font)} fontSize={t.size} fontWeight={t.weight} fontStyle={t.italic ? "italic" : undefined} textDecoration={t.underline ? "underline" : undefined} letterSpacing={t.letter} textAnchor={anchor} fill={ink} fillOpacity={a} xmlSpace="preserve">
       {lines.map((l, i) => (

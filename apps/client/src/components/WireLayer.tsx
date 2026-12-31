@@ -332,11 +332,7 @@ const WireLayer = memo(function WireLayer({ found }: { found: string | null }) {
   const any = edges.length > 0;
   useEffect(() => {
     if (FLOWFORM || !any || !svgRef.current) return;
-    return playFlow(svgRef.current, pipeFlow((g) => {
-      const from = g.dataset.from ?? "";
-      const table = !!getState().tables[from];
-      return scoreOf(table ? "rows" : getState().notes[from] ? "text" : "json", sourceValueOf({ panel: from, port: TABLE_PORT }));
-    }));
+    return playFlow(svgRef.current, pipeFlow((g) => scoreOf(sourceValueOf({ panel: g.dataset.from ?? "", port: TABLE_PORT }))));
   }, [any]);
 
   const size = gridSize(slice.grid);

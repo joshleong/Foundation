@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { VECTOR_ART, VECTOR_FILL, VECTOR_INK, VECTOR_SWATCHES, type VectorArt, type VectorNode } from "@foundation/protocol";
 import { fetchFile, uploadFile } from "../lib/api";
-import { addPanel, getObject, getState, uid, type MediaMeta, type PanelMeta } from "../state/store";
+import { addPanel, getObject, getState, placeAtWorld, sectionAtWorld, uid, type MediaMeta, type PanelMeta } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { svgDrawing } from "./svgIn";
@@ -29,10 +29,27 @@ export function makeDrawing(sectionId: string, name: string, art: VectorArt, nod
   return card;
 }
 
-/** a new drawing, open: a white sheet to draw on */
-export function newDrawing(sectionId: string) {
+let start: string | null = null;
+/** the plugin a new drawing was asked for with, once: the side panel takes it and draws (PluginPanel.tsx) */
+export function takeStart(): string | null {
+  const s = start;
+  start = null;
+  return s;
+}
+export const hasStart = () => start !== null;
+/** what the command bar offers as a card of its own: a drawing that starts with one of the plugins Foundation comes with */
+export const MADE_CARDS: ReadonlyArray<{ id: string; name: string; hint: string }> = [
+  { id: "foundation.menu", name: "Menu", hint: "a menu or a board, from lines typed or a table on this grid" },
+  { id: "foundation.label", name: "Label", hint: "for a coffee bag, a wine bottle, a jar: at its real size, seen on the thing" },
+  { id: "foundation.drink-card", name: "Drink card", hint: "the card served beside one coffee, tea or wine" },
+  { id: "foundation.pattern", name: "Pattern", hint: "cloth and paper that repeat without a seam" },
+];
+
+/** a new drawing, open: a white sheet to draw on, or what a plugin draws */
+export function newDrawing(sectionId: string, made?: { id: string; name: string }) {
+  start = made?.id ?? null;
   const sheet: VectorNode = { id: shapeId(), type: "rect", name: "Sheet", at: 0, x: 0, y: 0, w: VECTOR_ART.w, h: VECTOR_ART.h, fills: [{ kind: "solid", color: VECTOR_SWATCHES[1] }] };
-  openDrawing(makeDrawing(sectionId, "Drawing", VECTOR_ART, [sheet]).id);
+  openDrawing(makeDrawing(sectionId, made?.name ?? "Drawing", VECTOR_ART, [sheet]).id);
 }
 
 /** a data address as its bytes (the app's own rules don't let a page fetch one) */
@@ -61,6 +78,17 @@ export async function drawingFromSvg(sectionId: string, name: string, svg: strin
   const card = makeDrawing(sectionId, name.replace(/\.svg$/i, ""), read.art, nodes, opts);
   if (Object.keys(read.left).length) toast(`${card.name} is a drawing now. Left out: ${leftWords(read.left)}.`, "warn");
   return card;
+}
+
+/** shapes pasted on the grid, as a drawing where the pointer is, or in the section in use */
+export async function drawingFromPaste(text: string, shapes: string, at: { x: number; y: number } | null) {
+  const sec = (at && sectionAtWorld(at.x, at.y)?.id) || getState().activeSectionId;
+  if (!sec || !getState().sections[sec]) return toast("Point at a section, then paste", "warn");
+  const { pasted } = await import("./clip");
+  const got = await pasted({ text, shapes }).catch(() => null);
+  if (!got || !("nodes" in got)) return toast("There is nothing in that SVG to draw", "warn");
+  const card = makeDrawing(sec, "Pasted shapes", { w: got.w, h: got.h }, got.nodes, { focus: !at });
+  if (at) placeAtWorld(card.id, at.x, at.y);
 }
 
 /** an SVG file's card as a drawing beside it (the file stays) */

@@ -13,6 +13,8 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { FLOWFORM } from "../backend/line";
+import { GatherPeople } from "./GatherArt";
 import { goSettings } from "../lib/place";
 import { chatServerName, FORM_CHAT_SERVER } from "./serverLogic";
 import { initAsciiWind2 } from "../login/asciiWind2";
@@ -59,11 +61,12 @@ export function ChatSignInView(p: ChatSignInViewProps) {
   const team = p.server === chatServerName(FORM_CHAT_SERVER.origin);
   const canApp = !!p.config && (p.config.app ?? p.config.google);
   return (
-    <div className="chat-tab-empty chat-signin" data-chat-signin>
+    <div className={FLOWFORM ? "chat-tab-empty chat-signin" : "chat-tab-empty chat-signin is-gather"} data-chat-signin>
+      {!FLOWFORM && !p.waiting && <GatherPeople />}
       <div className="f-eyebrow">{team ? "Form Industries" : "Foundation"}</div>
-      <h2>{p.waiting ? "Check your code" : "Sign in to ChatForm"}</h2>
+      <h2>{p.waiting ? "Check your code" : FLOWFORM ? "Sign in to ChatForm" : "Welcome to ChatForm"}</h2>
       {!p.waiting && !p.error && (
-        <p>{p.note || (team ? "Use your Form Industries Google account for messages and video meetings." : "Your grids stay on Foundation.")}</p>
+        <p>{p.note || (team && !FLOWFORM ? "Sign in with your Form Industries Google account to join your team in chat and video meetings." : team ? "Use your Form Industries Google account for messages and video meetings." : "Your grids stay on Foundation.")}</p>
       )}
       {p.waiting ? (
         <div className="chat-signin-wait" role="status">

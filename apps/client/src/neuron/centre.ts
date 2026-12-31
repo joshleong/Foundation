@@ -51,6 +51,8 @@ export interface CentreObject {
   mime?: string;
   repo?: string;
   mcp?: string;
+  /** when the server last kept a picture of its page */
+  seenAt?: number;
 }
 
 export type NeuronPrimitive =
@@ -58,7 +60,7 @@ export type NeuronPrimitive =
   | { kind: "table"; columns: Array<{ name: string; type: ColumnType }>; body: string[][]; rows: number }
   | { kind: "map"; places: Array<{ id: string; name: string; address: string }>; source?: { id: string; name: string } }
   | { kind: "media"; media: "image" | "video" | "audio"; pictures: Array<{ src: string; name: string }>; at: number; format?: string; voice?: { ms: number; by: string }; embed?: string }
-  | { kind: "panel"; panel: string; facts: string[] };
+  | { kind: "panel"; panel: string; facts: string[]; /** what is on its out ports now, the first few */ holds: Array<{ name: string; type: string; value: unknown }> };
 
 /** one way out of or into the card, typed, with what is on it now */
 export interface NeuronGive {
@@ -147,6 +149,12 @@ export function tableRowsOf(wb: { getTable(id: string): { cells: Map<string, { r
   return rows;
 }
 
+/** a table's rows kept for its small face */
+const BODY_ROWS = 10;
+
+/** something is on the wire: an empty note, an empty table and an unset output carry nothing */
+export const isCarried = (v: unknown) => v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0);
+
 /** the file's kind from its name: "PNG" */
 const formatOf = (name: string) => /\.([a-z0-9]{2,5})(?:[?#]|$)/i.exec(name)?.[1]?.toUpperCase();
 
@@ -158,7 +166,7 @@ export interface CentreBoard {
 }
 
 /** what is at a wire's source end now (server machineio.ts sourceValue): a panel's output, a note's text, a table's rows or a cell */
-function valueAt(b: CentreBoard, end: LinkDoc["from"]): unknown {
+export function valueAt(b: CentreBoard, end: LinkDoc["from"]): unknown {
   const o = b.byId.get(end.panel);
   if (!o) return undefined;
   if (o.kind === "panel") return o.outputs?.[end.port];
@@ -171,12 +179,12 @@ function valueAt(b: CentreBoard, end: LinkDoc["from"]): unknown {
   return undefined;
 }
 
-function primitiveOf(o: CentreObject, b: CentreBoard): NeuronPrimitive {
+export function primitiveOf(o: CentreObject, b: CentreBoard): NeuronPrimitive {
   if (o.kind === "note") return { kind: "note", text: o.text ?? "", line: !!o.line, page: !!o.ref };
   if (o.kind === "table") {
     const rows = b.rowsOf?.(o.id) ?? [];
     const head = rows[0] ?? [];
-    return { kind: "table", columns: head.map((h, i) => ({ name: h || `Column ${i + 1}`, type: columnTypeOf(o.colTypes, i) })), body: rows.slice(1, 6), rows: Math.max(0, rows.length - 1) };
+    return { kind: "table", columns: head.map((h, i) => ({ name: h || `Column ${i + 1}`, type: columnTypeOf(o.colTypes, i) })), body: rows.slice(1, 1 + BODY_ROWS), rows: Math.max(0, rows.length - 1) };
   }
   if (o.kind === "map") {
     const src = o.sourceTableId ? b.byId.get(o.sourceTableId) : undefined;
@@ -208,7 +216,8 @@ function primitiveOf(o: CentreObject, b: CentreBoard): NeuronPrimitive {
   if (o.mime) facts.push(o.mime);
   if (o.repo) facts.push(`code: ${o.repo}`);
   if (o.mcp) facts.push("its own MCP tools");
-  return { kind: "panel", panel: o.panel ?? "app", facts };
+  const holds = (o.ports ?? []).flatMap((p) => (p.dir === "out" && isCarried(o.outputs?.[p.id]) ? [{ name: p.name, type: p.type ?? DEFAULT_TYPE, value: o.outputs![p.id] }] : [])).slice(0, 3);
+  return { kind: "panel", panel: o.panel ?? "app", facts, holds };
 }
 
 /**

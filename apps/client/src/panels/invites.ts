@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { ChatMessage } from "@foundation/protocol";
+import { uid, type ChatMessage } from "@foundation/protocol";
 import { chatApi } from "../chat/server";
 import { getChat, onChatEvent } from "../chat/model";
 import { toldOf } from "../chat/reach";
@@ -44,11 +44,13 @@ function open(me: string) {
       .then(({ messages }) => messages.forEach(heard), () => {});
 }
 
+const without = (key: string): Invites => Object.fromEntries(Object.entries(all).filter(([k]) => k !== key));
+
 function heard(m: ChatMessage) {
   const hit = Object.entries(all).find(([, i]) => i.message === m.id);
   if (!hit) return;
   const [key, invite] = hit;
-  if (m.deletedAt) return keep(Object.fromEntries(Object.entries(all).filter(([k]) => k !== key)));
+  if (m.deletedAt) return keep(without(key));
   const answer = answerOf(m, invite.name);
   if (answer !== invite.answer) keep({ ...all, [key]: { ...invite, answer } });
 }
@@ -75,6 +77,23 @@ export function rememberInvite(board: string, portal: string, who: { id: string;
   open(getChat().me?.id ?? "");
   keep({ ...all, [`${board}/${portal}/${who.id}`]: { name: who.name, message: m.id, channel: m.channel, seq: m.seq, at: m.createdAt } });
   follow(`${board}/${portal}/${who.id}`);
+}
+
+/**
+ * Take an invitation back: the message that asked them is removed, as its author may, which ends what it still had to
+ * send. It is gone here at once, and stands again if the server wouldn't.
+ */
+export async function takeBack(board: string, portal: string, person: string): Promise<void> {
+  const key = `${board}/${portal}/${person}`;
+  const mine = all[key];
+  if (!mine) return;
+  keep(without(key));
+  try {
+    await chatApi(`/api/chat/messages/${encodeURIComponent(mine.message)}`, { method: "DELETE", json: { confirm: true, request_id: uid("ck") } });
+  } catch (e) {
+    if (!all[key]) keep({ ...all, [key]: mine });
+    throw e;
+  }
 }
 
 /** my invitations into one huddle, by person */

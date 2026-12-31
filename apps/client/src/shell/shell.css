@@ -2432,7 +2432,7 @@ body.is-presenting .empty-cell {
   mask: none;
 }
 /* the line's data is drawn by shell/flowPlayer.ts while it plays (flow.css "Data in motion"): the older single line steps
-   out, and the road under it thins to a hair so the shapes are what is read */
+   out, and the road under it thins, so the light is what is read */
 .pipe[data-flowing] .pipe-body > .pipe-pulse {
   display: none;
 }
@@ -4107,6 +4107,12 @@ body.is-connecting .port-in.is-snap {
 .login.is-ring {
   isolation: isolate;
   user-select: none;
+}
+.login.is-chat-login { overflow-y: auto; }
+.login.is-chat-login .login-form { padding-bottom: var(--space-5); }
+.login.is-ring.is-chat-login .login-or { align-self: center; }
+@media (max-height: 600px) {
+  .login.is-chat-login .gather-people { width: min(100%, 200px); }
 }
 .login.is-ring[data-ring-held],
 .login.is-ring[data-ring-held] .login-ring {
@@ -6837,7 +6843,10 @@ html[data-theme="room"] .tool-frame.is-themed {
    paper (a wash hid the cards, the mask again by another name): the grid shows through whole, only blurred, as the open
    tab did (2026-12-09). One backdrop-filter for the bar: the open tab no longer has its own (a filter on the bar makes
    it the tab's backdrop root, so the tab's would see only the bar). A phone's bar stays on the paper (phone.css). */
+/* (2026-12-31, Josh: "it's glass lighter and more of the color of the grid": a light wash of the grid's own paper, and
+   no saturation, which turned the paper yellow. What passes under it still shows, softly.) */
 :root:not([data-theme="room"]):not([data-floor]) .top-bar {
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: color-mix(in srgb, var(--color-void) 46%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur-paper);
+  backdrop-filter: var(--glass-blur-paper);
 }

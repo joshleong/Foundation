@@ -6,6 +6,8 @@
 
 import { getObject, getState, requestSnap } from "../state/store";
 import { activeBoard } from "../sync/board";
+import { placeHref } from "../today/noticesLogic";
+import { chatWindow, nativeChatWindow, openChatWindow } from "../chat/window";
 import { goGrid } from "./place";
 
 export interface GridPlace {
@@ -26,6 +28,11 @@ export function toGrid(board: string) {
 }
 
 export function openPlace(p: GridPlace) {
+  if (nativeChatWindow) return void openChatWindow({ ...p, kind: "grid" });
+  if (chatWindow && window.location.hash.startsWith("#/chat")) {
+    window.open(placeHref(p.board, p.object ?? p.section) + "#/board", "_blank", "noopener");
+    return;
+  }
   toGrid(p.board);
   const frame = () => {
     if (activeBoard()?.boardId !== p.board) return false;

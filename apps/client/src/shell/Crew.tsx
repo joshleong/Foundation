@@ -20,9 +20,10 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { useInvScale } from "../lib/invScale";
 import { AnimatePresence, motion } from "motion/react";
 import { presets, Spring, Spring2D, type SpringConfig } from "../physics/spring";
-import { camera, onCamera, toWorld } from "../state/camera";
+import { camera, toWorld } from "../state/camera";
 import { floorInsets } from "../state/ui";
 import { CELL_H, colLeft, colWidthOf, COLHEAD_H, getState, HEADER_H, objectsInSection, objectWorldRect, requestSnap, ROWNUM_W, sectionBodyRect, subscribe } from "../state/store";
 import { portPoint } from "./ports";
@@ -143,14 +144,8 @@ export function CrewCursors() {
   const board = useBoardTick();
   const faces = useCrewFaces();
   const layer = useRef<HTMLDivElement>(null);
-  useEffect(
-    () =>
-      onCamera((c) => {
-        layer.current?.style.setProperty("--inv-scale", String(1 / c.scale));
-      }),
-    [],
-  );
   const crew = cursorAgents(board?.peers() ?? []);
+  useInvScale(layer, crew.length > 0);
   const me = board?.user.id;
   const seatFaces = useSeatFaces(crew.filter((p) => p.id === p.key && !faces.has(p.id)), board?.doc);
   // agents aiming at the same thing take turns standing beside each other

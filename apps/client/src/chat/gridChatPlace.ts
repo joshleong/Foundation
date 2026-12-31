@@ -15,6 +15,8 @@ import { camera, toWorld } from "../state/camera";
 import { addPanel, getState, placeAtWorld, requestSnap, sectionAtWorld, type PanelMeta } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { goGrid } from "../lib/place";
+import { openPlace } from "../lib/openPlace";
+import { nativeChatWindow } from "./window";
 import { activeBoard } from "../sync/board";
 import { CHAT_SERVER } from "./server";
 import { CHAT_CARD, CHAT_CARD_NAME, chatCardRef } from "./gridChat";
@@ -80,11 +82,13 @@ export function addChatPicker(sectionId: string, at: Partial<Pick<PanelMeta, "fl
 
 /** from ChatForm's list: onto the open grid, in the section that has the focus (else its first), and go there */
 export function putOnOpenGrid(channel: Pick<ChatChannelView, "id" | "kind" | "name">) {
-  if (!canPlaceChat()) return void toast(activeBoard() ? VIEW_ONLY : "Open a grid first");
+  const board = activeBoard();
+  if (!board || !canPlaceChat()) return void toast(board ? VIEW_ONLY : "Open a grid first");
   const st = getState();
   const sectionId = (st.activeSectionId && st.sections[st.activeSectionId] ? st.activeSectionId : undefined) ?? Object.keys(st.sections)[0];
   if (!sectionId) return void toast("This grid has no section to put it in");
-  goGrid();
+  if (!nativeChatWindow) goGrid();
   const card = addChatCard(sectionId, channel);
+  if (card && nativeChatWindow) return openPlace({ board: board.boardId, object: card.id });
   if (card) requestSnap({ kind: "object", id: card.id });
 }

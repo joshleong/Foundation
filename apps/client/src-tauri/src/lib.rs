@@ -17,6 +17,10 @@ mod browsers;
 mod camera_follow;
 mod capture;
 mod carried;
+#[cfg(windows)]
+mod chat_identity;
+#[cfg(windows)]
+mod chat_window;
 mod clipboard;
 mod control;
 mod code_sessions;
@@ -122,6 +126,10 @@ pub fn run() {
     if !is_carried {
         // a second launch shows the open window: two copies can't share the port
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            #[cfg(windows)]
+            if chat_window::requested(args.iter().skip(1)) && chat_window::available(app) {
+                return chat_window::launch(app);
+            }
             reopen(app, team_link::destination(args.into_iter().skip(1)));
         }));
     }
@@ -151,6 +159,8 @@ pub fn run() {
         // the clipboard's vault: passwords and keys (src/vault.rs, docs/vault.md)
         .plugin(vault::plugin())
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            chat_window::chat_window,
             take_team_link,
             camera_follow::camera_follow,
             camera_follow::set_camera_follow,
@@ -200,6 +210,10 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // Closing a streamed grid ends it: it must never go on being shared from the tray.
                 if board_output::is(window.label()) || window.app_handle().tray_by_id("foundation").is_none() {
+                    #[cfg(windows)]
+                    if window.label() == chat_window::LABEL {
+                        chat_window::clear(window.app_handle());
+                    }
                     return;
                 }
                 api.prevent_close();
@@ -215,6 +229,13 @@ pub fn run() {
     }
     // the plugin's server panics on its own thread if it can't bind; check first and say why instead
     let port_free = dev || port_free(port);
+    #[cfg(windows)]
+    if port_free && !is_carried {
+        if !dev {
+            chat_identity::foundation();
+        }
+        builder = builder.manage(chat_window::ChatWindow::default());
+    }
     if !dev && port_free {
         builder = builder.plugin(tauri_plugin_localhost::Builder::new(port).build());
     }
@@ -269,8 +290,14 @@ pub fn run() {
                 Some(o) => win.inner_size(o.size().0, o.size().1).position(o.position().0, o.position().1).maximized(o.maximized),
                 None => win.inner_size(1440.0, 900.0).center(),
             };
-            // an update taken while Foundation sat in the tray comes back to the tray (tucked.rs)
-            let win = if port_free && tucked::take_start_hidden(app.handle()) { win.visible(false) } else { win };
+            // Consume the update marker even when the pin started us. Keep both windows
+            // tucked on an updater restart, which can replay the original launch arguments.
+            let hidden = port_free && tucked::take_start_hidden(app.handle());
+            #[cfg(windows)]
+            let start_chat = !hidden && chat_window::available(app.handle()) && chat_window::requested(std::env::args_os().skip(1));
+            #[cfg(windows)]
+            let hidden = hidden || start_chat;
+            let win = if hidden { win.visible(false) } else { win };
             let win = win.build()?;
             #[cfg(target_os = "macos")]
             full_screen::watch(&win);
@@ -289,6 +316,9 @@ pub fn run() {
             if port_free {
                 let origin = if dev { "http://localhost:1430".to_string() } else { format!("http://localhost:{PORT}") };
                 notify_permission::forget_refused(&win, origin);
+                if start_chat {
+                    chat_window::launch(app.handle());
+                }
             }
             #[cfg(not(windows))]
             let _ = win;
@@ -311,6 +341,8 @@ pub fn run() {
             // the window's last size and place, written as Foundation quits
             if let RunEvent::ExitRequested { .. } = event {
                 window_size::save(app);
+                #[cfg(windows)]
+                chat_window::clear(app);
             }
             // a server this app started goes when it quits
             if let RunEvent::Exit = event {

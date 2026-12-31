@@ -142,11 +142,28 @@ for (const scheme of ["light", "dark"] as const) {
       // ---- the plus really invites, by the path the seats always had
       const box = (await plus.boundingBox())!;
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      await expect(group.getByRole("button", { name: "Kai Moreno: invited" })).toBeDisabled();
+      const asked = group.getByRole("button", { name: "Kai Moreno: invited" });
+      await expect(asked).toBeEnabled();
       await expect.poll(async () => {
         const { channels } = await (await kai.context.request.get(CLIENT + "/api/chat")).json();
         return channels.filter((c: { kind: string; members: { name: string }[] }) => c.kind === "dm" && c.members.some((m) => m.name === "Ada Lovelace")).length;
       }).toBe(1);
+
+      // ---- pressed again, it is taken back: the word says so first, and the message that asked him is gone
+      const pings = async () => {
+        const { channels } = await (await kai.context.request.get(CLIENT + "/api/chat")).json();
+        const dm = channels.find((c: { kind: string; members: { name: string }[] }) => c.kind === "dm" && c.members.some((m) => m.name === "Ada Lovelace"));
+        const { messages } = await (await kai.context.request.get(CLIENT + "/api/chat/channels/" + dm.id + "/messages")).json();
+        return messages.filter((m: { deletedAt: number | null }) => !m.deletedAt).length;
+      };
+      expect(await pings()).toBe(1);
+      await page.waitForTimeout(800); // (a double press is one invitation, not one taken back)
+      await asked.hover();
+      await expect.poll(() => asked.locator(".together-word").evaluate((el) => getComputedStyle(el, "::after").display)).toBe("block");
+      await shoot("05_hover-un-invite");
+      await asked.click();
+      await expect(group.getByRole("button", { name: "Invite Kai Moreno" })).toBeEnabled();
+      await expect.poll(pings).toBe(0);
 
       // ---- motion turned down: nobody loops
       await page.emulateMedia({ reducedMotion: "reduce", colorScheme: scheme });

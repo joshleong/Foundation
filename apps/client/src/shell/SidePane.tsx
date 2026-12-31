@@ -19,6 +19,7 @@
 import { CREATE_LIVE, tbiAction } from "../backend/surfaces";
 import { SunGlyph, PlusGlyph } from "./glyphs";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { warmBoard } from "../sync/board";
 import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { RAIL_W, WIDTHS, isRail, setUi, spaceOpenedAt, toast, useUi, type UiState } from "../state/ui";
@@ -562,6 +563,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           <button
             type="button"
             className="pane-row space-open"
+            onPointerEnter={() => void warmBoard(b.id)}
             onClick={() => {
               if (!open) flip();
               onSwitch(b.id);

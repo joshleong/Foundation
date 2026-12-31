@@ -235,6 +235,11 @@ export async function logout() {
     return await api("/auth/logout", { method: "POST" });
   } finally {
     keepBearer(null);
+    if (!FLOWFORM && typeof BroadcastChannel !== "undefined") {
+      const peers = new BroadcastChannel("foundation:session");
+      peers.postMessage("signed-out");
+      peers.close();
+    }
   }
 }
 

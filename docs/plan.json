@@ -108,6 +108,42 @@
   ],
   "cards": [
     {
+      "id": "chatform-team-colours",
+      "title": "Dress ChatForm in blues and golds and refine team sign-in",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-30. Bring the five swatches and intermediate shades to the huddle, portraits and mark. Refine the Form Industries type and team joining card. Check keyboard, phones, day and night."
+    },
+    {
+      "id": "chatform-shoulders",
+      "title": "Round the shoulders and bring each huddle gesture forward",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-30. Replace the stretched wave with a shorter, jointed gesture. Check the shoulder connection on both sides, in a crowd and in camera-off calls."
+    },
+    {
+      "id": "chatform-windows",
+      "title": "Offer ChatForm as its own Windows app during Foundation setup",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-30. Give people an optional ChatForm desktop and Start menu launch. Share the Foundation sign-in and updates. Check interactive, unattended and repeat launches, plus opening an original grid item."
+    },
+    {
+      "id": "chatform-gather",
+      "title": "ChatForm in its own window, from joining the team to discussing a grid card",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-30. Give ChatForm its own Windows launch and keep it connected to Foundation. Bring the people of a huddle to sign-in and avatar creation. Give them long, flexible arms that curl out from their sides. Make a conversation easy to return to, let people choose when an agent listens and let a reader preview a grid link here or open the original. Check in both themes with scratch accounts, the chat tests and a production build."
+    },
+    {
       "id": "rune-look-in-script",
       "title": "Rune's look in Rhai scripts, reloaded on save without a Rust build",
       "kind": "plan",
@@ -4598,6 +4634,24 @@
       "body": "Josh, 2026-12-28: \"add new primitives like vector format primitives that we can use to edit the logos and the images with text\". Built: SPEC §3, docs/drawings.md, docs/evidence/2026-12-28_drawings/. For a person: which old Figma imports to put away, opening the new grids on the team's server, and a look at each against Figma."
     },
     {
+      "id": "drawing-plugins",
+      "title": "Plugins for drawings: menus, labels, drink cards and patterns by script, bags and bottles in 3D, Illustrator's points",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-30: \"I'd like to have the menu generator as well from ando, and the pattern generator there as sort of plugins that you can install into the vector tool on the right side panel, much like figma has a store of plugins\". Built: SPEC §3, docs/plugins.md, docs/evidence/2026-12-30_vector-tools/. For a person: a look at the designs, a label printed at its real size, a laser file run on a scrap."
+    },
+    {
+      "id": "plugins-everywhere",
+      "title": "Plugins for other cards, shared on a grid, and run by agents",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "backlog",
+      "body": "Josh, 2026-12-30: \"it might be interesting for other primitives to have a plugin system as well that can expand the use of a primitive\". A drawing's plugins (docs/plugins.md) name their host. Next: a table's (rows in, rows out) as the second host; a brought script kept with the grid so everyone has its dials; an agent's tool that makes and turns one; a dial that follows the drawing or table it reads."
+    },
+    {
       "id": "physical-polish",
       "title": "Cards in the hand: piles of notes, no blue on words, copy by the keys, the bar's tools as models, a glass media tray",
       "kind": "plan",
@@ -4648,8 +4702,8 @@
       "kind": "plan",
       "milestone": "apps",
       "area": "wires",
-      "status": "next",
-      "body": "Josh, 2026-12-27: \"the neuron view and flowing data interactions of our apps are next, I want this same level of detail to be applied to what passes underneath the boards so people can see and understand how things are interconnected\". To do: start from the wires and ports there are; only data that really moved is shown moving; hold the frame budget (SPEC §5)."
+      "status": "doing",
+      "body": "Josh, 2026-12-27: \"the neuron view and flowing data interactions of our apps are next, I want this same level of detail to be applied to what passes underneath the boards so people can see and understand how things are interconnected\". To do: start from the wires and ports there are; only data that really moved is shown moving; hold the frame budget (SPEC §5). 2026-12-30, the neuron view's half is built and waits for review (DESIGN.md, wires row 12u): its own dot ground that swells under a road carrying data, the real cards at the far ends, the subject's cards in small with a gate for each road, motion only when data moves, a terminal attached to the agent. Checked: neuron-flow.test.ts, neuron.spec.ts, neuron-terminal.spec.ts, day and night. Left: the same beneath the grid itself."
     },
     {
       "id": "progressive-cards",
@@ -4670,6 +4724,15 @@
       "body": "Josh, 2026-12-28: \"I don't love the sign in pages on the server ... make login more enjoyable both on the desktop client and the web ... ask if possible which chrome client the user wants to login with\". Done: the year ring, the browser's pages on both servers, the profile list in the desktop app (a link to copy on the web), loading figures. To look at: a real Google sign-in from the installed app into each of two profiles. docs/evidence/2026-12-28_sign-in-and-loading/"
     },
     {
+      "id": "colour-and-pace",
+      "title": "ChatForm's people in primary colours, grids that come in at once, a smoother zoom, the UL cards and energy lines",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-31: \"make the colors more primary again and keep the eyes black\", \"un-invite people by clicking on them again\", \"tab selector can be a little clearer\", \"loaders, or silhouettes\", \"zooming we still need to improve performance\", \"better design for the UL cards and data connections\", \"go back to energy lines\". Built: SPEC §3, docs/evidence/2026-12-31_colour-and-pace/. For a person to check: the installed app (its ChatForm icon, and how quick a grid is from the team's server), and the energy lines on a real grid. Needs a file: the better Airform CAD, its parts named by part number, dropped on the grid (odu-model-on-airform-grid)."
+    },
+    {
       "id": "physical-delight",
       "title": "Physical delight: cards, sections, the huddle, data in motion, the timeline",
       "kind": "plan",
@@ -4686,6 +4749,15 @@
       "area": "design",
       "status": "review",
       "body": "Raise a card above resting neighbours while the pointer is over it. Replace the dotted note header with a soft gradient and a longer version of the picture pull. Keep the saved order, selection and stack gestures intact."
+    },
+    {
+      "id": "bar-icons",
+      "title": "The bottom bar's icons, simple again: hairlines, a pop of colour, and a tag over each",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-30: \"go back to a simpler design for each icon in the style of the rest of foundation, and just animate them slightly with a pop of color and a tag to indicate what they do that floats above it\". Built: SPEC §3, docs/evidence/2026-12-30_bar-icons/. For a person to decide: whether a section's own Grid, Flow and Free switch should lose its small models too."
     }
   ]
 }

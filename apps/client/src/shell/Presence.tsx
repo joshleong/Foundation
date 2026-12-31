@@ -5,9 +5,10 @@
  */
 
 import { openCouncil } from "../lib/councilOpen";
+import { useInvScale } from "../lib/invScale";
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { activeBoard, onBoardChange, type PeerState } from "../sync/board";
-import { onCamera, onPointer } from "../state/camera";
+import { onPointer } from "../state/camera";
 import { useFace } from "../lib/faces";
 import { useFileSrc } from "../lib/fileSrc";
 import { AgentIcon } from "../characters/AgentIcon";
@@ -56,17 +57,9 @@ export function PeerCursors() {
     return onPointer((p) => board.setCursor(p));
   }, [board]);
 
-  // counter-scale cursors so they stay screen-sized
-  useEffect(
-    () =>
-      onCamera((c) => {
-        layer.current?.style.setProperty("--inv-scale", String(1 / c.scale));
-      }),
-    [],
-  );
-
   // the crew draws its own cursors (Crew.tsx)
   const peers = board?.peers().filter((p) => p.cursor && !p.crew) ?? [];
+  useInvScale(layer, peers.length > 0);
   return (
     <div ref={layer} className="peer-cursors" aria-hidden>
       {peers.map((p) => (

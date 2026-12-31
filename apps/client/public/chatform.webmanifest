@@ -1,0 +1,18 @@
+{
+  "id": "/chatform/",
+  "name": "ChatForm",
+  "short_name": "ChatForm",
+  "description": "Conversations, huddles and grids at Form Industries.",
+  "start_url": "/chatform/index.html#/chat",
+  "scope": "/chatform/",
+  "display": "standalone",
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "icons": [
+    { "src": "/icons/chatform-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/chatform-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "Mentions", "url": "/chatform/index.html#/chat/chat/mentions" },
+    { "name": "Threads", "url": "/chatform/index.html#/chat/chat/threads" }
+  ]
+}
