@@ -4108,6 +4108,12 @@ body.is-connecting .port-in.is-snap {
   isolation: isolate;
   user-select: none;
 }
+.login.is-chat-login { overflow-y: auto; }
+.login.is-chat-login .login-form { padding-bottom: var(--space-5); }
+.login.is-ring.is-chat-login .login-or { align-self: center; }
+@media (max-height: 600px) {
+  .login.is-chat-login .gather-people { width: min(100%, 200px); }
+}
 .login.is-ring[data-ring-held],
 .login.is-ring[data-ring-held] .login-ring {
   cursor: grabbing;

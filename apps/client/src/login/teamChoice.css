@@ -1,0 +1,104 @@
+/* The same wordmark and team choice in ChatForm and the design sampler. */
+.login.is-chat-login .login-eyebrow,
+.login.is-ring.is-chat-login .login-title,
+.chat-signin.is-gather > .f-eyebrow,
+.chat-team-choice {
+  --chat-heading: color-mix(in srgb, var(--color-chat-navy), var(--color-chat-paper) calc(100% * var(--night-hard)));
+  --chat-secondary: color-mix(in srgb, var(--color-chat-ocean), var(--color-chat-sky) calc(100% * var(--night-hard)));
+}
+.login.is-chat-login .login-eyebrow,
+.chat-signin.is-gather > .f-eyebrow {
+  font: 700 var(--text-11) / 1.25 var(--font-sans);
+  text-align: center;
+  color: var(--chat-secondary);
+  letter-spacing: .15em;
+  padding-inline-start: .15em;
+  margin: var(--space-5) 0 0;
+}
+.login.is-ring.is-chat-login .login-title {
+  font: 700 clamp(var(--text-32), 10vw, var(--text-40)) / 1.02 var(--font-display);
+  color: var(--chat-heading);
+  letter-spacing: -.045em;
+  margin: 0;
+  text-align: center;
+}
+.login.is-chat-login .login-chat-caption {
+  margin: var(--space-1) 0 var(--space-4);
+  text-align: center;
+  color: var(--color-mist);
+  font: 400 var(--text-14) / 1.45 var(--font-sans);
+}
+.login-team.chat-team-choice {
+  display: flex;
+  position: relative;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  margin: 0 0 var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--chat-heading) 16%, transparent);
+  border-radius: var(--radius-wallet);
+  background: color-mix(in srgb, var(--color-raise) 74%, transparent);
+  cursor: pointer;
+  text-align: left;
+}
+.login-team.chat-team-choice > span { display: grid; min-width: 0; gap: var(--space-1); }
+.login-team.chat-team-choice strong {
+  color: var(--chat-heading);
+  font: 650 var(--text-14) / 1.35 var(--font-sans);
+  letter-spacing: -.012em;
+}
+.login-team.chat-team-choice > span > span {
+  color: var(--color-mist);
+  font: 400 var(--text-13) / 1.42 var(--font-sans);
+}
+.login-team.chat-team-choice input {
+  position: absolute;
+  margin: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: inherit;
+  opacity: 0;
+}
+.chat-team-check {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--space-6);
+  height: var(--space-6);
+  border: 1.5px solid color-mix(in srgb, var(--chat-heading) 55%, transparent);
+  border-radius: var(--radius-pane);
+  color: var(--color-chat-navy);
+  background: var(--color-raise);
+  pointer-events: none;
+}
+.chat-team-check path { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+.chat-team-choice input:checked + .chat-team-check {
+  background: var(--color-chat-yellow);
+  border-color: var(--color-chat-gold);
+}
+.chat-team-choice input:checked + .chat-team-check path { stroke-dashoffset: 0; opacity: 1; }
+.login-team.chat-team-choice:has(:checked) {
+  border-color: var(--chat-secondary);
+  background: color-mix(in srgb, var(--color-chat-sky) 17%, var(--color-raise));
+}
+.login-team.chat-team-choice:has(:focus-visible) { outline: var(--focus-ring); outline-offset: var(--space-2); }
+.login-team.chat-team-choice:has(:disabled) { cursor: default; opacity: .68; }
+@media (hover: hover) {
+  .login-team.chat-team-choice:hover:has(:enabled) { border-color: var(--chat-secondary); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-team-choice, .chat-team-check {
+    transition: background-color var(--dur-quick) var(--ease-out-soft), border-color var(--dur-quick) var(--ease-out-soft);
+  }
+  .chat-team-choice input:checked + .chat-team-check path { transition: stroke-dashoffset var(--dur-pane) var(--ease-out-soft); }
+}
+@media (forced-colors: active) {
+  .login-team.chat-team-choice input { position: static; opacity: 1; width: var(--space-6); height: var(--space-6); }
+  .chat-team-choice .chat-team-check { display: none; }
+}
+@media (max-height: 600px) {
+  .login.is-chat-login .login-eyebrow { margin-top: var(--space-2); }
+  .login.is-chat-login .login-chat-caption { margin-block: 0 var(--space-2); }
+  .login.is-chat-login .chat-team-choice { padding: var(--space-4); }
+}

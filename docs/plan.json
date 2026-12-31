@@ -108,6 +108,42 @@
   ],
   "cards": [
     {
+      "id": "chatform-team-colours",
+      "title": "Dress ChatForm in blues and golds and refine team sign-in",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-30. Bring the five swatches and intermediate shades to the huddle, portraits and mark. Refine the Form Industries type and team joining card. Check keyboard, phones, day and night."
+    },
+    {
+      "id": "chatform-shoulders",
+      "title": "Round the shoulders and bring each huddle gesture forward",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-30. Replace the stretched wave with a shorter, jointed gesture. Check the shoulder connection on both sides, in a crowd and in camera-off calls."
+    },
+    {
+      "id": "chatform-windows",
+      "title": "Offer ChatForm as its own Windows app during Foundation setup",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-30. Give people an optional ChatForm desktop and Start menu launch. Share the Foundation sign-in and updates. Check interactive, unattended and repeat launches, plus opening an original grid item."
+    },
+    {
+      "id": "chatform-gather",
+      "title": "ChatForm in its own window, from joining the team to discussing a grid card",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-30. Give ChatForm its own Windows launch and keep it connected to Foundation. Bring the people of a huddle to sign-in and avatar creation. Give them long, flexible arms that curl out from their sides. Make a conversation easy to return to, let people choose when an agent listens and let a reader preview a grid link here or open the original. Check in both themes with scratch accounts, the chat tests and a production build."
+    },
+    {
       "id": "rune-look-in-script",
       "title": "Rune's look in Rhai scripts, reloaded on save without a Rust build",
       "kind": "plan",

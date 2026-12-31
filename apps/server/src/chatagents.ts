@@ -54,6 +54,7 @@ import {
   publish,
   react,
   registerChatAgents,
+  setChatListenerSource,
   requireChannel,
   updateMessage,
 } from "./chat.ts";
@@ -205,6 +206,11 @@ const findAgent = (name: string) => chatAgents({ faces: false }).find((a) => a.n
 
 // every agent that can be talked to can be @mentioned (chat.ts knownAgents → GET /api/chat agents, resolveMentions)
 registerChatAgents((): ChatAgentRef[] => chatAgents({ faces: false }).map((a) => ({ name: a.name, via: a.via })));
+
+setChatListenerSource((name) => {
+  const agent = findAgent(name);
+  if (agent?.state === "ready" && agent.host === "foundation" && agent.kind !== "crew") return { name: agent.name, via: agent.via };
+});
 
 // ---------- turns ----------
 

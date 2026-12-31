@@ -153,6 +153,91 @@ button.together-seat[aria-disabled="true"] { cursor: default; }
 /* elsewhere, or away: a hand just over the shoulder, still. On this grid: up */
 .together-seat[data-presence="online"] .together-arm { translate: 0 32%; }
 .together-seat[data-presence="here"] .together-arm { translate: 0 0; }
+/* In the light map, 50% grey is the token's original colour. Only the
+   lighting is baked. Hover, invitation and live colours still come from CSS. */
+.together-clay {
+  position: absolute;
+  left: calc(var(--clay-x) * var(--fig-u));
+  top: calc(var(--clay-y) * var(--fig-u));
+  width: calc(var(--clay-w) * var(--fig-u));
+  height: calc(var(--clay-h) * var(--fig-u));
+  background: var(--fig-fill);
+  isolation: isolate;
+  mask: url("./huddle-clay.png") var(--clay-pos) / var(--clay-size) no-repeat;
+  transition: background-color var(--dur-pane) var(--ease-out-soft);
+}
+.together-clay::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("./huddle-clay.png") var(--clay-pos) / var(--clay-size) no-repeat;
+  mix-blend-mode: hard-light;
+  opacity: var(--fig-light);
+}
+.together-limbs, .together-facial { position: absolute; inset: 0; pointer-events: none; }
+.together-hair .together-clay { background-color: var(--hair-colour, var(--fig-ink)); }
+.together-seat:is(.is-on, .is-invitable:focus-visible) .together-figure:has(.together-limbs) {
+  --fig-fill: var(--coat);
+  --fig-ink: var(--expression);
+  --hair-colour: var(--color-chat-hair);
+}
+@media (hover: hover) {
+  .together-seat.is-invitable:hover .together-figure:has(.together-limbs) {
+    --fig-fill: var(--coat);
+    --fig-ink: var(--expression);
+    --hair-colour: var(--color-chat-hair);
+  }
+}
+.together-facial ~ svg .together-line { stroke-width: 2.6; }
+.together-facial ~ svg .together-smile { stroke-width: 2.2; }
+.together-limbs[data-side="left"] { scale: -1 1; }
+.together-joint {
+  position: absolute;
+  transform-origin: 0 0;
+  width: calc(8 * var(--fig-u));
+  height: calc(8 * var(--fig-u));
+  left: calc(var(--joint-x) * var(--fig-u));
+  top: calc(var(--joint-y) * var(--fig-u));
+  rotate: var(--bend);
+}
+.together-joint[data-pose="offer"] { scale: -1 1; rotate: calc(-1 * var(--bend)); }
+.together-seat .together-arm.is-curved {
+  translate: none;
+  transform-origin: 0 0;
+  --arm-way: 0.32;
+}
+.together-seat:is([data-presence="here"], [data-presence="online"]):has(.is-curved) { z-index: var(--z-content); }
+.together-sleeve { position: absolute; inset: 0; transform-origin: 0 0; scale: 1 var(--reach); }
+.together-palm {
+  position: absolute;
+  width: calc(22 * var(--fig-u));
+  height: calc(20 * var(--fig-u));
+  left: calc(-11 * var(--fig-u));
+  top: calc((-20 - var(--length)) * var(--fig-u));
+  transform-origin: 50% 100%;
+  rotate: var(--wrist);
+}
+.together-joint[data-pose="low"] .together-palm { scale: 0.87; }
+@media (prefers-reduced-motion: no-preference) {
+  .together-joint:is([data-pose="hello"], [data-pose="peace"]) .together-arm {
+    animation: together-wave calc(var(--dur-rise) * 7) var(--ease-move) infinite;
+    animation-delay: calc(var(--fig-beat, 0) * -0.47s);
+    --arm-way: 0.56;
+  }
+  .together-joint:is([data-pose="hello"], [data-pose="peace"], [data-pose="curl"]) .together-palm {
+    animation: together-wrist calc(var(--dur-rise) * 7) var(--ease-move) infinite;
+    animation-delay: calc(var(--fig-beat, 0) * -0.47s + var(--dur-press));
+  }
+  .together-alone .together-limbs .together-joint :is(.together-arm, .together-palm) {
+    animation-iteration-count: 1;
+    animation-delay: 0s;
+  }
+}
+@keyframes together-wrist {
+  0%, 42%, 100% { transform: rotate(0deg); }
+  7%, 23% { transform: rotate(11deg); }
+  15%, 31% { transform: rotate(-12deg); }
+}
 .together-line {
   fill: none;
   stroke: var(--fig-ink);
@@ -399,7 +484,7 @@ button.together-seat:focus-visible .together-name {
   .together-word.is-kept { animation: together-float var(--dur-lift) var(--ease-spring); }
 
   .together-body { transform-origin: 50% 100%; animation: together-breathe 4.4s ease-in-out infinite alternate; }
-  .together-head > svg:not(.together-eyes), .together-eyes { translate: calc(var(--look-x, 0) * 1%) calc(var(--look-y, 0) * 0.5%); transition: translate var(--dur-pane) var(--ease-out-soft); }
+  .together-facial, .together-head > svg:not(.together-eyes), .together-eyes { translate: calc(var(--look-x, 0) * 1%) calc(var(--look-y, 0) * 0.5%); transition: translate var(--dur-pane) var(--ease-out-soft); }
   .together-head > .together-face { translate: calc(var(--look-x, 0) * 3%) calc(var(--look-y, 0) * 1.2%); }
   .together-head > .together-eyes { translate: calc(var(--look-x, 0) * 4%) calc(var(--look-y, 0) * 1.8%); transition: translate var(--dur-pane) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft); }
   .together-head { animation: together-nod 5.2s ease-in-out infinite alternate; }

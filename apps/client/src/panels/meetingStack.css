@@ -440,7 +440,7 @@
   & .together-figure .together-body,
   & .together-figure .together-head { animation-play-state: paused; }
   & .together-eyes { animation: none; }
-  & .together-arm { animation-play-state: paused; }
+  & .together-arm, & .together-arm .together-sleeve, & .together-arm .together-palm { animation-play-state: paused; }
   /* a character whose body ends behind the bar comes down onto the card's edge when the bar goes */
   & .council-ghost { --dock-through: 0px; }
   & .huddle-grown {
