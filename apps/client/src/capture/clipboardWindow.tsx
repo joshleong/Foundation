@@ -16,7 +16,8 @@ import { initNight } from "@foundation/ui";
 import { SendAsks } from "../send/SendAsk";
 import { ClipBoard, useCaptureShell } from "./ClipBoard";
 import { RecorderHost } from "./RecorderHost";
-import { openFoundation, showClipboardWindow, vaultDoor } from "./shell";
+import { getAreaAsk } from "./session";
+import { clipboardRoom, openFoundation, showClipboardWindow, vaultDoor } from "./shell";
 import { CloseGlyph, ExpandGlyph } from "../shell/glyphs";
 import { Tip } from "../shell/Tip";
 
@@ -28,15 +29,20 @@ function ClipboardWindow() {
   const glass = !!shell?.glass;
   // the page's own ground goes only where the shell put glass behind it (src-tauri/src/clipboard.rs)
   useLayoutEffect(() => void document.documentElement.classList.toggle("is-glass", glass), [glass]);
+  // a page loaded again in a window that was still grown for the last one
+  useEffect(() => void clipboardRoom(null, false).catch(() => {}), []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !(e.target as HTMLElement).closest("textarea, input") && void showClipboardWindow(false);
+    // while an area is pulled Esc calls that off, and the window stays
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !getAreaAsk() && !(e.target as HTMLElement).closest("textarea, input") && void showClipboardWindow(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
     <div className="cw">
       <ClipBoard
-        area={false}
+        // an older shell can't make the room to pull one in
+        area={!!shell?.room}
+        alone
         vault={vaultDoor}
         head={
           <header className="cw-head" data-tauri-drag-region onMouseDown={(e) => e.detail === 2 && !(e.target as HTMLElement).closest("button") && void showClipboardWindow(true, undefined, true)}>

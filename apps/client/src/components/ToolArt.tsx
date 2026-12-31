@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 import "./toolArt.css";
 
-export type ToolArtId = "note" | "text" | "table" | "map" | "media" | "voice" | "app" | "slack" | "huddle" | "area" | "video";
+export type ToolArtId = "note" | "text" | "table" | "map" | "media" | "voice" | "app" | "slack" | "huddle" | "area" | "record-area" | "video";
 /** the tools for where you are: the same objects, with no accent (they are about what is there already) */
 export type PlaceArtId = "section" | "all" | "present" | "tools" | "neuron" | "frame" | "full" | "float" | "pin-left" | "pin-right";
 
@@ -102,6 +102,10 @@ const TOOLS: Record<ToolArtId, Art> = {
   area: {
     solid: <path className="is-stroke" d="M4 8.6v-2.6a2 2 0 0 1 2-2h2.6M17.4 4h2.6a2 2 0 0 1 2 2v2.6M22 17.4v2.6a2 2 0 0 1-2 2h-2.6M8.6 22h-2.6a2 2 0 0 1-2-2v-2.6" />,
     on: <rect className="art-accent" x="9" y="9" width="8" height="8" rx="1.4" />,
+  },
+  "record-area": {
+    solid: <path className="is-stroke" d="M4 8.6v-2.6a2 2 0 0 1 2-2h2.6M17.4 4h2.6a2 2 0 0 1 2 2v2.6M22 17.4v2.6a2 2 0 0 1-2 2h-2.6M8.6 22h-2.6a2 2 0 0 1-2-2v-2.6" />,
+    on: <circle className="art-accent" cx="13" cy="13" r="4.4" />,
   },
   video: {
     solid: (

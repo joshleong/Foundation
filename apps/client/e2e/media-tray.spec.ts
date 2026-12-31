@@ -83,6 +83,20 @@ test("the tray by hand and by keys: a clip goes on the grid, a file is still two
   await expect(tray()).toHaveCount(0);
 });
 
+test("a part of the screen is recorded from the tray: the browser asks which screen, and the clipboard beside it says so", async ({ browser }) => {
+  await open(browser, true);
+  await page.evaluate(() => (navigator.mediaDevices.getDisplayMedia = () => new Promise(() => {})));
+  await media().click();
+  await settle(page, 500);
+  await tray().screenshot({ path: "../../docs/evidence/2026-12-30_record-area/04_media-tray-night.png" });
+  await tray().locator('[data-tray-way="record-area"]').click();
+  await expect(tray()).toHaveCount(0);
+  const live = page.locator('[data-tool-body="capture"] [data-live]');
+  await expect(live).toHaveAttribute("data-live", "choosing");
+  await live.getByRole("button", { name: "Cancel" }).click();
+  await expect(live).toHaveCount(0);
+});
+
 test("with less motion asked for, nothing on the bar moves", async ({ browser }) => {
   await open(browser, false);
   await page.emulateMedia({ reducedMotion: "reduce" });

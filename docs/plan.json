@@ -4626,12 +4626,21 @@
     },
     {
       "id": "clipboard-area-recording",
-      "title": "Record a picked area straight from the media tray, and the clipboard able to drive the computer and Foundation",
+      "title": "Record a picked area straight from the clipboard's window and the media tray, with room for the picker",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "desktop",
+      "status": "review",
+      "body": "Josh, 2026-12-27: \"I want to be able to select an area to record.\" 2026-12-30: \"select a portion of the screen to record … the pop up should be a little larger it gets scrunched up in the bar … animate the bar to grow\". Built: Area is a start of its own on the clipboard's bar, in the tray's window too, and Record area in the grid's media tray; the tray's window grows for the browser's picker and for the area, and goes back. SPEC §3, docs/capture.md, docs/evidence/2026-12-30_record-area/. For a person to check: the real picker in the installed app."
+    },
+    {
+      "id": "clipboard-freefall",
+      "title": "Freefall in the clipboard: say it, and it is done on this computer",
       "kind": "plan",
       "milestone": "polish",
       "area": "desktop",
       "status": "needs-you",
-      "body": "Josh, 2026-12-27: \"I want to be able to select an area to record. I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". The clipboard already records a picked area; the tray only takes a still one. Needs Josh: where the Skydive work lives (no repository or notes by that name were found on this computer), and its licence. Control of the computer starts only on a person's press."
+      "body": "Josh, 2026-12-27: \"I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". 2026-12-30: https://github.com/walidboulanouar/freefall. MIT. It already has a Windows client in Rust (clients/windows on clients/core), so nothing needs rewriting to run here; its planner is Python. Needs Josh: whether to carry it as it is beside Foundation or to take its Rust parts and let Foundation's own agents plan, and which model may see the screen. Control of the computer starts only on a person's press."
     },
     {
       "id": "underlay-flow",

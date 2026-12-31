@@ -363,7 +363,7 @@ function VaultElsewhere() {
   );
 }
 
-export function ClipBoard({ head, area = true, vault, address }: { /** the window's or the pane's own first row, standing in the same room */ head?: React.ReactNode; area?: boolean; /** the vault, in the window that is given it; elsewhere its tab opens that window */ vault?: VaultDoor; address?: string }) {
+export function ClipBoard({ head, area = true, alone = false, vault, address }: { /** the window's or the pane's own first row, standing in the same room */ head?: React.ReactNode; /** a part of the screen can be pulled in this window */ area?: boolean; /** this window is all clipboard: a paste anywhere in it is for it */ alone?: boolean; /** the vault, in the window that is given it; elsewhere its tab opens that window */ vault?: VaultDoor; address?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(true);
   const clips = useClips();
@@ -413,7 +413,7 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
   const asked = useAsked();
   useEffect(() => void (asked && (setOpen(null), setUnfolded("screens"))), [asked]);
 
-  const bring = useBringIn(host, !area, () => (setOpen(null), setTab("image")), setSaid);
+  const bring = useBringIn(host, alone, () => (setOpen(null), setTab("image")), setSaid);
   const counted = (t: Tab) => (t === "received" ? send.transfers.filter((x) => x.direction === "in" && x.state === "done").length : clips.filter((c) => c.kind === t).length);
 
   useEffect(() => {

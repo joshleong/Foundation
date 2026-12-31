@@ -4,17 +4,21 @@
 //! the right side"). Pulled wider it stays docked there at that width; made shorter or carried off, it comes back
 //! where it was left. A double press on its bar docks it again.
 //!
+//! For as long as the browser's picker or an area to pull is shown in it, it is larger (`clipboard_room`), and then it
+//! goes back to where it stood: that size is never the one that is kept.
+//!
 //! Its ground is the system's own dark glass where the system has one (macOS's vibrancy, Windows 11's acrylic): the
 //! page is told so (`ShellInfo::glass`) and only then lets the desktop through. Everywhere else the page keeps its
 //! solid ground, so its words never stand on a bare desktop.
 
-use crate::capture::{kept_in, WIDGET};
+use crate::capture::{kept_in, unseen as keep_out, WIDGET};
 use crate::window_size::{fit, rect_of, settle, Rect};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 /// docked: this wide, until a person pulls it
@@ -22,6 +26,11 @@ pub const WIDTH: f64 = 440.0;
 pub const HEIGHT: f64 = 720.0;
 /// no narrower or shorter than its bar and one clip
 pub const MIN: (f64, f64) = (320.0, 420.0);
+/// WebView2 draws "Choose what to share" inside the window that asks: this holds all of it, with a margin
+const PICKER: (f64, f64) = (860.0, 760.0);
+/// growing and going back: how many steps, and how long each stands
+const STEPS: u32 = 14;
+const STEP: Duration = Duration::from_millis(14);
 /// an edge this near the work area's is on it
 const NEAR: f64 = 6.0;
 
@@ -35,9 +44,22 @@ pub enum Place {
     Free(Rect),
 }
 
+/// What the window is larger for, while it is.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Need {
+    /// the browser's own picker of a screen, a window or a tab
+    Picker,
+    /// the shared screen, to pull a part of it
+    Area,
+}
+
 #[derive(Default)]
 pub struct ClipboardWindow {
     place: Mutex<Option<Place>>,
+    need: Mutex<Option<Need>>,
+    /// counts the moves: a newer one ends the one before it where it is
+    moves: AtomicU64,
     wake: Mutex<Option<Sender<()>>>,
     glass: AtomicBool,
 }
@@ -66,6 +88,39 @@ fn stand(place: Place, main: Rect, scale: f64, screens: &[Rect]) -> Rect {
     }
 }
 
+/// `at` with the room `need` asks for: on the screen it stands on, from the edge it is nearest, and never off it
+fn roomy(at: Rect, need: Need, main: Rect, scale: f64, screens: &[Rect]) -> Rect {
+    let over = |s: &Rect| {
+        let side = |a: i32, aw: u32, b: i32, bw: u32| ((a as i64 + aw as i64).min(b as i64 + bw as i64) - (a as i64).max(b as i64)).max(0);
+        side(at.x, at.width, s.x, s.width) * side(at.y, at.height, s.y, s.height)
+    };
+    let on = screens.iter().copied().max_by_key(over).filter(|s| over(s) > 0).unwrap_or(main);
+    if need == Need::Area {
+        return on;
+    }
+    let grow = |from: i32, size: u32, least: f64, edge: i32, room: u32| {
+        let to = size.max((least * scale).round() as u32).min(room);
+        let before = from - edge;
+        let after = edge + room as i32 - (from + size as i32);
+        let start = if after < before { from + size as i32 - to as i32 } else { from };
+        (start.clamp(edge, edge + (room - to) as i32), to)
+    };
+    let (x, width) = grow(at.x, at.width, PICKER.0, on.x, on.width);
+    let (y, height) = grow(at.y, at.height, PICKER.1, on.y, on.height);
+    Rect { x, y, width, height }
+}
+
+/// the part of the way from `a` to `b`, quick at first and gentle at the end
+fn between(a: Rect, b: Rect, step: u32) -> Rect {
+    let t = 1.0 - (1.0 - step as f64 / STEPS as f64).powi(3);
+    let mix = |a: i64, b: i64| a + ((b - a) as f64 * t).round() as i64;
+    // the edges are what travel: one that both share doesn't stir
+    let (l, u) = (mix(a.x as i64, b.x as i64), mix(a.y as i64, b.y as i64));
+    let r = mix(a.x as i64 + a.width as i64, b.x as i64 + b.width as i64);
+    let d = mix(a.y as i64 + a.height as i64, b.y as i64 + b.height as i64);
+    Rect { x: l as i32, y: u as i32, width: (r - l) as u32, height: (d - u) as u32 }
+}
+
 fn file(app: &AppHandle) -> Option<std::path::PathBuf> {
     kept_in(app).ok().map(|d| d.join("clipboard.json"))
 }
@@ -82,19 +137,88 @@ fn border(w: &WebviewWindow) -> (i32, i32) {
     }
 }
 
-fn put(app: &AppHandle, w: &WebviewWindow) {
-    let Some(m) = main_screen(app, w) else { return };
+/// where it belongs now, with the room it has been asked for
+fn home(app: &AppHandle, w: &WebviewWindow) -> Option<Rect> {
+    let m = main_screen(app, w)?;
     let place = app.state::<ClipboardWindow>().place.lock().unwrap().unwrap_or(Place::Docked(WIDTH));
     let screens: Vec<Rect> = app.available_monitors().unwrap_or_default().iter().map(rect_of).collect();
     let at = stand(place, rect_of(&m), m.scale_factor(), &screens);
+    let need = *app.state::<ClipboardWindow>().need.lock().unwrap();
+    Some(need.map_or(at, |n| roomy(at, n, rect_of(&m), m.scale_factor(), &screens)))
+}
+
+/// its size and its place in one move, so an edge that stays where it is doesn't shake
+#[cfg(windows)]
+fn set(w: &WebviewWindow, at: Rect) {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER};
+    let (Ok(h), Ok(outer), Ok(inner)) = (w.hwnd(), w.outer_size(), w.inner_size()) else { return };
+    let edge = border(w);
+    let (wide, high) = (at.width + outer.width.saturating_sub(inner.width), at.height + outer.height.saturating_sub(inner.height));
+    unsafe { SetWindowPos(h.0 as HWND, std::ptr::null_mut(), at.x - edge.0, at.y - edge.1, wide as i32, high as i32, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOZORDER) };
+}
+
+#[cfg(not(windows))]
+fn set(w: &WebviewWindow, at: Rect) {
     let _ = w.set_size(PhysicalSize::new(at.width, at.height));
     let edge = border(w);
     let _ = w.set_position(PhysicalPosition::new(at.x - edge.0, at.y - edge.1));
 }
 
+fn put(app: &AppHandle, w: &WebviewWindow) {
+    app.state::<ClipboardWindow>().moves.fetch_add(1, Ordering::SeqCst);
+    if let Some(at) = home(app, w) {
+        let _ = w.set_size(PhysicalSize::new(at.width, at.height));
+        let edge = border(w);
+        let _ = w.set_position(PhysicalPosition::new(at.x - edge.0, at.y - edge.1));
+    }
+}
+
+/// Go to where it belongs now, seen going there. Answers once it stands there.
+fn travel(app: &AppHandle, w: &WebviewWindow, still: bool) {
+    let state = app.state::<ClipboardWindow>();
+    let mine = state.moves.fetch_add(1, Ordering::SeqCst) + 1;
+    let (Some(to), Ok(at), Ok(size)) = (home(app, w), w.inner_position(), w.inner_size()) else { return };
+    let from = Rect { x: at.x, y: at.y, width: size.width, height: size.height };
+    if from == to {
+        return;
+    }
+    for step in if still { STEPS } else { 1 }..=STEPS {
+        if state.moves.load(Ordering::SeqCst) != mine {
+            return;
+        }
+        set(w, between(from, to, step));
+        if step < STEPS {
+            std::thread::sleep(STEP);
+        }
+    }
+}
+
+/// The page is about to show something the window is too small for, or is done with it (`None`). `unseen`: kept out of
+/// recordings while it lasts, so what is under the window can be picked, and is what gets recorded. `still`: at once.
+/// It answers when the window has its size, so what is shown next is laid out in it.
+#[tauri::command(async)]
+pub fn clipboard_room(app: AppHandle, window: WebviewWindow, need: Option<Need>, unseen: bool, still: bool) {
+    if window.label() != WIDGET {
+        return;
+    }
+    keep_out(&window, unseen);
+    // a Mac's picker is the system's own, and stands outside the window
+    let need = need.filter(|n| cfg!(windows) || *n == Need::Area);
+    if std::mem::replace(&mut *app.state::<ClipboardWindow>().need.lock().unwrap(), need) == need {
+        return;
+    }
+    if window.is_visible().unwrap_or(false) {
+        travel(&app, &window, still);
+    }
+}
+
 /// the window has been still for a moment: keep where a person left it
 fn keep(app: &AppHandle) {
     let Some(w) = app.get_webview_window(WIDGET) else { return };
+    if app.state::<ClipboardWindow>().need.lock().unwrap().is_some() {
+        return;
+    }
     if !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(true) {
         return;
     }
@@ -256,6 +380,39 @@ mod tests {
     fn a_place_on_a_screen_that_is_gone_is_docked_again() {
         let away = Rect { x: 9000, y: 100, width: 900, height: 1000 };
         assert_eq!(stand(Place::Free(away), MAIN, 2.0, &[MAIN]), Rect { x: 2120, y: 50, width: 880, height: 1850 });
+    }
+
+    #[test]
+    fn a_picker_gets_its_room_from_the_edge_the_window_stands_at() {
+        let docked = stand(Place::Docked(WIDTH), MAIN, 2.0, &[MAIN]);
+        // docked right, it grows to the left and keeps its height
+        assert_eq!(roomy(docked, Need::Picker, MAIN, 2.0, &[MAIN]), Rect { x: 1280, y: 50, width: 1720, height: 1850 });
+        // a small one at the top left grows right and down
+        let small = Rect { x: 20, y: 60, width: 640, height: 840 };
+        assert_eq!(roomy(small, Need::Picker, MAIN, 2.0, &[MAIN]), Rect { x: 20, y: 60, width: 1720, height: 1520 });
+        // one that is large enough stays as it is, and none is larger than its screen
+        let large = Rect { x: 300, y: 100, width: 2000, height: 1700 };
+        assert_eq!(roomy(large, Need::Picker, MAIN, 2.0, &[MAIN]), large);
+        let tight = Rect { x: 0, y: 0, width: 800, height: 600 };
+        assert_eq!(roomy(Rect { x: 360, y: 0, width: 440, height: 600 }, Need::Picker, tight, 1.0, &[tight]), tight);
+    }
+
+    #[test]
+    fn an_area_gets_the_screen_the_window_is_on() {
+        let second = Rect { x: 3000, y: 0, width: 1920, height: 1040 };
+        assert_eq!(roomy(Rect { x: 3200, y: 100, width: 500, height: 700 }, Need::Area, MAIN, 2.0, &[MAIN, second]), second);
+        assert_eq!(roomy(Rect { x: 2120, y: 50, width: 880, height: 1850 }, Need::Area, MAIN, 2.0, &[MAIN, second]), MAIN);
+    }
+
+    #[test]
+    fn it_travels_with_a_shared_edge_held() {
+        let docked = stand(Place::Docked(WIDTH), MAIN, 2.0, &[MAIN]);
+        let to = roomy(docked, Need::Picker, MAIN, 2.0, &[MAIN]);
+        for step in 1..=STEPS {
+            let at = between(docked, to, step);
+            assert_eq!((at.x + at.width as i32, at.y, at.height), (3000, 50, 1850));
+        }
+        assert_eq!(between(docked, to, STEPS), to);
     }
 
     #[test]

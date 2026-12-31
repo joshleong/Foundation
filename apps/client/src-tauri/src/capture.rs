@@ -100,6 +100,8 @@ pub struct ShellInfo {
     /// whether Win+Shift+S is Foundation's
     pub hotkey: bool,
     pub screenshots: String,
+    /// the clipboard's window grows for a picker or an area (`clipboard_room`)
+    pub room: bool,
     /// this shell keeps a vault, in the clipboard's own window (src/vault.rs)
     pub vault: bool,
     /// running from a drive, as the clipboard alone (src/carried.rs)
@@ -279,6 +281,7 @@ pub fn capture_shell(app: AppHandle, window: tauri::Window) -> ShellInfo {
         glass: window.label() == WIDGET && clipboard::glass(&app),
         hotkey: hotkey_on(),
         screenshots: screenshots_dir(&app).display().to_string(),
+        room: true,
         vault: true,
         carried: carried::home().is_some(),
     }
@@ -335,6 +338,14 @@ fn place_strip(app: &AppHandle, w: &tauri::WebviewWindow) {
     let _ = w.set_size(PhysicalSize::new(sw, sh));
     let _ = w.set_position(PhysicalPosition::new(x, y));
     let _ = w.show();
+}
+
+/// Keep a window out of what is recorded, or put it back in. Elsewhere than on Windows it stays in the picture.
+pub fn unseen(w: &tauri::WebviewWindow, on: bool) {
+    #[cfg(windows)]
+    win::exclude_from_capture(w, on);
+    #[cfg(not(windows))]
+    let _ = (w, on);
 }
 
 /// a recording or a meeting is running in one of the windows

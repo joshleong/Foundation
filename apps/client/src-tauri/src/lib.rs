@@ -169,6 +169,7 @@ pub fn run() {
             capture::clip_drag,
             capture::clip_forget,
             clipboard::clipboard_window,
+            clipboard::clipboard_room,
             capture::open_foundation,
             send::send_open,
             browsers::browser_profiles,

@@ -70,7 +70,7 @@ button:is(:focus-visible, [aria-expanded="true"]) > .tool-model {
   .tool-model[data-tool-art="huddle"] .is-front { animation: art-nod var(--go); }
   .tool-model[data-tool-art="huddle"] .art-accent { animation: art-ping var(--go); }
   /* the picked piece grows to its corners */
-  .tool-model[data-tool-art="area"] .art-accent { animation: art-ping var(--go); }
+  .tool-model:is([data-tool-art="area"], [data-tool-art="record-area"]) .art-accent { animation: art-ping var(--go); }
   .tool-model[data-tool-art="video"] .art-accent { animation: art-blink var(--blink); }
   .tool-model[data-place-art="present"] .art-object { animation: art-nudge var(--go); }
   .tool-model:is([data-place-art="section"], [data-place-art="float"]) :is(.is-plus, .is-front) { animation: art-ping var(--go); }

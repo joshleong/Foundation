@@ -7,6 +7,8 @@
  *    among them, an address typed is asked by itself;
  *  - a picture dropped or pasted is kept, one let go on the board it came from is not kept twice, and one pulled off
  *    leaves by the shell's own drag;
+ *  - it is grown before the browser's picker is asked for and while an area is pulled, and given back after; Esc calls
+ *    the area off and leaves the window (2026-12-30, evidence in docs/evidence/2026-12-30_record-area/);
  *  - on the brightest desktop the words keep their contrast.
  * Evidence: docs/evidence/2026-12-28_clipboard-window/.
  */
@@ -16,6 +18,8 @@ import { settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-28_clipboard-window";
 mkdirSync(SHOTS, { recursive: true });
+const ROOM = "../../docs/evidence/2026-12-30_record-area";
+mkdirSync(ROOM, { recursive: true });
 
 type Shell = { calls: Array<[string, unknown]>; emit(event: string, payload: unknown): void; land(dropped: boolean): void };
 const shellOf = (page: Page) => page.evaluate(() => (window as unknown as { shell: Shell }).shell.calls);
@@ -46,7 +50,7 @@ async function standIn(page: Page, { night = true, glass = true }: { night?: boo
         send({ kind: "looking", asked: 253, of: 253, networks, done: true });
       };
       const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
-        capture_shell: () => ({ native: false, drag: true, glass, hotkey: false, screenshots: "/Users/ada/Pictures/Screenshots", vault: true, carried: false }),
+        capture_shell: () => ({ native: false, drag: true, glass, room: true, hotkey: false, screenshots: "/Users/ada/Pictures/Screenshots", vault: true, carried: false }),
         "plugin:event|listen": ({ event, handler }) => (events.set(event as string, [...(events.get(event as string) ?? []), handler as number]), ++ids),
         "plugin:event|unlisten": () => undefined,
         "plugin:send|state": () => ({ identity: { fingerprint: "s".repeat(64), alias: "Ada's Mac", deviceModel: "Mac", deviceType: "desktop", port: 53317 }, receiving: true, devices: [], transfers: [], addresses: ["192.168.1.20"], saveDir: "/Users/ada/Downloads/Foundation" }),
@@ -59,6 +63,7 @@ async function standIn(page: Page, { night = true, glass = true }: { night?: boo
         clip_forget: () => undefined,
         capture_strip: () => undefined,
         clipboard_window: () => undefined,
+        clipboard_room: () => undefined,
       };
       const w = window as unknown as { shell: Shell; __TAURI_INTERNALS__: unknown; __TAURI_EVENT_PLUGIN_INTERNALS__: unknown };
       w.shell = { calls, emit, land: (dropped) => landed?.(dropped) };
@@ -196,14 +201,14 @@ for (const night of [true, false]) {
     await shot("01_at-rest");
     expect((await board.locator(".cb-top").boundingBox())!.height).toBeLessThan(48);
     // its three starts are there to press before anything is unfolded
-    for (const start of ["capture-new", "record", "meeting"]) await expect(board.locator(`[data-${start}]`)).toBeVisible();
+    for (const start of ["capture-new", "record", "record-area", "meeting"]) await expect(board.locator(`[data-${start}]`)).toBeVisible();
 
     await board.getByRole("button", { name: "Recording options" }).click();
     await expect(board.getByRole("button", { name: "Your microphone" })).toBeVisible();
     await board.getByRole("button", { name: "The computer's sound" }).click();
     await settle(page);
     await shot("02_options");
-    for (const start of ["capture-new", "record", "meeting"]) await expect(board.locator(`[data-${start}]`)).toHaveCount(1);
+    for (const start of ["capture-new", "record", "record-area", "meeting"]) await expect(board.locator(`[data-${start}]`)).toHaveCount(1);
     const keep = board.getByRole("checkbox", { name: "Keep a meeting's sound" });
     await expect(keep).toBeChecked();
     await keep.click();
@@ -322,6 +327,104 @@ test("a picture comes in by a drop or a paste, and goes out by the system's drag
   // and a press still is one
   await clips.first().locator(".clip-face").click();
   await expect(board.locator(".clip-editor")).toBeVisible();
+});
+
+/** a drawn desktop in place of the browser's picker; when it was asked for is written down among the shell's calls */
+const drawnScreen = (page: Page) =>
+  page.addInitScript(() => {
+    localStorage.setItem("foundation.record", JSON.stringify({ mic: false, sound: false, words: false, countdown: 0 }));
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      (window as unknown as { shell: { calls: unknown[] } }).shell.calls.push(["picker", null]);
+      const c = Object.assign(document.createElement("canvas"), { width: 1920, height: 1080 });
+      const g = c.getContext("2d")!;
+      let n = 0;
+      const paint = () => {
+        g.fillStyle = "#24405c";
+        g.fillRect(0, 0, 1920, 1080);
+        g.fillStyle = "#f4efe6";
+        g.fillRect(180, 120, 1000, 720);
+        g.fillStyle = "#24405c";
+        g.font = "600 44px sans-serif";
+        g.fillText("A made-up desktop", 240, 220);
+        for (let r = 0; r < 7; r++) g.fillRect(240, 290 + r * 70, 420 + ((r * 137) % 380), 22);
+        g.fillStyle = "#e9c46a";
+        g.fillRect(1280, 200 + (n++ % 40) * 4, 460, 300);
+      };
+      paint();
+      setInterval(paint, 50);
+      return c.captureStream(24);
+    };
+  });
+
+for (const night of [true, false]) {
+  const name = night ? "night" : "day";
+  test(`a part of the screen is recorded from the tray's window, which has the room for it and gives it back, ${name}`, async ({ page }) => {
+    await drawnScreen(page);
+    const board = await open(page, 440, { night });
+    await desktop(page, "picture");
+    await settle(page);
+    await page.screenshot({ path: `${ROOM}/01_bar-${name}.png`, clip: { x: 0, y: 0, width: 440, height: 300 } });
+    const asked = async () => (await shellOf(page)).filter(([c]) => c === "clipboard_room" || c === "picker").map(([c, a]) => (c === "picker" ? c : [(a as { need: string }).need, (a as { unseen: boolean }).unseen]));
+    // nothing left grown from a page before this one
+    await expect.poll(async () => (await asked()).at(-1)).toEqual([null, false]);
+    const start = await asked();
+    const stage = page.locator(".cap-over [data-capture-stage]");
+
+    // called off by Esc: the window stays, at its own size
+    await board.locator("[data-record-area]").click();
+    await expect(stage.locator(".cap-screen")).toBeVisible();
+    expect(await asked()).toEqual([...start, ["picker", true], "picker", ["area", true]]);
+    await page.keyboard.press("Escape");
+    await expect(stage).toHaveCount(0);
+    await expect(board.locator("[data-record-area]")).toBeEnabled();
+    expect((await asked()).at(-1)).toEqual([null, false]);
+    expect((await shellOf(page)).filter(([c]) => c === "clipboard_window")).toEqual([]);
+
+    // pulled, in a window as large as the shell makes it
+    const before = (await asked()).length;
+    await board.locator("[data-record-area]").click();
+    await expect(stage.locator(".cap-screen")).toBeVisible();
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await settle(page);
+    const b = (await stage.boundingBox())!;
+    expect(b.width / b.height).toBeCloseTo(16 / 9, 2);
+    await page.mouse.move(b.x + b.width * 0.25, b.y + b.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.75, b.y + b.height * 0.75, { steps: 5 });
+    await page.screenshot({ path: `${ROOM}/02_pulling-${name}.png` });
+    await page.mouse.up();
+    await page.setViewportSize({ width: 440, height: 900 });
+    await expect(board.locator("[data-live]")).toHaveAttribute("data-live", "recording");
+    // its size is given back, and it stays out of the picture while a part of the screen is recorded
+    expect((await asked()).slice(before)).toEqual([["picker", true], "picker", ["area", true], [null, true]]);
+    await settle(page, 1200);
+    await page.screenshot({ path: `${ROOM}/03_recording-${name}.png` });
+    await board.getByRole("button", { name: "Stop and keep" }).click();
+    const video = board.locator("video");
+    await expect(video).toBeVisible({ timeout: 15_000 });
+    const w = await video.evaluate(async (v: HTMLVideoElement) => (await new Promise((r) => (v.readyState ? r(0) : (v.onloadedmetadata = r))), v.videoWidth));
+    expect(Math.abs(w - 960)).toBeLessThan(8);
+    await expect.poll(async () => (await asked()).at(-1)).toEqual([null, false]);
+  });
+}
+
+test("a whole screen gets the picker's room only while it is asked, and a picker closed gives it back", async ({ page }) => {
+  await drawnScreen(page);
+  const board = await open(page, 440);
+  const needs = async () => (await shellOf(page)).filter(([c]) => c === "clipboard_room").map(([, a]) => (a as { need: string | null }).need);
+  await settle(page);
+  const atRest = (await needs()).length;
+  await board.locator("[data-record]").click();
+  await expect(board.locator("[data-live]")).toHaveAttribute("data-live", "recording");
+  expect((await needs()).slice(atRest)).toEqual(["picker", null]);
+  await board.getByRole("button", { name: "Throw it away" }).click();
+  await board.getByRole("button", { name: "Throw it away?" }).click();
+  await expect(board.locator("[data-record]")).toBeEnabled();
+  await page.evaluate(() => (navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException("no", "NotAllowedError"); }));
+  const before = (await needs()).length;
+  await board.locator("[data-record]").click();
+  await expect.poll(async () => (await needs()).slice(before)).toEqual(["picker", null, null]);
+  await expect(board.locator("[data-record]")).toBeEnabled();
 });
 
 test("with no glass behind it the window keeps its own ground, and a double press on its bar docks it", async ({ page }) => {
