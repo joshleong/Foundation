@@ -4639,8 +4639,8 @@
       "kind": "plan",
       "milestone": "apps",
       "area": "wires",
-      "status": "next",
-      "body": "Josh, 2026-12-27: \"the neuron view and flowing data interactions of our apps are next, I want this same level of detail to be applied to what passes underneath the boards so people can see and understand how things are interconnected\". To do: start from the wires and ports there are; only data that really moved is shown moving; hold the frame budget (SPEC §5)."
+      "status": "doing",
+      "body": "Josh, 2026-12-27: \"the neuron view and flowing data interactions of our apps are next, I want this same level of detail to be applied to what passes underneath the boards so people can see and understand how things are interconnected\". To do: start from the wires and ports there are; only data that really moved is shown moving; hold the frame budget (SPEC §5). 2026-12-30, the neuron view's half is built and waits for review (DESIGN.md, wires row 12u): its own dot ground that swells under a road carrying data, the real cards at the far ends, the subject's cards in small with a gate for each road, motion only when data moves, a terminal attached to the agent. Checked: neuron-flow.test.ts, neuron.spec.ts, neuron-terminal.spec.ts, day and night. Left: the same beneath the grid itself."
     },
     {
       "id": "progressive-cards",

@@ -14,10 +14,12 @@ import { useTableSource } from "../components/TableFeed";
 import { useState } from "react";
 import { isTicked, parsePlaceRaw, type ColumnType } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
+import { Holds } from "./CardFace";
 import type { NeuronCentre, NeuronGive, NeuronPrimitive } from "./centre";
 
-const NOTE_LINES = 6;
-const TABLE_COLS = 5;
+const NOTE_LINES = 14;
+const TABLE_COLS = 6;
+const TABLE_ROWS = 8;
 const MAP_PLACES = 5;
 const PILE = 3;
 
@@ -75,7 +77,7 @@ function Primitive({ p, glyph, kindWord, onSize }: { p: NeuronPrimitive; glyph: 
             </tr>
           </thead>
           <tbody>
-            {p.body.slice(0, 4).map((r, ri) => (
+            {p.body.slice(0, TABLE_ROWS).map((r, ri) => (
               <tr key={ri}>
                 {cols.map((c, ci) => (
                   <td key={ci}>
@@ -87,7 +89,7 @@ function Primitive({ p, glyph, kindWord, onSize }: { p: NeuronPrimitive; glyph: 
             ))}
           </tbody>
         </table>
-        {p.rows > 4 && <span className="neuron-prim-more">and {p.rows - 4} more rows</span>}
+        {p.rows > TABLE_ROWS && <span className="neuron-prim-more">and {p.rows - TABLE_ROWS} more rows</span>}
       </div>
     );
   }
@@ -154,6 +156,8 @@ function Primitive({ p, glyph, kindWord, onSize }: { p: NeuronPrimitive; glyph: 
           </span>
         ))}
       </span>
+      {/* what it holds now, as itself: a system's rows, an app's values */}
+      {p.holds.length > 0 && <Holds holds={p.holds} />}
     </div>
   );
 }
