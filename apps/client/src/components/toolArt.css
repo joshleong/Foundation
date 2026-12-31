@@ -1,119 +1,39 @@
-/* The bottom bar's tools as solid objects (components/ToolArt.tsx; DESIGN.md "The bar's tools as objects"). One ink:
-   the darker grey by day, white at night; its thickness and its cuts are that ink and the paper. One small part in the
-   accent: the select blue by day, the night's one yellow. Tokens only. */
-.tool-model {
-  --art-ink: color-mix(in srgb, var(--color-frost) calc(80% + 20% * var(--night)), var(--color-raise));
-  --art-side: color-mix(in srgb, var(--art-ink) 42%, var(--color-raise));
-  --art-cut: var(--color-raise);
+/* The bottom bar's icons (components/ToolArt.tsx; DESIGN.md "The bar's icons, their tags, and the media tray"): hairlines in the ink of
+   their button. Pointed at, the icon grows a little and its one accent part fills: the select blue by day, the night's
+   one yellow. It plays once and holds; nothing loops. Tokens only. */
+.tool-icon {
   --art-accent: color-mix(in srgb, var(--color-warn) calc(var(--night-hard) * 100%), var(--color-pulse));
   flex: none;
   display: block;
   overflow: visible;
 }
-.art-face { fill: var(--art-ink); stroke: var(--art-ink); }
-.art-depth { fill: var(--art-side); stroke: var(--art-side); }
-:is(.art-face, .art-depth) * { stroke-width: 0; }
-.tool-model .is-stroke { fill: none; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
-.tool-model .is-stroke.is-bold { stroke-width: 3; }
-.art-ink { fill: var(--art-ink); }
-.art-ink.is-stroke { stroke: var(--art-ink); stroke-width: 1.5; }
-.art-cut { fill: var(--art-cut); }
-.art-stroke { fill: none; stroke: var(--art-cut); stroke-width: 1.5; stroke-linecap: round; }
-.art-stroke[pathLength] { stroke-dasharray: 1; }
-.art-stroke.is-dots { stroke-width: 1.7; }
-.art-stroke.is-plus { stroke-width: 2.3; }
-.art-accent { fill: var(--art-accent); }
-/* what stands behind is a step back: the one in front is the object */
-.art-face .is-back { fill: color-mix(in srgb, var(--art-ink) 58%, var(--color-raise)); }
-.art-face .is-front { stroke: var(--color-raise); }
+.art-accent {
+  fill: transparent;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: fill var(--dur-quick) var(--ease-out-soft), stroke var(--dur-quick) var(--ease-out-soft);
+}
+/* a pick in force (pinned, the mode a section is in) is filled in its own ink */
+.is-on > .tool-icon .art-accent { fill: currentColor; }
 
-/* ---------- what each does, while it is pointed at (or reached by the keyboard) ---------- */
-/* the three ways one plays are only named while it is pointed at: without them every rule below is no animation */
-button:is(:focus-visible, [aria-expanded="true"]) > .tool-model {
-  --go: calc(2.2 * var(--dur-rise)) var(--ease-out-soft) infinite both;
-  --blink: calc(1.2 * var(--dur-rise)) steps(1) infinite;
-  --swing: calc(var(--dur-rise) / 2) var(--ease-move) infinite alternate both;
-}
+button:is(:focus-visible, :active, [aria-expanded="true"]) > .tool-icon .art-accent { fill: var(--art-accent); stroke: var(--art-accent); }
 @media (hover: hover) {
-  button:hover > .tool-model {
-    --go: calc(2.2 * var(--dur-rise)) var(--ease-out-soft) infinite both;
-    --blink: calc(1.2 * var(--dur-rise)) steps(1) infinite;
-    --swing: calc(var(--dur-rise) / 2) var(--ease-move) infinite alternate both;
-  }
+  button:hover > .tool-icon .art-accent { fill: var(--art-accent); stroke: var(--art-accent); }
 }
+button > .tool-icon .art-accent.is-line { fill: none; }
+
 @media (prefers-reduced-motion: no-preference) {
-  .tool-model * { transform-box: fill-box; transform-origin: 50% 50%; }
-  /* the sheet's lines are written, one after another */
-  .tool-model[data-tool-art="note"] .art-stroke { animation: art-write var(--go); }
-  .tool-model[data-tool-art="note"] .art-stroke.is-1 { animation-delay: 0.16s; }
-  .tool-model[data-tool-art="note"] .art-stroke.is-2 { animation-delay: 0.32s; }
-  /* the caret blinks */
-  .tool-model[data-tool-art="text"] .art-accent { animation: art-blink var(--blink); }
-  /* the cells fill along each row */
-  .tool-model[data-tool-art="table"] .art-cut { animation: art-fill var(--go); }
-  .tool-model[data-tool-art="table"] :is(.is-1, .is-3) { animation-delay: 0.08s; }
-  .tool-model[data-tool-art="table"] :is(.is-2, .is-6) { animation-delay: 0.16s; }
-  .tool-model[data-tool-art="table"] :is(.is-5, .is-7) { animation-delay: 0.24s; }
-  .tool-model[data-tool-art="table"] .is-8 { animation-delay: 0.32s; }
-  /* the pin is taken up and dropped */
-  .tool-model[data-tool-art="map"] .art-object { animation: art-drop var(--go); transform-origin: 50% 100%; }
-  /* the sun comes up behind the hills */
-  .tool-model[data-tool-art="media"] .art-accent { animation: art-rise var(--go); }
-  /* it hears something */
-  .tool-model[data-tool-art="voice"] .art-accent { animation: art-level var(--swing); transform-origin: 50% 100%; }
-  /* the page opens in its window */
-  .tool-model[data-tool-art="app"] .art-accent { animation: art-open var(--go); transform-origin: 0 0; }
-  .tool-model[data-tool-art="app"] .is-words { animation: art-open var(--go); animation-delay: 0.14s; transform-origin: 0 0; }
-  /* something new in the channel */
-  .tool-model[data-tool-art="slack"] .art-accent { animation: art-ping var(--go); }
-  /* the one in front leans in and speaks */
-  .tool-model[data-tool-art="huddle"] .is-front { animation: art-nod var(--go); }
-  .tool-model[data-tool-art="huddle"] .art-accent { animation: art-ping var(--go); }
-  /* the picked piece grows to its corners */
-  .tool-model[data-tool-art="area"] .art-accent { animation: art-ping var(--go); }
-  .tool-model[data-tool-art="video"] .art-accent { animation: art-blink var(--blink); }
-  .tool-model[data-place-art="present"] .art-object { animation: art-nudge var(--go); }
-  .tool-model:is([data-place-art="section"], [data-place-art="float"]) :is(.is-plus, .is-front) { animation: art-ping var(--go); }
+  .tool-icon { transition: transform var(--dur-land) var(--ease-spring); }
+  button:is(:focus-visible, [aria-expanded="true"]) > .tool-icon { transform: scale(1.1); }
+  button:is(:focus-visible, [aria-expanded="true"]) > .tool-icon .art-accent { animation: art-pop var(--dur-lift) var(--ease-out-soft); }
+  @media (hover: hover) {
+    button:hover > .tool-icon { transform: scale(1.1); }
+    button:hover > .tool-icon .art-accent { animation: art-pop var(--dur-lift) var(--ease-out-soft); }
+  }
+  button:active > .tool-icon { transform: scale(0.96); }
 }
-@keyframes art-write {
-  0% { stroke-dashoffset: 1; }
-  34%, 100% { stroke-dashoffset: 0; }
-}
-@keyframes art-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.15; }
-}
-@keyframes art-fill {
-  0%, 60%, 100% { opacity: 1; }
-  18% { opacity: 0.25; }
-}
-@keyframes art-drop {
-  0%, 56%, 100% { transform: translateY(0) scale(1); }
-  20% { transform: translateY(-3.6px) scale(1); }
-  38% { transform: translateY(0.6px) scale(1.05, 0.94); }
-}
-@keyframes art-rise {
-  0% { transform: translateY(7px); }
-  42%, 100% { transform: translateY(0); }
-}
-@keyframes art-level {
-  from { transform: scaleY(0.6); }
-  to { transform: scaleY(2.2); }
-}
-@keyframes art-open {
-  0% { transform: scale(0.2); opacity: 0; }
-  38%, 100% { transform: scale(1); opacity: 1; }
-}
-@keyframes art-ping {
-  0%, 52%, 100% { transform: scale(1); }
-  20% { transform: scale(1.28); }
-  36% { transform: scale(0.94); }
-}
-@keyframes art-nod {
-  0%, 52%, 100% { transform: translate(0, 0); }
-  22% { transform: translate(0.9px, -1.3px); }
-}
-@keyframes art-nudge {
-  0%, 52%, 100% { transform: translateX(0); }
-  22% { transform: translateX(2px); }
+@keyframes art-pop {
+  0% { transform: scale(0.7); }
+  45% { transform: scale(1.16); }
+  100% { transform: scale(1); }
 }
