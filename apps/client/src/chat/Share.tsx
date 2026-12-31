@@ -25,14 +25,15 @@ import { CardCopy } from "./CardCopy";
 import { cardCopyOf } from "./cardPreview";
 import { boardName, placeOf, type ChatPlace } from "./chatDrop";
 import { shareTargets } from "./logic";
-import { shareTo, startChat, useChat, type ChatPlaceRef } from "./model";
+import { send as sendTo, shareTo, startChat, useChat, type ChatPlaceRef } from "./model";
+import { chatUpload } from "./chatFiles";
 import { chatCan } from "./serverLogic";
 import { PartyAvatar } from "./Avatar";
 import "./share.css";
 
 // ---------------------------------------------------------------- the ask: what to share, while the dialog is open
 
-export type ShareAsk = { kind: "message"; message: ChatMessage } | { kind: "place"; place: ChatPlace; card?: ChatCardShare };
+export type ShareAsk = { kind: "message"; message: ChatMessage } | { kind: "place"; place: ChatPlace; card?: ChatCardShare } | { kind: "file"; /** made here (a drawing's picture, its SVG): it goes up only when Send is pressed */ file: File };
 
 let ask: ShareAsk | null = null;
 const subs = new Set<() => void>();
@@ -73,13 +74,13 @@ export function ShareHost({ me }: { me?: { id: string; name: string } }) {
   useEffect(() => {
     if (a && me) startChat(me);
   }, [a, me]);
-  return <AnimatePresence>{a && <ShareDialogLive key={a.kind === "message" ? a.message.id : `${a.place.board}:${a.place.object ?? a.place.section}`} ask={a} />}</AnimatePresence>;
+  return <AnimatePresence>{a && <ShareDialogLive key={a.kind === "message" ? a.message.id : a.kind === "file" ? a.file.name : `${a.place.board}:${a.place.object ?? a.place.section}`} ask={a} />}</AnimatePresence>;
 }
 
 function ShareDialogLive({ ask: a }: { ask: ShareAsk }) {
   const s = useChat();
   const channels = useMemo(() => Object.values(s.channels), [s.channels]);
-  const can = chatCan(s.remote, s.features, "share");
+  const can = chatCan(s.remote, s.features, a.kind === "file" ? "files" : "share");
   return (
     <ShareDialog
       ask={a}
@@ -87,10 +88,15 @@ function ShareDialogLive({ ask: a }: { ask: ShareAsk }) {
       meId={s.me?.id}
       online={s.online}
       loading={!s.loaded}
-      why={can ? undefined : "This chat server doesn't take shares yet."}
+      why={can ? undefined : a.kind === "file" ? "This chat server doesn't take files." : "This chat server doesn't take shares yet."}
       onClose={closeShare}
       onSend={async (ids, text) => {
-        const out = await shareTo({ channels: ids, text: text.trim() || undefined, ...(a.kind === "message" ? { message: a.message.id } : { place: placeRef(a.place) }) });
+        if (a.kind === "file") {
+          const up = await chatUpload(a.file);
+          const said = await Promise.all(ids.map((id) => sendTo(id, text.trim(), [{ id: up.id, name: up.name, mime: up.mime, size: up.size }]).sent));
+          if (said.some((m) => !m)) throw new Error("It didn't reach every conversation: the ones it missed have it waiting to be sent again");
+        }
+        const out = a.kind === "file" ? [] : await shareTo({ channels: ids, text: text.trim() || undefined, ...(a.kind === "message" ? { message: a.message.id } : { place: placeRef(a.place) }) });
         closeShare();
         const names = ids.map((id) => s.channels[id]).filter(Boolean).map((c) => (c.kind === "open" || c.kind === "private" ? `#${c.name}` : chatTitle(c, s.me?.id)));
         toast(`Shared to ${names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`}`);
@@ -150,6 +156,13 @@ export function ShareDialog({ ask: a, channels, meId, online = [], loading, why:
   };
   const name = (c: ChatChannelView) => (c.kind === "open" || c.kind === "private" ? c.name : chatTitle(c, meId));
   const title = a.kind === "message" ? "Share message" : "Share to chat";
+  const [seen, setSeen] = useState<string | null>(null);
+  useEffect(() => {
+    if (a.kind !== "file" || !a.file.type.startsWith("image/")) return;
+    const url = URL.createObjectURL(a.file);
+    setSeen(url);
+    return () => URL.revokeObjectURL(url);
+  }, [a]);
   return (
     <Modal onClose={onClose} label={title} className="chat-share" inline={inline}>
       <h3 className="chat-modal-title">{title}</h3>
@@ -159,6 +172,11 @@ export function ShareDialog({ ask: a, channels, meId, online = [], loading, why:
             <PartyAvatar party={a.message.author} size={20} />
             <span className="chat-share-message-who">{a.message.author.name}</span>
             <span className="chat-share-message-text">{a.message.text || a.message.forwarded?.text || a.message.place?.label || a.message.files.map((f) => f.name).join(", ") || "A message"}</span>
+          </div>
+        ) : a.kind === "file" ? (
+          <div className="chat-share-message">
+            {seen && <img className="chat-share-seen" src={seen} alt="" />}
+            <span className="chat-share-message-who">{a.file.name}</span>
           </div>
         ) : a.card ? (
           <CardCopy card={a.card} place={a.place} compact />

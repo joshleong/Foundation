@@ -1,7 +1,7 @@
 import { FileToolsButton } from "../components/ObjectFrame";
 import { CardBar, CardButton, CardMore, CardPill, CardTray } from "../components/CardChrome";
 import { ExpandGlyph } from "../components/Fullscreen";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import * as THREE from "three";
 import { cadNoteFrom, type CadNote } from "@foundation/protocol";
 import { material, measure, type Model } from "../cad/model";
@@ -13,6 +13,7 @@ import { setCadHand, setCadView, type CadHand } from "../cad/view";
 import { holdCadNotes } from "../cad/notes";
 import type { Cut } from "../cad/section";
 import { FileTray } from "../panels/FileTray";
+import { useNear } from "./near";
 import type { PanelMeta } from "../state/store";
 
 /**
@@ -71,21 +72,6 @@ const NOTES: CadNote[] = [
   note({ id: "b", kind: "text", points: [32, -22, 8.4], text: "M5 here, not M4" }),
   note({ id: "c", kind: "text", ink: "blue", points: [-12, -8, 42.3], text: "Press fit for the bearing", by: "Bo", at: 2 }),
 ];
-
-/** drawn once it comes near the screen: the design page is long, and a part is a WebGL still to make */
-function useNear<T extends Element>(): [React.RefObject<T | null>, boolean] {
-  const ref = useRef<T>(null);
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || near) return;
-    if (typeof IntersectionObserver !== "function") return setNear(true);
-    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "400px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [near]);
-  return [ref, near];
-}
 
 /** the ring round the boss carries words and a voice note (its clip is a stand-in: the design page plays nothing) */
 const SAID: CadNote[] = [note({ id: "a", points: ring(22.6, -22.6, 10), text: "Thread this M5", voice: { fileId: "design-voice", ms: 12_000, mime: "audio/webm" } }), NOTES[2]];
