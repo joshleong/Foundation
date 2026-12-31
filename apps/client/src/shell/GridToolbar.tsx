@@ -31,8 +31,7 @@ import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav
 import { SearchPop } from "./SearchPane";
 import { TalkButton, askGrid, cancelTalk, syncGridSeats } from "./Talk";
 import type { CouncilScope } from "../lib/councilOpen";
-import { ModeArt } from "../components/ModeArt";
-import { ToolArt, isPlaceArt } from "../components/ToolArt";
+import { ToolArt, isPlaceArt, type PlaceArtId } from "../components/ToolArt";
 import { MediaTray } from "./MediaTray";
 
 /** control by hand (hands/): a part of its own, fetched with the bar; the Beta line has none */
@@ -112,8 +111,15 @@ export function ToolPill({ far }: { far: boolean }) {
   );
 }
 
-/** the modes a section is laid out in keep the models they have on the section itself */
-const PLACE_ART: Partial<Record<string, "grid" | "flow" | "free">> = { "lay-grid": "grid", "lay-flow": "flow", "lay-free": "free", grid: "grid" };
+/** a place tool's icon: its own by its id, a layout's by the mode it sets */
+const placeArt = (id: string): PlaceArtId | null => {
+  const art = id.replace(/^lay-/, "");
+  return isPlaceArt(art) ? art : null;
+};
+/** a tool's name without its explanation: what the narrow menu and the tag over the bar say */
+const shortName = (label: string) => label.split(/[:,]/, 1)[0]!;
+/** the tag that floats over a tool (shell/Tip.tsx); Beta keeps the plain roll-over label */
+const tag = (words: string, short = shortName(words)) => (FLOWFORM ? { "data-tip": words } : { "data-tip": short, "data-tip-tag": "" });
 
 interface StripProps extends ToolbarPrefs {
   here: PlaceTool[];
@@ -163,7 +169,7 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
     const remaining = [...bar.slice(onBar.length), ...unique.slice(favourites.length)];
     openContextMenu(r.left, r.top - 8, [
       // Tooltips explain the action after its name. The narrow menu only needs the name.
-      ...here.slice(visible.length).map((t) => ({ label: t.label.split(/[:,]/, 1)[0], icon: t.glyph, on: t.on, action: t.run })),
+      ...here.slice(visible.length).map((t) => ({ label: shortName(t.label), icon: t.glyph, on: t.on, action: t.run })),
       ...remaining.map((id) => ({ label: GRID_TOOLS[id].label, icon: GRID_TOOLS[id].glyph, action: () => add?.(id) })),
     ]);
   };
@@ -179,13 +185,13 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
     ]);
   };
   const tool = (id: ToolId, where: "bar" | "fav") => (
-    <button key={`${where}-${id}`} type="button" className="tool-btn" aria-label={GRID_TOOLS[id].label} data-tip={id === "media" && trayOpen ? undefined : GRID_TOOLS[id].tip} data-tool-id={id} data-tool-where={where} {...(id === "media" && !FLOWFORM && { "aria-haspopup": "dialog", "aria-expanded": trayOpen })} onClick={(e) => add?.(id, e.currentTarget)} onContextMenu={add ? (e) => toolMenu(e, id) : undefined}>
+    <button key={`${where}-${id}`} type="button" className="tool-btn" aria-label={GRID_TOOLS[id].label} {...(id === "media" && trayOpen ? {} : tag(GRID_TOOLS[id].tip, GRID_TOOLS[id].tag))} data-tool-id={id} data-tool-where={where} {...(id === "media" && !FLOWFORM && { "aria-haspopup": "dialog", "aria-expanded": trayOpen })} onClick={(e) => add?.(id, e.currentTarget)} onContextMenu={add ? (e) => toolMenu(e, id) : undefined}>
       {FLOWFORM ? (
         <span className="tool-glyph" aria-hidden>
           {GRID_TOOLS[id].glyph}
         </span>
       ) : (
-        <ToolArt tool={id} size={30} />
+        <ToolArt tool={id} />
       )}
     </button>
   );
@@ -196,11 +202,9 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
           <AnimatePresence initial={false}>
             <PlaceRun key={placeKey}>
               {visible.map((t) => (
-                <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
-                  {!FLOWFORM && PLACE_ART[t.id] ? (
-                    <ModeArt mode={PLACE_ART[t.id]!} size={26} />
-                  ) : !FLOWFORM && isPlaceArt(t.id) ? (
-                    <ToolArt tool={t.id} size={24} />
+                <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} {...tag(t.label)} data-place-tool={t.id} onClick={t.run}>
+                  {!FLOWFORM && placeArt(t.id) ? (
+                    <ToolArt tool={placeArt(t.id)!} />
                   ) : (
                     <span className="tool-glyph" aria-hidden>
                       {t.glyph}
@@ -227,22 +231,26 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
             {favourites.length ? (
               favourites.map((id) => tool(id, "fav"))
             ) : (
-              <button type="button" className="tool-btn is-empty" aria-label="Favourites: pick the tools you use most" data-tip="Your favourite tools go here: pick them" onClick={(e) => {
+              <button type="button" className="tool-btn is-empty" aria-label="Favourites: pick the tools you use most" {...tag("Your favourite tools go here: pick them", "Pick your favourites")} onClick={(e) => {
                   if (add) {
                     const r = e.currentTarget.getBoundingClientRect();
                     openContextMenu(r.left, r.top - 8, customiseItems());
                   }
                 }}>
-                <span className="tool-glyph" aria-hidden>
-                  ☆
-                </span>
+                {FLOWFORM ? (
+                  <span className="tool-glyph" aria-hidden>
+                    ☆
+                  </span>
+                ) : (
+                  <ToolArt tool="star" />
+                )}
               </button>
             )}
           </div>
         </>
       )}
       {count > slots && (
-        <button type="button" className="tool-btn" aria-label="More tools" data-tip="More tools" aria-haspopup="menu" data-tool-overflow onClick={more}>
+        <button type="button" className="tool-btn" aria-label="More tools" {...tag("More tools")} aria-haspopup="menu" data-tool-overflow onClick={more}>
           <PlusGlyph size={16} />
         </button>
       )}
