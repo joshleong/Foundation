@@ -22,6 +22,7 @@ import { join } from "node:path";
 import type { ChatChannelView, ChatMessage, ChatPage } from "@foundation/protocol";
 import { writeStandin } from "./t3-standin.ts";
 import type { ChatAgentInfo, ChatTurnView } from "../src/chatagents.ts";
+import type { ChatAudience } from "../src/chat.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "foundation-chatagents-"));
 process.env.FOUNDATION_DATA_DIR = join(dir, "data");
@@ -376,6 +377,73 @@ test("a person's conversation with an agent is made once and answered at its top
   // the session of (channel, agent) carries the conversation
   const page = await ok<ChatPage>(C.ada, "GET", `/api/chat/channels/${one.channel.id}/messages`);
   assert.ok(page.messages.some((m) => m.author.kind === "agent" && /hello, no mention needed/.test(m.text)));
+});
+
+test("listening is limited to joined Foundation channels and ends on leaving", async () => {
+  const me = chat.personParty(ada);
+  const open = chat.createChannel(me, { kind: "open", name: "bench" });
+  const linked = chat.createChannel(me, { kind: "open", name: "linked", origin: { service: "slack", externalId: "C_LAB" } });
+  const direct = chat.openDirect([me, chat.personParty(kai)]);
+  const path = (id: string) => `/api/chat/channels/${id}`;
+  const on = { listener: "Shiba", request_id: "listen-bench" };
+  assert.equal((await api(C.bob, "POST", path(open.id), on)).status, 403);
+  assert.equal((await api(C.ada, "POST", path(linked.id), on)).status, 400);
+  assert.equal((await api(C.ada, "POST", path(direct.id), on)).status, 400);
+  await ok(C.ada, "POST", path(open.id), on);
+  await ok(C.ada, "POST", path(open.id) + "/leave");
+  const rejoined = await ok<{ channel: ChatChannelView }>(C.ada, "POST", path(open.id) + "/join");
+  assert.equal(rejoined.channel.me?.listener, undefined);
+});
+
+test("a listener belongs to one membership and only answers questions that person sends with it on", async () => {
+  const { channel } = await ok<{ channel: ChatChannelView }>(C.ada, "POST", "/api/chat/channels", {
+    kind: "private", name: "lab-questions", members: [kai.id, vic.id], request_id: "lab-questions",
+  });
+  const path = `/api/chat/channels/${channel.id}`;
+  const read = async (who: string) => (await ok<{ channel: ChatChannelView }>(who, "GET", path)).channel.me?.listener;
+  const listener = { name: "Shiba", via: "shiba" };
+  const on = { listener: "Shiba", request_id: "join-listener" };
+  assert.equal((await api(C.bob, "POST", path, on)).status, 404);
+  assert.equal((await api({ bearer: adaAgent }, "POST", path, on)).status, 403);
+  assert.equal((await api(C.vic, "POST", path, on)).status, 403);
+  assert.equal((await api(C.ada, "POST", path, { listener: "Shiba" })).status, 400);
+  assert.equal((await api(C.ada, "POST", path, { ...on, listener: "Invented" })).status, 400);
+  const notices: ChatAudience[] = [];
+  const stop = chat.onPublish((e, audience) => { if (e.t === "listener") notices.push(audience); });
+  await ok(C.ada, "POST", path, on);
+  await ok(C.ada, "POST", path, on);
+  stop();
+  assert.deepEqual(notices, [{ users: [ada.id] }]);
+  assert.deepEqual(await read(cookieOf(ada.id)), listener, "the preference survived a fresh sign-in");
+  assert.equal(await read(C.kai), undefined);
+
+  const ask = { text: "What needs review?", request_id: "ask-listener", listener };
+  const [a, b] = await Promise.all([0, 1].map(() => say(C.ada, channel.id, ask.text, ask)));
+  assert.equal(a.id, b.id);
+  assert.deepEqual(a.mentions, ["agent:Shiba"]);
+  await until("a single answer", () => agentReplies(channel.id, a.id).length === 1);
+  await quiet();
+  assert.equal(agentReplies(channel.id, a.id)[0].author.forName, ada.name);
+  const post = (who: Who, more = {}) => api(who, "POST", `${path}/messages`, { ...ask, request_id: "other", ...more });
+  assert.equal((await post({ bearer: adaAgent })).status, 403);
+  assert.equal((await post(C.kai)).status, 409);
+  assert.equal((await post(C.ada, { listener: { ...listener, via: "claude" } })).status, 409);
+  const others = [
+    await say(C.kai, channel.id, "My question?"),
+    await say(C.ada, channel.id, "From another client?"),
+    await say(C.ada, channel.id, "A statement", { listener, request_id: "statement" }),
+    await say(C.ada, channel.id, "@kai a question?", { listener, request_id: "explicit" }),
+    await say(C.ada, channel.id, "A reply?", { listener, request_id: "reply", root: a.id }),
+  ];
+  assert.ok(others.every((m) => !m.mentions.includes("agent:Shiba")));
+  await ok(C.ada, "POST", path, { listener: null, request_id: "leave-listener" });
+  await ok(C.ada, "POST", path, on);
+  assert.equal(await read(C.ada), undefined, "an old retry never turns it back on");
+  assert.equal((await post(C.ada)).status, 409, "a stale window cannot wake the agent");
+  assert.equal((await say(C.ada, channel.id, ask.text, ask)).id, a.id, "a completed send can be safely retried");
+  await settle();
+  assert.equal(agentReplies(channel.id, a.id).length, 1);
+  for (const m of others) assert.equal(agentReplies(channel.id, m.id).length, 0);
 });
 
 test("T3: its agents are listed honestly, answer through one thread per channel, and only a person sends a turn", async () => {

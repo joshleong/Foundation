@@ -10,6 +10,7 @@
  * grid riding on a card would be a way round that grid's members.
  */
 
+import * as Y from "yjs";
 import {
   CHAT_CARD_COLS,
   CHAT_CARD_ROWS,
@@ -18,10 +19,11 @@ import {
   looksLikeHeader,
   noteTextOf,
   type ChatCardShare,
+  type ChatPlace,
   type ObjectDoc,
 } from "@foundation/protocol";
-import { one } from "./db.ts";
-import { getBoard } from "./boards.ts";
+import { db, one } from "./db.ts";
+import { getBoard, isBoardOpen } from "./boards.ts";
 import { valuedCells } from "./sheetvalues.ts";
 
 /** "/files/<id>" (or a bare id) → the id; anything else (a web address, a blob, a flowform-media key) → null */
@@ -56,7 +58,7 @@ const cellText = (v: unknown): string => (v === undefined || v === null ? "" : S
 export function cardShare(obj: ObjectDoc, at: number, more: { text?: string; cells?: Record<string, string | number> } = {}): ChatCardShare {
   const name = String(obj.name ?? "").slice(0, 200);
   if (obj.kind === "note") {
-    const text = (more.text ?? obj.text ?? "").slice(0, CHAT_CARD_TEXT_MAX);
+    const text = String(more.text ?? obj.text ?? "").slice(0, CHAT_CARD_TEXT_MAX);
     return { kind: "note", name, text, at };
   }
   if (obj.kind === "table") {
@@ -65,7 +67,8 @@ export function cardShare(obj: ObjectDoc, at: number, more: { text?: string; cel
     const rows = Math.max(0, Math.floor(Number(obj.rows) || 0));
     const shown = Math.min(cols, CHAT_CARD_COLS);
     const row = (r: number) => Array.from({ length: shown }, (_, c) => cellText(cells[`${c},${r}`]));
-    const first = Array.from({ length: cols }, (_, c) => cells[`${c},0`]);
+    // Match the workbook's column limit, even when a card declares an impossible size.
+    const first = Array.from({ length: Math.min(cols, 702) }, (_, c) => cells[`${c},0`]);
     const header = obj.headerRow ?? obj.header ?? looksLikeHeader(first);
     const columns = header && rows > 0 ? row(0).map((t, c) => t || letters(c)) : Array.from({ length: shown }, (_, c) => letters(c));
     const start = header && rows > 0 ? 1 : 0;
@@ -108,7 +111,10 @@ function fileOfBoard(fileId: string, board: string): boolean {
  */
 export function cardFromBoard(board: string, objectId: string, at = Date.now()): ChatCardShare | undefined {
   if (!one("select 1 from boards where id = ?", board)) return undefined; // getBoard would make it
-  const doc = getBoard(board).doc;
+  return cardFromDoc(getBoard(board).doc, board, objectId, at);
+}
+
+function cardFromDoc(doc: Y.Doc, board: string, objectId: string, at: number): ChatCardShare | undefined {
   const obj = boardMaps(doc).objects.get(objectId) as ObjectDoc | undefined;
   if (!obj || typeof obj !== "object" || !obj.kind) return undefined;
   const more: { text?: string; cells?: Record<string, string | number> } = {};
@@ -127,6 +133,48 @@ export function cardFromBoard(board: string, objectId: string, at = Date.now()):
   }
   if (!card.src) delete card.mime;
   return card;
+}
+
+/** A reader's private look at a link. Opening a cold grid would start its watchers and could assign an epoch. */
+export function gridPreview(board: string, focus: string | null): { place: ChatPlace; outline?: string[] } | undefined {
+  const row = one<{ name: string }>("select name from boards where id = ? and archived_at is null", board);
+  if (!row) return;
+  const scratch = isBoardOpen(board) ? null : new Y.Doc();
+  const doc = scratch ?? getBoard(board).doc;
+  try {
+    if (scratch) {
+      const rows = db.prepare("select update_blob from board_updates where board_id = ? order by seq").iterate(board);
+      for (const r of rows) Y.applyUpdate(scratch, r.update_blob as Uint8Array, "load");
+    }
+    const { objects, sections } = boardMaps(doc);
+    const base = { board, boardName: row.name };
+    const section = focus ? sections.get(focus) : undefined;
+    if (focus && !section) {
+      const obj = objects.get(focus);
+      if (!obj || obj.id !== focus || sections.get(obj.sectionId)?.archived) return;
+      const card = cardFromDoc(doc, board, focus, Date.now());
+      if (card) return { place: { ...base, object: focus, label: card.name || "Card", card } };
+      return;
+    }
+    if (section?.archived) return;
+    const place: ChatPlace = focus ? { ...base, section: focus, label: String(section?.name ?? "Section").slice(0, 200) } : { ...base, label: row.name };
+    const outline: string[] = [];
+    for (const s of sections.values()) {
+      if (s && !s.archived && (s.parent ?? null) === focus && s.name) outline.push(String(s.name).slice(0, 120));
+      if (outline.length === 5) break;
+    }
+    if (focus || !outline.length) {
+      for (const obj of objects.values()) {
+        if (outline.length === 5) break;
+        if (obj?.name && (!focus || obj.sectionId === focus) && !sections.get(obj.sectionId)?.archived) outline.push(String(obj.name).slice(0, 120));
+      }
+    }
+    return { place, outline };
+  } catch {
+    return;
+  } finally {
+    scratch?.destroy();
+  }
 }
 
 /** the archive file ids a card copy carries (its picture and its clip or file) */

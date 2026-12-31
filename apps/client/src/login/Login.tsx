@@ -44,6 +44,9 @@ import { OPEN_SERVER_PANEL } from "../server/info";
 import { currentName } from "../server/known";
 import { FLOWFORM } from "../backend/line";
 import { CHAT_SERVER, chooseChatServer, saveChatServer } from "../chat/server";
+import { GatherPeople } from "../chat/GatherArt";
+import { chatWindow, nativeChatWindow } from "../chat/window";
+import { TeamChoice } from "./TeamChoice";
 import { FORM_CHAT_SERVER } from "../chat/serverLogic";
 import { localTeamWindow } from "../panels/teamSection";
 import { rememberMeeting } from "./meetingReturn";
@@ -129,6 +132,7 @@ export function Login({
   /** already signed in (back from flowform): show the page and dissolve at once */
   arriving?: boolean;
 }) {
+  const forChat = chatWindow || (!FLOWFORM && /^#\/chat(?:\/|$)/.test(location.hash));
   const root = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -157,7 +161,8 @@ export function Login({
   const [byEmail, setByEmail] = useState(false);
   /** the app (or a page on another site) can be pointed at another server: the Server line, folded until asked for */
   const [pickServer, setPickServer] = useState(false);
-  const offerTeam = !FLOWFORM && !BEARER && !inDesktop && !JOIN_CODE && localTeamWindow(location.origin)
+  const localChatApp = nativeChatWindow && (!BEARER || localTeamWindow(SERVER));
+  const offerTeam = !FLOWFORM && ((!BEARER && !inDesktop) || localChatApp) && !JOIN_CODE && localTeamWindow(location.origin)
     && (!CHAT_SERVER || CHAT_SERVER === FORM_CHAT_SERVER.origin);
   const [team, setTeam] = useState(CHAT_SERVER === FORM_CHAT_SERVER.origin);
   const chatOrigin = team ? FORM_CHAT_SERVER.origin : "";
@@ -176,6 +181,7 @@ export function Login({
   // the wind runs through the form, a little calmer behind it
   useEffect(() => {
     if (FLOWFORM) return initAsciiWind2(root.current!, "wind", { quiet: 0.7 });
+    if (forChat) return;
     ring.current = startRing(root.current!, canvas.current!);
     return () => ring.current?.stop();
   }, []);
@@ -210,6 +216,10 @@ export function Login({
   const frame = useMemo<Rect | null>(() => {
     if (!g || !contentH) return null;
     if (!FLOWFORM) {
+      if (forChat) {
+        const width = Math.min(384, g.width - 40);
+        return { x: (g.width - width) / 2, y: Math.max(24, (g.height - contentH) * 0.46), width, height: contentH };
+      }
       const wide = g.width >= RING_WIDE;
       const width = Math.min(360, g.width - 48);
       return {
@@ -224,7 +234,7 @@ export function Login({
     const col = Math.round((g.width / 2 - g.left) / g.cw - cols / 2);
     const row = Math.max(2, Math.round((g.height * 0.47 - g.top) / g.ch - rows / 2));
     return { x: g.left + col * g.cw, y: g.top + row * g.ch, width: cols * g.cw, height: rows * g.ch };
-  }, [g, contentH]);
+  }, [g, contentH, forChat]);
 
   // the ring stands clear of the form
   useEffect(() => ring.current?.clear(frame), [frame]);
@@ -232,7 +242,7 @@ export function Login({
   // on arrival the elements' outlines come up out of the wind, top to bottom
   useEffect(() => {
     if (!frame || open === 1) return;
-    if (reduced || arriving) return setOpen(1);
+    if (forChat || reduced || arriving) return setOpen(1);
     let raf = 0;
     const start = performance.now();
     const step = () => {
@@ -398,6 +408,7 @@ export function Login({
         const r = await flowformPoll(poll);
         if (r.status === "ok" && r.user) {
           setWaiting(false);
+          if (changeChat) return chooseChatServer(chatOrigin);
           return signedIn(r.user);
         }
         if (r.status === "error") throw new Error(r.error ?? "Sign-in didn't finish");
@@ -458,7 +469,7 @@ export function Login({
       const { user } = await devLogin(email.trim(), name.trim());
       localStorage.setItem("foundation-last-email", email.trim());
       localStorage.setItem("foundation-last-name", name.trim());
-      if (openChat) window.location.hash = "#/chat";
+      if (openChat && !forChat) window.location.hash = "#/chat";
       if (changeChat) return chooseChatServer(chatOrigin);
       signedIn(user);
     } catch (err) {
@@ -498,12 +509,12 @@ export function Login({
   const masked = mask ? { WebkitMaskImage: mask, maskImage: mask } : undefined;
   const google = cfg?.flowform || cfg?.google;
   const googleHref = cfg?.flowform ? serverUrl(`/auth/flowform/start?return=${encodeURIComponent(openChat ? "/?arrive#/chat" : "/?arrive")}`) : serverUrl("/auth/google/start");
-  const shown = open > 0.55 || reduced;
+  const shown = forChat || open > 0.55 || reduced;
 
   return (
-    <div className={`login ${FLOWFORM ? "ascii-wind f-day" : "is-ring"}${leave ? " is-leaving" : ""}`} ref={root} data-ascii-wind={FLOWFORM || undefined}>
+    <div className={`login ${FLOWFORM ? "ascii-wind f-day" : forChat ? "is-ring is-chat-login" : "is-ring"}${leave ? " is-leaving" : ""}`} ref={root} data-ascii-wind={FLOWFORM || undefined}>
       <div className="login-paper" style={masked} />
-      {!FLOWFORM && <canvas className="login-ring" ref={canvas} style={masked} aria-hidden data-year-ring />}
+      {!FLOWFORM && !forChat && <canvas className="login-ring" ref={canvas} style={masked} aria-hidden data-year-ring />}
       {g && (
         <div
           className="login-frame"
@@ -525,14 +536,18 @@ export function Login({
             animate={shown ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 10, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 260, damping: 22 }}
           >
+            {forChat && <GatherPeople />}
             <div className="f-eyebrow login-eyebrow" data-shape="text">
               Form Industries
             </div>
             <h1 className="login-title" data-shape="text">
-              Foundation
+              {forChat ? "ChatForm" : "Foundation"}
             </h1>
+            {forChat && !waiting && <p className="login-chat-caption">Sign in with your Foundation account.</p>}
 
-            {offerTeam && cfg && !waiting && (
+            {offerTeam && cfg && !waiting && (forChat ? (
+              <TeamChoice checked={team} disabled={busy} onChange={setTeam} />
+            ) : (
               <label className="login-team">
                 <input type="checkbox" checked={team} disabled={busy} data-shape="control"
                   aria-labelledby="login-team-title" aria-describedby="login-team-detail"
@@ -542,7 +557,7 @@ export function Login({
                   <span id="login-team-detail" data-shape="text">Use ChatForm on Vercel. Your grids stay on this computer.</span>
                 </span>
               </label>
-            )}
+            ))}
 
             {waiting ? (
               <>

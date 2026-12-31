@@ -54,6 +54,8 @@ export function toneOf(type?: string) {
   return TYPE_TONE[type ?? "json"] ?? "var(--color-pulse)";
 }
 
+/** a tone, for what is drawn in it (var(--tone)) */
+export const inTone = (tone: string) => ({ "--tone": tone }) as CSSProperties;
 /** the style that gives a line, a mark or a card its type's tone: everything drawn under it reads `--wire-tone` */
 export const wireTone = (type?: string) => ({ "--wire-tone": toneOf(type) }) as CSSProperties;
 

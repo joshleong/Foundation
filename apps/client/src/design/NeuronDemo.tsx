@@ -9,7 +9,8 @@ import type { Outlet, TimelineEvent } from "@foundation/protocol";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
 import { blankTemplates, buildNeuron, type NeuronSnapshot } from "../neuron/model";
 import { wireHistory } from "../neuron/history";
-import { NeuronTerminal } from "../neuron/NeuronTerminal";
+import { AgentScreen } from "../neuron/NeuronTerminal";
+import { turnBlocks } from "../neuron/terminalScreen";
 import { NeuronFrame, type ConsoleLine, type OutletsState, type SourceState, type WireHistoryState } from "../neuron/NeuronFrame";
 
 const NOW = Date.UTC(2026, 10, 30, 15, 0);
@@ -138,6 +139,24 @@ const none = () => {};
 
 const BLANK = buildNeuron({ board: "company", sections: { blank: { id: "blank", name: "Intake" } }, objects: [], links: [] }, { kind: "section", id: "blank" });
 
+/** the terminal attached to an agent in the middle of its run */
+const TERMINAL = (
+  <div className="neuron-term" data-neuron-terminal>
+    <div className="neuron-term-bar">
+      <span className="neuron-term-who">Garnet is at work for you</span>
+    </div>
+    <AgentScreen
+      who="Garnet"
+      canAsk
+      onLine={none}
+      blocks={turnBlocks([
+        { prompt: "which critical parts have no documents?", status: "done", events: [{ type: "tool", name: "card_outlets", input: { name: "BomForm" } }, { type: "text", text: "Two: the R32 compressor (Mitsubishi) has none, and the digital expansion valve's were requested but haven't come." }] },
+        { prompt: "pull them into a table and send it to Stations", status: "running", events: [{ type: "tool", name: "pull_outlet", input: { name: "Critical · undocumented" } }] },
+      ])}
+    />
+  </div>
+);
+
 export function NeuronDemo() {
   const section = buildNeuron(SNAP, { kind: "section", id: "supply" });
   const card = buildNeuron(SNAP, { kind: "card", id: "crit" });
@@ -177,7 +196,7 @@ export function NeuronDemo() {
           onUndoWire={none}
           onRedoWire={none}
           onTap={none}
-          terminal={<NeuronTerminal node="Supply" seats={[{ id: "garnet", name: "Garnet" }]} canAsk canShell={false} onSay={async () => ({ name: "Garnet" })} />}
+          terminal={TERMINAL}
         />
       </div>
       <div className="design-note">A blank section (2026-12-08): each empty side offers its templates as carrier-toned nodes on dotted roads, and the section's own card offers a primitive, one of the company's apps, or a line to an agent</div>

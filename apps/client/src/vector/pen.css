@@ -1,0 +1,167 @@
+/* The drawing editor's pens, points and small bars (pen.tsx, pointsOver.tsx, toolsBar.tsx). On tokens only. */
+/* it has the keyboard for its tools' keys; what in it has the keyboard says so itself */
+.vector-editor:focus {
+  outline: none;
+}
+.vector-tool-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.vector-tool-group + .vector-tool-group {
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--color-line);
+}
+.vector-family {
+  display: flex;
+  align-items: center;
+}
+.vector-family-more {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--color-dim);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .vector-family-more:hover {
+    background: var(--color-pulse-dim);
+    color: var(--color-frost);
+  }
+}
+
+.vector-acts-bar {
+  position: absolute;
+  top: var(--space-3);
+  left: 50%;
+  z-index: var(--z-tools);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
+  width: max-content;
+  max-width: calc(100% - var(--space-5) * 2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+  translate: -50%;
+  cursor: default;
+}
+.vector-acts-bar .top-btn {
+  width: 28px;
+  height: 28px;
+}
+.vector-acts-bar .top-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.vector-acts-bar .top-btn[aria-expanded="true"] {
+  background: var(--color-pulse-dim);
+  color: var(--color-pulse);
+}
+/* under the bar, which stays where it is: the next button is where the pointer left it */
+.vector-ask {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: max-content;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1 var(--font-sans);
+  translate: -50%;
+}
+.vector-ask input {
+  box-sizing: border-box;
+  width: 64px;
+  height: 24px;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* direct selection: the pointer says what a press takes */
+.vector-editor .vector-stage[data-tool="direct"] {
+  cursor: default;
+}
+.vector-editor .vector-stage[data-tool="direct"][data-over="point"],
+.vector-editor .vector-stage[data-tool="direct"][data-over="handle"] {
+  cursor: move;
+}
+.vector-editor .vector-stage[data-tool="direct"][data-over="leg"] {
+  cursor: pointer;
+}
+.vector-over .is-under {
+  stroke-width: 2.5;
+}
+.vector-over .is-next {
+  stroke-opacity: 0.7;
+}
+/* at night a line is white and so is most paper: a firmer shade round it than a shape's own box needs */
+.vector-over .is-line {
+  filter: drop-shadow(0 0 0.5px var(--color-abyss)) drop-shadow(0 0 1px var(--color-abyss));
+}
+.vector-over .is-arm {
+  stroke-width: 1;
+}
+/* a picked point is filled, and edged in the paper so it reads on a shape or a sheet of its own colour. No filter: there can be 1,500 */
+.vector-over .vector-knob.is-on {
+  stroke: var(--color-abyss);
+}
+/* a place a line can be carried on from */
+.vector-knob.is-end {
+  stroke-width: 2;
+}
+.vector-mark-ground {
+  fill: var(--color-raise);
+  stroke: var(--color-line-strong);
+}
+.vector-mark {
+  fill: none;
+  stroke: var(--color-frost);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* outlines: every shape by its line alone, so what lies under others can be seen and pressed */
+.vector-stage[data-outlines] .vector-sheet [data-shape] {
+  opacity: 1;
+  filter: none;
+}
+.vector-stage[data-outlines] .vector-sheet [clip-path] {
+  clip-path: none;
+}
+.vector-stage[data-outlines] .vector-sheet :is([data-shape] path, text, tspan) {
+  fill: none;
+  stroke: var(--color-frost);
+  stroke-width: 1px;
+  stroke-dasharray: none;
+  stroke-opacity: 1;
+  vector-effect: non-scaling-stroke;
+}
+.vector-stage[data-outlines] .vector-sheet [data-shape] path {
+  pointer-events: stroke;
+}
+.vector-stage[data-outlines] .vector-sheet image {
+  opacity: 0.2;
+}

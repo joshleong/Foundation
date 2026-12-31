@@ -106,7 +106,7 @@ function FileBody({ file, src, onPut }: { file: ChatFile; src: string; onPut?():
 }
 
 /** a file as a row: its mark, name, size and kind, and a download */
-export function FileRow({ file, src, quiet, onPut }: { file: Pick<ChatFile, "name" | "size" | "mime">; src: string; quiet?: boolean; onPut?(): void }) {
+export function FileRow({ file, src, quiet, onPut, link = chatFileLink }: { file: Pick<ChatFile, "name" | "size" | "mime">; src: string; quiet?: boolean; onPut?(): void; link?: typeof chatFileLink }) {
   const ext = file.name.includes(".") ? file.name.split(".").pop()!.toUpperCase().slice(0, 4) : "";
   return (
     <div className={`chat-file-row${quiet ? " is-quiet" : ""}`}>
@@ -124,7 +124,7 @@ export function FileRow({ file, src, quiet, onPut }: { file: Pick<ChatFile, "nam
           <IconToGrid />
         </button>
       )}
-      <a className="chat-icon-btn" {...chatFileLink(src, file.name)} download={file.name} data-tip="Download" aria-label={`Download ${file.name}`}>
+      <a className="chat-icon-btn" {...link(src, file.name)} download={file.name} data-tip="Download" aria-label={`Download ${file.name}`}>
         <IconDownload />
       </a>
     </div>

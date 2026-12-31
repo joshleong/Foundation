@@ -1,0 +1,20 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "chatform",
+  "description": "ChatForm on Windows has the shared sign-in, server switch and call camera controls. Its only way into the main window is a typed destination.",
+  "platforms": ["windows"],
+  "windows": ["chatform"],
+  "permissions": [
+    "allow-chat-window",
+    "opener:allow-open-url",
+    "opener:allow-default-urls",
+    "allow-browser-profiles",
+    "allow-open-in-profile",
+    "allow-local-server-status",
+    "allow-start-local-server",
+    "allow-stop-local-server",
+    "allow-camera-follow",
+    "allow-set-camera-follow"
+  ],
+  "remote": { "urls": ["http://localhost:31440/*"] }
+}

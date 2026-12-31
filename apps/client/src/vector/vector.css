@@ -38,7 +38,7 @@
   inset: 0;
   z-index: var(--z-image-view);
   display: grid;
-  grid-template: 56px minmax(0, 1fr) / 232px minmax(0, 1fr) 256px;
+  grid-template: 56px minmax(0, 1fr) / 232px minmax(0, 1fr) 288px;
   background: var(--color-void);
   color: var(--color-frost);
   font: 400 var(--text-13) / 1.4 var(--font-sans);
@@ -69,6 +69,7 @@
   gap: var(--space-1);
 }
 .vector-tools {
+  gap: var(--space-3);
   margin-inline: auto;
 }
 .vector-tools .top-btn[aria-pressed="true"] {
@@ -234,13 +235,6 @@
 .vector-over .is-band {
   fill: var(--color-pulse-dim);
 }
-.vector-leg {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 10;
-  pointer-events: stroke;
-  cursor: copy;
-}
 .vector-knob {
   fill: var(--color-raise);
   stroke: var(--color-pulse);
@@ -310,6 +304,8 @@
   color: var(--color-dim);
 }
 .vector-blend {
+  display: grid;
+  gap: var(--space-2);
   margin-top: var(--space-2);
 }
 .vector-choice {

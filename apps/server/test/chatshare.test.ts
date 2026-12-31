@@ -20,14 +20,14 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ChatChannelView, ChatFileEntry, ChatMessage, ChatSaved, MediaDoc, NoteDoc, ObjectDoc, PanelDoc, TableDoc, MapDoc } from "@foundation/protocol";
+import type { ChatChannelView, ChatFileEntry, ChatMessage, ChatPlace, ChatSaved, MediaDoc, NoteDoc, ObjectDoc, PanelDoc, TableDoc, MapDoc } from "@foundation/protocol";
 
 process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-chatshare-"));
 process.env.FOUNDATION_ADMIN_EMAILS = "boss@formindustries.com";
 process.env.FOUNDATION_SERVICE_TOKEN = "s".repeat(40);
 process.env.FOUNDATION_CHAT_PREVIEWS = "0";
 
-const { run } = await import("../src/db.ts");
+const { run, one } = await import("../src/db.ts");
 const auth = await import("../src/auth.ts");
 const { Router, HttpError, json } = await import("../src/http.ts");
 const chat = await import("../src/chat.ts");
@@ -35,7 +35,7 @@ const { cardShare } = await import("../src/chatcards.ts");
 const { storeFile } = await import("../src/files.ts");
 const { setMember, canSeeBoard } = await import("../src/members.ts");
 const { runTool } = await import("../src/tools.ts");
-const { closeBoards, createBoardRow, editBoard } = await import("../src/boards.ts");
+const { closeBoards, createBoardRow, editBoard, isBoardOpen } = await import("../src/boards.ts");
 const { boardMaps, appendSection, setNoteText, setTableCells, CHAT_CARD_ROWS, CHAT_CARD_COLS, CHAT_CARD_TEXT_MAX } = await import("@foundation/protocol");
 
 const ada = auth.upsertUser("ada@formindustries.com", "Ada Lovelace");
@@ -328,4 +328,52 @@ test("files: a conversation's files, newest first, paged; removed ones out; hidd
   const after = await ok<{ files: ChatFileEntry[] }>(C.kai, "GET", `/api/chat/channels/${room.id}/files`);
   assert.deepEqual(after.files.map((f) => f.message), [m3.id, m1.id]);
   assert.equal((await api(C.cy, "GET", `/api/chat/channels/${room.id}/files`)).status, 404);
+});
+
+test("preview a grid link as the reader, without publishing updates or opening a closed grid", async () => {
+  const board = createBoardRow("Workshop");
+  setMember(board, ada.id, "owner");
+  setMember(board, vic.id, "viewer");
+  const path = `/api/chat/grid-preview?board=${board}`;
+  const read = (focus = "") => ok<{ place: ChatPlace; outline?: string[] }>(C.vic, "GET", path + (focus ? "&focus=" + focus : ""));
+  const updates = () => one("select count(*) as n from board_updates where board_id = ?", board);
+  const before = updates();
+  assert.deepEqual((await read()).outline, []);
+  assert.equal(isBoardOpen(board), false);
+  assert.deepEqual(updates(), before);
+  const section = editBoard(board, "system", (doc) => {
+    const sec = appendSection(doc, "Planning");
+    boardMaps(doc).objects.set("spec", { ...base0, id: "spec", sectionId: sec.id, kind: "note", name: "Review", w: 200, h: 100 });
+    setNoteText(doc, "spec", "Shared version");
+    return sec.id;
+  });
+  const room = await channel(C.ada, { kind: "private", name: "planning-room", members: [kai.id], request_id: "preview-channel" });
+  const shared = await say(C.ada, room.id, "For review", { place: { board, object: "spec" }, request_id: "preview-copy" });
+  editBoard(board, "system", (doc) => setNoteText(doc, "spec", "New private version"));
+  const count = updates();
+  assert.equal((await read("spec")).place.card?.text, "New private version", "grid viewers can preview the current text");
+  assert.deepEqual((await read()).outline, ["Planning"]);
+  assert.deepEqual((await read(section)).outline, ["Review"]);
+  assert.equal((await read(section)).place.section, section);
+  assert.equal((await read("spec")).place.object, "spec");
+  const hidden = await api(C.kai, "GET", path + "&focus=spec");
+  assert.equal(hidden.status, 404, "seeing the shared copy does not grant access to the original");
+  assert.deepEqual(hidden.body, (await api(C.ada, "GET", path + "&focus=missing")).body);
+  assert.equal((await api(C.ada, "GET", path + "&focus=a&focus=b")).status, 400);
+  assert.equal((await api(C.ada, "GET", path + "&focus=..%2Fother")).status, 400);
+  assert.equal((await api("", "GET", path)).status, 401);
+  assert.equal((await api({ bearer: adaAgent }, "GET", path)).status, 403);
+  const missing = "missing-preview-grid";
+  assert.equal((await api(C.ada, "GET", `/api/chat/grid-preview?board=${missing}`)).status, 404);
+  assert.equal(one("select id from boards where id = ?", missing), undefined, "following a dead link never creates a grid");
+  assert.equal(chat.getMessage(shared.id)?.place?.card?.text, "Shared version");
+  assert.equal(chat.pageMessages(room.id).messages.length, 1);
+  assert.deepEqual(updates(), count);
+  closeBoards();
+  assert.equal((await read("spec")).place.card?.text, "New private version");
+  assert.equal(isBoardOpen(board), false);
+  assert.deepEqual(updates(), count);
+  run("update boards set archived_at = ? where id = ?", Date.now(), board);
+  assert.equal((await api(C.vic, "GET", path + "&focus=spec")).status, 404);
+  assert.equal(isBoardOpen(board), false);
 });

@@ -348,7 +348,7 @@ for (const tag of ["day", "night"] as const) {
       const menu = page.locator(".context-menu");
       await expect(menu).toBeVisible();
       await settle(page, 400);
-      expect((await menu.locator(".menu-item").first().boundingBox())!.height).toBe(34);
+      expect((await menu.locator(".menu-item").first().boundingBox())!.height).toBe(38); // 34 until 2026-12-30, Josh: "just a bit larger and more spacious"
       const plain = await menu.locator(".menu-icon").evaluateAll((els) => els.filter((e) => !e.querySelector("svg") && e.textContent!.trim()).map((e) => e.textContent));
       expect(plain, "no typed character left").toEqual([]);
       const grab = async (name: string, sel = ".context-menu") => {

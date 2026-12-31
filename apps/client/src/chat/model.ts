@@ -22,6 +22,8 @@
 
 import { catchUpPlan, caughtUp, heard, type Heard, mergeCaught, neverHeard, owedSince, pageCovers, singleFlight } from "./catchUpLogic";
 import { placeWords } from "./logic";
+import { FLOWFORM } from "../backend/line";
+import { placeHref } from "../today/noticesLogic";
 import { chatCan, chatLimited } from "./serverLogic";
 import { useSyncExternalStore } from "react";
 import {
@@ -509,6 +511,11 @@ function apply(ev: ChatEvent) {
       set((s) => ({ channels: { ...s.channels, [c.id]: { ...c, members, memberCount } } }));
       return;
     }
+    case "listener": {
+      const c = state.channels[ev.channel];
+      if (c?.me) set((s) => ({ channels: { ...s.channels, [c.id]: { ...c, me: { ...c.me!, listener: ev.listener ?? undefined } } } }));
+      return;
+    }
     case "read": {
       const c = state.channels[ev.channel];
       if (!c?.me) return;
@@ -664,7 +671,7 @@ export function openDirect(ids: string[]) {
   return createChannel({ kind: ids.length > 1 ? "group" : "dm", members: ids });
 }
 
-export async function updateChannel(id: string, patch: { name?: string; topic?: string; purpose?: string; notify?: "all" | "mentions" | "none"; starred?: boolean }) {
+export async function updateChannel(id: string, patch: { name?: string; topic?: string; purpose?: string; notify?: "all" | "mentions" | "none"; starred?: boolean; listener?: string | null }) {
   // the star and the notify level are mine: drawn at once
   const c = state.channels[id];
   if (c?.me && (patch.starred !== undefined || patch.notify !== undefined)) {
@@ -822,13 +829,13 @@ export async function loadThread(channel: string, root: string, force = false) {
 // ---------------------------------------------------------------- writing
 
 /** say it: drawn at once as pending, then the server's message in its place */
-export function send(channel: string, text: string, files: PendingMessage["files"] = [], root: string | null = null, place?: PendingMessage["place"]) {
-  // a chat server of its own carries no links to a grid: the words say where instead (chat/chatDrop.ts)
+export function send(channel: string, text: string, files: PendingMessage["files"] = [], root: string | null = null, place?: PendingMessage["place"], listener?: ChatAgentRef) {
+  // A separate chat server gets the label and a relative address, never a copy of the grid's contents.
   if (place && state.remote) {
-    text = [text, placeWords(place)].filter(Boolean).join("\n");
+    text = [text, placeWords(place), FLOWFORM ? "" : placeHref(place.board, place.object ?? place.section)].filter(Boolean).join("\n");
     place = undefined;
   }
-  const p: PendingMessage = { requestId: requestId(), channel, root, text, files, createdAt: Date.now(), state: "sending", ...(place ? { place } : {}) };
+  const p: PendingMessage = { requestId: requestId(), channel, root, text, files, createdAt: Date.now(), state: "sending", ...(place ? { place } : {}), ...(!state.remote && listener ? { listener } : {}) };
   set((s) => ({ pending: [...s.pending, p] }));
   const sent = post(p);
   return { requestId: p.requestId, sent };
@@ -839,7 +846,7 @@ async function post(p: PendingMessage): Promise<ChatMessage | null> {
   try {
     const { message } = await api<{ message: ChatMessage }>(`/api/chat/channels/${enc(p.channel)}/messages`, {
       method: "POST",
-      json: { text: p.text, files: p.files.map((f) => f.id), root: p.root, request_id: p.requestId, ...(p.place ? { place: p.place } : {}) },
+      json: { text: p.text, files: p.files.map((f) => f.id), root: p.root, request_id: p.requestId, ...(p.place ? { place: p.place } : {}), ...(p.listener ? { listener: p.listener } : {}) },
     });
     land(message, p.requestId);
     // posting to an open channel joins it: the list row needs my membership

@@ -161,6 +161,8 @@ function InviteList({ invite, agents, start }: Offer & { start?: (agent: QuickAg
             {asks ? <button type="button" className="f-pill" aria-label={(standing === "declined" ? "Ask again: " : "Invite ") + r.name}
               onClick={() => invite!.onInvite(r)}>{standing === "declined" ? "Ask again" : "Invite"}</button> :
               <span className={"meeting-invite-said is-" + standing}>{STANDING[standing]}</span>}
+            {(standing === "invited" || standing === "accepted") && <button type="button" className="f-pill" aria-label={"Un-invite " + r.name}
+              onClick={() => invite!.onTakeBack(r)}>Un-invite</button>}
           </li>;
         })}
       </ul>}
@@ -411,7 +413,7 @@ export function LobbySpecimen({ far, many }: { far?: boolean; many?: boolean }) 
             ["Kai Moreno", "Ivo Sato", "Lea Okafor"].map((name, i) =>
             ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "On this Grid"][i],
               active: i === 2, zone: i === 2 ? "UTC+2" : undefined })),
-          standing: id => invited[id] ?? "invite", onInvite: r => setInvited({ ...invited, [r.id]: "invited" }),
+          standing: id => invited[id] ?? "invite", onInvite: r => setInvited({ ...invited, [r.id]: "invited" }), onTakeBack: r => setInvited({ ...invited, [r.id]: "invite" }),
         }} />
       <MeetingDock name={name} page="room" open={() => {}} canEdit said={0} liveOnly
         status={<span className="huddle-status"><span className="f-dot" />Quiet</span>}>
