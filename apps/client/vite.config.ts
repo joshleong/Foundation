@@ -96,8 +96,8 @@ export default defineConfig(async ({ mode }) => {
     watch: { ignored: ["**/src-tauri/**"] },
     proxy,
   },
-  // the pages: the capture stage and the tray's clipboard window (capture.html, clipboard.html: src/capture), what Freefall says (freefall.html), and the app, the page inside a machine card's Desktop view (desktop.html: noVNC in a frame), and a machine in a window of its own (machine.html)
-  build: { rollupOptions: { input: { main: fileURLToPath(new URL("./index.html", import.meta.url)), desktop: fileURLToPath(new URL("./desktop.html", import.meta.url)), machine: fileURLToPath(new URL("./machine.html", import.meta.url)), capture: fileURLToPath(new URL("./capture.html", import.meta.url)), clipboard: fileURLToPath(new URL("./clipboard.html", import.meta.url)), freefall: fileURLToPath(new URL("./freefall.html", import.meta.url)) } } },
+  // the pages: the capture stage and the tray's clipboard window (capture.html, clipboard.html: src/capture), what Control says (control.html), and the app, the page inside a machine card's Desktop view (desktop.html: noVNC in a frame), and a machine in a window of its own (machine.html)
+  build: { rollupOptions: { input: { main: fileURLToPath(new URL("./index.html", import.meta.url)), desktop: fileURLToPath(new URL("./desktop.html", import.meta.url)), machine: fileURLToPath(new URL("./machine.html", import.meta.url)), capture: fileURLToPath(new URL("./capture.html", import.meta.url)), clipboard: fileURLToPath(new URL("./clipboard.html", import.meta.url)), control: fileURLToPath(new URL("./control.html", import.meta.url)) } } },
   // `vite preview` serves the production build the same way (e2e frames on the build: E2E_BUILD=1)
   preview: { proxy },
 };

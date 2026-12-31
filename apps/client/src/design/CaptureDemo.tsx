@@ -7,9 +7,9 @@ import { useEffect, useState } from "react";
 import type { FrameInfo, PickMode, Rect } from "../capture/clip";
 import { Check, Tabs, Well, type TabOf } from "../capture/Bits";
 import { ClipBoard, Landed } from "../capture/ClipBoard";
-import type { Run } from "../capture/freefallRun";
-import { FreefallNote } from "../capture/FreefallNote";
-import { FreefallPane } from "../capture/FreefallPane";
+import type { Run } from "../capture/controlRun";
+import { ControlNote } from "../capture/ControlNote";
+import { ControlPane } from "../capture/ControlPane";
 import { CaptureGlyph, DownloadGlyph, MeetingGlyph, VideoGlyph } from "../capture/glyphs";
 import { LiveControls, LiveNotes, LiveStrip } from "../capture/LiveTake";
 import { RecorderHost } from "../capture/RecorderHost";
@@ -151,23 +151,25 @@ function StageAt({ frame, canvas, mode, pull, at, live }: { frame: string; canva
   );
 }
 
-const PLANNING: Run = {
+const WORKING: Run = {
   id: "2",
-  at: Date.UTC(2026, 11, 30, 20, 12),
-  task: "Open Notepad and start a packing list",
-  model: "practice",
+  at: Date.UTC(2026, 11, 31, 20, 12),
+  task: "Reply to the caterer that we are twelve",
+  who: "claude",
+  hands: "free",
   state: "running",
   why: null,
   steps: [
-    { t: 0.5, kind: "look", text: "" },
-    { t: 1.9, kind: "think", text: "Notepad isn't open. The Run box is the shortest way to it." },
-    { t: 2.0, kind: "act", text: "press win+r" },
-    { t: 2.4, kind: "act", text: "type [typed 7 chars: text]" },
-    { t: 2.5, kind: "refused", text: "press return" },
-    { t: 3.8, kind: "say", text: "I would open Notepad next, then write the list." },
+    { t: 0.5, kind: "look", text: "Inbox" },
+    { t: 3.1, kind: "think", text: "The caterer's message is open, so I can answer it here." },
+    { t: 3.2, kind: "act", text: "Press “Reply”" },
+    { t: 6.4, kind: "act", text: "Type 42 characters into “Message”" },
+    { t: 6.5, kind: "say", text: "The reply is written. I'd like to send it." },
   ],
+  asks: { n: 1, what: "Press “Send”", why: "This presses “Send”." },
 };
-const PLANNED: Run = { ...PLANNING, id: "1", at: PLANNING.at - 3_600_000, task: "Find last week's invoices", state: "failed", why: "The screen didn't change after three tries.", steps: PLANNING.steps.slice(0, 2) };
+const SAID: Run = { ...WORKING, asks: null };
+const FAILED: Run = { ...SAID, id: "1", at: WORKING.at - 3_600_000, task: "Find last week's invoices", hands: "plan", state: "failed", why: "It kept trying the same thing, so it stopped.", steps: WORKING.steps.slice(0, 2) };
 const nothing = () => {};
 
 export function CaptureDemo() {
@@ -214,14 +216,15 @@ export function CaptureDemo() {
           <figcaption>A meeting: the person and the others, written down as they speak</figcaption>
         </figure>
       </div>
-      <div className="capture-demo-row" data-capture-demo-freefall>
-        <figure className="f-room clipboard-board ff-demo">
-          <FreefallPane runs={[PLANNING, PLANNED]} onAway={nothing} />
+      <div className="capture-demo-row" data-capture-demo-control>
+        <figure className="f-room clipboard-board ct-demo">
+          <ControlPane runs={[WORKING, FAILED]} minds={["practice", "claude"]} onAway={nothing} />
         </figure>
-        <figure className="ff-demo-said">
-          <FreefallNote run={PLANNING} onOpen={nothing} onStop={nothing} onAway={nothing} />
-          <FreefallNote run={PLANNED} onOpen={nothing} onStop={nothing} onAway={nothing} />
-          <figcaption>Freefall at work, and what it did before. What it says comes up at the screen's bottom left, over the taskbar.</figcaption>
+        <figure className="ct-demo-said">
+          <ControlNote run={WORKING} onOpen={nothing} onStop={nothing} onAway={nothing} />
+          <ControlNote run={SAID} onOpen={nothing} onStop={nothing} onAway={nothing} />
+          <ControlNote run={FAILED} onOpen={nothing} onStop={nothing} onAway={nothing} />
+          <figcaption>Control at work, and what it did before. What it says and asks comes up at the screen's bottom left, over the taskbar.</figcaption>
         </figure>
       </div>
       <Parts picture={screen.url} />

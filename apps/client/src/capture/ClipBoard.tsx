@@ -21,8 +21,8 @@ import { ClipEditor } from "./ClipEditor";
 import { Deck } from "./Deck";
 import { mayBring, pictures, readBrought, type Brought } from "./dropIn";
 import { CaptureGlyph, DownloadGlyph, FolderGlyph, MeetingGlyph, NoteGlyph, ToGridGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
-import { freefallWatch, useFreefall } from "./freefall";
-import { FreefallPane } from "./FreefallPane";
+import { controlWatch, useControl } from "./control";
+import { ControlPane } from "./ControlPane";
 import { useGridSync } from "./gridSync";
 import { LiveNotes, SureButton } from "./LiveTake";
 import { PageStage } from "./RecorderHost";
@@ -242,7 +242,7 @@ const savedTab = (): Tab => {
 };
 
 /** what is unfolded under the bar */
-type Open = "options" | "screens" | "send" | "freefall" | null;
+type Open = "options" | "screens" | "send" | "control" | null;
 const OPEN_KEY = "foundation.clipboard.options";
 const savedOpen = (): Open => {
   try {
@@ -383,13 +383,14 @@ export function ClipBoard({ head, area = true, alone = false, vault, address }: 
   const send = useSend();
   const reach = useReach();
   const room = useRoomScreens(shown && !live && !shell?.carried, unfolded === "screens");
-  const freefall = useFreefall(!!shell?.freefall);
-  // told the moment it is put away, not when it has folded: what Freefall says next comes up over the taskbar
-  const reading = !!shell?.freefall && unfolded === "freefall" && !live;
+  const controls = !!shell?.control?.length;
+  const control = useControl(controls);
+  // told the moment it is put away, not when it has folded: what Control says next comes up over the taskbar
+  const reading = controls && unfolded === "control" && !live;
   useEffect(() => {
     if (!reading) return;
-    void freefallWatch(true);
-    return () => void freefallWatch(false);
+    void controlWatch(true);
+    return () => void controlWatch(false);
   }, [reading]);
   const tabs = TABS.filter((t) => (t.id === "received" ? send.available : t.id === "vault" ? !!shell?.vault : true));
   // Received or Vault was chosen in the desktop app; in a browser tab they aren't there
@@ -447,12 +448,12 @@ export function ClipBoard({ head, area = true, alone = false, vault, address }: 
     };
   }, []);
 
-  // the main window's Vault tab opens this one on it, and what Freefall says opens it on Freefall
+  // the main window's Vault tab opens this one on it, and what Control says opens it on Control
   useEffect(() => {
     let off = () => {};
     let gone = false;
     void onShell<string>("clipboard-tab", (t) => {
-      if (t === "freefall") return void (setOpen(null), setUnfolded("freefall"));
+      if (t === "control") return void (setOpen(null), setUnfolded("control"));
       if (vault && t === "vault") (setOpen(null), setTab("vault"));
     }).then((stop) => (gone ? stop() : (off = stop)));
     return () => {
@@ -518,7 +519,7 @@ export function ClipBoard({ head, area = true, alone = false, vault, address }: 
           onCapture={() => void capture()}
           beside={
             <>
-              {shell?.freefall && <Beside id="cb-freefall" name="Freefall" tip={freefall[0]?.state === "running" ? "Freefall is working. What it is doing" : "Freefall: ask it, and what it has done"} glyph={<AgentGlyph />} className={freefall[0]?.state === "running" ? " is-working" : ""} open={unfolded === "freefall"} onOpen={(on) => unfold(on ? "freefall" : null)} />}
+              {controls && <Beside id="cb-control" name="Control" tip={control[0]?.asks ? "Control is asking you something" : control[0]?.state === "running" ? "Control is working. What it is doing" : "Control: have something done on this computer"} glyph={<AgentGlyph />} className={control[0]?.state === "running" ? " is-working" : ""} open={unfolded === "control"} onOpen={(on) => unfold(on ? "control" : null)} />}
               {!shell?.carried && (
               <>
                 {room.screens && <Beside id="cb-screens" name="Screens" tip="Put a grid on a screen in the room" glyph={<ScreenGlyph />} count={room.showing} open={unfolded === "screens"} onOpen={(on) => unfold(on ? "screens" : null)} />}
@@ -530,9 +531,9 @@ export function ClipBoard({ head, area = true, alone = false, vault, address }: 
             </>
           }
         >
-          {shell?.freefall && (
-            <Drawer id="cb-freefall" open={unfolded === "freefall"}>
-              <FreefallPane runs={freefall} onAway={() => unfold(null)} />
+          {controls && (
+            <Drawer id="cb-control" open={unfolded === "control"}>
+              <ControlPane runs={control} minds={shell!.control!} onAway={() => unfold(null)} />
             </Drawer>
           )}
           {!shell?.carried && (

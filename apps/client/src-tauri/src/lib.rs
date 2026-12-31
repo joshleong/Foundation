@@ -18,7 +18,7 @@ mod camera_follow;
 mod capture;
 mod carried;
 mod clipboard;
-mod freefall;
+mod control;
 mod code_sessions;
 #[cfg(target_os = "macos")]
 mod full_screen;
@@ -144,8 +144,8 @@ pub fn run() {
         .manage(capture::Capture::default())
         // the clipboard's own window: its place, its size and its glass (src/clipboard.rs)
         .manage(clipboard::ClipboardWindow::default())
-        // Freefall, where a person has it installed: started, followed and stopped from the clipboard (src/freefall.rs)
-        .manage(freefall::Freefall::default())
+        // Control: what a person asks to have done on this computer, from the clipboard (src/control.rs)
+        .manage(control::Control::default())
         // the window's size and place, kept between starts (src/window_size.rs)
         .manage(window_size::WindowSize::default())
         // the clipboard's vault: passwords and keys (src/vault.rs, docs/vault.md)
@@ -173,12 +173,13 @@ pub fn run() {
             capture::clip_forget,
             clipboard::clipboard_window,
             clipboard::clipboard_room,
-            freefall::freefall_start,
-            freefall::freefall_stop,
-            freefall::freefall_runs,
-            freefall::freefall_clear,
-            freefall::freefall_watch,
-            freefall::freefall_note,
+            control::control_start,
+            control::control_stop,
+            control::control_answer,
+            control::control_runs,
+            control::control_clear,
+            control::control_watch,
+            control::control_note,
             capture::open_foundation,
             send::send_open,
             browsers::browser_profiles,

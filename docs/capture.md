@@ -208,30 +208,23 @@ browser's maker and cannot hear the others; it is never chosen for them, and Web
 sound is kept either way and *Write it down* does it later. A phrase that fails is tried four times,
 then counted, and the transcript says how many are missing.
 
-## Freefall
+## Control
 
-2026-12-30, Josh: "if freefall is running then the clipboard should have a special control section that keeps it's
-chain of thought and history of what it's doing, but make it dismissible, I think it can show notifications from the
-bottom left task bar comes up if it's providing direct feedback or talking to the user."
+2026-12-30, Josh: "the clipboard should have a special control section that keeps it's chain of thought and history of
+what it's doing, but make it dismissible, I think it can show notifications from the bottom left task bar comes up if
+it's providing direct feedback or talking to the user."
 
-[Freefall](https://github.com/walidboulanouar/freefall) (MIT) looks at the screen and plans what to press. Foundation
-carries none of it and installs none of it. On Windows, where it is found (the `FREEFALL` variable, the PATH, or
-`%USERPROFILE%\.local\bin`), the clipboard's own window has a mark for it at the bar's right end; elsewhere there is none.
+[Control](control.md) works this computer for you. On Windows the clipboard's own window has a mark for it at the bar's
+right end; elsewhere there is none.
 
-- **The section** (`FreefallPane.tsx`): what was asked, then a line for each thing it saw, thought, said, would press or
-  held back, as it happens, with Stop. Under it, what it did before. ✕ puts the section away and Freefall goes on; the
-  mark on the bar pulses while it works. The history is cleared by a second press.
-- **What it thinks** is what it writes besides its commands. Freefall logs no hidden reasoning, so there is none to show.
-- **What it says** comes up at the main screen's bottom left, over the taskbar (`freefall.html`): its words, how it
-  ended, or why it failed. It takes no keyboard, waits under the pointer, and otherwise goes by itself. While the section
-  is open the words are read there and nothing comes up.
-- **It only plans.** The shell always starts it with `--dry-run`: nothing is clicked or typed. *Practice* is Freefall's
-  own scripted model and sends nothing. *ChatGPT* sends pictures of the whole screen to OpenAI through the person's Codex
-  sign-in, says so, and its button says it too.
-- **Who may start it**: a press in the clipboard's own window (`capabilities/freefall.json`), never the main window,
-  which shows other people's grids and pages. A page can't name a model or an option (`src/freefall.rs`).
-- **Where it is kept**: `freefall/<when>/` in the app's data folder: Freefall's own log (typed text as its length only)
-  and `run.json`. Stop, and closing Foundation, end it and everything it started. A run started in a terminal isn't seen.
+- **The section** (`ControlPane.tsx`): what was asked, then a line for each thing it saw, thought, said, pressed or held
+  back, as it happens, with Stop, and the step it is asking about. Under it, what it did before. ✕ puts the section away
+  and Control goes on; the mark on the bar pulses while it works. The history is cleared by a second press.
+- **What it thinks** is the line it writes before its commands. A model's hidden reasoning is not shown.
+- **What it says and asks** comes up at the main screen's bottom left, over the taskbar (`control.html`). It takes no
+  keyboard and is left out of the picture Control sees. Words wait under the pointer and otherwise go by themselves; a
+  question stays until it is answered. While the section is open they are read there and nothing comes up.
+- **Who may start it**, what it may touch and what is kept: [control.md](control.md).
 
 ## Notes on a grid
 
@@ -252,8 +245,8 @@ the note on the grid it is not written over: the clipboard says so, and you choo
 - `apps/client/test/capture.test.ts`: names, picks, the notes file, a meeting's note on a grid, a stored clip read as untrusted, the phrase queue, which engine is chosen.
 - `apps/client/e2e/clipboard-recordings.spec.ts`: the whole job on a drawn screen and two made-up voices, with the transcriber stood in for: record, note, play back, keep a meeting, put its notes on a grid, a change there kept; every state left; the look at three widths, day and night.
 - `apps/server/test/clipboard-speech.test.ts`: who may have a phrase written down, and that nothing is kept.
-- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries and the picture under the pointer, the BMP header, slices, where the strip, the clipboard's window and Freefall's words stand, how Freefall's log is read.
-- `apps/client/e2e/clipboard-window.spec.ts`: the window with a stand-in shell, day and night: the bar and what unfolds, tabs at five widths, contrast, a search, a drop in, a pull out, docking; an area recorded from it, and the order in which it asks for room; Freefall asked, followed, put away, stopped and cleared, and its words coming and going, with made-up runs. `test/freefall.test.ts`: how its lines are said. `test/drop-in.test.ts`: which addresses are read.
+- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries and the picture under the pointer, the BMP header, slices, where the strip, the clipboard's window and Control's words stand.
+- `apps/client/e2e/clipboard-window.spec.ts`: the window with a stand-in shell, day and night: the bar and what unfolds, tabs at five widths, contrast, a search, a drop in, a pull out, docking; an area recorded from it, and the order in which it asks for room; Control asked, followed, answered, put away, stopped and cleared, and its words coming and going, with made-up runs. `test/control.test.ts`: how its lines are said. `test/drop-in.test.ts`: which addresses are read.
 - `apps/client/e2e/capture.spec.ts`: the stage, the board and the editor in Chromium, day and night;
   in the app, a capture, a voice note, a pull onto the grid and a recording, on Chromium's stand-in
   screen and microphone.

@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use crate::{carried, clipboard, freefall};
+use crate::{carried, clipboard, control};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 /// the stage laid over a screen while a capture is picked, and the strip while a recording runs
@@ -102,8 +102,8 @@ pub struct ShellInfo {
     pub screenshots: String,
     /// the clipboard's window grows for a picker or an area (`clipboard_room`)
     pub room: bool,
-    /// Freefall is installed here, and this is the window that may start it (src/freefall.rs)
-    pub freefall: bool,
+    /// who can plan for Control here, in the window that may start it (src/control.rs)
+    pub control: Vec<foundation_control::Who>,
     /// this shell keeps a vault, in the clipboard's own window (src/vault.rs)
     pub vault: bool,
     /// running from a drive, as the clipboard alone (src/carried.rs)
@@ -284,7 +284,7 @@ pub fn capture_shell(app: AppHandle, window: tauri::Window) -> ShellInfo {
         hotkey: hotkey_on(),
         screenshots: screenshots_dir(&app).display().to_string(),
         room: true,
-        freefall: window.label() == WIDGET && freefall::find().is_some(),
+        control: if window.label() == WIDGET { control::minds() } else { Vec::new() },
         vault: true,
         carried: carried::home().is_some(),
     }
@@ -610,11 +610,11 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
         .disable_drag_drop_handler()
         .build()?;
     clipboard::setup(app, &widget);
-    // what Freefall says, at the bottom left: made only where there is a Freefall to say it
-    if freefall::find().is_some() {
-        on_drive(WebviewWindowBuilder::new(app, freefall::NOTE, page(dev, port, "freefall.html")))
-            .title("Freefall")
-            .inner_size(freefall::NOTE_W, 120.0)
+    // what Control says, at the bottom left: made only where it can work
+    if foundation_control::SUPPORTED {
+        on_drive(WebviewWindowBuilder::new(app, control::NOTE, page(dev, port, "control.html")))
+            .title("Control")
+            .inner_size(control::NOTE_W, 120.0)
             .visible(false)
             .decorations(false)
             .resizable(false)

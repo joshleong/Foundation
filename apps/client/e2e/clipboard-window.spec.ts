@@ -9,8 +9,8 @@
  *    leaves by the shell's own drag;
  *  - it is grown before the browser's picker is asked for and while an area is pulled, and given back after; Esc calls
  *    the area off and leaves the window (2026-12-30, evidence in docs/evidence/2026-12-30_record-area/);
- *  - Freefall is asked, followed and stopped in a section of its own that can be put away, and its history is there;
- *    what it says has a window at the bottom left (2026-12-30, evidence in docs/evidence/2026-12-30_freefall/);
+ *  - Control is asked, followed and stopped in a section of its own that can be put away, and its history is there;
+ *    what it says has a window at the bottom left (2026-12-30, evidence in docs/evidence/2026-12-31_control/);
  *  - on the brightest desktop the words keep their contrast.
  * Evidence: docs/evidence/2026-12-28_clipboard-window/.
  */
@@ -22,16 +22,16 @@ const SHOTS = "../../docs/evidence/2026-12-28_clipboard-window";
 mkdirSync(SHOTS, { recursive: true });
 const ROOM = "../../docs/evidence/2026-12-30_record-area";
 mkdirSync(ROOM, { recursive: true });
-const FREEFALL = "../../docs/evidence/2026-12-30_freefall";
-mkdirSync(FREEFALL, { recursive: true });
+const CONTROL = "../../docs/evidence/2026-12-31_control";
+mkdirSync(CONTROL, { recursive: true });
 
 type Shell = { calls: Array<[string, unknown]>; emit(event: string, payload: unknown): void; land(dropped: boolean): void };
 const shellOf = (page: Page) => page.evaluate(() => (window as unknown as { shell: Shell }).shell.calls);
 
 /** a desktop shell that has everything, and does nothing: what the page asks of it is written down */
-async function standIn(page: Page, { night = true, glass = true, freefall = false }: { night?: boolean; glass?: boolean; freefall?: boolean } = {}) {
+async function standIn(page: Page, { night = true, glass = true, control = false }: { night?: boolean; glass?: boolean; control?: boolean } = {}) {
   await page.addInitScript(
-    ([night, glass, freefall]) => {
+    ([night, glass, control]) => {
       localStorage.setItem("foundation-night", night ? "1" : "0");
       const heard = new Map<number, (e: unknown) => void>();
       const events = new Map<string, number[]>();
@@ -54,7 +54,7 @@ async function standIn(page: Page, { night = true, glass = true, freefall = fals
         send({ kind: "looking", asked: 253, of: 253, networks, done: true });
       };
       const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
-        capture_shell: () => ({ native: false, drag: true, glass, room: true, hotkey: false, freefall, screenshots: "/Users/ada/Pictures/Screenshots", vault: true, carried: false }),
+        capture_shell: () => ({ native: false, drag: true, glass, room: true, hotkey: false, control: control ? ["practice", "claude"] : [], screenshots: "/Users/ada/Pictures/Screenshots", vault: true, carried: false }),
         "plugin:event|listen": ({ event, handler }) => (events.set(event as string, [...(events.get(event as string) ?? []), handler as number]), ++ids),
         "plugin:event|unlisten": () => undefined,
         "plugin:send|state": () => ({ identity: { fingerprint: "s".repeat(64), alias: "Ada's Mac", deviceModel: "Mac", deviceType: "desktop", port: 53317 }, receiving: true, devices: [], transfers: [], addresses: ["192.168.1.20"], saveDir: "/Users/ada/Downloads/Foundation" }),
@@ -68,12 +68,13 @@ async function standIn(page: Page, { night = true, glass = true, freefall = fals
         capture_strip: () => undefined,
         clipboard_window: () => undefined,
         clipboard_room: () => undefined,
-        freefall_runs: () => ((window as unknown as { runs?: unknown[] }).runs ??= [{ id: "1", at: 1_767_100_000_000, task: "Find last week's invoices", model: "practice", state: "failed", why: "The screen didn't change.", steps: [{ t: 0.4, kind: "look", text: "" }] }]),
-        freefall_start: ({ task, model }) => ({ id: "2", at: 1_767_200_000_000, task, model, state: "running", why: null, steps: [] }),
-        freefall_stop: () => undefined,
-        freefall_clear: () => void ((window as unknown as { runs?: unknown[] }).runs = []),
-        freefall_watch: () => undefined,
-        freefall_note: ({ height }) => (height as number) > 0,
+        control_runs: () => ((window as unknown as { runs?: unknown[] }).runs ??= [{ id: "1", at: 1_767_100_000_000, task: "Find last week's invoices", who: "practice", hands: "plan", state: "failed", why: "It kept trying the same thing, so it stopped.", steps: [{ t: 0.4, kind: "look", text: "Inbox" }], asks: null }]),
+        control_start: ({ ask }) => ({ id: "2", at: 1_767_200_000_000, ...(ask as object), state: "running", why: null, steps: [], asks: null }),
+        control_answer: () => true,
+        control_stop: () => undefined,
+        control_clear: () => void ((window as unknown as { runs?: unknown[] }).runs = []),
+        control_watch: () => undefined,
+        control_note: ({ height }) => (height as number) > 0,
       };
       const w = window as unknown as { shell: Shell; __TAURI_INTERNALS__: unknown; __TAURI_EVENT_PLUGIN_INTERNALS__: unknown };
       w.shell = { calls, emit, land: (dropped) => landed?.(dropped) };
@@ -89,7 +90,7 @@ async function standIn(page: Page, { night = true, glass = true, freefall = fals
         },
       };
     },
-    [night, glass, freefall] as const,
+    [night, glass, control] as const,
   );
 }
 
@@ -470,101 +471,122 @@ for (const night of [true, false]) {
 const AT_WORK = {
   id: "2",
   at: 1_767_200_000_000,
-  task: "Open Notepad and start a list",
-  model: "practice",
+  task: "Reply to the caterer that we are twelve",
+  who: "claude",
+  hands: "each",
   state: "running",
-  why: null,
+  why: null as string | null,
   steps: [
-    { t: 0.5, kind: "look", text: "" },
-    { t: 1.9, kind: "think", text: "Notepad isn't open. The Run box is the shortest way to it." },
-    { t: 2, kind: "act", text: "press win+r" },
-    { t: 2.4, kind: "act", text: "type [typed 7 chars: text]" },
-    { t: 2.5, kind: "refused", text: "press return" },
-    { t: 3.8, kind: "say", text: "I would open Notepad next." },
+    { t: 0.5, kind: "look", text: "Inbox" },
+    { t: 1.9, kind: "think", text: "The message is open, so I can answer it here." },
+    { t: 2, kind: "act", text: "Press “Reply”" },
+    { t: 2.5, kind: "refused", text: "Press “Attach”. You said no." },
+    { t: 3.8, kind: "say", text: "The reply is written." },
   ],
+  asks: null as object | null,
 };
-const tell = (page: Page, run: object) => page.evaluate((r) => (window as unknown as { shell: Shell }).shell.emit("freefall", r), run);
+const SEND = { n: 3, what: "Press “Send”", why: "This sends your message." };
+const tell = (page: Page, run: object) => page.evaluate((r) => (window as unknown as { shell: Shell }).shell.emit("control", r), run);
 const calls = async (page: Page, cmd: string) => (await shellOf(page)).filter(([c]) => c === cmd).map(([, a]) => a);
 
 for (const night of [true, false]) {
   const name = night ? "night" : "day";
-  test(`Freefall is asked, followed, put away and stopped, ${name}`, async ({ page }) => {
-    const board = await open(page, 440, { night, freefall: true });
+  test(`Control is asked, followed, put away and stopped, ${name}`, async ({ page }) => {
+    const board = await open(page, 440, { night, control: true });
     await desktop(page, "light");
-    const way = board.getByRole("button", { name: "Freefall", exact: true });
+    const way = board.getByRole("button", { name: "Control", exact: true });
     await way.click();
-    const pane = board.getByRole("region", { name: "Freefall" });
-    await pane.getByRole("radio", { name: "ChatGPT" }).check();
-    await expect(pane.getByText(/whole screen go to OpenAI/)).toBeVisible();
-    await expect(pane.getByRole("button", { name: "Share my screen and plan" })).toBeDisabled();
-    await pane.getByRole("radio", { name: "Practice" }).check();
+    const pane = board.getByRole("region", { name: "Control" });
+    // practice has no hands to choose for; with Claude it only plans until a person says otherwise
+    await expect(pane.getByRole("radiogroup", { name: "What it may do" })).toHaveCount(0);
+    await pane.getByRole("radio", { name: "Claude" }).check();
+    await expect(pane.getByRole("radio", { name: "Only plan" })).toBeChecked();
+    await expect(pane.getByText(/window in front go to Anthropic/)).toBeVisible();
+    await expect(pane.getByRole("button", { name: "Share the window and plan" })).toBeDisabled();
+    await pane.getByRole("radio", { name: "Ask me each step" }).check();
     await settle(page);
-    await page.screenshot({ path: `${FREEFALL}/01_ask-${name}.png` });
+    await page.screenshot({ path: `${CONTROL}/01_ask-${name}.png` });
     expect((await faint(page, 4.5)).under, "asking").toEqual([]);
 
     await pane.getByRole("textbox").fill(AT_WORK.task);
-    await pane.getByRole("button", { name: "Plan it" }).click();
-    await expect.poll(() => calls(page, "freefall_start")).toEqual([{ task: AT_WORK.task, model: "practice", share: false }]);
+    await pane.getByRole("button", { name: "Share the window and start" }).click();
+    await expect.poll(() => calls(page, "control_start")).toEqual([{ ask: { task: AT_WORK.task, who: "claude", hands: "each", share: true } }]);
     await expect(pane.getByRole("textbox")).toHaveCount(0);
     await tell(page, AT_WORK);
-    await expect(pane.getByRole("log").getByText("Type 7 characters")).toBeVisible();
-    await expect(pane.getByText("Held back: Press Enter")).toBeVisible();
+    await expect(pane.getByRole("log").getByText("Press “Reply”")).toBeVisible();
+    await expect(pane.getByText("Held back: Press “Attach”. You said no.")).toBeVisible();
+    // a step it may not take alone waits for a yes, and the yes names the question it answers
+    await tell(page, { ...AT_WORK, asks: SEND });
+    await expect(pane.getByText("Asking you")).toBeVisible();
     await settle(page);
-    await page.screenshot({ path: `${FREEFALL}/02_at-work-${name}.png` });
+    await page.screenshot({ path: `${CONTROL}/02_at-work-${name}.png` });
     expect((await faint(page, 4.5)).under, "at work").toEqual([]);
 
+    await pane.getByRole("button", { name: "Allow this" }).click();
+    await expect.poll(() => calls(page, "control_answer")).toEqual([{ id: "2", n: 3, yes: true }]);
+    await tell(page, AT_WORK);
+    await expect(pane.getByRole("group", { name: "Control is asking you" })).toHaveCount(0);
+
     // put away it goes on, the bar says so, and the shell is told its words are no longer read here
-    await pane.getByRole("button", { name: "Put Freefall away" }).click();
+    await pane.getByRole("button", { name: "Put Control away" }).click();
     await expect(pane).toHaveCount(0);
     await expect(way).toHaveClass(/is-working/);
-    expect(await calls(page, "freefall_stop")).toEqual([]);
-    await expect.poll(async () => (await calls(page, "freefall_watch")).at(-1)).toEqual({ on: false });
+    expect(await calls(page, "control_stop")).toEqual([]);
+    await expect.poll(async () => (await calls(page, "control_watch")).at(-1)).toEqual({ on: false });
 
     // its note opens the clipboard on it
-    await page.evaluate(() => (window as unknown as { shell: Shell }).shell.emit("clipboard-tab", "freefall"));
+    await page.evaluate(() => (window as unknown as { shell: Shell }).shell.emit("clipboard-tab", "control"));
     await expect(pane).toBeVisible();
     await pane.getByRole("button", { name: "Stop" }).click();
-    await expect.poll(() => calls(page, "freefall_stop")).toHaveLength(1);
+    await expect.poll(() => calls(page, "control_stop")).toHaveLength(1);
     await tell(page, { ...AT_WORK, state: "stopped" });
     await expect(pane.getByText("Stopped", { exact: true })).toBeVisible();
 
     // what it did before, and a history that goes only on a second press
     await pane.getByRole("button", { name: /Find last week's invoices/ }).click();
-    await expect(pane.getByText("The screen didn't change.")).toBeVisible();
+    await expect(pane.getByText("It kept trying the same thing, so it stopped.")).toBeVisible();
     await settle(page);
-    await page.screenshot({ path: `${FREEFALL}/03_history-${name}.png` });
+    await page.screenshot({ path: `${CONTROL}/03_history-${name}.png` });
     await pane.getByRole("button", { name: "Clear the history" }).click();
-    expect(await calls(page, "freefall_clear")).toEqual([]);
+    expect(await calls(page, "control_clear")).toEqual([]);
     await pane.getByRole("button", { name: "Clear it all?" }).click();
     await expect(pane.getByText("Earlier")).toHaveCount(0);
   });
 
-  test(`what Freefall says comes up, and goes by itself or by a press, ${name}`, async ({ page }) => {
-    await standIn(page, { night, freefall: true });
+  test(`what Control says comes up, and goes by itself or by a press, ${name}`, async ({ page }) => {
+    await standIn(page, { night, control: true });
     await page.setViewportSize({ width: 380, height: 260 });
     await page.clock.install();
-    await page.goto("/freefall.html");
+    await page.goto("/control.html");
     const up = page.getByRole("status");
-    const high = async () => ((await calls(page, "freefall_note")).at(-1) as { height: number } | undefined)?.height ?? -1;
+    const high = async () => ((await calls(page, "control_note")).at(-1) as { height: number } | undefined)?.height ?? -1;
     await expect.poll(high).toBe(0);
     // thinking and pressing are not talking
     await tell(page, { ...AT_WORK, steps: AT_WORK.steps.slice(0, 4) });
     await expect(up).toHaveCount(0);
     await tell(page, AT_WORK);
-    await expect(up).toContainText("I would open Notepad next.");
+    await expect(up).toContainText("The reply is written.");
     await expect.poll(high).toBeGreaterThan(80);
     await page.clock.runFor(1000);
-    await page.screenshot({ path: `${FREEFALL}/04_says-${name}.png`, animations: "disabled" });
+    await page.screenshot({ path: `${CONTROL}/04_says-${name}.png`, animations: "disabled" });
     // under the pointer it waits, and then it goes
     await up.hover();
     await page.clock.runFor(30_000);
     await expect(up).toBeVisible();
     await page.mouse.move(379, 259);
     await page.mouse.move(379, 400);
-    await page.evaluate(() => document.querySelector(".ff-up-room")!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null })));
+    await page.evaluate(() => document.querySelector(".ct-up-room")!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null })));
     await page.clock.runFor(30_000);
     await expect(up).toHaveCount(0);
     await expect.poll(high).toBe(0);
+    // a question stays until it is answered, and goes when it is
+    await tell(page, { ...AT_WORK, asks: SEND });
+    await expect(up).toContainText("Press “Send”?");
+    await page.clock.runFor(60_000);
+    await expect(up).toBeVisible();
+    await page.screenshot({ path: `${CONTROL}/06_asks-${name}.png`, animations: "disabled" });
+    await up.getByRole("button", { name: "No", exact: true }).click();
+    await expect.poll(async () => (await calls(page, "control_answer")).at(-1)).toEqual({ id: "2", n: 3, yes: false });
     // the same words don't come back; how it failed is new
     await tell(page, AT_WORK);
     await expect(up).toHaveCount(0);
@@ -572,24 +594,24 @@ for (const night of [true, false]) {
     await expect(up).toContainText("The model didn't answer.");
     await expect(up.getByRole("button", { name: "Stop" })).toHaveCount(0);
     await up.getByRole("button", { name: "Show steps" }).click();
-    await expect.poll(async () => (await calls(page, "clipboard_window")).at(-1)).toMatchObject({ show: true, tab: "freefall" });
+    await expect.poll(async () => (await calls(page, "clipboard_window")).at(-1)).toMatchObject({ show: true, tab: "control" });
     await expect(up).toHaveCount(0);
   });
 }
 
 for (const night of [true, false])
-  test(`Freefall on the design page, ${night ? "night" : "day"}`, async ({ page }) => {
+  test(`Control on the design page, ${night ? "night" : "day"}`, async ({ page }) => {
     await page.addInitScript((n) => localStorage.setItem("foundation-night", n ? "1" : "0"), night);
     await page.setViewportSize({ width: 1280, height: 1200 });
     await page.goto("/?rafshim#/design/cards");
-    const demo = page.locator("[data-capture-demo-freefall]");
+    const demo = page.locator("[data-capture-demo-control]");
     await demo.scrollIntoViewIfNeeded();
     await expect(demo.getByRole("log").first()).toBeVisible();
     await settle(page);
-    await demo.screenshot({ path: `${FREEFALL}/05_design-${night ? "night" : "day"}.png`, animations: "disabled" });
+    await demo.screenshot({ path: `${CONTROL}/05_design-${night ? "night" : "day"}.png`, animations: "disabled" });
   });
 
-test("a computer without Freefall is offered none", async ({ page }) => {
+test("a computer Control can't work is offered none", async ({ page }) => {
   const board = await open(page, 440);
-  await expect(board.getByRole("button", { name: "Freefall", exact: true })).toHaveCount(0);
+  await expect(board.getByRole("button", { name: "Control", exact: true })).toHaveCount(0);
 });

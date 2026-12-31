@@ -8,6 +8,7 @@
  */
 import { shellDoor, type VaultDoor } from "@foundation/vault";
 import type { FrameInfo } from "./clip";
+import type { ControlWho } from "./controlRun";
 
 export interface ShellInfo {
   /** the shell grabs the screen itself and lays the stage over it */
@@ -21,8 +22,8 @@ export interface ShellInfo {
   screenshots: string;
   /** the clipboard's own window grows for a picker or an area, and comes back (`clipboardRoom`) */
   room?: boolean;
-  /** Freefall is installed here, and this window may start it (freefall.ts) */
-  freefall?: boolean;
+  /** who can plan for Control here (control.ts); none where it isn't offered, or this window may not start it */
+  control?: ControlWho[];
   /** the shell keeps a vault (docs/vault.md), in the clipboard's own window */
   vault?: boolean;
   /** Foundation is running from a drive, as its clipboard alone */
