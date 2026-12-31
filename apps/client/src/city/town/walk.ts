@@ -272,8 +272,10 @@ export function walkersOf(c: City): Walkers {
         if (now.place === to) line = now.ahead.length ? now.ahead : [now.p];
         else {
           // on from where it is: ahead to the next knot of its way, and from there to work
-          const from = now.ahead.length ? now.ahead : (go(now.place, to, d.n) ?? [now.p]);
-          const knot = from.findIndex((p) => net.at.some((q) => dist(p, q) < 0.05));
+          const isKnot = (p: Pt) => net.at.some((q) => dist(p, q) < 0.05);
+          // on its last steps to somewhere there is no knot ahead: it gets there, and sets out from there
+          const from = now.ahead.some(isKnot) ? now.ahead : [...now.ahead, ...(go(now.place, to, d.n) ?? [now.p])];
+          const knot = from.findIndex(isKnot);
           const n = knot < 0 ? -1 : net.at.findIndex((q) => dist(from[knot], q) < 0.05);
           const rest = n < 0 ? null : route(net, n, net.door.get(to)!);
           const end = stand(by.get(to)!, d.n);
