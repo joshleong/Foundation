@@ -28,6 +28,8 @@ import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
 import { refreshAvailable, useAvailable } from "../lib/agentsAvailable";
 import { goGrid } from "../lib/place";
+import { openPlace } from "../lib/openPlace";
+import { nativeChatWindow } from "../chat/window";
 import { loadGrids, openGrid, useGrids } from "../lib/grids";
 import { activeBoard } from "../sync/board";
 import { getState, requestSnap } from "../state/store";
@@ -550,6 +552,7 @@ export function PlacePicker({ huddleId, onClose }: { huddleId: string; onClose()
 
 /** open a grid and frame a card on it */
 export function goToCard(board: string, card: string) {
+  if (nativeChatWindow) return openPlace({ board, object: card });
   goGrid();
   if (activeBoard()?.boardId === board) {
     if (getState().panels[card]) requestSnap({ kind: "object", id: card });

@@ -19,6 +19,7 @@ export type TimelineItem =
   | { kind: "pending"; key: string; pending: PendingMessage; continued: boolean };
 
 export interface PendingMessage {
+  listener?: ChatAgentRef;
   requestId: string;
   channel: string;
   root: string | null;

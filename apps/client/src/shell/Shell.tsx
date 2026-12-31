@@ -42,6 +42,7 @@ import { SidePane, isSystemGrid } from "./SidePane";
 import { useFullGridServer } from "../lib/capabilities";
 import { PlanTellLine } from "../panels/PlanCardView";
 import { ArtGroupLine } from "../panels/ArtCardView";
+import { chatWindow, nativeChatWindow } from "../chat/window";
 import { goGrid, placeOf, type SettingsTab } from "../lib/place";
 import { shareGridOffset } from "../lib/gridOffset";
 import { isPageKind, loadGrids, useGrids, type SpaceKind } from "../lib/grids";
@@ -286,6 +287,9 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
 
   // global keys
   useEffect(() => {
+    // A separate ChatForm window owns its shortcuts. Ctrl+W and Ctrl+1 here
+    // must never close or switch a Foundation grid behind the conversation.
+    if (nativeChatWindow) return;
     const onKey = (e: KeyboardEvent) => {
       // the caret is in a machine's shell or desktop: every key is the machine's (lib/keysHeld.ts)
       if (holdsKeys(e.target) || getUi().voice) return;
@@ -370,6 +374,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const away = !onGrid && !systemGrid;
   // ChatForm keeps the side menu as a rail of icons (state/ui.ts isRail): the floor is told before it paints
   const inChat = place.kind === "chat";
+  const chatOnly = inChat && chatWindow;
   useLayoutEffect(() => {
     // entering ChatForm from anywhere folds the menu to its rail (2026-12-07); opened there by hand, it stays until the person leaves
     // in ChatForm itself the right panel's ChatForm tab steps away: the place is the conversation (2026-12-09)
@@ -387,12 +392,12 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
 
   // keep document.title in sync with the active place for screen readers and browser tabs
   useEffect(() => {
-    if (!titleActive) return;
+    if (!titleActive || chatOnly) return;
     if (place.kind === "today") document.title = "Foundation — Today";
     else if (place.kind === "chat") document.title = "Foundation — ChatForm";
     else if (place.kind === "settings") document.title = "Foundation — Settings";
     else document.title = space?.name ? `Foundation — ${space.name}` : "Foundation";
-  }, [titleActive, place.kind, space?.name]);
+  }, [titleActive, place.kind, space?.name, chatOnly]);
 
   // Today renders its own <main className="today-words"> landmark; avoid nested <main>
   const MainWrap = place.kind === "today" ? "div" : "main";
@@ -416,7 +421,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
         </a>
       )}
       <MainWrap id="main-content" className="shell-main" tabIndex={-1}>
-        <GridViewport boardName={space?.name ?? (systemGrid === "plan" ? "The plan" : systemGrid === "design" ? "Design language" : undefined)} />
+        {!chatOnly && <GridViewport boardName={space?.name ?? (systemGrid === "plan" ? "The plan" : systemGrid === "design" ? "Design language" : undefined)} />}
         {onGrid && space?.kind === "page" && !ui.presenting && <PageCanvas space={space} />}
         {onGrid && space?.kind === "note" && !ui.presenting && <Suspense fallback={null}><NotePage space={space} onRename={(name) => void updateSpace(space.id, { name })} /></Suspense>}
         {onGrid && space && !isPageKind(space.kind) && ui.noteOpen?.board === space.id && !ui.presenting && <Suspense fallback={null}><GridNoteFull board={space.id} noteId={ui.noteOpen.note} gridName={space.name} /></Suspense>}
@@ -434,8 +439,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
         {place.kind === "settings" && !ui.presenting && <Suspense fallback={null}><SettingsSpace place={place} user={user} /></Suspense>}
         {place.kind === "chat" && !ui.presenting && (CHAT_LIVE ? <Suspense fallback={null}><ChatForm place={place} user={user} /></Suspense> : <ToBeImplemented surface="chat" />)}
       </MainWrap>
-      {!ui.presenting && <TopBar boards={boards} current={onGrid ? current : ""} place={place} onSwitch={switchBoard} onNew={newSpace} onClose={closeSpace} onRename={(id, name) => void updateSpace(id, { name })} />}
-      {!ui.presenting && (ui.paneView === "spaces" || !onGrid) && <SidePane user={user} boards={boards} current={current} place={place} onSwitch={switchBoard} onNew={newSpace} onRename={(id, name) => void updateSpace(id, { name })} />}
+      {!chatOnly && !ui.presenting && <TopBar boards={boards} current={onGrid ? current : ""} place={place} onSwitch={switchBoard} onNew={newSpace} onClose={closeSpace} onRename={(id, name) => void updateSpace(id, { name })} />}
+      {!chatOnly && !ui.presenting && (ui.paneView === "spaces" || !onGrid) && <SidePane user={user} boards={boards} current={current} place={place} onSwitch={switchBoard} onNew={newSpace} onRename={(id, name) => void updateSpace(id, { name })} />}
       {!ui.presenting && ui.paneView === "info" && onGrid && <SpaceInfo user={user} space={space} boards={boards} onUpdate={updateSpace} />}
       {PANES_LIVE ? <SessionView /> : <ToBeImplementedPane surface="session" open={!!ui.session && !ui.presenting} onClose={() => setUi({ session: null })} />}
       {PANES_LIVE ? <SearchPane /> : <ToBeImplementedPane surface="search" open={ui.search && !ui.presenting} onClose={() => setUi({ search: false })} />}
@@ -471,7 +476,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       {!FLOWFORM && <RecorderHost onOpen={() => setUi({ tool: "capture" })} />}
       <Toast />
       {/* another device asking to send this one something (send/SendAsk.tsx): answered wherever the person is */}
-      <SendAsks />
+      {!nativeChatWindow && <SendAsks />}
       <PingHost />
       <ShareHost me={user} />
       <AgentProfileHost user={user} />

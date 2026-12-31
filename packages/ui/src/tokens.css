@@ -119,6 +119,18 @@
   --color-people-4: #e48aa9;
   --color-people-5: #d9433f;
   --color-people-ink: #15142b;
+
+  /* ChatForm clay, portrait choices and launcher mark. Presence keeps the people tokens. */
+  --color-chat-navy: #002868;
+  --color-chat-cobalt: #003e82;
+  --color-chat-ocean: #00539d;
+  --color-chat-gold: #ffc400;
+  --color-chat-yellow: #ffd400;
+  --color-chat-blue: #3378b7;
+  --color-chat-sky: #94c8ef;
+  --color-chat-butter: #ffe68c;
+  --color-chat-paper: #f6f3ec;
+  --color-chat-hair: #081831;
   /* the light on them and the shade under it (2026-12-23), laid over any of the six */
   --color-people-shine: #ffffff;
   --color-people-shade: #15142b;

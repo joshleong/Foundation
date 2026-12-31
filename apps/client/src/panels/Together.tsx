@@ -5,22 +5,16 @@
  * pointing at them wakes them: the press invites. Their name, and the word for where they stand, are over their head.
  */
 
-import { BODY, HEAD } from "../characters/PlainFigure";
+import { FLOWFORM } from "../backend/line";
+import { coat, expression } from "./figureColours";
+import { SideArms, ClayHead, type Gesture } from "./SideArms";
+import { BODY, HEAD, HAIR, EYES, SMILE } from "../characters/PlainFigure";
 import { useEffect, useId, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { easings } from "@foundation/ui";
 import { firstName, togetherLooks, type FigureLook } from "./togetherLooks";
 import type { Arrangement, Spot } from "./ring";
 import type { Presence } from "./meetingActivity";
 import "./together.css";
-
-/** hair in the one ink, and where the light catches it */
-const HAIR: { ink: ReactNode; gloss: string }[] = [
-  { ink: <path d="M29.5 34C26 1 74 1 70.5 34 62 22 38 22 29.5 34Z" />, gloss: "M37 17Q42 12 49 11" },
-  { ink: <><circle cx="33" cy="28" r="6.6" /><circle cx="36.5" cy="20" r="8.6" /><circle cx="48" cy="14" r="10" /><circle cx="59.5" cy="17" r="9" /><circle cx="67" cy="26" r="6.8" /></>, gloss: "M42 11Q46 7.5 51 8" },
-  { ink: <><circle cx="50" cy="6" r="7" /><path d="M29.5 34C26 3 74 3 70.5 34 62 24 38 24 29.5 34Z" /></>, gloss: "M37 18Q42 13 49 12" },
-  { ink: <path d="M41 14Q45 3 57 6 51 8 53 11 60 7 63 12 55 13 55 18 48 13 41 14Z" />, gloss: "M46 9.5Q48.5 7.5 51 7.5" },
-  { ink: <path d="M29.5 35C22 2 62-3 70.5 23 58 18 44 20 35 32Q31.5 30.5 29.5 35Z" />, gloss: "M37 16Q43 9 52 9" },
-];
 
 /** where a body's light and shade fall, over whatever colour it is in */
 function Clay({ id }: { id: string }) {
@@ -49,17 +43,16 @@ function Clay({ id }: { id: string }) {
  * The body, the head and the eyes are three layers: breathing, nodding and blinking move layers and redraw nothing.
  * The face is lines and nothing else (2026-12-24, Josh): two for the eyes, one for the mouth.
  */
-export function TogetherFigure({ look }: { look: FigureLook }) {
+export function TogetherFigure({ look, gesture = "rest", paired = false }: { look: FigureLook; gesture?: Gesture; paired?: boolean }) {
   const id = "f" + useId().replace(/[^\w-]/g, "");
   const face = look.lean * 2.5;
   const hair = HAIR[look.hair];
   const ear = look.lean < 0 ? 31.5 : 68.5;
   return (
     <span className="together-figure" data-hue={look.hue} aria-hidden
-      style={{ "--arm-x": look.hue % 2 ? "18%" : "82%", "--arm-way": look.hue % 2 ? -1 : 1, "--fig-drop": look.drop, "--fig-tip": look.lean, "--fig-beat": (look.hue * 3 + look.hair * 5 + look.drop) % 11 } as CSSProperties}>
+      style={{ ...(!FLOWFORM && { "--coat": coat(look.hue), "--expression": expression(look.hue) }), "--arm-x": look.hue % 2 ? "18%" : "82%", "--arm-way": look.hue % 2 ? -1 : 1, "--fig-drop": look.drop, "--fig-tip": look.lean, "--fig-beat": (look.hue * 3 + look.hair * 5 + look.drop) % 11 } as CSSProperties}>
       <span className="together-rise">
-        {/* one long arm, behind the shoulder: up and waving, a hand just over it, or down (together.css, data-presence) */}
-        <span className="together-arm">
+        {FLOWFORM && <span className="together-arm">
           <svg viewBox="0 0 100 150">
             <g transform={look.hue % 2 ? "matrix(-1 0 0 1 100 0)" : undefined}>
               <path className="together-limb" d="M78 104C89 88 91 62 88 27" />
@@ -70,17 +63,18 @@ export function TogetherFigure({ look }: { look: FigureLook }) {
               </g>
             </g>
           </svg>
-        </span>
-        <svg className="together-body" viewBox="0 0 100 150">
+        </span>}
+        {!FLOWFORM && <SideArms pose={gesture} left={look.lean > 0 || (!look.lean && !!(look.hue % 2))} paired={paired} />}
+        {FLOWFORM && <svg className="together-body" viewBox="0 0 100 150">
           <Clay id={id} />
           <path className="together-fill" d={BODY} />
           {/* round at the sides, all the way down; the light only on the shoulders */}
           <path fill={`url(#${id}r)`} d={BODY} />
           <g opacity="0.55" transform="translate(0 64)"><path fill={`url(#${id}l)`} d="M4 86V32C4 9 20 3 39 0H61C80 3 96 9 96 32V86Z" /></g>
           <path className="together-cast" d="M43 57H57C57 61 58 63 61 63.5Q51 72 41 64 43 62 43 57Z" />
-        </svg>
+        </svg>}
         <span className="together-head">
-          <svg viewBox="0 0 100 150">
+          {FLOWFORM ? <svg viewBox="0 0 100 150">
             <Clay id={id + "h"} />
             <circle className="together-fill" cx={ear} cy="37" r="4.6" />
             <circle fill={`url(#${id}hd)`} cx={ear} cy="37" r="4.6" />
@@ -89,16 +83,16 @@ export function TogetherFigure({ look }: { look: FigureLook }) {
             <rect fill={`url(#${id}hl)`} {...HEAD} />
             <g className="together-ink">{hair.ink}</g>
             <path className="together-gloss" d={hair.gloss} />
-          </svg>
+          </svg> : <ClayHead hair={look.hair} />}
           <svg className="together-face" viewBox="0 0 100 150">
             <g transform={`translate(${face} 0)`}>
-              <path className="together-line together-smile" d="M45.5 48.5Q50 51 54.5 48.5" />
+              <path className="together-line together-smile" d={SMILE} />
               <path className="together-line together-hum" d="M47.5 49H52.5" />
               <path className="together-line together-shut" d="M40.5 38.5H46M54 38.5H59.5" />
             </g>
           </svg>
           <svg className="together-eyes" viewBox="0 0 100 150">
-            <path className="together-line" transform={`translate(${face} 0)`} d="M43.5 35V41M56.5 35V41" />
+            <path className="together-line" transform={`translate(${face} 0)`} d={EYES} />
           </svg>
         </span>
       </span>
@@ -163,7 +157,7 @@ export function TogetherSeat({ name, look, figure, on, label, standing, word, ag
       <span className="together-name">{label ?? firstName(name)}</span>
     </span>
     <span ref={stand} className="together-stand">
-      {look ? <TogetherFigure look={look} /> : figure}
+      {look ? <TogetherFigure look={look} gesture={presence === "here" ? "curl" : presence === "online" ? "low" : "rest"} /> : figure}
       {press && offer && <span className="together-plus" data-far-rest aria-hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 3.5v9M3.5 8h9" /></svg>
       </span>}

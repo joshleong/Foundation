@@ -1,5 +1,6 @@
 import { FLOWFORM } from "../backend/line";
 import { FORM_CHAT_SERVER } from "../chat/serverLogic";
+import { nativeChatWindow } from "../chat/window";
 import { api, ApiError, authHeaders, SERVER } from "../lib/api";
 import { toast } from "../state/ui";
 
@@ -69,7 +70,7 @@ async function verify({ board, portal }: HuddleLink, signal: AbortSignal) {
 /** Mounted by the signed-in shell. Native events only wake the listener.
  * Rust keeps the validated destination until the page asks for it. */
 export function listenTeamLink(handler: () => void, huddle: (board: string, portal: string) => void): () => void {
-  if (FLOWFORM || typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return () => {};
+  if (FLOWFORM || nativeChatWindow || typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return () => {};
 
   let active = true;
   let pending: AbortController | undefined;

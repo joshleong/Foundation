@@ -36,6 +36,7 @@ import {
   type ChatPlace,
   type ChatSaved,
   chatHandle,
+  chatListenerQuestion,
   chatMembersKey,
   chatMentionHandles,
   chatSlug,
@@ -66,7 +67,7 @@ import { setChatFileRule, storeFile } from "./files.ts";
 import { HttpError, readJson, type Req, type Router } from "./http.ts";
 import { isAllowed, isPerson, requirePerson, requireUser } from "./auth.ts";
 import { canSeeBoard } from "./members.ts";
-import { cardFileIds, cardFromBoard } from "./chatcards.ts";
+import { cardFileIds, cardFromBoard, gridPreview } from "./chatcards.ts";
 
 /** the reserved board id chat uploads are kept under (`POST /api/files?board=chat`) and chat's search rows carry */
 export const CHAT_BOARD = "chat";
@@ -203,6 +204,10 @@ create table if not exists chat_autojoin (
 );
 `);
 
+if (!one("select 1 from pragma_table_info('chat_members') where name = 'listener_json'")) {
+  db.exec("alter table chat_members add column listener_json text");
+}
+
 // ---------- rows ----------
 
 interface ChannelRow {
@@ -235,6 +240,7 @@ interface MemberRow {
   mentions: number;
   notify: "all" | "mentions" | "none";
   starred: number;
+  listener_json: string | null;
   joined_at: number;
 }
 
@@ -411,6 +417,11 @@ export function onChatRead(fn: (channelId: string, userId: string, seq: number) 
 // ---------- agents we know ----------
 
 const agentSources = new Set<() => ChatAgentRef[]>();
+let listenerByName: (name: string) => ChatAgentRef | undefined = () => undefined;
+/** Only a live Foundation runtime can listen. The mention list also includes historical authors. */
+export function setChatListenerSource(resolve: typeof listenerByName) {
+  listenerByName = resolve;
+}
 /** another module (agents in chat) says which agents can be talked to and @mentioned */
 export function registerChatAgents(fn: () => ChatAgentRef[]): () => void {
   agentSources.add(fn);
@@ -482,7 +493,8 @@ export function getChannel(id: string): ChatChannel | undefined {
 
 function membershipOf(m: MemberRow | undefined): ChatMembership | null {
   if (!m) return null;
-  return { channel: m.channel_id, readSeq: m.read_seq, mentions: m.mentions, notify: m.notify, starred: Boolean(m.starred), joinedAt: m.joined_at };
+  const listener = parse<ChatAgentRef | null>(m.listener_json, null);
+  return { channel: m.channel_id, readSeq: m.read_seq, mentions: m.mentions, notify: m.notify, starred: Boolean(m.starred), joinedAt: m.joined_at, ...(listener ? { listener } : {}) };
 }
 
 /** the channel as this person sees it: their membership and unread */
@@ -860,7 +872,7 @@ export function beforeChatPost(fn: (ctx: ChatPostContext, m: PostInput) => PostI
  * first message. `silent` is for brought-in history: no events, no listeners, no mention counts, and
  * members who were caught up stay caught up.
  */
-export function postMessage(channelId: string, author: ChatParty, m: PostInput, opts: { silent?: boolean } = {}): ChatMessage {
+export function postMessage(channelId: string, author: ChatParty, m: PostInput, opts: { silent?: boolean; listener?: unknown } = {}): ChatMessage {
   const ch = channelRow(channelId);
   if (!ch) throw new HttpError(404, "no such channel");
   const requestId = typeof m.requestId === "string" && m.requestId ? m.requestId.slice(0, 120) : null;
@@ -886,10 +898,19 @@ export function postMessage(channelId: string, author: ChatParty, m: PostInput, 
     rootId = r.root_id ?? r.id;
   }
   const silent = Boolean(opts.silent);
+  const mentions = type === "system" ? [] : resolveMentions(text);
+  if (opts.listener !== undefined && !silent && !m.origin && type === "text" && !rootId && chatListenerQuestion(text)) {
+    const selected = membershipOf(memberRow(channelId, author))?.listener;
+    const expected = opts.listener as Partial<ChatAgentRef> | null;
+    const live = selected && listenerByName(selected.name);
+    if (author.kind !== "person" || !selected || !live || live.via !== selected.via || expected?.name !== selected.name || expected.via !== selected.via) {
+      throw new HttpError(409, "Your agent changed or is unavailable. Check More before sending again.");
+    }
+    mentions.push(`agent:${live.name}`);
+  }
   // writing in an open channel joins it
   if (!silent && ch.kind === "open" && (author.kind === "person" || author.kind === "agent") && !memberRow(channelId, author)) addMember(channelId, author);
 
-  const mentions = type === "system" ? [] : resolveMentions(text);
   // named in #general before ever opening ChatForm: seated first, so what was said to them is unread when they do
   if (!silent && mentions.length && ensureGeneral().id === channelId) for (const u of mentions.flatMap((x) => userOf(x) ?? [])) if (isAllowed(u.email)) autoJoinGeneral(u);
   const id = newId("m");
@@ -1772,6 +1793,13 @@ function remember(userId: string, requestId: unknown, result: string) {
   if (typeof requestId === "string" && requestId) run("insert or ignore into chat_requests (user_id, request_id, result, at) values (?, ?, ?, ?)", userId, requestId.slice(0, 120), result, Date.now());
 }
 
+function requireListenerChannel(req: Req, user: UserInfo, channel: ChatChannel, requestId: unknown) {
+  requirePerson(req, "Choosing an agent for your questions");
+  if (isViewer(user) || !isMemberUser(channel.id, user)) throw new HttpError(403, "Only a channel member with write access can choose an agent");
+  if (channel.archivedAt || channel.origin || (channel.kind !== "open" && channel.kind !== "private")) throw new HttpError(400, "Choose a Foundation channel");
+  if (typeof requestId !== "string" || !requestId.trim() || requestId.length > 120) throw new HttpError(400, "An agent request needs a request_id");
+}
+
 /**
  * A place a request names, read field by field (a request's `card` is never read): the board must be one this
  * person can see (else 400, as a link always was), and when it names a card on it, the server's copy of that card
@@ -1866,6 +1894,18 @@ export function chatRoutes(r: Router) {
     return { channels, people, agents: knownAgents(), online: onlineUsers() };
   });
 
+  r.get("/api/chat/grid-preview", (req, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    const user = requirePerson(req, "Previewing a grid link");
+    const board = req.query.get("board");
+    const focus = req.query.get("focus");
+    const id = /^[A-Za-z0-9_-]{1,200}$/;
+    if (!board || !id.test(board) || (focus !== null && !id.test(focus)) || req.query.size !== (focus === null ? 1 : 2)) throw new HttpError(400, "invalid grid link");
+    const preview = canSeeBoard(user, board) && gridPreview(board, focus);
+    if (!preview) throw new HttpError(404, "grid link unavailable");
+    return preview;
+  });
+
   r.post("/api/chat/channels", async (req) => {
     const body = await readJson<Record<string, unknown>>(req);
     const { user, party } = requestParty(req, body);
@@ -1906,6 +1946,19 @@ export function chatRoutes(r: Router) {
     const { user, party } = requestParty(req, body);
     const c = requireChannel(user, req.params.id);
     const member = isMemberUser(c.id, user);
+    if (body.listener !== undefined) {
+      requireListenerChannel(req, user, c, body.request_id);
+      if (!remembered(user.id, body.request_id)) {
+        const listener = typeof body.listener === "string" ? listenerByName(body.listener) : null;
+        if (body.listener !== null && !listener) throw new HttpError(400, "Choose an available Foundation agent");
+        atomically(() => {
+          run("update chat_members set listener_json = ? where channel_id = ? and party_kind = 'person' and party_id = ?", listener ? JSON.stringify(listener) : null, c.id, user.id);
+          remember(user.id, body.request_id, c.id);
+        });
+        publish({ t: "listener", channel: c.id, listener: listener ?? null }, { users: [user.id] });
+      }
+      return { channel: channelView(user, c) };
+    }
     if (body.notify !== undefined || body.starred !== undefined) {
       if (!member) throw new HttpError(403, "join this channel first");
       if (body.notify !== undefined && !["all", "mentions", "none"].includes(body.notify as string)) throw new HttpError(400, "notify: all, mentions or none");
@@ -2014,7 +2067,8 @@ export function chatRoutes(r: Router) {
     if (text.length > CHAT_TEXT_MAX) throw new HttpError(400, `a message holds at most ${CHAT_TEXT_MAX} characters`);
     const files = requireAttachable(user, body.files);
     const place = body.place && typeof body.place === "object" ? placeFrom(user, body.place) : undefined;
-    const message = postMessage(c.id, party, { text, files, root: str(body.root, 64) ?? null, requestId: str(body.request_id, 120), place });
+    if (body.listener !== undefined) requireListenerChannel(req, user, c, body.request_id);
+    const message = postMessage(c.id, party, { text, files, root: str(body.root, 64) ?? null, requestId: str(body.request_id, 120), place }, { listener: body.listener });
     return { message };
   });
 
