@@ -164,7 +164,6 @@ button.together-seat[aria-disabled="true"] { cursor: default; }
   background: var(--fig-fill);
   isolation: isolate;
   mask: url("./huddle-clay.png") var(--clay-pos) / var(--clay-size) no-repeat;
-  transition: background-color var(--dur-pane) var(--ease-out-soft);
 }
 .together-clay::after {
   content: "";

@@ -88,9 +88,6 @@
   .login-team.chat-team-choice:hover:has(:enabled) { border-color: var(--chat-secondary); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .chat-team-choice, .chat-team-check {
-    transition: background-color var(--dur-quick) var(--ease-out-soft), border-color var(--dur-quick) var(--ease-out-soft);
-  }
   .chat-team-choice input:checked + .chat-team-check path { transition: stroke-dashoffset var(--dur-pane) var(--ease-out-soft); }
 }
 @media (forced-colors: active) {
