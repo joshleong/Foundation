@@ -454,7 +454,6 @@
 }
 .huddle-grown {
   font-size: min(calc(var(--title-size) * var(--far-k)), max(var(--title-size), 10cqh));
-  transition: --far-k var(--dur-land) var(--ease-out-soft);
 }
 /* in a call the name stands under the pictures, where the bar was */
 .huddle-far-name {
@@ -470,7 +469,7 @@
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: --far-k var(--dur-land) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft);
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
 .huddle-far-name > .f-dot { flex: none; width: 0.5em; height: 0.5em; }
 .huddle-far-name > span:last-child { overflow: hidden; text-overflow: ellipsis; }

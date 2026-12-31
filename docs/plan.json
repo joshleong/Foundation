@@ -4715,6 +4715,15 @@
       "body": "Josh, 2026-12-28: \"I don't love the sign in pages on the server ... make login more enjoyable both on the desktop client and the web ... ask if possible which chrome client the user wants to login with\". Done: the year ring, the browser's pages on both servers, the profile list in the desktop app (a link to copy on the web), loading figures. To look at: a real Google sign-in from the installed app into each of two profiles. docs/evidence/2026-12-28_sign-in-and-loading/"
     },
     {
+      "id": "colour-and-pace",
+      "title": "ChatForm's people in primary colours, grids that come in at once, a smoother zoom, the UL cards and energy lines",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-31: \"make the colors more primary again and keep the eyes black\", \"un-invite people by clicking on them again\", \"tab selector can be a little clearer\", \"loaders, or silhouettes\", \"zooming we still need to improve performance\", \"better design for the UL cards and data connections\", \"go back to energy lines\". Built: SPEC §3, docs/evidence/2026-12-31_colour-and-pace/. For a person to check: the installed app (its ChatForm icon, and how quick a grid is from the team's server), and the energy lines on a real grid. Needs a file: the better Airform CAD, its parts named by part number, dropped on the grid (odu-model-on-airform-grid)."
+    },
+    {
       "id": "physical-delight",
       "title": "Physical delight: cards, sections, the huddle, data in motion, the timeline",
       "kind": "plan",

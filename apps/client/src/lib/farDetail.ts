@@ -19,7 +19,7 @@
  * the camera moves; the others are marked as they come near it, or one at a time once the zoom rests.
  */
 import { FLOWFORM } from "../backend/line";
-import { inkFit } from "../ink/surface";
+import { inkFit, inkTurn } from "../ink/surface";
 import { prefersReducedMotion } from "../physics/spring";
 import { camera, onCamera, paintsScaledLayersInFull } from "../state/camera";
 import { CONTENT_PAD } from "../state/store";
@@ -32,8 +32,9 @@ export const FAR_WORDS_BACK = 0.56;
 /** names grow to stay about this share of their own size on screen, up to FAR_NAME_MAX times */
 const FAR_NAME_AT = 0.86;
 export const FAR_NAME_MAX = 4;
-/** how many steps a name grows in, each about 12 % (far-detail.css has a rule for each, and eases between them) */
-export const NAME_STEPS = 12;
+/** how many steps a name grows in, each about 6 % (far-detail.css has a rule for each). A step is set as it is, not eased
+ *  to: easing twelve larger ones set every name on the grid in type again on every frame of a zoom (2026-12-31) */
+export const NAME_STEPS = 24;
 const STEP = FAR_NAME_MAX ** (1 / NAME_STEPS);
 /** what rests goes in --dur-press and the names come in --dur-quick (tokens.css; far-detail.css) */
 export const TURN_OUT_MS = 80;
@@ -87,6 +88,7 @@ function drawFar(e: Entry) {
   if (e.far === e.want) return;
   e.far = e.want;
   setAttr(e.el, "data-far", e.far ? "1" : null);
+  inkTurn(e.el);
   if (!e.far) setStep(e, "k", 0);
 }
 

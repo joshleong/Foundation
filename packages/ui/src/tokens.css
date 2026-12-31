@@ -120,17 +120,23 @@
   --color-people-5: #d9433f;
   --color-people-ink: #15142b;
 
-  /* ChatForm clay, portrait choices and launcher mark. Presence keeps the people tokens. */
+  /* the people of ChatForm (2026-12-31, Josh: "make the colors more primary again and keep the eyes black"): the coats of
+     a huddle's figures, the portrait choices and the mark. Red, yellow and blue first, five more between them, the same by
+     day and by night, and one black for every eye, mouth and head of hair. Presence keeps the people tokens */
+  --color-chat-blue: #2f74e6;
+  --color-chat-orange: #f6821f;
+  --color-chat-green: #24a65a;
+  --color-chat-yellow: #ffcd05;
+  --color-chat-pink: #f58fb5;
+  --color-chat-red: #e8392f;
+  --color-chat-sky: #63bdf2;
+  --color-chat-lime: #a6d234;
+  --color-chat-ink: #12110f;
+  /* its sign-in card: Josh's navy and gold (2026-12-30) */
   --color-chat-navy: #002868;
-  --color-chat-cobalt: #003e82;
   --color-chat-ocean: #00539d;
   --color-chat-gold: #ffc400;
-  --color-chat-yellow: #ffd400;
-  --color-chat-blue: #3378b7;
-  --color-chat-sky: #94c8ef;
-  --color-chat-butter: #ffe68c;
   --color-chat-paper: #f6f3ec;
-  --color-chat-hair: #081831;
   /* the light on them and the shade under it (2026-12-23), laid over any of the six */
   --color-people-shine: #ffffff;
   --color-people-shade: #15142b;
@@ -140,10 +146,6 @@
   --color-people-blank-ink: color-mix(in srgb, var(--color-frost) 46%, var(--color-raise));
   --color-wire: var(--color-pulse);
   --color-wire-formula: var(--color-ok);
-  /* data in motion (2026-12-28): the two marks every line carries, an amber lead that says which way and a coral body
-     that says how much; the third wears its type's own tone. Seen only while something moves */
-  --flow-lead: color-mix(in srgb, #f0ab52 calc(var(--night-hard) * 100%), #dc9742);
-  --flow-body: color-mix(in srgb, #e2636c calc(var(--night-hard) * 100%), #cd505a);
 
   /* a city from above (2026-12-23, apps/client/src/city): two fixed palettes, painted to a canvas, the one cross-faded
      to the other with the orb. By day an aerial photograph on the grid's own paper; by night graphite, and every
@@ -444,6 +446,8 @@
   --glass-fill-quiet: color-mix(in srgb, var(--color-abyss) 48%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
   --glass-blur: blur(18px) saturate(1.4);
+  /* glass that takes the grid's paper for its colour (the top bar): saturated, the paper went yellow */
+  --glass-blur-paper: blur(18px);
   /* Keep card edges visible, with extra tint at night for white images behind light text. */
   --pane-fill: color-mix(in srgb, var(--color-void) calc(58% + var(--night-hard) * 8%), transparent);
   --pane-blur: blur(4px);

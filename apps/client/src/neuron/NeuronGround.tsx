@@ -2,7 +2,8 @@
 
 import { useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { onLook } from "@foundation/ui";
-import { PASS_S, flowEase } from "../shell/flowScore";
+import { flowEase, passOf } from "../shell/flowScore";
+import { walkOf } from "../shell/pathWalk";
 import { bedOf, swellAt, type Dot, type GroundRoad } from "./ground";
 
 export interface GroundHandle {
@@ -17,7 +18,7 @@ const MOST = 9_000_000;
 
 export function NeuronGround({ ref }: { ref: React.Ref<GroundHandle> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const beds = useRef(new Map<string, { key: string; tone: string; live: boolean; dots: Dot[] }>());
+  const beds = useRef(new Map<string, { key: string; tone: string; live: boolean; /** seconds the light takes along it */ pass: number; dots: Dot[] }>());
   const pulses = useRef(new Map<string, number>());
   const ink = useRef(new Map<string, string>());
   const frame = useRef(0);
@@ -48,7 +49,7 @@ export function NeuronGround({ ref }: { ref: React.Ref<GroundHandle> }) {
     const now = performance.now();
     for (const [id, bed] of beds.current) {
       const at = pulses.current.get(id);
-      const run = at === undefined ? -1 : (now - at) / 1000 / PASS_S;
+      const run = at === undefined ? -1 : (now - at) / 1000 / bed.pass;
       if (run > 1.15) pulses.current.delete(id);
       const front = run < 0 ? -1 : run >= 1 ? run : flowEase(run);
       g.fillStyle = inkOf(bed.live ? bed.tone : "var(--color-dim)");
@@ -78,7 +79,7 @@ export function NeuronGround({ ref }: { ref: React.Ref<GroundHandle> }) {
         const key = `${r.d}|${r.dx ?? 0}|${r.live}|${r.amount}|${r.clear ? `${r.clear.x},${r.clear.y},${r.clear.w}` : ""}`;
         const was = beds.current.get(r.id);
         if (was?.key === key) was.tone = r.tone;
-        else beds.current.set(r.id, { key, tone: r.tone, live: r.live, dots: bedOf(r) });
+        else beds.current.set(r.id, { key, tone: r.tone, live: r.live, pass: passOf(walkOf(r.d)?.length ?? 0), dots: bedOf(r) });
       }
       soon();
     },

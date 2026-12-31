@@ -248,11 +248,11 @@ function TraySpecimen() {
     { id: "u_tom", name: "Tom Reyes", kind: "person" as const, detail: "online" },
   ];
   const states: Array<[string, CallTrayProps]> = [
-    ["two in the call, one invited, one coming, one who can't now", { ...base, name: "Design huddle", status: "Ada Lovelace, Kai Moreno", inCall: [{ name: "Ada Lovelace" }, { name: "Kai Moreno" }], invite: { rows, standing: id => ({ u_ivo: "invited", u_lea: "accepted", u_tom: "declined" } as const)[id] ?? "invite", onInvite: none } }],
-    ["waiting, muted, recording, sound off", { ...base, face: <span>…</span>, mic: false, sound: false, cam: false, rec: "Recording — started by Ada Lovelace", name: "Strut review", status: "Waiting for others", inCall: [], invite: { rows: rows.slice(0, 3), standing: () => "invite", onInvite: none } }],
+    ["two in the call, one invited, one coming, one who can't now", { ...base, name: "Design huddle", status: "Ada Lovelace, Kai Moreno", inCall: [{ name: "Ada Lovelace" }, { name: "Kai Moreno" }], invite: { rows, standing: id => ({ u_ivo: "invited", u_lea: "accepted", u_tom: "declined" } as const)[id] ?? "invite", onInvite: none, onTakeBack: none } }],
+    ["waiting, muted, recording, sound off", { ...base, face: <span>…</span>, mic: false, sound: false, cam: false, rec: "Recording — started by Ada Lovelace", name: "Strut review", status: "Waiting for others", inCall: [], invite: { rows: rows.slice(0, 3), standing: () => "invite", onInvite: none, onTakeBack: none } }],
     ["your second device", { ...base, name: "Design huddle", status: "Your other device", listen: { on: false, toggle: none }, inCall: [{ name: "Ada Lovelace" }], invite: null }],
-    ["a camera that can move, aimed", { ...base, cam: true, name: "Design huddle", status: "Ada Lovelace", inCall: [{ name: "Ada Lovelace" }], invite: { rows, standing: () => "invite", onInvite: none }, aim: { mover: SAMPLE_CAMERA, picture: null }, aiming: true }],
-    ["an Insta360 Link in the desktop app, following", { ...base, cam: true, name: "Design huddle", status: "Ada Lovelace", inCall: [{ name: "Ada Lovelace" }], invite: { rows, standing: () => "invite", onInvite: none }, aim: { mover: SAMPLE_LINK, picture: null }, aiming: true }],
+    ["a camera that can move, aimed", { ...base, cam: true, name: "Design huddle", status: "Ada Lovelace", inCall: [{ name: "Ada Lovelace" }], invite: { rows, standing: () => "invite", onInvite: none, onTakeBack: none }, aim: { mover: SAMPLE_CAMERA, picture: null }, aiming: true }],
+    ["an Insta360 Link in the desktop app, following", { ...base, cam: true, name: "Design huddle", status: "Ada Lovelace", inCall: [{ name: "Ada Lovelace" }], invite: { rows, standing: () => "invite", onInvite: none, onTakeBack: none }, aim: { mover: SAMPLE_LINK, picture: null }, aiming: true }],
     ["a channel's huddle, sharing the screen", { ...base, screen: true, cam: true, name: "#design", status: "Kai Moreno", inCall: [{ name: "Kai Moreno" }], invite: null }],
   ];
   return (

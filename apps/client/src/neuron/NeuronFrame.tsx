@@ -31,11 +31,11 @@ import { Spring, type SpringConfig } from "../physics/spring";
 import type { NeuronEnd, NeuronLane, NeuronMake, NeuronModel, NeuronSubject, NeuronSystem, NeuronTemplate } from "./model";
 import type { WireEntry } from "./history";
 import { clampTo, curvePath, fieldBottom, floatNodes, portYs, type P } from "./roads";
-import { vehicleOf, VEHICLE_SHAPES, type Vehicle } from "./vehicles";
+import { vehicleOf, VEHICLE_SHAPES } from "./vehicles";
 import { fieldsOf } from "./carries";
 import type { GroundRoad } from "./ground";
 import { playFlow } from "../shell/flowPlayer";
-import { PASS_S, amountOf, type Amount } from "../shell/flowScore";
+import { amountOf, passOf, type Amount } from "../shell/flowScore";
 import { sameValue } from "@foundation/protocol";
 import { arrivedWords } from "../shell/deliveries";
 import { NeuronGround, type GroundHandle } from "./NeuronGround";
@@ -295,6 +295,8 @@ function fitWords(tp: SVGTextPathElement, words: { type?: string; text: string }
 const CROWD = 4;
 /** the view's own entrance is over before what is on the wires comes in, ms */
 const OPENING = 1100;
+/** about how long a road is, px: when the next one sets off is timed by it */
+const ROAD_PX = 420;
 interface NodeSpec {
   id: string;
   side: "in" | "out";
@@ -1393,7 +1395,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
     const now = new Map<string, unknown>([...lanes.map((l) => [`${l.dir}:${l.id}`, l.value] as const), ...m.wires.map((l) => [l.id, l.value] as const)]);
     const was = seen.current;
     seen.current = now;
-    const leg = PASS_S * 1000 * 0.72;
+    // the next line sets off as the light on this one comes home, on a road of the usual length
+    const leg = passOf(ROAD_PX) * 1000 * 0.8;
     const run = (id: string, at: number) => {
       if (id.startsWith("in:")) {
         send(id, at);
@@ -1436,7 +1439,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
         awake: `${line}.is-live:is(.is-sending, .is-hot)`,
         path,
         host: ".neuron-road-traffic",
-        score: (road) => ({ kind: road.dataset.vehicle as Vehicle, amount: (Number(road.dataset.amount) || null) as Amount | null }),
+        score: (road) => ({ amount: (Number(road.dataset.amount) || null) as Amount | null }),
       });
     const stops = [play(svg, ".neuron-road", ".neuron-road-core"), ...(linksEl.current ? [play(linksEl.current, ".neuron-link-run", ".neuron-link")] : [])];
     return () => {

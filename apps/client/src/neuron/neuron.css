@@ -605,18 +605,6 @@
   stroke: var(--neuron-ground);
   stroke-width: 1;
 }
-:is(.neuron-road, .neuron-link-run, .plan-wire) .flow-line {
-  stroke-width: 2;
-}
-:is(.neuron-road, .neuron-link-run, .plan-wire) .flow-body {
-  stroke: var(--flow-body);
-  stroke-width: 5;
-  stroke-linecap: butt;
-}
-:is(.neuron-road, .neuron-link-run, .plan-wire) .flow-mark {
-  stroke: var(--neuron-ground);
-  stroke-width: 1;
-}
 .neuron-road-traffic {
   animation: neuron-fade-in 500ms var(--ease-out-soft) both;
   animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 860ms);

@@ -12,7 +12,7 @@ import { inTone, toneOf } from "../shell/ports";
 import { CardFace } from "./CardFace";
 import type { NeuronModel, NeuronSubject } from "./model";
 import { planGates, planLayout, planWire } from "./plan";
-import { vehicleOf, type Vehicle } from "./vehicles";
+import { vehicleOf } from "./vehicles";
 
 const MAX_H = 420;
 /** a card drawn smaller than this has room for its name only, then only its mark */
@@ -43,7 +43,7 @@ export function NeuronPlan({ model: m, glyph, hot, sending, onSubject }: { model
       awake: ".plan-wire.is-live:is(.is-sending, .is-hot)",
       path: ".plan-wire-line",
       host: ".plan-wire-traffic",
-      score: (g) => ({ kind: g.dataset.vehicle as Vehicle, amount: (Number(g.dataset.amount) || null) as Amount | null }),
+      score: (g) => ({ amount: (Number(g.dataset.amount) || null) as Amount | null }),
       scale: () => 0.72,
     });
   }, []);

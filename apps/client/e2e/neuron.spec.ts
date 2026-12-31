@@ -216,7 +216,7 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     await expect(view.locator('g.neuron-road[data-road="in:l1"] .neuron-parked')).toHaveCount(1);
     // and its road runs while it is looked at
     await expect(view.locator('g.neuron-road[data-road="in:l1"] .flow-train')).toHaveCount(1);
-    const at = () => view.locator('g.neuron-road[data-road="in:l1"] .flow-line').getAttribute("stroke-dasharray");
+    const at = () => view.locator('g.neuron-road[data-road="in:l1"] .flow-light.is-tip').getAttribute("stroke-dashoffset");
     const p0 = await at();
     await expect.poll(at, { message: "what rides it moves" }).not.toBe(p0);
     await settle(ada, 700);
