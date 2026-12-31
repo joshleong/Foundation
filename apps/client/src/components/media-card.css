@@ -490,27 +490,12 @@ body.is-viewer .media-pile > i {
 .media-grabber {
   display: block;
   width: 40px;
-  height: 9px;
+  height: var(--pull-height);
   border-radius: var(--radius-pill);
-  /* see-through glass with one slit along its middle for the grip (2026-12-10, Josh: "make it slightly transparent";
-     then "the dots I think can be a bar or slit instead, make that more blurry and glass morphism like"): a dark
-     line with a light one under it, cut into the glass, over a stronger blur */
-  background:
-    linear-gradient(
-        color-mix(in srgb, var(--color-room-shade) 30%, transparent) 0 1px,
-        color-mix(in srgb, var(--color-over-room) 55%, transparent) 1px 2px
-      )
-      center / 55% 2px no-repeat,
-    color-mix(in srgb, var(--color-over-room) 30%, transparent);
+  background: var(--pull-fill);
+  box-shadow: var(--shadow-pull);
   -webkit-backdrop-filter: blur(14px) saturate(1.7) brightness(1.15);
   backdrop-filter: blur(14px) saturate(1.7) brightness(1.15);
-  /* still glass, with more contrast (2026-12-10, Josh: "too light, perhaps we add a little more contrast"): a thin dark
-     rim and a faint shade under it, so it reads on a pale picture as on a dark one */
-  /* a hairline rim and barely any shade under it (2026-12-10, Josh: "don't give it such a deep dropshadow") */
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--color-over-room) 70%, transparent),
-    0 0 0 0.5px color-mix(in srgb, var(--color-room-shade) 28%, transparent),
-    0 0.5px 1px color-mix(in srgb, var(--color-room-shade) 16%, transparent);
   transition:
     width var(--dur-pane) var(--ease-spring),
     translate var(--dur-pane) var(--ease-spring);
@@ -593,7 +578,11 @@ body.is-viewer .media-pile > i {
     animation: none;
   }
 }
-.media-take:hover .media-grabber,
+@media (hover: hover) {
+  .media-take:hover .media-grabber {
+    width: 50px;
+  }
+}
 .media-take:focus-visible .media-grabber,
 .media-host.is-lift .media-grabber {
   width: 50px;

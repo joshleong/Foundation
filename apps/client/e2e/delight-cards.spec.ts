@@ -88,6 +88,63 @@ for (const tag of ["day", "night"] as const) {
     });
     test.afterAll(async () => context?.close());
 
+    test("hover lifts a note over its neighbour without selecting it or changing their order", async () => {
+      await page.evaluate(() => {
+        const g = (window as unknown as Win).__foundation;
+        const { n1, n2 } = g.getState().notes;
+        g.setState({ notes: { n1: { ...n1!, z: 1 }, n2: { ...n2!, x: 236, y: 112, z: 2 } } });
+      });
+      await settle(page, 800);
+      const front = card("n1");
+      const anchor = slot("n1").locator(".frame-anchor");
+      const grip = front.locator(".frame-header .grip");
+      const [a, b] = [(await front.boundingBox())!, (await card("n2").boundingBox())!];
+      const overlap = { x: (a.x + a.width + b.x) / 2, y: (a.y + a.height + b.y) / 2 };
+      const top = () => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-obj-id]")?.getAttribute("data-obj-id"), overlap);
+      const before = (await state()).notes;
+      const home = await anchor.boundingBox();
+      const shadow = () => front.evaluate((el) => getComputedStyle(el).boxShadow);
+      const atRest = await shadow();
+      const capture = (name: string) => page.screenshot({
+        path: `../../docs/evidence/2026-12-30_primitive-hover/${name}-${tag}.png`,
+        clip: { x: a.x - 32, y: a.y - 32, width: b.x + b.width - a.x + 64, height: b.y + b.height - a.y + 72 },
+      });
+      expect(await top()).toBe("n2");
+      await expect(grip).toHaveCSS("opacity", "0");
+      await capture("rest");
+      await page.mouse.move(a.x + a.width / 3, a.y + a.height / 2);
+      await expect(front).toHaveCSS("translate", "0px -2px");
+      await expect(grip).toHaveCSS("opacity", "1");
+      await expect(grip).toHaveCSS("width", "56px");
+      await expect(grip).toHaveCSS("height", "9px");
+      expect(await front.locator(".frame-header").evaluate((el) => getComputedStyle(el, "::before").backgroundImage)).toContain("linear-gradient");
+      expect(await top()).toBe("n1");
+      expect(await shadow()).not.toBe(atRest);
+      expect(await anchor.boundingBox()).toEqual(home);
+      await expect(front.locator(".card-pill")).toBeHidden();
+      await page.mouse.move(overlap.x, overlap.y);
+      await settle(page, 600);
+      expect(await top()).toBe("n1");
+      await capture("hover");
+      await page.mouse.move(8, 420);
+      await expect(front).toHaveCSS("translate", "none");
+      await expect.poll(shadow).toBe(atRest);
+      expect(await top()).toBe("n2");
+      expect((await state()).notes).toEqual(before);
+      expect((await state()).activeObjectId).toBeNull();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      try {
+        await grip.hover();
+        await expect(grip).toHaveCSS("opacity", "1");
+        await expect(front).toHaveCSS("translate", "none");
+        expect(await top()).toBe("n1");
+        await pick("n2");
+        await expect.poll(top, { message: "selected tools stay above hover" }).toBe("n2");
+      } finally {
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+      }
+    });
+
     test("1 · an edge under the pointer draws one line round the card and its tools, and the tools' corner pulls it", async () => {
       await pick("n1");
       const line = slot("n1").locator(".resize-outline");
@@ -97,7 +154,10 @@ for (const tag of ["day", "night"] as const) {
       await expect(line).toHaveCSS("opacity", "1");
       const d = (await line.locator("path").getAttribute("d"))!;
       expect(d.match(/M/g), "one line, not one for each").toHaveLength(1);
-      const pill = (await card("n1").locator(".card-pill").boundingBox())!;
+      // ResizeOutline draws again after the corner tools finish their entrance.
+      const tools = card("n1").locator(".card-pill");
+      await tools.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)).then(() => undefined));
+      const pill = (await tools.boundingBox())!;
       const drawn = (await line.locator("path").boundingBox())!;
       expect(Math.abs(drawn.x + drawn.width - (pill.x + pill.width)), "out round the tools").toBeLessThan(5);
       expect(Math.abs(drawn.y + drawn.height - (pill.y + pill.height))).toBeLessThan(5);
@@ -239,6 +299,8 @@ for (const tag of ["day", "night"] as const) {
       await settle(page, 400);
       await shot("05_pile", [id]);
       const tab = card(id).locator("[data-pile-take]");
+      await expect(card(id).locator(".frame-header .grip")).toBeHidden();
+      await expect(tab.locator("i")).toHaveCSS("width", "56px");
       await tab.hover();
       await settle(page, 400);
       await shot("06_pile-tab", [id]);

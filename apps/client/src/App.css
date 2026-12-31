@@ -1506,6 +1506,26 @@ body.rewiring {
 
 /* ============ interaction context ============ */
 
+/* Hover belongs to the stationary anchor. The face moves as a unit, never the saved
+   position or stack order. Keep the selected card and its tools above this preview. */
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-line="beta"]) body:not(.is-presenting, .is-connecting)
+    :is(.frame-anchor:not(.is-pressed, .is-stack-target), .table-anchor, .map-anchor):hover:not(.dragging, .is-resizing, .is-confirming, .is-pinned):not(
+      :has(> :is(.ctx-active, [data-menu-for], :fullscreen, .is-expanded-file, .is-landed), .cn.is-beside)
+    ) {
+    z-index: var(--z-tools);
+    &:is(.obj-slot[data-free] > *) {
+      z-index: calc(var(--z-free-active) - 1);
+    }
+    & > :is(.frame-card, .table-card, .map-card):not(.is-bare, .is-clear, .text-card:not(.has-paper), :has(> .pile-tab:active)) {
+      box-shadow: var(--shadow-hover);
+      @media (prefers-reduced-motion: no-preference) {
+        translate: 0 var(--lift-picked);
+      }
+    }
+  }
+}
+
 /* Selection lifts the face into a faint light, without drawing a carrier. */
 :is(.table-card, .map-card, .frame-card):is(.ctx-active, [data-menu-for]) {
   translate: 0 var(--lift-picked);
@@ -5055,6 +5075,10 @@ body.is-file-drag :is(iframe, webview, embed, object) {
   /* among themselves, by where each is in the stack (ObjectBaseDoc.z, as a rank from SectionView): never by their
      order in the page, which stays as it is while one is carried */
   z-index: calc(var(--z-overlay) + var(--rank, 0));
+}
+/* Floating cards keep selection and its tools above a neighbour's hover. */
+:root:not([data-line="beta"]) .obj-slot[data-float]:not([data-free]) > :is(.frame-anchor, .map-anchor, .table-anchor):is(:has(> .ctx-active), .is-confirming, .is-resizing, .dragging) {
+  z-index: var(--z-header);
 }
 /* Only an intentional selection or gesture changes the free stack order. */
 .obj-slot[data-free] > :is(.frame-anchor, .map-anchor, .table-anchor):is(:has(> .ctx-active), .is-confirming, .is-resizing) {

@@ -122,7 +122,8 @@ test("notes pile, turn, copy as a pile, come off, spread out, and undo", async (
   await stack("n3", "n1");
   expect(await shown()).toEqual(["n3"]);
   await expect(slot("n3").locator(".note-pile > i")).toHaveCount(2);
-  await slot("n3").locator(".frame-header .grip").click();
+  // The title holds the whole pile. Its top pull belongs to just one sheet.
+  await slot("n3").locator(".frame-header .frame-title").click();
   await page.mouse.move(20, 200);
   await settle(page);
   await page.screenshot({ path: `${SHOTS}/pile-day.png` });
@@ -134,7 +135,7 @@ test("notes pile, turn, copy as a pile, come off, spread out, and undo", async (
   await page.locator("[data-pile-count]").click();
   expect(await shown()).toEqual(["n2"]);
   // copied whole
-  await slot("n2").locator(".frame-header .grip").click();
+  await slot("n2").locator(".frame-header .frame-title").click();
   await page.keyboard.press("Control+d");
   await expect.poll(async () => Object.keys(await notes()).length).toBe(6);
   await expect.poll(async () => (await shown()).length).toBe(2);
@@ -142,7 +143,7 @@ test("notes pile, turn, copy as a pile, come off, spread out, and undo", async (
   await expect.poll(async () => Object.keys(await notes()).length).toBe(3);
   // the top one comes off from More, and the next stands under it; put back, the pile is spread out
   const more = (name: RegExp) => page.locator(".context-menu").getByRole("button", { name });
-  await slot("n2").locator(".frame-header .grip").click();
+  await slot("n2").locator(".frame-header .frame-title").click();
   await page.locator("[data-card-more]").click();
   await more(/Take this note off/).click();
   await expect.poll(async () => (await shown()).length).toBe(2);
@@ -166,7 +167,7 @@ test("in cells a note on another's middle piles, and at its edge it goes beside"
 
 test("a picked card's light, at night", async () => {
   await stack("n1", "n2");
-  await slot("n1").locator(".frame-header .grip").click();
+  await slot("n1").locator(".frame-header .frame-title").click();
   await page.mouse.move(20, 200);
   await settle(page);
   await page.screenshot({ path: `${SHOTS}/pile-night.png` });

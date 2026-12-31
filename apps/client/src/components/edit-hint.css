@@ -78,49 +78,52 @@
   display: none;
 }
 
-/* The top of a note is where a hand takes it: under the pointer the strip darkens a little, its two bars draw out and
-   the room between its name and its maker shows its grain. Nothing in it moves. */
+/* The whole header still drags. Its pull straddles the edge, clear of the title and byline.
+   On a pile the existing button takes its place and peels just the top sheet. */
+:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header {
+  padding-inline-start: var(--space-5);
+}
 :root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header::before {
   content: "";
   position: absolute;
   z-index: var(--z-behind);
   inset: 0;
   border-radius: inherit;
-  background: color-mix(in srgb, var(--color-frost) 5%, transparent);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--color-frost) 9%, transparent), transparent);
   opacity: 0;
   transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
-:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header::after {
-  content: "";
-  order: 1;
-  flex: 1;
-  min-width: 0;
-  height: var(--space-4);
-  background: radial-gradient(circle, color-mix(in srgb, var(--color-frost) 34%, transparent) 0.8px, transparent 1.2px) 0 0 / 6px 6px;
-  mask: linear-gradient(to right, transparent, currentColor var(--space-6), currentColor calc(100% - var(--space-6)), transparent);
+:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header > .grip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% -50%;
+  width: var(--note-pull-width);
+  height: var(--pull-height);
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background: var(--pull-fill);
+  box-shadow: var(--shadow-pull);
   opacity: 0;
-  transition: opacity var(--dur-quick) var(--ease-out-soft);
+  transition: opacity var(--dur-quick) var(--ease-out-soft), scale var(--dur-pane) var(--ease-spring);
 }
-:root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header > :is(.card-maker, .agent-pill) {
-  order: 2;
+:root:not([data-line="beta"]) .note-card:not(.is-bare) > .frame-header > .grip > span,
+:root:not([data-line="beta"]) .note-card:has(> .pile-tab) > .frame-header > .grip {
+  display: none;
 }
-.frame-card.note-card:not(.is-bare) > .frame-header > .grip > span {
-  transition: scale var(--dur-pane) var(--ease-spring);
-}
-.frame-anchor:is(.is-pressed, .dragging) > .frame-card.note-card:not(.is-bare) > .frame-header::before,
-.frame-anchor:is(.is-pressed, .dragging) > .frame-card.note-card:not(.is-bare) > .frame-header::after {
+:root:not([data-line="beta"]) .frame-anchor:is(.is-pressed, .dragging) > .note-card:not(.is-bare) > .frame-header::before,
+:root:not([data-line="beta"]) .frame-anchor:is(.is-pressed, .dragging) > .note-card:not(.is-bare) > .frame-header > .grip {
   opacity: 1;
 }
-@media (hover: hover) {
-  .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header::before,
-  .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header::after {
-    opacity: 1;
-  }
-  :root:not([data-line="beta"]) .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header > .grip {
-    opacity: 0.9;
-  }
-  :root:not([data-line="beta"]) .frame-anchor:hover > .frame-card.note-card:not(.is-bare) > .frame-header > .grip > span {
-    scale: 1.2 1;
+@media (pointer: fine) {
+  @media (hover: hover) {
+    :root:not([data-line="beta"]) .frame-anchor:hover > .note-card:not(.is-bare) > .frame-header::before,
+    :root:not([data-line="beta"]) .frame-anchor:hover > .note-card:not(.is-bare) > .frame-header > .grip {
+      opacity: 1;
+    }
+    :root:not([data-line="beta"]) .note-card:not(.is-bare) > .frame-header > .grip:hover {
+      scale: 1.14 1;
+    }
   }
 }
 /* pressed by its face, the sheet gives a little before it comes up into the hand */
@@ -130,7 +133,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .edit-hint > span,
-  .frame-card.note-card > .frame-header > .grip > span,
+  :root:not([data-line="beta"]) .frame-card.note-card:not(.is-bare) > .frame-header > .grip,
   .frame-anchor.is-pressed > .frame-card {
     transition: none;
   }

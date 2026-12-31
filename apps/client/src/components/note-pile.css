@@ -115,13 +115,11 @@
   transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
 .pile-tab > i {
-  width: 44px;
-  height: 10px;
+  width: var(--note-pull-width);
+  height: var(--pull-height);
   border-radius: var(--radius-pill);
-  background:
-    linear-gradient(var(--color-mist), var(--color-mist)) center / 50% 2px no-repeat,
-    var(--color-raise);
-  box-shadow: var(--shadow-line-strong), var(--shadow-pill);
+  background: var(--pull-fill);
+  box-shadow: var(--shadow-pull);
   transition: scale var(--dur-pane) var(--ease-spring);
 }
 .pile-tab > span {
@@ -169,7 +167,7 @@
     scale: 1.14 1;
   }
 }
-/* pressed, the top note comes up off the ones under it (it keeps still under the pointer, as a picture does) */
+/* pressed, the top note comes up off the ones under it */
 .frame-anchor:not(.dragging) > .frame-card:has(> .pile-tab:active) {
   rotate: -0.8deg;
   translate: 0 calc(-1 * var(--space-2));

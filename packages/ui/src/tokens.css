@@ -464,6 +464,19 @@
   /* Grid card titles, floating tools and resize feedback. */
   --card-resize-glass: color-mix(in srgb, #9edaff calc(56% - 16% * var(--night)), transparent);
   --card-bar-h: 36px;
+  /* The slit and fine rim are the same on a picture and a note. Only pictures blur the content below. */
+  --pull-height: 9px;
+  --note-pull-width: calc(var(--space-7) + var(--space-6));
+  --pull-fill:
+    linear-gradient(
+      color-mix(in srgb, var(--color-room-shade) 30%, transparent) 0 1px,
+      color-mix(in srgb, var(--color-over-room) 55%, transparent) 1px 2px
+    ) center / 55% 2px no-repeat,
+    color-mix(in srgb, var(--color-over-room) 30%, transparent);
+  --shadow-pull:
+    inset 0 1px 0 color-mix(in srgb, var(--color-over-room) 70%, transparent),
+    0 0 0 0.5px color-mix(in srgb, var(--color-room-shade) 28%, transparent),
+    0 0.5px 1px color-mix(in srgb, var(--color-room-shade) 16%, transparent);
   --card-button: 30px;
   --card-tools-h: 40px;
   /* a card's tools reach this far past its right edge: the gap between two cards */

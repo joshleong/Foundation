@@ -4668,6 +4668,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-28: \"Let's bring back some of those delightful physical details to the cards and all the primitives like this\". Built: SPEC §3, docs/evidence/2026-12-28_flow-motion/ and the four 2026-12-28_delight-* folders. For a person to check: a real huddle's people in the ring, how a pile feels to pull apart, the installed app, and frame rate on a real GPU. Not done: Rhai scripts driving the motion."
+    },
+    {
+      "id": "primitive-hover",
+      "title": "Lift cards on hover and give notes one pull handle",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Raise a card above resting neighbours while the pointer is over it. Replace the dotted note header with a soft gradient and a longer version of the picture pull. Keep the saved order, selection and stack gestures intact."
     }
   ]
 }

@@ -175,7 +175,7 @@ const CEILINGS: Record<keyof typeof counts, number> = {
   offScaleSpacing: 521,
   offScaleFontSize: 0,
   offScaleRadius: 6,
-  rawBoxShadow: 388,
+  rawBoxShadow: 387,
   rawDuration: 199,
   rawEasing: 75,
   importantDecls: 58,

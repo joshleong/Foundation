@@ -61,8 +61,8 @@ export function DelightCardsDemo() {
           <div className="effect-label">The pointer on an edge: one line round the card and its tools. The tools' outer corner pulls it too.</div>
         </div>
         <div className="oncall-cell">
-          <Sheet name="Bearings" line="Point at it: the top shows its grain, and it says how to write in it." />
-          <div className="effect-label">A note is picked up anywhere on its face. Double-click, or Enter when it is picked, to write.</div>
+          <Sheet name="Bearings" line="Check the bearing fit before Friday." />
+          <div className="effect-label">Hover to lift the note. Drag the top handle or the face to move it. Double-click to edit.</div>
         </div>
         <div className="oncall-cell">
           <Sheet name="Quote" line="Held over by another note." state="is-stack-target" />

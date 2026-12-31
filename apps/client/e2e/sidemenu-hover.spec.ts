@@ -1,5 +1,5 @@
 /**
- * A card stays still under the pointer. A grid in the side menu has a right-click menu:
+ * A card lifts under the pointer and settles on leave. A grid in the side menu has a right-click menu:
  * open, rename where it stands (no box), a new grid inside, a copy, its link, bring to the top, archive (never deleted)
  * and Archived grids to bring it back.
  */
@@ -15,7 +15,7 @@ function appearance(el: Element) {
 }
 
 for (const scheme of ["dark", "light"] as const) {
-  test(`cards stay still on hover and grids keep their menu, ${scheme}`, async ({ browser }, info) => {
+  test(`cards lift on hover and grids keep their menu, ${scheme}`, async ({ browser }, info) => {
     test.setTimeout(180_000);
     const p = await person(browser, "Ada Test", `ada-menu-${scheme}@normal.dev`, "company", { colorScheme: scheme, deviceScaleFactor: 2, extraHTTPHeaders: { origin: CLIENT } });
     const page = p.page;
@@ -40,13 +40,17 @@ for (const scheme of ["dark", "light"] as const) {
     for (const card of [note, table]) {
       const before = await card.evaluate(appearance);
       await card.hover();
-      // Catch both a brief lift and a change left in place after the transition.
-      await settle(page, 100);
-      expect(await card.evaluate(appearance)).toEqual(before);
-      await settle(page, 350);
-      expect(await card.evaluate(appearance)).toEqual(before);
+      await expect(card).toHaveCSS("translate", "0px -2px");
+      const hover = await card.evaluate(appearance);
+      expect(hover.y).toBeLessThan(before.y);
+      expect(hover.boxShadow).not.toBe(before.boxShadow);
+      expect(hover).toEqual({ ...before, y: hover.y, translate: "0px -2px", boxShadow: hover.boxShadow });
       await expect(card.locator(":scope > .card-pill")).toBeHidden();
+      await page.mouse.move(4, 450);
+      await expect.poll(() => card.evaluate(appearance)).toEqual(before);
     }
+    await table.hover();
+    await settle(page, 450);
     const b = (await table.boundingBox())!;
     await page.screenshot({ path: info.outputPath(`01_table-hover-${scheme}.png`), clip: { x: b.x - 40, y: b.y - 80, width: b.width + 80, height: b.height + 140 } });
 

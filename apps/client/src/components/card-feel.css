@@ -1,6 +1,4 @@
-/* How a card feels in the hand (ObjectFrame.tsx; DESIGN.md §1.5 and §6): a sheet of paper on paper. Pointed
-   at, it keeps still, its shade too (e2e/corner-tools.spec.ts); let go, it lands on a spring instead of stopping dead; a button on
-   its tools gives under the finger. The Beta line keeps its own. */
+/* The anchor owns hover (App.css). Ease the face into the hand and settle on release. */
 :root:not([data-line="beta"]) :is(.frame-anchor, .table-anchor:not(.is-pinned), .map-anchor):not(.dragging, .is-pressed, .is-stack-target) > :is(.frame-card, .table-card, .map-card) {
   transition:
     scale var(--dur-lift) var(--ease-settle),
@@ -19,6 +17,11 @@
   scale: 0.985;
 }
 @media (prefers-reduced-motion: reduce) {
+  /* The global 1 ms duration also applies to the default transition-property: all.
+     Layer changes must take effect on the hit-test frame, even at a free card's high rank. */
+  :root:not([data-line="beta"]) :is(.frame-anchor, .table-anchor, .map-anchor) {
+    transition-property: none;
+  }
   :root:not([data-line="beta"]) :is(.frame-anchor, .table-anchor:not(.is-pinned), .map-anchor):not(.dragging, .is-pressed, .is-stack-target) > :is(.frame-card, .table-card, .map-card),
   :root:not([data-line="beta"]) .card-pill > .icon-btn {
     transition: none;
