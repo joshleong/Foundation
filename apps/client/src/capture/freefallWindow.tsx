@@ -50,8 +50,9 @@ function NoteWindow() {
   const words = run && spoken(run);
   const key = run && words ? `${run.id}.${words.count}.${run.state}` : "";
   useLayoutEffect(() => {
-    void freefallNote(key ? box.current!.offsetHeight : 0).catch(() => {});
-  }, [key]);
+    // it isn't up: the words are being read in the clipboard, and are not said again when that is put away
+    void freefallNote(key ? box.current!.offsetHeight : 0).then((up) => !up && setRun((was) => (was === run ? null : was)), () => {});
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!key || held) return;
     const t = window.setTimeout(() => setRun(null), readFor(words!.text));

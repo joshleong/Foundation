@@ -21,7 +21,7 @@ import { ClipEditor } from "./ClipEditor";
 import { Deck } from "./Deck";
 import { mayBring, pictures, readBrought, type Brought } from "./dropIn";
 import { CaptureGlyph, DownloadGlyph, FolderGlyph, MeetingGlyph, NoteGlyph, ToGridGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
-import { useFreefall } from "./freefall";
+import { freefallWatch, useFreefall } from "./freefall";
 import { FreefallPane } from "./FreefallPane";
 import { useGridSync } from "./gridSync";
 import { LiveNotes, SureButton } from "./LiveTake";
@@ -384,6 +384,13 @@ export function ClipBoard({ head, area = true, alone = false, vault, address }: 
   const reach = useReach();
   const room = useRoomScreens(shown && !live && !shell?.carried, unfolded === "screens");
   const freefall = useFreefall(!!shell?.freefall);
+  // told the moment it is put away, not when it has folded: what Freefall says next comes up over the taskbar
+  const reading = !!shell?.freefall && unfolded === "freefall" && !live;
+  useEffect(() => {
+    if (!reading) return;
+    void freefallWatch(true);
+    return () => void freefallWatch(false);
+  }, [reading]);
   const tabs = TABS.filter((t) => (t.id === "received" ? send.available : t.id === "vault" ? !!shell?.vault : true));
   // Received or Vault was chosen in the desktop app; in a browser tab they aren't there
   const tab: Tab = tabs.some((t) => t.id === chosen) ? chosen : "image";

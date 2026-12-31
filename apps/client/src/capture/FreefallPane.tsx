@@ -5,9 +5,9 @@
  * What it is doing now, a line for each thing it saw, thought, said and would press, with Stop; then a place to ask;
  * then what it did before. Put away, it goes on, and what it says comes up over the taskbar (freefallWindow.tsx).
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { dayTime } from "./clip";
-import { freefallClear, freefallStart, freefallStop, freefallWatch } from "./freefall";
+import { freefallClear, freefallStart, freefallStop } from "./freefall";
 import { plainly, type FreefallModel, type Run, type Step } from "./freefallRun";
 import { SureButton } from "./LiveTake";
 import { AgentGlyph, CloseGlyph, StopGlyph, TrashGlyph } from "../shell/glyphs";
@@ -71,10 +71,6 @@ export function FreefallPane({ runs, onAway }: { runs: Run[]; onAway: () => void
   const [model, setModel] = useState<FreefallModel>("practice");
   const [said, setSaid] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
-  useEffect(() => {
-    void freefallWatch(true);
-    return () => void freefallWatch(false);
-  }, []);
   const [now, ...rest] = runs;
   const running = now?.state === "running";
   const start = () => {

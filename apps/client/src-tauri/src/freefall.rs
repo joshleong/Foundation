@@ -17,11 +17,11 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 /// the window its words come up in
 pub const NOTE: &str = "freefall";
-pub const NOTE_W: f64 = 380.0;
+pub const NOTE_W: f64 = 380.0; // freefall.css says the same
 const LOOK: Duration = Duration::from_millis(150);
 /// as many runs as the history shows
 const KEPT: usize = 50;
@@ -329,32 +329,62 @@ pub fn freefall_watch(app: AppHandle, on: bool) {
 /// at the work area's bottom left: over the taskbar where that is at the bottom, beside it where it isn't
 fn note_at(area: (i32, i32, u32, u32), scale: f64, height: f64) -> (i32, i32, u32, u32) {
     let (x, y, aw, ah) = area;
-    let w = ((NOTE_W * scale).round() as u32).min(aw);
-    let h = ((height.clamp(0.0, 600.0) * scale).round() as u32).min(ah);
+    let w = ((NOTE_W * scale.clamp(0.5, 8.0)).round() as u32).min(aw);
+    let h = ((height.clamp(0.0, 600.0) * scale.clamp(0.5, 8.0)).round() as u32).min(ah);
     (x, y + (ah - h) as i32, w, h)
 }
 
+/// Up without being given the keyboard: a person may be typing somewhere else. The system's own calls, since the
+/// toolkit's `show` makes a window the one in front even where it was made not to take the keyboard.
+fn up(w: &WebviewWindow, at: (i32, i32, u32, u32)) -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_SHOWWINDOW};
+        let Ok(h) = w.hwnd() else { return false };
+        unsafe { SetWindowPos(h.0 as HWND, HWND_TOPMOST, at.0, at.1, at.2 as i32, at.3 as i32, SWP_NOACTIVATE | SWP_SHOWWINDOW) != 0 }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = w.set_size(tauri::PhysicalSize::new(at.2, at.3));
+        let _ = w.set_position(tauri::PhysicalPosition::new(at.0, at.1));
+        w.show().is_ok()
+    }
+}
+
+fn away(w: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+        if let Ok(h) = w.hwnd() {
+            unsafe { ShowWindow(h.0 as HWND, SW_HIDE) };
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = w.hide();
+}
+
 /// The note's page has something to show, this high; 0 puts it away. It stays away while the section itself is read.
+/// `ratio` is the page's own pixels to the screen's: larger than the screen's scale where a person reads larger text.
 /// Answers whether it is up.
 #[tauri::command(async)]
-pub fn freefall_note(app: AppHandle, window: WebviewWindow, height: f64) -> bool {
+pub fn freefall_note(app: AppHandle, window: WebviewWindow, height: f64, ratio: f64) -> bool {
     if window.label() != NOTE {
         return false;
     }
     let reading = app.state::<Freefall>().watched.load(Ordering::SeqCst)
         && app.get_webview_window(WIDGET).and_then(|w| w.is_visible().ok()).unwrap_or(false);
     if height <= 0.0 || reading {
-        let _ = window.hide();
+        away(&window);
         return false;
     }
     let Some(m) = app.primary_monitor().ok().flatten() else { return false };
     let area = m.work_area();
-    let (x, y, w, h) = note_at((area.position.x, area.position.y, area.size.width, area.size.height), m.scale_factor(), height);
+    let at = note_at((area.position.x, area.position.y, area.size.width, area.size.height), ratio, height);
     // Freefall looks at the screen: its own words are not part of it
     unseen(&window, true);
-    let _ = window.set_size(PhysicalSize::new(w, h));
-    let _ = window.set_position(PhysicalPosition::new(x, y));
-    window.show().is_ok()
+    up(&window, at)
 }
 
 #[cfg(test)]

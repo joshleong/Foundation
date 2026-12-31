@@ -36,4 +36,4 @@ export const freefallClear = () => invoke<void>("freefall_clear").then(refresh);
 /** its section is on screen or isn't: what it says comes up over the taskbar only while it isn't */
 export const freefallWatch = (on: boolean) => invoke<void>("freefall_watch", { on }).catch(() => {});
 /** the note is this high, or away with 0; answers whether it is up */
-export const freefallNote = (height: number) => invoke<boolean>("freefall_note", { height });
+export const freefallNote = (height: number) => invoke<boolean>("freefall_note", { height, ratio: devicePixelRatio });
