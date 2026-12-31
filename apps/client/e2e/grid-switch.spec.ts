@@ -86,6 +86,33 @@ test("shapes say what each card is, by day and by night", async () => {
   }
 });
 
+test("cards sent to another section while they are still shapes are seen to go there, all of them", async () => {
+  await page.goto(`/?board=${ids[0]}`);
+  await waitLive(page);
+  await settle(page);
+  // the frames are held: no card comes in by itself
+  await page.evaluate(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    const held: FrameRequestCallback[] = [];
+    let open = false;
+    Object.assign(window, { __let: () => { open = true; held.splice(0).forEach((f) => real(f)); } });
+    window.requestAnimationFrame = (f) => (open ? real(f) : (held.push(f), 9e6));
+  });
+  await go(ids[1]);
+  await expect(page.locator(".silhouette.is-note")).toHaveCount(12);
+  const sent = await page.evaluate(async () => {
+    const { gatherCards, getState, seeMoved } = (await import(/* @vite-ignore */ "/src/state/store.ts" as string)) as typeof import("../src/state/store");
+    const s = getState();
+    const [from, to] = ["Second 1", "Second 2"].map((name) => Object.values(s.sections).find((x) => x.name === name)!);
+    const cards = Object.values(s.notes).filter((n) => n.sectionId === from.id).map((n) => n.id);
+    seeMoved(cards, () => void gatherCards(cards, to.id, "grid"));
+    return { cards: cards.length, flying: document.querySelectorAll(".flying > *").length };
+  });
+  expect(sent).toEqual({ cards: 3, flying: 3 });
+  await page.evaluate(() => (window as unknown as { __let(): void }).__let());
+  await expect(page.locator(".silhouette, .flying")).toHaveCount(0);
+});
+
 test("a grid the server has made again starts afresh: the old copy is put aside, not merged or offered to it", async () => {
   await page.goto(`/?board=${ids[1]}`);
   await waitLive(page);

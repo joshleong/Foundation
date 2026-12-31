@@ -10,6 +10,7 @@
  */
 import { flushSync } from "react-dom";
 import { copied, still } from "../components/Settle";
+import { comeIn } from "../lib/arriving";
 import { prefersReducedMotion } from "../physics/spring";
 import { getObject, holdDrawing, objectRestRect, objectWorldRect } from "../state/store";
 import "./fly.css";
@@ -59,6 +60,8 @@ const hide = (el: HTMLElement | undefined) => el?.animate({ opacity: [0, 0] }, {
 export function flyCards(ids: string[], change: () => void): void {
   const world = document.querySelector<HTMLElement>(".world");
   if (!world || prefersReducedMotion() || !world.animate) return change();
+  // a card still standing as its silhouette (the grid has just come in) is drawn now: a picture is made of it
+  flushSync(() => ids.forEach(comeIn));
   const was = new Map(ids.map((id) => {
     const o = getObject(id);
     return [id, o && { section: o.sectionId, from: objectWorldRect(o) }] as const;
