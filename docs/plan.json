@@ -4639,8 +4639,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "desktop",
-      "status": "needs-you",
-      "body": "Josh, 2026-12-27: \"I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". 2026-12-30: https://github.com/walidboulanouar/freefall. MIT. It already has a Windows client in Rust (clients/windows on clients/core), so nothing needs rewriting to run here; its planner is Python. Needs Josh: whether to carry it as it is beside Foundation or to take its Rust parts and let Foundation's own agents plan, and which model may see the screen. Control of the computer starts only on a person's press."
+      "status": "review",
+      "body": "Josh, 2026-12-27: \"I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". 2026-12-30: https://github.com/walidboulanouar/freefall. MIT. It already has a Windows client in Rust (clients/windows on clients/core), so nothing needs rewriting to run here; its planner is Python. Built 2026-12-30: where it is installed, the clipboard starts it, shows its steps, thoughts and history in a section that can be put away, stops it, and what it says comes up over the taskbar at the bottom left. It only plans (--dry-run). SPEC §3, docs/capture.md, docs/evidence/2026-12-30_freefall/. Needs Josh: installing it, the first run with a real model, and whether it may use the mouse and keyboard."
     },
     {
       "id": "underlay-flow",

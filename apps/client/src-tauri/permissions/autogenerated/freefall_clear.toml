@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-freefall-clear"
+description = "Enables the freefall_clear command without any pre-configured scope."
+commands.allow = ["freefall_clear"]
+
+[[permission]]
+identifier = "deny-freefall-clear"
+description = "Denies the freefall_clear command without any pre-configured scope."
+commands.deny = ["freefall_clear"]

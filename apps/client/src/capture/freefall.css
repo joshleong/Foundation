@@ -1,0 +1,259 @@
+/* Freefall in the clipboard (FreefallPane.tsx), and what it says over the taskbar (FreefallNote.tsx). Tokens only. */
+
+.ff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: 64vh;
+  margin-inline: calc(var(--space-3) * -1);
+  padding: 0 var(--space-3) var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+.ff-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ff-row h3,
+.ff-row h4 {
+  flex: 1;
+  margin: 0;
+  color: var(--color-frost);
+  font: 600 var(--text-13) / 1.2 var(--font-sans);
+}
+.ff-row h4 {
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+.ff-row > svg {
+  flex: none;
+  color: var(--color-agent);
+}
+.ff-state {
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+}
+.ff-now > p {
+  margin: 0 0 var(--space-3);
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1.4 var(--font-sans);
+  text-wrap: pretty;
+}
+
+.ff-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 260px;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-room-shade) 34%, transparent);
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+.ff-steps li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.45 var(--font-sans);
+}
+.ff-steps li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ff-steps time {
+  flex: none;
+  color: var(--color-mist);
+  font-size: var(--text-11);
+  font-variant-numeric: tabular-nums;
+}
+.ff-steps .is-think {
+  font-style: italic;
+}
+.ff-steps .is-say,
+.ff-steps .is-done {
+  color: var(--color-frost);
+  font-weight: 500;
+}
+.ff-steps .is-refused {
+  color: var(--color-warn);
+}
+.ff-steps .is-now > span {
+  animation: ff-now calc(var(--dur-rise) * 2) var(--ease-move) infinite;
+}
+@keyframes ff-now {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.ff-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.ff-task {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-room-shade) 34%, transparent);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.45 var(--font-sans);
+  resize: none;
+  field-sizing: content;
+  max-height: 30vh;
+}
+.ff-models {
+  display: flex;
+  gap: var(--space-5);
+}
+.ff-models label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.ff-models input {
+  margin: 0;
+  accent-color: var(--color-over-room);
+}
+.ff-note,
+.ff-said {
+  margin: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.45 var(--font-sans);
+  text-wrap: pretty;
+}
+.ff-said {
+  color: var(--color-warn);
+}
+
+.ff-before {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ff-run > button {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.ff-run b {
+  overflow: hidden;
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ff-run span {
+  color: var(--color-mist);
+  font: 400 var(--text-11) / 1.2 var(--font-sans);
+}
+.ff-run .ff-steps li > span {
+  font: inherit;
+  color: inherit;
+}
+@media (hover: hover) {
+  .ff-run > button:hover {
+    background: var(--color-raise);
+  }
+}
+.ff-task:focus-visible,
+.ff-steps:focus-visible,
+.ff-run > button:focus-visible,
+.ff-models input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* the specimen (design/CaptureDemo.tsx) */
+.ff-demo.f-room {
+  align-self: start;
+  height: auto;
+  min-height: 0;
+  max-width: 440px;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-pane);
+  background: var(--color-room-shade);
+}
+.ff-demo .ff {
+  max-height: none;
+}
+.ff-demo-said {
+  align-self: start;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---------- what it says, over the taskbar ---------- */
+
+.freefall-page,
+.freefall-page body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+.ff-up-room {
+  padding: var(--space-4);
+}
+.ff-up,
+.ff-up * {
+  box-sizing: border-box;
+}
+.ff-up.f-room {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pane);
+  background: var(--color-room-shade);
+  animation: ff-up var(--dur-pane) var(--ease-land) backwards;
+}
+.ff-up p {
+  max-height: 180px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.45 var(--font-sans);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.ff-up.is-bad p {
+  color: var(--color-warn);
+}
+@keyframes ff-up {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ff-steps .is-now > span,
+  .ff-up.f-room {
+    animation: none;
+  }
+}

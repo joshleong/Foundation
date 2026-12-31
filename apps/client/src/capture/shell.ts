@@ -21,6 +21,8 @@ export interface ShellInfo {
   screenshots: string;
   /** the clipboard's own window grows for a picker or an area, and comes back (`clipboardRoom`) */
   room?: boolean;
+  /** Freefall is installed here, and this window may start it (freefall.ts) */
+  freefall?: boolean;
   /** the shell keeps a vault (docs/vault.md), in the clipboard's own window */
   vault?: boolean;
   /** Foundation is running from a drive, as its clipboard alone */
@@ -29,7 +31,7 @@ export interface ShellInfo {
 
 const inShell = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-async function invoke<T>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> {
+export async function invoke<T>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> {
   const core = await import("@tauri-apps/api/core");
   return core.invoke<T>(cmd, args, headers ? { headers } : undefined);
 }

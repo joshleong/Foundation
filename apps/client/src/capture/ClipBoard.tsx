@@ -21,6 +21,8 @@ import { ClipEditor } from "./ClipEditor";
 import { Deck } from "./Deck";
 import { mayBring, pictures, readBrought, type Brought } from "./dropIn";
 import { CaptureGlyph, DownloadGlyph, FolderGlyph, MeetingGlyph, NoteGlyph, ToGridGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
+import { useFreefall } from "./freefall";
+import { FreefallPane } from "./FreefallPane";
 import { useGridSync } from "./gridSync";
 import { LiveNotes, SureButton } from "./LiveTake";
 import { PageStage } from "./RecorderHost";
@@ -30,7 +32,7 @@ import { filesOf, getClips, removeClips, useClips, usePartUrl } from "./store";
 import { TalkView } from "./TalkView";
 import { grabWithPicker, keepFiles, keepPicture } from "./take";
 import { ShibaRoom } from "../today/ShibaRoom";
-import { CloseGlyph, MicGlyph, PenGlyph, PlayGlyph, SendGlyph } from "../shell/glyphs";
+import { AgentGlyph, CloseGlyph, MicGlyph, PenGlyph, PlayGlyph, SendGlyph } from "../shell/glyphs";
 import { SendRail, useReach } from "../send/SendRail";
 import { useAsked } from "../screens/ask";
 import { ScreenGlyph, ScreensPane, useRoomScreens } from "../screens/ScreensPane";
@@ -240,7 +242,7 @@ const savedTab = (): Tab => {
 };
 
 /** what is unfolded under the bar */
-type Open = "options" | "screens" | "send" | null;
+type Open = "options" | "screens" | "send" | "freefall" | null;
 const OPEN_KEY = "foundation.clipboard.options";
 const savedOpen = (): Open => {
   try {
@@ -381,6 +383,7 @@ export function ClipBoard({ head, area = true, alone = false, vault, address }: 
   const send = useSend();
   const reach = useReach();
   const room = useRoomScreens(shown && !live && !shell?.carried, unfolded === "screens");
+  const freefall = useFreefall(!!shell?.freefall);
   const tabs = TABS.filter((t) => (t.id === "received" ? send.available : t.id === "vault" ? !!shell?.vault : true));
   // Received or Vault was chosen in the desktop app; in a browser tab they aren't there
   const tab: Tab = tabs.some((t) => t.id === chosen) ? chosen : "image";
@@ -437,11 +440,14 @@ export function ClipBoard({ head, area = true, alone = false, vault, address }: 
     };
   }, []);
 
-  // the main window's Vault tab opens this one on it
+  // the main window's Vault tab opens this one on it, and what Freefall says opens it on Freefall
   useEffect(() => {
     let off = () => {};
     let gone = false;
-    void onShell<string>("clipboard-tab", (t) => vault && t === "vault" && (setOpen(null), setTab("vault"))).then((stop) => (gone ? stop() : (off = stop)));
+    void onShell<string>("clipboard-tab", (t) => {
+      if (t === "freefall") return void (setOpen(null), setUnfolded("freefall"));
+      if (vault && t === "vault") (setOpen(null), setTab("vault"));
+    }).then((stop) => (gone ? stop() : (off = stop)));
     return () => {
       gone = true;
       off();
@@ -504,16 +510,24 @@ export function ClipBoard({ head, area = true, alone = false, vault, address }: 
           choose={choose}
           onCapture={() => void capture()}
           beside={
-            !shell?.carried && (
+            <>
+              {shell?.freefall && <Beside id="cb-freefall" name="Freefall" tip={freefall[0]?.state === "running" ? "Freefall is working. What it is doing" : "Freefall: ask it, and what it has done"} glyph={<AgentGlyph />} className={freefall[0]?.state === "running" ? " is-working" : ""} open={unfolded === "freefall"} onOpen={(on) => unfold(on ? "freefall" : null)} />}
+              {!shell?.carried && (
               <>
                 {room.screens && <Beside id="cb-screens" name="Screens" tip="Put a grid on a screen in the room" glyph={<ScreenGlyph />} count={room.showing} open={unfolded === "screens"} onOpen={(on) => unfold(on ? "screens" : null)} />}
                 {send.available && (
                   <Beside id="cb-send" name="Send to a device" tip={reach.receiving ? "Send to a device, or find one. Others can send to this one" : "Send to a device, or find one"} glyph={<SendGlyph />} count={reach.ready} className={`${reach.receiving ? " is-receiving" : ""}${reach.busy ? " is-busy" : ""}`} open={unfolded === "send"} onOpen={(on) => unfold(on ? "send" : null)} />
                 )}
               </>
-            )
+              )}
+            </>
           }
         >
+          {shell?.freefall && (
+            <Drawer id="cb-freefall" open={unfolded === "freefall"}>
+              <FreefallPane runs={freefall} onAway={() => unfold(null)} />
+            </Drawer>
+          )}
           {!shell?.carried && (
             <>
               <Drawer id="cb-screens" open={unfolded === "screens"}>

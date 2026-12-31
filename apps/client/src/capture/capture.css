@@ -792,6 +792,16 @@
   border-radius: 50%;
   background: var(--color-ok);
 }
+/* it is at work, whether or not its section is unfolded */
+.cb-beside.is-working > svg {
+  color: var(--color-agent);
+  animation: cb-working calc(var(--dur-rise) * 2) var(--ease-move) infinite;
+}
+@keyframes cb-working {
+  50% {
+    opacity: 0.45;
+  }
+}
 .cb-beside.is-busy > svg {
   animation: cb-off 1.2s var(--ease-move) infinite;
 }

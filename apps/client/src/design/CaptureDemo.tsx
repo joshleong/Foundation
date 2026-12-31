@@ -7,6 +7,9 @@ import { useEffect, useState } from "react";
 import type { FrameInfo, PickMode, Rect } from "../capture/clip";
 import { Check, Tabs, Well, type TabOf } from "../capture/Bits";
 import { ClipBoard, Landed } from "../capture/ClipBoard";
+import type { Run } from "../capture/freefallRun";
+import { FreefallNote } from "../capture/FreefallNote";
+import { FreefallPane } from "../capture/FreefallPane";
 import { CaptureGlyph, DownloadGlyph, MeetingGlyph, VideoGlyph } from "../capture/glyphs";
 import { LiveControls, LiveNotes, LiveStrip } from "../capture/LiveTake";
 import { RecorderHost } from "../capture/RecorderHost";
@@ -148,6 +151,25 @@ function StageAt({ frame, canvas, mode, pull, at, live }: { frame: string; canva
   );
 }
 
+const PLANNING: Run = {
+  id: "2",
+  at: Date.UTC(2026, 11, 30, 20, 12),
+  task: "Open Notepad and start a packing list",
+  model: "practice",
+  state: "running",
+  why: null,
+  steps: [
+    { t: 0.5, kind: "look", text: "" },
+    { t: 1.9, kind: "think", text: "Notepad isn't open. The Run box is the shortest way to it." },
+    { t: 2.0, kind: "act", text: "press win+r" },
+    { t: 2.4, kind: "act", text: "type [typed 7 chars: text]" },
+    { t: 2.5, kind: "refused", text: "press return" },
+    { t: 3.8, kind: "say", text: "I would open Notepad next, then write the list." },
+  ],
+};
+const PLANNED: Run = { ...PLANNING, id: "1", at: PLANNING.at - 3_600_000, task: "Find last week's invoices", state: "failed", why: "The screen didn't change after three tries.", steps: PLANNING.steps.slice(0, 2) };
+const nothing = () => {};
+
 export function CaptureDemo() {
   const [screen, setScreen] = useState<{ canvas: HTMLCanvasElement; url: string } | null>(null);
   useEffect(() => {
@@ -190,6 +212,16 @@ export function CaptureDemo() {
         <figure>
           <LiveState live={MEETING} />
           <figcaption>A meeting: the person and the others, written down as they speak</figcaption>
+        </figure>
+      </div>
+      <div className="capture-demo-row" data-capture-demo-freefall>
+        <figure className="f-room clipboard-board ff-demo">
+          <FreefallPane runs={[PLANNING, PLANNED]} onAway={nothing} />
+        </figure>
+        <figure className="ff-demo-said">
+          <FreefallNote run={PLANNING} onOpen={nothing} onStop={nothing} onAway={nothing} />
+          <FreefallNote run={PLANNED} onOpen={nothing} onStop={nothing} onAway={nothing} />
+          <figcaption>Freefall at work, and what it did before. What it says comes up at the screen's bottom left, over the taskbar.</figcaption>
         </figure>
       </div>
       <Parts picture={screen.url} />

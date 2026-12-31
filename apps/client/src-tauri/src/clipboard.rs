@@ -18,7 +18,7 @@ use std::fs;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 /// docked: this wide, until a person pulls it
@@ -28,9 +28,10 @@ pub const HEIGHT: f64 = 720.0;
 pub const MIN: (f64, f64) = (320.0, 420.0);
 /// WebView2 draws "Choose what to share" inside the window that asks: this holds all of it, with a margin
 const PICKER: (f64, f64) = (860.0, 760.0);
-/// growing and going back: how many steps, and how long each stands
-const STEPS: u32 = 14;
-const STEP: Duration = Duration::from_millis(14);
+/// how long growing and going back take. A large screen draws a size slowly, so it is the time that is kept, not a
+/// number of steps: what there is no time to draw is passed over
+const TRAVEL: Duration = Duration::from_millis(200);
+const STEP: Duration = Duration::from_millis(12);
 /// an edge this near the work area's is on it
 const NEAR: f64 = 6.0;
 
@@ -110,9 +111,9 @@ fn roomy(at: Rect, need: Need, main: Rect, scale: f64, screens: &[Rect]) -> Rect
     Rect { x, y, width, height }
 }
 
-/// the part of the way from `a` to `b`, quick at first and gentle at the end
-fn between(a: Rect, b: Rect, step: u32) -> Rect {
-    let t = 1.0 - (1.0 - step as f64 / STEPS as f64).powi(3);
+/// `part` (0 to 1) of the way from `a` to `b`, quick at first and gentle at the end
+fn between(a: Rect, b: Rect, part: f64) -> Rect {
+    let t = 1.0 - (1.0 - part.clamp(0.0, 1.0)).powi(3);
     let mix = |a: i64, b: i64| a + ((b - a) as f64 * t).round() as i64;
     // the edges are what travel: one that both share doesn't stir
     let (l, u) = (mix(a.x as i64, b.x as i64), mix(a.y as i64, b.y as i64));
@@ -183,13 +184,16 @@ fn travel(app: &AppHandle, w: &WebviewWindow, still: bool) {
     if from == to {
         return;
     }
-    for step in if still { STEPS } else { 1 }..=STEPS {
+    let begun = Instant::now();
+    loop {
+        std::thread::sleep(if still { Duration::ZERO } else { STEP });
         if state.moves.load(Ordering::SeqCst) != mine {
             return;
         }
-        set(w, between(from, to, step));
-        if step < STEPS {
-            std::thread::sleep(STEP);
+        let part = if still { 1.0 } else { begun.elapsed().as_secs_f64() / TRAVEL.as_secs_f64() };
+        set(w, between(from, to, part));
+        if part >= 1.0 {
+            return;
         }
     }
 }
@@ -408,11 +412,11 @@ mod tests {
     fn it_travels_with_a_shared_edge_held() {
         let docked = stand(Place::Docked(WIDTH), MAIN, 2.0, &[MAIN]);
         let to = roomy(docked, Need::Picker, MAIN, 2.0, &[MAIN]);
-        for step in 1..=STEPS {
-            let at = between(docked, to, step);
+        for part in [0.1, 0.35, 0.8, 1.0] {
+            let at = between(docked, to, part);
             assert_eq!((at.x + at.width as i32, at.y, at.height), (3000, 50, 1850));
         }
-        assert_eq!(between(docked, to, STEPS), to);
+        assert_eq!(between(docked, to, 1.7), to);
     }
 
     #[test]
