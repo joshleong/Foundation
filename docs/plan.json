@@ -4640,7 +4640,7 @@
       "milestone": "polish",
       "area": "desktop",
       "status": "review",
-      "body": "Josh, 2026-12-27: \"I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". 2026-12-30: https://github.com/walidboulanouar/freefall. MIT. It already has a Windows client in Rust (clients/windows on clients/core), so nothing needs rewriting to run here; its planner is Python. Rebuilt 2026-12-31 as Control, in Rust and Rhai (crates/foundation-control), and used by the clipboard and the Control app. SPEC §3, docs/control.md, docs/evidence/2026-12-31_control/. Needs Josh: the first run with Claude, and the first with the real mouse and keyboard."
+      "body": "Josh, 2026-12-27: \"I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". 2026-12-30: https://github.com/walidboulanouar/freefall. MIT. It already has a Windows client in Rust (clients/windows on clients/core), so nothing needs rewriting to run here; its planner is Python. Rebuilt 2026-12-31 as Control, in Rust and Rhai (crates/foundation-control), and used by the clipboard and the Control app. SPEC §3, docs/control.md, docs/evidence/2026-12-31_control/. Needs Josh: the first run with Claude. The real mouse and keyboard passed their test 2026-12-31."
     },
     {
       "id": "underlay-flow",

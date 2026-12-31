@@ -59,6 +59,7 @@ In the clipboard, on the bar at the right: [capture.md](capture.md#control). On 
 - `cargo test` in the crate: the commands, the rules, the scripts, the loop, what is kept, and, on Windows, a small
   window of the test's own: its parts and picture read, its password painted out, a button pressed and a field filled
   through Windows' accessibility interface. That window takes the keyboard for a moment.
-- `cargo test -- --ignored` moves the real mouse and types on the real keyboard in that window. **Not run yet.**
+- `cargo test -- --ignored` moves the real mouse and types on the real keyboard in that window: a press, a double press
+  that selects a word, typing over it (an accent and an emoji too) and one key. Run once, passed (2026-12-31, 1.3 s).
 - **No run with Claude yet**, so how well it plans, how long a step takes and what one costs are not known.
 - Windows only. A Mac needs its own `Machine` (`look.rs`).
