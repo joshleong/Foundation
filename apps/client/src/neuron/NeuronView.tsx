@@ -23,7 +23,8 @@ import { useRoster, type RosterCharacter } from "../characters/roster";
 import { allowPagesLive } from "../panels/HostPage";
 import { mcpCommand, mintAgentToken } from "../lib/claudeAgents";
 import { flowWork } from "../shell/flowWork";
-import { addLink, addNote, addSectionAdjacent, createMap, createTable, getState, setActiveSection, putLink, removeLink, renameTable, requestSnap, setActiveObject, stackToTable, subscribe, type AnyObject } from "../state/store";
+import { arrivedAt } from "../shell/deliveries";
+import { objectRestRect, sectionRestRect, addLink, addNote, addSectionAdjacent, createMap, createTable, getState, setActiveSection, putLink, removeLink, renameTable, requestSnap, setActiveObject, stackToTable, subscribe, type AnyObject } from "../state/store";
 import { useCapabilities } from "../lib/capabilities";
 import { toneOf } from "../shell/ports";
 import { floorInsets, setUi, toast, toggleTool, useUi } from "../state/ui";
@@ -51,23 +52,40 @@ const WIRES_BACK_MS = 90 * 24 * 3600_000;
 /** the board in this window as the model reads it */
 function snapshot(): NeuronSnapshot {
   const st = getState();
-  const as = (kind: NeuronObject["kind"]) => (o: AnyObject) => ({ ...(o as unknown as NeuronObject), kind });
+  const rows = new Map<string, string[][]>();
+  const as = (kind: NeuronObject["kind"]) => (o: AnyObject) => ({ ...(o as unknown as NeuronObject), kind, rect: objectRestRect(o) ?? undefined });
   return {
     board: activeBoard()?.boardId ?? "",
-    sections: st.allSections,
+    sections: Object.fromEntries(Object.values(st.allSections).map((s) => [s.id, { ...s, rect: st.sections[s.id] ? sectionRestRect(st.grid, st.sections[s.id]) : undefined }])),
     objects: [...Object.values(st.tables).map(as("table")), ...Object.values(st.maps).map(as("map")), ...Object.values(st.notes).map(as("note")), ...Object.values(st.media).map(as("media")), ...Object.values(st.panels).map(as("panel"))],
     // wires, and the channels that aren't wires (a formula's, a map's rows): one list of what flows (shell/channels.ts)
     links: [...Object.values(st.links), ...sheetChannelLinks()],
     // a table's rows as they would leave it, read from the workbook only when asked (the centre of a table's view)
-    rowsOf: (id) => tableRowsOf(workbook, id),
+    // and once: a table can stand at several ends of one view
+    rowsOf: (id) => {
+      let r = rows.get(id);
+      if (!r) rows.set(id, (r = tableRowsOf(workbook, id)));
+      return r;
+    },
   };
 }
 
-/** changes when the subject's own cells do, if it is a table (cells live in the workbook, not the store) */
-function useCellsTick(subject: NeuronSubject): number {
+/** changes when cells do, a burst of them once (cells live in the workbook, not the store): any table may stand in the view */
+function useCellsTick(): number {
   const [n, setN] = useState(0);
-  const table = subject.kind === "card" && getState().tables[subject.id] ? subject.id : null;
-  useEffect(() => (table ? workbook.subscribe(table, () => setN((x) => x + 1)) : undefined), [table]);
+  useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const off = workbook.subscribeAll(() => {
+      wait ??= setTimeout(() => {
+        wait = undefined;
+        setN((x) => x + 1);
+      }, 200);
+    });
+    return () => {
+      clearTimeout(wait);
+      off();
+    };
+  }, []);
   return n;
 }
 
@@ -127,7 +145,7 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
   const ui = useUi();
   const tick = useBoardTick();
   const channels = useChannelsTick();
-  const cells = useCellsTick(subject);
+  const cells = useCellsTick();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const snap = useMemo(snapshot, [tick, channels, cells]);
   const model = useMemo(() => buildNeuron(snap, subject), [snap, subject]);
@@ -492,6 +510,8 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
   const live = useMemo(() => previewCard(subject), [subject, tick]);
   const picture = useFileSrc(pageCard && seenAt ? `/api/boards/${encodeURIComponent(board)}/pages/${encodeURIComponent(pageCard)}/picture?at=${seenAt}` : null, true);
 
+  const machine = subject.kind === "grid" ? undefined : model.cards.find((c) => c.kind === "machine");
+
   const f = floorInsets(ui);
   const origin = SERVER || (typeof window !== "undefined" ? window.location.origin : "");
   return (
@@ -542,9 +562,12 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
             panelOpen={ui.agents && ui.agentsTab === "council"}
           />
         }
-        portrait={picture ? <img src={picture} alt={`${model.title}, as last seen`} draggable={false} /> : live ? <NodePreview panel={live} /> : undefined}
+        // a section draws its page among its cards, in small: not a second time over them
+        portrait={picture && subject.kind !== "card" ? undefined : picture ? <img src={picture} alt={`${model.title}, as last seen`} draggable={false} /> : live ? <NodePreview panel={live} /> : undefined}
         outlets={outlets}
         work={work}
+        arrivedAt={(l) => arrivedAt(l.from.panel, l.from.port)}
+        atWork={seats.some((x) => x.status === "working")}
         console={events}
         mcp={canWrite && origin && board ? { all: mcpAddress(origin, board), code: mcpAddress(origin, board, "code") } : null}
         canWrite={canWrite}
@@ -581,14 +604,14 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
         onTap={onTap}
         terminal={
           <NeuronTerminal
+            board={board}
             node={model.title}
-            seats={seats.map((s) => ({ id: s.id, name: s.name }))}
+            nodeKey={subjectKey(subject)}
+            seats={seats}
+            machine={machine ? { id: machine.id, name: machine.name } : null}
             canAsk={canWrite && !shared}
             canShell={ui.role === "admin" && caps.local.terminal}
-            onSay={(text, seat) => {
-              const to = seat ? seats.filter((s) => s.id === seat.id) : [];
-              return sayToCouncil(scope, text, to, false, sec, subject.kind === "grid" ? undefined : subject.id)[0];
-            }}
+            onSay={(text, seat, session) => sayToCouncil(scope, text, seat ? [seat] : [], false, sec, subject.kind === "grid" ? undefined : subject.id, session)[0]}
           />
         }
         placing={

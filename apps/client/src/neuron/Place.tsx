@@ -9,6 +9,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useWayBack } from "../lib/wayBack";
+import { inTone } from "../shell/ports";
 
 export interface PlaceSection {
   id: string;
@@ -94,7 +95,7 @@ export function Place(p: PlaceProps) {
 
   return (
     <div className="neuron-place" role="dialog" aria-label={`Where ${p.name} goes`} data-neuron-place>
-      <div className="neuron-place-sheet" style={{ "--tone": p.tone } as React.CSSProperties}>
+      <div className="neuron-place-sheet" style={inTone(p.tone)}>
         <header className="neuron-place-head">
           <span className="f-eyebrow">Pull out</span>
           <b>Where should “{p.name}” go?</b>

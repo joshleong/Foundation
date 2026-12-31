@@ -120,7 +120,7 @@ for (const when of ["day", "night"])
     await expect(page.locator(".pipe[data-flowing]")).toHaveCount(0);
   });
 
-test("the neuron view's live roads run", async () => {
+test("the neuron view's live roads rest until data moves", async () => {
   for (const when of ["day", "night"]) {
     await look(when);
     await page.goto("/#/design");
@@ -130,9 +130,9 @@ test("the neuron view's live roads run", async () => {
     await view.evaluate((el) => el.scrollIntoView({ block: "center" }), undefined, { timeout: 90_000 });
     const live = await view.locator(".neuron-road.is-live").count();
     expect(live).toBeGreaterThan(0);
-    await expect(view.locator(".neuron-road .flow-train")).toHaveCount(live);
+    // (2026-12-30) what is on the wires comes in once as the view opens, then every road rests until data moves
     await expect(view.locator(".neuron-road.is-maybe .flow-train")).toHaveCount(0);
-    await settle(page, 2600);
+    await expect(view.locator(".flow-train")).toHaveCount(0, { timeout: 20_000 });
     await view.screenshot({ path: `${SHOTS}/neuron-${when}.jpg`, type: "jpeg", quality: 80 });
   }
 });

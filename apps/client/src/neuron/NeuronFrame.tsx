@@ -23,20 +23,26 @@
  */
 
 import "./neuron.css";
-import { useFileSrc } from "../lib/fileSrc";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Outlet } from "@foundation/protocol";
-import { toneOf } from "../shell/ports";
-import { peek, ValueSample } from "../shell/flowPeek";
+import { inTone, toneOf } from "../shell/ports";
+import { peek } from "../shell/flowPeek";
 import { Spring, type SpringConfig } from "../physics/spring";
 import type { NeuronEnd, NeuronLane, NeuronMake, NeuronModel, NeuronSubject, NeuronSystem, NeuronTemplate } from "./model";
 import type { WireEntry } from "./history";
 import { clampTo, curvePath, fieldBottom, floatNodes, portYs, type P } from "./roads";
 import { vehicleOf, VEHICLE_SHAPES } from "./vehicles";
 import { fieldsOf } from "./carries";
+import type { GroundRoad } from "./ground";
 import { playFlow } from "../shell/flowPlayer";
-import { amountOf, type Amount } from "../shell/flowScore";
-import { ShibaRoom } from "../today/ShibaRoom";
+import { amountOf, passOf, type Amount } from "../shell/flowScore";
+import { sameValue } from "@foundation/protocol";
+import { arrivedWords } from "../shell/deliveries";
+import { NeuronGround, type GroundHandle } from "./NeuronGround";
+import { NeuronPlan } from "./NeuronPlan";
+import { CardFace, hasFace } from "./CardFace";
+import { DataEmpty, DataView, Thumb } from "./DataView";
+import { amountWords, lookOf, rowsLook, type DataLook } from "./dataLook";
 import { DataFigure } from "./DataFigure";
 import { CentreView } from "./CentreView";
 import { BackToGrid } from "../components/BackToGrid";
@@ -102,6 +108,8 @@ export interface NeuronTap {
   /** the card it comes out of, and its list or port */
   card?: string;
   outlet?: Outlet;
+  /** a port: what is on it now */
+  value?: unknown;
   port?: { id: string; name: string; type?: string };
   /** a reason it can't be pulled now (shown, and the tap is held back) */
   held?: string;
@@ -129,6 +137,10 @@ export interface NeuronFrameProps {
   outlets?: Record<string, OutletsState>;
   /** what the far end of a lane is doing with it (the server's word on a fed table) */
   work?: (lane: NeuronLane) => LaneWork | undefined;
+  /** when the value on a lane last arrived, as this window saw it */
+  arrivedAt?: (lane: NeuronLane) => number | undefined;
+  /** an agent on its council is at work: its pane opens on the terminal, where that work is */
+  atWork?: boolean;
   console?: { state: "loading" | "ok" | "error" | "off"; lines: ConsoleLine[]; why?: string };
   /** the grid's address for other programs; null: not shown (a viewer, or no server address) */
   mcp?: { all: string; code: string } | null;
@@ -250,7 +262,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
  * A road's words, fitted to its straight lead so they never climb its bends onto a neighbour's: the full words are
  * set, measured once, and cut with an ellipsis where they'd run past `room`. The type keeps its own tone.
  */
-function fitWords(tp: SVGTextPathElement, words: { type?: string; text: string }, room: number) {
+function fitWords(tp: SVGTextPathElement, words: { type?: string; text: string }, room: number): number {
   const text = tp.parentNode as SVGTextElement | null;
   const put = (type: string, rest: string) => {
     tp.textContent = "";
@@ -272,13 +284,19 @@ function fitWords(tp: SVGTextPathElement, words: { type?: string; text: string }
   };
   const type = words.type && words.text ? `${words.type} · ` : "";
   const w = put(type, words.text);
-  if (!w || w <= room) return;
+  if (!w || w <= room) return w;
   // cut the words, keeping the type; where even that won't fit, the words alone; where nothing fits, nothing
-  if (type && cutTo(type, words.text, w) <= room) return;
+  if (type && cutTo(type, words.text, w) <= room) return room;
   const w2 = put("", words.text);
-  if (w2 <= room || cutTo("", words.text, w2) <= room) return;
-  put("", "");
+  if (w2 <= room || cutTo("", words.text, w2) <= room) return Math.min(w2, room);
+  return put("", "");
 }
+/** more roads than this on one side, and its cards fold to their heads */
+const CROWD = 4;
+/** the view's own entrance is over before what is on the wires comes in, ms */
+const OPENING = 1100;
+/** about how long a road is, px: when the next one sets off is timed by it */
+const ROAD_PX = 420;
 interface NodeSpec {
   id: string;
   side: "in" | "out";
@@ -401,26 +419,23 @@ function NeuronStart({ title, templates, apps, onTemplate, onApp, onAskBuild }: 
 const Tags = ({ children }: { children: React.ReactNode }) => <span className="neuron-tags">{children}</span>;
 const Tag = ({ children, tone }: { children: React.ReactNode; tone?: boolean }) => <span className={`neuron-tag${tone ? " is-type" : ""}`}>{children}</span>;
 
-/** a sample cell: a picture or a file by its kind and name (server richcells.ts), anything else as it reads */
-function cellWords(v: unknown): React.ReactNode {
-  if (v === null || v === undefined) return "";
-  const s = String(v);
-  const m = /^(img|file)::(.*?)::(.*)$/.exec(s);
-  if (!m) return s;
-  return (
-    <span className={`neuron-sample-${m[1]}`}>
-      <i aria-hidden>{m[1] === "img" ? "▣" : "⎘"}</i> {m[2]}
-    </span>
-  );
-}
-
 /** every node around the subject, in the order they float (top to bottom): what feeds it, what it feeds or could */
 function nodesOf(p: NeuronFrameProps, opened: string[], onClose: (id: string) => void): NodeSpec[] {
   const m = p.model;
   const out: NodeSpec[] = [];
+  // many roads on a side: each card is its name and what is on its wire, so the side can be taken in at once
+  const crowded = { in: m.inputs.length > CROWD, out: m.outputs.length > CROWD };
   const lane = (l: NeuronLane): NodeSpec => {
     const work = p.work?.(l);
     const live = l.value !== undefined;
+    const arrived = live ? p.arrivedAt?.(l) : undefined;
+    const face = crowded[l.dir] ? undefined : m.face(l.outer.id);
+    const look = live ? lookOf(l.value) : undefined;
+    // the card's own face where that is something else than the data: a picture, a page, a map, the note being written to
+    const kind = face?.primitive.kind;
+    const shows = hasFace(face) && (!!face.picture || kind === "media" || kind === "map" || (kind === "note" && l.dir === "out") || (!live && kind !== "panel")) ? face : undefined;
+    const beyond = l.beyond.slice(0, 3).map((e) => e.name).join(", ") + (l.beyond.length > 3 ? ` and ${l.beyond.length - 3} more` : "");
+    const open = p.onSubject && l.outer.kind !== "gone" ? () => p.onSubject!(l.outer.kind === "section" ? { kind: "section", id: l.outer.id } : { kind: "card", id: l.outer.id }) : undefined;
     const state = work?.kind ?? (live ? "ok" : "idle");
     return {
       id: `${l.dir}:${l.id}`,
@@ -430,7 +445,7 @@ function nodesOf(p: NeuronFrameProps, opened: string[], onClose: (id: string) =>
       road: live || state === "ok" || state === "working" ? "live" : "idle",
       fields: fieldsOf(l.value),
       amount: amountOf(l.value),
-      label: { type: l.type, title: l.label || l.port, says: work?.text ?? (live ? peek(l.value) : "nothing on it yet"), bad: state === "error", busy: state === "working" },
+      label: { type: l.type, title: l.label || l.port, says: `${work?.text ?? (live ? peek(l.value) : "nothing on it yet")}${arrived ? ` · ${arrivedWords(arrived, Date.now())}` : ""}`, bad: state === "error", busy: state === "working" },
       attrs: { "data-neuron-lane": l.id, "data-neuron-type": l.type },
       body: (
         <>
@@ -441,10 +456,26 @@ function nodesOf(p: NeuronFrameProps, opened: string[], onClose: (id: string) =>
               {l.dir === "in" ? "into" : "out of"} {l.inner.name} · {l.port}
             </Tag>
           </Tags>
-          {live && (
-            <div className="neuron-node-sample">
-              <ValueSample value={l.value} compact />
-            </div>
+          {shows && (
+            <button type="button" className="neuron-face" onClick={open} disabled={!open} data-neuron-face={l.outer.id} aria-label={`The neuron view of ${l.outer.name}`} data-tip={open ? `The neuron view of ${l.outer.name}` : undefined}>
+              <CardFace face={shows} />
+            </button>
+          )}
+          {/* the data itself, as it came in or as it left */}
+          {look && look.kind !== "none" && (
+            <button type="button" className={`neuron-carries${crowded[l.dir] ? " is-line" : ""}`} onClick={open} disabled={!open} data-neuron-carries={l.id} aria-label={`The neuron view of ${l.outer.name}`}>
+              <span className="neuron-carries-head">
+                <b>{amountWords(look) || peek(l.value)}</b>
+                {arrived ? <span>{arrivedWords(arrived, Date.now())}</span> : null}
+              </span>
+              {!crowded[l.dir] && <DataView look={look} />}
+            </button>
+          )}
+          {!live && <DataEmpty says={l.dir === "in" ? "Nothing has come in on this wire yet" : "Nothing has gone out on this wire yet"} />}
+          {beyond && (
+            <p className="neuron-beyond" data-neuron-beyond={l.beyond.length}>
+              {l.dir === "in" ? "fed by" : "goes on to"} <b>{beyond}</b>
+            </p>
           )}
         </>
       ),
@@ -659,8 +690,8 @@ export function tapsOf(p: NeuronFrameProps): NeuronTap[] {
       taps.push({ id: `ol:${s.card.id}:${o.id}`, kind: "outlet", name: o.name, type: "data", says: `${o.rows} row${o.rows === 1 ? "" : "s"} × ${o.columns.length} column${o.columns.length === 1 ? "" : "s"}${o.port ? " · pulled" : ""}`, card: s.card.id, outlet: o, busy: p.busy === `${s.card.id}:${o.id}`, ...(p.canWrite ? {} : { held: "Only someone who can change this grid pulls it out" }) });
     }
   }
-  for (const { card, port } of m.openOut)
-    taps.push({ id: `pout:${card.id}:${port.id}`, kind: "port", name: `${card.name} · ${port.name}`, type: port.type ?? "json", says: `out of ${card.name} · nothing wired yet`, card: card.id, port, ...(p.canWrite ? {} : { held: "Only someone who can change this grid wires it" }) });
+  for (const { card, port, value } of m.openOut)
+    taps.push({ value, id: `pout:${card.id}:${port.id}`, kind: "port", name: `${card.name} · ${port.name}`, type: port.type ?? "json", says: `out of ${card.name} · nothing wired yet`, card: card.id, port, ...(p.canWrite ? {} : { held: "Only someone who can change this grid wires it" }) });
   // a pile of pictures: what it holds, as a table beside it
   const prim = m.centre?.primitive;
   if (m.subject.kind === "card" && prim?.kind === "media" && prim.pictures.length > 1)
@@ -816,6 +847,7 @@ interface Geo {
   colR: number;
   band: { top: number; bottom: number; centre: number; card?: { l: number; r: number; t: number; b: number } };
   w: number;
+  h: number;
 }
 
 /** where people left nodes, by view and node, for this window's visit */
@@ -865,7 +897,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
   // what it gives and could give, on its right: the wired outputs first, then each tap as a ghosted output node on a
   // could-be road (2026-12-10, Josh: "put the potential outputs as ghosted templates on the right side")
   const pile = m.centre?.primitive.kind === "media" && m.centre.primitive.media === "image" ? m.centre.primitive.pictures : undefined;
-  const nodes = [...nodesOf(p, opened, (id) => setOpened((o) => o.filter((x) => x !== id))), ...taps.map((t) => ghostOf(t, pullTap, taps.length <= GLIMPSES, pile))];
+  const nodes = [...nodesOf(p, opened, (id) => setOpened((o) => o.filter((x) => x !== id))), ...taps.map((t) => ghostOf(t, pullTap, taps.length <= GLIMPSES, m, pile, p.mcp?.all))];
   const ins = nodes.filter((n) => n.side === "in");
   const outs = nodes.filter((n) => n.side === "out");
   const ids = nodes.map((n) => n.id).join("|");
@@ -878,7 +910,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
   const [tab, setTab] = useState<PaneTab | null>(null);
   const shownTab = tab && tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? null);
   const [colW, setColW] = useState<number | null>(() => readNum(COL_KEY));
-  const [paneH, setPaneH] = useState<number>(() => readNum(PANE_KEY) ?? 232);
+  const [paneH, setPaneH] = useState<number>(() => readNum(PANE_KEY) ?? 300);
   // the council and the pane fold away while nothing is happening in them (2026-12-09, Josh: "The console can be
   // collapsed as well as the agent council during neuron view if there is nothing happening"); a press opens either,
   // and a person's own press holds until they press again
@@ -886,7 +918,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
   const councilShown = councilOpen ?? !p.councilIdle;
   const paneBusy = !!p.console?.lines.some((l) => Date.now() - l.at < PANE_RECENT);
   const [paneOpen, setPaneOpen] = useState<boolean | null>(null);
-  const paneShown = paneOpen ?? paneBusy;
+  const paneShown = paneOpen ?? (paneBusy || !!p.atWork);
   const words = (
     <div className="neuron-core-words">
       <span className="f-eyebrow neuron-kind">{SUBJECT_WORD[m.subject.kind]}</span>
@@ -896,8 +928,15 @@ export function NeuronFrame(p: NeuronFrameProps) {
       </p>
     </div>
   );
+  const lanesRef = useRef<NeuronLane[]>([]);
   const linkEls = useRef(new Map<string, SVGPathElement>());
   const roadsEl = useRef<SVGSVGElement>(null);
+  const linksEl = useRef<SVGSVGElement>(null);
+  const ground = useRef<GroundHandle>(null);
+  /** each road's tone and load, for the ground under it */
+  const loads = useRef(new Map<string, { tone: string; road: RoadKind; amount: Amount | null }>());
+  /** where each road's gate stands in the card's edge (NeuronPlan, or the ledger's own line), down the stage */
+  const gates = useRef(new Map<string, number>());
 
   const stage = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -929,6 +968,11 @@ export function NeuronFrame(p: NeuronFrameProps) {
     if (!g) return;
     /** where each road meets the column, by side: the node's own light connectors run from there to its card */
     const met: Record<"in" | "out", Array<{ id: string; y: number }>> = { in: [], out: [] };
+    const beds: Array<GroundRoad & { tone: string }> = [];
+    const lay = (id: string, bed: string, d: string, dx = 0, clear?: GroundRoad["clear"]) => {
+      const load = loads.current.get(id);
+      if (d && load && load.road !== "maybe") beds.push({ id: bed, d, dx, live: load.road === "live", amount: load.amount, tone: load.tone, clear });
+    };
     for (const side of ["in", "out"] as const) {
       const f = g.fields[side];
       const list = order.current[side].flatMap((id) => {
@@ -963,6 +1007,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
         }
         // its words ride the road itself, ending where it meets the column (in) or starting there (out)
         const core = road?.querySelector<SVGPathElement>(".neuron-road-core");
+        let wordsW = 0;
         const total = core?.getTotalLength?.() ?? 0;
         if (road && core && total) {
           // a road drawn in on pathLength=1 reads its offsets on that scale
@@ -978,9 +1023,11 @@ export function NeuronFrame(p: NeuronFrameProps) {
             const [top, says] = road.querySelectorAll<SVGTextPathElement>("textPath");
             const fits = room >= 56;
             road.classList.toggle("is-wordless", !fits);
-            if (top) fitWords(top, { type: spec.type, text: fits ? spec.title : "" }, room);
-            if (says) fitWords(says, { text: fits ? (spec.says ?? "") : "" }, room);
+            const a = top ? fitWords(top, { type: spec.type, text: fits ? spec.title : "" }, room) : 0;
+            const b = says ? fitWords(says, { text: fits ? (spec.says ?? "") : "" }, room) : 0;
+            road.dataset.words = String(Math.ceil(Math.max(a, b)));
           }
+          wordsW = Number(road.dataset.words) || 0;
           // under the pointer, one of its vehicles pulls off to the side of the lead and says what it carries
           if (hotRef.current === id) {
             const at = side === "in" ? Math.max(0, total - LEAD * 0.62) : Math.min(total, LEAD * 0.62);
@@ -993,6 +1040,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
             }
           }
         }
+        // the ground swells under it, clear of its words
+        lay(id, id, main.d, 0, wordsW ? { x: side === "in" ? portX - TEXT_IN - wordsW - 6 : portX + TEXT_IN - 6, y: port - 22, w: wordsW + 12, h: 44 } : undefined);
       });
     }
     // the node's connectors: each real road carried on from its port on the column's edge to the card's edge, spread
@@ -1010,14 +1059,19 @@ export function NeuronFrame(p: NeuronFrameProps) {
       list.forEach(({ id, y }, i) => {
         if (!card) return reach(id, "");
         const span = Math.max(0, card.b - card.t - 40);
-        const at = card.t + 20 + (list.length === 1 ? span / 2 : (span * i) / (list.length - 1));
+        // to its own gate: the card it feeds in the plan, or its line in the ledger, while that is in sight
+        const gate = gates.current.get(id);
+        const at = gate !== undefined ? Math.max(card.t + 8, Math.min(card.b - 8, gate)) : card.t + 20 + (list.length === 1 ? span / 2 : (span * i) / (list.length - 1));
         const from = side === "in" ? { x: 0, y } : { x: card.r - g.colL, y: at };
         const to = side === "in" ? { x: card.l - g.colL, y: at } : { x: g.colR - g.colL, y };
         const run = to.x - from.x;
         if (run < 12) return reach(id, "");
-        reach(id, curvePath(from, to, { leadOut: 6, leadIn: 6 }).d);
+        const d = curvePath(from, to, { leadOut: 6, leadIn: 6 }).d;
+        reach(id, d);
+        lay(id, `link:${id}`, d, g.colL);
       });
     }
+    ground.current?.lay(beds, { w: g.w, h: g.h });
   }, []);
   const drawSoon = useCallback(() => {
     if (!frame.current) frame.current = requestAnimationFrame(draw);
@@ -1034,6 +1088,21 @@ export function NeuronFrame(p: NeuronFrameProps) {
     const over = rel(consoleEl.current)?.top ?? c.bottom + 80;
     const box = core.current?.getBoundingClientRect();
     const left = st.getBoundingClientRect().left;
+    gates.current.clear();
+    for (const el of core.current?.querySelectorAll<HTMLElement>("[data-neuron-gate]") ?? []) {
+      const r = el.getBoundingClientRect();
+      gates.current.set(el.dataset.neuronGate!, r.top + r.height / 2 - top);
+    }
+    // a card's own ways in and out: a road meets the line that names its port, several at one port a little apart
+    const at = new Map<string, number>();
+    for (const l of [...lanesRef.current]) {
+      const li = core.current?.querySelector<HTMLElement>(`[data-neuron-give-dir="${l.dir}"][data-neuron-give="${CSS.escape(l.at)}" i]`);
+      if (!li) continue;
+      const r = li.getBoundingClientRect();
+      const nth = at.get(`${l.dir}:${l.at}`) ?? 0;
+      at.set(`${l.dir}:${l.at}`, nth + 1);
+      gates.current.set(`${l.dir}:${l.id}`, r.top + 10 + nth * 9 - top);
+    }
     return { top: under + 30, bottom: Math.max(under + 30, over - 14), centre: (c.top + c.bottom) / 2 + 8, ...(box ? { card: { l: box.left - left, r: box.right - left, t: box.top - top, b: box.bottom - top } } : {}) };
   }, []);
   /** the fields scrolled under the column: its ports moved with it */
@@ -1117,7 +1186,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
         sims.current.delete(id);
       }
     st.style.setProperty("--need", `${Math.ceil(need)}px`);
-    geo.current = { fields, colL: col.offsetLeft, colR: col.offsetLeft + col.offsetWidth, band: readBand() ?? { top: 0, bottom: st.clientHeight, centre: st.clientHeight / 2 }, w };
+    geo.current = { fields, colL: col.offsetLeft, colR: col.offsetLeft + col.offsetWidth, band: readBand() ?? { top: 0, bottom: st.clientHeight, centre: st.clientHeight / 2 }, w, h: st.offsetHeight };
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey, draw, drawSoon, held, readBand]);
@@ -1133,7 +1202,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(measure);
     });
-    for (const el of [stage.current, core.current, councilEl.current, consoleEl.current, ...nodeEls.current.values()]) if (el) ro.observe(el);
+    for (const el of [stage.current, core.current, core.current?.querySelector("[data-neuron-plan]"), councilEl.current, consoleEl.current, ...nodeEls.current.values()]) if (el) ro.observe(el);
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
@@ -1298,7 +1367,65 @@ export function NeuronFrame(p: NeuronFrameProps) {
     </div>
   );
 
-  // the live roads run for as long as they are looked at, each a little behind the one above it
+  // ---- what moves, moves because data did (row 7m): a value that has just arrived runs its road and on to its card. When
+  // the view opens, what is on the wires comes in once the way it came: into the card, across it, and out
+  const [sending, setSending] = useState<ReadonlySet<string>>(new Set());
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const later = useCallback((fn: () => void, ms: number) => {
+    const t = setTimeout(() => {
+      timers.current.delete(t);
+      fn();
+    }, ms);
+    timers.current.add(t);
+  }, []);
+  const send = useCallback(
+    (id: string, after: number) =>
+      later(() => {
+        setSending((was) => new Set(was).add(id));
+        ground.current?.pulse(id);
+        // the mark only wakes it: the player finishes the pass it is on (shell/flowPlayer.ts)
+        later(() => setSending((was) => new Set([...was].filter((x) => x !== id))), 260);
+      }, after),
+    [later],
+  );
+  const lanes = [...m.inputs, ...m.outputs];
+  lanesRef.current = lanes;
+  const seen = useRef<Map<string, unknown> | null>(null);
+  useEffect(() => {
+    const now = new Map<string, unknown>([...lanes.map((l) => [`${l.dir}:${l.id}`, l.value] as const), ...m.wires.map((l) => [l.id, l.value] as const)]);
+    const was = seen.current;
+    seen.current = now;
+    // the next line sets off as the light on this one comes home, on a road of the usual length
+    const leg = passOf(ROAD_PX) * 1000 * 0.8;
+    const run = (id: string, at: number) => {
+      if (id.startsWith("in:")) {
+        send(id, at);
+        send(`link:${id}`, at + leg);
+      } else if (id.startsWith("out:")) {
+        send(`link:${id}`, at);
+        send(id, at + leg * 0.5);
+      } else send(id, at);
+    };
+    if (!was) {
+      const live = (id: string) => now.get(id) !== undefined;
+      const ins = m.inputs.map((l) => `in:${l.id}`).filter(live);
+      const inner = m.wires.map((l) => l.id).filter(live);
+      ins.forEach((id, i) => run(id, OPENING + i * 160));
+      const mid = OPENING + (ins.length ? leg * 1.6 : 0);
+      inner.forEach((id, i) => run(id, mid + Math.min(i, 12) * 120));
+      m.outputs.map((l) => `out:${l.id}`).filter(live).forEach((id, i) => run(id, mid + (inner.length ? leg : 0) + i * 160));
+      return;
+    }
+    for (const [id, v] of now) if (v !== undefined && was.has(id) && !sameValue(was.get(id), v)) run(id, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m]);
+  useEffect(() => {
+    const all = timers.current;
+    return () => {
+      all.forEach(clearTimeout);
+      seen.current = null;
+    };
+  }, []);
   useEffect(() => {
     const svg = roadsEl.current;
     if (!svg) return;
@@ -1306,31 +1433,32 @@ export function NeuronFrame(p: NeuronFrameProps) {
     let seen = true;
     const eye = new IntersectionObserver((es) => (seen = es[es.length - 1].isIntersecting));
     eye.observe(svg);
-    const stop = playFlow(svg, {
-      resting: () => !seen,
-      awake: ".neuron-road.is-live",
-      path: ".neuron-road-core",
-      host: ".neuron-road-traffic",
-      score: (road) => ({ amount: (Number(road.dataset.amount) || null) as Amount | null }),
-      phase: (road) => Number(road.style.getPropertyValue("--i")) * 0.53 + 0.4,
-    });
+    const play = (on: SVGSVGElement, line: string, path: string) =>
+      playFlow(on, {
+        resting: () => !seen,
+        awake: `${line}.is-live:is(.is-sending, .is-hot)`,
+        path,
+        host: ".neuron-road-traffic",
+        score: (road) => ({ amount: (Number(road.dataset.amount) || null) as Amount | null }),
+      });
+    const stops = [play(svg, ".neuron-road", ".neuron-road-core"), ...(linksEl.current ? [play(linksEl.current, ".neuron-link-run", ".neuron-link")] : [])];
     return () => {
       eye.disconnect();
-      stop();
+      stops.forEach((stop) => stop());
     };
   }, [narrow, m.missing]);
   const roads = nodes.map((n, i) => ({ id: n.id, tone: n.tone, road: n.road, side: n.side, i, label: n.label, fields: n.fields ?? 1, amount: n.amount ?? null, vehicle: vehicleOf(n.label.type) }));
   const hotRoad = hot ? roads.find((r) => r.id === hot) : undefined;
+  loads.current = new Map(roads.map((r) => [r.id, { tone: r.tone, road: r.road, amount: r.amount }]));
+  // a value came or went without anything moving: the ground says so
+  const loadKey = roads.map((r) => `${r.id}${r.road}${r.amount}${r.tone}`).join("|");
+  useLayoutEffect(() => {
+    draw();
+  }, [loadKey, draw]);
   wordsOf.current = new Map(roads.map((r) => [r.id, { type: r.label.type, title: r.label.title, says: r.label.says, key: `${r.label.type ?? ""}|${r.label.title}|${r.label.says ?? ""}` }]));
 
   return (
-    <div className={`neuron f-room${p.inline ? " is-inline" : ""}`} role={p.inline ? "group" : "dialog"} aria-modal={p.inline ? undefined : true} aria-label={`Neuron view of ${m.title}`} data-neuron={m.subject.kind} style={p.style} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
-      {/* Today's room under it all, shaded so white words hold on it (DESIGN.md, wires row 12s) */}
-      <div className="neuron-room" aria-hidden data-neuron-room>
-        {/* a soft ground behind the diagram: drawn small and slow, the GPU kept for the roads */}
-        <ShibaRoom mood="idle" maxFps={20} resolution={0.3} />
-        <div className="neuron-room-shade" />
-      </div>
+    <div className={`neuron${p.inline ? " is-inline" : ""}`} role={p.inline ? "group" : "dialog"} aria-modal={p.inline ? undefined : true} aria-label={`Neuron view of ${m.title}`} data-neuron={m.subject.kind} style={p.style} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
       <header className="neuron-head">
         <span className="f-eyebrow">Neuron view</span>
         <nav className="neuron-crumbs" aria-label="Where this is">
@@ -1358,7 +1486,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
             style={colW ? ({ "--col-w": `${colW}px` } as React.CSSProperties) : undefined}
             data-neuron-stage={narrow ? "folded" : "open"}
           >
-            {/* the roads: under the nodes, over the paper. What is on the live ones runs along them */}
+            {/* the ground's own drawing of the flow, then the roads on it; a delivery runs along them */}
+            {!narrow && <NeuronGround ref={ground} />}
             {!narrow && (
               <svg ref={roadsEl} className="neuron-roads" aria-hidden>
                 <defs>
@@ -1378,7 +1507,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
                     <g
                       key={r.id}
                       ref={refOf(roadEls, r.id)}
-                      className={`neuron-road is-${r.road} is-${r.side}${isHot ? " is-hot" : ""}${held === r.id ? " is-held" : ""}${r.label.bad ? " is-bad" : ""}`}
+                      className={`neuron-road is-${r.road} is-${r.side}${isHot ? " is-hot" : ""}${held === r.id ? " is-held" : ""}${r.label.bad ? " is-bad" : ""}${sending.has(r.id) ? " is-sending" : ""}`}
                       style={{ "--tone": r.tone, "--i": r.i } as React.CSSProperties}
                       data-road={r.id}
                       data-vehicle={r.vehicle}
@@ -1437,7 +1566,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
                   <div className="neuron-col-grip is-l" role="separator" aria-orientation="vertical" aria-label="Widen the node" data-tip="Drag to widen · double-click: back to its width" onPointerDown={onGripDown(-1)} onPointerMove={onGripMove} onPointerUp={onGripUp} onPointerCancel={onGripUp} onDoubleClick={resetCol} data-neuron-grip="l" />
                   <div className="neuron-col-grip is-r" role="separator" aria-orientation="vertical" aria-label="Widen the node" data-tip="Drag to widen · double-click: back to its width" onPointerDown={onGripDown(1)} onPointerMove={onGripMove} onPointerUp={onGripUp} onPointerCancel={onGripUp} onDoubleClick={resetCol} data-neuron-grip="r" />
                   {/* its connectors: from each port on its edges to the card */}
-                  <svg className="neuron-links" aria-hidden>
+                  <svg ref={linksEl} className="neuron-links" aria-hidden>
                     <defs>
                       {/* the data's ends at the card: an input stops there, an output starts there (only a real road reaches it) */}
                       <marker id={`${uid}-stop`} className="neuron-mark is-stop" viewBox="-9 -7 14 14" markerWidth={14} markerHeight={14} markerUnits="userSpaceOnUse" orient="auto">
@@ -1451,14 +1580,16 @@ export function NeuronFrame(p: NeuronFrameProps) {
                     </defs>
                     {roads.map((r) => {
                       return (
-                        <path
-                          key={r.id}
-                          ref={refOf(linkEls, r.id)}
-                          className={`neuron-link is-${r.side} is-${r.road}${hot === r.id ? " is-hot" : ""}`}
-                          data-neuron-link={r.id}
-                          markerEnd={r.side === "in" ? `url(#${uid}-stop)` : undefined}
-                          markerStart={r.side === "out" ? `url(#${uid}-start)` : undefined}
-                        />
+                        <g key={r.id} className={`neuron-link-run is-${r.road}${hot === r.id ? " is-hot" : ""}${sending.has(`link:${r.id}`) ? " is-sending" : ""}`} style={inTone(r.tone)} data-vehicle={r.vehicle} data-amount={r.amount ?? undefined}>
+                          <path
+                            ref={refOf(linkEls, r.id)}
+                            className={`neuron-link is-${r.side} is-${r.road}${hot === r.id ? " is-hot" : ""}`}
+                            data-neuron-link={r.id}
+                            markerEnd={r.side === "in" ? `url(#${uid}-stop)` : undefined}
+                            markerStart={r.side === "out" ? `url(#${uid}-start)` : undefined}
+                          />
+                          <g className="neuron-road-traffic" />
+                        </g>
                       );
                     })}
                   </svg>
@@ -1482,7 +1613,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
                       <FoldGlyph />
                     </button>
                   ))}
-                <div className="neuron-subject">
+                <div className="neuron-subject" onScroll={onScroll}>
                   {/* its name, drawn on the ground above it: the card keeps its room for its picture */}
                   <h2 className="neuron-title neuron-backname" data-neuron-title>
                     {m.title}
@@ -1497,21 +1628,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
                     {m.centre?.primitive.kind !== "media" && words}
                     {/* a card: itself, and what comes in and leaves it, typed (centre.ts) */}
                     {m.centre && <CentreView centre={m.centre} glyph={glyph(m.cards[0]?.kind ?? "app")} kindWord={m.cards[0]?.kind ?? "card"} cardId={m.subject.kind === "card" ? m.subject.id : undefined} />}
-                    {m.subject.kind !== "card" && m.cards.length > 0 && (
-                      <ul className="neuron-cards" aria-label="What's in it">
-                        {m.cards.slice(0, 24).map((c) => (
-                          <li key={c.id}>
-                            <button type="button" className="neuron-card-chip" onClick={() => p.onSubject?.({ kind: "card", id: c.id })} data-tip={`The neuron view of ${c.name}`} data-neuron-card={c.id}>
-                              <i className="neuron-glyph" aria-hidden>
-                                {glyph(c.kind)}
-                              </i>
-                              <span>{c.name}</span>
-                            </button>
-                          </li>
-                        ))}
-                        {m.cards.length > 24 && <li className="neuron-more">and {m.cards.length - 24} more</li>}
-                      </ul>
-                    )}
+                    {/* a section or the grid: what stands in it, where it stands, and how it is wired (plan.ts) */}
+                    {m.plan.length > 0 && <NeuronPlan model={m} glyph={glyph} hot={hot} sending={sending} onSubject={p.onSubject} />}
                     {m.subject.kind !== "card" && m.cards.length === 0 && (
                       <NeuronStart title={m.title} templates={p.canWrite ? (p.templates ?? []) : []} apps={p.canWrite ? (p.apps ?? []) : []} onTemplate={p.onTemplate} onApp={p.onApp} onAskBuild={p.canWrite ? p.onAskBuild : undefined} />
                     )}
@@ -1588,7 +1706,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
             {/* under the pointer: what the vehicle pulled off its road carries, in full */}
             {/* (a could-give node says all of it itself: its road has no callout) */}
             {!narrow && hotRoad && !hotRoad.id.startsWith("tap:") && (
-              <div ref={callout} className={`neuron-callout is-${hotRoad.side}${hotRoad.label.bad ? " is-bad" : ""}`} style={{ "--tone": hotRoad.tone } as React.CSSProperties} data-neuron-callout={hotRoad.id} role="status">
+              <div ref={callout} className={`neuron-callout is-${hotRoad.side}${hotRoad.label.bad ? " is-bad" : ""}`} style={inTone(hotRoad.tone)} data-neuron-callout={hotRoad.id} role="status">
                 <span className="neuron-callout-top">
                   <span className="neuron-callout-type">{hotRoad.label.type ?? "—"}</span>
                   <b>{hotRoad.label.title}</b>
@@ -1676,9 +1794,8 @@ function TapMark({ kind }: { kind: NeuronTap["kind"] }) {
   }
 }
 
-/** up to this many things it could give, each shows a glimpse of what would come out; past it they are their head,
- *  a line and a press, so six of them still fit the stage */
-const GLIMPSES = 3;
+/** up to this many things it could give, each shows its data; past it they are their head, how much there is and a press */
+const GLIMPSES = 12;
 
 /** what pressing a tap makes, as the node's kind word (the carrier's small caps line) */
 const BECOMES: Record<NeuronTap["kind"], string> = {
@@ -1695,21 +1812,31 @@ const BECOMES: Record<NeuronTap["kind"], string> = {
 /** what the press says, at the node's foot */
 const PRESS: Partial<Record<NeuronTap["kind"], string>> = { golive: "Go live", refresh: "Read again", mcp: "Connect", csv: "Take the file" };
 
+/** what a tap would put out, as data that is there now */
+function tapLook(t: NeuronTap, m: NeuronModel): DataLook {
+  if (t.outlet) return rowsLook(t.outlet.columns, t.outlet.sample.map((r) => t.outlet!.columns.map((c) => r[c])), t.outlet.rows);
+  if (t.kind === "port") return lookOf(t.value);
+  const prim = t.kind === "csv" && t.card ? m.face(t.card)?.primitive : undefined;
+  return prim?.kind === "table" ? rowsLook(prim.columns.map((c) => c.name), prim.body, prim.rows, prim.columns.map((c) => c.type)) : { kind: "none" };
+}
+
 /**
- * A tap as a ghosted output node in the Out field (2026-12-10, Josh: "put the potential outputs as ghosted templates
- * on the right side as well … use the node visual language that we developed in the flow system of creation … clean
- * and treat it with strong physicality"). Creation's node: a grey carrier you hold, a face set into it, a bay on its
- * left where the road comes in. Ghosted, the carrier is faint and the face is only a dashed outline; under the pointer
- * the carrier fills, the face turns to paper and the node lifts; a press sinks it and pulls it out. No colour.
+ * What the subject could put out, as a card not made yet (2026-12-30, Josh: "give them all a more card like feel and more
+ * visualizations as to the actual data"): paper with a dashed edge, what it would be, the data that would be in it, how
+ * much of it there is, and the press that makes it. Made, or wired, it is a card with a whole edge.
  */
-function ghostOf(t: NeuronTap, pull: (t: NeuronTap) => void, glimpse: boolean, pictures?: Array<{ src: string; name: string }>): NodeSpec {
+function ghostOf(t: NeuronTap, pull: (t: NeuronTap) => void, full: boolean, m: NeuronModel, pictures?: Array<{ src: string; name: string }>, address?: string): NodeSpec {
   const off = !!t.held || t.kind === "look" || t.kind === "why";
   const says = t.held && t.kind === "why" ? t.held : t.says;
+  const look = tapLook(t, m);
+  const page = (t.kind === "golive" || t.kind === "refresh") && t.card ? m.face(t.card) : undefined;
+  const amount = [amountWords(look) || (t.kind === "pictures" && pictures ? `${pictures.length} pictures` : ""), t.outlet?.port ? "pulled" : ""].filter(Boolean).join(" · ");
+  const from = t.outlet && t.card ? m.cards.find((c) => c.id === t.card)?.name : undefined;
   return {
     id: `tap:${t.id}`,
     side: "out",
     cls: `is-ghost${off ? " is-off-ghost" : ""}`,
-    tone: "var(--color-dim)",
+    tone: toneOf(t.type === "csv" ? "data" : t.type),
     road: "maybe",
     label: { type: t.type, title: t.name, says, busy: t.busy },
     attrs: { "data-neuron-could": t.id },
@@ -1725,8 +1852,6 @@ function ghostOf(t: NeuronTap, pull: (t: NeuronTap) => void, glimpse: boolean, p
         {...(t.outlet ? { "data-neuron-outlet": t.outlet.id, "data-neuron-system": t.card ?? "" } : {})}
         onClick={() => pull(t)}
       >
-        {/* the bay its road comes into */}
-        <i className="neuron-could-bay" aria-hidden />
         <span className="neuron-could-head">
           <span className="neuron-could-tile" aria-hidden>
             {t.busy ? <i className="f-dot is-live" /> : <TapMark kind={t.kind} />}
@@ -1735,65 +1860,40 @@ function ghostOf(t: NeuronTap, pull: (t: NeuronTap) => void, glimpse: boolean, p
             <b>{t.name}</b>
             <small>
               {BECOMES[t.kind]}
-              {t.type !== "—" && <span className="neuron-could-type">{t.type}</span>}
+              {from && ` from ${from}`}
             </small>
           </span>
         </span>
-        <span className="neuron-could-face">
-          <span className="neuron-could-says">{says}</span>
-          {glimpse && <Glimpse t={t} pictures={t.kind === "pictures" ? pictures : undefined} />}
-        </span>
-        {!off && (
-          <span className="neuron-could-foot" aria-hidden>
-            {t.busy ? "Pulling…" : (PRESS[t.kind] ?? "Pull out")}
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M2.5 6h7M6.5 3l3 3-3 3" />
-            </svg>
+        {look.kind === "none" && !(pictures && t.kind === "pictures") && <span className="neuron-could-says">{says}</span>}
+        {full && look.kind !== "none" && <DataView look={look} />}
+        {full && (t.kind === "port" || t.kind === "csv") && look.kind === "none" && <DataEmpty says={t.kind === "csv" ? "No rows in it yet" : "Nothing on it yet"} />}
+        {full && t.kind === "pictures" && pictures && (
+          <span className="data-view is-pictures" data-data-view="pictures">
+            {pictures.slice(0, 4).map((x, i) => (
+              <Thumb key={i} src={x.src} />
+            ))}
+          </span>
+        )}
+        {full && page?.picture && (
+          <span className="neuron-face">
+            <CardFace face={page} />
+          </span>
+        )}
+        {full && t.kind === "mcp" && address && <code className="neuron-could-code">{address}</code>}
+        {(amount || !off) && (
+          <span className="neuron-could-foot">
+            <span>{amount}</span>
+            {!off && (
+              <span className="neuron-could-press" aria-hidden>
+                {t.busy ? "Pulling…" : (PRESS[t.kind] ?? "Pull out")}
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2.5 6h7M6.5 3l3 3-3 3" />
+                </svg>
+              </span>
+            )}
           </span>
         )}
       </button>
     ),
   };
-}
-
-/** a glimpse of what would come out, ghosted: a pile's pictures as the rows they'd be, a list's rows as its first cells */
-function Glimpse({ t, pictures }: { t: NeuronTap; pictures?: Array<{ src: string; name: string }> }) {
-  if (pictures?.length)
-    return (
-      <span className="neuron-could-rows" data-neuron-glimpse="pictures">
-        {pictures.slice(0, 4).map((x, i) => (
-          <GlimpseRow key={i} src={x.src} name={x.name} />
-        ))}
-        {pictures.length > 4 && <span className="neuron-could-more">and {pictures.length - 4} more</span>}
-      </span>
-    );
-  if (t.kind === "outlet" && t.outlet)
-    return (
-      <span className="neuron-could-rows is-cells" data-neuron-glimpse="rows">
-        <span className="neuron-could-row is-cols">
-          {t.outlet.columns.slice(0, 3).map((c) => (
-            <span key={c}>{c}</span>
-          ))}
-        </span>
-        {t.outlet.sample.slice(0, 2).map((r, i) => (
-          <span key={i} className="neuron-could-row">
-            {t.outlet!.columns.slice(0, 3).map((c) => (
-              <span key={c}>{cellWords(r[c])}</span>
-            ))}
-          </span>
-        ))}
-      </span>
-    );
-  return null;
-}
-
-/** one picture as the row it would be: its thumb and its name */
-function GlimpseRow({ src, name }: { src: string; name: string }) {
-  const url = useFileSrc(src || null, true, { width: 96 });
-  return (
-    <span className="neuron-could-row">
-      <span className="neuron-could-thumb">{url && <img src={url} alt="" draggable={false} decoding="async" />}</span>
-      <span className="neuron-could-name">{name}</span>
-    </span>
-  );
 }

@@ -16,6 +16,10 @@
  *  Today's room: each road starts at a source mark and stops at a bar, at the card when it is real; chevrons say which
  *  way a real one flows; the agents' bubbles are light glass. Under the subject, where its app's code lives and its connections over time:
  *  a wire taken off from there, the taking off undone and redone, and put back from its entry.
+ *  (2026-12-30, DESIGN.md row 12u) the room and its white words went: the ground is a lattice of dots that swells under
+ *  a road that carries data; the far ends are the real cards, on paper; the subject is its cards in small with a gate
+ *  for each road; a train runs only when data moves (the opening pass, an arrival) or under the pointer; the terminal
+ *  is attached to the agent's conversation.
  *  4. an app behind a sign-in (a page of the built-in browser, as PartForm is): not live, the card has a first
  *     press in its middle; the view says the page isn't open and offers Go live; live, the table on its page is
  *     offered, pulled into a table wired from the card, and taken as CSV. Someone who isn't an admin is offered
@@ -26,7 +30,7 @@ import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { CLIENT, openSectionTools, person, settle, waitLive } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-11-30_neuron-view";
+const SHOTS = "../../docs/evidence/2026-12-30_neuron-flow";
 const STANDIN = `http://127.0.0.1:${process.env.E2E_SLACK_PORT ?? 4440}/e2e/page.html`;
 
 type Panel = { id: string; name: string; url?: string; sectionId: string; ports?: Array<{ id: string; name: string; outlet?: string }> };
@@ -120,11 +124,24 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     // the type's tone is the road's: cad and text differ
     const tone = (id: string) => view.locator(`g.neuron-road[data-road="${id}"]`).evaluate((e) => getComputedStyle(e).getPropertyValue("--tone"));
     expect(await tone("in:l1")).not.toBe(await tone("in:l2"));
-    // Today's room is under the stage, as large as what can be seen of it, and the words over it are white
-    const room = (await view.locator("[data-neuron-room]").boundingBox())!;
-    expect(room.width).toBeGreaterThan(400);
-    expect(room.height).toBeGreaterThan(300);
-    expect(await view.locator(".neuron-head-what").evaluate((e) => getComputedStyle(e).color)).toMatch(/^(rgba?\(255, 255, 255|color\(srgb 1 1 1)/);
+    // its own ground: a lattice of dots, not Today's room and not the grid's squares, drawn heavier under the roads
+    await expect(view.locator("[data-neuron-room]")).toHaveCount(0);
+    expect(await view.locator(".neuron-stage").evaluate((e) => getComputedStyle(e).backgroundImage.match(/radial-gradient/g)?.length)).toBe(2);
+    const beds = await view.locator("canvas.neuron-ground").evaluate((c) => {
+      const e = c as HTMLCanvasElement;
+      const px = e.getContext("2d")!.getImageData(0, 0, e.width, e.height).data;
+      let n = 0;
+      for (let i = 3; i < px.length; i += 4) if (px[i]) n++;
+      return { w: e.clientWidth, h: e.clientHeight, n };
+    });
+    expect(beds.w).toBeGreaterThan(400);
+    expect(beds.h).toBeGreaterThan(300);
+    expect(beds.n, "the roads' beds are drawn").toBeGreaterThan(500);
+    // the far ends are the cards themselves, and the subject its own cards in small, a gate in its edge for each road
+    await expect(view.locator('[data-neuron-lane="l2"] [data-data-view="words"]')).toContainText("Fan hub, rev C.");
+    await expect(view.locator(".neuron-plan .plan-card")).toHaveCount(3);
+    await expect(view.locator(".neuron-plan .plan-wire.is-inner")).toHaveCount(1);
+    await expect(view.locator(".neuron-gate")).toHaveCount(4);
     // every road starts at a source mark and stops at a bar; a real one says which way it flows, a potential one doesn't
     const roadsN = await view.locator("g.neuron-road").count();
     await expect(view.locator("g.neuron-road [data-neuron-start-mark]")).toHaveCount(roadsN);
@@ -132,9 +149,11 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     expect(await view.locator("g.neuron-road:not(.is-maybe) .neuron-road-core").evaluateAll((ps) => ps.every((p) => (p.getAttribute("marker-mid") ?? "").startsWith("url(")))).toBe(true);
     expect(await view.locator("g.neuron-road.is-maybe .neuron-road-core").evaluateAll((ps) => ps.every((p) => !p.getAttribute("marker-mid")))).toBe(true);
     expect(await view.locator("g.neuron-road.is-maybe .neuron-road-start-dot").evaluateAll((ds) => ds.every((d) => getComputedStyle(d).fill === "none"))).toBe(true);
-    // vehicles ride only a road whose source holds a value (the note's text isn't a panel's output), in its type's shape
-    await expect(view.locator('g.neuron-road[data-road="in:l1"] .flow-train')).toHaveCount(1);
-    await expect(view.locator('g.neuron-road[data-road="in:l2"] .flow-train')).toHaveCount(0);
+    // a road is live when its source holds a value, a note's words too; what rides it has its type's shape. Once the
+    // opening pass is over nothing moves: no data is
+    await expect(view.locator('g.neuron-road[data-road="in:l1"]')).toHaveClass(/is-live/);
+    await expect(view.locator('g.neuron-road[data-road="in:l2"]')).toHaveClass(/is-live/);
+    await expect(view.locator(".flow-train")).toHaveCount(0, { timeout: 20_000 });
     await expect(view.locator('g.neuron-road[data-road="in:l1"]')).toHaveAttribute("data-vehicle", "disc");
     await expect(view.locator('g.neuron-road[data-road="in:l2"]')).toHaveAttribute("data-vehicle", "capsule");
     // a live road is a bundle of threads; a wired one with nothing on it a few; a potential one none (its own dotted line)
@@ -159,14 +178,6 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
       expect(await link.getAttribute(id!.startsWith("in:") ? "marker-end" : "marker-start")).toMatch(/^url\(/);
       await expect(view.locator(`g.neuron-road[data-road="${id}"]`)).toHaveClass(/has-link/);
     }
-    // the agents' bubbles are glass over the room, their words white
-    const bar = view.locator(".council-bar").first();
-    expect(await bar.evaluate((e) => getComputedStyle(e).backdropFilter)).toContain("blur");
-    expect(await bar.evaluate((e) => getComputedStyle(e).color)).toMatch(/^(rgba?\(255, 255, 255|color\(srgb 1 1 1)/);
-    const at = () => view.locator('g.neuron-road[data-road="in:l1"] .flow-mark.is-kind').getAttribute("transform");
-    const p0 = await at();
-    await settle(ada, 400);
-    expect(await at(), "a vehicle drives").not.toBe(p0);
     // a hairline, not a bed; a potential road is dotted, a real one never
     expect(await view.locator('g.neuron-road[data-road="in:l1"] .neuron-road-core').evaluate((e) => parseFloat(getComputedStyle(e).strokeWidth))).toBeLessThanOrEqual(1.5);
     await expect(view.locator("g.neuron-road path.neuron-road-bed")).toHaveCount(0);
@@ -203,6 +214,11 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     await expect(view.locator('[data-neuron-callout="in:l1"]')).toContainText("cad");
     await expect(view.locator('[data-neuron-callout="in:l1"]')).toContainText("designs → parts & BOM lines");
     await expect(view.locator('g.neuron-road[data-road="in:l1"] .neuron-parked')).toHaveCount(1);
+    // and its road runs while it is looked at
+    await expect(view.locator('g.neuron-road[data-road="in:l1"] .flow-train')).toHaveCount(1);
+    const at = () => view.locator('g.neuron-road[data-road="in:l1"] .flow-light.is-tip').getAttribute("stroke-dashoffset");
+    const p0 = await at();
+    await expect.poll(at, { message: "what rides it moves" }).not.toBe(p0);
     await settle(ada, 700);
     await demo.screenshot({ path: `${SHOTS}/12_design-roll-over-${when}.png` });
     await ada.mouse.move(2, 2);
@@ -222,6 +238,16 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     expect((await could.first().boundingBox())!.x, "right of the node, in the Out field").toBeGreaterThan(col.x + col.width);
     await expect(view.locator('g.neuron-road[data-road^="tap:"]')).toHaveCount(await could.count());
     await expect(view.locator('[data-neuron-tap][data-neuron-system="bom"][data-neuron-outlet]')).toHaveCount(3);
+    // each a card with its own data in it (2026-12-30): first rows, a bar per number against the largest, how much in all
+    const cert = view.locator('[data-neuron-tap][data-neuron-outlet="certProjects"]');
+    await expect(cert.locator("tbody tr")).toHaveCount(3);
+    await expect(cert.locator('[data-bar="1.00"]').first()).toBeVisible();
+    await expect(cert).toContainText("5 rows × 6 columns");
+    await expect(view.locator('[data-neuron-tap="csv:crit"] tbody tr')).toHaveCount(2);
+    // every node stands on paper: a dashed edge for what could be, a whole one for what is
+    const edges = (sel: string) => view.locator(sel).evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).borderTopStyle))]);
+    expect(await edges(".neuron-could, .neuron-node.is-system .neuron-node-body")).toEqual(["dashed"]);
+    expect(await edges(".neuron-node.is-lane .neuron-node-body")).toEqual(["solid"]);
     await expect(view.locator('[data-neuron-tap][data-neuron-outlet="costs"]')).toHaveClass(/is-busy/);
     await expect(view.locator('[data-neuron-tap][data-neuron-outlet="critical.undocumented"]')).toContainText("pulled");
     await expect(view.locator("[data-neuron-golive]")).toContainText("Go live on");
@@ -325,10 +351,20 @@ test("2 · a section's header opens it: council, a wire as a lane, open ports, C
   await expect(lane).toHaveCount(1);
   await expect(lane).toContainText("Parts feed");
   // what's on it, small, on its node; what the server did with it, on its road's label
-  await expect(lane.locator(".flow-sample td").first()).toHaveText("bolt M6");
+  await expect(lane.locator('[data-data-view="rows"] td').first()).toHaveText("bolt M6");
+  await expect(view.locator('.neuron-plan [data-neuron-card] [data-card-face="table"]')).toContainText("Fastco");
   const wire = await lane.getAttribute("data-neuron-lane");
   await expect(view.locator(`[data-neuron-label="in:${wire}"]`)).toHaveAttribute("data-words", /3 of 3 rows → Parts/);
-  await expect(view.locator(`g.neuron-road[data-road="in:${wire}"] .flow-train`)).toHaveCount(1);
+  // still once it has opened; a value that arrives runs its road, and it is still again
+  const train = view.locator(`g.neuron-road[data-road="in:${wire}"] .flow-train`);
+  await expect(train).toHaveCount(0, { timeout: 20_000 });
+  const parts = (qty: number) => [{ part: "bolt M6", qty, vendor: "Fastco" }, { part: "bracket, bent", qty: 2, vendor: "Bendit" }, { part: "motor 48V", qty: 6, vendor: "Volta" }];
+  await tool("send_to_port", { panel: APP, port: "parts", value: parts(41) });
+  await expect(train).toHaveCount(1);
+  await settle(ada, 700);
+  await ada.screenshot({ path: `${SHOTS}/20_a-delivery-night.png` });
+  await expect(train).toHaveCount(0, { timeout: 20_000 });
+  await tool("send_to_port", { panel: APP, port: "parts", value: parts(40) });
   await expect(view.locator(`g.neuron-road[data-road="in:${wire}"]`)).toHaveAttribute("data-vehicle", "hex");
   await expect(view.locator('[data-neuron-side="out"] .neuron-node.is-lane')).toHaveCount(0);
   // its open ports: the connector's in, a node with a faint road; its out, a tap on the node's edge
@@ -393,7 +429,7 @@ test("2 · a section's header opens it: council, a wire as a lane, open ports, C
   await expect(lane).toHaveCount(1);
 
   // its terminal: a line typed there goes to the agent with this node named, and the answer comes back into it
-  const asks: Array<{ prompt?: string; focus?: string; section?: string }> = [];
+  const asks: Array<{ prompt?: string; focus?: string; section?: string; session?: string }> = [];
   await ada.route("**/api/agent", async (route) => {
     asks.push(JSON.parse(route.request().postData() ?? "{}"));
     const ev = (e: object) => `data: ${JSON.stringify(e)}\n\n`;
@@ -407,8 +443,21 @@ test("2 · a section's header opens it: council, a wire as a lane, open ports, C
   expect(asks[0].prompt).toContain("what feeds you?");
   expect(asks[0].focus, "the node it was typed in").toBe(SEC);
   await expect(view.locator("[data-neuron-terminal] .xterm-rows")).toContainText("gives its rows out", { timeout: 10_000 });
+  // the next line goes on in the same conversation; "New conversation" starts another
+  await ada.keyboard.type("and what leaves?");
+  await ada.keyboard.press("Enter");
+  await expect.poll(() => asks.length).toBe(2);
+  expect(asks[1].session).toBeTruthy();
+  expect(asks[1].session, "the same conversation").toBe(asks[0].session);
+  await expect(view.locator("[data-neuron-terminal] .xterm-rows")).toContainText("and what leaves?");
   await settle(ada, 400);
   await ada.screenshot({ path: `${SHOTS}/15_terminal-agent-night.png` });
+  await view.locator("[data-neuron-term-new]").click();
+  await view.locator("[data-neuron-terminal] .xterm").click();
+  await ada.keyboard.type("afresh");
+  await ada.keyboard.press("Enter");
+  await expect.poll(() => asks.length).toBe(3);
+  expect(asks[2].session).not.toBe(asks[0].session);
   await ada.unroute("**/api/agent");
 
   // its open out port, pulled out: the stage steps back, and the table goes in a new section beside this one, wired live
@@ -478,6 +527,9 @@ test("3 · a connector whose system isn't configured says why and offers nothing
   await expect(view.locator('[data-neuron-tap-kind="outlet"]')).toHaveCount(0);
   await settle(ada, 500);
   await ada.screenshot({ path: `${SHOTS}/06_connector-offline-night.png` });
+  // the reason is there to be read: nothing fades its card
+  const seen = () => ada.locator("[data-neuron-why]").first().evaluate((e) => { let o = 1; for (let x: Element | null = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; });
+  await expect.poll(seen).toBe(1);
   await ada.keyboard.press("Escape");
 });
 
