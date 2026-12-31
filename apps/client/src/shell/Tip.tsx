@@ -7,7 +7,7 @@ export function placeTip(el: HTMLElement, target: HTMLElement) {
   const h = el.offsetHeight;
   const below = r.bottom + 8;
   const above = r.top - h - 8;
-  const preferAbove = above >= 8 && target.closest("[data-tip-above]");
+  const preferAbove = above >= 8 && target.closest("[data-tip-above], [data-tip-tag]");
   const top = preferAbove || below + h > window.innerHeight - 8 ? above : below;
   const left = Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2);
   el.style.left = `${Math.round(Math.max(8, left))}px`;
@@ -19,7 +19,8 @@ export function placeTip(el: HTMLElement, target: HTMLElement) {
  * optionally `data-kbd`) names itself here after a short pause; moving along a
  * toolbar, the next label follows at once. It lives in screen space, not the
  * zoomed world, so it reads the same at any zoom, and it is one element for
- * the whole app.
+ * the whole app. With `data-tip-tag` it is a tag instead: always over its
+ * button, and there at once (the bottom bar).
  */
 export function Tip() {
   const ref = useRef<HTMLDivElement>(null);
@@ -50,6 +51,7 @@ export function Tip() {
         k.textContent = t.dataset.kbd;
         el.append(k);
       }
+      el.classList.toggle("is-tag", "tipTag" in t.dataset);
       placeTip(el, t);
       el.classList.add("is-on");
     };
@@ -64,7 +66,7 @@ export function Tip() {
       target = t;
       if (!t) return;
       const warm = wasOn || performance.now() - lastShown < 400;
-      timer = window.setTimeout(() => target === t && show(t), warm ? 0 : 320);
+      timer = window.setTimeout(() => target === t && show(t), warm || "tipTag" in t.dataset ? 0 : 320);
     };
 
     const onFocusIn = (e: FocusEvent) => {

@@ -1,0 +1,39 @@
+.chat-listener-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: 120px;
+  overflow-y: auto;
+}
+.chat-listener-picker button > span:last-child,
+.chat-listener-off span {
+  flex: 1;
+  color: var(--color-agent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-listener-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-2) var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  font: 400 var(--text-12) / 1.35 var(--font-sans);
+  color: var(--color-mist);
+}
+.chat-listener-note.is-asking {
+  color: var(--color-frost);
+  background: color-mix(in srgb, var(--color-agent) 10%, transparent);
+}
+.chat-listener-status {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chat-listener-note strong {
+  color: var(--color-agent);
+  font-weight: 600;
+}
+.chat-listener-note button {
+  flex: none;
+}

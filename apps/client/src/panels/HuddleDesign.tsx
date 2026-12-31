@@ -89,7 +89,7 @@ export function HuddleDemo() {
         <TraySpecimen />
         <p className="chat-demo-cap">Before joining · point at someone to colour them in, press to invite · permissions in the bar</p>
         <LobbySpecimen />
-        <p className="chat-demo-cap">Many people on a tall card stand round its edges · on this Grid they wave, elsewhere a hand is up, offline it is down</p>
+        <p className="chat-demo-cap">Many people on a tall card stand round its edges · on this Grid a hand curls into a wave, elsewhere it rests lower, offline both arms settle</p>
         <RingSpecimen />
         <p className="chat-demo-cap">The same card with the grid zoomed out to 44, 25 and 12 % · its people stay, its words rest, its name grows</p>
         <FarLobbySpecimen />

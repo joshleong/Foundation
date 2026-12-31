@@ -39,8 +39,11 @@ self.addEventListener("notificationclick", (e) => {
   const url = new URL(e.notification.data?.url ?? "/#/chat", self.location.origin);
   e.waitUntil(
     (async () => {
-      const open = url.origin === self.location.origin ? (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).filter((c) => new URL(c.url).pathname === "/") : [];
-      const c = open.find((x) => x.focused) ?? open[0];
+      if (url.origin !== self.location.origin) return;
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const chat = url.hash.startsWith("#/chat") && windows.find((c) => new URL(c.url).pathname === "/chatform/index.html");
+      const open = windows.filter((c) => new URL(c.url).pathname === "/");
+      const c = chat || open.find((x) => x.focused) || open[0];
       if (!c) return self.clients.openWindow(url.href);
       c.postMessage({ t: "foundation:open", url: url.href });
       return c.focus();

@@ -17,6 +17,7 @@ import { IconBack, IconBell, IconSideList, IconDownload, IconFiles, IconMore, Ic
 import { ChannelFilesPanel } from "./ChannelFiles";
 import { isDirect } from "./logic";
 import { ChannelHuddleButton, ChannelHuddleDock } from "./HuddleCard";
+import { ListenerSetting } from "./ListenerSetting";
 
 export interface ChannelHeadProps {
   channel: ChatChannelView;
@@ -28,6 +29,8 @@ export interface ChannelHeadProps {
   onTopic?(topic: string): void;
   onStar?(on: boolean): void;
   onNotify?(n: "all" | "mentions" | "none"): void;
+  onListener?(name: string | null): Promise<unknown>;
+  listenerOptions?: string[];
   onMembers?(add: string[], remove: string[]): void;
   /** the members popover opened: the place may fetch who's in an open channel */
   onWantMembers?(): void;
@@ -58,6 +61,7 @@ export function ChannelHead(p: ChannelHeadProps) {
   const toggle = (k: typeof pop) => setPop((x) => (x === k ? null : k));
   const notify = c.me?.notify ?? "all";
   const members = c.members ?? [];
+  const chooseListener = c.me && !c.origin && !c.archivedAt && (c.kind === "open" || c.kind === "private") ? p.onListener : undefined;
 
   return (
     <>
@@ -246,7 +250,7 @@ export function ChannelHead(p: ChannelHeadProps) {
           className={`chat-head-btn${pop === "more" ? " is-on" : ""}`}
           data-pop-anchor
           onClick={() => toggle("more")}
-          data-tip="Notifications, export, archive"
+          data-tip={chooseListener ? "Agent, notifications and more" : "Notifications, export, archive"}
           aria-label="More"
           aria-haspopup="dialog"
           aria-expanded={pop === "more"}
@@ -256,6 +260,9 @@ export function ChannelHead(p: ChannelHeadProps) {
         <AnimatePresence>
           {pop === "more" && (
             <Pop className="chat-more-pop" onClose={() => (setPop(null), setArchiving(false))} label="Channel settings">
+              {chooseListener && (
+                <ListenerSetting key={c.id} name={c.me?.listener?.name} options={p.listenerOptions} onChange={chooseListener} />
+              )}
               {p.compact && ((c.me && p.onStar) || p.onPinRight) && (
                 <>
                   {c.me && p.onStar && (

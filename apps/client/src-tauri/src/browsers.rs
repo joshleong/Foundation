@@ -111,8 +111,12 @@ fn page(url: &str) -> bool {
     u.username().is_empty() && u.password().is_none() && (u.scheme() == "https" || (u.scheme() == "http" && here))
 }
 
-fn only_main(window: &tauri::WebviewWindow) -> Result<(), String> {
+fn sign_in_window(window: &tauri::WebviewWindow) -> Result<(), String> {
     let url = window.url().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if window.label() == crate::chat_window::LABEL && crate::chat_window::own_page(&url) {
+        return Ok(());
+    }
     let port = url.port();
     let own = url.scheme() == "http" && url.host_str() == Some("localhost") && (port == Some(crate::PORT) || (tauri::is_dev() && port == Some(1430)));
     if window.label() == "main" && own { Ok(()) } else { Err("Use Foundation desktop.".into()) }
@@ -121,14 +125,14 @@ fn only_main(window: &tauri::WebviewWindow) -> Result<(), String> {
 /// the profiles of the browsers on this computer, for the sign-in page to ask with
 #[tauri::command]
 pub async fn browser_profiles(window: tauri::WebviewWindow) -> Result<Vec<Profile>, String> {
-    only_main(&window)?;
+    sign_in_window(&window)?;
     tauri::async_runtime::spawn_blocking(profiles).await.map_err(|e| e.to_string())
 }
 
 /// open a sign-in page in the profile a person pressed
 #[tauri::command]
 pub async fn open_in_profile(window: tauri::WebviewWindow, browser: String, dir: String, url: String) -> Result<(), String> {
-    only_main(&window)?;
+    sign_in_window(&window)?;
     if !page(&url) {
         return Err("That isn't a page to open.".into());
     }

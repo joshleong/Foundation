@@ -29,6 +29,10 @@ pub fn take_start_hidden(app: &AppHandle) -> bool {
 
 fn tucked(app: &AppHandle) -> bool {
     let showing = |label: &str| app.get_webview_window(label).and_then(|w| w.is_visible().ok()).unwrap_or(false);
+    #[cfg(windows)]
+    if showing(crate::chat_window::LABEL) {
+        return false;
+    }
     !showing("main") && !showing(crate::capture::STAGE) && !crate::capture::recording(app)
 }
 

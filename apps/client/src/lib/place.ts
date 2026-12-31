@@ -9,6 +9,8 @@
  *   #/chat[/<tab>/<rest>] ChatForm: Chat, Agents, Inbox or Huddles; on Chat, rest is a channel (and a thread or a message in it)
  */
 
+import { nativeChatWindow, openChatWindow } from "../chat/window";
+
 export const SETTINGS_TABS = ["general", "agents", "avatars", "plan", "design", "services", "places", "remote", "renderer", "releases"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
@@ -60,5 +62,6 @@ export function goChat(tab: ChatTab = "chat", rest = "") {
   window.location.hash = `#/chat/${tab}${rest ? `/${rest}` : ""}`;
 }
 export function goSettings(tab?: SettingsTab | string) {
+  if (nativeChatWindow && (!tab || tab === "general")) return void openChatWindow({ kind: "settings" });
   window.location.hash = tab ? `#/settings/${tab}` : "#/settings";
 }

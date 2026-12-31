@@ -21,6 +21,8 @@
 import { useSyncExternalStore } from "react";
 import { chatTitle, type ChatEvent, type ChatMention, type ChatMessage } from "@foundation/protocol";
 import { goChat } from "../lib/place";
+import { SERVER } from "../lib/api";
+import { alertOnce } from "./window";
 import { getChat, getOpen, onChatEvent, refreshChannel, subscribeChat } from "./model";
 import { CHAT_SERVER, chatApi } from "./server";
 import { chatCan } from "./serverLogic";
@@ -174,8 +176,11 @@ async function onMessage(m: ChatMessage) {
   const looking = lookingAt(m, getOpen(), typeof document !== "undefined" && document.hasFocus() && !document.hidden);
   // in front of me as it lands: nothing to count
   if (looking) seeNotice(n.id);
-  if (tells(why, { on: tellOn(), permission: tellPermission(), looking })) tell(n);
-  if (sounds(why, { on: soundOn(), looking })) playPing();
+  alertOnce(CHAT_SERVER || SERVER, me, n.id, () => {
+    if (me !== getChat().me?.id) return;
+    if (tells(why, { on: tellOn(), permission: tellPermission(), looking })) tell(n);
+    if (sounds(why, { on: soundOn(), looking })) playPing();
+  });
   badge();
 }
 

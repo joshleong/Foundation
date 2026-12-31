@@ -122,6 +122,8 @@
   translate: -50% 0;
 }
 .together-alone .together-stand { height: 88cqh; }
+.together-alone > .together-seat:has(.is-curved) { --stand-w: min(74cqh, 48cqw); }
+.together-alone .together-stand:has(.is-curved) { height: calc(var(--stand-w) * 1.19); }
 .together-worn .avatar-still { object-fit: contain; object-position: 50% 100%; border-radius: 0; }
 .huddle-agent-mark {
   display: inline-flex;
@@ -399,6 +401,7 @@
   flex: 1;
   min-width: 0;
 }
+.hdemo-stage:has(.together-limbs) { flex-basis: min(100%, 640px); }
 .hdemo-stage .hdock {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-pane);

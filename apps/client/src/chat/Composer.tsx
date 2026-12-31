@@ -9,7 +9,7 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { chatMentionHandles, type ChatAgentRef, type ChatCardShare, type ChatChannelView, type ChatParty } from "@foundation/protocol";
+import { chatListenerQuestion, chatMentionHandles, type ChatAgentRef, type ChatCardShare, type ChatChannelView, type ChatParty } from "@foundation/protocol";
 import { getObject } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { CardCopy } from "./CardCopy";
@@ -34,9 +34,10 @@ import { GifShelf } from "./GifShelf";
 import { gifsHere } from "./gifs";
 import { isGif } from "./serverLogic";
 import { FLOWFORM } from "../backend/line";
-import { applyCompletion, applyFormat, bytes, findTrigger, matchChannels, matchMentions, readDraft, writeDraft, type Format, type MentionOption, type Trigger } from "./logic";
+import { applyCompletion, applyFormat, bytes, findTrigger, matchChannels, matchMentions, draftKey, readDraft, writeDraft, type Format, type MentionOption, type Trigger } from "./logic";
 import { CHAT_DROP, type ChatDropItem, type ChatPlace } from "./chatDrop";
-import { fetchFile } from "../lib/api";
+import { CHAT_SERVER } from "./server";
+import { fetchFile, SERVER } from "../lib/api";
 import { IconClip, IconCode, IconHash, IconLink, IconList, IconLock, IconQuote, IconReact, IconSend } from "./Icons";
 
 export interface ComposerHandle {
@@ -61,7 +62,8 @@ export interface ComposerProps {
   channels: ChatChannelView[];
   meId?: string;
   /** `place`: a card from the grid put down on the conversation (chat/chatDrop.ts), sent as a link to it */
-  onSend(text: string, files: SentFile[], place?: ChatPlace): void;
+  onSend(text: string, files: SentFile[], place?: ChatPlace, listener?: ChatAgentRef): void;
+  listener?: ChatAgentRef;
   onTyping?(): void;
   /** ↑ in an empty field: edit my last message (true when there was one) */
   onEditLast?(): boolean;
@@ -111,7 +113,12 @@ const storage = () => {
 let chipN = 0;
 
 export function Composer(p: ComposerProps) {
-  const [text, setText] = useState(() => p.initial ?? readDraft(storage(), p.channel, p.root));
+  const scope = FLOWFORM ? p.channel : JSON.stringify([CHAT_SERVER || SERVER, p.meId, p.channel]);
+  const [text, showText] = useState(() => p.initial ?? readDraft(storage(), scope, p.root));
+  const setText = (value: string) => {
+    showText(value);
+    if (!FLOWFORM && p.initial === undefined && p.meId) writeDraft(storage(), scope, value, p.root);
+  };
   const [chips, setChips] = useState<Chip[]>(p.initialChips ?? []);
   /** a card from the grid, to be sent as a link to it (one at a time) */
   const [place, setPlace] = useState<ChatPlace | null>(p.initialPlace?.place ?? null);
@@ -134,26 +141,38 @@ export function Composer(p: ComposerProps) {
   const [from, setFrom] = useState(false);
   /** @channel or @here in a big channel: asked once before it goes */
   const [ask, setAsk] = useState<{ word: string; people: number } | null>(null);
+  const [skipAgent, setSkipAgent] = useState(false);
+  useEffect(() => setSkipAgent(false), [p.channel, p.listener?.name]);
   const field = useRef<HTMLTextAreaElement>(null);
   const filePick = useRef<HTMLInputElement>(null);
-  const draftFor = useRef({ channel: p.channel, root: p.root });
+  const draftFor = useRef({ scope, root: p.root });
 
   // a new channel: its own draft
   useEffect(() => {
-    if (draftFor.current.channel === p.channel && draftFor.current.root === p.root) return;
-    draftFor.current = { channel: p.channel, root: p.root };
-    setText(readDraft(storage(), p.channel, p.root));
+    if (draftFor.current.scope === scope && draftFor.current.root === p.root) return;
+    draftFor.current = { scope, root: p.root };
+    showText(readDraft(storage(), scope, p.root));
     setChips([]);
     setPlace(null);
     setTrigger(null);
     setAsk(null);
     if (p.autoFocus !== false) requestAnimationFrame(() => field.current?.focus());
-  }, [p.channel, p.root, p.autoFocus]);
+  }, [scope, p.root, p.autoFocus]);
 
-  // kept as it's typed (a beat after)
+  // A second window may change the draft or send it. Only a local edit writes it back.
   useEffect(() => {
-    if (p.initial !== undefined) return;
-    const t = setTimeout(() => writeDraft(storage(), draftFor.current.channel, text, draftFor.current.root), 250);
+    if (p.initial !== undefined || !p.meId || FLOWFORM) return;
+    const key = draftKey(scope, p.root);
+    const sync = (e: StorageEvent) => {
+      if (e.key === key) showText(readDraft(storage(), scope, p.root));
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [scope, p.root, p.meId, p.initial]);
+
+  useEffect(() => {
+    if (!FLOWFORM || p.initial !== undefined) return;
+    const t = setTimeout(() => writeDraft(storage(), draftFor.current.scope, text, draftFor.current.root), 250);
     return () => clearTimeout(t);
   }, [text, p.initial]);
 
@@ -313,7 +332,7 @@ export function Composer(p: ComposerProps) {
 
   const insert = (s: string) => {
     const t = field.current;
-    if (!t) return setText((x) => x + s);
+    if (!t) return setText(text + s);
     const a = t.selectionStart, b = t.selectionEnd;
     const next = t.value.slice(0, a) + s + t.value.slice(b);
     setText(next);
@@ -326,6 +345,9 @@ export function Composer(p: ComposerProps) {
   const busy = chips.some((c) => !c.id && !c.error);
   const ready = chips.filter((c) => c.id);
   const can = !p.disabled && !busy && (text.trim().length > 0 || ready.length > 0 || place !== null);
+  const listener = !p.disabled && !p.root && !place ? p.listener : undefined;
+  const question = listener && chatListenerQuestion(text);
+  const asking = question && !skipAgent ? listener : undefined;
 
   const sendNow = (sure = false) => {
     if (!can) return;
@@ -336,13 +358,15 @@ export function Composer(p: ComposerProps) {
       text.trim(),
       ready.map((c) => ({ id: c.id!, name: c.name, mime: c.mime, size: c.size })),
       place ?? undefined,
+      asking,
     );
+    setSkipAgent(false);
     chips.forEach((c) => c.thumb && URL.revokeObjectURL(c.thumb));
     setText("");
     setChips([]);
     setPlace(null);
     setTrigger(null);
-    writeDraft(storage(), p.channel, "", p.root);
+    if (FLOWFORM) writeDraft(storage(), p.channel, "", p.root);
   };
 
   return (
@@ -477,6 +501,22 @@ export function Composer(p: ComposerProps) {
               {!c.id && !c.error && <span className="chat-chip-bar" style={{ transform: `scaleX(${Math.max(0.04, c.progress)})` }} />}
             </div>
           ))}
+        </div>
+      )}
+      {listener && (
+        <div className={`chat-listener-note${asking ? " is-asking" : ""}`} role="status">
+          <PartyAvatar party={{ id: listener.name, name: listener.name, kind: "agent" }} size={20} />
+          <span className="chat-listener-status">
+            {asking ? <>Send will ask <strong>{listener.name}</strong> with recent messages. Charges may apply.</>
+              : question ? <>This message will skip <strong>{listener.name}</strong>.</>
+              : text.includes("@") && chatMentionHandles(text).length ? <>Your @mention takes priority over <strong>{listener.name}</strong>.</>
+              : <>End with <strong>?</strong> to ask <strong>{listener.name}</strong> · Turn off in More</>}
+          </span>
+          {question && (
+            <button type="button" className="chat-link-btn" onClick={() => { setSkipAgent(!skipAgent); field.current?.focus(); }}>
+              {skipAgent ? "Ask instead" : "Skip once"}
+            </button>
+          )}
         </div>
       )}
       <textarea
@@ -632,7 +672,7 @@ export function Composer(p: ComposerProps) {
             />
           )}
         </div>
-        <button type="button" className={`chat-send${can ? " is-ready" : ""}`} onClick={() => sendNow(!!ask)} disabled={!can} data-tip={busy ? "Waiting for the files to land" : "Send"} data-kbd="Enter" aria-label="Send">
+        <button type="button" className={`chat-send${can ? " is-ready" : ""}`} onClick={() => sendNow(!!ask)} disabled={!can} data-tip={busy ? "Waiting for the files to land" : asking ? `Send and ask ${asking.name}` : "Send"} data-kbd="Enter" aria-label={asking ? `Send and ask ${asking.name}` : "Send"}>
           <IconSend />
         </button>
       </div>

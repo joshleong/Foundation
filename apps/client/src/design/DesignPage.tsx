@@ -4508,9 +4508,9 @@ function SectionRibbonSpecimens() {
 /** the bottom bar's three places, still (shell/GridToolbar.tsx draws the live one): far out, a section in use, a card picked */
 function ToolbarSpecimens() {
   const places: Array<{ name: string; tools: Array<[string, string]> }> = [
-    { name: "far out", tools: [["⊕", "A new section"], ["▦", "See the whole grid"], ["▷", "Present"]] },
-    { name: "a section", tools: [["≡", "The section's tools"], ["⌬", "Neuron view"], ["⤢", "Fill the screen with it"]] },
-    { name: "a card", tools: [["✥", "Free float"], ["⌬", "Neuron view"], ["⤢", "Full screen"]] },
+    { name: "far out", tools: [["section", "A new section"], ["all", "See the whole grid"], ["present", "Present"]] },
+    { name: "a section", tools: [["tools", "The section's tools"], ["neuron", "Neuron view"], ["lay-grid", "Grid"], ["lay-flow", "Flow"], ["lay-free", "Free"], ["frame", "Fill the screen with it"]] },
+    { name: "a card", tools: [["float", "Free float"], ["pin-left", "Pin left"], ["pin-right", "Pin right"], ["neuron", "Neuron view"], ["full", "Full screen"]] },
   ];
   return (
     <div className="design-hud" data-design-hud>
@@ -4523,7 +4523,7 @@ function ToolbarSpecimens() {
           </div>
           <ToolStrip
             place={pl.name}
-            here={pl.tools.map(([glyph, label]) => ({ id: label, label, glyph, run: () => {} }))}
+            here={pl.tools.map(([id, label]) => ({ id, label, glyph: "", on: id === "lay-grid", run: () => {} }))}
             bar={DEFAULT_BAR}
             favs={i === 2 ? ["table", "voice"] : []}
           />
@@ -4546,11 +4546,11 @@ function ToolbarSpecimens() {
           </div>
         </div>
       ))}
-      {/* each model large, and the tray the media one opens into */}
+      {/* each icon large, and the tray the media one opens into */}
       <div className="design-tool-art" data-design-tool-art>
         {(["note", "text", "table", "map", "media", "voice", "video", "area", "app", "slack", "huddle"] as ToolArtId[]).map((id) => (
           <button key={id} type="button" className="mt-way" aria-label={id}>
-            <ToolArt tool={id} size={64} />
+            <ToolArt tool={id} size={32} />
             <span>{id}</span>
           </button>
         ))}
