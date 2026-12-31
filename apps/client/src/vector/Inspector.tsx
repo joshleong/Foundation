@@ -54,7 +54,7 @@ function Color({ name, value, off, onSet }: { name: string; value: string; off?:
 }
 
 /** one of a few, chosen from a menu */
-function Choice<T extends string | number | undefined>({ name, value, of, off, onSet }: { name: string; value: T; of: ReadonlyArray<readonly [T, string]>; off: boolean; onSet(v: T): void }) {
+function Choice<T extends string | number | boolean | undefined>({ name, value, of, off, onSet }: { name: string; value: T; of: ReadonlyArray<readonly [T, string]>; off: boolean; onSet(v: T): void }) {
   return (
     <button type="button" className="vector-choice" aria-label={`${name}: ${of.find(([v]) => v === value)?.[1] ?? value}`} aria-haspopup="menu" disabled={off} onClick={(e) => {
       const b = e.currentTarget.getBoundingClientRect();
@@ -65,6 +65,7 @@ function Choice<T extends string | number | undefined>({ name, value, of, off, o
   );
 }
 const MIXES: ReadonlyArray<readonly [VectorNode["blend"], string]> = [[undefined, "Normal"], ...VECTOR_BLENDS.map((b) => [b, b[0]!.toUpperCase() + b.slice(1).replace("-", " ")] as const)];
+const JOBS: ReadonlyArray<readonly [VectorNode["job"], string]> = [[undefined, "Laser: by its look"], ["cut", "Laser: cut"], ["score", "Laser: score"], ["engrave", "Laser: engrave"], ["skip", "Laser: leave out"]];
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900].map((w) => [w, `Weight ${w}`] as const);
 
 const Swatches = ({ onSet }: { onSet(c: string): void }) => (
@@ -113,6 +114,7 @@ export function Inspector({ nodes, picked, places, art, viewer, write, onArt, tu
         <div className="vector-fields">
           <Num label="W" name="Sheet width" value={art.w} min={1} max={100_000} off={viewer} onSet={(w) => onArt({ ...art, w })} />
           <Num label="H" name="Sheet height" value={art.h} min={1} max={100_000} off={viewer} onSet={(h) => onArt({ ...art, h })} />
+          <Choice name="What one unit is" value={art.mm} off={viewer} of={[[undefined, "Pixels"], [true, "Millimetres"]]} onSet={(mm) => onArt({ ...art, mm })} />
         </div>
         <p className="vector-hint">{nodes.length} shape{nodes.length === 1 ? "" : "s"}. Double-click a shape to edit its points or its words.</p>
       </aside>
@@ -147,6 +149,7 @@ export function Inspector({ nodes, picked, places, art, viewer, write, onArt, tu
       </div>
       <div className="vector-blend">
         <Choice name="How it mixes with what is under it" value={first.blend} off={off} of={MIXES} onSet={(blend) => each((n) => ({ ...n, blend }))} />
+        <Choice name="On a laser" value={first.job} off={off} of={JOBS} onSet={(job) => each((n) => ({ ...n, job }))} />
       </div>
       {!off && (
         <div className="vector-acts">

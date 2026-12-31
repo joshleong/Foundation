@@ -7,13 +7,14 @@ export interface Change {
   drop?: string[];
 }
 
-/** what a press on a shape picks: a group picks whole until it is entered; frames let the press through */
+/** what a press on a shape picks: a group picks whole until it is entered, and one a plugin made always; frames let the press through */
 export function pickOf(nodes: readonly VectorNode[], hit: string, entered: string | undefined, deep = false): string {
-  if (deep) return hit;
   const by = new Map(nodes.map((n) => [n.id, n]));
   const path: VectorNode[] = [];
   for (let n = by.get(hit); n && path.length < 60; n = n.in ? by.get(n.in) : undefined) path.unshift(n);
-  const inside = path.findIndex((n) => n.id === entered);
+  const made = path.find((n) => n.made)?.id;
+  if (deep) return made ?? hit;
+  const inside = Math.min(path.findIndex((n) => n.id === entered), made ? path.findIndex((n) => n.id === made) - 1 : Infinity);
   return path.slice(inside + 1).find((n) => n.type === "group")?.id ?? hit;
 }
 
@@ -30,6 +31,27 @@ export function topmost(nodes: readonly VectorNode[], ids: readonly string[]): V
 
 const parentPlace = (places: ReturnType<typeof vectorPlaces>, n: VectorNode) => (n.in && places.get(n.in)?.m) || ONE;
 export const unionOf = (boxes: readonly VectorBox[]) => boxOf(boxes.flatMap((b) => [[b.x, b.y], [b.x + b.w, b.y + b.h]] as [number, number][]));
+
+/** every shape a press can reach, back to front: not hidden, not locked, not inside what a plugin made */
+export function reachable(nodes: readonly VectorNode[]): VectorNode[] {
+  const out: VectorNode[] = [];
+  const walk = (list: ReturnType<typeof vectorTree>) => {
+    for (const { node, kids } of list) {
+      if (node.hidden || node.locked) continue;
+      out.push(node);
+      if (!node.made) walk(kids);
+    }
+  };
+  walk(vectorTree(nodes));
+  return out;
+}
+
+/** a place among its siblings just in front of a shape (or just behind it): the `i`th of `of` new ones */
+export function beside(nodes: readonly VectorNode[], n: VectorNode, way: "front" | "behind" = "front", i = 1, of = 1): number {
+  const row = nodes.filter((k) => k.in === n.in && k.id !== n.id).map((k) => k.at);
+  const next = way === "front" ? Math.min(n.at + 1, ...row.filter((v) => v > n.at)) : Math.max(n.at - 1, ...row.filter((v) => v < n.at));
+  return n.at + ((next - n.at) * i) / (of + 1);
+}
 
 export function moveBy(nodes: readonly VectorNode[], ids: readonly string[], dx: number, dy: number): VectorNode[] {
   const places = vectorPlaces(nodes);
@@ -69,12 +91,55 @@ export function resizeAll(nodes: readonly VectorNode[], ids: readonly string[], 
   });
 }
 
-/** turned about the middle of the picked shapes, by `rad` */
-export function turnBy(nodes: readonly VectorNode[], ids: readonly string[], rad: number, about: [number, number]): VectorNode[] {
+/** the picked shapes carried by [a b c d] about a place, in the drawing's space */
+function carry(nodes: readonly VectorNode[], ids: readonly string[], [a, b, c, d]: readonly [number, number, number, number], about: readonly [number, number]): VectorNode[] {
   const places = vectorPlaces(nodes);
-  const [c, s] = [Math.cos(rad), Math.sin(rad)];
-  const turn = matrixTimes(matrixTimes([1, 0, 0, 1, about[0], about[1]], [c, s, -s, c, 0, 0]), [1, 0, 0, 1, -about[0], -about[1]]);
-  return topmost(nodes, ids).map((n) => ({ ...n, ...placeOf(matrixTimes(matrixBack(parentPlace(places, n)), matrixTimes(turn, places.get(n.id)!.m))) }));
+  const by = matrixTimes(matrixTimes([1, 0, 0, 1, about[0], about[1]], [a, b, c, d, 0, 0]), [1, 0, 0, 1, -about[0], -about[1]]);
+  return topmost(nodes, ids).map((n) => ({ ...n, ...placeOf(matrixTimes(matrixBack(parentPlace(places, n)), matrixTimes(by, places.get(n.id)!.m))) }));
+}
+/** turned about a place, by `rad` */
+export const turnBy = (nodes: readonly VectorNode[], ids: readonly string[], rad: number, about: [number, number]): VectorNode[] => carry(nodes, ids, [Math.cos(rad), Math.sin(rad), -Math.sin(rad), Math.cos(rad)], about);
+
+const boxesOf = (nodes: readonly VectorNode[], ids: readonly string[]) => {
+  const places = vectorPlaces(nodes);
+  return topmost(nodes, ids).map((n) => ({ id: n.id, box: places.get(n.id)!.box }));
+};
+/** the middle of the picked shapes together */
+export function middleOfPicked(nodes: readonly VectorNode[], ids: readonly string[]): [number, number] {
+  const all = unionOf(boxesOf(nodes, ids).map((b) => b.box)) ?? { x: 0, y: 0, w: 0, h: 0 };
+  return [all.x + all.w / 2, all.y + all.h / 2];
+}
+/** the picked shapes as in a mirror, about their own middle: "across" swaps left and right, "down" top and bottom */
+export const reflect = (nodes: readonly VectorNode[], ids: readonly string[], way: "across" | "down", about = middleOfPicked(nodes, ids)): VectorNode[] => carry(nodes, ids, way === "across" ? [-1, 0, 0, 1] : [1, 0, 0, -1], about);
+
+/** the picked shapes `count` times round a place, the ones there counted, `rad` from each to the next (a whole turn shared out) */
+export function rotateCopies(nodes: readonly VectorNode[], ids: readonly string[], count: number, about: [number, number], fresh: () => string, rad = (Math.PI * 2) / count): { put: VectorNode[]; ids: string[] } {
+  const put: VectorNode[] = [];
+  const made: string[] = [];
+  let all = [...nodes];
+  for (let i = 1; i < count; i++) {
+    const twin = copyOf(all, ids, fresh, 0);
+    all = [...all, ...twin.put];
+    const turned = new Map(turnBy(all, twin.ids, rad * i, about).map((n) => [n.id, n]));
+    all = all.map((n) => turned.get(n.id) ?? n);
+    put.push(...twin.put.map((n) => turned.get(n.id) ?? n));
+    made.push(...twin.ids);
+  }
+  return { put, ids: [...topmost(nodes, ids).map((n) => n.id), ...made] };
+}
+
+/** the same space between each picked shape and the next, the outer two staying where they are; `space` says how much, the first staying */
+export function distribute(nodes: readonly VectorNode[], ids: readonly string[], way: "across" | "down", space?: number): VectorNode[] {
+  const row = boxesOf(nodes, ids).map(({ id, box }) => (way === "across" ? { id, at: box.x, long: box.w } : { id, at: box.y, long: box.h })).sort((a, b) => a.at + a.long / 2 - b.at - b.long / 2);
+  if (row.length < (space === undefined ? 3 : 2)) return [];
+  const [first, last] = [row[0]!, row[row.length - 1]!];
+  const each = space ?? (last.at + last.long - first.at - row.reduce((s, r) => s + r.long, 0)) / (row.length - 1);
+  let to = first.at;
+  return row.flatMap((r) => {
+    const by = to - r.at;
+    to += r.long + each;
+    return Math.abs(by) < 1e-6 ? [] : moveBy(nodes, [r.id], way === "across" ? by : 0, way === "down" ? by : 0);
+  });
 }
 export const angleOf = (n: VectorNode) => (n.m ? Math.round((Math.atan2(n.m[1], n.m[0]) * 180) / Math.PI * 10) / 10 : 0);
 

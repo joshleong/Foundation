@@ -383,6 +383,7 @@ import { TimelineDemo } from "../timeline/TimelineDesign";
 import { DelightTimelineDemo } from "./DelightTimelineDemo";
 import { TextDemo } from "./TextDemo";
 import { DrawingDemo } from "./DrawingDemo";
+import { PluginsDemo } from "./PluginsDemo";
 import { SectionLinesDemo, TableFoldDemo } from "./SectionLinesDemo";
 import { NewSectionDemo } from "./NewSectionDemo";
 import { BackToGrid } from "../components/BackToGrid";
@@ -2189,6 +2190,9 @@ function DesignSections() {
         <TableFoldDemo />
       </Section>
 
+      <Section title="Plugins for drawings" note="2026-12-30, Josh: “plugins that you can install into the vector tool on the right side panel, much like figma has a store of plugins”. A plugin is one small script (docs/plugins.md): it says which dials it has, the panel draws them, and it draws shapes. What it made stays a group whose dials can be turned again. A drawing can stand on a bag, a bottle or a tin: drag beside it to turn the thing, drag what is on it to move it. The panel is on tokens; what a plugin draws is content, the same day and night.">
+        <PluginsDemo />
+      </Section>
       <Section title="A drawing, and a long table" note="2026-12-28, Josh: “vector format primitives that we can use to edit the logos and the images with text”. A drawing is a card with no bar and no ground: its shapes, words and pictures are the card. A double press opens it over the grid (vector/VectorEditor.tsx): tools in the bar, layers at the left, what is picked at the right, the sheet between. The picked outline, handles and guides are --select; the drawing's own colours are content, the same day and night. A table past 20 rows shows its first 12 and a foot that says how many there are; pressed, every row is there for everyone, or only for the person looking when they can't write.">
         <DrawingDemo />
       </Section>
