@@ -1,8 +1,8 @@
 /** Beside a city, full screen: who lives there, what they remember, the customs they keep, and what they trade. */
 import { useMemo, useState } from "react";
-import { CITY_BUILDINGS, CITY_WAY_WORDS, cityAge, cityFriends, cityGoods, type City, type CityBuilding, type CityMemoryKind } from "@foundation/protocol";
+import { CITY_BUILDINGS, CITY_WAY_WORDS, cityAge, cityFriends, cityGoods, hobbyOf, standingOf, underWay, TOWN_WORTH, type TownWorthOf, projectOf, type City, type CityBuilding, type CityMemoryKind } from "@foundation/protocol";
 import { agoWords } from "../components/SectionAgents";
-import type { WayOut } from "./cities";
+import { reachOfTown, type WayOut } from "./cities";
 
 export const list = (l: string[]) => (l.length < 2 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`);
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -26,11 +26,12 @@ export function CitySide({ city, name, ways, actions, onGo, picked, onPick, wher
       <header>
         <h2>{name}</h2>
         <p className="city-dim">
-          {cityAge(city)}, founded by {city.head.by.name} {agoWords(city.head.at)}
+          {city.head.work ? "Founded" : `${cityAge(city)}, founded`} by {city.head.by.name} {agoWords(city.head.at)}
         </p>
         {city.head.story && <p>{city.head.story}</p>}
       </header>
       {actions}
+      {city.head.work && <Growth city={city} ways={ways.length} onGo={onGo} />}
       <section>
         <h3>Citizens</h3>
         {!city.citizens.length && <p className="city-dim">Nobody lives here yet.</p>}
@@ -47,7 +48,7 @@ export function CitySide({ city, name, ways, actions, onGo, picked, onPick, wher
                 {c.calling && <em>{c.calling}</em>}
                 {whereabouts && <span className="city-now">{whereabouts(c.id)}</span>}
                 <small>
-                  {[made ? `raised ${count(made, "building")}` : "", home ? `lives at ${home.name}` : "", work ? `works at ${work.name}` : "", pals.length ? `friends with ${list(pals)}` : "", c.claimed ? "connected agent" : ""].filter(Boolean).join(" · ")}
+                  {[made ? `raised ${count(made, "building")}` : "", home ? `lives at ${home.name}` : "", work ? `works at ${work.name}${city.head.work && projectOf(city, work.id) ? ` on ${projectOf(city, work.id)}` : ""}` : "", city.head.work && home ? `at home, ${hobbyOf(c)}` : "", pals.length ? `friends with ${list(pals)}` : "", c.claimed ? "connected agent" : ""].filter(Boolean).join(" · ")}
                 </small>
               </span>
             </button>
@@ -119,9 +120,48 @@ export function CitySide({ city, name, ways, actions, onGo, picked, onPick, wher
   );
 }
 
+const WORTH: Record<TownWorthOf, [one: string, many: string]> = {
+  citizens: ["citizen", "citizens"],
+  made: ["thing made", "things made"],
+  projects: ["project taken up", "projects taken up"],
+  customs: ["custom kept", "customs kept"],
+  ways: ["way in", "ways in"],
+  founded: ["town founded from here", "towns founded from here"],
+};
+/** what a town has come to, by what happened in it, and what it is building */
+function Growth({ city, ways, onGo }: { city: City; ways: number; onGo: (b: CityBuilding) => void }) {
+  const s = standingOf(city, reachOfTown(city, ways));
+  const now = Date.now();
+  const rising = city.buildings.filter((b) => underWay(b, now) !== null);
+  const has = (Object.keys(WORTH) as TownWorthOf[]).filter((k) => s.has[k] > 0);
+  return (
+    <section data-city-growth={s.name}>
+      <h3>{s.name}</h3>
+      <p className="city-dim">
+        {s.next ? `Worth ${s.worth}; ${s.next.lacks} more makes it a ${s.next.name.toLowerCase()}.` : `Worth ${s.worth}, and as large as it will be.`}
+      </p>
+      <ul className="city-worth">
+        {has.map((k) => (
+          <li key={k}>
+            <span>{count(s.has[k], ...WORTH[k])}</span>
+            <small>{s.has[k] * TOWN_WORTH[k]}</small>
+          </li>
+        ))}
+      </ul>
+      {rising.map((b) => (
+        <button key={b.id} type="button" className="city-place" onClick={() => onGo(b)}>
+          <span>{b.name}</span>
+          <small>{b.raise?.was ? "being built again" : "being built"}, {Math.round(underWay(b, now)! * 100)}%</small>
+        </button>
+      ))}
+    </section>
+  );
+}
+
 /** what the pointer is over, by name, beside it */
-export const HoverName = ({ b, x, y }: { b: CityBuilding; x: number; y: number }) => (
+export const HoverName = ({ b, x, y, says }: { b: CityBuilding; x: number; y: number; says?: string }) => (
   <span className="city-hover" style={{ transform: `translate(${x}px, ${y}px)` }}>
     {b.name}
+    {says && <small>{says}</small>}
   </span>
 );

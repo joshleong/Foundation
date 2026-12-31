@@ -1,280 +1,80 @@
 /**
- * What drives in a town. A car has a bay of its own to stand in and goes from there by the roads there are, on the right
- * hand, to its other bay or out of town and back; one that comes from elsewhere passes through. A train belongs to the
- * way between two towns' stations: it stands at one, runs out along the track, over the way between, and in at the other.
+ * What runs in a town and between towns. A train belongs to the railway between two stations: it stands at one, runs out
+ * along the track, over the way between, and in at the other. A pod belongs to a road between two towns: a small bus with
+ * no driver and no front, it stands at the stop near the one's edge with its doors open, and goes to the other's. Where a
+ * road and a town's railway cross, a barrier comes down before the train and the pods wait behind it.
  *
- * All of it is worked out from the clock, so everyone who looks sees the same. Only a car's waiting is its own: it holds
- * back for whoever is in front of it, and makes up the time.
+ * All of it is worked out from the clock, so everyone who looks sees the same. Only a pod's waiting is its own: it holds
+ * back for a barrier or for the one in front, and makes up the time.
  */
-import { baysOf, beside, lineLength, nearestOnLine, parkingOf, pointAlong, roadsOf, TOWN_H, TOWN_W, townDice, type Bay, type City, type Pt } from "@foundation/protocol";
+import { deepOf, lineLength, pointAlong, ROAD, spursOf, type City, type Pt, type Spur } from "@foundation/protocol";
 import { hash } from "../plan";
-import { TRACK_AT } from "./streets";
-import { netOn, route } from "./walk";
-import { TRAIN, type Wheels } from "./wheels";
+import { trackOf } from "./streets";
+import { POD, TRAIN, type Wheels } from "./wheels";
 
 /** from a road's middle to the middle of a lane */
-export const LANE = 1.35;
-/** metres a second, in town */
-const PACE = 7.5;
-const PULL = 1.8;
+export const LANE = 0.98;
 
 export interface Rolling {
   kind: Wheels;
   p: Pt;
+  /** how high the ground is under it: a bridge's */
+  z?: number;
   /** the way it heads, radians from east towards south */
   a: number;
   /** its lamps are lit */
   going: boolean;
 }
-interface Pose {
-  t: number;
-  p: Pt;
-  a: number;
-}
-interface Leg {
-  poses: Pose[];
-  drive: number;
-  stay: number;
-  begins: number;
-  /** it stands in a bay when it is there, or has left the town */
-  bay: Bay | null;
-}
-interface Car {
-  kind: Wheels;
-  legs: Leg[];
-  total: number;
-  off: number;
-  /** seconds it is behind its time, and how fast its time runs now */
-  lag: number;
-  ease: number;
-  waited: number;
-}
-type Stop = { id: string; bay: Bay | null };
-
-const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const unit = (a: Pt, b: Pt): Pt => {
-  const d = dist(a, b) || 1;
-  return [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
-};
-const bend = (a: Pt, c: Pt, b: Pt, n = 10): Pt[] => Array.from({ length: n + 1 }, (_, i) => {
-  const t = i / n;
-  return [(1 - t) ** 2 * a[0] + 2 * t * (1 - t) * c[0] + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * c[1] + t * t * b[1]];
-});
-/** a line with its corners rounded, as one drives them */
-function rounded(l: readonly Pt[], r: number): Pt[] {
-  const out: Pt[] = [l[0]];
-  for (let i = 1; i < l.length - 1; i++) {
-    const [a, b, c] = [l[i - 1], l[i], l[i + 1]];
-    const [u, v] = [unit(a, b), unit(b, c)];
-    if (u[0] * v[0] + u[1] * v[1] > 0.995) {
-      out.push(b);
-      continue;
-    }
-    const cut = Math.min(r, dist(a, b) * 0.48, dist(b, c) * 0.48);
-    out.push(...bend([b[0] - u[0] * cut, b[1] - u[1] * cut], b, [b[0] + v[0] * cut, b[1] + v[1] * cut], 6));
-  }
-  out.push(l[l.length - 1]);
-  return out;
-}
-const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
-/** a line driven: when it is where, no faster than its bends allow. `back`: tail first */
-function driven(line: readonly Pt[], from: number, to: number, fast: number, back = false): Pose[] {
-  const len = lineLength(line);
-  const n = Math.max(2, Math.ceil(len / 0.5));
-  const at = Array.from({ length: n + 1 }, (_, i) => pointAlong(line, (i / n) * len));
-  const way = at.map((_, i) => {
-    const [q, r] = [at[Math.max(0, i - 1)].p, at[Math.min(n, i + 1)].p];
-    return Math.atan2(r[1] - q[1], r[0] - q[0]) + (back ? Math.PI : 0);
-  });
-  const step = len / n;
-  const v = way.map((_, i) => {
-    const k = Math.abs(turnTo(way[Math.max(0, i - 2)], way[Math.min(n, i + 2)])) / (4 * step);
-    return Math.min(fast, Math.sqrt(2.4 / Math.max(1e-3, k)));
-  });
-  v[0] = Math.min(v[0], from);
-  v[n] = Math.min(v[n], to);
-  for (let i = 1; i <= n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * PULL * step));
-  for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * PULL * step));
-  let t = 0;
-  return at.map(({ p }, i) => {
-    if (i) t += (2 * step) / Math.max(0.25, v[i] + v[i - 1]);
-    return { t, p, a: way[i] };
-  });
-}
-const after = (a: Pose[], b: Pose[], wait = 0): Pose[] => [...a, ...b.map((p) => ({ ...p, t: p.t + a[a.length - 1].t + wait }))];
-
-export interface Traffic {
-  /** everything on wheels now; `inWay`: who else is on the road. Asked again and again with a clock that goes on */
-  at(t: number, inWay?: readonly Pt[]): Rolling[];
-}
-
-export function trafficOf(c: City): Traffic {
-  const roads = roadsOf(c.streets);
-  const roll = townDice(hash(`${c.id}:cars`));
-  const lines = roads.map((r) => r.line);
-  const bays = parkingOf(c).flatMap((l, n) => baysOf(l).map((bay, i) => ({ id: `bay${n}.${i}`, lot: n, bay })));
-  const cars: Car[] = [];
-  const standing: Rolling[] = [];
-  if (lines.length) {
-    const middle = (p: Pt): Pt => lines.map((l) => nearestOnLine(p, l)).sort((a, b) => a.d - b.d)[0].p;
-    const outs = lines.flatMap((l) => [l[0], l[l.length - 1]]).filter((p) => Math.min(p[0], p[1], TOWN_W - p[0], TOWN_H - p[1]) < 7).map((p, i) => ({ id: `out${i}`, p }));
-    const net = netOn(lines, [...bays.map(({ id, bay }) => [id, [middle(bay.mouth), middle(bay.mouth)]] as const), ...outs.map(({ id, p }) => [id, [p, p]] as const)]);
-    const go = (from: Stop, to: Stop): Pose[] | null => {
-      const [a, b] = [net.door.get(from.id), net.door.get(to.id)];
-      const mid = a !== undefined && b !== undefined && a !== b && route(net, a, b);
-      const way = mid && mid.filter((p, i) => !i || dist(p, mid[i - 1]) > 0.3);
-      if (!way || way.length < 2 || lineLength(way) < 14) return null;
-      let lane = rounded(beside(way, -LANE), 4.5);
-      let begun: Pose[] | null = null;
-      if (from.bay) {
-        // out tail first, until it stands in its lane the way it is going
-        const u = unit(lane[0], lane[1]);
-        const start: Pt = [lane[0][0] - u[0] * 3.4, lane[0][1] - u[1] * 3.4];
-        begun = driven(bend(from.bay.p, lane[0], start, 16), 0, 0, 1.7, true);
-        lane = [start, ...lane];
-      }
-      if (to.bay) {
-        const last = lane[lane.length - 1];
-        const u = unit(lane[lane.length - 2], last);
-        let left = 4.4;
-        while (lane.length > 2 && dist(lane[lane.length - 2], last) < left) lane.splice(lane.length - 2, 1);
-        left = Math.min(left, dist(lane[lane.length - 2], last) * 0.9);
-        const turn: Pt = [last[0] - u[0] * left, last[1] - u[1] * left];
-        lane = [...lane.slice(0, -1), ...bend(turn, last, to.bay.p, 14)];
-      }
-      const run = driven(lane, begun ? 0 : PACE, to.bay ? 0 : PACE, PACE);
-      return begun ? after(begun, run, 0.7) : run;
-    };
-    const tour = (kind: Wheels, stops: Stop[], stay: (s: Stop) => number) => {
-      const legs: Leg[] = [];
-      let total = 0;
-      for (const [i, to] of stops.entries()) {
-        const poses = go(stops[(i + stops.length - 1) % stops.length], to);
-        if (!poses) return false;
-        const drive = poses[poses.length - 1].t;
-        const wait = stay(to);
-        legs.push({ poses, drive, stay: wait, begins: total, bay: to.bay });
-        total += drive + wait;
-      }
-      cars.push({ kind, legs, total, off: roll() * total, lag: 0, ease: 1, waited: 0 });
-      return true;
-    };
-    const kinds: Wheels[] = ["pale", "grey", "dark"];
-    const some = <T>(l: readonly T[]) => l[Math.min(l.length - 1, Math.floor(roll() * l.length))];
-    const free = [...bays].sort(() => roll() - 0.5);
-    const long = (s: Stop) => (s.bay ? 24 + roll() * 60 : 14 + roll() * 40);
-    // about town, from one's own bay to another
-    for (let i = 0; i < 4 && free.length > 6; i++) {
-      const a = free.pop()!;
-      const n = free.findIndex((x) => x.lot !== a.lot);
-      if (n < 0) break;
-      const [b] = free.splice(n, 1);
-      if (!tour(some(kinds), [a, b], long)) free.unshift(a, b);
-    }
-    // out of town and home again
-    for (let i = 0; i < 4 && free.length > 4 && outs.length; i++) {
-      const a = free.pop()!;
-      if (!tour(some(kinds), [{ id: some(outs).id, bay: null }, a], long)) free.unshift(a);
-    }
-    // passing through
-    for (let i = 0; i < 4 && outs.length > 1; i++) {
-      const a = some(outs);
-      const b = some(outs.filter((o) => o !== a));
-      tour(some(kinds), [{ id: b.id, bay: null }, { id: a.id, bay: null }], () => 8 + roll() * 30);
-    }
-    for (const x of free) if (roll() > 0.5) standing.push({ kind: some(kinds), p: x.bay.p, a: x.bay.a, going: false });
-  }
-  const pose = (car: Car, t: number): { rolling: Rolling | null; free: boolean } => {
-    const u = (((t + car.off) % car.total) + car.total) % car.total;
-    let i = car.legs.length - 1;
-    while (i > 0 && car.legs[i].begins > u) i--;
-    const leg = car.legs[i];
-    const s = u - leg.begins;
-    if (s >= leg.drive) return { rolling: leg.bay && { kind: car.kind, p: leg.bay.p, a: leg.bay.a, going: false }, free: true };
-    let [lo, hi] = [0, leg.poses.length - 1];
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (leg.poses[mid].t <= s) lo = mid;
-      else hi = mid;
-    }
-    const [a, b] = [leg.poses[lo], leg.poses[hi]];
-    const f = Math.max(0, Math.min(1, (s - a.t) / (b.t - a.t || 1)));
-    return { rolling: { kind: car.kind, p: [a.p[0] + (b.p[0] - a.p[0]) * f, a.p[1] + (b.p[1] - a.p[1]) * f], a: a.a + turnTo(a.a, b.a) * f, going: true }, free: false };
-  };
-  let last = -1;
-  return {
-    at(t, inWay = []) {
-      const dt = t - last;
-      const fresh = last < 0 || dt < 0 || dt > 2;
-      last = t;
-      const now = cars.map((car) => {
-        if (fresh) Object.assign(car, { lag: 0, ease: 1, waited: 0 });
-        return { car, ...pose(car, t - car.lag) };
-      });
-      if (!fresh)
-        for (const { car, rolling: me, free } of now) {
-          if (!me || free) {
-            // in its bay, or away: the time it lost is made up
-            car.lag = Math.max(0, car.lag - dt * 2);
-            continue;
-          }
-          const h: Pt = [Math.cos(me.a), Math.sin(me.a)];
-          const held = (q: Pt, near: number, far: number, side: number) => {
-            const [x, y] = [q[0] - me.p[0], q[1] - me.p[1]];
-            const ahead = x * h[0] + y * h[1];
-            return ahead > near && ahead < far && Math.abs(x * h[1] - y * h[0]) < side;
-          };
-          const stop = inWay.some((q) => held(q, 1.2, 6.2, 1.7)) || now.some((o) => o.car !== car && o.rolling?.going && Math.cos(o.rolling.a - me.a) > -0.3 && held(o.rolling.p, 1, 7.6, 1.6));
-          car.waited = stop ? car.waited + dt : Math.max(0, car.waited - dt * 3);
-          // no one waits for ever: two who hold each other up go on
-          const target = stop && car.waited < 9 ? 0 : 1;
-          car.ease += Math.max(-dt * 3.2, Math.min(dt * 1.4, target - car.ease));
-          car.lag = Math.max(0, car.lag + dt * (1 - car.ease) - (car.ease === 1 ? dt * 0.12 : 0));
-        }
-      return [...standing, ...now.flatMap(({ rolling }) => (rolling ? [rolling] : []))];
-    },
-  };
-}
-
-// ---------- trains ----------
-
-const CRUISE = 26;
-const HASTE = 2.6;
-/** how long it stands at a station */
-export const DWELL = 15;
-
-export type Side = "e" | "w";
-/** a town's railway: the line of its track towards a side, from where its station's trains stand to the edge */
-export function railOf(c: City, side: Side): { line: Pt[]; length: number } | null {
-  const track = c.streets.find((s) => s.kind === "track" && s.line.length > 1);
-  const hall = c.buildings.find((b) => b.kind === "station");
-  if (!track || !hall) return null;
-  const east = track.line[0][0] < track.line[track.line.length - 1][0] ? track.line : [...track.line].reverse();
-  // one track for each side, so two trains never meet: the southern for what goes east
-  const mine = beside(east, side === "e" ? -TRACK_AT : TRACK_AT);
-  const on = nearestOnLine(hall.pos, mine).p;
-  const line = side === "e" ? [on, ...mine.filter((p) => p[0] > on[0] + 0.5)] : [on, ...mine.filter((p) => p[0] < on[0] - 0.5).reverse()];
-  return line.length > 1 ? { line, length: lineLength(line) } : null;
-}
-/** a train's whole way: out of one town, over the ground between, and into the other, metres */
+/** a whole way: out of one town, over the ground between, and into the other, metres */
 export interface Run {
   a: number;
   between: number;
   b: number;
 }
+const lengthOf = (r: Run) => r.a + r.between + r.b;
+const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
+const soft = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
+
+interface Gait {
+  cruise: number;
+  haste: number;
+  dwell: number;
+}
+/** from a standstill to a standstill over so many metres: how long it takes, and how far it has come after so many seconds */
+function trip(far: number, { cruise, haste }: Gait) {
+  const top = Math.min(cruise, Math.sqrt(far * haste));
+  const pull = (top * top) / (2 * haste);
+  const ramp = top / haste;
+  const drive = 2 * ramp + (far - 2 * pull) / top;
+  return { drive, at: (v: number) => (v <= 0 ? 0 : v < ramp ? (haste * v * v) / 2 : v < drive - ramp ? pull + top * (v - ramp) : far - (haste * Math.max(0, drive - v) ** 2) / 2) };
+}
+const wrap = (t: number, n: number) => ((t % n) + n) % n;
+/** there, a stand, back again, a stand: where on its way at `u`, which way it goes, and how long it has stood or until it stands no more */
+function shuttle(far: number, gait: Gait, t: number) {
+  const { drive, at } = trip(far, gait);
+  const half = drive + gait.dwell;
+  const u = wrap(t, 2 * half);
+  const back = u >= half;
+  const v = (back ? u - half : u) - gait.dwell;
+  return { s: back ? far - at(v) : at(v), dir: (back ? -1 : 1) as 1 | -1, going: v > 0, stood: v > 0 ? 0 : v + gait.dwell, left: v > 0 ? 0 : -v };
+}
+
+// ---------- trains ----------
+
+/** how long it stands at a station */
+export const DWELL = 15;
+const RAIL: Gait = { cruise: 26, haste: 2.6, dwell: DWELL };
+
+export type Side = "e" | "w";
+/** a town's railway: the line of its track towards a side, from where its station's trains stand to the edge */
+export function railOf(c: City, side: Side): { line: Pt[]; length: number } | null {
+  const line = trackOf(c, side);
+  return line && { line, length: lineLength(line) };
+}
 /** how far along its whole way the middle of a train is, and whether it is running */
 export function trainAt(way: string, run: Run, t: number): { s: number; going: boolean } {
-  const far = run.a + run.between + run.b;
-  const top = Math.min(CRUISE, Math.sqrt(far * HASTE));
-  const pull = (top * top) / (2 * HASTE);
-  const ramp = top / HASTE;
-  const drive = 2 * ramp + (far - 2 * pull) / top;
-  const total = 2 * (drive + DWELL);
-  const u = (((t + (hash(way) % 1000)) % total) + total) % total;
-  const back = u >= total / 2;
-  const v = (back ? u - total / 2 : u) - DWELL;
-  const s = v <= 0 ? 0 : v < ramp ? (HASTE * v * v) / 2 : v < drive - ramp ? pull + top * (v - ramp) : far - (HASTE * Math.max(0, drive - v) ** 2) / 2;
-  return { s: back ? far - s : s, going: v > 0 };
+  const { s, going } = shuttle(lengthOf(run), RAIL, t + (hash(way) % 1000));
+  return { s, going };
 }
 /** each car of a train whose middle is at `s`: how far along it is, and which way its nose points (1 on, -1 back, 0 neither) */
 export const coaches = (s: number) => Array.from({ length: TRAIN.cars }, (_, i) => {
@@ -282,19 +82,37 @@ export const coaches = (s: number) => Array.from({ length: TRAIN.cars }, (_, i) 
   return { s: s + k * TRAIN.long, nose: (i === 0 ? -1 : i === TRAIN.cars - 1 ? 1 : 0) as -1 | 0 | 1 };
 });
 
-/** the ways that run now, as the grid lays them (ways.tsx): a town's own trains are seen by them */
-const runs = new Map<string, { run: Run; from: string; to: string; sides: [Side, Side] }>();
-export const setRun = (way: string, r: { run: Run; from: string; to: string; sides: [Side, Side] } | null) => void (r ? runs.set(way, r) : runs.delete(way));
+/** a way that runs now, as the grid lays it (ways.tsx): the two towns' own trains and pods are seen by it */
+export interface Running {
+  way: "rail" | "highway";
+  run: Run;
+  from: string;
+  to: string;
+  /** how it leaves each: the side its railway goes, or the road (Spur.key) */
+  by: [string, string];
+}
+const runs = new Map<string, Running>();
+export const setRun = (way: string, r: Running | null) => void (r ? runs.set(way, r) : runs.delete(way));
+/** a way that is gone, or no longer runs between two towns, has nothing on it */
+export function onlyRuns(ways: ReadonlySet<string>) {
+  for (const id of runs.keys()) if (!ways.has(id)) {
+    runs.delete(id);
+    holds.delete(id);
+  }
+}
 export const runOf = (way: string) => runs.get(way);
+const runsAt = (c: City, way: Running["way"]) => [...runs].filter(([, r]) => r.way === way && (r.from === c.id || r.to === c.id)).sort((a, b) => (a[0] < b[0] ? -1 : 1));
 
+/** how far within a town a way draws what runs on it itself (between.ts HAND); nought where it does not */
+export type Taken = (way: string) => number;
 /** what stands and runs on a town's own tracks. With no way to anywhere, one train waits at the station */
-export function trainsOf(c: City): (t: number) => Rolling[] {
+export function trainsOf(c: City): (t: number, taken?: Taken) => Rolling[] {
   const rails = { e: railOf(c, "e"), w: railOf(c, "w") };
-  const put = (side: Side, s: number, going: boolean): Rolling[] => {
+  const put = (side: Side, s: number, going: boolean, far = Infinity): Rolling[] => {
     const rail = rails[side];
     if (!rail) return [];
     return coaches(s).flatMap((q) => {
-      if (q.s > rail.length + 1) return [];
+      if (q.s > Math.min(far, rail.length + 1)) return [];
       // behind where it stands the track goes straight on
       const { p, dir } = pointAlong(rail.line, Math.max(0, q.s));
       const at: Pt = q.s < 0 ? [p[0] + dir[0] * q.s, p[1] + dir[1] * q.s] : p;
@@ -302,19 +120,224 @@ export function trainsOf(c: City): (t: number) => Rolling[] {
       return [{ kind: q.nose ? ("end" as const) : ("middle" as const), p: at, a, going }];
     });
   };
-  return (t) => {
+  return (t, handed) => {
     if (!rails.e && !rails.w) return [];
-    const mine = [...runs].filter(([, r]) => r.from === c.id || r.to === c.id).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    const mine = runsAt(c, "rail");
     if (!mine.length) return put("e", 0, false);
-    const taken = new Set<Side>();
+    const taken = new Set<string>();
     return mine.flatMap(([way, r]) => {
       const first = r.from === c.id;
-      const side = r.sides[first ? 0 : 1];
+      const side = r.by[first ? 0 : 1] as Side;
       // a side has one track: the first way over it has it
       if (taken.has(side)) return [];
       taken.add(side);
       const { s, going } = trainAt(way, r.run, t);
-      return put(side, first ? s : r.run.a + r.run.between + r.run.b - s, going);
+      // past where the way takes over, the way draws it
+      return put(side, first ? s : lengthOf(r.run) - s, going, (first ? r.run.a : r.run.b) - (handed?.(way) ?? 0));
     });
+  };
+}
+
+// ---------- barriers ----------
+
+export interface Barrier {
+  /** the road it stands on, and how far from the town's edge the railway is there */
+  key: string;
+  s: number;
+  p: Pt;
+  /** the way the road goes in */
+  a: number;
+  /** 0 up, 1 down */
+  shut: (t: number) => number;
+}
+/** a barrier is down from this long before a train is there until it has passed, seconds */
+const WARNED = 6;
+/** and this near to where they cross, metres from a coach's middle */
+const CLOSE = TRAIN.long / 2 + 3.5;
+/** where a town's roads and its railway cross */
+const barred = new WeakMap<City, Barrier[]>();
+export function barriersOf(c: City): Barrier[] {
+  let had = barred.get(c);
+  if (!had) barred.set(c, (had = across(c)));
+  return had;
+}
+function across(c: City): Barrier[] {
+  const trains = trainsOf(c);
+  return spursOf(c.streets, deepOf(c)).flatMap((r) => {
+    if (r.track === null) return [];
+    const { p, dir } = pointAlong(r.line, r.track);
+    return [barrier({ key: r.key, s: r.track, p, a: Math.atan2(dir[1], dir[0]) }, (t) => trains(t).some((x) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) < CLOSE))];
+  });
+}
+/** is a train at a place now */
+export type Near = (t: number) => boolean;
+/** so far along a town's own track towards a side */
+export function nearOnTrack(c: City, side: Side, s: number): Near {
+  const rail = railOf(c, side);
+  if (!rail) return () => false;
+  const { p } = pointAlong(rail.line, s);
+  const trains = trainsOf(c);
+  return (t) => trains(t).some((x) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) < CLOSE);
+}
+/** and on a railway between two towns, that part of the way from the one to the other */
+export const nearOnWay = (way: string, part: number): Near => (t) => {
+  const run = runs.get(way)?.run;
+  return Boolean(run) && coaches(trainAt(way, run!, t).s).some((c) => Math.abs(c.s - run!.a - run!.between * part) < CLOSE);
+};
+/** down in good time before a train, and up again after it */
+export function barrier(at: Omit<Barrier, "shut">, near: Near): Barrier {
+  const held = (t: number) => {
+    for (let k = 0; k <= WARNED; k += 0.5) if (near(t + k)) return 1;
+    return 0;
+  };
+  let had = { t: Number.NaN, v: 0 };
+  return {
+    ...at,
+    shut: (t) => {
+      if (had.t !== t) had = { t, v: (held(t) + held(t - 0.4) + held(t - 0.8)) / 3 };
+      return had.v;
+    },
+  };
+}
+/** a barrier's two arms, one for whoever comes from each side */
+export const arms = (b: Barrier, t: number): Rolling[] => {
+  const v = b.shut(t);
+  const kind: Wheels = v > 0.9 ? "down" : v > 0.1 ? "lifting" : "up";
+  const [u, n]: [Pt, Pt] = [[Math.cos(b.a), Math.sin(b.a)], [-Math.sin(b.a), Math.cos(b.a)]];
+  // each stands on the right of the lane it closes, before the rails, its arm over the lane
+  return [1, -1].map((k) => ({ kind, p: [b.p[0] - u[0] * k * 5.6 + n[0] * k * 2.5, b.p[1] - u[1] * k * 5.6 + n[1] * k * 2.5], a: b.a + (k > 0 ? -Math.PI / 2 : Math.PI / 2), going: false }));
+};
+
+// ---------- pods ----------
+
+/** how far from the end of its stop a pod stands */
+const STAND = ROAD.stop.long / 2;
+const POD_GAIT: Gait = { cruise: 9.5, haste: 1.25, dwell: 17 };
+/** seconds between one pod leaving a stop and the next one coming to it */
+const APART = 9;
+export interface PodAt {
+  /** along the whole way, from where it stands in the one town */
+  s: number;
+  dir: 1 | -1;
+  going: boolean;
+  kind: "pod" | "ajar" | "open";
+}
+/** its doors: a moment after it has come to stand they slide open, and close before it goes */
+const doors = (stood: number, left: number): PodAt["kind"] => {
+  const v = Math.min(stood - 1, left - 1.2);
+  return v < 0 ? "pod" : v < 0.6 ? "ajar" : "open";
+};
+interface Fleet {
+  run: Run;
+  n: number;
+  lag: number[];
+  ease: number[];
+  t: number;
+  now: PodAt[];
+}
+const fleets = new Map<string, Fleet>();
+/** where a pod may have to wait: this far along, while it is shut */
+export interface Hold {
+  s: number;
+  shut: (t: number) => number;
+}
+const holds = new Map<string, Hold[]>();
+/** the barriers on a way's two roads in, told by whoever lays it */
+export const setHolds = (way: string, l: Hold[]) => void holds.set(way, l);
+
+/** every pod on a way now. Asked by the way and by both its towns, and worked out once a moment */
+export function podsOn(way: string, run: Run, t: number): PodAt[] {
+  const far = lengthOf(run);
+  let f = fleets.get(way);
+  if (!f || Math.abs(lengthOf(f.run) - far) > 0.5) {
+    const loop = 2 * (trip(far, POD_GAIT).drive + POD_GAIT.dwell);
+    const n = clamp(Math.floor(loop / (POD_GAIT.dwell + APART)), 1, 6);
+    fleets.set(way, (f = { run, n, lag: Array(n).fill(0), ease: Array(n).fill(1), t: Number.NaN, now: [] }));
+  }
+  // the town and the way ask in one frame, a hair apart
+  if (Math.abs(t - f.t) < 0.008) return f.now;
+  const loop = 2 * (trip(far, POD_GAIT).drive + POD_GAIT.dwell);
+  const dt = t - f.t;
+  // a view that was away, or has just come, starts from the clock
+  const fresh = !(dt >= 0 && dt <= 2);
+  f.t = t;
+  if (fresh) {
+    f.lag.fill(0);
+    f.ease.fill(1);
+  }
+  const all = f.lag.map((lag, i) => shuttle(far, POD_GAIT, t - lag + (hash(way) % 1000) + (i * loop) / f.n));
+  if (!fresh)
+    all.forEach((me, i) => {
+      if (!me.going) {
+        // it stands a little less long, and is on time again
+        f.lag[i] = Math.max(0, f.lag[i] - (me.stood > 4 && me.left > 3 ? dt * 0.8 : 0));
+        f.ease[i] = 1;
+        return;
+      }
+      const ahead = (s: number) => (s - me.s) * me.dir;
+      const stopped = (holds.get(way) ?? []).some((h) => h.shut(t) > 0 && ahead(h.s) > 8.6 && ahead(h.s) < 19);
+      const end = me.dir > 0 ? far : 0;
+      const follows = all.some((o, j) => {
+        if (j === i) return false;
+        // whoever still stands where it is going, or is only just off, has the stop
+        if (Math.abs(o.s - end) < 9 && ahead(end) < 20 && ahead(end) > 13 && !(o.going && o.dir === me.dir)) return true;
+        return o.going && o.dir === me.dir && ahead(o.s) > 0 && ahead(o.s) < POD.long + 5;
+      });
+      const to = stopped || follows ? 0 : 1;
+      f.ease[i] += clamp(to - f.ease[i], -dt * 1.5, dt * 0.8);
+      f.lag[i] = Math.max(0, f.lag[i] + dt * (1 - f.ease[i]) - (f.ease[i] === 1 ? dt * 0.1 : 0));
+    });
+  return (f.now = all.map((x) => ({ s: x.s, dir: x.dir, going: x.going, kind: x.going ? "pod" : doors(x.stood, x.left) })));
+}
+/** how far to the side of a road's middle a pod drives: in its lane, and in the middle where it stands (`off`: beside another way's) */
+export const swerve = (p: Pick<PodAt, "s" | "dir">, run: Run, off: [number, number] = [0, 0]): number => {
+  const far = lengthOf(run);
+  const near = Math.min(p.s, far - p.s);
+  const f = soft((near - 2) / 13);
+  return LANE * p.dir * f + (p.s < far / 2 ? off[0] : -off[1]) * (1 - f);
+};
+/** a road in, as a way's pods use it: how long it is from where they stand to where the grid takes it up */
+export const reachOf = (spur: Spur, inner: number) => lineLength(spur.line) - STAND - inner;
+
+export interface Traffic {
+  /** everything on wheels now, and the barriers. Asked again and again with a clock that goes on */
+  at(t: number, handed?: Taken): Rolling[];
+}
+export function trafficOf(c: City): Traffic {
+  const trains = trainsOf(c);
+  const spurs = spursOf(c.streets, deepOf(c));
+  const barriers = barriersOf(c);
+  return {
+    at(t, handed) {
+      const out: Rolling[] = [...trains(t, handed), ...barriers.flatMap((b) => arms(b, t))];
+      const taken = new Map<string, number>();
+      for (const [way, r] of runsAt(c, "highway")) {
+        const first = r.from === c.id;
+        const spur = spurs.find((x) => x.key === r.by[first ? 0 : 1]);
+        if (!spur) continue;
+        const len = lineLength(spur.line);
+        const beside = taken.get(spur.key) ?? 0;
+        taken.set(spur.key, beside + 1);
+        const far = lengthOf(r.run);
+        const here = first ? r.run.a : r.run.b;
+        for (const pod of podsOn(way, r.run, t)) {
+          const s = first ? pod.s : far - pod.s;
+          if (s > here - (handed?.(way) ?? 0)) continue;
+          // a spur's line runs in from the edge, and a pod's way out of it
+          const { p, dir } = pointAlong(spur.line, len - STAND - s);
+          const out2 = first ? pod.dir : -pod.dir;
+          const w = swerve({ s, dir: out2 as 1 | -1 }, { a: here, between: far, b: 0 }) + (beside ? 1.9 * (1 - soft(s / 14)) : 0);
+          out.push({ kind: pod.kind, p: [p[0] + dir[1] * w, p[1] - dir[0] * w], a: Math.atan2(-dir[1] * out2, -dir[0] * out2), going: pod.going });
+        }
+      }
+      // a road no way takes has a pod waiting at its stop all the same
+      for (const [i, spur] of spurs.entries()) {
+        if (taken.has(spur.key)) continue;
+        const { p, dir } = pointAlong(spur.line, lineLength(spur.line) - STAND);
+        const u = wrap(t + i * 17 + (hash(c.id) % 40), 46);
+        out.push({ kind: u < 26 ? doors(u, 26 - u) : "pod", p, a: Math.atan2(dir[1], dir[0]), going: false });
+      }
+      return out;
+    },
   };
 }

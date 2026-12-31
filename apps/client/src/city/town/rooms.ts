@@ -56,6 +56,7 @@ const DARK: Skin = { mat: MAT.dark };
 const METAL: Skin = { mat: MAT.metal };
 const CLOTH: Skin = { mat: MAT.frame, tone: 0.95 };
 const LEAF: Skin = { mat: MAT.leaf };
+const SCREEN: Skin = { mat: MAT.paper, tone: 1.5 };
 
 const WALL = 2.45;
 /** what stands on ground of its own is only raised, never opened: there is no inside to a tree well */
@@ -66,7 +67,7 @@ class Inside {
   readonly glows: Glow[] = [];
   private at0: Pt;
   private deg: number;
-  constructor(private s: Site, b: CityBuilding, private room: Room, readonly roll: () => number) {
+  constructor(private s: Site, b: CityBuilding, private room: Room, readonly roll: () => number, /** its screens that are lit, counted down */ private lit: { n: number }) {
     const [x, y] = turned(room.x, room.y, b.angle);
     this.at0 = [b.pos[0] + x, b.pos[1] + y];
     this.deg = b.angle + room.turn;
@@ -131,17 +132,36 @@ class Inside {
   }
   /** a desk one sits at, looking towards `deg`: its screen lit */
   desk(u: number, v: number, deg: number) {
+    const on = this.lit.n-- > 0;
     this.put(u, v, deg, (m, g) => {
       block(m, 0, 0, 0.7, 1.5, 0.72, 0.045, WOOD);
       for (const x of [-0.7, 0.7]) block(m, x, 0, 0, 0.04, 0.64, 0.7, IRON);
       block(m, 0, 0.18, 0.74, 0.7, 0.035, 0.44, DARK);
-      g.flat([0.32, 0.155, 0.79], [-0.32, 0.155, 0.79], [-0.32, 0.155, 1.14], [0.32, 0.155, 1.14], [0, -1, 0], DARK);
+      // a computer that is running glows, as a window does, with lines of its page on it; any other is dark
+      (on ? g : m).flat([0.32, 0.155, 0.79], [-0.32, 0.155, 0.79], [-0.32, 0.155, 1.14], [0.32, 0.155, 1.14], [0, -1, 0], DARK);
+      if (on) {
+        for (let i = 0; i < 5; i++) m.flat([0.27, 0.145, 1.06 - i * 0.055], [0.27 - 0.16 - this.roll() * 0.34, 0.145, 1.06 - i * 0.055], [0.27 - 0.16 - this.roll() * 0.34, 0.145, 1.085 - i * 0.055], [0.27, 0.145, 1.085 - i * 0.055], [0, -1, 0], SCREEN);
+      }
       block(m, 0, -0.12, 0.745, 0.42, 0.14, 0.015, METAL);
       if (this.roll() > 0.4) block(m, 0.56, 0.05, 0.745, 0.24, 0.3, 0.03 + this.roll() * 0.1, PALE);
       if (this.roll() > 0.6) rod(m, [-0.58, 0.16, 0.74], [-0.58, 0.16, 0.86], 0.05, STONE, 8);
     });
     const [x, y] = turned(0, -0.62, deg);
+    if (on) {
+      const [p, q] = turned(0, -0.3, deg);
+      this.light(u + p, v + q, 1.5, 1.1);
+    }
     this.chair(u + x, v + y, deg, "desk");
+  }
+  /** machines in a rack, their lamps down the front */
+  rack(u: number, v: number) {
+    this.put(u, v, 0, (m) => {
+      block(m, 0, 0, 0, 0.7, 0.8, 1.95, DARK);
+      for (let z = 0.14; z < 1.8; z += 0.17) {
+        block(m, 0, 0.41, z, 0.6, 0.02, 0.12, METAL);
+        block(m, 0.22, 0.425, z + 0.045, 0.05, 0.012, 0.03, SCREEN);
+      }
+    });
   }
   /** shelves with their back to a wall behind them, books on them */
   shelf(u: number, v: number, deg: number, w: number, both = false) {
@@ -335,6 +355,8 @@ const workshop: Furnish = (i, w, d) => {
 const office: Furnish = (i, w, d) => {
   lights(i, w, d);
   if (d > 3) i.shelf(0, -d / 2 + 0.2, 0, Math.min(w - 0.8, 5));
+  // its machines stand in a rack by the wall
+  if (w > 7 && d > 5) i.rack(w / 2 - 0.6, -d / 2 + 0.55);
   for (const [n, [u, v]] of rows(w - 0.4, d - 1, 2.5, 2.3, 34).entries()) (n % 7 === 5 && w > 6 ? i.easel(u, v, 200) : i.desk(u, v + 0.4, n % 2 ? 180 : 0));
 };
 const library: Furnish = (i, w, d) => {
@@ -395,7 +417,12 @@ const hall: Furnish = (i, w, d) => {
     }
     return i.table(0, is ? 0 : d * 0.18, Math.min(w - 1.8, 2.6), 0.8, d > 2.6 ? 6 : 4);
   }
-  for (const [n, [u, v]] of rows(w - 0.4, d - 0.4, 4.2, 3, 22).entries()) (n % 4 === 2 ? i.sofa(u, v, 0) : i.table(u, v, 2.6, 0.9, 6));
+  // people work here as well as meet: every other table is two desks
+  for (const [n, [u, v]] of rows(w - 0.4, d - 0.4, 4.2, 3, 22).entries()) {
+    if (n % 2) for (const k of [-1, 1]) i.desk(u + k * 0.95, v, 180);
+    else if (n % 8 === 2) i.sofa(u, v, 0);
+    else i.table(u, v, 2.6, 0.9, 6);
+  }
   i.pot(w / 2 - 0.5, -d / 2 + 0.5, 1.4);
 };
 const waiting: Furnish = (i, w, d) => {
@@ -416,12 +443,28 @@ const waiting: Furnish = (i, w, d) => {
     i.seat(u + 3.7, v, 0, "wait", true);
   }
 };
-const BY: Record<CityBuildingKind, Furnish> = { home, hall, library, school: office, workshop, market, farm: growing, mill: workshop, quarry: workshop, works: workshop, tower: office, theatre: stage, monument: hall, station: waiting, airfield: waiting };
+/** behind a café's glass: its counter, and a few tables for when it rains */
+const cafe: Furnish = (i, w, d) => {
+  lights(i, w, d);
+  i.kitchen(-w * 0.2, -d / 2 + 0.36, 0, Math.min(3, w * 0.4));
+  i.put(-w * 0.2, -d / 2 + 1.75, 0, (m) => {
+    block(m, 0, 0, 0, Math.min(3.4, w * 0.44), 0.62, 1.02, WOOD);
+    block(m, 0, 0, 1.02, Math.min(3.5, w * 0.46), 0.7, 0.05, PALE);
+    block(m, -0.9, 0, 1.07, 0.6, 0.42, 0.42, METAL);
+    for (let k = 0; k < 4; k++) rod(m, [0.1 + k * 0.26, 0.05, 1.07], [0.1 + k * 0.26, 0.05, 1.17], 0.05, PALE, 8);
+  });
+  i.seat(-w * 0.2, -d / 2 + 1.1, 0, "counter");
+  i.table(w * 0.27, -d * 0.12, 0.9, 0.8, 2);
+  i.pot(w / 2 - 0.45, -d / 2 + 0.45, 1.3);
+};
+const BY: Record<CityBuildingKind, Furnish> = { cafe, home, hall, library, school: office, workshop, market, farm: growing, mill: workshop, quarry: workshop, works: workshop, tower: office, theatre: stage, monument: hall, station: waiting, airfield: waiting };
 
 /** the height a building is cut at: a little over a head, on the floor its room is on */
 export const cutOf = (b: CityBuilding) => (b.form?.kind === "lean" ? b.form.h * 0.42 + 0.34 + 1.85 : 2.5);
 
-export function openUp(b: CityBuilding): Opened | null {
+/** `running`: how many of its desks have a screen that is lit (computers.ts) */
+export function openUp(b: CityBuilding, running = 0): Opened | null {
+  const lit = { n: running };
   if (!b.form || !opens(b)) return null;
   const cut = cutOf(b);
   const s: Site = { solid: new Solid(), glass: new Solid(), cut };
@@ -437,7 +480,7 @@ export function openUp(b: CityBuilding): Opened | null {
   for (const [n, room] of (r.rooms ?? []).entries()) {
     if (room.w < 1.6 || room.d < 1.1) continue;
     s.cut = s.solid.cut = s.glass.cut = cut - room.z;
-    const i = new Inside(s, b, room, roll);
+    const i = new Inside(s, b, room, roll, lit);
     if (!room.laid) s.solid.flat([-room.w / 2, -room.d / 2, 0.02], [room.w / 2, -room.d / 2, 0.02], [room.w / 2, room.d / 2, 0.02], [-room.w / 2, room.d / 2, 0.02], [0, 0, 1], FLOOR);
     if (room.d < 2.3 && room.w < 6) nook(i, room.w, room.d, n + b.form.seed);
     else BY[b.kind](i, room.w, room.d);

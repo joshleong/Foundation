@@ -5,14 +5,22 @@
  * wiped to be drawn again: what is there stays until something better takes its place, and that fades in.
  */
 import { onCamera } from "../../state/camera";
-import { cellsIn, covers, DEEPEST, BASE, levelFor, partOf, piecesFor, wider, type Cell, type Part, type Piece } from "./tiles";
+import { cellsIn, covers, levelFor, partOf, piecesFor, wider, type Cell, type Cut, type Part, type Piece } from "./tiles";
 import { drawsSlowly, pokeShots, restingFor, tileOf, type Light, type Tile, type Want } from "./shot";
-import { SEEN } from "./view";
 
 /** the margin round what is seen, as a part of the screen */
 const MARGIN = 0.3;
-/** the most pixels one is put together at */
-const MOST = 12_000_000;
+/** what is drawn on: a town, or a way between two (ways.tsx) */
+export interface Sheeted {
+  id: string;
+  cut: Cut;
+  /** the most pixels one is put together at */
+  most?: number;
+  /** what is done to it once it is laid (`x0`, `y0`, `w`, `h`: where the whole of it would lie on the canvas) */
+  after?: (ctx: CanvasRenderingContext2D, whole: { x0: number; y0: number; w: number; h: number }) => void;
+  /** is there anything in that part of it */
+  holds?: (p: Part) => boolean;
+}
 const FADE_MS = 260;
 const REST_MS = 90;
 const WHOLE: Cell = { z: 0, x: 0, y: 0 };
@@ -32,7 +40,6 @@ interface Shown {
   rect: DOMRect;
   dpr: number;
 }
-const deepest = () => (drawsSlowly() ? 2 : DEEPEST);
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 // one listener for them all: every town is measured, and then every town is drawn
@@ -73,7 +80,7 @@ export class Sheet {
   private letGo = 0;
   private near = "";
   constructor(
-    readonly id: string,
+    readonly of: Sheeted,
     /** the picture's own box on its card */
     private box: HTMLElement,
     private canvas: Record<Light, HTMLCanvasElement>,
@@ -87,6 +94,13 @@ export class Sheet {
     sheets.delete(this);
     cancelAnimationFrame(this.fading);
     window.clearTimeout(this.letGo);
+  }
+  private deepest() {
+    const { base, deepest } = this.of.cut;
+    return drawsSlowly() ? Math.min(deepest, Math.round(Math.log2(20 / base))) : deepest;
+  }
+  private get most() {
+    return this.of.most ?? 12_000_000;
   }
   set(light: Light, sig: string) {
     this.light = light;
@@ -102,7 +116,7 @@ export class Sheet {
     const rect = this.box.getBoundingClientRect();
     if (!rect.width || rect.right <= 0 || rect.bottom <= 0 || rect.left >= innerWidth || rect.top >= innerHeight) return null;
     const dpr = Math.min(window.devicePixelRatio, 2.5);
-    return { rect, dpr, k: (rect.width * dpr) / SEEN.w, part: { x0: clamp01(-rect.left / rect.width), y0: clamp01(-rect.top / rect.height), x1: clamp01((innerWidth - rect.left) / rect.width), y1: clamp01((innerHeight - rect.top) / rect.height) } };
+    return { rect, dpr, k: (rect.width * dpr) / this.of.cut.frame.w, part: { x0: clamp01(-rect.left / rect.width), y0: clamp01(-rect.top / rect.height), x1: clamp01((innerWidth - rect.left) / rect.width), y1: clamp01((innerHeight - rect.top) / rect.height) } };
   }
   follow(v: Shown | null, dirty = false) {
     // one that comes into view asks for what it lacks: a page is scrolled, and no camera says so
@@ -113,10 +127,10 @@ export class Sheet {
     this.mark(v);
     const was = this.window;
     const still = restingFor() > REST_MS;
-    const most = BASE * 2 ** deepest();
+    const most = this.of.cut.base * 2 ** this.deepest();
     const grown = was ? Math.min(v.k, most) / was.k : 0;
     const swap = !this.lit();
-    if (was && !dirty && !swap && covers(was.part, v.part, 1e-4) && (still ? Math.abs(grown - 1) < 0.01 || (grown > 1 && was.w * was.h > MOST * 0.9) : grown < 1.7 && grown > 0.42)) return;
+    if (was && !dirty && !swap && covers(was.part, v.part, 1e-4) && (still ? Math.abs(grown - 1) < 0.01 || (grown > 1 && was.w * was.h > this.most * 0.9) : grown < 1.7 && grown > 0.42)) return;
     this.draw(this.fit(v, most));
   }
   /** how much of its detail the view can bear: names and people come with nearness */
@@ -132,9 +146,10 @@ export class Sheet {
     const { rect, dpr, part } = v;
     const [mx, my] = [(MARGIN * innerWidth) / rect.width, (MARGIN * innerHeight) / rect.height];
     const want: Part = { x0: clamp01(part.x0 - mx), y0: clamp01(part.y0 - my), x1: clamp01(part.x1 + mx), y1: clamp01(part.y1 + my) };
-    const area = (want.x1 - want.x0) * (want.y1 - want.y0) * SEEN.w * SEEN.h;
-    const k = Math.min(v.k, most, Math.sqrt(MOST / area));
-    const [W, H] = [SEEN.w * k, SEEN.h * k];
+    const { w: fw, h: fh } = this.of.cut.frame;
+    const area = (want.x1 - want.x0) * (want.y1 - want.y0) * fw * fh;
+    const k = Math.min(v.k, most, Math.sqrt(this.most / area));
+    const [W, H] = [fw * k, fh * k];
     const [ox, oy] = k === v.k ? [((rect.left * dpr) % 1) + 1, ((rect.top * dpr) % 1) + 1] : [0, 0];
     const [x0, y0] = [Math.floor(want.x0 * W + ox) - ox, Math.floor(want.y0 * H + oy) - oy];
     const [w, h] = [Math.ceil(want.x1 * W - x0), Math.ceil(want.y1 * H - y0)];
@@ -142,12 +157,12 @@ export class Sheet {
   }
 
   private tile(light: Light, c: Cell): Tile | undefined {
-    const t = tileOf(this.id, light, c);
+    const t = tileOf(this.of.id, light, c);
     return t && (t.sig === this.sig || c.z === 0) ? t : undefined;
   }
   /** it is in the light it is to be in */
   private lit() {
-    return this.shown === this.light || !tileOf(this.id, this.light, WHOLE);
+    return this.shown === this.light || !tileOf(this.of.id, this.light, WHOLE);
   }
   private draw(win: Window) {
     if (!this.lit()) this.turn(this.light);
@@ -162,7 +177,7 @@ export class Sheet {
     const more = this.paint(c.getContext("2d")!, win, this.shown);
     const { part: p } = win;
     Object.assign(c.style, { left: `${p.x0 * 100}%`, top: `${p.y0 * 100}%`, width: `${(p.x1 - p.x0) * 100}%`, height: `${(p.y1 - p.y0) * 100}%` });
-    c.dataset.baked = String(levelFor(win.k, deepest()));
+    c.dataset.baked = String(levelFor(win.k, this.of.cut.base, this.deepest()));
     if (!same) this.onWindow();
     cancelAnimationFrame(this.fading);
     if (more) this.fading = requestAnimationFrame(() => this.window && this.draw(this.window));
@@ -191,8 +206,8 @@ export class Sheet {
       ctx.drawImage(tile.picture, ((at.x0 - o.x0) / ow) * tw, ((at.y0 - o.y0) / oh) * th, ((at.x1 - at.x0) / ow) * tw, ((at.y1 - at.y0) / oh) * th, x0, y0, x1 - x0, y1 - y0);
     };
     let more = false;
-    for (const c of cellsIn(p, levelFor(win.k, deepest()))) {
-      const got = piecesFor(c, has, deepest());
+    for (const c of cellsIn(p, levelFor(win.k, this.of.cut.base, this.deepest()))) {
+      const got = piecesFor(c, has, this.deepest());
       const own = got.length === 1 && got[0].of.z === c.z ? got[0] : null;
       const t = own && !drawsSlowly() ? Math.min(1, (now - own.tile.born) / FADE_MS) : 1;
       if (t < 1) {
@@ -201,6 +216,8 @@ export class Sheet {
       }
       for (const g of got) lay(g, t);
     }
+    ctx.globalAlpha = 1;
+    this.of.after?.(ctx, { x0: -p.x0 * sx, y0: -p.y0 * sy, w: sx, h: sy });
     return more;
   }
   /** into the other light: the two pictures change over, and the one left is let go */
@@ -220,14 +237,14 @@ export class Sheet {
   /** what is missing: the whole of it before anything, then what is looked at, then the whole of it in the other light */
   wants(): Want[] {
     const out: Want[] = [];
-    const lacks = (light: Light, c: Cell) => tileOf(this.id, light, c)?.sig !== this.sig;
+    const lacks = (light: Light, c: Cell) => tileOf(this.of.id, light, c)?.sig !== this.sig;
     const v = this.view;
     // without a card to draw on, what no one looks at is left
     if (!v && drawsSlowly()) return out;
     if (lacks(this.light, WHOLE)) out.push({ cell: WHOLE, light: this.light, rank: v ? 0 : 2 });
     if (v) {
-      const z = levelFor(v.k, deepest());
-      if (z) for (const cell of cellsIn(v.part, z)) if (lacks(this.light, cell)) out.push({ cell, light: this.light, rank: 1 });
+      const z = levelFor(v.k, this.of.cut.base, this.deepest());
+      if (z) for (const cell of cellsIn(v.part, z)) if (lacks(this.light, cell) && this.of.holds?.(partOf(cell)) !== false) out.push({ cell, light: this.light, rank: 1 });
     }
     const other: Light = this.light === "day" ? "night" : "day";
     if (!drawsSlowly() && lacks(other, WHOLE)) out.push({ cell: WHOLE, light: other, rank: 3 });

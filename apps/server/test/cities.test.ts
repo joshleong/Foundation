@@ -9,6 +9,7 @@
  *  - a viewer reads and writes nothing; request_id makes nothing twice; a socket can't write the `cities` map;
  *  - with a kind of work it is a town: laid out as it is founded, by its founder; its buildings take a form, on its own small
  *    ground; whoever settles gets a home and a place of work;
+ *  - a town grows only by what is done in it: never by being read, never on credit, never over what someone built by hand;
  *  - a day is a person's press: one run a citizen, one day at a time, stoppable, and its memories come back next day.
  */
 
@@ -295,9 +296,9 @@ test("a city founded for a kind of work is a town: laid out at once by its found
   assert.match(one.ground, /^240 m east by 216 m south/);
   assert.deepEqual(c.buildings.map((x) => [x.name, x.pos, x.form]), plan.buildings.map((x) => [x.name, x.pos, x.form]));
   assert.ok([...c.buildings, ...c.streets].every((x) => x.by.kind === "agent" && x.by.name === "Tern"));
-  // roads and paths, a railway with its station, car parks and neighbourhoods
+  // roads and paths, a railway with its station, neighbourhoods and a café; nothing is left standing in it
   assert.deepEqual([...new Set(c.streets.map((s) => s.kind))].sort(), ["path", "road", "track"]);
-  assert.ok(c.buildings.some((x) => x.kind === "station") && ["parking", "quarter"].every((k) => c.lands.some((l) => l.kind === k)));
+  assert.ok(["station", "cafe"].every((k) => c.buildings.some((x) => x.kind === k)) && c.lands.some((l) => l.kind === "quarter") && !c.lands.some((l) => l.kind === "parking"));
   const me = c.citizens[0];
   assert.equal(c.buildings.find((x) => x.id === me.home)?.kind, "home");
   assert.ok(me.work && me.work !== me.home);
@@ -333,14 +334,12 @@ test("a town is built in by form, on its own ground, and a city is not", async (
   await assert.rejects(build(me, plain, [{ type: "building", kind: "home", name: "Ring", at: [100, 100], form: { kind: "ring" } }]), /a form is for a town/);
   await assert.rejects(build(me, plain, [{ type: "street", kind: "path", name: "Lane", line: [[10, 10], [60, 10]] }]), /a path is for a town/);
   for (const kind of ["road", "track"]) await assert.rejects(build(me, plain, [{ type: "street", kind, name: "Way", line: [[10, 10], [60, 10]] }]), /is for a town/);
-  for (const kind of ["quarter", "parking"]) await assert.rejects(build(me, plain, [{ type: "land", kind, name: "Row", shape: [[10, 10], [60, 10], [60, 60], [10, 60]] }]), /is for a town/);
-  // a car park keeps its ground, and is not laid over a house
-  const lot = before.lands.find((l) => l.kind === "parking")!;
-  const mid = [0, 1].map((k) => Math.round(lot.shape.reduce((s, p) => s + p[k], 0) / lot.shape.length)) as [number, number];
-  await assert.rejects(build(me, card, [{ type: "building", kind: "home", name: "In a bay", at: mid, form: { kind: "cottage" } }]), /car park/);
-  const [x, y] = ring.pos;
-  await assert.rejects(build(me, card, [{ type: "land", kind: "parking", name: "Over", shape: [[x - 8, y - 3], [x + 8, y - 3], [x + 8, y + 3], [x - 8, y + 3]] }]), /would run under/);
-  await assert.rejects(build(me, card, [{ type: "land", kind: "parking", name: "Three", shape: [[4, 4], [9, 4], [9, 9]] }]), /four corners/);
+  await assert.rejects(build(me, plain, [{ type: "land", kind: "quarter", name: "Row", shape: [[10, 10], [60, 10], [60, 60], [10, 60]] }]), /is for a town/);
+  // no more car parks are laid (2026-12-30: towns are for walking), and one laid before keeps its ground
+  await assert.rejects(build(me, card, [{ type: "land", kind: "parking", name: "Bays", shape: [[4, 4], [20, 4], [20, 9], [4, 9]] }]), /invalid input/);
+  const [x, y] = free;
+  const lot = { ...before.lands[0], id: "lot", kind: "parking" as const, name: "Bays", shape: [[x - 8, y - 3], [x + 8, y - 3], [x + 8, y + 3], [x - 8, y + 3]] as Array<[number, number]> };
+  assert.match(P.siteProblem({ ...before, lands: [...before.lands, lot] }, { pos: [x, y], angle: 0, parts: P.formParts(P.townForm("cottage", 1)) }) ?? "", /a yard set with tables/);
   assert.equal(cityOf(b, card).buildings.length, now.buildings.length);
 });
 
@@ -355,4 +354,108 @@ test("agents settled in a town are each given a home and a place of work, spread
   // where it lives is not for a second settling to change
   await run(agent(b, "Astra"), "settle_in_city", { card, calling: "paints" });
   assert.deepEqual({ ...cityOf(b, card).citizens[0], calling: "" }, { ...c.citizens[0], calling: "" });
+});
+
+test("a town grows by what is done in it, in the call that did it, and never by being read", async () => {
+  const b = grid();
+  const me = agent(b);
+  const card = (await run<{ id: string }>(me, "found_city", { name: "Longwood", section: "Harbour", work: "study", seed: 6 })).id;
+  const first = cityOf(b, card);
+  // reading it, by anyone, writes nothing
+  const saved = JSON.stringify([...P.boardMaps(getBoard(b).doc).cities]);
+  setBoardRole(boss, b, vic.id, "viewer");
+  for (let i = 0; i < 5; i++) await run(i % 2 ? me : person(b, vic), "read_city", { card });
+  assert.equal(JSON.stringify([...P.boardMaps(getBoard(b).doc).cities]), saved);
+  await assert.rejects(run(person(b, vic), "set_city_project", { card, of: first.buildings.find(P.isOffice)!.id, project: "Vision" }));
+  assert.equal(JSON.stringify([...P.boardMaps(getBoard(b).doc).cities]), saved, "a viewer's refused call grows nothing");
+  // work remembered is worth a building
+  const said: string[] = [];
+  for (let i = 0; i < 24; i++) {
+    const out = await run<{ grew?: string }>(me, "remember_in_city", { card, kind: "work", text: `Finished part ${i}`, request_id: `m${i}` });
+    if (out.grew) said.push(out.grew);
+    // the same call again is the same call
+    if (i === 3) await run(me, "remember_in_city", { card, kind: "work", text: `Finished part ${i}`, request_id: `m${i}` });
+  }
+  const now = cityOf(b, card);
+  assert.equal(now.memories.length, 24);
+  const raised = now.buildings.filter((x) => x.raise);
+  assert.ok(raised.length > 0 && said.length === raised.length, `${raised.length} raised, ${said.length} said`);
+  assert.ok(raised.every((x) => x.raise!.until > x.raise!.at && x.raise!.by.name === "Tern"));
+  assert.ok((now.head.spent ?? 0) > 0);
+  // what stands there it stands by the same rules as any other
+  for (const x of raised) assert.equal(P.siteProblem({ ...now, buildings: now.buildings.filter((o) => o.id !== x.id) }, x), null, x.name);
+  // what is under way at once keeps to its stage
+  const at = Date.now();
+  const s = P.standingOf(now, { ways: 0, founded: 0 });
+  assert.ok(raised.filter((x) => P.underWay(x, at) !== null).length <= s.stage + 1);
+});
+
+test("a town's stage follows its worth; what it builds it pays for, and what someone built by hand it leaves as it is", () => {
+  const who = { kind: "agent" as const, id: "a", name: "Tern", citizen: "z0" };
+  const T0 = 1_700_000_000_000;
+  const plan = P.generateTown("making", 5);
+  const mine = { is: "building" as const, id: "mine", by: who, at: T0 + 9e6, kind: "home" as const, name: "Mine", pos: [40, 40] as [number, number], angle: 0, form: P.townForm("cottage", 9), parts: P.formParts(P.townForm("cottage", 9)) };
+  let c = {
+    id: "c", head: { is: "city", at: T0, by: who, story: "", work: "making" }, lands: plan.lands.map((l, i) => ({ is: "land", id: `l${i}`, by: who, at: T0, ...l })), streets: plan.streets.map((l, i) => ({ is: "street", id: `s${i}`, by: who, at: T0, ...l })), districts: [],
+    buildings: [...plan.buildings.map((x, i) => ({ is: "building", id: `b${i}`, by: who, at: T0, ...x, parts: P.formParts(x.form) })), mine], citizens: [], customs: [], memories: [],
+  } as unknown as City;
+  const none = P.standingOf(c, { ways: 0, founded: 0 });
+  assert.equal(P.nextWorks(c, none, T0), null, "with nothing done, nothing is built");
+  let last = none.stage;
+  let [again, spent, clock] = [0, 0, T0];
+  for (let worth = 0; worth < 420; worth += 6) {
+    clock += 48 * 3600_000;
+    c = { ...c, memories: Array.from({ length: worth }, (_, i) => ({ is: "memory", id: `m${i}`, of: "z0", kind: "work", text: "", at: T0 })) as unknown as City["memories"] };
+    const s = P.standingOf(c, { ways: 0, founded: 0 });
+    assert.ok(s.stage >= last, "it never goes back");
+    last = s.stage;
+    const next = P.nextWorks(c, s, clock);
+    if (!next) continue;
+    spent += next.cost;
+    assert.ok(spent <= s.worth, "it never owes");
+    const raise = { by: who, at: clock, until: clock + 1, after: "memory" as const };
+    const form = next.is === "new" ? next.b.form : next.form;
+    if (next.is === "again") {
+      again++;
+      assert.notEqual(next.of.id, "mine");
+    }
+    const b = next.is === "new" ? { is: "building", id: `n${worth}`, by: who, at: clock, ...next.b, parts: P.formParts(form), raise } : { ...next.of, form, parts: P.formParts(form), raise: { ...raise, was: next.of.form } };
+    assert.equal(P.siteProblem({ ...c, buildings: c.buildings.filter((o) => o.id !== b.id) }, b as CityBuilding), null, `${b.name} can't stand there`);
+    c = { ...c, head: { ...c.head, spent }, buildings: [...c.buildings.filter((o) => o.id !== b.id), b as CityBuilding] };
+  }
+  assert.equal(last, P.TOWN_STAGES.length - 1);
+  assert.ok(again > 0, "it rebuilds as well as builds");
+  assert.deepEqual(c.buildings.find((x) => x.id === "mine"), mine);
+  assert.ok(c.buildings.length <= P.MOST_BUILDINGS);
+});
+
+test("an agent says what its own office and its own evenings are for, a person says any; the usual ones are no one's word", async () => {
+  const b = grid();
+  const card = (await run<{ id: string }>(agent(b), "found_city", { name: "Ribbon", section: "Harbour", work: "trade", seed: 2 })).id;
+  await run(agent(b, "Kite"), "settle_in_city", { card, calling: "draws" });
+  const c = cityOf(b, card);
+  const kite = c.citizens.find((z) => z.name === "Kite")!;
+  assert.ok(P.projectOf(c, kite.work), "an office has a project from the start");
+  await run(agent(b, "Kite"), "set_city_project", { card, of: kite.work, project: "Ando" });
+  await run(agent(b, "Kite"), "set_city_project", { card, of: kite.id, project: "Frontier" });
+  const tern = c.citizens.find((z) => z.name === "Tern")!;
+  await assert.rejects(run(agent(b, "Kite"), "set_city_project", { card, of: tern.id, project: "Mine now" }), /someone else/);
+  await assert.rejects(run(person(b), "set_city_project", { card, of: kite.home, project: "Vision" }), /not an office/);
+  await run(person(b), "set_city_project", { card, of: tern.work, project: "Vision" });
+  const now = cityOf(b, card);
+  assert.deepEqual([P.projectOf(now, kite.work), P.hobbyOf(now.citizens.find((z) => z.id === kite.id)!), P.projectOf(now, tern.work)], ["Ando", "Frontier", "Vision"]);
+  assert.equal(P.standingOf(c, { ways: 0, founded: 0 }).has.projects, 0);
+  assert.equal(P.standingOf(now, { ways: 0, founded: 0 }).has.projects, 2);
+});
+
+test("every kind of town holds together: the capital is larger and taller, nature is mostly trees", () => {
+  for (const w of P.CITY_WORKS) for (const seed of [1, 2, 3]) {
+    const p = P.generateTown(w, seed);
+    const deep = P.TOWN_WORKS[w].deep ?? P.TOWN_H;
+    assert.ok(p.buildings.every((x) => x.pos[0] > 0 && x.pos[0] < P.TOWN_W && x.pos[1] > 0 && x.pos[1] < deep), `${w} ${seed}`);
+    assert.equal(new Set(p.buildings.map((x) => x.name)).size, p.buildings.length, `${w} ${seed}: two of one name`);
+    const tall = Math.max(...p.buildings.map((x) => x.form.h));
+    if (w === "capital") assert.ok(tall > 40 && p.buildings.filter((x) => x.form.h > 25).length > 4 && deep > 400, `capital ${seed}: ${p.buildings.length} buildings, ${tall} m`);
+    if (w === "nature") assert.ok(p.buildings.length < 16 && tall < 20, `nature ${seed}`);
+  }
 });

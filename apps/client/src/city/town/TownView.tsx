@@ -5,14 +5,18 @@
  *
  * Click a building and its roof comes off (rooms.ts): the rooms are there, and whoever is in.
  *
- * Its citizens go about their day in it (walk.ts). Pick one, in the town or beside it, and the whole way they are going
- * is dotted out to its door.
+ * An office works on a project, and the computers in it are what is really running on that (computers.ts).
+ *
+ * Its citizens go about their day in it (walk.ts). The way someone is going shows faintly as the pointer comes near them,
+ * and stays while they are picked, in the town or beside it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildingHeight, CITY_BUILDINGS, partAt, quarterAt, TOWN_FORMS, TOWN_H, TOWN_W, type City, type CityBuilding, type Pt } from "@foundation/protocol";
+import { buildingHeight, CITY_BUILDINGS, hobbyOf, projectOf, underWay, cityGround, partAt, quarterAt, TOWN_FORMS, type City, type CityBuilding, type Pt } from "@foundation/protocol";
 import { agoWords } from "../../components/SectionAgents";
 import { CitySide, HoverName, list } from "../CitySide";
 import type { WayOut } from "../cities";
+import { useComputers } from "./useComputers";
+import { isUp } from "./site";
 import { onCityClock, stillMotion } from "../life";
 import { readTownLook } from "./look";
 import { paintLamps, paintLife, type Walker } from "./people";
@@ -20,13 +24,24 @@ import { doesWords, opens, openUp, type Opened, type Seat } from "./rooms";
 import type { Near } from "./shot";
 import type { Eye, Figures, Sight, Studio } from "./studio";
 import { everyone, placeTags, roomLight, townNow, TownTags, useBusy, useRolling, useTownModel, useWalkers } from "./TownPlate";
-import { fitted, gridEye } from "./view";
+import { fitted, frameOf, gridEye } from "./view";
 
 const NEAREST = 42;
 /** passes added while it rests */
 const REST = 28;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const ease = (t: number) => 1 - (1 - t) ** 3;
+
+/** how long until then, as one says it */
+const inWords = (at: number) => {
+  const m = Math.max(1, Math.round((at - Date.now()) / 60_000));
+  return m < 60 ? `in ${m} min` : `in ${Math.round(m / 60)} h`;
+};
+/** what brought a building on (protocol CityRaise) */
+const why = (r: NonNullable<CityBuilding["raise"]>) => {
+  const by = r.by.name;
+  return `, since ${{ memory: `${by} finished something here`, citizen: `${by} came to live here`, way: `${by} laid a way here`, town: `${by} founded another town`, custom: "a custom took hold here", project: `${by} gave an office its project` }[r.after]}`;
+};
 
 /** the outline of points on the screen */
 function hull(p: Pt[]): Pt[] {
@@ -61,30 +76,39 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   const host = useRef<HTMLDivElement>(null);
   const sky = useRef<HTMLCanvasElement>(null);
   const tags = useRef<HTMLDivElement>(null);
+  const signs = useRef<HTMLDivElement>(null);
   const { model } = useTownModel(city, true);
   const walkers = useWalkers(city);
   const busy = useBusy(city);
   const rolling = useRolling(city);
+  const computers = useComputers(city);
   const [mark, setMark] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [hover, setHover] = useState<{ b: CityBuilding; x: number; y: number } | null>(null);
   const [fail, setFail] = useState("");
   const [ready, setReady] = useState(false);
   const [until, setUntil] = useState<number | null>(null);
+  // the hint goes once it has been taken
+  const [looked, setLooked] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [, tell] = useState(0);
   const names = useMemo(() => new Map(city.buildings.map((b) => [b.id, b.name])), [city.buildings]);
   const stops = useMemo(() => [...new Set([city.head.at, ...[...city.streets, ...city.buildings].map((x) => x.at)])].sort((a, b) => a - b), [city]);
 
   // what is drawn from, without a render between
-  const eye = useRef<Eye>(gridEye(1));
+  const { deep, work } = city.head;
+  const frame = useMemo(() => frameOf({ head: { deep, work } as City["head"] }), [deep, work]);
+  const eye = useRef<Eye>(gridEye(1, frame));
   const fit = useRef(1);
   const moved = useRef(0);
   const flight = useRef<{ from: Eye; to: Eye; at: number; ms: number } | null>(null);
   const studio = useRef<Studio | null>(null);
   const rest = useRef<Rest | null>(null);
-  const now = useRef({ city, walkers, busy, rolling, picked, names, before: false });
-  now.current = { city, walkers, busy, rolling, picked, names, before: until !== null };
+  // where the pointer is on the stage: the ways of those near it show
+  const by = useRef<Pt | null>(null);
+  const running = useCallback((id: string) => computers.get(id)?.filter((c) => c.on).length ?? 0, [computers]);
+  const now = useRef({ city, walkers, busy, rolling, picked, names, running, before: false });
+  now.current = { city, walkers, busy, rolling, picked, names, running, before: until !== null };
   // the roof that is off, or on its way; and the one that is wanted off
   const roof = useRef<{ o: Opened; f: number } | null>(null);
   const wanted = useRef<string | null>(null);
@@ -105,7 +129,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
     });
   }, [seatOf]);
 
-  const held = useCallback((e: Eye): Eye => ({ ...e, k: clamp(e.k, fit.current * 0.9, NEAREST), tilt: clamp(e.tilt, 18, 86), x: clamp(e.x, 0, TOWN_W), y: clamp(e.y, 0, TOWN_H) }), []);
+  const held = useCallback((e: Eye): Eye => ({ ...e, k: clamp(e.k, fit.current * 0.9, NEAREST), tilt: clamp(e.tilt, 18, 86), x: clamp(e.x, 0, cityGround({ head: now.current.city.head }).w), y: clamp(e.y, 0, cityGround({ head: now.current.city.head }).h) }), []);
   const look = useCallback(
     (e: Eye) => {
       eye.current = held(e);
@@ -161,12 +185,12 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
         const theme = new MutationObserver(light);
         theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
         const size = () => {
-          const f = fitted(el.clientWidth, el.clientHeight);
+          const f = fitted(el.clientWidth, el.clientHeight, frame);
           if (!f) return;
           const first = fit.current === 1;
           const was = fit.current;
           fit.current = f;
-          look(first ? gridEye(f) : { ...eye.current, k: (eye.current.k * f) / was });
+          look(first ? gridEye(f, frame) : { ...eye.current, k: (eye.current.k * f) / was });
         };
         size();
         const ro = new ResizeObserver(size);
@@ -195,7 +219,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           let r = roof.current;
           if (!r && want) {
             const b = now.current.city.buildings.find((x) => x.id === want);
-            const o = b && openUp(b);
+            const o = b && openUp(b, now.current.running(b.id));
             if (!o) return void (wanted.current = null);
             r = roof.current = { o, f: 0 };
           }
@@ -232,7 +256,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
             set = false;
             s.view(at, w, h);
             const folk = all();
-            const cars = now.current.before ? [] : now.current.rolling(townNow(), folk);
+            const cars = now.current.before ? [] : now.current.rolling(townNow());
             s.walkers(folk.filter((p) => !p.indoors).map((p) => ({ x: p.p[0], y: p.p[1], z: p.z, a: p.a, step: p.gone / 1.5, still: !p.walking, sit: p.sit })));
             s.rolling(cars);
             s.pass(true);
@@ -271,7 +295,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           const r = rest.current;
           const [w, h] = [el.clientWidth, el.clientHeight];
           const folk = all();
-          const cars = n.before ? [] : n.rolling(townNow(), folk);
+          const cars = n.before ? [] : n.rolling(townNow());
           const ctx = c.getContext("2d")!;
           const px = Math.min(devicePixelRatio, 2);
           const [cw, ch] = [Math.round(w * px), Math.round(h * px)];
@@ -281,12 +305,19 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           }
           ctx.clearRect(0, 0, cw, ch);
           const on = { w: cw, h: ch, k: eye.current.k * px, sight, lamp };
-          if (r) paintLife(ctx, { ...on, ...r, picked: n.picked, ink: getComputedStyle(c).color }, folk, cars);
+          if (r) paintLife(ctx, { ...on, ...r, picked: n.picked, by: by.current && { x: by.current[0] * px, y: by.current[1] * px }, ink: getComputedStyle(c).color }, folk, cars);
           else paintLamps(ctx, on, cars);
           placeTags(tags.current, folk, (p) => {
             const q = sight(p.p[0], p.p[1], (p.z ?? 0) + (p.sit ? 1.7 : 2.1));
             return q.x > 0 && q.x < 1 && q.y > 0 && q.y < 1 ? { x: q.x * w, y: q.y * h } : null;
           }, n.names);
+          signs.current?.querySelectorAll<HTMLElement>("[data-sign]").forEach((tag) => {
+            const b = n.city.buildings.find((x) => x.id === tag.dataset.sign);
+            const open = roof.current?.o.id === b?.id;
+            const q = b && !open ? sight(b.pos[0], b.pos[1], (b.form?.h ?? 6) + 1.5) : null;
+            tag.style.visibility = q ? "visible" : "hidden";
+            if (q) tag.style.transform = `translate(${(q.x * w).toFixed(1)}px, ${(q.y * h).toFixed(1)}px)`;
+          });
         };
         const tick = () => here && rest.current && people(rest.current.sight);
         if (stillMotion()) {
@@ -313,7 +344,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
       rest.current = null;
       canvas.remove();
     };
-  }, [model, look, all]);
+  }, [model, look, all, frame]);
 
   // who is where, in words, once a second
   useEffect(() => {
@@ -392,12 +423,13 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   /** go to a building and take its roof off; with none, put the roof back */
   const goTo = (b: CityBuilding | null) => {
     setMark(b?.id ?? null);
-    const into = Boolean(b && opens(b));
+    const into = Boolean(b && opens(b) && isUp(b, Date.now()) && underWay(b, Date.now()) === null);
+    if (into) setLooked(true);
     wanted.current = into ? b!.id : null;
     const el = host.current!;
     if (into) flyTo({ x: b!.pos[0], y: b!.pos[1], k: clamp((0.56 * Math.min(el.clientWidth, el.clientHeight)) / Math.max(b!.form!.w, b!.form!.d, 12), fit.current * 2, 34), tilt: INTO }, 950);
     else if (b) flyTo({ x: b.pos[0], y: b.pos[1], k: Math.max(eye.current.k, fit.current * 2.4) });
-    else if (eye.current.tilt === INTO) flyTo({ tilt: gridEye(1).tilt, k: Math.min(eye.current.k, fit.current * 2.6) }, 700);
+    else if (eye.current.tilt === INTO) flyTo({ tilt: gridEye(1, frame).tilt, k: Math.min(eye.current.k, fit.current * 2.6) }, 700);
   };
   const follow = (id: string | null) => {
     setPicked(id);
@@ -420,11 +452,15 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   // who is in, and at what: a run of its own is told apart from the town's day
   const within = shown && until === null ? everyone(walkers, busy, townNow()).filter((w) => !w.walking && w.place === shown.id).map((w) => {
     const seat = roof.current?.o.id === shown.id ? seatOf(w.id, roof.current.o) : undefined;
-    const at = seat ? doesWords(seat.is) : "in";
+    const on = shown.kind === "home" ? hobbyOf(city.citizens.find((z) => z.id === w.id)!) : projectOf(city, shown.id);
+    const making = seat && ["bench", "easel", "desk", "machine"].includes(seat.is);
+    const at = seat ? `${doesWords(seat.is)}${making && on ? `, on ${on}` : ""}` : "in";
     return { id: w.id, says: busy.has(w.id) ? `${who.get(w.id)} is at work on this grid now, ${at === "in" ? "in here" : at}.` : `${who.get(w.id)} is ${at}.` };
   }) : [];
   const made = shown && city.memories.filter((m) => m.place === shown.id || ((m.kind === "made" || m.kind === "work") && city.citizens.some((c) => c.id === m.of && (c.home === shown.id || c.work === shown.id)))).at(-1);
   const lately = made ? `${who.get(made.of) ?? "Someone who left"} remembers: ${made.text}` : "";
+  const rising = shown && underWay(shown, Date.now());
+  const screens = (shown && computers.get(shown.id)) || [];
   const works = shown ? city.citizens.filter((c) => c.work === shown.id).map((c) => c.name) : [];
   return (
     <div className="city-within">
@@ -442,6 +478,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
         onPointerMove={(e) => {
           const d = drag.current;
           if (!d) {
+            by.current = at(e);
             const b = buildingAt(at(e));
             const [x, y] = at(e);
             return setHover((had) => (b ? { b, x, y } : had && null));
@@ -464,13 +501,28 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           setPicked(null);
         }}
         onPointerCancel={() => void (drag.current = null)}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => {
+          by.current = null;
+          setHover(null);
+        }}
       >
         <canvas ref={sky} className="town-sky" aria-hidden />
         <TownTags city={city} ref={tags} picked={picked} onPick={(id) => setPicked(picked === id ? null : id)} />
         {hover && hover.b.id !== mark && (
-          <HoverName {...hover} />
+          <HoverName {...hover} says={underWay(hover.b, Date.now()) !== null ? `Being built, done ${inWords(hover.b.raise!.until)}` : opens(hover.b) ? "Click to look inside" : ""} />
         )}
+        <div ref={signs} className="town-tags">
+          {until === null && [...computers].map(([id, l]) => {
+            const n = l.filter((c) => c.on).length;
+            return n ? (
+              <span key={id} data-sign={id} className="town-sign" onClick={() => goTo(city.buildings.find((b) => b.id === id) ?? null)}>
+                <b>{projectOf(city, id)}</b>
+                <small>{n} running</small>
+              </span>
+            ) : null;
+          })}
+        </div>
+        {ready && !looked && !shown && <p className="town-hint">Click a house or an office to look inside</p>}
         {fail && <p className="city-open">This window can’t draw the town: {fail}</p>}
         <div className="city-bar town-turns" role="group" aria-label="Walk round it">
           <button type="button" onClick={() => turnBy(-45)}>
@@ -480,7 +532,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
             type="button"
             onClick={() => {
               goTo(null);
-              flyTo({ ...gridEye(fit.current) }, 780);
+              flyTo({ ...gridEye(fit.current, frame) }, 780);
             }}
           >
             Whole town
@@ -500,7 +552,13 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
             <p className="city-dim">
               {CITY_BUILDINGS[shown.kind].label}
               {shown.form && `, ${TOWN_FORMS[shown.form.kind].about}`}{quarter && `, in ${quarter.name}`}. Raised by {shown.by.name}, {agoWords(shown.at)}.
+              {projectOf(city, shown.id) && ` Works on ${projectOf(city, shown.id)}.`}
             </p>
+            {shown.raise && (rising !== null || shown.raise.was) && (
+              <p data-raise={rising === null ? "done" : "under-way"}>
+                {rising === null ? `Built again${why(shown.raise)}.` : `${shown.raise.was ? "Being built again" : "Being built"}, done ${inWords(shown.raise.until)}${why(shown.raise)}.`}
+              </p>
+            )}
             {shown.why && <p>{shown.why}</p>}
             {lives.length > 0 && <p className="city-dim">Home to {list(lives)}.</p>}
             {works.length > 0 && <p className="city-dim">{list(works)} work{works.length === 1 ? "s" : ""} here.</p>}
@@ -509,7 +567,24 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
                 {w.says}
               </p>
             ))}
-            {within.length === 0 && opens(shown) && <p className="city-dim">Nobody is in just now.</p>}
+            {screens.length > 0 && (
+              <ul className="town-computers" aria-label="On its computers">
+                {screens.slice(0, 8).map((c) => (
+                  <li key={c.id} data-on={c.on || undefined}>
+                    {c.open ? (
+                      <button type="button" className="town-thread" onClick={() => void c.open!().catch((e: Error) => setFail(e.message))}>
+                        {c.name}
+                      </button>
+                    ) : (
+                      <span className="town-thread">{c.name}</span>
+                    )}
+                    <small>{c.says}</small>
+                  </li>
+                ))}
+                {screens.length > 8 && <li><small>and {screens.length - 8} more</small></li>}
+              </ul>
+            )}
+            {within.length === 0 && rising === null && opens(shown) && <p className="city-dim">Nobody is in just now.</p>}
             {lately && <p className="city-dim">{lately}</p>}
           </article>
         )}

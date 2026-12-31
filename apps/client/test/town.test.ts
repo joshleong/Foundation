@@ -1,12 +1,12 @@
 /** A town is laid out from its work and a number (protocol towns.ts), raised in its forms (city/town/build.ts), and its people go about in it by its paths (city/town/walk.ts). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CITY_WORKS, distToLine, generateTown, partAt, placeCitizen, ROAD, siteProblem, TOWN_FORM_KINDS, TOWN_FORMS, TOWN_H, TOWN_W, TOWN_WORKS, townForm, turned, type City, type Pt } from "@foundation/protocol";
-import { lay } from "../src/city/routes";
+import { CITY_WORKS, deepOf, distToLine, generateTown, partAt, placeCitizen, ROAD, siteProblem, TOWN_FORM_KINDS, TOWN_FORMS, TOWN_W, TOWN_WORKS, townForm, turned, type City, type Pt } from "@foundation/protocol";
+import { groundPoint, layAll } from "../src/city/routes";
 import { buildTown, type TownModel } from "../src/city/town/build";
 import { raiseForm } from "../src/city/town/forms";
 import { Solid } from "../src/city/town/kit";
-import { onCard, SEEN } from "../src/city/town/view";
+import { frameOf } from "../src/city/town/view";
 import { netOf, PACE, route, walkersOf } from "../src/city/town/walk";
 import { modelTown } from "../src/design/townModel";
 
@@ -40,9 +40,13 @@ test("every building of a town stands where the server would let it, near a path
       assert.ok(Math.min(...c.streets.map((s) => distToLine(b.pos, s.line))) < 45, `${c.id}: ${b.name} is far from any path`);
     }
     const kinds = c.buildings.map((b) => b.form!.kind);
-    assert.ok(kinds.includes("ring") || kinds.includes("quad"), `${c.id} has a ring house`);
-    assert.ok(kinds.filter((k) => k === "well").length >= 2, `${c.id} has tree wells`);
-    assert.ok(c.buildings.filter((b) => b.kind === "home").length >= 7, `${c.id} has homes`);
+    // one left to nature has a few houses and its stop
+    const wild = c.head.work === "nature";
+    assert.ok(wild || kinds.includes("ring") || kinds.includes("quad"), `${c.id} has a ring house`);
+    assert.ok(kinds.filter((k) => k === "well").length >= (wild ? 1 : 2), `${c.id} has tree wells`);
+    assert.ok(c.buildings.filter((b) => b.kind === "home").length >= (wild ? 3 : 7), `${c.id} has homes`);
+    // and only the city has towers
+    assert.equal(c.buildings.filter((b) => b.form!.h > 34).length > 3, c.head.work === "capital", `${c.id}: how high it is built`);
     assert.ok(c.buildings.some((b) => b.name === TOWN_WORKS[c.head.work!].heart.names[0]), `${c.id} has its heart`);
   }
 });
@@ -73,7 +77,7 @@ test("a town is the same to the leaf, built a part at a time, and no tree stands
   const c = towns[0];
   const a = built(c);
   assert.deepEqual(a.trees, built(structuredClone(c)).trees);
-  assert.deepEqual(new Set(a.parts.map((p) => p.id)), new Set([...c.streets, ...c.buildings, ...c.lands.filter((l) => l.kind === "parking")].map((x) => x.id)));
+  assert.deepEqual(new Set(a.parts.map((p) => p.id)), new Set(["corners", ...[...c.streets, ...c.buildings].map((x) => x.id)]));
   for (const t of a.trees) if (t.kind !== "shrub" && t.at === 0) assert.ok(c.streets.every((s) => distToLine([t.x, t.y], s.line) > (s.kind === "road" ? ROAD.drive / 2 : 1.2)), `a tree on a path at ${t.x}, ${t.y}`);
 });
 
@@ -83,7 +87,7 @@ test("everyone in a town has a home and a place of work, and the ring houses fil
       assert.equal(c.buildings.find((b) => b.id === z.home)?.kind, "home");
       assert.notEqual(c.buildings.find((b) => b.id === z.work)?.kind, "home");
     }
-    assert.ok(["ring", "quad"].includes(c.buildings.find((b) => b.id === c.citizens[0].home)!.form!.kind));
+    if (c.head.work !== "nature" && c.head.work !== "capital") assert.ok(["ring", "quad"].includes(c.buildings.find((b) => b.id === c.citizens[0].home)!.form!.kind));
   }
   assert.deepEqual(placeCitizen({ ...towns[0], buildings: [] }), { home: undefined, work: undefined });
 });
@@ -107,7 +111,7 @@ test("people walk at one pace by the paths, through no building but the two they
       for (let t = 1; t < 900; t++) {
         const now = w.at(id, t)!;
         assert.ok(Math.hypot(now.p[0] - had.p[0], now.p[1] - had.p[1]) <= PACE * 1.02 + 1.7, `${c.id}: ${id} jumped at ${t}`);
-        assert.ok(now.p[0] > 0 && now.p[1] > 0 && now.p[0] < TOWN_W && now.p[1] < TOWN_H);
+        assert.ok(now.p[0] > 0 && now.p[1] > 0 && now.p[0] < TOWN_W && now.p[1] < deepOf(c));
         if (now.place !== had.place) from = had.place;
         if (now.walking && from) {
           walked++;
@@ -139,12 +143,9 @@ test("a citizen whose run is at work goes to its place of work and stays; done, 
 
 test("a way between two towns goes on from the end of a path of each", () => {
   const [a, b] = [towns[0], towns[6]];
-  const box = (x: number) => ({ x, y: 0, w: SEEN.w * 8, h: SEEN.h * 8 });
-  const r = lay("highway", box(0), box(2400), a, b, () => [])!;
-  const ends = (c: City, x: number) => c.streets.flatMap((s) => [s.line[0], s.line[s.line.length - 1]]).map((p) => {
-    const [u, v] = onCard(p);
-    return { x: x + (SEEN.w * 8) / 2 + u * 8, y: (SEEN.h * 8) / 2 + v * 8 };
-  });
+  const box = (c: City, x: number) => ({ x, y: 0, w: frameOf(c).w * 8, h: frameOf(c).h * 8 });
+  const r = layAll([{ id: "w", way: "highway", a: box(a, 0), b: box(b, 2400), ca: a, cb: b }], []).get("w")!.route;
+  const ends = (c: City, x: number) => c.streets.flatMap((s) => [s.line[0], s.line[s.line.length - 1]]).map((p) => groundPoint(box(c, x), p, c));
   const near = (p: { x: number; y: number }, l: Array<{ x: number; y: number }>) => Math.min(...l.map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
   assert.ok(near(r.pts[0], ends(a, 0)) < 0.1);
   assert.ok(near(r.pts[r.pts.length - 1], ends(b, 2400)) < 0.1);

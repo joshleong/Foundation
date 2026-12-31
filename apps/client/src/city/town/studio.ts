@@ -12,11 +12,12 @@
  * it is turned and goes on adding once it rests.
  */
 import * as THREE from "three";
-import { TOWN_H, TOWN_TILT, TOWN_W } from "@foundation/protocol";
-import type { Glow, TreeKind } from "./forms";
+import { TOWN_TILT, type Pt } from "@foundation/protocol";
+import type { Glow } from "./forms";
 import type { Drawn } from "./kit";
 import type { TownModel } from "./build";
 import { figure, plant } from "./plants";
+import { SLANT } from "./view";
 import type { Opened } from "./rooms";
 import type { Rolling } from "./traffic";
 import { TRAIN, wheels, WHEELS, type Wheels } from "./wheels";
@@ -54,10 +55,14 @@ export const GRID_EYE = { turn: 0, tilt: TOWN_TILT };
 export type Sight = (x: number, y: number, z: number) => { x: number; y: number; d: number };
 /** the sheet of walkers: ways to face, and a row for each step of a stride, one for standing still and one for sitting */
 export const SPRITE = { ways: 16, steps: 8 };
-/** the sheet of cars: ways to head, so many to a row, a kind after a kind */
-export const CARS = { ways: 48, row: 24, kinds: ["pale", "grey", "dark"] as readonly Wheels[] };
+/** the sheet of pods and barriers: ways to head, so many to a row, a kind after a kind */
+export const CARS = { ways: 48, row: 24, kinds: ["pod", "ajar", "open", "up", "lifting", "down"] as readonly Wheels[] };
 /** the sheet of trains: how far off east and west a track turns, degrees, in so many steps; an end that heads east, one that heads west, and a middle */
 export const TRAINS = { off: 8, steps: 9 };
+/** the same all the way round, for a way that bends between two towns */
+export const BENDS = { off: 90, steps: 61, cols: 9 };
+/** as many of one kind as are ever drawn at once */
+const MOST_WHEELS = 128;
 export interface Sprites {
   art: HTMLCanvasElement;
   /** pixels a metre */
@@ -66,11 +71,40 @@ export interface Sprites {
   feet: Array<{ x: number; y: number }>;
   cell: { w: number; up: number; down: number };
 }
+/** each one's shade runs out before its own piece of the sheet does: nothing on it is cut by an edge */
+function eased(art: HTMLCanvasElement, feet: Sprites["feet"], cell: Sprites["cell"], by: number): HTMLCanvasElement {
+  const [w, h] = [cell.w, cell.up + cell.down];
+  const one = document.createElement("canvas");
+  one.width = Math.ceil(w);
+  one.height = Math.ceil(h);
+  const c = one.getContext("2d")!;
+  c.fillRect(0, 0, w, h);
+  c.globalCompositeOperation = "destination-in";
+  for (const [x0, y0, x1, y1] of [[0, 0, by, 0], [w, 0, w - by, 0], [0, 0, 0, by], [0, h, 0, h - by]]) {
+    const g = c.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, "transparent");
+    g.addColorStop(1, "black");
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  }
+  const mask = document.createElement("canvas");
+  mask.width = art.width;
+  mask.height = art.height;
+  const m = mask.getContext("2d")!;
+  for (const f of feet) m.drawImage(one, f.x - w / 2, f.y - cell.up, w, h);
+  const a = art.getContext("2d")!;
+  a.globalCompositeOperation = "destination-in";
+  a.drawImage(mask, 0, 0);
+  a.globalCompositeOperation = "source-over";
+  return art;
+}
 /** all that moves in a town, drawn for one view and one light */
 export interface Figures {
   people: Sprites;
   cars: Sprites;
   trains: Sprites;
+  /** trains that head any way (`Studio.bends`), once a railway asks for them */
+  bends?: Sprites;
 }
 /** how far the light looks, metres of depth between nought and one */
 export const DEPTH = 850;
@@ -125,6 +159,8 @@ uniform float uLit, uShade, uPane, uNight;
 // a room with its roof off: its middle, how far its lamps reach, and up to where
 uniform vec4 uRoom;
 uniform float uRoomTop;
+// a picture with edges: the ground at its middle, and half as wide and deep as it goes; w 0 when it has none
+uniform vec4 uEdge;
 #ifdef LID
 uniform float uUp, uCut, uGone;
 #endif
@@ -215,7 +251,9 @@ void main() {
   col *= mix(1.0, 1.0 - 0.92 * smoothstep(0.0, 0.5, g), uNight);
   // what is the ground itself is only its shade
   float s = clamp(dot(L, vec3(0.3333)) , 0.0, 4.0) - 0.08;
-  s = mix(1.0, s, uShade) * (1.0 - slabs) * (1.0 - line * g);
+  // towards the picture's edge a shade thins out: a tower's is not cut off where the picture ends
+  float within = uEdge.z > 0.0 ? smoothstep(0.0, 15.0, min(uEdge.z - abs(vPos.x - uEdge.x), uEdge.w - abs(vPos.z - uEdge.y))) : 1.0;
+  s = mix(1.0, s, uShade * mix(1.0, within, g)) * (1.0 - slabs) * (1.0 - line * g);
   if (uPane > 0.5) {
     // a pane: the room's dark through it, the sky in it, and at night its lamp
     float rim = pow(1.0 - abs(dot(uLook, n)), 2.0);
@@ -406,6 +444,7 @@ export class Studio {
       uNight: { value: 0 },
       uRoom: { value: new THREE.Vector4() },
       uRoomTop: { value: 0 },
+      uEdge: { value: new THREE.Vector4() },
     };
     this.under16(this.still);
     const lit = (pane: number, more: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({ uniforms: { ...this.shared, uPane: { value: pane } }, vertexShader: VERT, fragmentShader: COMMON + FRAG, side: THREE.DoubleSide, ...more });
@@ -425,7 +464,7 @@ export class Studio {
     this.quad.frustumCulled = false;
     this.full.add(this.quad);
     // the ground, wide enough that no edge of it is seen: only its shade is ever drawn
-    const g = new THREE.PlaneGeometry(TOWN_W * 3, TOWN_H * 3).rotateX(-Math.PI / 2).translate(TOWN_W / 2, 0, TOWN_H / 2);
+    const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const nv = g.getAttribute("position").count;
     g.setAttribute("along", new THREE.BufferAttribute(new Float32Array(nv * 2), 2));
     g.setAttribute("skin", new THREE.BufferAttribute(new Float32Array(Array.from({ length: nv }, () => [0, 0, 1, 1]).flat()), 4));
@@ -474,12 +513,20 @@ export class Studio {
   figures(e: Eye, k: number, wheelsK = k): Figures {
     const { ways, steps } = SPRITE;
     const people = this.sheet(e, k, { w: 5, h: 1.9 }, ways, steps + 2, (at) => this.walkers(at.map(({ x, y, c, r }) => ({ x, y, a: (c / ways) * Math.PI * 2, step: r / steps, still: r === steps, sit: r > steps }))));
-    const cars = this.sheet(e, wheelsK, { w: 5.8, h: 1.5 }, CARS.row, (CARS.ways * CARS.kinds.length) / CARS.row, (at) => this.rolling(at.map(({ x, y, c, r }) => {
+    const cars = this.sheet(e, wheelsK, { w: 5.8, h: 3.7 }, CARS.row, (CARS.ways * CARS.kinds.length) / CARS.row, (at) => this.rolling(at.map(({ x, y, c, r }) => {
       const n = r * CARS.row + c;
       return { kind: CARS.kinds[Math.floor(n / CARS.ways)], p: [x, y], a: ((n % CARS.ways) / CARS.ways) * Math.PI * 2, going: false };
     })));
     const trains = this.sheet(e, wheelsK, { w: TRAIN.long + 2.4, h: TRAIN.high }, 3, TRAINS.steps, (at) => this.rolling(at.map(({ x, y, c, r }) => ({ kind: c === 2 ? "middle" : "end", p: [x, y], a: ((r / (TRAINS.steps - 1)) * 2 - 1) * ((TRAINS.off * Math.PI) / 180) + (c === 1 ? Math.PI : 0), going: false }))), (e.turn % 180 ? undefined : 6));
     return { people, cars, trains };
+  }
+  /** trains that head any way, for a railway's bends */
+  bends(e: Eye, k: number): Sprites {
+    const { off, steps, cols } = BENDS;
+    return this.sheet(e, k, { w: TRAIN.long + 2.4, h: TRAIN.high }, cols, Math.ceil((steps * 3) / cols), (at) => this.rolling(at.map(({ x, y, c, r }) => {
+      const n = r * cols + c;
+      return { kind: n % 3 === 2 ? "middle" : "end", p: [x, y], a: ((Math.floor(n / 3) / (steps - 1)) * 2 - 1) * ((off * Math.PI) / 180) + (n % 3 === 1 ? Math.PI : 0), going: false };
+    })));
   }
   /** a sheet of things, each on its own piece of ground; their own shade comes with them. `deep`: less ground than it is wide */
   private sheet(e: Eye, k: number, of: { w: number; h: number }, cols: number, rows: number, place: (at: Array<{ x: number; y: number; c: number; r: number }>) => void, deep = of.w): Sprites {
@@ -490,7 +537,7 @@ export class Studio {
     const at = Array.from({ length: cols * rows }, (_, i) => {
       const [c, r] = [i % cols, Math.floor(i / cols)];
       const [u, v] = [(c + 0.5) * of.w - w / 2, (r + 1) * row - deep / 2 - h / 2];
-      return { x: TOWN_W / 2 + u * Math.cos(a) + v * Math.sin(a), y: TOWN_H / 2 - u * Math.sin(a) + v * Math.cos(a), c, r };
+      return { x: this.at.x + u * Math.cos(a) + v * Math.sin(a), y: this.at.y - u * Math.sin(a) + v * Math.cos(a), c, r };
     });
     const out = [...this.town, ...(this.opened?.stands ?? [])];
     const shown = out.map((o) => o.mesh.visible);
@@ -506,10 +553,11 @@ export class Studio {
     this.rolling([]);
     place(at);
     // the canvas keeps the picture it has: these are drawn beside it
-    this.frame({ x: TOWN_W / 2, y: TOWN_H / 2, k, turn: e.turn, tilt: e.tilt }, Math.ceil(w * k), Math.ceil(h * Math.sin(t) * k));
+    this.frame({ x: this.at.x, y: this.at.y, k, turn: e.turn, tilt: e.tilt }, Math.ceil(w * k), Math.ceil(h * Math.sin(t) * k));
     for (let i = 0; i < 4; i++) this.pass();
-    const art = this.taken();
     const feet = at.map((p) => this.on(p.x, p.y, 0));
+    const cell = { w: of.w * k, up: ((deep / 2) * Math.sin(t) + of.h * Math.cos(t)) * k, down: (deep / 2) * Math.sin(t) * k };
+    const art = eased(this.taken(), feet, cell, 0.7 * k);
     this.walkers([]);
     this.rolling([]);
     out.forEach((o, i) => (o.mesh.visible = shown[i]));
@@ -517,7 +565,7 @@ export class Studio {
     this.shared.uRoom.value.w = room;
     this.night = night;
     this.restart();
-    return { art, k, feet, cell: { w: of.w * k, up: ((deep / 2) * Math.sin(t) + of.h * Math.cos(t)) * k, down: (deep / 2) * Math.sin(t) * k } };
+    return { art, k, feet, cell };
   }
 
   stand(model: TownModel) {
@@ -531,6 +579,10 @@ export class Studio {
       this.kept.delete(old);
       throwAway(l);
     }
+    this.at = model.ground;
+    // wide enough that no edge of it is seen
+    this.ground.scale.set(model.ground.w * 3 + 400, 1, model.ground.h * 3 + 400);
+    this.ground.position.set(model.ground.x, 0, model.ground.y);
     this.recast();
     this.restart();
     if (had) return had.forEach((o) => o.scene.add(o.mesh));
@@ -542,11 +594,17 @@ export class Studio {
       if (p.glass) add(this.panes, geometry(p.glass), this.paneMat, p.at);
       if (p.glows.length) add(this.lamps, glowGeometry(p.glows), this.glowMat, p.at);
     }
-    const by = new Map<TreeKind, TownModel["trees"]>();
-    for (const t of model.trees) by.set(t.kind, [...(by.get(t.kind) ?? []), t]);
+    // what grows up on a building is that building's: it is gone while the roof is off
+    const by = new Map<string, TownModel["trees"]>();
+    for (const t of model.trees) {
+      const key = `${t.kind}|${t.of ?? ""}`;
+      const l = by.get(key);
+      if (l) l.push(t);
+      else by.set(key, [t]);
+    }
     const at = new THREE.Object3D();
-    for (const [kind, list] of by) {
-      const o = new THREE.InstancedMesh(geometry(plant(kind)), this.solidMat, list.length);
+    for (const list of by.values()) {
+      const o = new THREE.InstancedMesh(geometry(plant(list[0].kind)), this.solidMat, list.length);
       o.frustumCulled = false;
       list.forEach((t, i) => {
         at.position.set(t.x, t.z, t.y);
@@ -557,7 +615,7 @@ export class Studio {
         o.setMatrixAt(i, at.matrix);
       });
       this.scene.add(o);
-      this.town.push({ scene: this.scene, mesh: o, at: 0, many: list.map((t) => t.at) });
+      this.town.push({ scene: this.scene, mesh: o, at: 0, id: list[0].of, many: list.map((t) => t.at) });
     }
   }
   /** take the roof off a building, `f` of the way (0 to 1), or put it back; its lid rises off it and is gone */
@@ -578,6 +636,7 @@ export class Studio {
       const lid: THREE.Mesh[] = [];
       for (const t of this.town) if (t.id === o.id) {
         t.mesh.visible = false;
+        if (t.many) continue;
         const m = t.scene === this.scene ? this.lidMat : t.scene === this.panes ? this.lidPane : null;
         if (!m) continue;
         const l = new THREE.Mesh(t.mesh.geometry, m);
@@ -598,6 +657,10 @@ export class Studio {
       this.lids.visible = f < 1;
     }
     this.restart();
+  }
+  /** its pictures are of this much ground, or go on past what is seen */
+  within(f: { w: number; h: number; mid: Pt } | null) {
+    this.shared.uEdge.value.set(f?.mid[0] ?? 0, f?.mid[1] ?? 0, f ? f.w / 2 : 0, f ? f.h / 2 / SLANT : 0);
   }
   /** the town as it stood at a moment */
   until(t: number) {
@@ -638,7 +701,7 @@ export class Studio {
   rolling(at: readonly Rolling[]) {
     if (!this.wheels.size)
       for (const kind of WHEELS) {
-        const o = new THREE.InstancedMesh(geometry(wheels(kind)), this.solidMat, CARS.ways);
+        const o = new THREE.InstancedMesh(geometry(wheels(kind)), this.solidMat, MOST_WHEELS);
         o.frustumCulled = false;
         this.scene.add(o);
         this.wheels.set(kind, o);
@@ -647,8 +710,8 @@ export class Studio {
     const m = new THREE.Object3D();
     for (const c of at) {
       const o = this.wheels.get(c.kind)!;
-      if (o.count >= CARS.ways) continue;
-      m.position.set(c.p[0], c.kind === "end" || c.kind === "middle" ? 0.12 : 0, c.p[1]);
+      if (o.count >= MOST_WHEELS) continue;
+      m.position.set(c.p[0], (c.z ?? 0) + (c.kind === "end" || c.kind === "middle" ? 0.12 : 0), c.p[1]);
       m.rotation.set(0, -c.a, 0);
       m.updateMatrix();
       o.setMatrixAt(o.count++, m.matrix);
@@ -656,7 +719,9 @@ export class Studio {
     }
   }
 
-  private eye: Eye = { x: TOWN_W / 2, y: TOWN_H / 2, k: 1, ...GRID_EYE };
+  /** the middle of what stands here, and how far it reaches from there */
+  private at = { x: 0, y: 0, w: 1, h: 1 };
+  private eye: Eye = { x: 0, y: 0, k: 1, ...GRID_EYE };
   view(e: Eye, w: number, h: number) {
     const c = this.renderer.domElement;
     // a canvas given a size is wiped, so only when it is another
@@ -734,9 +799,10 @@ export class Studio {
     // what is seen, and what may throw a shadow into it
     const half = { x: this.size.w / 2 / this.eye.k, y: this.size.h / 2 / this.eye.k };
     const s = Math.sin((this.eye.tilt * Math.PI) / 180);
-    const all = Math.hypot(TOWN_W, TOWN_H) / 2 + 8;
+    const { at } = this;
+    const all = Math.hypot(at.w, at.h) / 2 + 8;
     const reach = whole ? all : Math.min(all, Math.hypot(half.x, half.y / Math.max(0.35, s)) + 24);
-    const mid = reach === all ? new THREE.Vector3(TOWN_W / 2, 4, TOWN_H / 2) : new THREE.Vector3(Math.max(0, Math.min(TOWN_W, this.eye.x)), 4, Math.max(0, Math.min(TOWN_H, this.eye.y)));
+    const mid = reach === all ? new THREE.Vector3(at.x, 4, at.y) : new THREE.Vector3(Math.max(at.x - at.w / 2, Math.min(at.x + at.w / 2, this.eye.x)), 4, Math.max(at.y - at.h / 2, Math.min(at.y + at.h / 2, this.eye.y)));
     const suns = 5;
     let flat = 0;
     const tile = this.shadow.width / TILES;

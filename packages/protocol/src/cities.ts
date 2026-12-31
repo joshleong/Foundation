@@ -54,6 +54,10 @@ export interface CityHead extends Made {
   story?: string;
   /** what its work is: it is a town then, on a small ground, of buildings with a form (towns.ts) */
   work?: CityWork;
+  /** how deep a town's ground is, metres north to south, when it is not a town's own (towns.ts deepOf) */
+  deep?: number;
+  /** what its growth has cost it so far (towngrowth.ts): the server's to say */
+  spent?: number;
 }
 
 export interface CityCitizen {
@@ -70,11 +74,13 @@ export interface CityCitizen {
   calling?: string;
   /** the building it lives in */
   home?: string;
-  /** the building it works in */
+  /** the building it works in: what it works on there is that building's (towns.ts projectOf) */
   work?: string;
+  /** what it works on at home, for the fun of it, in its own word */
+  hobby?: string;
 }
 
-/** a town has two more: a quarter is a neighbourhood, a name for the ground its houses are gathered on; a car park's first edge lies along its road (townways.ts) */
+/** a town has two more: a quarter is a neighbourhood, a name for the ground its houses are gathered on; parking is a yard from when cars drove through a town, now set with tables, and no more are laid */
 export const CITY_LANDS = ["water", "park", "square", "quarter", "parking"] as const;
 export type CityLandKind = (typeof CITY_LANDS)[number];
 /** land of any shape; a line with a `width` is a river, a canal or a green way */
@@ -91,7 +97,7 @@ export interface CityLand extends Made {
 export const CITY_STREETS = ["avenue", "highway", "rail", "path", "road", "track"] as const;
 export const TOWN_STREETS = ["path", "road", "track"] as const satisfies readonly CityStreetKind[];
 export type CityStreetKind = (typeof CITY_STREETS)[number];
-export const CITY_STREET_W: Record<CityStreetKind, number> = { avenue: 18, highway: 30, rail: 10, path: 2.4, road: 9, track: 7.6 };
+export const CITY_STREET_W: Record<CityStreetKind, number> = { avenue: 18, highway: 30, rail: 10, path: 2.4, road: 5, track: 7.6 };
 export interface CityStreet extends Made {
   is: "street";
   id: string;
@@ -146,8 +152,20 @@ export interface CityBuilding extends Made {
   parts: CityPart[];
   /** in a town: the form it is raised in; `parts` is then the ground it covers */
   form?: TownForm;
+  /** in a town: the project worked on in it */
+  project?: string;
+  /** in a town: it went up out of what the town had done, not by someone's own hand */
+  raise?: CityRaise;
   why?: string;
 }
+/** a building the town raised, or built again: from when to when, whose doing brought it on, what that was, and what stood there before */
+export interface CityRaise extends Made {
+  until: number;
+  after: CityDeed;
+  was?: TownForm;
+}
+export const CITY_DEEDS = ["memory", "citizen", "way", "town", "custom", "project"] as const;
+export type CityDeed = (typeof CITY_DEEDS)[number];
 
 export const CITY_MEMORIES = ["work", "made", "friend", "thought"] as const;
 export type CityMemoryKind = (typeof CITY_MEMORIES)[number];
@@ -194,6 +212,7 @@ export const CITY_BUILDINGS = {
   library: { label: "Library", makes: "books", needs: ["timber"], size: [44, 28, 18] },
   school: { label: "School", needs: ["books"], size: [50, 24, 14] },
   workshop: { label: "Workshop", makes: "tools", needs: ["timber", "power"], size: [52, 28, 12] },
+  cafe: { label: "Café", needs: ["grain"], size: [16, 12, 5] },
   market: { label: "Market", needs: ["grain", "tools"], size: [56, 34, 10] },
   farm: { label: "Farm", makes: "grain", needs: ["tools"], size: [40, 20, 8] },
   mill: { label: "Timber mill", makes: "timber", needs: ["tools"], size: [44, 22, 11] },
@@ -396,7 +415,7 @@ export function siteProblem(c: City, b: Pick<CityBuilding, "pos" | "angle" | "pa
       const water = c.lands.find((l) => l.kind === "water" && onLand(l, p));
       if (water) return `it stands in ${water.name} (at ${Math.round(p[0])}, ${Math.round(p[1])})`;
       const parked = c.lands.find((l) => l.kind === "parking" && onLand(l, p));
-      if (parked) return `it stands in ${parked.name}, a car park (at ${Math.round(p[0])}, ${Math.round(p[1])})`;
+      if (parked) return `it stands in ${parked.name}, a yard set with tables (at ${Math.round(p[0])}, ${Math.round(p[1])})`;
       const street = c.streets.find((s) => distToLine(p, s.line) < CITY_STREET_W[s.kind] / 2);
       if (street) return `it stands on ${street.name} (at ${Math.round(p[0])}, ${Math.round(p[1])}; it is ${CITY_STREET_W[street.kind]} m wide)`;
     }
@@ -430,6 +449,6 @@ export function cityPlanText(c: City): string {
     rows.push(`${String(y * CELL).padStart(4)} ${row}`);
   }
   const key = c.buildings.map((b, i) => `${letters[i % letters.length]} ${b.name}`).join(", ");
-  if (c.head.work) return `Each letter is ${CELL} m by ${CELL} m; the number is metres south; the first column is 0 m east.\n. open ground  : a neighbourhood  ~ water  * park  o square  % car park  - path  = road and its sidewalks  + railway${key ? `\nBuildings: ${key}` : ""}\n${rows.join("\n")}`;
+  if (c.head.work) return `Each letter is ${CELL} m by ${CELL} m; the number is metres south; the first column is 0 m east.\n. open ground  : a neighbourhood  ~ water  * park  o square  % yard  - path  = road, a broad walk past its stop  + railway${key ? `\nBuildings: ${key}` : ""}\n${rows.join("\n")}`;
   return `Each letter is ${CELL} m by ${CELL} m; the number is metres south; the first column is 0 m east.\n. open ground  : a district  ~ water  * park  o square  - avenue  = highway  + rail${key ? `\nBuildings: ${key}` : ""}\n${rows.join("\n")}`;
 }

@@ -2282,6 +2282,7 @@ body.is-presenting .empty-cell {
    It comes over everything while one of its wires is lit, picked or being drawn (.is-lifted), and the wires
    that aren't lit step back so the lit ones read alone. DESIGN §5.1.13 */
 .port-layer {
+  overflow: visible;
   position: absolute;
   left: 0;
   top: 0;

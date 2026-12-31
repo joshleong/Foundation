@@ -1,5 +1,5 @@
 /** Towns for #/design and the tests: what `found_city` lays out for a kind of work, with people in it, and one that is only a sheet of every form. Nothing here is on a board. */
-import { formParts, generateTown, placeCitizen, TOWN_FORM_KINDS, TOWN_FORMS, townForm, type City, type CityWho, type CityWork } from "@foundation/protocol";
+import { formParts, generateTown, placeCitizen, TOWN_FORM_KINDS, TOWN_FORMS, TOWN_WORKS, townForm, type City, type CityWho, type CityWork } from "@foundation/protocol";
 
 const by: CityWho = { name: "Astra", kind: "agent", citizen: "astra" };
 const PEOPLE = ["Astra", "Opus", "Tern", "Marlow", "Ines", "Kite", "Rowan", "Sable", "Juno", "Wick"];
@@ -11,7 +11,7 @@ export function modelTown(work: CityWork, seed: number, people = 8): City {
   const made = (pre: string) => ({ id: `${pre}${++n}`, by, at: START + n * 60_000 });
   let city: City = {
     id: `town-${work}-${seed}`,
-    head: { is: "city", by, at: START, work },
+    head: { is: "city", by, at: START, work, ...(TOWN_WORKS[work].deep ? { deep: TOWN_WORKS[work].deep } : {}) },
     citizens: [],
     streets: plan.streets.map((p) => ({ is: "street", ...made("s"), ...p })),
     lands: plan.lands.map((l) => ({ is: "land", ...made("l"), ...l })),
@@ -32,11 +32,29 @@ export function formsCity(): City {
   return {
     ...modelTown("care", 1, 0),
     id: "town-forms",
+    head: { is: "city", by, at: START, work: "care", deep: 34 + Math.ceil(TOWN_FORM_KINDS.length / 4) * 52 },
     streets: [],
     lands: [],
     buildings: TOWN_FORM_KINDS.map((kind, i) => {
       const form = townForm(kind, i + 1);
       return { is: "building" as const, id: `f${i}`, by, at: START + i, kind: "hall" as const, name: TOWN_FORMS[kind].label, pos: at(i), angle: -32, form, parts: formParts(form) };
+    }),
+  };
+}
+
+/** a town going up: every other building somewhere on its way, some of them where a smaller one stood, held still as they are */
+export function buildingTown(): City {
+  const c = modelTown("making", 2);
+  const [now, long] = [Date.now(), 400 * 24 * 3600_000];
+  const sites = c.buildings.filter((b) => b.form && b.form.kind !== "well" && b.form.kind !== "station" && b.kind !== "cafe");
+  return {
+    ...c,
+    id: "town-building",
+    buildings: c.buildings.map((b) => {
+      const n = sites.indexOf(b);
+      if (n < 0 || n % 2) return b;
+      const at = now - long * (0.06 + 0.88 * (n / sites.length));
+      return { ...b, raise: { by, at, until: at + long, after: "town" as const, ...(n % 4 ? {} : { was: townForm("cottage", n + 1) }) } };
     }),
   };
 }
