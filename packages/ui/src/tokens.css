@@ -216,6 +216,34 @@
   --city-cloud: #ffffff;
   --city-citizen: #8f76ee;
   --city-citizen-ring: #ffffff;
+  /* a town (2026-12-30, city/town): paper and stone under one soft light; `sun` is the sun's share of it, `lit` its lamps,
+     `shade` how deep the ground's shade is. The ground itself has no colour: it is its section's */
+  --town-day-paper: #f7f6f3;
+  --town-day-stone: #d3d2cf;
+  --town-day-metal: #b9babc;
+  --town-day-frame: #75777a;
+  --town-day-dark: #5b5c5f;
+  --town-day-leaf: #a3a4a3;
+  --town-day-bark: #7d7c7a;
+  --town-day-person: #4e4f53;
+  --town-day-glass: #8b9094;
+  --town-day-lamp: #ffd9a0;
+  --town-day-sun: 0.56;
+  --town-day-lit: 0;
+  --town-day-shade: 1;
+  --town-night-paper: #74767f;
+  --town-night-stone: #5a5c64;
+  --town-night-metal: #7a7c85;
+  --town-night-frame: #232327;
+  --town-night-dark: #26262a;
+  --town-night-leaf: #4a5052;
+  --town-night-bark: #6a6b73;
+  --town-night-person: #c4c5cd;
+  --town-night-glass: #22252a;
+  --town-night-lamp: #ffdcb4;
+  --town-night-sun: 0.7;
+  --town-night-lit: 0.92;
+  --town-night-shade: 0.8;
 
   /* the vault's cards (2026-12-25, packages/vault): a wallet of dyed cards, the same by day and by night because they
      stand in the clipboard's dark room. Our own dyes, never a vendor's livery; white words are 4.5:1 on each */

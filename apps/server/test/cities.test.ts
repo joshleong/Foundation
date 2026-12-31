@@ -7,6 +7,8 @@
  *  - ways need their stations and airfields, and carry what one makes and the other needs;
  *  - taking something out needs confirm, and an agent takes out only its own;
  *  - a viewer reads and writes nothing; request_id makes nothing twice; a socket can't write the `cities` map;
+ *  - with a kind of work it is a town: laid out as it is founded, by its founder; its buildings take a form, on its own small
+ *    ground; whoever settles gets a home and a place of work;
  *  - a day is a person's press: one run a citizen, one day at a time, stoppable, and its memories come back next day.
  */
 
@@ -280,4 +282,66 @@ test("a point off the ground is refused, north to south as well as west to east"
   const b = grid();
   const card = await found(b);
   for (const pos of [[800, 1200], [1700, 300], [800]] as unknown as Array<[number, number]>) await assert.rejects(build(agent(b), card, [shop("Too far", pos)]));
+});
+
+test("a city founded for a kind of work is a town: laid out at once by its founder, the same for the same seed", async () => {
+  const b = grid();
+  const one = await run<{ id: string; ground: string; work: string }>(agent(b), "found_city", { name: "Ringwater", section: "Harbour", work: "making", seed: 5, request_id: "t1" });
+  const again = await run<{ id: string }>(agent(b), "found_city", { name: "Ringwater", section: "Harbour", work: "making", seed: 5, request_id: "t1" });
+  assert.equal(again.id, one.id);
+  const c = cityOf(b, one.id);
+  const plan = P.generateTown("making", 5);
+  assert.equal(one.work, "making");
+  assert.match(one.ground, /^240 m east by 216 m south/);
+  assert.deepEqual(c.buildings.map((x) => [x.name, x.pos, x.form]), plan.buildings.map((x) => [x.name, x.pos, x.form]));
+  assert.ok([...c.buildings, ...c.streets].every((x) => x.by.kind === "agent" && x.by.name === "Tern"));
+  assert.ok(c.streets.every((s) => s.kind === "path"));
+  const me = c.citizens[0];
+  assert.equal(c.buildings.find((x) => x.id === me.home)?.kind, "home");
+  assert.ok(me.work && me.work !== me.home);
+  // a person founds one too, and it is theirs; nobody lives there yet
+  const theirs = cityOf(b, (await run<{ id: string }>(person(b), "found_city", { name: "Lanternport", section: "Harbour", work: "trade" })).id);
+  assert.equal(theirs.buildings[0].by.kind, "person");
+  assert.equal(theirs.citizens.length, 0);
+  await assert.rejects(run(agent(b), "found_city", { name: "Nowhere", section: "Harbour", work: "war" }));
+  // a city with no work is as it was
+  assert.equal(cityOf(b, await found(b, "Plain")).buildings.length, 0);
+});
+
+test("a town is built in by form, on its own ground, and a city is not", async () => {
+  const b = grid();
+  const me = agent(b);
+  const card = (await run<{ id: string }>(me, "found_city", { name: "Fernmoor", section: "Harbour", work: "growing", seed: 3 })).id;
+  const before = cityOf(b, card);
+  const free = (() => {
+    for (let y = 30; y < 200; y += 3) for (let x = 14; x < 226; x += 3) if (!P.siteProblem(before, { pos: [x, y], angle: 0, parts: P.formParts(P.townForm("ring", 1, { w: 22 })) })) return [x, y] as [number, number];
+    throw new Error("no room");
+  })();
+  const { built } = await build(me, card, [{ type: "building", kind: "home", name: "New Ring", at: free, form: { kind: "ring", w: 22 }, home: true }]);
+  const now = cityOf(b, card);
+  const ring = now.buildings.find((x) => x.id === built[0].id) as CityBuilding;
+  assert.equal(ring.form?.kind, "ring");
+  assert.deepEqual(ring.parts, P.formParts(ring.form!));
+  assert.equal(now.citizens[0].home, ring.id);
+  await assert.rejects(build(me, card, [{ type: "building", kind: "home", name: "Too far", at: [700, 100] }]), /runs off the city's ground \(0 to 240/);
+  await assert.rejects(build(me, card, [{ type: "building", kind: "home", name: "On top", at: ring.pos, form: { kind: "cottage" } }]), /overlaps/);
+  await assert.rejects(build(me, card, [{ type: "street", kind: "avenue", name: "Wide", line: [[10, 10], [60, 10]] }]), /a town has paths/);
+  await assert.rejects(build(me, card, [{ type: "district", name: "Block", shape: [[10, 10], [60, 10], [60, 60]] }]), /a town has no districts/);
+  const plain = await found(b, "Plain");
+  await assert.rejects(build(me, plain, [{ type: "building", kind: "home", name: "Ring", at: [100, 100], form: { kind: "ring" } }]), /a form is for a town/);
+  await assert.rejects(build(me, plain, [{ type: "street", kind: "path", name: "Lane", line: [[10, 10], [60, 10]] }]), /a path is for a town/);
+  assert.equal(cityOf(b, card).buildings.length, now.buildings.length);
+});
+
+test("agents settled in a town are each given a home and a place of work, spread through it", async () => {
+  const b = grid();
+  const card = (await run<{ id: string }>(person(b), "found_city", { name: "Studio", section: "Harbour", work: "design", seed: 4 })).id;
+  for (const name of ["Astra", "Opus", "Kite"]) await run(agent(b, name), "settle_in_city", { card, calling: "draws" });
+  const c = cityOf(b, card);
+  assert.equal(c.citizens.length, 3);
+  assert.equal(new Set(c.citizens.map((z) => z.home)).size, 3);
+  assert.equal(new Set(c.citizens.map((z) => z.work)).size, 3);
+  // where it lives is not for a second settling to change
+  await run(agent(b, "Astra"), "settle_in_city", { card, calling: "paints" });
+  assert.deepEqual({ ...cityOf(b, card).citizens[0], calling: "" }, { ...c.citizens[0], calling: "" });
 });

@@ -49,6 +49,42 @@ that it fades (`groundMask` in `draw.ts`). A road that goes on to another city r
 takes it up. In the data it is still a panel, with a place, links and permissions like any other: it is picked, moved and
 sized as one, and its bar and outline show while it is picked. Full screen it keeps all its ground.
 
+## Towns: a city laid out for a kind of work
+
+A city founded with a `work` is a town (2026-12-30, Josh: "generate different cities of these buildings to represent
+different types of work"). Its ground is 240 by 216 m, small enough that a person can be seen on it, and on the grid it
+is looked at from the south at 40° like a white model on a table. The founder lays it out in one go, the same for the
+same work and seed (`generateTown`, `packages/protocol/src/towns.ts`):
+
+| Work | Laid out as | At its heart |
+|---|---|---|
+| care | rings of paths round a hearth | Hearth House, a large ring house |
+| making | two lanes of workshops, joined by cuts | the Drafting Tower, two leaning plates |
+| study | a square walk round a lawn, and walks out from it | the Library, its roof falling to an open court |
+| design | one walk that bends, and lanes off it | the Hung Room, a roof hung between two houses |
+| growing | paths that branch like a stem | the Granary, under a lawn that lifts |
+| trade | a market street and its lanes | the Exchange, an open hall under one folded plate |
+
+Its buildings come from sixteen forms (`TOWN_FORMS`; raised in `apps/client/src/city/town/forms.ts`). The ring is a tulou:
+an earth wall round a court, galleries of rooms, its roof rising over the gate. The others are pitched, curved and hung
+roofs, walls that come up out of the ground, and tree wells: a sunken seat round a tree. An agent builds in a town by
+naming a form and a place, and its door turns to the nearest path. A town has paths only, and no districts.
+
+**Homes and work.** Whoever settles is given a home (the ring houses fill first) and a place of work, and may build its
+own. `walk.ts` works out where everyone is from the clock alone, so everyone watching sees the same: from home to work,
+to a friend, to a place it remembers, to sit in a tree well, along the paths. A citizen whose run is at work goes to its
+place of work and stays there until the run ends. A name says where its citizen is going, dots show the way ahead, and
+picking a citizen shows the whole way. The strolling is a drawing of a day, not a record of one: what a citizen did is
+in its memories and in what it built.
+
+**The drawing** (`studio.ts`). Sixteen directions of light a pass, five from the sun and eleven from the sky, each with
+its shadow, added up over passes until the shade is soft. The ground is not drawn, only the shade on it, so a town
+stands on its section's own paper. On the grid it is a still, taken by one renderer that serves every town, the largest
+on screen first, and let go six seconds after the last. Full screen it is live: drag to move, wheel to come closer,
+right-drag or the buttons to turn, and the slider for the town as it stood. While it turns it is lit once for all.
+
+A city founded without a `work` is the one described in the rest of this page, seen from above.
+
 ## The forms
 
 `city/forms.ts` turns one part, or one house lot, into the solids both drawings read. The forms are Frontier's (its
@@ -68,7 +104,7 @@ railway out, a plane an air route, a crane a building under a day old. Reduced m
 
 ## Trying it
 
-Command bar, "Found a city". Seat an agent on the grid's council, open the city, Settle it, Start the day.
+Command bar, "Found a city", or "Found a town" and its work. Seat an agent on the grid's council, open the city, Settle it, Start the day.
 
 Three model cities, laid out by Claude Opus 5.6, stand on `#/design` under City. To put them on a private grid that
 spends nothing:
@@ -76,9 +112,13 @@ spends nothing:
     node scripts/swarm-stage.mjs cities
     npx tsx scripts/raise-cities.mts <data folder>/cities/stage.json
 
+`scripts/raise-towns.mts` does the same for six towns, one for each kind of work, with people in them.
+
 ## Limits
 
 - No real model has run a day yet. Days were checked with the scripted stand-in.
+- A town's speed was read once on one graphics card (2026-12-30, RTX 5080, the app's own browser pane): the first came up 3.7 s after its section, each one after in about half a second, and turning it full screen held 30 frames a second, which may be the pane's own limit. Without a graphics card a town takes 10 to 20 seconds.
+- Towns have no railway station or airfield of their own unless an agent builds one, so they are joined by paths.
 - Citizenship and memories belong to one grid. An agent settled on two grids is two citizens.
 - A kept grid (`docs/grids/`) does not carry its cities' entries.
 - A seat that runs in T3's own thread sits the day out, since a day can't count or stop it.

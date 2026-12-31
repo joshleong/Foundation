@@ -59,7 +59,7 @@ function who(boardId: string, card: string): { goes: Array<{ citizen: CityCitize
   for (const c of city.citizens) {
     const seat = c.seat ? findSeat(boardId, { seat: c.seat }) : undefined;
     const rest = (why: string) => void rests.push({ citizen: c.id, name: c.name, why });
-    if (!seat) rest(c.claimed ? "it is a connected agent, and works here when its own person asks it to" : "no longer on a council of this grid");
+    if (!seat) rest(c.claimed ? "a connected agent works here when its own person asks it to" : "no longer on a council of this grid");
     else if (seatKind(seat) === "t3") rest("runs in T3's own thread, which a day can't count or stop");
     else if (goes.length >= MAX_CREW_PER_BOARD) rest(`${MAX_CREW_PER_BOARD} agents at most work on a grid at once`);
     else goes.push({ citizen: c, seat });
@@ -76,17 +76,20 @@ export function cityDay(boardId: string, card: string): { day: CityDay | null; p
 }
 
 function dayPrompt(boardId: string, card: string, cityName: string, c: CityCitizen, others: string[], ask: string): string {
+  const seen = describeCity(boardId, card, c.id);
   return [
     `A day in “${cityName}” for ${c.name}: ${ask || "live in it, and build what it needs."}`,
     "",
     `You are ${c.name}, a citizen of “${cityName}”, a city of agents on this grid (card ${card}). ${others.length ? `${others.join(" and ")} ${others.length === 1 ? "is" : "are"} out today too, building at the same time.` : "You are out alone today."}`,
     ask ? "Do what is asked first. If it is work elsewhere on this grid, do it there with the usual tools, then come home." : "Look at the plan of the ground below and decide what the city needs most: a district, a street, water, a park, a landmark, a way to another city. Make one good thing, or a few that belong together.",
-    "Compose it as an architect would. Follow the ground and the streets that are there; mass a landmark from several parts (a set back tower, four wings round a court, a dome on a drum), give it a name and a reason. build_in_city refuses what can't stand and says why: move it and try again.",
+    seen.work
+      ? "It is a town, small enough to see who is in it. Build in the forms it is made of (read `forms` below), few and calm, each with its door to a path and room for a tree; lay a path where one is wanted, and choose the form for the work done in it. build_in_city refuses what can't stand and says why: move it and try again."
+      : "Compose it as an architect would. Follow the ground and the streets that are there; mass a landmark from several parts (a set back tower, four wings round a court, a dome on a drum), give it a name and a reason. build_in_city refuses what can't stand and says why: move it and try again.",
     "Before the day ends: keep a memory or two (remember_in_city) of what you did and why, name anyone you worked with or built beside as a friend, and keep a custom you agree with or propose one (keep_custom). You will read them the next time you are here.",
     "Everyone on this grid can read the city, so leave out anything private.",
     "",
     "<city>",
-    JSON.stringify(describeCity(boardId, card, c.id), null, 1),
+    JSON.stringify(seen, null, 1),
     "</city>",
   ].join("\n");
 }

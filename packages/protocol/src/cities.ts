@@ -18,6 +18,7 @@
  */
 
 import type * as Y from "yjs";
+import { cityGround, formFoot, type CityWork, type TownForm } from "./towns.ts";
 
 export const CITY_W = 1600;
 export const CITY_H = 1000;
@@ -51,6 +52,8 @@ interface Made {
 export interface CityHead extends Made {
   is: "city";
   story?: string;
+  /** what its work is: it is a town then, on a small ground, of buildings with a form (towns.ts) */
+  work?: CityWork;
 }
 
 export interface CityCitizen {
@@ -67,6 +70,8 @@ export interface CityCitizen {
   calling?: string;
   /** the building it lives in */
   home?: string;
+  /** the building it works in */
+  work?: string;
 }
 
 export const CITY_LANDS = ["water", "park", "square"] as const;
@@ -81,9 +86,9 @@ export interface CityLand extends Made {
   width?: number;
 }
 
-export const CITY_STREETS = ["avenue", "highway", "rail"] as const;
+export const CITY_STREETS = ["avenue", "highway", "rail", "path"] as const;
 export type CityStreetKind = (typeof CITY_STREETS)[number];
-export const CITY_STREET_W: Record<CityStreetKind, number> = { avenue: 18, highway: 30, rail: 10 };
+export const CITY_STREET_W: Record<CityStreetKind, number> = { avenue: 18, highway: 30, rail: 10, path: 2.4 };
 export interface CityStreet extends Made {
   is: "street";
   id: string;
@@ -136,6 +141,8 @@ export interface CityBuilding extends Made {
   pos: Pt;
   angle: number;
   parts: CityPart[];
+  /** in a town: the form it is raised in; `parts` is then the ground it covers */
+  form?: TownForm;
   why?: string;
 }
 
@@ -345,7 +352,7 @@ export function partAt(b: Pick<CityBuilding, "pos" | "angle">, p: CityPart): { x
   return { x, y, turn, foot: rectAt(x, y, p.w, p.d, turn) };
 }
 
-export const buildingFeet = (b: Pick<CityBuilding, "pos" | "angle" | "parts">): Pt[][] => b.parts.map((p) => partAt(b, p).foot);
+export const buildingFeet = (b: Pick<CityBuilding, "pos" | "angle" | "parts" | "form">): Pt[][] => (b.form ? [formFoot(b.form, b.pos, b.angle)] : b.parts.map((p) => partAt(b, p).foot));
 export const buildingHeight = (b: Pick<CityBuilding, "parts">) => Math.max(0, ...b.parts.map((p) => p.z + p.h));
 
 /** do two convex shapes overlap (separating axes)? Touching edges don't */
@@ -377,10 +384,11 @@ export function sampled(foot: readonly Pt[], step = 6): Pt[] {
 }
 
 /** why a building can't stand there, in words its maker can act on; null when it can */
-export function siteProblem(c: City, b: Pick<CityBuilding, "pos" | "angle" | "parts"> & { id?: string }): string | null {
+export function siteProblem(c: City, b: Pick<CityBuilding, "pos" | "angle" | "parts" | "form"> & { id?: string }): string | null {
   const feet = buildingFeet(b);
+  const g = cityGround(c);
   for (const foot of feet) {
-    if (foot.some(([x, y]) => x < 0 || y < 0 || x > CITY_W || y > CITY_H)) return `it runs off the city's ground (0 to ${CITY_W} m east, 0 to ${CITY_H} m south)`;
+    if (foot.some(([x, y]) => x < 0 || y < 0 || x > g.w || y > g.h)) return `it runs off the city's ground (0 to ${g.w} m east, 0 to ${g.h} m south)`;
     for (const p of sampled(foot)) {
       const water = c.lands.find((l) => l.kind === "water" && onLand(l, p));
       if (water) return `it stands in ${water.name} (at ${Math.round(p[0])}, ${Math.round(p[1])})`;
@@ -392,16 +400,17 @@ export function siteProblem(c: City, b: Pick<CityBuilding, "pos" | "angle" | "pa
   return null;
 }
 
-const CELL = 25;
-/** the city as a plan in letters, one a 25 m square, for an agent to read the ground by */
+/** the city as a plan in letters, one a 25 m square (4 m in a town), for an agent to read the ground by */
 export function cityPlanText(c: City): string {
+  const CELL = c.head.work ? 4 : 25;
+  const g = cityGround(c);
   const rows: string[] = [];
   const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
   const feet = c.buildings.map(buildingFeet);
   const step = CELL / 2;
-  for (let y = 0; y < CITY_H / CELL; y++) {
+  for (let y = 0; y < g.h / CELL; y++) {
     let row = "";
-    for (let x = 0; x < CITY_W / CELL; x++) {
+    for (let x = 0; x < g.w / CELL; x++) {
       const p: Pt = [x * CELL + step, y * CELL + step];
       const cell = rectAt(p[0], p[1], CELL, CELL, 0);
       const b = feet.findIndex((f) => f.some((q) => convexOverlap(cell, q)));

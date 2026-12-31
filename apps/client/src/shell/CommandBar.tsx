@@ -22,7 +22,7 @@ import { keys } from "../lib/keys";
 import { openSlackBoard } from "../lib/slackBoard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ART_BOOK_IDS, ART_BOOKS, NODE_OP_LIST, NODE_OPS, type SearchHit } from "@foundation/protocol";
+import { ART_BOOK_IDS, ART_BOOKS, CITY_WORKS, NODE_OP_LIST, NODE_OPS, TOWN_WORKS, type SearchHit } from "@foundation/protocol";
 import { addNode } from "../lib/logicNodes";
 import { addToolCard, formToolsNow } from "../lib/formTools";
 import { isNight, setNight } from "@foundation/ui";
@@ -243,6 +243,7 @@ export function CommandBar() {
           ]
         : []),
       ...(sec && !FLOWFORM && getUi().role !== "viewer" ? [{ id: city ? "city-named" : "city", glyph: "◍", label: city ? `Found a city: “${city}”` : "Found a city", hint: "ground for this grid's agents to settle and build on, seen from above", run: () => void foundCity(sec, city) }] : []),
+      ...(sec && !FLOWFORM && getUi().role !== "viewer" ? CITY_WORKS.map((w) => ({ id: `town-${w}`, glyph: "◍", label: `Found a town: ${TOWN_WORKS[w].label}`, hint: `ring houses, tree wells and places of work for ${TOWN_WORKS[w].about}`, run: () => void foundCity(sec, undefined, w) })) : []),
       { id: "table", glyph: "⊞", label: "Add a table", run: () => void createTable(sec) },
       ...(sec && !FLOWFORM && getUi().role !== "viewer" ? [{ id: "drawing", glyph: "✎", label: "Add a drawing", hint: "shapes, lines, words and pictures you can edit", run: () => newDrawing(sec) }] : []),
       // logic nodes (lib/logicNodes.ts): one per op, its about as the hint

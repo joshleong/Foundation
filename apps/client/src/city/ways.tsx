@@ -5,12 +5,12 @@
  * city and its roads follow. A way is as wide as the roads it joins, at the size its cities stand on the grid.
  */
 import { useSyncExternalStore } from "react";
-import { boardMaps, CITY_H, CITY_W, CITY_WAY_WORDS, type City, type CityWay, type LinkDoc } from "@foundation/protocol";
+import { boardMaps, CITY_WAY_WORDS, type City, type CityWay, type LinkDoc } from "@foundation/protocol";
 import { useActiveBoard } from "../shell/Presence";
 import type { WireRoute } from "../shell/routeRegistry";
 import { getState, objectWorldRect } from "../state/store";
 import { cityNowOn, wayOn } from "./cities";
-import { lay, type Box } from "./routes";
+import { lay, shown, type Box } from "./routes";
 
 /** what runs on each way: how many at most, how far apart, how fast (as drawn; a road's are scaled to its cities) */
 const TRAFFIC: Record<CityWay, { n: number; gap: number; speed: number }> = { highway: { n: 14, gap: 70, speed: 34 }, rail: { n: 5, gap: 27, speed: 62 }, air: { n: 1, gap: 0, speed: 78 } };
@@ -18,7 +18,8 @@ const TRAFFIC: Record<CityWay, { n: number; gap: number; speed: number }> = { hi
 /** where a city's ground lies on the grid: all of it, as large as its place has room for (CityPlate, `open`). Where that
     place is under the card's edge is read once a size, from the card itself: the slot around it has no size of its own */
 const insets = new Map<string, { key: string; top: number }>();
-function plateBox(id: string, card: Box & { s: number }): Box {
+function plateBox(id: string, card: Box & { s: number }, city: City): Box {
+  const g = shown(city);
   const key = `${Math.round(card.w)}x${Math.round(card.h)}`;
   let had = insets.get(id);
   if (had?.key !== key) {
@@ -30,8 +31,8 @@ function plateBox(id: string, card: Box & { s: number }): Box {
   }
   const top = had.top * card.s;
   const h = card.h - top;
-  const k = Math.min(card.w / CITY_W, h / CITY_H);
-  return { x: card.x + (card.w - CITY_W * k) / 2, y: card.y + top + (h - CITY_H * k) / 2, w: CITY_W * k, h: CITY_H * k };
+  const k = Math.min(card.w / g.w, h / g.h);
+  return { x: card.x + (card.w - g.w * k) / 2, y: card.y + top + (h - g.h * k) / 2, w: g.w * k, h: g.h * k };
 }
 const kept = new Map<string, { key: string; at: number; a: City; b: City; route: WireRoute | null; k: number }>();
 /** its drawing, told how many pixels of the grid a metre of its cities is (city.css, --way-k) */
@@ -57,9 +58,11 @@ export function wayRoute(l: LinkDoc, way: CityWay, g?: SVGGElement): WireRoute |
     sized(g, had.k);
     return had.route;
   }
-  const [ba, bb] = [plateBox(pa.id, ra), plateBox(pb.id, rb)];
-  const k = Math.min(ba.w, bb.w) / CITY_W;
+  const [ba, bb] = [plateBox(pa.id, ra, ca), plateBox(pb.id, rb, cb)];
+  // a road is as wide as the narrower end of it: 30 m of a city's ground, or a lane of a town's
+  const k = Math.min(...[[ba, ca] as const, [bb, cb] as const].map(([box, c]) => (c.head.work ? ((box.w / shown(c).w) * 2.7) / 30 : box.w / shown(c).w)));
   sized(g, k);
+  g?.classList.toggle("is-lane", Boolean(ca.head.work && cb.head.work));
   const route = lay(way, ba, bb, ca, cb, () =>
     [st.panels, st.notes, st.tables, st.media, st.maps].flatMap((m) => Object.values(m)).flatMap((o) => (o.id === pa.id || o.id === pb.id ? [] : (objectWorldRect(o) ?? []))),
   );
@@ -101,7 +104,9 @@ export function moveTraffic(g: SVGGElement, t: number) {
   const len = line.getTotalLength();
   if (!len) return;
   const k = way === "air" ? 1 : 1.5 * (Number(g.dataset.metre) || 0.5);
-  const [gap, speed] = [TRAFFIC[way].gap * k, TRAFFIC[way].speed * k];
+  // a path between two towns carries barrows, fewer of them and at a walk
+  const slow = g.classList.contains("is-lane") ? 0.45 : 1;
+  const [gap, speed] = [(TRAFFIC[way].gap * k) / slow, TRAFFIC[way].speed * k * slow];
   g.querySelectorAll<SVGGElement>("[data-goes]").forEach((el, i) => {
     let s: number;
     let back = false;
