@@ -8,224 +8,100 @@
  * two of a kind are cousins and one is the same every time it is drawn. Its front faces +y. What it is called, how large
  * it may be and where its door is are `TOWN_FORMS` (packages/protocol/src/towns.ts), which the server reads too.
  */
-import { TOWN_FORMS, type TownFormKind } from "@foundation/protocol";
+import type { TownForm, TownFormKind } from "@foundation/protocol";
 import { dice } from "../plan";
-import { block, clamp, curve, ease, glaze, lerp, MAT, outward, rod, sheet, slab, stops, straight, surf, TAU, wall, windows, type Opening, type P2, type Path, type Site, type Skin, type Solid } from "./kit";
+import { pinwheel, plankHouse, ring, slatted } from "./halls";
+import { stack } from "./stack";
+import { block, clamp, curve, ease, glaze, lerp, MAT, rod, sheet, slab, stops, straight, surf, TAU, wall, windows, type Opening, type P2, type Path, type Site, type Skin } from "./kit";
+import { bench, between, CHAIR, circle, FLOOR, FRAME, inOval, INSIDE, METAL, oval, PALE, parasol, PAVE, pick, RIBBED, ROOF, soft, STONE, straight4, superR, well, type Glow, type Raise, type Raised, type Room, type Tree } from "./pieces";
 
-export type TreeKind = "leaf" | "cloud" | "bare" | "shrub";
-export interface Tree {
-  x: number;
-  y: number;
-  z: number;
-  /** how tall */
-  h: number;
-  kind: TreeKind;
-}
-/** where light spills onto the ground at night */
-export interface Glow {
-  x: number;
-  y: number;
-  z: number;
-  r: number;
-  k: number;
-}
-/** a room: its middle, its size inside its walls, the way its door faces (degrees, 0 is +y) and the floor it is on */
-export interface Room {
-  x: number;
-  y: number;
-  w: number;
-  d: number;
-  turn: number;
-  z: number;
-  /** its floor is there already, of another shape than its own */
-  laid?: boolean;
-}
-export interface Raised {
-  trees: Tree[];
-  glows: Glow[];
-  rooms?: Room[];
-}
-interface Size {
-  w: number;
-  d: number;
-  h: number;
-}
-type Roll = () => number;
-type Raise = (b: Site, s: Size, roll: Roll) => Raised;
+// ---------- the square house: a tulou with corners ----------
 
-const ROOF: Skin = { mat: MAT.paper };
-const RIBBED = (rib: number): Skin => ({ mat: MAT.paper, rib });
-const STONE: Skin = { mat: MAT.stone };
-const PALE: Skin = { mat: MAT.stone, tone: 1.12 };
-const METAL: Skin = { mat: MAT.metal };
-const INSIDE: Skin = { mat: MAT.stone, tone: 0.72 };
-const PAVE: Skin = { mat: MAT.pave };
-const FRAME: Skin = { mat: MAT.frame };
-/** boards, seen when the roof is off */
-export const FLOOR: Skin = { mat: MAT.stone, tone: 1.16, rib: 0.34 };
-
-const pick = <T,>(roll: Roll, l: readonly T[]): T => l[Math.min(l.length - 1, Math.floor(roll() * l.length))];
-const between = (roll: Roll, a: number, b: number) => lerp(a, b, roll());
-const circle = (r: number, x = 0, y = 0): Path => curve((a) => [x + Math.cos(a) * r, y + Math.sin(a) * r], 0, TAU, 160, true);
-/** a rounded square or a circle: how far out its edge is, for one that is 1 across the middle */
-const superR = (p: number) => (a: number) => (p === 2 ? 1 : 1 / Math.pow(Math.pow(Math.abs(Math.cos(a)), p) + Math.pow(Math.abs(Math.sin(a)), p), 1 / p));
-const oval = (rx: number, ry: number, p = 2.6, x = 0, y = 0): Path => {
-  const r = superR(p);
-  return curve((a) => [x + Math.cos(a) * r(a) * rx, y + Math.sin(a) * r(a) * ry], 0, TAU, 200, true);
-};
-const inOval = (x: number, y: number, rx: number, ry: number, p = 2.6) => {
-  const q = Math.pow(Math.pow(Math.abs(x) / rx, p) + Math.pow(Math.abs(y) / ry, p), 1 / p);
-  return (1 - q) * Math.min(rx, ry);
-};
-/** max(0, v), its corner eased over `s` metres */
-const soft = (v: number, s: number) => (v > 8 * s ? v : v < -8 * s ? 0 : Math.log1p(Math.exp(v / s)) * s);
-
-/** a tree in its well: a low kerb round a dark bed */
-function well(b: Site, x: number, y: number, z: number, r: number, h: number, kind: TreeKind): Tree {
-  wall(b, { path: circle(r, x, y), top: () => z + 0.42, base: () => z, thick: 0.28, step: 0.4, skin: PALE });
-  slab(b.solid, circle(r - 0.27, x, y), [x, y], z + 0.22, 0, { mat: MAT.dark }, 0.5);
-  return { x, y, z: z + 0.2, h, kind };
-}
-/** a small round table, four chairs about it, and a parasol over it or not */
-export const CHAIR = 0.95;
-export function parasol(m: Solid, x: number, y: number, shade: boolean) {
-  rod(m, [x, y, 0], [x, y, 0.72], 0.05, FRAME, 6);
-  slab(m, circle(0.45, x, y), [x, y], 0.75, 0.04, PALE, 0.3);
-  for (let i = 0; i < 4; i++) {
-    const a = (i * TAU) / 4 + Math.PI / 4;
-    const [cx, cy] = [x + Math.cos(a) * CHAIR, y + Math.sin(a) * CHAIR];
-    block(m, cx, cy, 0.42, 0.42, 0.42, 0.05, PALE);
-    for (const [u, v] of [[-1, -1], [1, 1]]) rod(m, [cx + u * 0.16, cy + v * 0.16, 0], [cx + u * 0.16, cy + v * 0.16, 0.42], 0.025, FRAME, 4);
-  }
-  if (!shade) return;
-  rod(m, [x, y, 0.7], [x, y, 2.75], 0.035, FRAME, 6);
-  // eight cloths from its point to its edge
-  for (let i = 0; i < 8; i++) {
-    const [a, b] = [(i / 8) * TAU, ((i + 1) / 8) * TAU];
-    const at = (t: number): [number, number, number] => [x + Math.cos(t) * 1.35, y + Math.sin(t) * 1.35, 2.3];
-    const mid = (a + b) / 2;
-    const n: [number, number, number] = [Math.cos(mid) * 0.32, Math.sin(mid) * 0.32, 0.89];
-    const top: [number, number, number] = [x, y, 2.78];
-    m.tri({ p: top, n, u: 0, v: 0 }, { p: at(a), n, u: 0, v: 1 }, { p: at(b), n, u: 1, v: 1 }, { mat: MAT.paper, tone: i % 2 ? 0.9 : 1.03 });
-  }
-}
-/** one figure's worth of bench, table or stall */
-const bench = (b: Site, x: number, y: number, w: number, d: number, z = 0) => block(b.solid, x, y, z, w, d, 0.45, PALE);
-
-// ---------- the ring house: a tulou ----------
-
-const ringHouse =
-  (square: boolean): Raise =>
-  (b, { w, h }, roll) => {
-    const m = b.solid;
-    const p = square ? 7 : 2;
-    const of = superR(p);
-    const out = w / 2 - 0.9;
-    const T = clamp(out * 0.36, 4.2, 6.4);
-    const mid = out - T / 2;
-    const at = (a: number, r: number): P2 => [Math.cos(a) * of(a) * r, Math.sin(a) * of(a) * r];
-    const line = (r: number, a0 = 0, a1 = TAU): Path => ({ ...curve((a) => at(a, r), a0, a1, 260, a1 - a0 > TAU - 1e-6), corners: [] });
-    // the roof rises to a point over its gate, and again over the far side or a little off it
-    const peaks: Array<[number, number, number]> = [[Math.PI / 2, 1, 0.17], [-Math.PI / 2 + between(roll, -0.5, 0.5), between(roll, 0.35, 0.8), 0.24]];
-    const lift = (a: number) => Math.max(...peaks.map(([c, k, s]) => k * Math.exp(-Math.abs(Math.atan2(Math.sin(a - c), Math.cos(a - c))) / s)));
-    const ridge = (a: number) => h * (0.8 + 0.2 * lift(a));
-    const eave = h * 0.56;
-    const roof = (a: number, t: number) => {
-      const top = ridge(a);
-      const e = eave + 0.32 * (top - h * 0.8);
-      return e + (top - e) * Math.pow(1 - Math.abs(t), 1.18);
-    };
-    const reach = T / 2 + 0.85;
-    const us = stops(0, TAU, 0.05, peaks.map(([c]) => (c + TAU) % TAU));
-    surf(m, {
-      us,
-      vs: [-1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1],
-      at: (a, t) => [...at(a, mid + t * reach), roof(a, t)],
-      from: (a, t) => [...at(a, mid + t * reach), -50],
-      thick: 0.26,
-      skin: RIBBED(0.62),
-      measure: (a, t) => [a * out, t * reach],
-      ends: { v: true },
-    });
-    const under = (x: number, y: number) => {
-      const a = Math.atan2(y, x);
-      return roof(a, clamp((Math.hypot(x, y) / of(a) - mid) / reach, -1, 1)) - 0.2;
-    };
-    // the earth wall: thick, shut below, small windows high up, and one gate
-    const outer = line(out);
-    const gate = outer.len * 0.25;
-    const g = 2.7;
-    const open: Opening[] = [{ s: gate, w: g, z: 0, h: Math.min(3.6, eave * 0.62), bare: true }];
-    for (const [z, k] of h > 10 ? ([[0.46, 0.62], [0.72, 0.8]] as const) : ([[0.62, 0.8]] as const)) open.push(...windows(outer.len, 2.5, 0.62 * k + 0.12, eave * z, 0.95 * k, { clear: [[gate, 2.6]], edge: 0.2 }));
-    wall(b, { path: outer, top: under, thick: 0.75, step: 0.7, open, skin: STONE, inner: INSIDE });
-    for (const k of [-1, 1]) wall(b, { path: straight([k * (g / 2 + (k > 0 ? 0 : 0.3)), out - 0.6], [k * (g / 2 + (k > 0 ? 0 : 0.3)), out - T + 1.4]), top: () => eave * 0.7, thick: 0.3, skin: INSIDE });
-    // inside, two galleries on posts look onto the court
-    const inR = out - T;
-    const back = line(inR + 1.5);
-    const doors = (z: number): Opening[] => windows(back.len, 2.6, 1.05, z, 2.05, { clear: [[back.len * 0.25, 1.7]], edge: 0.2 });
-    const floor = Math.min(3.1, eave * 0.5);
-    wall(b, { path: { len: back.len, closed: true, at: (s) => back.at(back.len - s) }, top: under, thick: 0.2, step: 0.8, open: [...doors(0.02), ...doors(floor + 0.05)].map((o) => ({ ...o, s: back.len - o.s })).concat([{ s: back.len * 0.75, w: g, z: 0, h: 3, bare: true }]), skin: INSIDE });
-    const ring = (r0: number, r1: number, z: number, thick: number, skin: Skin) => surf(m, { us, vs: [r0, r1], at: (a, r) => [...at(a, r), z], from: (a, r) => [...at(a, r), z - 9], thick, skin, ends: { v: true }, measure: (a, r) => [a * r, r] });
-    ring(inR - 0.05, inR + 1.6, floor, 0.16, PALE);
-    ring(inR - 0.03, inR + 0.05, floor + 0.98, 0.07, FRAME);
-    const inner = line(inR + 0.1);
-    const n = Math.max(12, Math.round(inner.len / 2.5));
-    for (let i = 0; i < n; i++) {
-      const [x, y] = inner.at(((i + 0.5) * inner.len) / n);
-      rod(m, [x, y, 0], [x, y, under(x, y)], 0.1, PALE, 6);
-    }
-    const rails = Math.round(inner.len / 0.42);
-    for (let i = 0; i < rails; i++) {
-      const [x, y] = inner.at((i * inner.len) / rails);
-      rod(m, [x, y, floor], [x, y, floor + 0.96], 0.022, FRAME, 3);
-    }
-    slab(m, line(inR + 1.5), [0, 0], 0.05, 0, { mat: MAT.pave, tone: 1.02 }, 0.8, 0.5);
-    const trees: Tree[] = [];
-    const glows: Glow[] = [{ x: 0, y: 0, z: 0.1, r: inR + 1.2, k: 0.8 }, { x: 0, y: out + 1.2, z: 0.05, r: 4.2, k: 0.7 }];
-    if (inR > 9.4 && !square) {
-      // the elders' hall, a small ring round the oldest tree
-      const [r0, r1] = [inR * 0.3, inR * 0.54];
-      const small = (a: number, t: number) => 2.7 + (1 - t) * 1.25 + 0.5 * Math.exp(-Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))) / 0.2);
-      surf(m, { us, vs: stops(0, 1, 0.2), at: (a, t) => [...at(a, lerp(r0, r1 + 0.5, t)), small(a, t)], from: (a, t) => [...at(a, lerp(r0, r1, t)), -50], thick: 0.18, skin: RIBBED(0.5), measure: (a, t) => [a * r1, t * (r1 - r0)], ends: { v: true } });
-      wall(b, { path: circle(r1), top: (x, y) => small(Math.atan2(y, x), 0.86) - 0.16, thick: 0.25, step: 0.5, open: [{ s: (TAU * r1) / 4, w: 1.8, z: 0, h: 2.3, bare: true }, ...windows(TAU * r1, 1.9, 0.9, 0.9, 1.1, { clear: [[(TAU * r1) / 4, 1.5]], edge: 0.2 })], skin: PALE, inner: INSIDE });
-      for (let i = 0; i < 12; i++) rod(m, [Math.cos((i / 12) * TAU) * (r0 + 0.2), Math.sin((i / 12) * TAU) * (r0 + 0.2), 0], [Math.cos((i / 12) * TAU) * (r0 + 0.2), Math.sin((i / 12) * TAU) * (r0 + 0.2), 3.7], 0.07, PALE, 5);
-      trees.push(well(b, 0, 0, 0.05, Math.min(1.3, r0 * 0.6), h * between(roll, 0.85, 1.05), "leaf"));
-    } else {
-      const off: P2 = [between(roll, -0.2, 0.2) * inR, between(roll, -0.3, 0) * inR];
-      trees.push(well(b, off[0], off[1], 0.05, clamp(inR * 0.2, 1, 1.9), h * between(roll, 0.85, 1.1), pick(roll, ["leaf", "cloud", "leaf"])));
-      bench(b, off[0] + inR * 0.42, off[1] + inR * 0.2, 0.5, 2.2, 0.05);
-    }
-    // its rooms stand side by side round the court, all but where the gate is
-    const [r0, r1] = [inR + 1.7, out - 0.75];
-    const rooms: Room[] = [];
-    if (m.cut < Infinity) ring(r0 - 0.2, r1 + 0.1, 0.075, 0, FLOOR);
-    if (square)
-      for (let q = 0; q < 4; q++) {
-        const c = (q * Math.PI) / 2;
-        const many = Math.max(2, Math.round((2 * r0) / 6));
-        for (let i = 0; i < many; i++) {
-          const v = ((i + 0.5) / many - 0.5) * 2 * r0;
-          const p: P2 = [Math.cos(c) * ((r0 + r1) / 2) - Math.sin(c) * v, Math.sin(c) * ((r0 + r1) / 2) + Math.cos(c) * v];
-          if (q === 1 && Math.abs(p[0]) < g / 2 + r0 / many - 0.5) continue;
-          rooms.push({ x: p[0], y: p[1], w: (2 * r0) / many - 0.3, d: r1 - r0, turn: q * 90 + 90, z: 0.06, laid: true });
-        }
-      }
-    else {
-      const many = Math.max(6, Math.round((TAU * r0) / 6));
-      for (let i = 1; i < many; i++) {
-        const a = Math.PI / 2 + (i / many) * TAU;
-        const [c, e] = [Math.cos(a), Math.sin(a)];
-        // the arc's own hollow is lost to a square room
-        const wide = Math.min((TAU * r0) / many - 0.35, 2 * Math.sqrt(r1 * r1 - (r1 - 0.35) ** 2));
-        const sag = r1 - Math.sqrt(r1 * r1 - (wide / 2) ** 2);
-        const far = r1 - sag;
-        rooms.push({ x: (c * (r0 + far)) / 2, y: (e * (r0 + far)) / 2, w: wide, d: far - r0, turn: (a * 180) / Math.PI + 90, z: 0.06, laid: true });
-        const wall2 = a + Math.PI / many;
-        if (m.cut < Infinity && i < many - 1) wall(b, { path: straight([Math.cos(wall2) * (r0 - 0.1), Math.sin(wall2) * (r0 - 0.1)], [Math.cos(wall2) * (r1 + 0.1), Math.sin(wall2) * (r1 + 0.1)]), top: () => eave, thick: 0.16, step: 4, skin: PALE });
-      }
-    }
-    return { trees, glows, rooms };
+const quad: Raise = (b, { w, h }, roll) => {
+  const m = b.solid;
+  const p = 7;
+  const of = superR(p);
+  const out = w / 2 - 0.9;
+  const T = clamp(out * 0.36, 4.2, 6.4);
+  const mid = out - T / 2;
+  const at = (a: number, r: number): P2 => [Math.cos(a) * of(a) * r, Math.sin(a) * of(a) * r];
+  const line = (r: number, a0 = 0, a1 = TAU): Path => ({ ...curve((a) => at(a, r), a0, a1, 260, a1 - a0 > TAU - 1e-6), corners: [] });
+  // the roof rises to a point over its gate, and again over the far side or a little off it
+  const peaks: Array<[number, number, number]> = [[Math.PI / 2, 1, 0.17], [-Math.PI / 2 + between(roll, -0.5, 0.5), between(roll, 0.35, 0.8), 0.24]];
+  const lift = (a: number) => Math.max(...peaks.map(([c, k, s]) => k * Math.exp(-Math.abs(Math.atan2(Math.sin(a - c), Math.cos(a - c))) / s)));
+  const ridge = (a: number) => h * (0.8 + 0.2 * lift(a));
+  const eave = h * 0.56;
+  const roof = (a: number, t: number) => {
+    const top = ridge(a);
+    const e = eave + 0.32 * (top - h * 0.8);
+    return e + (top - e) * Math.pow(1 - Math.abs(t), 1.18);
   };
+  const reach = T / 2 + 0.85;
+  const us = stops(0, TAU, 0.05, peaks.map(([c]) => (c + TAU) % TAU));
+  surf(m, {
+    us,
+    vs: [-1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1],
+    at: (a, t) => [...at(a, mid + t * reach), roof(a, t)],
+    from: (a, t) => [...at(a, mid + t * reach), -50],
+    thick: 0.26,
+    skin: RIBBED(0.62),
+    measure: (a, t) => [a * out, t * reach],
+    ends: { v: true },
+  });
+  const under = (x: number, y: number) => {
+    const a = Math.atan2(y, x);
+    return roof(a, clamp((Math.hypot(x, y) / of(a) - mid) / reach, -1, 1)) - 0.2;
+  };
+  // the earth wall: thick, shut below, small windows high up, and one gate
+  const outer = line(out);
+  const gate = outer.len * 0.25;
+  const g = 2.7;
+  const open: Opening[] = [{ s: gate, w: g, z: 0, h: Math.min(3.6, eave * 0.62), bare: true }];
+  for (const [z, k] of h > 10 ? ([[0.46, 0.62], [0.72, 0.8]] as const) : ([[0.62, 0.8]] as const)) open.push(...windows(outer.len, 2.5, 0.62 * k + 0.12, eave * z, 0.95 * k, { clear: [[gate, 2.6]], edge: 0.2 }));
+  wall(b, { path: outer, top: under, thick: 0.75, step: 0.7, open, skin: STONE, inner: INSIDE });
+  for (const k of [-1, 1]) wall(b, { path: straight([k * (g / 2 + (k > 0 ? 0 : 0.3)), out - 0.6], [k * (g / 2 + (k > 0 ? 0 : 0.3)), out - T + 1.4]), top: () => eave * 0.7, thick: 0.3, skin: INSIDE });
+  // inside, two galleries on posts look onto the court
+  const inR = out - T;
+  const back = line(inR + 1.5);
+  const doors = (z: number): Opening[] => windows(back.len, 2.6, 1.05, z, 2.05, { clear: [[back.len * 0.25, 1.7]], edge: 0.2 });
+  const floor = Math.min(3.1, eave * 0.5);
+  wall(b, { path: { len: back.len, closed: true, at: (s) => back.at(back.len - s) }, top: under, thick: 0.2, step: 0.8, open: [...doors(0.02), ...doors(floor + 0.05)].map((o) => ({ ...o, s: back.len - o.s })).concat([{ s: back.len * 0.75, w: g, z: 0, h: 3, bare: true }]), skin: INSIDE });
+  const ring = (r0: number, r1: number, z: number, thick: number, skin: Skin) => surf(m, { us, vs: [r0, r1], at: (a, r) => [...at(a, r), z], from: (a, r) => [...at(a, r), z - 9], thick, skin, ends: { v: true }, measure: (a, r) => [a * r, r] });
+  ring(inR - 0.05, inR + 1.6, floor, 0.16, PALE);
+  ring(inR - 0.03, inR + 0.05, floor + 0.98, 0.07, FRAME);
+  const inner = line(inR + 0.1);
+  const n = Math.max(12, Math.round(inner.len / 2.5));
+  for (let i = 0; i < n; i++) {
+    const [x, y] = inner.at(((i + 0.5) * inner.len) / n);
+    rod(m, [x, y, 0], [x, y, under(x, y)], 0.1, PALE, 6);
+  }
+  const rails = Math.round(inner.len / 0.42);
+  for (let i = 0; i < rails; i++) {
+    const [x, y] = inner.at((i * inner.len) / rails);
+    rod(m, [x, y, floor], [x, y, floor + 0.96], 0.022, FRAME, 3);
+  }
+  slab(m, line(inR + 1.5), [0, 0], 0.05, 0, { mat: MAT.pave, tone: 1.02 }, 0.8, 0.5);
+  const trees: Tree[] = [];
+  const glows: Glow[] = [{ x: 0, y: 0, z: 0.1, r: inR + 1.2, k: 0.8 }, { x: 0, y: out + 1.2, z: 0.05, r: 4.2, k: 0.7 }];
+  const off: P2 = [between(roll, -0.2, 0.2) * inR, between(roll, -0.3, 0) * inR];
+  trees.push(well(b, off[0], off[1], 0.05, clamp(inR * 0.2, 1, 1.9), h * between(roll, 0.85, 1.1), pick(roll, ["leaf", "cloud", "leaf"])));
+  bench(b, off[0] + inR * 0.42, off[1] + inR * 0.2, 0.5, 2.2, 0.05);
+  // its rooms stand side by side round the court, all but where the gate is
+  const [r0, r1] = [inR + 1.7, out - 0.75];
+  const rooms: Room[] = [];
+  if (m.cut < Infinity) ring(r0 - 0.2, r1 + 0.1, 0.075, 0, FLOOR);
+  for (let q = 0; q < 4; q++) {
+    const c = (q * Math.PI) / 2;
+    const many = Math.max(2, Math.round((2 * r0) / 6));
+    for (let i = 0; i < many; i++) {
+      const v = ((i + 0.5) / many - 0.5) * 2 * r0;
+      const p: P2 = [Math.cos(c) * ((r0 + r1) / 2) - Math.sin(c) * v, Math.sin(c) * ((r0 + r1) / 2) + Math.cos(c) * v];
+      if (q === 1 && Math.abs(p[0]) < g / 2 + r0 / many - 0.5) continue;
+      rooms.push({ x: p[0], y: p[1], w: (2 * r0) / many - 0.3, d: r1 - r0, turn: q * 90 + 90, z: 0.06, laid: true });
+    }
+  }
+  return { trees, glows, rooms };
+};
 
 // ---------- a roof hung between two houses, a tree through it ----------
 
@@ -380,14 +256,6 @@ const emerge: Raise = (b, { w, d, h }, roll) => {
   return { rooms: [{ x: 0, y: (y0 - 1.1 + y1) / 2 - 0.2, w: gw - 0.7, d: long + 0.5, turn: 0, z: 0.05 }], trees: roll() > 0.45 ? [{ x: w * 0.36 * (roll() > 0.5 ? 1 : -1), y: -d * 0.3, z: 0, h: h * 1.2, kind: pick(roll, ["bare", "leaf", "cloud"]) }] : [], glows: [{ x: 0, y: y1 + 1.5, z: 0.05, r: gw * 0.8, k: 1.3 }] };
 };
 /** a rectangle's edge as a line */
-const straight4 = (x0: number, y0: number, x1: number, y1: number): Path => {
-  const [w, d] = [x1 - x0, y1 - y0];
-  return { len: 2 * (w + d), closed: true, corners: [w, w + d, 2 * w + d], at: (q) => {
-    const s = ((q % (2 * (w + d))) + 2 * (w + d)) % (2 * (w + d));
-    return s < w ? [x0 + s, y0] : s < w + d ? [x1, y0 + s - w] : s < 2 * w + d ? [x1 - (s - w - d), y1] : [x0, y1 - (s - 2 * w - d)];
-  } };
-};
-
 // ---------- tents of thin plate over glass ----------
 
 const tent: Raise = (b, { w, d, h }, roll) => {
@@ -859,194 +727,12 @@ const cafe: Raise = (b, { w, d, h }, roll) => {
   };
 };
 
-// ---------- towers ----------
-
-const STOREY = 3.7;
-/** one storey: its floor's edge standing out, glass set back under it. It starts at z and is `tall` */
-function storey(b: Site, edge: Path, glass: Path, mid: P2, z: number, tall: number, every: number, step: number) {
-  glaze(b, glass, () => z + tall - 0.18, { base: z + 0.02, every, step, bar: 0.045 });
-  if (z + tall < b.solid.cut) slab(b.solid, edge, mid, z + tall, 0.34, PALE, step);
-}
-
-/** a tulou grown tall */
-const roundel: Raise = (b, { w, h }, roll) => {
-  const m = b.solid;
-  const crown = Math.min(h * 0.17, 6.5);
-  const body = h - crown;
-  const n = Math.max(4, Math.round(body / STOREY));
-  const f = body / n;
-  const out = w / 2 - 0.5;
-  // it draws in at the waist and opens again towards its crown
-  const waist = between(roll, 0.1, 0.17);
-  const R = (z: number) => out * (1 - waist * Math.sin(clamp(z / body) * Math.PI * 0.86) - 0.03 * clamp(z / body));
-  for (let i = 0; i < n; i++) {
-    const z = i * f;
-    const r = R(z + f);
-    storey(b, circle(r + 0.1), circle(Math.min(R(z), r) - (i ? 1.25 : 1.7)), [0, 0], z, f, i ? 1.9 : 2.4, 1.4);
-    // the gallery's rail
-    if (i && z + 1.1 < m.cut) for (const [k, thick] of [[1.02, 0.035]] as const) surf(m, { us: stops(0, TAU, 0.12), vs: [z + k - 0.05, z + k + 0.02], at: (a, v) => [Math.cos(a) * (R(z) - 0.05), Math.sin(a) * (R(z) - 0.05), v], from: (_a, v) => [0, 0, v], thick, skin: FRAME });
-  }
-  // slender posts from the ground to the crown, each a little round as it goes up
-  const many = Math.round((TAU * out) / 2.1);
-  const sway = between(roll, -0.35, 0.35);
-  for (let i = 0; i < many; i++) {
-    const a = (i / many) * TAU;
-    // the way in is left open
-    const door = Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))) < 0.16;
-    for (let k = 0; k < n; k++) {
-      if (door && !k) continue;
-      const p = (z: number): [number, number, number] => [Math.cos(a + (sway * z) / body) * (R(z) + 0.02), Math.sin(a + (sway * z) / body) * (R(z) + 0.02), z];
-      rod(m, p(k * f), p((k + 1) * f), 0.13, PALE, 5, 0.12);
-    }
-  }
-  // the core behind the glass, so one does not look through it
-  if (m.cut === Infinity) wall(b, { path: circle(out * 0.42), top: () => body, thick: 0.3, step: 1.6, skin: INSIDE });
-  // and with its roof off, its floor is as round as it is
-  else surf(m, { us: stops(0, TAU, 0.12), vs: [0, R(0) - 1.7], at: (a, r) => [Math.cos(a) * r, Math.sin(a) * r, 0.03], from: (a, r) => [Math.cos(a) * r, Math.sin(a) * r, -50], skin: FLOOR, measure: (a, r) => [Math.cos(a) * r, Math.sin(a) * r] });
-  // its roof is a tulou's: a ring of ribs that rises to a point over its gate, open in the middle
-  const top = R(body);
-  const [r0, r1] = [top * 0.36, top + 0.9];
-  const peak = (a: number) => Math.max(Math.exp(-Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))) / 0.3), 0.62 * Math.exp(-Math.abs(Math.atan2(Math.sin(a + 1.9), Math.cos(a + 1.9))) / 0.4));
-  const roof = (a: number, r: number) => {
-    const t = Math.abs((r - (r0 + r1) / 2) / ((r1 - r0) / 2));
-    return body + 1.1 + (crown - 1.1) * (0.42 + 0.58 * peak(a)) * Math.pow(Math.max(0, 1 - t), 1.12);
-  };
-  surf(m, { us: stops(0, TAU, 0.07, [Math.PI / 2]), vs: stops(r0, r1, (r1 - r0) / 8, [(r0 + r1) / 2]), at: (a, r) => [Math.cos(a) * r, Math.sin(a) * r, roof(a, r)], from: (a, r) => [Math.cos(a) * r, Math.sin(a) * r, -50], thick: 0.24, skin: RIBBED(0.62), measure: (a, r) => [a * out, r], ends: { v: true } });
-  glaze(b, circle(top - 0.5), (x, y) => roof(Math.atan2(y, x), top - 0.5) - 0.24, { base: body, every: 1.9, step: 1.2 });
-  return {
-    trees: [{ x: 0, y: 0, z: body, h: crown * between(roll, 1.15, 1.45), kind: pick(roll, ["leaf", "leaf", "cloud"]) }],
-    glows: [{ x: 0, y: out + 1, z: 0.05, r: out * 0.8, k: 1.1 }, { x: -out * 0.7, y: out * 0.75, z: 0.05, r: out * 0.6, k: 0.6 }, { x: out * 0.7, y: out * 0.75, z: 0.05, r: out * 0.6, k: 0.6 }],
-    rooms: [{ x: 0, y: 0, w: out * 1.22, d: out * 1.22, turn: 0, z: 0.03, laid: true }],
-  };
-};
-
-/** floors stepped back one over another, a garden on every step */
-const terrace: Raise = (b, { w, d, h }, roll) => {
-  const m = b.solid;
-  const n = Math.max(4, Math.round(h / STOREY));
-  const f = h / n;
-  const steps = Math.max(3, Math.min(5, Math.round(n / 2.2)));
-  const side = roll() > 0.5 ? 1 : -1;
-  const trees: Tree[] = [];
-  // each step gives up some of its front and some of one side
-  const at = (s: number) => {
-    const t = s / steps;
-    const x0 = side > 0 ? -w / 2 : -w / 2 + w * 0.46 * t;
-    const x1 = side > 0 ? w / 2 - w * 0.46 * t : w / 2;
-    return { x0, x1, y0: -d / 2, y1: d / 2 - d * 0.5 * t };
-  };
-  let z = 0;
-  let had = 0;
-  for (let i = 0; i < n; i++) {
-    const s = Math.min(steps - 1, Math.floor((i / n) * steps));
-    const q = at(s);
-    const mid: P2 = [(q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2];
-    const inset = i ? 0.75 : 1.3;
-    if (i && s !== had) {
-      // the roof of the step below is a garden: a low wall along it, and trees
-      const p = at(had);
-      wall(b, { path: straight4(p.x0 + 0.05, p.y0 + 0.05, p.x1 - 0.05, p.y1 - 0.05), base: () => z - 0.1, top: () => z + 0.75, thick: 0.22, step: 4, skin: PALE });
-      const deep = p.y1 - q.y1;
-      for (let x = p.x0 + 1.8; x < p.x1 - 1.2; x += between(roll, 2.6, 4.6)) if (deep > 1.6) trees.push({ x, y: q.y1 + deep * 0.55, z, h: between(roll, 2.6, 4.4), kind: pick(roll, ["leaf", "cloud", "shrub", "leaf"]) });
-      const strip = side > 0 ? [q.x1, p.x1] : [p.x0, q.x0];
-      if (strip[1] - strip[0] > 1.8) for (let y = q.y0 + 1.6; y < q.y1 - 1; y += between(roll, 3, 5)) trees.push({ x: (strip[0] + strip[1]) / 2, y, z, h: between(roll, 2.4, 3.8), kind: pick(roll, ["cloud", "shrub", "leaf"]) });
-    }
-    had = s;
-    storey(b, straight4(q.x0, q.y0, q.x1, q.y1), straight4(q.x0 + inset, q.y0 + inset, q.x1 - inset, q.y1 - inset), mid, z, f, i ? 2.1 : 2.6, 3);
-    // piers between floor and floor, along what one sees
-    const posts = (a: P2, c: P2) => {
-      const long = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      const k = Math.max(1, Math.round(long / 4.2));
-      for (let j = 0; j <= k; j++) block(m, lerp(a[0], c[0], j / k), lerp(a[1], c[1], j / k), z, 0.34, 0.34, f - 0.3, PALE);
-    };
-    posts([q.x0 + 0.3, q.y1 - 0.3], [q.x1 - 0.3, q.y1 - 0.3]);
-    posts([side > 0 ? q.x1 - 0.3 : q.x0 + 0.3, q.y0 + 0.3], [side > 0 ? q.x1 - 0.3 : q.x0 + 0.3, q.y1 - 0.3]);
-    z += f;
-  }
-  // a thin roof over the last of it, turned up like an eave
-  const q = at(steps - 1);
-  const mid = (q.x0 + q.x1) / 2;
-  sheet(m, { xs: stops(q.x0 - 0.8, q.x1 + 0.8, 0.7, [mid]), ys: stops(q.y0 - 0.5, q.y1 + 1.2, 0.8), top: (x) => h + 0.5 + 1.7 * Math.pow(Math.abs(x - mid) / (q.x1 - q.x0) * 2, 2) * 0.5, thick: 0.2, skin: RIBBED(0.7) });
-  return {
-    trees,
-    glows: [{ x: 0, y: d / 2 + 1, z: 0.05, r: w * 0.36, k: 1 }, { x: side * w * 0.42, y: d * 0.36, z: 0.05, r: 5, k: 0.7 }],
-    rooms: [{ x: 0, y: 0, w: w - 3.6, d: d - 3.6, turn: 0, z: 0 }],
-  };
-};
-
-/** two tall plates bowed towards each other, floors of glass between */
-const blade: Raise = (b, { w, d, h }, roll) => {
-  const m = b.solid;
-  const lean = roll() > 0.5 ? 1 : -1;
-  const half = (x: number) => (d / 2 - 0.4) * (1 - 0.62 * Math.pow(Math.abs(x) / (w / 2), 2.1));
-  const cut = (k: number) => (x: number) => h * ((k > 0 ? 0.87 : 1) - 0.1 * (0.5 - (lean * k * x) / w));
-  const n = Math.max(5, Math.round((h * 0.8) / STOREY));
-  const f = (h * 0.8) / n;
-  const door = 1.5;
-  for (const k of [-1, 1]) {
-    const head = cut(k);
-    // the plate, in front of the glass, open at the foot where one goes in
-    for (const [x0, x1, low] of k > 0 ? [[-w / 2, -door, 0], [-door, door, f - 0.4], [door, w / 2, 0]] : [[-w / 2, w / 2, 0]])
-      surf(m, {
-        us: stops(x0, x1, 0.8),
-        vs: stops(0, 1, low ? 0.2 : 0.125),
-        at: (x, v) => [x, k * half(x), lerp(low, m.cut < Infinity ? Math.min(m.cut - 0.21, head(x)) : head(x), v)],
-        from: (x, v) => [x, 0, lerp(low, head(x), v)],
-        thick: 0.42,
-        skin: { mat: MAT.paper, rib: 0.8 },
-        below: PALE,
-        ends: { u: true, v: true },
-      });
-    // slots of window up it, off its middle, one long and one short
-    for (const [x, from, to] of [[lean * k * w * 0.17, 1.3, n - 0.6], [-lean * k * w * 0.2, n * 0.45, n - 1.4]] as const)
-      for (let i = Math.ceil(from); i < to; i++) {
-        const [z0, z1] = [i * f + 0.8, i * f + f - 0.45];
-        if (z1 > m.cut) break;
-        const y = (q: number) => k * (half(q) + 0.03);
-        m.flat([x - 0.9, y(x - 0.9), z0], [x + 0.9, y(x + 0.9), z0], [x + 0.9, y(x + 0.9), z1], [x - 0.9, y(x - 0.9), z1], [0, k, 0], { mat: MAT.dark });
-        b.glass.quad({ p: [x - 0.9, y(x - 0.9) + k * 0.02, z0], n: [0, k, 0], u: 0, v: 0 }, { p: [x + 0.9, y(x + 0.9) + k * 0.02, z0], n: [0, k, 0], u: 1.8, v: 0 }, { p: [x + 0.9, y(x + 0.9) + k * 0.02, z1], n: [0, k, 0], u: 1.8, v: 1 }, { p: [x - 0.9, y(x - 0.9) + k * 0.02, z1], n: [0, k, 0], u: 0, v: 1 }, { mat: MAT.dark });
-      }
-  }
-  // the ends between them are glass, floor over floor
-  const e = w / 2 - 0.9;
-  const lens: Path = (() => {
-    const xs = stops(-e, e, 0.8);
-    const pts: P2[] = [...xs.map((x): P2 => [x, -half(x) + 0.35]), ...[...xs].reverse().map((x): P2 => [x, half(x) - 0.35])];
-    const sum = [0];
-    for (let i = 1; i <= pts.length; i++) sum.push(sum[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1]));
-    const len = sum[pts.length];
-    return { len, closed: true, corners: [], at: (s) => {
-      const x = ((s % len) + len) % len;
-      let i = 1;
-      while (i < pts.length && sum[i] < x) i++;
-      const t = (x - sum[i - 1]) / (sum[i] - sum[i - 1] || 1);
-      const [p, q] = [pts[i - 1], pts[i % pts.length]];
-      return [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
-    } };
-  })();
-  for (let i = 0; i < n; i++) {
-    const z = i * f;
-    const over = () => z + f - 0.18;
-    for (const k of [-1, 1]) {
-      const [x, y] = [k * (e - 0.5), half(e - 0.5) - 0.3];
-      glaze(b, k > 0 ? straight([x, -y], [x, y]) : straight([x, y], [x, -y]), over, { base: z + 0.02, every: 1.2, step: 0.8 });
-    }
-    if (z + f < m.cut) slab(m, lens, [0, 0], z + f, 0.32, PALE, 1);
-  }
-  return {
-    trees: [{ x: lean * w * 0.12, y: 0, z: h * 0.8, h: between(roll, 3.4, 4.6), kind: "cloud" }, { x: -lean * w * 0.1, y: -0.4, z: h * 0.8, h: between(roll, 3, 4), kind: "leaf" }],
-    glows: [{ x: 0, y: d / 2 + 1.2, z: 0.05, r: w * 0.3, k: 1.2 }, ...[-1, 1].map((k) => ({ x: k * w * 0.5, y: 0, z: 0.05, r: d * 0.5, k: 0.9 }))],
-    rooms: [{ x: 0, y: 0, w: w * 0.62, d: d * 0.66, turn: 0, z: 0 }],
-  };
-};
-
-const RAISE: Record<TownFormKind, Raise> = { cafe, roundel, terrace, blade, station, ring: ringHouse(false), quad: ringHouse(true), swale, saddle, basin, emerge, tent, lift, scroll, canopy, harbour, lean, sawtooth, sweep, cottage, well: treeWell };
+const RAISE: Record<TownFormKind, Raise> = { cafe, station, ring, quad, pinwheel, slats: slatted, planks: plankHouse, tower: stack, twin: stack, gate: stack, ramp: stack, fold: stack, split: stack, terrace: stack, roundel: stack, blade: stack, swale, saddle, basin, emerge, tent, lift, scroll, canopy, harbour, lean, sawtooth, sweep, cottage, well: treeWell };
 
 /** raise one building where `b` is placed (Solid.at) */
-export function raiseForm(b: Site, kind: TownFormKind, size: Size, seed: number): Raised {
-  const roll = dice((seed >>> 0) + 1);
+export function raiseForm(b: Site, form: TownForm): Raised {
+  const roll = dice((form.seed >>> 0) + 1);
   for (let i = 0; i < 3; i++) roll();
   b.solid.cut = b.glass.cut = b.cut ?? Infinity;
-  return RAISE[kind](b, TOWN_FORMS[kind].round ? { ...size, d: size.w } : size, roll);
+  return RAISE[form.kind](b, form, roll);
 }
-export { outward };

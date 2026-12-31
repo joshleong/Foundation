@@ -13,7 +13,7 @@
  */
 import * as THREE from "three";
 import { TOWN_TILT, type Pt } from "@foundation/protocol";
-import type { Glow } from "./forms";
+import type { Glow } from "./pieces";
 import type { Drawn } from "./kit";
 import type { TownModel } from "./build";
 import { figure, plant } from "./plants";
@@ -152,6 +152,7 @@ uniform vec3 uDir[${DIRS}];
 uniform vec2 uPower[${DIRS}];
 uniform float uFlat;
 uniform float uTexel;
+uniform float uOff;
 uniform vec3 uPaper, uStone, uMetal, uFrame, uDark, uLeaf, uBark, uPerson, uGlass, uLamp;
 uniform vec3 uLook;
 uniform vec3 uSun;
@@ -197,7 +198,7 @@ void main() {
     open += uPower[i].x;
     if (take <= 0.0) continue;
     vec3 q = (uTo[i] * vec4(at, 1.0)).xyz;
-    float seen = textureLod(uShadow, vec3(q.xy, q.z - 0.0006), 0.0);
+    float seen = textureLod(uShadow, vec3(q.xy, q.z - uOff), 0.0);
     L += vec3(uPower[i].x + uPower[i].y) * take * seen;
     sky += uPower[i].x * seen;
   }
@@ -260,6 +261,10 @@ void main() {
     float up = clamp(vUv.y, 0.0, 1.0);
     vec3 day = uGlass * (0.55 + 0.75 * up * opened + 0.5 * rim) * (0.35 + 0.65 * min(1.0, dot(L, vec3(0.3333)) + 0.25));
     float room = 0.78 + 0.22 * noise(vec3(vPos.xz * 0.16, 3.0));
+    // up a building of storeys not every room has its lamp on
+    vec2 cell = floor(vec2(vUv.x / 3.6, (vPos.y - 0.9) / 3.6));
+    float who = fract(sin(dot(cell, vec2(12.9898, 78.233)) + floor(dot(n.xz, vec2(3.0, 7.0)) + 0.5)) * 43758.5453);
+    if (vPos.y > 4.4) room *= who < 0.2 ? 0.16 : who < 0.45 ? 0.62 : 1.06;
     vec3 col2 = mix(day, uLamp * uLit * room * (1.15 - 0.5 * up), uNight);
     float a = mix(0.5, 0.86, uNight) + 0.18 * rim;
     gl_FragColor = vec4(col2 * a, a);
@@ -410,7 +415,7 @@ export class Studio {
   private people: THREE.InstancedMesh[] = [];
   private wheels = new Map<Wheels, THREE.InstancedMesh>();
   /** the building whose roof is off: what stands in its place, and its lid over that */
-  private opened: { id: string; stands: Standing[]; lid: THREE.Mesh[] } | null = null;
+  private opened: { o: Opened; id: string; stands: Standing[]; lid: THREE.Mesh[] } | null = null;
   private lids = new THREE.Scene();
   private lidMat: THREE.ShaderMaterial;
   private lidPane: THREE.ShaderMaterial;
@@ -436,6 +441,7 @@ export class Studio {
       uPower: { value: null },
       uFlat: { value: 1 },
       uTexel: { value: 0.2 },
+      uOff: { value: 0.0006 },
       uLook: { value: new THREE.Vector3() },
       uSun: { value: SUN },
       uPaper: c(), uStone: c(), uMetal: c(), uFrame: c(), uDark: c(), uLeaf: c(), uBark: c(), uPerson: c(), uGlass: c(), uLamp: c(),
@@ -621,7 +627,7 @@ export class Studio {
   /** take the roof off a building, `f` of the way (0 to 1), or put it back; its lid rises off it and is gone */
   open(o: Opened | null, f = 1) {
     const u = this.shared;
-    if (this.opened && this.opened.id !== o?.id) {
+    if (this.opened && this.opened.o !== o) {
       throwAway(this.opened.stands);
       for (const m of this.opened.lid) m.removeFromParent();
       for (const t of this.town) if (t.id === this.opened.id) t.mesh.visible = true;
@@ -644,7 +650,7 @@ export class Studio {
         this.lids.add(l);
         lid.push(l);
       }
-      this.opened = { id: o.id, stands, lid };
+      this.opened = { o, id: o.id, stands, lid };
       this.recast();
     }
     if (o) {
@@ -803,6 +809,8 @@ export class Studio {
     const all = Math.hypot(at.w, at.h) / 2 + 8;
     const reach = whole ? all : Math.min(all, Math.hypot(half.x, half.y / Math.max(0.35, s)) + 24);
     const mid = reach === all ? new THREE.Vector3(at.x, 4, at.y) : new THREE.Vector3(Math.max(at.x - at.w / 2, Math.min(at.x + at.w / 2, this.eye.x)), 4, Math.max(at.y - at.h / 2, Math.min(at.y + at.h / 2, this.eye.y)));
+    // it looks past all of it, however wide that is: what it can't see would be ground in shade
+    const deep = Math.max(280, reach * 1.05);
     const suns = 5;
     let flat = 0;
     const tile = this.shadow.width / TILES;
@@ -837,13 +845,13 @@ export class Studio {
       }
       flat += (p.x + p.y) * d.y;
       const cam = this.from;
-      cam.position.copy(mid).addScaledVector(d, 320);
+      cam.position.copy(mid).addScaledVector(d, deep + 40);
       cam.up.set(Math.abs(d.y) > 0.98 ? 1 : 0, Math.abs(d.y) > 0.98 ? 0 : 1, 0);
       cam.lookAt(mid);
       cam.left = cam.bottom = -reach;
       cam.right = cam.top = reach;
       cam.near = 40;
-      cam.far = 620;
+      cam.far = 2 * deep + 60;
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
       const [tx, ty] = [i % TILES, Math.floor(i / TILES)];
@@ -859,6 +867,8 @@ export class Studio {
     this.ground.visible = shown;
     u.uFlat.value = flat;
     u.uTexel.value = (2 * reach) / tile;
+    // a third of a metre, whatever depth it looks through
+    u.uOff.value = 0.35 / (2 * deep + 20);
   }
 
   /** one more pass added to the picture. `steady`: begun again in the lights kept for a view that is being turned; what is added after it goes on from there */

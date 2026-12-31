@@ -16,7 +16,9 @@ const HOMES: Record<string, string[]> = {
   quad: ["Square House", "Granary Court", "Stone Court"],
   emerge: ["Under the Hill", "Hollow House", "Grass House"],
   sweep: ["Slope House", "Ski House", "Leeward", "Windward", "Low Eaves"],
-  roundel: ["High Ring", "Cloud Ring"],
+  planks: ["Slope Cabin", "Pine Point", "Plank House", "Long Rafter", "Cedar Eye"],
+  split: ["Three Gables", "Open Wall", "Slit House"],
+  tower: ["High Homes", "Upper Windows", "Cloud House"],
   terrace: ["Step House", "Fern Terrace", "Morning Terrace"],
   cottage: ["Finch", "Wren", "Plover", "Thrush", "Lark", "Swift", "Heron", "Dunlin"],
 };

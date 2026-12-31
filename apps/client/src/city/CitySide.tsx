@@ -1,6 +1,6 @@
 /** Beside a city, full screen: who lives there, what they remember, the customs they keep, and what they trade. */
 import { useMemo, useState } from "react";
-import { CITY_BUILDINGS, CITY_WAY_WORDS, cityAge, cityFriends, cityGoods, hobbyOf, standingOf, underWay, TOWN_WORTH, type TownWorthOf, projectOf, type City, type CityBuilding, type CityMemoryKind } from "@foundation/protocol";
+import { isHigher, CITY_BUILDINGS, CITY_WAY_WORDS, cityAge, cityFriends, cityGoods, hobbyOf, standingOf, underWay, TOWN_WORTH, type TownWorthOf, projectOf, type City, type CityBuilding, type CityMemoryKind } from "@foundation/protocol";
 import { agoWords } from "../components/SectionAgents";
 import { reachOfTown, type WayOut } from "./cities";
 
@@ -151,7 +151,7 @@ function Growth({ city, ways, onGo }: { city: City; ways: number; onGo: (b: City
       {rising.map((b) => (
         <button key={b.id} type="button" className="city-place" onClick={() => onGo(b)}>
           <span>{b.name}</span>
-          <small>{b.raise?.was ? "being built again" : "being built"}, {Math.round(underWay(b, now)! * 100)}%</small>
+          <small>{!b.raise?.was ? "being built" : b.form && isHigher(b.raise.was, b.form) ? "being built higher" : "being built again"}, {Math.round(underWay(b, now)! * 100)}%</small>
         </button>
       ))}
     </section>

@@ -4,7 +4,7 @@
  * between are rounded and the kerb goes round with them, so nothing butts into anything.
  */
 import { beside, deepOf, distToLine, doorstep, footways, halfOf, lineLength, meets, nearestOnLine, partOfLine, pointAlong, promenades, ROAD, spursOf, type City, type CityLand, type CityStreet, type CityStreetKind, type Pt, type Spur } from "@foundation/protocol";
-import { parasol, type Glow } from "./forms";
+import { parasol, type Glow } from "./pieces";
 import { block, clamp, MAT, rod, type Solid, type Skin } from "./kit";
 import { TRAIN } from "./wheels";
 

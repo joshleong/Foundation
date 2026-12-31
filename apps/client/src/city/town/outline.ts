@@ -3,7 +3,7 @@
  * the streets between, as one loose contour. Worked out from what the town is, so it is the same at every size and light.
  */
 import { inPolygon, partAt, type City, type Pt } from "@foundation/protocol";
-import type { Tree } from "./forms";
+import type { Tree } from "./pieces";
 import { sightOf, type Frame } from "./view";
 
 /** metres to a cell; and how far the line stands off and closes gaps, in cells */

@@ -15,6 +15,7 @@
  */
 import { CITY_H, CITY_W, rectAt, turned, type City, type CityBuilding, type CityBuildingKind, type CityCitizen, type CityLandKind, type CityPart, type Pt } from "./cities.ts";
 import type { TownLayKind } from "./townplans.ts";
+import type { TownMake } from "./townstoreys.ts";
 
 export const TOWN_W = 240;
 export const TOWN_H = 216;
@@ -31,7 +32,7 @@ export const townCardH = (deep: number) => Math.round(TOWN_CARD_H + (TOWN_CARD_W
 /** a city's ground, metres: a town's is small enough to see who is in it */
 export const cityGround = (c: Pick<City, "head">): { w: number; h: number } => (c.head.work ? { w: TOWN_W, h: deepOf(c) } : { w: CITY_W, h: CITY_H });
 
-export const TOWN_FORM_KINDS = ["ring", "quad", "swale", "saddle", "basin", "emerge", "tent", "lift", "scroll", "canopy", "harbour", "lean", "sawtooth", "sweep", "cottage", "well", "station", "cafe", "roundel", "terrace", "blade"] as const;
+export const TOWN_FORM_KINDS = ["ring", "quad", "swale", "saddle", "basin", "emerge", "tent", "lift", "scroll", "canopy", "harbour", "lean", "sawtooth", "sweep", "cottage", "well", "station", "cafe", "roundel", "terrace", "blade", "tower", "twin", "gate", "ramp", "fold", "split", "pinwheel", "slats", "planks"] as const;
 export type TownFormKind = (typeof TOWN_FORM_KINDS)[number];
 export interface TownForm {
   kind: TownFormKind;
@@ -40,6 +41,8 @@ export interface TownForm {
   h: number;
   /** two of a kind with different seeds are cousins */
   seed: number;
+  /** for one of several storeys: the parts it was given instead of its own (townstoreys.ts) */
+  make?: Partial<TownMake>;
 }
 interface FormRule {
   label: string;
@@ -54,7 +57,7 @@ interface FormRule {
   spot?: Pt;
 }
 export const TOWN_FORMS: Record<TownFormKind, FormRule> = {
-  ring: { label: "Ring house", about: "a tulou: an earth wall round a court, two galleries of rooms, its roof rising over the gate", size: [31, 31, 11], least: [22, 22, 8], most: [46, 46, 15], round: true, spot: [0.05, 0.16] },
+  ring: { label: "Ring house", about: "a tulou: storeys of rooms round a court under one sloping rim, the lower ones cut at the front and swung out as straight wings", size: [31, 31, 11], least: [22, 22, 8], most: [46, 46, 15], round: true, spot: [0.05, 0.16] },
   quad: { label: "Square house", about: "a tulou with corners: a square of rooms round a court", size: [27, 27, 10], least: [22, 22, 8], most: [40, 40, 14], round: true, spot: [0.04, 0.15] },
   swale: { label: "Hung roof", about: "a roof hung like cloth between two long houses, a tree up through it", size: [26, 24, 9], least: [18, 16, 7], most: [36, 34, 13], spot: [0, 0.2] },
   saddle: { label: "Long house", about: "a long ribbed roof that sinks to a round court with a tree", size: [36, 13, 8.5], least: [24, 10, 6], most: [50, 18, 12] },
@@ -71,9 +74,18 @@ export const TOWN_FORMS: Record<TownFormKind, FormRule> = {
   cottage: { label: "Small house", about: "a small ribbed gable, glass or windows to the front", size: [7.5, 10, 6.4], least: [6, 7, 5], most: [11, 15, 9] },
   station: { label: "Railway station", about: "a hall and a long roof that curves out over the platform behind it; it stands with its back to a track", size: [44, 13, 8], least: [30, 11, 6], most: [64, 17, 11], spot: [0.2, -0.36] },
   cafe: { label: "Café", about: "a small room of glass under one thin roof, and tables out in front under parasols", size: [13, 13, 4.6], least: [11, 12, 4], most: [18, 17, 6], spot: [0, 0.24] },
-  roundel: { label: "Round tower", about: "a tulou grown tall: gallery over gallery behind slender posts, narrow at the waist, a ribbed roof rising to a point and a tree in its crown", size: [22, 22, 40], least: [16, 16, 20], most: [30, 30, 62], round: true },
-  terrace: { label: "Garden tower", about: "floors stepped back one over another, a garden with trees on every step", size: [25, 21, 30], least: [18, 16, 16], most: [36, 28, 48] },
-  blade: { label: "Blade tower", about: "two tall ribbed plates bowed towards each other, floors of glass held between, their heads cut on a slant", size: [24, 13, 46], least: [16, 10, 24], most: [32, 18, 66] },
+  roundel: { label: "Round tower", about: "a tower of an earlier plan, square now behind its posts", size: [22, 22, 40], least: [16, 16, 20], most: [30, 30, 62], round: true },
+  blade: { label: "Blade tower", about: "a plate of floors of an earlier plan, a swept roof over it", size: [24, 13, 46], least: [16, 10, 24], most: [32, 18, 66] },
+  terrace: { label: "Garden tower", about: "floors stepped back one over another, a garden with trees on every step", size: [25, 21, 30], least: [18, 16, 19], most: [36, 28, 48] },
+  tower: { label: "Tower", about: "put together from parts: a plate, shifted boxes or steps, in a deep frame, in panels or in glass, with any of the roofs on it", size: [24, 17, 44], least: [18, 13, 16], most: [32, 26, 66] },
+  twin: { label: "Frame towers", about: "two plates in a deep square frame, the taller reaching over the other, broad steps heaped between them", size: [38, 29, 50], least: [32, 24, 27], most: [48, 36, 66] },
+  gate: { label: "Gate block", about: "a tall plate of panels with a room of air through it, and a street of glass that winds round its foot and up into that", size: [37, 25, 34], least: [30, 21, 23], most: [46, 30, 58] },
+  ramp: { label: "Ramp tower", about: "a square tower of concrete with a flight up its face to every floor, and a walled garden for a roof", size: [20, 19, 34], least: [16, 16, 19], most: [25, 24, 54] },
+  fold: { label: "Folded stair", about: "a wall of rooms standing on one leg, its door two floors up at the head of a stair in one folded sheet", size: [25, 15, 26], least: [21, 14, 19], most: [32, 20, 46] },
+  split: { label: "Split house", about: "a narrow house between two high walls, one of them slit and bent open, gables in a row over it", size: [25, 12.4, 18], least: [18, 11.5, 14.5], most: [36, 15, 28] },
+  pinwheel: { label: "Swept roofs", about: "four rooms of glass, each under a sheet hung from its own ridge, together like a pinwheel", size: [30, 30, 6.6], least: [20, 20, 5], most: [42, 42, 9], round: true, spot: [0.14, 0.44] },
+  slats: { label: "Slatted roof", about: "a roof of thin slats hung between two piers, curled up over them: a place to stand under", size: [24, 16, 7], least: [16, 11, 5.5], most: [34, 24, 9.5], spot: [0.1, 0.3] },
+  planks: { label: "Plank house", about: "a house that is one roof of planks: a point over its door, a long low side, an eye lifted in the steep one", size: [15, 12, 8.4], least: [10, 9, 6], most: [26, 20, 12.5] },
   well: { label: "Tree well", about: "the ground raised round one tree, with a seat inside", size: [14, 14, 1.6], least: [8, 8, 1], most: [26, 26, 2.4], round: true, spot: [0.1, 0.12] },
 };
 
@@ -170,13 +182,14 @@ export const TOWN_WORKS: Record<CityWork, WorkRule> = {
     lays: ["rings", "hamlets", "crescents"],
     heart: { form: "ring", kind: "hall", names: ["Hearth House"], scale: 1.32 },
     work: [
-      { form: "saddle", kind: "school", names: ["Long Table", "The Listening House"] },
+      { form: "saddle", kind: "school", names: ["Long Table"] },
+      { form: "split", kind: "school", names: ["The Listening House"] },
       { form: "quad", kind: "hall", names: ["Four Corners"] },
       { form: "swale", kind: "theatre", names: ["Gathering Roof"] },
-      { form: "lift", kind: "market", names: ["Kitchen Garden"] },
-      { form: "tent", kind: "school", names: ["Morning Rooms"] },
+      { form: "slats", kind: "market", names: ["Kitchen Garden"] },
+      { form: "pinwheel", kind: "school", names: ["Morning Rooms"] },
     ],
-    homes: [{ form: "ring", n: 4, scale: 0.8 }, { form: "sweep", n: 4 }, { form: "cottage", n: 6 }],
+    homes: [{ form: "ring", n: 3, scale: 0.84 }, { form: "split", n: 2, scale: 0.86 }, { form: "planks", n: 5 }, { form: "cottage", n: 5 }],
     wells: 5,
     trees: 17,
     land: { kind: "square", name: "Hearth court", r: 27.5 },
@@ -185,16 +198,16 @@ export const TOWN_WORKS: Record<CityWork, WorkRule> = {
     label: "Making",
     about: "building and mending: code, machines, parts",
     lays: ["lanes", "terraces", "cross"],
-    heart: { form: "lean", kind: "tower", names: ["Drafting Tower"], scale: 1.15 },
+    heart: { form: "ramp", kind: "tower", names: ["Drafting Tower"] },
     work: [
       { form: "sawtooth", kind: "workshop", names: ["Long Shop", "Fitting Shop", "Pattern Shop"], scale: 1.25 },
       { form: "sawtooth", kind: "mill", names: ["Joinery", "Timber Shop"] },
-      { form: "harbour", kind: "works", names: ["Casting Hall"], scale: 1.1 },
-      { form: "canopy", kind: "market", names: ["Parts Hall", "Loading Roof"] },
+      { form: "gate", kind: "works", names: ["Casting Hall"], scale: 0.84 },
+      { form: "slats", kind: "market", names: ["Parts Hall", "Loading Roof"] },
       { form: "saddle", kind: "workshop", names: ["Testing House"] },
-      { form: "scroll", kind: "library", names: ["Drawing Store"] },
+      { form: "fold", kind: "library", names: ["Drawing Store"], scale: 0.92 },
     ],
-    homes: [{ form: "quad", n: 1 }, { form: "ring", n: 2, scale: 0.8 }, { form: "sweep", n: 4 }, { form: "cottage", n: 7 }],
+    homes: [{ form: "quad", n: 1 }, { form: "ring", n: 1, scale: 0.84 }, { form: "split", n: 2, scale: 0.86 }, { form: "planks", n: 4 }, { form: "cottage", n: 6 }],
     wells: 3,
     trees: 9,
   },
@@ -205,12 +218,13 @@ export const TOWN_WORKS: Record<CityWork, WorkRule> = {
     heart: { form: "basin", kind: "library", names: ["The Library"], scale: 1.36 },
     work: [
       { form: "ring", kind: "school", names: ["Round School"], scale: 1.1 },
-      { form: "basin", kind: "library", names: ["Map Room", "The Archive"], scale: 0.86 },
-      { form: "saddle", kind: "school", names: ["Reading House", "The Long Quiet"] },
-      { form: "lean", kind: "tower", names: ["The Lookout"] },
+      { form: "fold", kind: "library", names: ["Map Room", "The Archive"], scale: 0.94 },
+      { form: "split", kind: "school", names: ["Reading House"] },
+      { form: "saddle", kind: "school", names: ["The Long Quiet"] },
+      { form: "ramp", kind: "tower", names: ["The Lookout"], scale: 0.86 },
       { form: "lift", kind: "library", names: ["Under-lawn Stacks"] },
     ],
-    homes: [{ form: "quad", n: 2, scale: 0.92 }, { form: "emerge", n: 2, scale: 0.86 }, { form: "sweep", n: 3 }, { form: "cottage", n: 6 }],
+    homes: [{ form: "quad", n: 2, scale: 0.92 }, { form: "emerge", n: 1, scale: 0.86 }, { form: "planks", n: 5 }, { form: "cottage", n: 5 }],
     wells: 5,
     trees: 19,
     land: { kind: "square", name: "Cloister lawn", r: 34 },
@@ -219,16 +233,16 @@ export const TOWN_WORKS: Record<CityWork, WorkRule> = {
     label: "Design",
     about: "drawing, pictures, film and how things feel",
     lays: ["ribbon", "cross", "hamlets"],
-    heart: { form: "swale", kind: "theatre", names: ["The Hung Room"], scale: 1.3 },
+    heart: { form: "pinwheel", kind: "theatre", names: ["The Hung Room"], scale: 1.25 },
     work: [
-      { form: "scroll", kind: "workshop", names: ["Studio One", "Studio Two", "Studio Three"], scale: 1.12 },
+      { form: "split", kind: "workshop", names: ["Studio One", "Studio Two", "Studio Three"] },
       { form: "tent", kind: "school", names: ["Light Rooms"], scale: 1.4 },
-      { form: "lift", kind: "library", names: ["The Gallery"] },
-      { form: "harbour", kind: "theatre", names: ["Film Hall"] },
-      { form: "canopy", kind: "market", names: ["Print Roof"] },
+      { form: "fold", kind: "library", names: ["The Gallery"] },
+      { form: "swale", kind: "theatre", names: ["Film Hall"] },
+      { form: "slats", kind: "market", names: ["Print Roof"] },
       { form: "basin", kind: "library", names: ["Colour Library"], scale: 0.9 },
     ],
-    homes: [{ form: "ring", n: 3, scale: 0.84 }, { form: "sweep", n: 4 }, { form: "cottage", n: 5 }],
+    homes: [{ form: "ring", n: 2, scale: 0.84 }, { form: "planks", n: 5 }, { form: "cottage", n: 5 }],
     wells: 5,
     trees: 15,
   },
@@ -239,11 +253,12 @@ export const TOWN_WORKS: Record<CityWork, WorkRule> = {
     heart: { form: "lift", kind: "farm", names: ["The Granary"], scale: 1.25 },
     work: [
       { form: "emerge", kind: "farm", names: ["Seed House", "Root House", "Hill Dairy"], scale: 1.1 },
-      { form: "swale", kind: "market", names: ["Harvest Roof"] },
+      { form: "slats", kind: "market", names: ["Harvest Roof"], scale: 1.1 },
       { form: "sawtooth", kind: "mill", names: ["Glass House"] },
-      { form: "saddle", kind: "farm", names: ["Bee House"] },
+      { form: "planks", kind: "farm", names: ["Bee House"], scale: 1.45 },
+      { form: "pinwheel", kind: "school", names: ["Field School"], scale: 0.9 },
     ],
-    homes: [{ form: "ring", n: 3, scale: 0.86 }, { form: "emerge", n: 2, scale: 0.8 }, { form: "sweep", n: 5 }, { form: "cottage", n: 4 }],
+    homes: [{ form: "ring", n: 2, scale: 0.86 }, { form: "emerge", n: 2, scale: 0.8 }, { form: "planks", n: 6 }, { form: "cottage", n: 4 }],
     wells: 7,
     trees: 30,
     land: { kind: "park", name: "Old orchard", r: 21, at: [-92, -72] },
@@ -252,16 +267,17 @@ export const TOWN_WORKS: Record<CityWork, WorkRule> = {
     label: "Trade",
     about: "customers, orders, shipping and money",
     lays: ["market", "cross", "lanes"],
-    heart: { form: "canopy", kind: "market", names: ["The Exchange"], scale: 1.4 },
+    heart: { form: "slats", kind: "market", names: ["The Exchange"], scale: 1.4 },
     work: [
       { form: "tent", kind: "market", names: ["Cloth Market", "Paper Market"], scale: 1.35 },
-      { form: "harbour", kind: "hall", names: ["Post House", "Weigh House"] },
+      { form: "gate", kind: "hall", names: ["Post House"], scale: 0.86 },
+      { form: "fold", kind: "hall", names: ["Weigh House"], scale: 0.92 },
       { form: "canopy", kind: "market", names: ["Fruit Roof"] },
       { form: "quad", kind: "hall", names: ["Guild House"], scale: 1.1 },
       { form: "sawtooth", kind: "workshop", names: ["Packing Hall"] },
-      { form: "lean", kind: "tower", names: ["Signal Tower"], scale: 0.95 },
+      { form: "ramp", kind: "tower", names: ["Signal Tower"], scale: 0.9 },
     ],
-    homes: [{ form: "ring", n: 3, scale: 0.86 }, { form: "sweep", n: 3 }, { form: "cottage", n: 8 }],
+    homes: [{ form: "ring", n: 2, scale: 0.84 }, { form: "split", n: 2, scale: 0.86 }, { form: "planks", n: 3 }, { form: "cottage", n: 7 }],
     wells: 4,
     trees: 11,
   },
@@ -269,17 +285,17 @@ export const TOWN_WORKS: Record<CityWork, WorkRule> = {
     label: "City",
     about: "a small city: towers with gardens on them, an office for every kind of work, homes high up",
     lays: ["avenues"],
-    heart: { form: "roundel", kind: "hall", names: ["Crown Tower"], scale: 1.18 },
+    heart: { form: "twin", kind: "hall", names: ["Crown Towers"], scale: 1.08 },
     work: [
-      { form: "blade", kind: "tower", names: ["North Blade", "South Blade", "Harbour Blade"], scale: 1.08 },
-      { form: "roundel", kind: "tower", names: ["Lantern Tower"], scale: 0.86 },
-      { form: "terrace", kind: "library", names: ["Hanging Library"] },
-      { form: "terrace", kind: "school", names: ["Garden College"], scale: 0.9 },
-      { form: "lean", kind: "tower", names: ["The Kite"], scale: 1.2 },
-      { form: "swale", kind: "theatre", names: ["City Theatre"] },
-      { form: "canopy", kind: "market", names: ["Avenue Market"] },
+      { form: "gate", kind: "hall", names: ["The Gate"], scale: 1.08 },
+      { form: "tower", kind: "tower", names: ["North Tower", "South Tower", "Market Tower"], scale: 1.1 },
+      { form: "ramp", kind: "tower", names: ["Lantern Tower"], scale: 1.12 },
+      { form: "fold", kind: "library", names: ["Hanging Library"], scale: 1.12 },
+      { form: "terrace", kind: "school", names: ["Garden College"] },
+      { form: "pinwheel", kind: "theatre", names: ["City Theatre"] },
+      { form: "slats", kind: "market", names: ["Avenue Market"] },
     ],
-    homes: [{ form: "roundel", n: 2, scale: 0.8 }, { form: "terrace", n: 3, scale: 0.86 }, { form: "ring", n: 2, scale: 0.78 }, { form: "sweep", n: 3 }],
+    homes: [{ form: "tower", n: 3, scale: 0.88 }, { form: "terrace", n: 2, scale: 0.86 }, { form: "split", n: 3 }, { form: "ring", n: 1, scale: 0.8 }],
     wells: 4,
     trees: 12,
     cafes: 5,
@@ -290,9 +306,9 @@ export const TOWN_WORKS: Record<CityWork, WorkRule> = {
     label: "Nature",
     about: "land left to itself: a lake, wooded rises, a few houses and a halt where a train and a pod stop",
     lays: ["wild"],
-    heart: { form: "lift", kind: "library", names: ["Lake House"], scale: 0.82 },
+    heart: { form: "pinwheel", kind: "library", names: ["Lake House"], scale: 0.74 },
     work: [{ form: "emerge", kind: "farm", names: ["Ranger’s House"], scale: 0.86 }],
-    homes: [{ form: "cottage", n: 3 }, { form: "sweep", n: 1 }],
+    homes: [{ form: "planks", n: 2 }, { form: "cottage", n: 2 }],
     wells: 2,
     trees: 62,
     cafes: 1,
@@ -315,20 +331,20 @@ export function townDice(seed: number): () => number {
 
 /** the form a kind of building takes in a town when its maker names none */
 export const FORM_OF: Record<CityBuildingKind, TownFormKind> = {
-  home: "sweep",
+  home: "planks",
   cafe: "cafe",
-  hall: "quad",
-  library: "basin",
-  school: "saddle",
+  hall: "pinwheel",
+  library: "fold",
+  school: "split",
   workshop: "sawtooth",
-  market: "canopy",
-  works: "harbour",
+  market: "slats",
+  works: "gate",
   mill: "sawtooth",
   farm: "emerge",
   station: "station",
   airfield: "lift",
-  tower: "lean",
-  quarry: "harbour",
+  tower: "tower",
+  quarry: "sawtooth",
   theatre: "swale",
   monument: "well",
 };

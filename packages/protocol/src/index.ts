@@ -57,6 +57,7 @@ export * from "./reviews.ts";
 export * from "./checklists.ts";
 export * from "./cities.ts";
 export * from "./towns.ts";
+export * from "./townstoreys.ts";
 export * from "./townways.ts";
 export * from "./townbuild.ts";
 export * from "./towngrowth.ts";

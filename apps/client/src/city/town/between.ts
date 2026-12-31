@@ -11,7 +11,7 @@
 import { deepOf, distToLine, lineLength, partOfLine, pointAlong, ROAD, spursOf, type City, type Pt } from "@foundation/protocol";
 import { groundPoint, type Box, type Laid, type P, type Way } from "../routes";
 import type { TownModel } from "./build";
-import type { Glow } from "./forms";
+import type { Glow } from "./pieces";
 import { ease, MAT, Solid, type P3, type Skin } from "./kit";
 import { hash } from "../plan";
 import { kerb, lampPost, layTrack, off, pieces, strip } from "./streets";

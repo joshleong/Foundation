@@ -14,6 +14,7 @@
 import type { City, CityBuilding, CityBuildingKind, Pt } from "./cities.ts";
 import { plotsOn, townName, type Placing } from "./townbuild.ts";
 import { deepOf, isOffice, townDice, townForm, TOWN_FORMS, TOWN_H, TOWN_W, TOWN_WORKS, type TownForm, type TownFormKind } from "./towns.ts";
+import { grows, higher, isHigher } from "./townstoreys.ts";
 
 /** what a town can become, and what it has to be worth to be it. The rules of the game, not a measurement */
 export const TOWN_STAGES = [
@@ -71,8 +72,8 @@ export function standingOf(c: City, reach: TownReach): TownStanding {
 const solid = (f: TownForm) => f.w * f.d * f.h;
 /** what a building costs: a small house 4, a hall about 9, a tower 14 */
 export const costOf = (f: TownForm) => 2 + Math.round(Math.sqrt(solid(f)) / 12);
-/** how long it takes to go up, milliseconds: a small house half an hour, a tower most of a working day */
-export const raiseTime = (f: TownForm) => Math.round(18 + solid(f) / 42) * 60_000;
+/** how long it takes to go up, milliseconds: a small house half an hour, a tower most of a working day, more storeys on one that stands only what they are */
+export const raiseTime = (f: TownForm, was?: TownForm) => Math.round(18 + (was && isHigher(was, f) ? solid(f) - solid(was) : solid(f)) / 42) * 60_000;
 /** how far a building has come, 0 to 1; null once it stands, or was never on its way */
 export function underWay(b: Pick<CityBuilding, "raise">, now: number): number | null {
   const r = b.raise;
@@ -80,12 +81,16 @@ export function underWay(b: Pick<CityBuilding, "raise">, now: number): number | 
 }
 
 /** the homes of each stage, the ones it would rather have first */
-const HOMES_AT: TownFormKind[][] = [["cottage"], ["cottage"], ["sweep", "cottage"], ["sweep", "ring", "emerge"], ["terrace", "ring", "quad"], ["roundel", "terrace"]];
+const HOMES_AT: TownFormKind[][] = [["cottage"], ["planks", "cottage"], ["planks", "cottage", "split"], ["split", "planks", "ring"], ["split", "tower", "terrace"], ["tower", "terrace", "split"]];
 /** what a house is built again as, when the town has outgrown it */
-const AGAIN: Partial<Record<TownFormKind, TownFormKind[]>> = { cottage: ["terrace", "sweep"], sweep: ["roundel", "terrace"], emerge: ["terrace"], quad: ["terrace"], terrace: ["roundel"] };
+const AGAIN: Partial<Record<TownFormKind, TownFormKind[]>> = { cottage: ["split", "planks"], sweep: ["tower", "split"], planks: ["tower", "split"], emerge: ["split"], quad: ["terrace"] };
+/** how high it builds at each stage, metres */
+const TALLEST = [0, 0, 18, 28, 46, 66];
+/** one that can be built higher begins with part of its storeys */
+const begun = (f: TownForm): TownForm => (grows(f) ? townForm(f.kind, f.seed, { ...f, h: f.h * 0.62 }) : f);
 const OFFICES = ["New", "Second", "Far", "North", "South", "Corner", "Upper", "Lower", "Garden", "Bridge"];
 /** the plain word for a place of work, by its form */
-const WORD: Partial<Record<TownFormKind, string>> = { sawtooth: "Shop", harbour: "Hall", canopy: "Roof", saddle: "House", scroll: "Studio", lean: "Tower", blade: "Blade", roundel: "Tower", terrace: "Terraces", tent: "Rooms", basin: "Library", ring: "School", quad: "Court", swale: "Room", lift: "Lawn", emerge: "Barn" };
+const WORD: Partial<Record<TownFormKind, string>> = { sawtooth: "Shop", canopy: "Roof", slats: "Roof", saddle: "House", planks: "House", split: "Studio", pinwheel: "Rooms", tower: "Tower", ramp: "Tower", twin: "Towers", gate: "Gate", fold: "Library", terrace: "Terraces", tent: "Rooms", basin: "Library", ring: "School", quad: "Court", swale: "Room", lift: "Lawn", emerge: "Barn" };
 
 export type TownWorks = { is: "new"; b: Placing; cost: number } | { is: "again"; of: CityBuilding; form: TownForm; cost: number };
 /** what the town builds next with what it has to spend; null while it saves for it, has enough under way, or has no room left */
@@ -118,15 +123,27 @@ export function nextWorks(c: City, standing: TownStanding, now: number): TownWor
       for (const kind of AGAIN[b.form.kind]!)
         for (const k of [1, 0.88, 0.76]) {
           const form = site.sized(kind, k * (stage > 4 ? 1.12 : 1), 0.04);
-          if (kind === "roundel" && stage < 5 && work !== "capital") continue;
+          if (kind === "tower" && stage < 5 && work !== "capital") continue;
           const cost = costOf(form);
           if (solid(form) > solid(b.form) * 1.6 && site.fits(b.pos, b.angle, form, 1.6)) return cost <= purse ? { is: "again", of: b, form, cost } : null;
         }
     }
     return null;
   };
-  if (grown % 3 === 2) {
-    const a = again();
+  // and a tower goes on up, a few storeys at a time, while people go on using what stands: the lowest of them first
+  const taller = (): TownWorks | null => {
+    const low = forms.filter((b) => grows(b.form) && b.form.h < TALLEST[stage] - 4 && theirs(b) && underWay(b, now) === null).sort((a, b) => a.form.h - b.form.h);
+    for (const b of low) {
+      const form = higher(b.form, 2 + Math.floor(roll() * 3), TALLEST[stage]);
+      // tall things keep clear of the far edge (plotsOn)
+      if (!form || b.pos[1] < form.h * 1.1) continue;
+      const cost = 2 + costOf(form) - costOf(b.form);
+      return cost <= purse ? { is: "again", of: b, form, cost } : null;
+    }
+    return null;
+  };
+  if (grown % 3) {
+    const a = grown % 3 === 1 ? taller() : (again() ?? taller());
     if (a) return a;
   }
 
@@ -146,14 +163,14 @@ export function nextWorks(c: City, standing: TownStanding, now: number): TownWor
     const l = HOMES_AT[stage];
     // the first is what it would rather have; a third of them are the others
     const form = roll() < 0.66 ? l[0] : l[Math.floor(roll() * l.length)];
-    return build("home", site.sized(form, 0.9 + 0.05 * stage), townName(form, taken), 2.4);
+    return build("home", begun(site.sized(form, 0.9 + 0.05 * stage)), townName(form, taken), 2.4);
   };
   const office = () => {
     const l = [rule.heart, ...rule.work].filter((p) => solid(townForm(p.form, 1)) < [1500, 3000, 5000, 9000, 16000, Infinity][stage]);
     const p = l[Math.floor(roll() * l.length)] ?? { form: "sawtooth" as const, kind: "workshop" as const };
     const word = WORD[p.form] ?? TOWN_FORMS[p.form].label;
     const name = OFFICES.map((o) => `${o} ${word}`).find((x) => !taken.has(x)) ?? `${word} ${forms.length + 1}`;
-    return build(p.kind, site.sized(p.form, 0.76 + 0.07 * stage), name, 3);
+    return build(p.kind, begun(site.sized(p.form, 0.76 + 0.07 * stage)), name, 3);
   };
   const wild = work === "nature";
   const order = !wild && offices < homes * 0.55 ? [office, home] : cafes < forms.length / 14 ? [() => build("cafe", site.sized("cafe"), townName("cafe", taken), 2.4), home] : [home, office];
@@ -165,5 +182,5 @@ export function nextWorks(c: City, standing: TownStanding, now: number): TownWor
     const got = f();
     if (got !== "none") return got;
   }
-  return again();
+  return again() ?? taller();
 }

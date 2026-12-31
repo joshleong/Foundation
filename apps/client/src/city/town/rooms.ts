@@ -3,8 +3,9 @@
  * in its rooms, by what it is for. Homes have somewhere to sleep, to eat and to make things; a workshop its benches and
  * machines; a library its shelves; a station its counter. Its seats are where whoever is indoors is to be seen.
  */
-import { townDice, turned, type CityBuilding, type CityBuildingKind, type Pt } from "@foundation/protocol";
-import { FLOOR, raiseForm, type Glow, type Room } from "./forms";
+import { isStack, levelAt, levelsOf, townDice, turned, type CityBuilding, type CityBuildingKind, type Pt } from "@foundation/protocol";
+import { raiseForm } from "./forms";
+import { FLOOR, type Glow, type Room } from "./pieces";
 import { block, MAT, rod, Solid, straight, TAU, wall, type Drawn, type Site, type Skin } from "./kit";
 import { ball } from "./plants";
 
@@ -37,6 +38,8 @@ export interface Seat {
 }
 export interface Opened {
   id: string;
+  /** which of its floors */
+  level: number;
   /** what is above this is the lid */
   cut: number;
   solid: Drawn;
@@ -165,6 +168,8 @@ class Inside {
   }
   /** shelves with their back to a wall behind them, books on them */
   shelf(u: number, v: number, deg: number, w: number, both = false) {
+    // not across the way in from the lifts
+    if (this.room.open && !both && !deg) return;
     this.put(u, v, deg, (m) => {
       const d = both ? 0.56 : 0.32;
       block(m, 0, 0, 0, w, 0.04, 1.95, WOOD);
@@ -286,6 +291,12 @@ class Inside {
     });
     this.seat(u + (this.roll() - 0.5) * w * 0.5, v + 0.85, 180, "beds");
   }
+  /** a home shuts its door on the lobby of the lifts */
+  door(u: number) {
+    if (!this.room.open) return;
+    const [x, y] = [this.room.w / 2, -this.room.d / 2 - 0.1];
+    wall(this.s, { path: straight([x, y], [-x, y]), top: () => WALL + 0.4, thick: 0.14, step: 4, open: [{ s: x - u, w: 1, z: 0, h: 2.2, bare: true }], skin: PALE });
+  }
   /** a wall across the room at u, as high as the cut, a doorway in it near `gap` */
   part(u: number, gap: number) {
     const d = this.room.d + 0.3;
@@ -300,7 +311,8 @@ type Furnish = (i: Inside, w: number, d: number) => void;
 const home: Furnish = (i, w, d) => {
   const [nu, nv] = [Math.max(1, Math.round(w / 4.4)), Math.max(1, Math.round(d / 4.4))];
   const [cw, cd] = [w / nu, d / nv];
-  const kinds = nu * nv === 1 ? [i.roll() > 0.5 ? "make" : "sleep"] : ["sleep", "make", "eat", "rest", "make", "sleep", "rest", "eat"];
+  i.door(-w / 2 + (nu > 1 ? Math.floor(nu / 2) * cw : 0.8));
+  const kinds = nu * nv === 1 ? [["make", "eat", "sleep", "make", "rest"][Math.floor(i.roll() * 5)]] : ["sleep", "make", "eat", "rest", "make", "sleep", "rest", "eat"];
   for (let n = 0; n < Math.min(12, nu * nv); n++) {
     const [ku, kv] = [n % nu, Math.floor(n / nu)];
     const [u, v] = [(ku + 0.5) * cw - w / 2, (kv + 0.5) * cd - d / 2];
@@ -313,6 +325,7 @@ const home: Furnish = (i, w, d) => {
       if (cw > 2.9) i.shelf(u + a - 0.24, v - b * 0.15, 90, Math.min(1.5, cd * 0.42));
       if (cd > 3.3) i.rug(u + a * 0.1, v + b * 0.5, Math.min(0.85, a * 0.45));
       if (cd > 4) i.desk(u - a + 1, v + b - 0.7, 0);
+      else i.chair(u + a - 0.7, v + b - 0.6, 200, "table");
     } else if (is === "eat") {
       i.kitchen(u, v - b + 0.36, 0, Math.min(2.6, cw - 0.4));
       if (cd > 2.9) i.table(u, v + b * 0.4, Math.min(1.7, cw * 0.45), 0.8, cw > 3 ? 4 : 2);
@@ -332,10 +345,19 @@ const home: Furnish = (i, w, d) => {
   }
 };
 /** a gallery's room, too shallow for more than one thing along its wall */
-const nook = (i: Inside, w: number, d: number, n: number) => {
+const nook = (i: Inside, w: number, d: number, n: number, lived: boolean) => {
   i.light(0, 0, Math.min(3, w * 0.6), 0.85);
   const wide = Math.min(1.9, w - 0.5);
   const back = -d / 2;
+  if (!lived) {
+    if (n % 3 === 0) i.bench(0, back + 0.4, 0, wide);
+    if (n % 3 === 1) i.desk(0, back + 0.42, 180);
+    if (n % 3 === 2) {
+      i.shelf(0, back + 0.2, 0, wide);
+      i.seat(0, back + 0.9, 180, "shelf");
+    }
+    return;
+  }
   if (n % 4 === 0) i.bench(0, back + 0.4, 0, wide);
   if (n % 4 === 1) i.bed(0, back + 0.55, 90, 0.95);
   if (n % 4 === 2) i.kitchen(0, back + 0.36, 0, wide);
@@ -443,6 +465,22 @@ const waiting: Furnish = (i, w, d) => {
     i.seat(u + 3.7, v, 0, "wait", true);
   }
 };
+/** the ground floor of a tower: someone at a desk, and somewhere to wait for whoever comes down; beside it there is coffee */
+const lobby: Furnish = (i, w, d) => {
+  lights(i, w, d);
+  i.put(0, Math.min(d / 2 - 0.5, -d / 2 + 1.5), 0, (m) => {
+    block(m, 0, 0, 0, Math.min(3.6, w - 1.4), 0.7, 1.05, STONE);
+    block(m, 0, 0, 1.05, Math.min(3.8, w - 1.2), 0.8, 0.05, PALE);
+  });
+  i.seat(0, Math.min(d / 2 - 1.2, -d / 2 + 0.8), 0, "counter");
+  i.seat(Math.min(2.6, w / 2 - 0.6), Math.min(d / 2 - 0.4, -d / 2 + 2.4), 180, "table");
+  if (d > 5) for (const [n, [u, v]] of rows(w - 0.6, d - 3, 4.4, 3.4, 6).entries()) {
+    i.rug(u, v + 1.4, 1.2);
+    if (n % 2) i.sofa(u, v + 1.4, 180);
+    else i.table(u, v + 1.4, 1, 0.8, 2);
+  }
+  for (const k of [-1, 1]) i.pot(k * (w / 2 - 0.5), d / 2 - 0.5, 1.6);
+};
 /** behind a café's glass: its counter, and a few tables for when it rains */
 const cafe: Furnish = (i, w, d) => {
   lights(i, w, d);
@@ -460,29 +498,52 @@ const cafe: Furnish = (i, w, d) => {
 const BY: Record<CityBuildingKind, Furnish> = { cafe, home, hall, library, school: office, workshop, market, farm: growing, mill: workshop, quarry: workshop, works: workshop, tower: office, theatre: stage, monument: hall, station: waiting, airfield: waiting };
 
 /** the height a building is cut at: a little over a head, on the floor its room is on */
-export const cutOf = (b: CityBuilding) => (b.form?.kind === "lean" ? b.form.h * 0.42 + 0.34 + 1.85 : 2.5);
+export const cutOf = (b: CityBuilding, level = 0) => (b.form?.kind === "lean" ? b.form.h * 0.42 + 0.34 + 1.85 : 2.5 + (b.form ? levelAt(b.form, level) : 0));
 
-/** `running`: how many of its desks have a screen that is lit (computers.ts) */
-export function openUp(b: CityBuilding, running = 0): Opened | null {
-  const lit = { n: running };
+/** as many screens as are lit on a floor before the next one's are */
+const A_FLOOR = 6;
+/** the first floor anyone works or lives on: a tower's ground floor is its hall */
+const lowest = (b: CityBuilding) => (b.form && isStack(b.form.kind) && !OPEN_BELOW.includes(b.kind) ? 1 : 0);
+/** of these the ground floor is what they are for */
+const OPEN_BELOW: CityBuildingKind[] = ["market", "theatre", "station", "airfield"];
+/** which floor someone is on in a building: always the same one of it */
+export function floorOf(id: string, b: CityBuilding): number {
+  const from = lowest(b);
+  let n = 7;
+  for (const c of id + b.id) n = (n * 31 + c.charCodeAt(0)) >>> 0;
+  return b.form ? from + (n % (levelsOf(b.form) - from)) : 0;
+}
+/** how many screens are lit on a floor, of so many in the building: the lowest floors fill first */
+export function litOn(b: CityBuilding, level: number, running: number): number {
+  const n = level - lowest(b);
+  if (n < 0 || !b.form) return 0;
+  const rest = Math.max(0, running - n * A_FLOOR);
+  return level === levelsOf(b.form) - 1 ? rest : Math.min(A_FLOOR, rest);
+}
+
+/** `running`: how many computers run in it (computers.ts); `level`: which of its floors is looked at */
+export function openUp(b: CityBuilding, running = 0, level = 0): Opened | null {
+  const lit = { n: litOn(b, level, running) };
   if (!b.form || !opens(b)) return null;
-  const cut = cutOf(b);
-  const s: Site = { solid: new Solid(), glass: new Solid(), cut };
+  const cut = cutOf(b, level);
+  const s: Site = { solid: new Solid(), glass: new Solid(), cut, ...(levelsOf(b.form) > 1 ? { level } : {}) };
   s.solid.at(b.pos[0], b.pos[1], b.angle);
   s.glass.at(b.pos[0], b.pos[1], b.angle);
-  const r = raiseForm(s, b.form.kind, b.form, b.form.seed);
-  const roll = townDice(b.form.seed + 77);
+  const r = raiseForm(s, b.form);
+  const roll = townDice(b.form.seed + 77 + level * 13);
   const seats: Seat[] = [];
   const glows: Glow[] = r.glows.map((g) => {
     const [x, y] = turned(g.x, g.y, b.angle);
     return { ...g, x: b.pos[0] + x, y: b.pos[1] + y };
   });
+  const hallOf = [...(r.rooms ?? [])].sort((a, b) => b.w * b.d - a.w * a.d)[0];
   for (const [n, room] of (r.rooms ?? []).entries()) {
     if (room.w < 1.6 || room.d < 1.1) continue;
     s.cut = s.solid.cut = s.glass.cut = cut - room.z;
     const i = new Inside(s, b, room, roll, lit);
     if (!room.laid) s.solid.flat([-room.w / 2, -room.d / 2, 0.02], [room.w / 2, -room.d / 2, 0.02], [room.w / 2, room.d / 2, 0.02], [-room.w / 2, room.d / 2, 0.02], [0, 0, 1], FLOOR);
-    if (room.d < 2.3 && room.w < 6) nook(i, room.w, room.d, n + b.form.seed);
+    if (level < lowest(b)) (room === hallOf ? lobby : room.w * room.d > 22 && room.w > 3 ? cafe : lights)(i, room.w, room.d);
+    else if (room.d < 2.3 && room.w < 6) nook(i, room.w, room.d, n + b.form.seed + level, b.kind === "home");
     else BY[b.kind](i, room.w, room.d);
     seats.push(...i.seats);
     glows.push(...i.glows);
@@ -492,5 +553,5 @@ export function openUp(b: CityBuilding, running = 0): Opened | null {
   const rank = (q: Seat) => (first.includes(q.is) ? 0 : 1);
   const order = seats.map((q) => ({ q, at: roll() + rank(q) * 2 })).sort((x, y) => x.at - y.at).map((x) => x.q);
   const reach = Math.hypot(b.form.w, b.form.d) / 2;
-  return { id: b.id, cut, solid: s.solid.drawn(), glass: s.glass.triangles ? s.glass.drawn() : null, glows, seats: order, lamp: { x: b.pos[0], y: b.pos[1], z: cut, r: reach } };
+  return { id: b.id, level, cut, solid: s.solid.drawn(), glass: s.glass.triangles ? s.glass.drawn() : null, glows, seats: order, lamp: { x: b.pos[0], y: b.pos[1], z: cut, r: reach } };
 }

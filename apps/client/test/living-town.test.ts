@@ -1,7 +1,7 @@
 /** What a town is besides its houses (docs/cities.md): roads one crosses, pods that keep to them, trains that call at its station, roofs that open onto rooms, and a picture put together as a map is. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CITY_STREET_W, CITY_WORKS, deepOf, distToLine, doorstep, footways, inPolygon, lineLength, pointAlong, projectOf, spursOf, townForm, turned, type City, type Pt } from "@foundation/protocol";
+import { CITY_STREET_W, CITY_WORKS, deepOf, distToLine, doorstep, footways, inPolygon, levelAt, levelName, levelsOf, lineLength, pointAlong, projectOf, spursOf, townForm, turned, type City, type Pt } from "@foundation/protocol";
 import { layAll, type Box, type Way } from "../src/city/routes";
 import { heightOf, netsOf } from "../src/city/town/between";
 import { seatComputers } from "../src/city/town/computers";
@@ -97,6 +97,14 @@ test("every building with a door opens onto rooms that stay within its walls, wi
       assert.equal(Boolean(o), opens(b));
       if (!o) continue;
       assert.equal(o.cut, cutOf(b));
+      // and so does every floor over it: the same walls, cut higher
+      for (let n = 1; n < levelsOf(b.form!); n++) {
+        const up = openUp(b, 0, n)!;
+        assert.equal(up.level, n);
+        assert.ok(up.cut > levelAt(b.form!, n) + 2 && up.cut < levelAt(b.form!, n) + 3, `${b.name}: cut at a head`);
+        assert.ok(up.seats.length >= 1 && up.seats.every((s) => Math.abs(s.z - levelAt(b.form!, n)) < 0.2), `${c.id}: ${b.name}, ${levelName(n)}: seats on it`);
+        for (let k = 1; k < up.solid.position.length; k += 3) if (up.solid.position[k] > up.cut + 0.7) assert.fail(`${b.name}, ${levelName(n)}: something stands at ${up.solid.position[k]}`);
+      }
       assert.ok(o.solid.position.every(Number.isFinite), `${b.name}: a number that is none`);
       assert.ok(o.seats.length >= 2, `${c.id}: ${b.name} (${b.form!.kind}) has nowhere to be`);
       for (const s of o.seats) {

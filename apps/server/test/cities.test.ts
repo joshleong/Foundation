@@ -343,6 +343,26 @@ test("a town is built in by form, on its own ground, and a city is not", async (
   assert.equal(cityOf(b, card).buildings.length, now.buildings.length);
 });
 
+test("a building of storeys takes another's skin, roof and base, says how high it is and how one goes up, and nothing else takes them", async () => {
+  const b = grid();
+  const me = agent(b);
+  const card = (await run<{ id: string }>(me, "found_city", { name: "Highgate", section: "Harbour", work: "growing", seed: 5 })).id;
+  const before = cityOf(b, card);
+  const size = { w: 20, d: 18, h: 32 };
+  const free = (() => {
+    for (let y = 40; y < 200; y += 3) for (let x = 16; x < 224; x += 3) if (!P.siteProblem(before, { pos: [x, y], angle: 0, parts: P.formParts(P.townForm("tower", 1, { w: 26, d: 26, h: 32 })) })) return [x, y] as [number, number];
+    throw new Error("no room");
+  })();
+  const { built } = await build(me, card, [{ type: "building", kind: "tower", name: "Mixed", at: free, angle: 0, form: { kind: "tower", ...size, make: { skin: "glass", crown: "planks" } } }]);
+  const form = cityOf(b, card).buildings.find((x) => x.id === built[0].id)!.form!;
+  assert.deepEqual(form.make, { skin: "glass", crown: "planks" });
+  const read = await run<{ buildings: Array<{ id: string; storeys?: string }> }>(me, "read_city", { card });
+  assert.equal(read.buildings.find((x) => x.id === built[0].id)!.storeys, P.storeyWords(form));
+  assert.match(P.storeyWords(form), /^\d+ storeys, \d+ lifts? and \d+ stairs?/);
+  await assert.rejects(build(me, card, [{ type: "building", kind: "home", name: "Low", at: free, form: { kind: "cottage", make: { skin: "glass" } } }]), /only a building of several storeys/);
+  await assert.rejects(build(me, card, [{ type: "building", kind: "tower", name: "Odd", at: free, form: { kind: "tower", make: { skin: "gold" } } }]), /invalid/i);
+});
+
 test("agents settled in a town are each given a home and a place of work, spread through it", async () => {
   const b = grid();
   const card = (await run<{ id: string }>(person(b), "found_city", { name: "Studio", section: "Harbour", work: "design", seed: 4 })).id;

@@ -1,5 +1,8 @@
 /** Towns for #/design and the tests: what `found_city` lays out for a kind of work, with people in it, and one that is only a sheet of every form. Nothing here is on a board. */
-import { formParts, generateTown, placeCitizen, TOWN_FORM_KINDS, TOWN_FORMS, TOWN_WORKS, townForm, type City, type CityWho, type CityWork } from "@foundation/protocol";
+import {
+  formParts, generateTown, placeCitizen, TOWN_BASES, TOWN_CROWNS, TOWN_FORM_KINDS, TOWN_FORMS, TOWN_SKINS, TOWN_WORKS, townForm,
+  type City, type CityWho, type CityWork, type TownForm,
+} from "@foundation/protocol";
 
 const by: CityWho = { name: "Astra", kind: "agent", citizen: "astra" };
 const PEOPLE = ["Astra", "Opus", "Tern", "Marlow", "Ines", "Kite", "Rowan", "Sable", "Juno", "Wick"];
@@ -26,19 +29,23 @@ export function modelTown(work: CityWork, seed: number, people = 8): City {
   return city;
 }
 
-/** every form there is, in rows */
+/** every form there is, in rows, then one tower with each skin and four of the roofs, to see its parts change places */
 export function formsCity(): City {
-  const at = (i: number): [number, number] => [32 + (i % 4) * 58, 34 + Math.floor(i / 4) * 52];
+  const kinds: Array<{ name: string; form: TownForm }> = [
+    ...TOWN_FORM_KINDS.map((kind, i) => ({ name: TOWN_FORMS[kind].label, form: townForm(kind, i + 1) })),
+    ...TOWN_SKINS.map((skin, i) => ({ name: `Tower, ${skin}`, form: { ...townForm("tower", 3), make: { skin, crown: TOWN_CROWNS[i * 2 + 1], base: TOWN_BASES[i] } } })),
+  ];
+  // a row of tall ones stands further from the one behind it
+  const rows: number[] = [];
+  for (let i = 0; i < kinds.length; i += 4) rows.push((rows.at(-1) ?? -18) + Math.max(52, ...kinds.slice(i, i + 4).map((k) => k.form.h * 1.5 + 34)));
+  const at = (i: number): [number, number] => [32 + (i % 4) * 58, rows[Math.floor(i / 4)]];
   return {
     ...modelTown("care", 1, 0),
     id: "town-forms",
-    head: { is: "city", by, at: START, work: "care", deep: 34 + Math.ceil(TOWN_FORM_KINDS.length / 4) * 52 },
+    head: { is: "city", by, at: START, work: "care", deep: Math.round(rows.at(-1)! + 40) },
     streets: [],
     lands: [],
-    buildings: TOWN_FORM_KINDS.map((kind, i) => {
-      const form = townForm(kind, i + 1);
-      return { is: "building" as const, id: `f${i}`, by, at: START + i, kind: "hall" as const, name: TOWN_FORMS[kind].label, pos: at(i), angle: -32, form, parts: formParts(form) };
-    }),
+    buildings: kinds.map(({ name, form }, i) => ({ is: "building" as const, id: `f${i}`, by, at: START + i, kind: "hall" as const, name, pos: at(i), angle: -32, form, parts: formParts(form) })),
   };
 }
 

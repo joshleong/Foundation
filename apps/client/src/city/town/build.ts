@@ -4,7 +4,8 @@
  */
 import { distToLine, inPolygon, lineLength, partAt, pointAlong, ROAD, cityGround, TOWN_FORMS, TOWN_W, TOWN_WORKS, townDice, turned, type City, type Pt } from "@foundation/protocol";
 import { hash } from "../plan";
-import { raiseForm, type Glow, type Tree } from "./forms";
+import { raiseForm } from "./forms";
+import type { Glow, Tree } from "./pieces";
 import { raiseSite, stepOf } from "./site";
 import { Solid, TAU, type Drawn } from "./kit";
 import { layRise, layWater, type Rise } from "./land";
@@ -93,7 +94,7 @@ export function* buildTown(c: City, now = Date.now()): Generator<void, TownModel
     solid.at(b.pos[0], b.pos[1], b.angle);
     glass.at(b.pos[0], b.pos[1], b.angle);
     const stage = stepOf(b, now);
-    const r = stage === null ? raiseForm({ solid, glass }, b.form.kind, b.form, b.form.seed) : raiseSite({ solid, glass }, b, stage);
+    const r = stage === null ? raiseForm({ solid, glass }, b.form) : raiseSite({ solid, glass }, b, stage);
     const put = <T extends { x: number; y: number }>(q: T): T => {
       const [x, y] = turned(q.x, q.y, b.angle);
       return { ...q, x: b.pos[0] + x, y: b.pos[1] + y };

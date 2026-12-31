@@ -56,7 +56,7 @@ test("a form stays on its ground and under its height, at every size, in numbers
     for (const [i, size] of [TOWN_FORMS[kind].least, TOWN_FORMS[kind].size, TOWN_FORMS[kind].most].entries()) {
       const f = townForm(kind, 40 + i, { w: size[0], d: size[1], h: size[2] });
       const site = { solid: new Solid(), glass: new Solid() };
-      raiseForm(site, kind, f, f.seed);
+      raiseForm(site, f);
       for (const d of [site.solid.drawn(), site.glass.drawn()]) {
         assert.ok(d.position.every(Number.isFinite) && d.normal.every(Number.isFinite), `${kind}: a number that is none`);
         let [x, y, z] = [0, 0, 0];

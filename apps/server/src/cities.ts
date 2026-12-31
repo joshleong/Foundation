@@ -51,6 +51,8 @@ import {
   generateTown,
   hobbyOf,
   isOffice,
+  isHigher,
+  isStack,
   nextWorks,
   raiseTime,
   reachOf,
@@ -61,7 +63,11 @@ import {
   projectOf,
   TOWN_CARD_W,
   TOWN_FORM_KINDS,
+  storeyWords,
+  TOWN_BASES,
+  TOWN_CROWNS,
   TOWN_FORMS,
+  TOWN_SKINS,
   TOWN_H,
   TOWN_W,
   TOWN_STREETS,
@@ -146,7 +152,7 @@ const itemSchema = z.discriminatedUnion("type", [
     name: Name,
     at,
     angle: z.number().min(-360).max(360).optional(),
-    form: z.object({ kind: z.enum(TOWN_FORM_KINDS), w: z.number().min(6).max(50).optional(), d: z.number().min(6).max(40).optional(), h: z.number().min(1).max(66).optional(), seed: z.number().int().min(0).max(999_999).optional() }).optional(),
+    form: z.object({ kind: z.enum(TOWN_FORM_KINDS), w: z.number().min(6).max(50).optional(), d: z.number().min(6).max(40).optional(), h: z.number().min(1).max(66).optional(), seed: z.number().int().min(0).max(999_999).optional(), make: z.object({ skin: z.enum(TOWN_SKINS), crown: z.enum(TOWN_CROWNS), base: z.enum(TOWN_BASES) }).partial().optional() }).optional(),
     parts: z.array(partSchema).max(MAX_CITY_PARTS).optional(),
     why: Str(280).optional(),
     project: Name.optional(),
@@ -227,7 +233,9 @@ function made(i: ItemIn, city: City, who: CityWho, now: number): Exclude<CityEnt
   const base = { id: uid("cty"), by: who, at: now };
   if (i.type === "building") {
     if (city.head.work) {
-      const form = townForm(i.form?.kind ?? FORM_OF[i.kind], i.form?.seed ?? city.buildings.length * 131 + Math.round(i.at[0] * 7 + i.at[1]), i.form);
+      const sized = townForm(i.form?.kind ?? FORM_OF[i.kind], i.form?.seed ?? city.buildings.length * 131 + Math.round(i.at[0] * 7 + i.at[1]), i.form);
+      if (i.form?.make && !isStack(sized.kind)) throw new HttpError(400, `“${i.name}”: only a building of several storeys is put together from parts.`);
+      const form = i.form?.make ? { ...sized, make: i.form.make } : sized;
       const b = { is: "building" as const, ...base, kind: i.kind, name: i.name, pos: i.at as Pt, angle: i.angle ?? toPath(city, i.at as Pt), form, parts: formParts(form), project: i.project, why: i.why || undefined };
       const no = siteProblem(city, b);
       if (no) throw new HttpError(400, `“${i.name}” can't stand there: ${no}. It is ${form.w} m wide and ${form.d} m deep.`);
@@ -298,14 +306,14 @@ function grow(boardId: string, card: string, who: CityWho, after: CityDeed): { g
   const next = nextWorks(city, standingIn(boardId, city), now);
   if (!next) return {};
   const form = next.is === "new" ? next.b.form : next.form;
-  const raise = { by: who, at: now, until: now + Math.round(raiseTime(form) / PACE), after };
+  const raise = { by: who, at: now, until: now + Math.round(raiseTime(form, next.is === "again" ? next.of.form : undefined) / PACE), after };
   const b: CityBuilding = next.is === "new" ? { is: "building", id: uid("cty"), by: who, at: now, ...next.b, parts: formParts(form), raise } : { ...next.of, form, parts: formParts(form), raise: { ...raise, was: next.of.form } };
   editBoard(boardId, "agent", (doc) => {
     const map = boardMaps(doc).cities;
     map.set(cityKey(card, b.id), JSON.parse(JSON.stringify(b)) as CityEntry);
     map.set(card, { ...city.head, spent: (city.head.spent ?? 0) + next.cost });
   });
-  return { grew: next.is === "new" ? `The town has begun to raise “${b.name}”.` : `The town has begun to build “${b.name}” again, larger.` };
+  return { grew: next.is === "new" ? `The town has begun to raise “${b.name}”.` : isHigher(next.of.form!, form) ? `The town has begun to build “${b.name}” higher: ${storeyWords(form)}.` : `The town has begun to build “${b.name}” again, larger.` };
 }
 
 const LIST = { land: "lands", street: "streets", district: "districts", building: "buildings" } as const;
@@ -361,7 +369,7 @@ export function describeCity(boardId: string, cardId: string, forCitizen?: strin
     lands: city.lands.map((l) => ({ id: l.id, kind: l.kind, name: l.name, shape: l.shape, width: l.width, by: l.by.name })),
     streets: city.streets.map((s) => ({ id: s.id, kind: s.kind, name: s.name, line: s.line, by: s.by.name })),
     districts: city.districts.map((d) => ({ id: d.id, name: d.name, use: d.use, shape: d.shape, angle: d.angle, height: d.height, why: d.why, by: d.by.name })),
-    buildings: city.buildings.map((b) => ({ id: b.id, kind: b.kind, name: b.name, at: b.pos, angle: b.angle, ...(b.form ? { form: b.form, project: projectOf(city, b.id) ?? undefined } : { parts: b.parts.length }), why: b.why, by: b.by.name })),
+    buildings: city.buildings.map((b) => ({ id: b.id, kind: b.kind, name: b.name, at: b.pos, angle: b.angle, ...(b.form ? { form: b.form, storeys: storeyWords(b.form) || undefined, project: projectOf(city, b.id) ?? undefined } : { parts: b.parts.length }), why: b.why, by: b.by.name })),
     ...cityGoods(city),
     ...around(boardId, city),
     ...(own.length ? { your_memories: own.map(memory) } : {}),
@@ -469,7 +477,7 @@ export function cityTools({ addPanel, touch }: Helpers): BoardTool[] {
         `street {kind: avenue (${CITY_STREET_W.avenue} m) | highway (${CITY_STREET_W.highway} m) | rail (${CITY_STREET_W.rail} m), name, line: points}; it bridges water, and may leave over the edge. ` +
         "district {name, shape, use: homes | mixed | work | industry | garden, angle: its street grid's turn, block: [along, across] between streets, height: [least, most], peak: where it is tallest, density 0.2 to 1, why}: its blocks and houses are drawn from these numbers, and give way to water, parks, streets and buildings. " +
         `building {kind: ${CITY_BUILDING_KINDS.join(" | ")}, name, at, angle, parts, why, home: true to live in it}: a landmark you mass yourself, up to ${MAX_CITY_PARTS} parts, each {shape: ${CITY_PART_SHAPES.join(" | ")}, w along x, d along y, h high, x and y from the building's centre, z it stands on, turn}. box, round, gable, dome and spire are single solids. The others are whole forms that bring their own detail: terrace (planted steps, facing its low y side), stack (homes hung over a garden, 30 m or more), fins (a row of tall blades, wide and shallow), frame (a square gateway stepped inwards along y), vault (a long hall with round skylights along x), drum (a ribbed wall with a park on top), hoop (a standing ring; a few of different sizes make a garden) and rise (a slender white tower on a wide root, 5 times as high as wide). Few, large and calm reads best, with open ground, trees and water round them: design it. Without parts it is a plain block. A building can't stand in water, on a street or on another building. ` +
-        `In a town (read_city says its work) it is simpler: street kind is path (${CITY_STREET_W.path} m), road (${CITY_STREET_W.road} m: from the edge it is driven only as far as its stop, and past that it is a broad walk) or track (${CITY_STREET_W.track} m, a railway), land may also be a quarter (a neighbourhood, by its name), there are no districts, and a building takes a form instead of parts, {kind, name, at, project: what is worked on in it, when it is an office, form: {kind: ${TOWN_FORM_KINDS.join(" | ")}, w, d, h, seed}, angle: left out, its door turns to the nearest path or walk}; read_city lists what each form is and its size, and a tree well belongs where paths leave room. Good towns begin with land and streets, then districts that follow them, then landmarks where streets meet, end or open.`,
+        `In a town (read_city says its work) it is simpler: street kind is path (${CITY_STREET_W.path} m), road (${CITY_STREET_W.road} m: from the edge it is driven only as far as its stop, and past that it is a broad walk) or track (${CITY_STREET_W.track} m, a railway), land may also be a quarter (a neighbourhood, by its name), there are no districts, and a building takes a form instead of parts, {kind, name, at, project: what is worked on in it, when it is an office, form: {kind: ${TOWN_FORM_KINDS.join(" | ")}, w, d, h, seed, make}, angle: left out, its door turns to the nearest path or walk}; read_city lists what each form is and its size; one of several storeys (tower, twin, gate, ramp, fold, split, terrace) gets as many as its h allows, with the lifts and stairs they need, and make: {skin: ${TOWN_SKINS.join(" | ")}, crown: ${TOWN_CROWNS.join(" | ")}, base: ${TOWN_BASES.join(" | ")}} gives it another's parts; a tree well belongs where paths leave room. Good towns begin with land and streets, then districts that follow them, then landmarks where streets meet, end or open.`,
       schema: z.object({ card: cardArg, items: z.array(itemSchema).min(1).max(40), request_id }),
       write: true,
       run: async (ctx: ToolCtx, i: { card: string; items: ItemIn[] }) => {
