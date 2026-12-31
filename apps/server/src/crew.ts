@@ -632,6 +632,8 @@ export function describeStep(name: string, input: Record<string, unknown>, board
       const first = typeof items[0]?.name === "string" ? items[0].name.slice(0, 40) : "";
       return items.length > 1 ? `building “${first}” and ${items.length - 1} more` : `building “${first}”`;
     }
+    case "set_city_project":
+      return input.project ? `putting “${q("project")}” on the desks` : "clearing a desk";
     case "remember_in_city":
       return "keeping a memory";
     case "keep_custom":
@@ -648,7 +650,7 @@ export function stepTarget(boardId: string, name: string, input: Record<string, 
   const s = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : undefined);
   if (name === "connect") return resolveTarget(boardId, s("to_panel"));
   if (name === "bring_view") return null; // the tool aims itself
-  if (name.endsWith("_city") || name === "keep_custom") return resolveTarget(boardId, s("card") ?? s("section") ?? null);
+  if (name.endsWith("_city") || name === "keep_custom" || name === "set_city_project") return resolveTarget(boardId, s("card") ?? s("section") ?? null);
   if (name === "link_cities") return resolveTarget(boardId, s("to"));
   if (name === "machine_run" || name.startsWith("desktop_")) {
     // by card id, or by the machine's name

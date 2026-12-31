@@ -1,7 +1,7 @@
 /** What grows in a town and who walks in it, each built once and stood many times over: three kinds of tree, a low bush, and a figure 1.75 m high. */
 import { dice } from "../plan";
 import { MAT, norm, rod, Solid, TAU, type Drawn, type P3, type Skin } from "./kit";
-import type { TreeKind } from "./forms";
+import type { TreeKind } from "./pieces";
 
 const BARK: Skin = { mat: MAT.bark };
 const LEAF: Skin = { mat: MAT.leaf };

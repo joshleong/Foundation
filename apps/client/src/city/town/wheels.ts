@@ -1,35 +1,65 @@
-/** What runs in a town, as solids in its own hand: three small cars, and a train's end and middle. Each lies along +x, its middle at nought. */
+/** What runs in a town, as solids in its own hand: a pod with its doors shut, ajar and open; a train's end and middle; and the barrier where the two cross. Each lies along +x, its middle at nought. */
 import { block, lerp, MAT, rod, sheet, Solid, stops, surf, type Drawn, type P3, type Skin } from "./kit";
 
-export const CAR = { long: 4.1, wide: 1.8 };
+export const POD = { long: 4.2, wide: 1.76, high: 2.3 };
 /** a train: how many cars, how far apart their middles are, and how wide and high they are, metres */
 export const TRAIN = { cars: 3, long: 15, wide: 2.9, high: 3.7 };
-export type Wheels = "pale" | "grey" | "dark" | "end" | "middle";
-export const WHEELS: readonly Wheels[] = ["pale", "grey", "dark", "end", "middle"];
+export type Wheels = "pod" | "ajar" | "open" | "up" | "lifting" | "down" | "end" | "middle";
+export const WHEELS: readonly Wheels[] = ["pod", "ajar", "open", "up", "lifting", "down", "end", "middle"];
 
 const DARK: Skin = { mat: MAT.dark };
 /** how far inside a rounded box a point is */
 const round = (x: number, y: number, a: number, b: number, p: number) => (1 - (Math.abs(x / a) ** p + Math.abs(y / b) ** p) ** (1 / p)) * Math.min(a, b);
-/** a tapering ring from one rounded box up to a smaller one: a car's glass */
-function band(m: Solid, lo: [number, number, number, number], hi: [number, number, number, number], p: number, skin: Skin) {
-  const at = (a: number, v: number): P3 => {
-    const [c, s] = [Math.cos(a), Math.sin(a)];
-    const r = 1 / (Math.abs(c) ** p + Math.abs(s) ** p) ** (1 / p);
-    const [x0, a0, b0, z] = lo.map((q, i) => lerp(q, hi[i], v));
-    return [x0 + c * r * a0, s * r * b0, z];
-  };
-  surf(m, { us: stops(0, Math.PI * 2, 0.16), vs: [0, 1], at, from: () => [0, 0, -2], skin });
-}
-
-function car(body: Skin): Solid {
+/** a pod: a small bus with no driver and neither front nor back, so it goes off the way it came. Its doors are on both sides, two leaves that slide apart */
+function pod(ajar: number): Solid {
   const m = new Solid();
-  const [a, b] = [CAR.long / 2, CAR.wide / 2];
-  // the body, a pebble pressed flat, and the cabin set back on it
-  const low = (x: number, y: number) => 0.62 + 0.2 * (1 - (x / a) ** 4) * (1 - 0.35 * (y / b) ** 4) - 0.05 * Math.max(0, x / a);
-  sheet(m, { xs: stops(-a, a, 0.14), ys: stops(-b, b, 0.14), top: low, under: () => 0.24, inside: (x, y) => round(x, y, a, b, 4.5), skin: body });
-  band(m, [-0.22, 1.42, 0.8, 0.74], [-0.38, 0.92, 0.66, 1.3], 4, DARK);
-  sheet(m, { xs: stops(-1.32, 0.56, 0.12), ys: stops(-0.67, 0.67, 0.12), top: (x, y) => 1.4 - 0.05 * ((x + 0.38) / 0.92) ** 2 - 0.04 * (y / 0.66) ** 2, thick: 0.1, inside: (x, y) => round(x + 0.38, y, 0.94, 0.68, 4), skin: body });
-  for (const x of [-1.25, 1.27]) for (const k of [-1, 1]) rod(m, [x, k * (b - 0.2), 0.33], [x, k * (b + 0.015), 0.33], 0.33, DARK, 14);
+  const [a, b, h] = [POD.long / 2, POD.wide / 2, POD.high];
+  const [lo, hi] = [0.62, h - 0.42];
+  const door = 0.78;
+  const body: Skin = { mat: MAT.paper, tone: 1.04 };
+  // the sill it stands on, and the roof over it, both one pebble seen from above
+  sheet(m, { xs: stops(-a, a, 0.14), ys: stops(-b, b, 0.14), top: () => lo, under: () => 0.2, inside: (x, y) => round(x, y, a, b, 5), skin: body });
+  sheet(m, { xs: stops(-a, a, 0.14), ys: stops(-b, b, 0.14), top: (x, y) => h - 0.14 * (x / a) ** 4 - 0.1 * (y / b) ** 4, under: () => hi, inside: (x, y) => round(x, y, a * 0.99, b * 0.99, 5), skin: body });
+  // glass between them, but for the doorway
+  const wall = 0.05;
+  const [ga, gb] = [a - wall, b - wall];
+  const p = 5;
+  const at = (x: number, k: number): number => k * gb * Math.max(0, 1 - Math.abs(x / ga) ** p) ** (1 / p);
+  const open = door * ajar;
+  for (const k of [-1, 1]) {
+    const xs = stops(-ga, ga, 0.12, [-door - open, -open, open, door + open]);
+    for (let i = 1; i < xs.length; i++) {
+      const [x0, x1] = [xs[i - 1], xs[i]];
+      const mid = (x0 + x1) / 2;
+      if (Math.abs(mid) < open) continue;
+      const leaf = Math.abs(mid) < door + open;
+      // a leaf that is open stands a hand out from the side, as a bus's do
+      const out = leaf && ajar ? k * 0.07 : 0;
+      const [y0, y1] = [at(x0, k) + out, at(x1, k) + out];
+      const l = Math.hypot(x1 - x0, y1 - y0) || 1;
+      m.flat([x0, y0, lo], [x1, y1, lo], [x1, y1, hi], [x0, y0, hi], [(-k * (y1 - y0) * k) / l, (k * (x1 - x0)) / l, 0], DARK);
+    }
+    // the leaves' edges
+    for (const x of [-door - open, -open, open, door + open]) block(m, x, at(x, k) + (ajar ? k * 0.07 : 0), lo, 0.05, 0.05, hi - lo, body);
+  }
+  // inside: a floor, two benches that face each other, and a light over them
+  if (ajar) {
+    block(m, 0, 0, lo, 2 * ga * 0.94, 2 * gb * 0.9, 0.03, { mat: MAT.stone, tone: 1.2 });
+    for (const k of [-1, 1]) {
+      block(m, k * (ga - 0.42), 0, lo, 0.5, 2 * gb * 0.8, 0.42, { mat: MAT.metal });
+      block(m, k * (ga - 0.2), 0, lo + 0.4, 0.1, 2 * gb * 0.8, 0.55, { mat: MAT.metal });
+    }
+  }
+  for (const x of [-a + 0.75, a - 0.75]) for (const k of [-1, 1]) rod(m, [x, k * (b - 0.24), 0.3], [x, k * (b - 0.03), 0.3], 0.3, DARK, 14);
+  return m;
+}
+/** a barrier: its post, and an arm that lies along +x when it is down */
+function barrier(up: number): Solid {
+  const m = new Solid();
+  block(m, 0, 0, 0, 0.34, 0.34, 1.02, { mat: MAT.metal });
+  const [c, s] = [Math.cos((up * 80 * Math.PI) / 180), Math.sin((up * 80 * Math.PI) / 180)];
+  const at = (d: number): P3 => [d * c, 0, 0.92 + d * s];
+  for (let i = 0; i < 6; i++) rod(m, at(-0.4 + i * 0.52), at(-0.4 + (i + 1) * 0.52), 0.065, i % 2 ? DARK : { mat: MAT.paper, tone: 1.06 }, 6);
   return m;
 }
 
@@ -73,9 +103,10 @@ function coach(end: boolean): Solid {
   return m;
 }
 
+const MAKE: Record<Wheels, () => Solid> = { pod: () => pod(0), ajar: () => pod(0.45), open: () => pod(1), up: () => barrier(1), lifting: () => barrier(0.5), down: () => barrier(0), end: () => coach(true), middle: () => coach(false) };
 const made = new Map<Wheels, Drawn>();
 export function wheels(kind: Wheels): Drawn {
   let d = made.get(kind);
-  if (!d) made.set(kind, (d = (kind === "end" || kind === "middle" ? coach(kind === "end") : car(kind === "pale" ? { mat: MAT.paper, tone: 1.04 } : kind === "grey" ? { mat: MAT.metal, tone: 0.95 } : { mat: MAT.frame, tone: 1.3 })).drawn()));
+  if (!d) made.set(kind, (d = MAKE[kind]().drawn()));
   return d;
 }

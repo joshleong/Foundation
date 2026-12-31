@@ -548,6 +548,7 @@ export const SectionView = memo(function SectionView({
         (dropping ? " dropping" : "") +
         (expanded ? " expanded" : "") +
         (isGrid ? " is-grid" : "") +
+        (objects.length > 0 && objects.every((o) => isPanel(o) && o.panel === "city") ? " is-land" : "") +
         (isOpen ? " is-open" : "") +
         (mini ? " is-mini" : "") +
         (chromeOpen ? " is-chrome-open" : "") +

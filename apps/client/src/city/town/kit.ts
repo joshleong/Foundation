@@ -96,6 +96,10 @@ export class Solid {
     this.s = Math.sin(a);
     return this;
   }
+  /** where it stands now, and how it is turned: for a piece set down inside another (`turned`) */
+  get frame() {
+    return { x: this.ox, y: this.oy, z: this.oz, deg: (Math.atan2(this.s, this.c) * 180) / Math.PI };
+  }
   get triangles() {
     return this.pos.n / 9;
   }
@@ -143,6 +147,18 @@ export interface Site {
   glass: Solid;
   /** opened: nothing is made above this, and what it goes through is shown cut (rooms.ts) */
   cut?: number;
+  /** opened: the floor that is looked at */
+  level?: number;
+}
+
+/** make a piece in a frame of its own: at x, y of the building's, turned by so much */
+export function turned(b: Site, x: number, y: number, deg: number, make: () => void) {
+  const had = b.solid.frame;
+  const a = (had.deg * Math.PI) / 180;
+  const [px, py] = [had.x + x * Math.cos(a) - y * Math.sin(a), had.y + x * Math.sin(a) + y * Math.cos(a)];
+  for (const m of [b.solid, b.glass]) m.at(px, py, had.deg + deg, had.z);
+  make();
+  for (const m of [b.solid, b.glass]) m.at(had.x, had.y, had.deg, had.z);
 }
 
 export const norm = (v: P3): P3 => {

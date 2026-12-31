@@ -22,7 +22,7 @@ import {
   cityWorks,
   inPolygon,
   partAt,
-  TOWN_WORKS,
+  standingOf, TOWN_WORKS,
   uid,
   type City,
   type CityBuilding,
@@ -38,7 +38,7 @@ import { getState, type PanelMeta } from "../state/store";
 import { toast, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { CitySide, count, HoverName, list } from "./CitySide";
-import { useCity, useWays, type WayOut } from "./cities";
+import { reachOfTown, useCity, useWays, type WayOut } from "./cities";
 import { CityPlate, type Look, type PlateHandle } from "./CityPlate";
 import { lens } from "./draw";
 import type { Standing } from "./scene3d";
@@ -76,7 +76,7 @@ export function CityFace({ city, name, ways, onEnter }: { city: City; name: stri
         <div className="city-title">
           <b>{name}</b>
           <span>
-            {city.head.work ? TOWN_WORKS[city.head.work].label : cityAge(city)}
+            {city.head.work ? `${standingOf(city, reachOfTown(city, ways.length)).name}${city.head.work === "capital" ? "" : ` of ${TOWN_WORKS[city.head.work].label.toLowerCase()}`}` : cityAge(city)}
             {city.citizens.length > 0 && ` · ${count(city.citizens.length, "citizen")}`}
             {goods.makes.length > 0 && ` · makes ${list(goods.makes)}`}
           </span>

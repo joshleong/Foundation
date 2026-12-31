@@ -3,8 +3,9 @@
  * in its rooms, by what it is for. Homes have somewhere to sleep, to eat and to make things; a workshop its benches and
  * machines; a library its shelves; a station its counter. Its seats are where whoever is indoors is to be seen.
  */
-import { townDice, turned, type CityBuilding, type CityBuildingKind, type Pt } from "@foundation/protocol";
-import { FLOOR, raiseForm, type Glow, type Room } from "./forms";
+import { isStack, levelAt, levelsOf, townDice, turned, type CityBuilding, type CityBuildingKind, type Pt } from "@foundation/protocol";
+import { raiseForm } from "./forms";
+import { FLOOR, type Glow, type Room } from "./pieces";
 import { block, MAT, rod, Solid, straight, TAU, wall, type Drawn, type Site, type Skin } from "./kit";
 import { ball } from "./plants";
 
@@ -37,6 +38,8 @@ export interface Seat {
 }
 export interface Opened {
   id: string;
+  /** which of its floors */
+  level: number;
   /** what is above this is the lid */
   cut: number;
   solid: Drawn;
@@ -56,6 +59,7 @@ const DARK: Skin = { mat: MAT.dark };
 const METAL: Skin = { mat: MAT.metal };
 const CLOTH: Skin = { mat: MAT.frame, tone: 0.95 };
 const LEAF: Skin = { mat: MAT.leaf };
+const SCREEN: Skin = { mat: MAT.paper, tone: 1.5 };
 
 const WALL = 2.45;
 /** what stands on ground of its own is only raised, never opened: there is no inside to a tree well */
@@ -66,7 +70,7 @@ class Inside {
   readonly glows: Glow[] = [];
   private at0: Pt;
   private deg: number;
-  constructor(private s: Site, b: CityBuilding, private room: Room, readonly roll: () => number) {
+  constructor(private s: Site, b: CityBuilding, private room: Room, readonly roll: () => number, /** its screens that are lit, counted down */ private lit: { n: number }) {
     const [x, y] = turned(room.x, room.y, b.angle);
     this.at0 = [b.pos[0] + x, b.pos[1] + y];
     this.deg = b.angle + room.turn;
@@ -131,20 +135,41 @@ class Inside {
   }
   /** a desk one sits at, looking towards `deg`: its screen lit */
   desk(u: number, v: number, deg: number) {
+    const on = this.lit.n-- > 0;
     this.put(u, v, deg, (m, g) => {
       block(m, 0, 0, 0.7, 1.5, 0.72, 0.045, WOOD);
       for (const x of [-0.7, 0.7]) block(m, x, 0, 0, 0.04, 0.64, 0.7, IRON);
       block(m, 0, 0.18, 0.74, 0.7, 0.035, 0.44, DARK);
-      g.flat([0.32, 0.155, 0.79], [-0.32, 0.155, 0.79], [-0.32, 0.155, 1.14], [0.32, 0.155, 1.14], [0, -1, 0], DARK);
+      // a computer that is running glows, as a window does, with lines of its page on it; any other is dark
+      (on ? g : m).flat([0.32, 0.155, 0.79], [-0.32, 0.155, 0.79], [-0.32, 0.155, 1.14], [0.32, 0.155, 1.14], [0, -1, 0], DARK);
+      if (on) {
+        for (let i = 0; i < 5; i++) m.flat([0.27, 0.145, 1.06 - i * 0.055], [0.27 - 0.16 - this.roll() * 0.34, 0.145, 1.06 - i * 0.055], [0.27 - 0.16 - this.roll() * 0.34, 0.145, 1.085 - i * 0.055], [0.27, 0.145, 1.085 - i * 0.055], [0, -1, 0], SCREEN);
+      }
       block(m, 0, -0.12, 0.745, 0.42, 0.14, 0.015, METAL);
       if (this.roll() > 0.4) block(m, 0.56, 0.05, 0.745, 0.24, 0.3, 0.03 + this.roll() * 0.1, PALE);
       if (this.roll() > 0.6) rod(m, [-0.58, 0.16, 0.74], [-0.58, 0.16, 0.86], 0.05, STONE, 8);
     });
     const [x, y] = turned(0, -0.62, deg);
+    if (on) {
+      const [p, q] = turned(0, -0.3, deg);
+      this.light(u + p, v + q, 1.5, 1.1);
+    }
     this.chair(u + x, v + y, deg, "desk");
+  }
+  /** machines in a rack, their lamps down the front */
+  rack(u: number, v: number) {
+    this.put(u, v, 0, (m) => {
+      block(m, 0, 0, 0, 0.7, 0.8, 1.95, DARK);
+      for (let z = 0.14; z < 1.8; z += 0.17) {
+        block(m, 0, 0.41, z, 0.6, 0.02, 0.12, METAL);
+        block(m, 0.22, 0.425, z + 0.045, 0.05, 0.012, 0.03, SCREEN);
+      }
+    });
   }
   /** shelves with their back to a wall behind them, books on them */
   shelf(u: number, v: number, deg: number, w: number, both = false) {
+    // not across the way in from the lifts
+    if (this.room.open && !both && !deg) return;
     this.put(u, v, deg, (m) => {
       const d = both ? 0.56 : 0.32;
       block(m, 0, 0, 0, w, 0.04, 1.95, WOOD);
@@ -266,6 +291,12 @@ class Inside {
     });
     this.seat(u + (this.roll() - 0.5) * w * 0.5, v + 0.85, 180, "beds");
   }
+  /** a home shuts its door on the lobby of the lifts */
+  door(u: number) {
+    if (!this.room.open) return;
+    const [x, y] = [this.room.w / 2, -this.room.d / 2 - 0.1];
+    wall(this.s, { path: straight([x, y], [-x, y]), top: () => WALL + 0.4, thick: 0.14, step: 4, open: [{ s: x - u, w: 1, z: 0, h: 2.2, bare: true }], skin: PALE });
+  }
   /** a wall across the room at u, as high as the cut, a doorway in it near `gap` */
   part(u: number, gap: number) {
     const d = this.room.d + 0.3;
@@ -280,7 +311,8 @@ type Furnish = (i: Inside, w: number, d: number) => void;
 const home: Furnish = (i, w, d) => {
   const [nu, nv] = [Math.max(1, Math.round(w / 4.4)), Math.max(1, Math.round(d / 4.4))];
   const [cw, cd] = [w / nu, d / nv];
-  const kinds = nu * nv === 1 ? [i.roll() > 0.5 ? "make" : "sleep"] : ["sleep", "make", "eat", "rest", "make", "sleep", "rest", "eat"];
+  i.door(-w / 2 + (nu > 1 ? Math.floor(nu / 2) * cw : 0.8));
+  const kinds = nu * nv === 1 ? [["make", "eat", "sleep", "make", "rest"][Math.floor(i.roll() * 5)]] : ["sleep", "make", "eat", "rest", "make", "sleep", "rest", "eat"];
   for (let n = 0; n < Math.min(12, nu * nv); n++) {
     const [ku, kv] = [n % nu, Math.floor(n / nu)];
     const [u, v] = [(ku + 0.5) * cw - w / 2, (kv + 0.5) * cd - d / 2];
@@ -293,6 +325,7 @@ const home: Furnish = (i, w, d) => {
       if (cw > 2.9) i.shelf(u + a - 0.24, v - b * 0.15, 90, Math.min(1.5, cd * 0.42));
       if (cd > 3.3) i.rug(u + a * 0.1, v + b * 0.5, Math.min(0.85, a * 0.45));
       if (cd > 4) i.desk(u - a + 1, v + b - 0.7, 0);
+      else i.chair(u + a - 0.7, v + b - 0.6, 200, "table");
     } else if (is === "eat") {
       i.kitchen(u, v - b + 0.36, 0, Math.min(2.6, cw - 0.4));
       if (cd > 2.9) i.table(u, v + b * 0.4, Math.min(1.7, cw * 0.45), 0.8, cw > 3 ? 4 : 2);
@@ -312,10 +345,19 @@ const home: Furnish = (i, w, d) => {
   }
 };
 /** a gallery's room, too shallow for more than one thing along its wall */
-const nook = (i: Inside, w: number, d: number, n: number) => {
+const nook = (i: Inside, w: number, d: number, n: number, lived: boolean) => {
   i.light(0, 0, Math.min(3, w * 0.6), 0.85);
   const wide = Math.min(1.9, w - 0.5);
   const back = -d / 2;
+  if (!lived) {
+    if (n % 3 === 0) i.bench(0, back + 0.4, 0, wide);
+    if (n % 3 === 1) i.desk(0, back + 0.42, 180);
+    if (n % 3 === 2) {
+      i.shelf(0, back + 0.2, 0, wide);
+      i.seat(0, back + 0.9, 180, "shelf");
+    }
+    return;
+  }
   if (n % 4 === 0) i.bench(0, back + 0.4, 0, wide);
   if (n % 4 === 1) i.bed(0, back + 0.55, 90, 0.95);
   if (n % 4 === 2) i.kitchen(0, back + 0.36, 0, wide);
@@ -335,6 +377,8 @@ const workshop: Furnish = (i, w, d) => {
 const office: Furnish = (i, w, d) => {
   lights(i, w, d);
   if (d > 3) i.shelf(0, -d / 2 + 0.2, 0, Math.min(w - 0.8, 5));
+  // its machines stand in a rack by the wall
+  if (w > 7 && d > 5) i.rack(w / 2 - 0.6, -d / 2 + 0.55);
   for (const [n, [u, v]] of rows(w - 0.4, d - 1, 2.5, 2.3, 34).entries()) (n % 7 === 5 && w > 6 ? i.easel(u, v, 200) : i.desk(u, v + 0.4, n % 2 ? 180 : 0));
 };
 const library: Furnish = (i, w, d) => {
@@ -395,7 +439,12 @@ const hall: Furnish = (i, w, d) => {
     }
     return i.table(0, is ? 0 : d * 0.18, Math.min(w - 1.8, 2.6), 0.8, d > 2.6 ? 6 : 4);
   }
-  for (const [n, [u, v]] of rows(w - 0.4, d - 0.4, 4.2, 3, 22).entries()) (n % 4 === 2 ? i.sofa(u, v, 0) : i.table(u, v, 2.6, 0.9, 6));
+  // people work here as well as meet: every other table is two desks
+  for (const [n, [u, v]] of rows(w - 0.4, d - 0.4, 4.2, 3, 22).entries()) {
+    if (n % 2) for (const k of [-1, 1]) i.desk(u + k * 0.95, v, 180);
+    else if (n % 8 === 2) i.sofa(u, v, 0);
+    else i.table(u, v, 2.6, 0.9, 6);
+  }
   i.pot(w / 2 - 0.5, -d / 2 + 0.5, 1.4);
 };
 const waiting: Furnish = (i, w, d) => {
@@ -416,30 +465,85 @@ const waiting: Furnish = (i, w, d) => {
     i.seat(u + 3.7, v, 0, "wait", true);
   }
 };
-const BY: Record<CityBuildingKind, Furnish> = { home, hall, library, school: office, workshop, market, farm: growing, mill: workshop, quarry: workshop, works: workshop, tower: office, theatre: stage, monument: hall, station: waiting, airfield: waiting };
+/** the ground floor of a tower: someone at a desk, and somewhere to wait for whoever comes down; beside it there is coffee */
+const lobby: Furnish = (i, w, d) => {
+  lights(i, w, d);
+  i.put(0, Math.min(d / 2 - 0.5, -d / 2 + 1.5), 0, (m) => {
+    block(m, 0, 0, 0, Math.min(3.6, w - 1.4), 0.7, 1.05, STONE);
+    block(m, 0, 0, 1.05, Math.min(3.8, w - 1.2), 0.8, 0.05, PALE);
+  });
+  i.seat(0, Math.min(d / 2 - 1.2, -d / 2 + 0.8), 0, "counter");
+  i.seat(Math.min(2.6, w / 2 - 0.6), Math.min(d / 2 - 0.4, -d / 2 + 2.4), 180, "table");
+  if (d > 5) for (const [n, [u, v]] of rows(w - 0.6, d - 3, 4.4, 3.4, 6).entries()) {
+    i.rug(u, v + 1.4, 1.2);
+    if (n % 2) i.sofa(u, v + 1.4, 180);
+    else i.table(u, v + 1.4, 1, 0.8, 2);
+  }
+  for (const k of [-1, 1]) i.pot(k * (w / 2 - 0.5), d / 2 - 0.5, 1.6);
+};
+/** behind a café's glass: its counter, and a few tables for when it rains */
+const cafe: Furnish = (i, w, d) => {
+  lights(i, w, d);
+  i.kitchen(-w * 0.2, -d / 2 + 0.36, 0, Math.min(3, w * 0.4));
+  i.put(-w * 0.2, -d / 2 + 1.75, 0, (m) => {
+    block(m, 0, 0, 0, Math.min(3.4, w * 0.44), 0.62, 1.02, WOOD);
+    block(m, 0, 0, 1.02, Math.min(3.5, w * 0.46), 0.7, 0.05, PALE);
+    block(m, -0.9, 0, 1.07, 0.6, 0.42, 0.42, METAL);
+    for (let k = 0; k < 4; k++) rod(m, [0.1 + k * 0.26, 0.05, 1.07], [0.1 + k * 0.26, 0.05, 1.17], 0.05, PALE, 8);
+  });
+  i.seat(-w * 0.2, -d / 2 + 1.1, 0, "counter");
+  i.table(w * 0.27, -d * 0.12, 0.9, 0.8, 2);
+  i.pot(w / 2 - 0.45, -d / 2 + 0.45, 1.3);
+};
+const BY: Record<CityBuildingKind, Furnish> = { cafe, home, hall, library, school: office, workshop, market, farm: growing, mill: workshop, quarry: workshop, works: workshop, tower: office, theatre: stage, monument: hall, station: waiting, airfield: waiting };
 
 /** the height a building is cut at: a little over a head, on the floor its room is on */
-export const cutOf = (b: CityBuilding) => (b.form?.kind === "lean" ? b.form.h * 0.42 + 0.34 + 1.85 : 2.5);
+export const cutOf = (b: CityBuilding, level = 0) => (b.form?.kind === "lean" ? b.form.h * 0.42 + 0.34 + 1.85 : 2.5 + (b.form ? levelAt(b.form, level) : 0));
 
-export function openUp(b: CityBuilding): Opened | null {
+/** as many screens as are lit on a floor before the next one's are */
+const A_FLOOR = 6;
+/** the first floor anyone works or lives on: a tower's ground floor is its hall */
+const lowest = (b: CityBuilding) => (b.form && isStack(b.form.kind) && !OPEN_BELOW.includes(b.kind) ? 1 : 0);
+/** of these the ground floor is what they are for */
+const OPEN_BELOW: CityBuildingKind[] = ["market", "theatre", "station", "airfield"];
+/** which floor someone is on in a building: always the same one of it */
+export function floorOf(id: string, b: CityBuilding): number {
+  const from = lowest(b);
+  let n = 7;
+  for (const c of id + b.id) n = (n * 31 + c.charCodeAt(0)) >>> 0;
+  return b.form ? from + (n % (levelsOf(b.form) - from)) : 0;
+}
+/** how many screens are lit on a floor, of so many in the building: the lowest floors fill first */
+export function litOn(b: CityBuilding, level: number, running: number): number {
+  const n = level - lowest(b);
+  if (n < 0 || !b.form) return 0;
+  const rest = Math.max(0, running - n * A_FLOOR);
+  return level === levelsOf(b.form) - 1 ? rest : Math.min(A_FLOOR, rest);
+}
+
+/** `running`: how many computers run in it (computers.ts); `level`: which of its floors is looked at */
+export function openUp(b: CityBuilding, running = 0, level = 0): Opened | null {
+  const lit = { n: litOn(b, level, running) };
   if (!b.form || !opens(b)) return null;
-  const cut = cutOf(b);
-  const s: Site = { solid: new Solid(), glass: new Solid(), cut };
+  const cut = cutOf(b, level);
+  const s: Site = { solid: new Solid(), glass: new Solid(), cut, ...(levelsOf(b.form) > 1 ? { level } : {}) };
   s.solid.at(b.pos[0], b.pos[1], b.angle);
   s.glass.at(b.pos[0], b.pos[1], b.angle);
-  const r = raiseForm(s, b.form.kind, b.form, b.form.seed);
-  const roll = townDice(b.form.seed + 77);
+  const r = raiseForm(s, b.form);
+  const roll = townDice(b.form.seed + 77 + level * 13);
   const seats: Seat[] = [];
   const glows: Glow[] = r.glows.map((g) => {
     const [x, y] = turned(g.x, g.y, b.angle);
     return { ...g, x: b.pos[0] + x, y: b.pos[1] + y };
   });
+  const hallOf = [...(r.rooms ?? [])].sort((a, b) => b.w * b.d - a.w * a.d)[0];
   for (const [n, room] of (r.rooms ?? []).entries()) {
     if (room.w < 1.6 || room.d < 1.1) continue;
     s.cut = s.solid.cut = s.glass.cut = cut - room.z;
-    const i = new Inside(s, b, room, roll);
+    const i = new Inside(s, b, room, roll, lit);
     if (!room.laid) s.solid.flat([-room.w / 2, -room.d / 2, 0.02], [room.w / 2, -room.d / 2, 0.02], [room.w / 2, room.d / 2, 0.02], [-room.w / 2, room.d / 2, 0.02], [0, 0, 1], FLOOR);
-    if (room.d < 2.3 && room.w < 6) nook(i, room.w, room.d, n + b.form.seed);
+    if (level < lowest(b)) (room === hallOf ? lobby : room.w * room.d > 22 && room.w > 3 ? cafe : lights)(i, room.w, room.d);
+    else if (room.d < 2.3 && room.w < 6) nook(i, room.w, room.d, n + b.form.seed + level, b.kind === "home");
     else BY[b.kind](i, room.w, room.d);
     seats.push(...i.seats);
     glows.push(...i.glows);
@@ -449,5 +553,5 @@ export function openUp(b: CityBuilding): Opened | null {
   const rank = (q: Seat) => (first.includes(q.is) ? 0 : 1);
   const order = seats.map((q) => ({ q, at: roll() + rank(q) * 2 })).sort((x, y) => x.at - y.at).map((x) => x.q);
   const reach = Math.hypot(b.form.w, b.form.d) / 2;
-  return { id: b.id, cut, solid: s.solid.drawn(), glass: s.glass.triangles ? s.glass.drawn() : null, glows, seats: order, lamp: { x: b.pos[0], y: b.pos[1], z: cut, r: reach } };
+  return { id: b.id, level, cut, solid: s.solid.drawn(), glass: s.glass.triangles ? s.glass.drawn() : null, glows, seats: order, lamp: { x: b.pos[0], y: b.pos[1], z: cut, r: reach } };
 }

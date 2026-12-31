@@ -1,12 +1,13 @@
 /**
  * Where everyone in a town is, and where they are going. A citizen's day has its reasons: the home it sleeps in, the
  * building it works in, its friends' doors, the places it remembers, a seat under a tree. Between them it goes by the
- * paths and sidewalks there are, over a road at its crossings, in at the door. While a run of its is at work on the grid it goes to its place of work and stays.
+ * paths and walks there are, in at the door; at a café it sits down outside. While a run of its is at work on the grid it goes to its place of work and stays.
  *
  * Pure, and a day is worked out from the clock, so everyone who looks sees the same people in the same places.
  */
-import { beside, cityFriends, crossingsOf, distToLine, doorOf, doorstep, footways, nearestOnLine, placeCitizen, spotIn, townDice, turned, WALK_AT, type City, type CityBuilding, type Pt } from "@foundation/protocol";
+import { cityFriends, deepOf, distToLine, doorOf, doorstep, footways, nearestOnLine, placeCitizen, spotIn, townDice, turned, type City, type CityBuilding, type Pt } from "@foundation/protocol";
 import { hash } from "../plan";
+import { cafeSeats } from "./forms";
 
 /** metres a second: an easy walk, a little hurried so that it is seen to be one */
 export const PACE = 1.8;
@@ -26,15 +27,14 @@ function crossing(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + rx * t, a[1] + ry * t] : null;
 }
 
-/** where people walk, as a net: its paths, its sidewalks and the crossings between them, and every door a knot */
+/** where people walk, as a net: its paths and its walks, and every door a knot */
 export function netOf(c: City): Net {
-  const over = crossingsOf(c.streets).map(({ p, dir }): Pt[] => [beside([p, [p[0] + dir[0], p[1] + dir[1]]], WALK_AT)[0], beside([p, [p[0] + dir[0], p[1] + dir[1]]], -WALK_AT)[0]]);
-  const foot = footways(c.streets);
+  const foot = footways(c.streets, deepOf(c));
   const doors = c.buildings.flatMap((b) => {
     const step = b.form && doorstep(b, foot);
     return step ? [[b.id, step] as const] : [];
   });
-  return netOn([...foot, ...over], doors);
+  return netOn(foot, doors);
 }
 /** lines as a net: every bend and crossing a knot, and each place tied to the line it is nearest */
 export function netOn(lines: readonly Pt[][], places: ReadonlyArray<readonly [string, readonly [Pt, Pt]]>): Net {
@@ -158,6 +158,8 @@ export interface Where {
   ahead: Pt[];
   /** it is inside, under a roof */
   indoors: boolean;
+  /** it sits, at a café's table */
+  sit?: boolean;
   /** seconds until it is there */
   left: number;
 }
@@ -180,8 +182,19 @@ export function walkersOf(c: City): Walkers {
   const by = new Map(c.buildings.map((b) => [b.id, b]));
   const friends = cityFriends(c);
   const wells = c.buildings.filter((b) => b.form?.kind === "well");
+  const cafes = c.buildings.filter((b) => b.form?.kind === "cafe");
+  /** its chair at a café, and the way it looks from it; no two of the first sixteen share one */
+  const chair = (b: CityBuilding, n: number): { p: Pt; a: number } | null => {
+    if (b.form?.kind !== "cafe") return null;
+    const l = cafeSeats(b.form);
+    const s = l[(n * 5 + 1) % l.length];
+    const [x, y] = turned(s.x, s.y, b.angle);
+    return { p: [b.pos[0] + x, b.pos[1] + y], a: ((s.a + b.angle) * Math.PI) / 180 };
+  };
   /** where this one stands once there */
   const stand = (b: CityBuilding, n: number): Pt | null => {
+    const at = chair(b, n);
+    if (at) return at.p;
     const s = spotIn(b);
     if (!s) return null;
     // no two on one spot
@@ -208,6 +221,7 @@ export function walkersOf(c: City): Walkers {
     const others = [
       ...friends.filter((f) => f.a === z.id || f.b === z.id).slice(0, 2).map((f) => c.citizens.find((x) => x.id === (f.a === z.id ? f.b : f.a))?.home),
       ...c.memories.filter((m) => m.of === z.id && m.place).slice(-2).map((m) => m.place),
+      ...cafes.map((b) => b.id).sort(() => roll() - 0.5).slice(0, 1),
       ...wells.map((w) => w.id).sort(() => roll() - 0.5).slice(0, 2),
       c.buildings.filter((b) => b.kind !== "home" && b.id !== work)[Math.floor(roll() * 9)]?.id,
     ].filter((x): x is string => Boolean(x && net.door.has(x)));
@@ -221,7 +235,7 @@ export function walkersOf(c: City): Walkers {
       const line = go(last, to, n);
       if (!line) continue;
       const walk = lengthOf(line) / PACE;
-      const stay = to === work ? 90 + roll() * 110 : to === home ? 80 + roll() * 90 : 24 + roll() * 30;
+      const stay = to === work ? 90 + roll() * 110 : to === home ? 80 + roll() * 90 : cafes.some((b) => b.id === to) ? 50 + roll() * 50 : 24 + roll() * 30;
       legs.push({ to, line, walk, stay, begins: total });
       total += walk + stay;
       last = to;
@@ -230,9 +244,11 @@ export function walkersOf(c: City): Walkers {
   });
   // who has been called to work, since when, and from where
   const called = new Map<string, { since: number; leg: Leg; done?: number }>();
-  const inLeg = (l: Leg, u: number, base: number): Where => {
+  const inLeg = (l: Leg, u: number, base: number, n: number): Where => {
     const walking = u < l.walk;
     const { p, a, rest } = along(l.line, Math.min(u, l.walk) * PACE);
+    const at = walking ? null : chair(by.get(l.to)!, n);
+    if (at) return { p: at.p, a: at.a, walking, gone: base, place: l.to, ahead: [], indoors: false, sit: true, left: 0 };
     return { p, a, walking, gone: base + Math.min(u, l.walk) * PACE, place: l.to, ahead: walking ? rest : [], indoors: !walking && !spotIn(by.get(l.to)!), left: Math.max(0, l.walk - u) };
   };
   const usual = (id: string, t: number): Where | null => {
@@ -241,7 +257,7 @@ export function walkersOf(c: City): Walkers {
     const u = (((t + d.off) % d.total) + d.total) % d.total;
     let i = d.legs.length - 1;
     while (i > 0 && d.legs[i].begins > u) i--;
-    return inLeg(d.legs[i], u - d.legs[i].begins, 0);
+    return inLeg(d.legs[i], u - d.legs[i].begins, 0, d.n);
   };
   return {
     ids: [...days.keys()],
@@ -266,7 +282,7 @@ export function walkersOf(c: City): Walkers {
         called.set(id, (k = { since: t, leg: { to, line, walk: lengthOf(line) / PACE, stay: 0, begins: 0 } }));
       }
       if (!k) return usual(id, t);
-      const w = inLeg(k.leg, t - k.since, 0);
+      const w = inLeg(k.leg, t - k.since, 0, d.n);
       if (busy || w.walking) return w;
       // its work is done: the day goes on from there
       called.delete(id);

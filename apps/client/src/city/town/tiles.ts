@@ -7,13 +7,23 @@
  * Pure: which tiles a view wants, and what to draw where some are still to come.
  */
 import type { Eye } from "./studio";
-import { gridEye, MIDDLE, SEEN, SLANT } from "./view";
+import { gridEye, SLANT, type Frame } from "./view";
 
-export const TILE = { w: 1200, h: 750 };
-/** pixels a metre at the whole tile */
-export const BASE = TILE.w / SEEN.w;
-/** how many times it is cut: 40 pixels a metre at the nearest */
-export const DEEPEST = 3;
+/** how a picture is cut */
+export interface Cut {
+  frame: Frame;
+  /** a tile's pixels: the shape of the picture, and about as many whatever shape that is */
+  tile: { w: number; h: number };
+  /** pixels a metre at the whole tile */
+  base: number;
+  /** how many times it is cut: some 40 pixels a metre at the nearest */
+  deepest: number;
+}
+export function cutOf(frame: Frame, pixels = 900_000): Cut {
+  const w = Math.round(Math.min(2400, (2400 * frame.w) / frame.h, Math.sqrt((pixels * frame.w) / frame.h)));
+  const base = w / frame.w;
+  return { frame, tile: { w, h: Math.round((w * frame.h) / frame.w) }, base, deepest: Math.max(0, Math.round(Math.log2(40 / base))) };
+}
 
 export interface Cell {
   z: number;
@@ -32,14 +42,14 @@ export const partOf = ({ z, x, y }: Cell): Part => {
   const n = 2 ** z;
   return { x0: x / n, y0: y / n, x1: (x + 1) / n, y1: (y + 1) / n };
 };
-export const eyeOf = (c: Cell): Eye => {
+export const eyeOf = (c: Cell, { frame: f, base }: Cut): Eye => {
   const p = partOf(c);
-  return { ...gridEye(BASE * 2 ** c.z), x: MIDDLE[0] + ((p.x0 + p.x1) / 2 - 0.5) * SEEN.w, y: MIDDLE[1] + (((p.y0 + p.y1) / 2 - 0.5) * SEEN.h) / SLANT };
+  return { ...gridEye(base * 2 ** c.z, f), x: f.mid[0] + ((p.x0 + p.x1) / 2 - 0.5) * f.w, y: f.mid[1] + (((p.y0 + p.y1) / 2 - 0.5) * f.h) / SLANT };
 };
 /** the level that has enough for so many pixels a metre: a little under is not seen */
-export const levelFor = (k: number, deepest = DEEPEST): number => {
+export const levelFor = (k: number, base: number, deepest: number): number => {
   let z = 0;
-  while (z < deepest && BASE * 2 ** z < k * 0.8) z++;
+  while (z < deepest && base * 2 ** z < k * 0.8) z++;
   return z;
 };
 /** the cells of a level that a part touches, nearest to its middle first */
@@ -65,7 +75,7 @@ export interface Piece<T> {
  * What to draw for one cell with the tiles there are: itself, or the four it is cut into, or the part of a wider one
  * that lies over it. Empty only while not even the whole tile is there.
  */
-export function piecesFor<T>(c: Cell, has: (c: Cell) => T | undefined, deepest = DEEPEST): Piece<T>[] {
+export function piecesFor<T>(c: Cell, has: (c: Cell) => T | undefined, deepest: number): Piece<T>[] {
   const own = has(c);
   if (own) return [{ tile: own, of: c, at: partOf(c) }];
   if (c.z < deepest) {

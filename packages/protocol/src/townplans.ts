@@ -4,7 +4,7 @@
  * its spokes, two crescents either side of a road, three hamlets on a string. A kind of work has a few that suit it
  * (towns.ts TOWN_WORKS), and the seed says which. Metres from the middle, before the town is turned on its ground.
  *
- * Roads carry cars and run off the ground, on to the next town; paths are for feet. A quarter is a neighbourhood: a
+ * Roads run off the ground, on to the next town, and are driven only as far as their stops (townways.ts); paths are for feet. A quarter is a neighbourhood: a
  * place with a name that its houses are gathered in.
  */
 import type { Pt } from "./cities.ts";
@@ -18,6 +18,8 @@ export interface LaidLine {
 export interface Laid {
   lines: LaidLine[];
   quarters: Array<{ name: string; at: Pt; r: number }>;
+  /** ground that is water, or a wooded rise */
+  lands?: Array<{ kind: "water" | "park"; name: string; shape: Pt[] }>;
 }
 export type TownLay = (roll: () => number) => Laid;
 
@@ -183,6 +185,86 @@ const crescents: TownLay = (roll) => {
     ],
   };
 };
+/**
+ * Four avenues across a deep ground and streets down it, a round walk in the middle for the tallest and a round garden
+ * in the blocks above and below. The streets go further than the houses do at first: a city is laid out before it is full.
+ */
+const avenues: TownLay = (roll) => {
+  const [n, s] = [about(roll, -46, 2), about(roll, 47, 2)];
+  const [w, e] = [about(roll, -47, 2), about(roll, 47, 2)];
+  const [far, near] = [n - about(roll, 92, 3), s + about(roll, 92, 3)];
+  const mid = (a: number, b: number) => (a + b) / 2;
+  const avenue = (name: string, y: number, by: number) => road(name, bend([[-300, y + 2 * by], [-150, y + by], [-60, y], [60, y], [150, y - by], [300, y - 2 * by]]));
+  return {
+    lines: [
+      avenue("High avenue", far, 5),
+      avenue("North avenue", n, 6),
+      avenue("South avenue", s, -4),
+      avenue("Low avenue", near, 5),
+      path("West street", [[w, -230], [w, 230]]),
+      path("East street", [[e, -230], [e, 230]]),
+      path("Hill street", [[w - 72, far], [w - 72, s]]),
+      path("Water street", [[e + 72, n], [e + 72, near]]),
+      path("Crown walk", arc(24, 0, 2 * PI)),
+      path("Crown lane", [[0, n], [0, -24]]),
+      path("Fountain lane", [[0, 24], [0, s]]),
+      path("Arcade", [[w, 0], [-24, 0]]),
+      path("Gallery", [[24, 0], [e, 0]]),
+      path("West arcade", [[w, 0], [w - 72, 0]]),
+      path("East arcade", [[e, 0], [e + 72, 0]]),
+      path("Fern round", arc(17, 0, 2 * PI, 0, mid(far, n))),
+      path("Fern lane", [[w, mid(far, n)], [-17, mid(far, n)]]),
+      path("Moss lane", [[17, mid(far, n)], [e, mid(far, n)]]),
+      path("Tide round", arc(17, 0, 2 * PI, 0, mid(s, near))),
+      path("Reed lane", [[w, mid(s, near)], [-17, mid(s, near)]]),
+      path("Sand lane", [[17, mid(s, near)], [e, mid(s, near)]]),
+    ],
+    quarters: [
+      { name: "Westgate", at: [-78, 24], r: 26 },
+      { name: "Eastgate", at: [78, -22], r: 26 },
+      { name: "The Terraces", at: [20, 78], r: 28 },
+      { name: "Fern Side", at: [-20, -80], r: 28 },
+    ],
+  };
+};
+/** a lake, woods on the rises about it, a road that looks in from either side, and a path that goes round */
+const wild: TownLay = (roll) => {
+  const [cx, cy] = [about(roll, 8, 8), about(roll, 10, 6)];
+  const wave = [0, 1, 2].map(() => roll() * 6.28);
+  const size = about(roll, 37, 4);
+  // a shore of bays and points; the path keeps its distance from it
+  const shore = (a: number, out: number): Pt => {
+    const r = size * (1 + 0.16 * Math.sin(2 * a + wave[0]) + 0.1 * Math.sin(3 * a + wave[1]) + 0.04 * Math.sin(5 * a + wave[2])) + out;
+    return [cx + Math.cos(a) * r * 1.22, cy + Math.sin(a) * r * 0.86];
+  };
+  const round = (out: number, n = 64) => Array.from({ length: n + 1 }, (_, i) => shore((i / n) * 2 * PI, out));
+  const blob = (x: number, y: number, r: number): Pt[] => Array.from({ length: 24 }, (_, i): Pt => {
+    const a = (i / 24) * 2 * PI;
+    const q = r * (1 + 0.14 * Math.sin(2 * a + wave[1]) + 0.08 * Math.sin(3 * a + wave[0]));
+    return [x + Math.cos(a) * q, y + Math.sin(a) * q];
+  });
+  const [west, east] = [shore(PI, 7), shore(-0.35, 7)];
+  return {
+    lines: [
+      road("Lake road", bend([[-150, cy - 26], [-104, cy - 18], west])),
+      path("Shore path", round(7)),
+      road("Ridge road", bend([east, [east[0] + 18, -34], [98, -56], [122, -72], [160, -96]])),
+      path("Wood path", bend([shore(1.9, 7), [-34, 70], [-60, 84]])),
+      path("High path", bend([shore(-1.9, 7), [-30, -62], [-58, -84]])),
+    ],
+    quarters: [
+      { name: "Landing", at: [-86, 6], r: 26 },
+      { name: "Far Shore", at: [80, 26], r: 24 },
+    ],
+    lands: [
+      { kind: "water", name: "The lake", shape: round(0, 48).slice(0, -1) },
+      { kind: "park", name: "North wood", shape: blob(24, -74, 27) },
+      { kind: "park", name: "West wood", shape: blob(-84, -52, 24) },
+      { kind: "park", name: "South wood", shape: blob(28, 80, 24) },
+      { kind: "park", name: "East wood", shape: blob(98, -8, 20) },
+    ],
+  };
+};
 /** three small rounds of houses on one road, each its own neighbourhood */
 const hamlets: TownLay = (roll) => {
   const spots: Array<[Pt, number]> = [[[-70, about(roll, -38, 4)], 24], [[about(roll, 4, 6), 52], 25], [[74, about(roll, -48, 4)], 23]];
@@ -246,5 +328,5 @@ const cross: TownLay = (roll) => {
   };
 };
 
-export const TOWN_LAYS = { rings, lanes, cloister, ribbon, fields, market, crescents, hamlets, terraces, cross } as const satisfies Record<string, TownLay>;
+export const TOWN_LAYS = { rings, lanes, cloister, ribbon, fields, market, crescents, hamlets, terraces, cross, avenues, wild } as const satisfies Record<string, TownLay>;
 export type TownLayKind = keyof typeof TOWN_LAYS;
