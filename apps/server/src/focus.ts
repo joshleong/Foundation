@@ -9,6 +9,7 @@
 import { AGENT_VIEW_LIMIT, boardMaps, colToName, pilePictures, sectionsInOrder, type AgentGridView, type LinkDoc, type ObjectDoc, type PanelDoc, type SectionDoc } from "@foundation/protocol";
 import { z } from "zod";
 import { getBoard } from "./boards.ts";
+import { sourceValue } from "./machineio.ts";
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
@@ -24,7 +25,9 @@ export const gridViewSchema: z.ZodType<AgentGridView> = z.object({
 
 /** what a value on a port is, in a few words: its summary, or how many rows and which columns */
 function peekValue(v: unknown): string {
-  if (v === undefined || v === null) return "nothing on it yet";
+  if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) return "nothing on it yet";
+  // a table's rows: its header row first
+  if (Array.isArray(v) && Array.isArray(v[0])) return `${v.length - 1} row${v.length === 2 ? "" : "s"} (${clip((v[0] as unknown[]).slice(0, 10).map(String).join(", "), 140)})`;
   if (typeof v === "string") return clip(JSON.stringify(v), 140);
   if (typeof v === "number" || typeof v === "boolean") return String(v);
   const o = v as { summary?: unknown; rows?: unknown[] };
@@ -62,7 +65,8 @@ export function focusBlock(boardId: string, focus: string): string {
     return o ? `${o.name}${o.sectionId && m.sections.get(o.sectionId) ? ` (in ${m.sections.get(o.sectionId)!.name})` : ""}` : "a card that's gone";
   };
   const portOf = (panel: string, port: string) => (m.objects.get(panel) as PanelDoc | undefined)?.ports?.find((p) => p.id === port);
-  const valueOf = (l: LinkDoc) => (m.objects.get(l.from.panel) as PanelDoc | undefined)?.outputs?.[l.from.port];
+  // what is at its source end, whatever stands there: an app's output, a note's words, a table's rows
+  const valueOf = (l: LinkDoc) => sourceValue(getBoard(boardId).doc, l.from);
   const line = (l: LinkDoc, dir: "in" | "out") => {
     const from = portOf(l.from.panel, l.from.port);
     const to = portOf(l.to.panel, l.to.port);

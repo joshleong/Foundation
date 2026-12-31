@@ -17,7 +17,7 @@
 
 import { pageInBrowser, type LinkDoc, type Port } from "@foundation/protocol";
 import { portAt } from "./carries";
-import { centreOf, type CentreObject, type NeuronCentre } from "./centre";
+import { centreOf, isCarried, primitiveOf, valueAt, type CentreObject, type NeuronCentre, type NeuronPrimitive } from "./centre";
 
 export type NeuronSubject = { kind: "grid" } | { kind: "section"; id: string } | { kind: "card"; id: string };
 
@@ -26,12 +26,21 @@ export interface NeuronObject extends CentreObject {
   sectionId: string;
   via?: string;
   fromMachine?: unknown;
+  /** where it stands on the grid, px; absent: laid out by its wires (plan.ts) */
+  rect?: Rect;
+}
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 export interface NeuronSection {
   id: string;
   name: string;
   parent?: string;
   host?: string;
+  rect?: Rect;
 }
 export interface NeuronSnapshot {
   board: string;
@@ -65,14 +74,42 @@ export interface NeuronLane {
   inner: NeuronEnd;
   /** the card outside it */
   outer: NeuronEnd;
-  /** what is on it now (a panel's output); undefined: nothing, or its source isn't a panel */
+  /** what is on it now, read off its source (a panel's output, a note's words, a table's rows); undefined: nothing */
   value?: unknown;
+  /** where the data leaves: the wire's own source end */
+  from: LinkDoc["from"];
+  /** the port's id on the card inside: which of its ways in or out the wire meets */
+  at: string;
+  /** one step further along: what feeds the card outside (in), or what it goes on to feed (out) */
+  beyond: NeuronEnd[];
   /** the table it fills, when it ends on one (its state is the server's `flows` word) */
   feeds?: string;
+}
+/** a wire that runs wholly within the subject */
+export interface NeuronWire {
+  id: string;
+  type: string;
+  label: string;
+  from: string;
+  to: string;
+  value?: unknown;
+}
+/** what stands in the subject, to draw it in small: a section's cards, a grid's sections */
+export interface NeuronPlanItem {
+  end: NeuronEnd;
+  rect?: Rect;
+}
+/** a card as itself, in small */
+export interface NeuronFace {
+  primitive: NeuronPrimitive;
+  /** its page's kept picture (a server path) */
+  picture?: string;
 }
 export interface NeuronOpenPort {
   card: NeuronEnd;
   port: Port;
+  /** what is on it now, for a way out */
+  value?: unknown;
 }
 export interface NeuronSystem {
   card: NeuronEnd;
@@ -96,6 +133,11 @@ export interface NeuronModel {
   openOut: NeuronOpenPort[];
   systems: NeuronSystem[];
   inside: number;
+  /** the subject in small: what stands in it, and the wires between them (a grid's, section to section) */
+  plan: NeuronPlanItem[];
+  wires: NeuronWire[];
+  /** any card on the board, as itself in small: read when it is drawn */
+  face: (id: string) => NeuronFace | undefined;
   /** a card: itself in small, and what it sends and takes, typed (centre.ts) */
   centre?: NeuronCentre;
   /** the subject isn't on the board (removed meanwhile) */
@@ -166,6 +208,14 @@ export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): Neuro
   }
   const inside = new Set<string>([...insideCards.map((o) => o.id), ...(subject.kind === "card" ? [] : insideSections)]);
 
+  const read = { byId, links: snap.links, rowsOf: snap.rowsOf };
+  const wires: NeuronWire[] = [];
+  /** the cards one step past `id`, away from the subject */
+  const past = (id: string, dir: "in" | "out"): NeuronEnd[] => {
+    const ids = snap.links.flatMap((l) => (dir === "in" ? (l.to.panel === id ? [l.from.panel] : []) : l.from.panel === id ? [l.to.panel] : []));
+    return [...new Set(ids)].filter((x) => x !== id && !inside.has(x)).map(end);
+  };
+
   const inputs: NeuronLane[] = [];
   const outputs: NeuronLane[] = [];
   let within = 0;
@@ -176,23 +226,30 @@ export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): Neuro
     if (a) wired.add(`${l.from.panel}:${l.from.port}`);
     if (b) wired.add(`${l.to.panel}:${l.to.port}`);
     if (!a && !b) continue;
-    if (a && b) {
-      within++;
-      continue;
-    }
     const from = byId.get(l.from.panel);
     const to = byId.get(l.to.panel);
     const src = portName(from, !!snap.sections[l.from.panel], l.from.port, "out");
     const dst = portName(to, !!snap.sections[l.to.panel], l.to.port, "in");
+    const type = src.type ?? dst.type ?? "json";
+    const on = valueAt(read, l.from);
+    const value = isCarried(on) ? on : undefined;
+    if (a && b) {
+      within++;
+      wires.push({ id: l.id, type, label: l.label ?? "", from: l.from.panel, to: l.to.panel, value });
+      continue;
+    }
     const lane: NeuronLane = {
       id: l.id,
       dir: a ? "out" : "in",
-      type: src.type ?? dst.type ?? "json",
+      type,
       port: a ? src.name : dst.name,
       label: l.label ?? "",
       inner: end(a ? l.from.panel : l.to.panel),
       outer: end(a ? l.to.panel : l.from.panel),
-      value: from?.outputs?.[l.from.port],
+      value,
+      from: l.from,
+      at: a ? l.from.port : l.to.port,
+      beyond: past(a ? l.to.panel : l.from.panel, a ? "out" : "in"),
       ...(to?.kind === "table" ? { feeds: to.id } : {}),
     };
     (a ? outputs : inputs).push(lane);
@@ -202,7 +259,10 @@ export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): Neuro
   const openOut: NeuronOpenPort[] = [];
   const systems: NeuronSystem[] = [];
   for (const o of insideCards) {
-    for (const p of o.ports ?? []) if (!wired.has(`${o.id}:${p.id}`)) (p.dir === "in" ? openIn : openOut).push({ card: end(o.id), port: p });
+    for (const p of o.ports ?? []) if (!wired.has(`${o.id}:${p.id}`)) {
+      const on = p.dir === "out" ? valueAt(read, { panel: o.id, port: p.id }) : undefined;
+      (p.dir === "in" ? openIn : openOut).push({ card: end(o.id), port: p, ...(isCarried(on) ? { value: on } : {}) });
+    }
     if (o.kind !== "panel") continue;
     if (o.panel === "connector" && o.connector) systems.push({ card: end(o.id), how: "connector", where: o.connector, outlets: true });
     else if (o.panel === "file" && /\.(csv|tsv)$/i.test(o.name)) systems.push({ card: end(o.id), how: "file", where: o.name, outlets: true });
@@ -225,9 +285,35 @@ export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): Neuro
           ? `${/^[aeiou]/i.test(kindOf(insideCards[0])) ? "An" : "A"} ${kindOf(insideCards[0])} card${secName(insideCards[0].sectionId) ? ` in ${secName(insideCards[0].sectionId)}` : ""}`
           : "";
 
-  const centre = subject.kind === "card" && insideCards[0] ? centreOf(insideCards[0], { byId, links: snap.links, rowsOf: snap.rowsOf }) : undefined;
+  // the subject in small: a section's cards; a grid's own sections, a wire between two of them once
+  const topOf = (id: string): string | undefined => {
+    let s = snap.sections[byId.get(id)?.sectionId ?? id];
+    for (let i = 0; s?.parent && snap.sections[s.parent] && i < 16; i++) s = snap.sections[s.parent];
+    return s?.id;
+  };
+  const plan: NeuronPlanItem[] =
+    subject.kind === "grid"
+      ? Object.values(snap.sections).filter((s) => !s.parent).map((s) => ({ end: end(s.id), rect: s.rect }))
+      : subject.kind === "section"
+        ? insideCards.map((o) => ({ end: end(o.id), rect: o.rect }))
+        : [];
+  const between = new Map<string, NeuronWire>();
+  if (subject.kind === "grid")
+    for (const w of wires) {
+      const from = topOf(w.from);
+      const to = topOf(w.to);
+      if (from && to && from !== to && !between.has(`${from}>${to}`)) between.set(`${from}>${to}`, { ...w, from, to });
+    }
+  const face = (id: string): NeuronFace | undefined => {
+    const o = byId.get(id);
+    if (!o) return undefined;
+    const seen = o.kind === "panel" && (o.panel === "app" || o.panel === "link") && o.url && o.seenAt && pageInBrowser({ panel: o.panel, url: o.url, via: o.via, fromMachine: o.fromMachine });
+    return { primitive: primitiveOf(o, read), ...(seen ? { picture: `/api/boards/${encodeURIComponent(snap.board)}/pages/${encodeURIComponent(id)}/picture?at=${o.seenAt}` } : {}) };
+  };
 
-  return { subject, board: snap.board, title, what, cards: insideCards.map((o) => end(o.id)), inputs, outputs, openIn, openOut, systems, inside: within, ...(centre ? { centre } : {}), ...(missing ? { missing } : {}) };
+  const centre = subject.kind === "card" && insideCards[0] ? centreOf(insideCards[0], read) : undefined;
+
+  return { subject, board: snap.board, title, what, cards: insideCards.map((o) => end(o.id)), inputs, outputs, openIn, openOut, systems, inside: within, plan, wires: subject.kind === "grid" ? [...between.values()] : wires, face, ...(centre ? { centre } : {}), ...(missing ? { missing } : {}) };
 }
 
 /** a subject as a short key (the view's identity, and its place in session storage) */

@@ -140,7 +140,7 @@ test("a pile of pictures is a primitive: its pictures in order, the one on top, 
 
 test("a panel: its own ports, typed as declared (untyped is json), with what is on them now", () => {
   const c = centre("bom");
-  assert.deepEqual(c.primitive, { kind: "panel", panel: "connector", facts: ["idle", "reads bomform"] });
+  assert.deepEqual(c.primitive, { kind: "panel", panel: "connector", facts: ["idle", "reads bomform"], holds: [{ name: "out", type: "bom", value: { from: "BomForm", summary: "2 programs", at: 1, rows: [{ code: "UL" }, { code: "FCC" }] } }] });
   assert.deepEqual(c.gives.map((g) => [g.port, g.name, g.type, g.readers, g.shape, g.sample]), [["b_out", "out", "bom", 1, "bom · 1 column × 2 rows from BomForm", "code"]]);
   assert.deepEqual(c.takes.map((g) => [g.port, g.type, g.shape]), [["b_in", "json", "json · nothing on it now"]]);
   // a machine's in port shows what arrives on it now: the first wire's source (the brief's text)
@@ -151,7 +151,7 @@ test("a panel: its own ports, typed as declared (untyped is json), with what is 
   const app = centre("app");
   assert.deepEqual(app.gives, []);
   assert.match(app.givesNone ?? "", /No out port yet/);
-  assert.deepEqual(app.primitive, { kind: "panel", panel: "app", facts: ["example.com"] });
+  assert.deepEqual(app.primitive, { kind: "panel", panel: "app", facts: ["example.com"], holds: [] });
 });
 
 test("lanes are typed by the same table: a cell is text, a note's text is text, a table's rows are data", () => {
