@@ -10,7 +10,10 @@ import { useActiveBoard } from "../shell/Presence";
 import type { WireRoute } from "../shell/routeRegistry";
 import { getState, objectWorldRect } from "../state/store";
 import { cityNowOn, wayOn } from "./cities";
-import { lay, shown, type Box } from "./routes";
+import { lay, railSides, shown, type Box } from "./routes";
+import { coaches, railOf, runOf, setRun, trainAt } from "./town/traffic";
+import { SLANT } from "./town/view";
+import { CAR, TRAIN } from "./town/wheels";
 
 /** what runs on each way: how many at most, how far apart, how fast (as drawn; a road's are scaled to its cities) */
 const TRAFFIC: Record<CityWay, { n: number; gap: number; speed: number }> = { highway: { n: 14, gap: 70, speed: 34 }, rail: { n: 5, gap: 27, speed: 62 }, air: { n: 1, gap: 0, speed: 78 } };
@@ -59,25 +62,37 @@ export function wayRoute(l: LinkDoc, way: CityWay, g?: SVGGElement): WireRoute |
     return had.route;
   }
   const [ba, bb] = [plateBox(pa.id, ra, ca), plateBox(pb.id, rb, cb)];
+  // between two towns it is what they have: a road with its sidewalks, or a path where one of them has no road
+  const towns = Boolean(ca.head.work && cb.head.work);
+  const roads = [ca, cb].every((c) => c.streets.some((s) => s.kind === "road"));
   // a road is as wide as the narrower end of it: 30 m of a city's ground, or a lane of a town's
-  const k = Math.min(...[[ba, ca] as const, [bb, cb] as const].map(([box, c]) => (c.head.work ? ((box.w / shown(c).w) * 2.7) / 30 : box.w / shown(c).w)));
+  const k = Math.min(...[[ba, ca] as const, [bb, cb] as const].map(([box, c]) => (c.head.work && !towns ? ((box.w / shown(c).w) * 2.7) / 30 : box.w / shown(c).w)));
   sized(g, k);
-  g?.classList.toggle("is-lane", Boolean(ca.head.work && cb.head.work));
   const route = lay(way, ba, bb, ca, cb, () =>
     [st.panels, st.notes, st.tables, st.media, st.maps].flatMap((m) => Object.values(m)).flatMap((o) => (o.id === pa.id || o.id === pb.id ? [] : (objectWorldRect(o) ?? []))),
   );
+  // kept off its classes, which are React's to write again
+  if (g) g.dataset.on = [towns && "town", towns && way === "highway" && !roads && "lane", route?.ground && "ground"].filter(Boolean).join(" ");
+  // what its train has before it: out of the one, over the ground between, into the other
+  const [sa, sb] = railSides(ba, bb);
+  const [ra2, rb2] = [towns && way === "rail" && route ? railOf(ca, sa) : null, towns && way === "rail" && route ? railOf(cb, sb) : null];
+  const between = route ? route.pts.reduce((s, p, i, all) => (i ? s + Math.hypot(p.x - all[i - 1].x, (p.y - all[i - 1].y) / SLANT) : 0), 0) / k : 0;
+  setRun(l.id, ra2 && rb2 ? { run: { a: ra2.length, between: Math.round(between), b: rb2.length }, from: ca.id, to: cb.id, sides: [sa, sb] } : null);
   kept.set(l.id, { key, at: now, a: ca, b: cb, route, k });
   return route;
 }
 
+/** what a way is drawn of, the lowest first; between two towns all of it (city.css) */
+const PAVED: Record<CityWay, readonly string[]> = { highway: ["edge", "walk", "kerb", "bed", "line"], rail: ["edge", "bed", "line", "between", "sleepers"], air: ["edge", "bed", "line"] };
 export function WayArt({ way }: { way: CityWay }) {
   return (
     <>
-      <path className="way-edge" data-route />
-      <path className="way-bed" data-route />
-      <path className="way-line" data-route />
+      {PAVED[way].map((is) => (
+        <path key={is} className={`way-${is}`} data-route="ground" />
+      ))}
       {Array.from({ length: TRAFFIC[way].n }, (_, i) => (
         <g key={i} className="way-goes" data-goes={i} visibility="hidden">
+          {way !== "air" && ["shade", "side", "glass", "top", "cabin", "roof"].map((is) => <path key={is} className={`box-${is}${i % 3 === 0 ? " is-dark" : ""}`} />)}
           {way === "highway" ? (
             <>
               <rect className={i % 3 === 0 ? "is-dark" : ""} x={-5} y={-2.4} width={10} height={4.8} rx={1.2} />
@@ -95,7 +110,88 @@ export function WayArt({ way }: { way: CityWay }) {
   );
 }
 
+const on = (g: SVGGElement, what: "town" | "lane" | "ground") => (g.dataset.on ?? "").split(" ").includes(what);
 const wrap = (t: number, n: number) => ((t % n) + n) % n;
+const RISE = Math.sqrt(1 - SLANT * SLANT);
+/** a block as a town's own view shows it, standing at nought and heading along (u, v) of the ground: the sides one sees, and its top */
+function box(u: number, v: number, o: { long: number; wide: number; from: number; high: number; back?: number }) {
+  const [a, b] = [o.long / 2, o.wide / 2];
+  const at = (x: number, y: number, z: number) => {
+    const p = x + (o.back ?? 0);
+    return `${(u * p - v * y).toFixed(2)} ${((v * p + u * y) * SLANT - z * RISE).toFixed(2)}`;
+  };
+  const face = (l: Array<[number, number, number]>) => `M${l.map((p) => at(...p)).join("L")}Z`;
+  const [lo, hi] = [o.from, o.from + o.high];
+  // the long side and the end that look south
+  const s = u >= 0 ? b : -b;
+  const e = v >= 0 ? a : -a;
+  return {
+    side: face([[-a, s, lo], [a, s, lo], [a, s, hi], [-a, s, hi]]) + face([[e, -b, lo], [e, b, lo], [e, b, hi], [e, -b, hi]]),
+    top: face([[-a, -b, hi], [a, -b, hi], [a, b, hi], [-a, b, hi]]),
+    band: (z0: number, z1: number, in_: number) => face([[-a + in_, s, z0], [a - in_, s, z0], [a - in_, s, z1], [-a + in_, s, z1]]),
+    shade: `M${[[-a, -b], [a, -b], [a, b], [-a, b]].map(([x, y]) => at(x, y, 0)).join("L")}Z`,
+  };
+}
+const drawings = new Map<string, Record<string, string>>();
+/** a car or a train's coach as it is seen heading that way, in metres; a few hundred headings, each drawn once */
+function drawing(way: CityWay, u: number, v: number): Record<string, string> {
+  const n = Math.round((Math.atan2(v, u) / Math.PI) * 90);
+  const key = `${way}${n}`;
+  let had = drawings.get(key);
+  if (!had) {
+    const a = (n / 90) * Math.PI;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    if (way === "rail") {
+      const b = box(c, s, { long: TRAIN.long - 0.4, wide: TRAIN.wide, from: 0.5, high: TRAIN.high - 0.5 });
+      had = { shade: b.shade, side: b.side, glass: b.band(1.6, 2.7, 0.5), top: b.top, cabin: "", roof: "" };
+    } else {
+      const b = box(c, s, { long: CAR.long, wide: CAR.wide, from: 0.22, high: 0.55 });
+      const cab = box(c, s, { long: 2.1, wide: 1.45, from: 0.77, high: 0.6, back: -0.3 });
+      had = { shade: b.shade, side: b.side, glass: "", top: b.top, cabin: cab.side, roof: cab.top };
+    }
+    drawings.set(key, had);
+  }
+  return had;
+}
+/** what runs between two towns, at their own size and seen as they are */
+function moveTown(g: SVGGElement, way: "highway" | "rail", line: SVGPathElement, len: number, t: number) {
+  const m = Number(g.dataset.metre) || 8;
+  const lane = on(g, "lane");
+  const run = way === "rail" ? runOf(g.dataset.link ?? "") : undefined;
+  const train = run && trainAt(g.dataset.link ?? "", run.run, t);
+  const cars = train && coaches(train.s);
+  const gap = 46 * m;
+  g.querySelectorAll<SVGGElement>("[data-goes]").forEach((el, i) => {
+    let s: number | null = null;
+    let back = false;
+    if (way === "rail") {
+      const at = cars?.[i];
+      if (at && run) s = ((at.s - run.run.a) / (run.run.between || 1)) * len;
+    } else if (!lane && i * gap < len * 1.6 && i < 10) {
+      back = i % 2 === 1;
+      s = wrap(i * gap * 1.37 + t * m * 9 * (0.92 + (i % 5) * 0.04), len);
+      if (back) s = len - s;
+    }
+    if (s === null || s < 0 || s > len) return el.setAttribute("visibility", "hidden");
+    const p = line.getPointAtLength(s);
+    const [o, q] = [line.getPointAtLength(Math.max(0, s - 2)), line.getPointAtLength(Math.min(len, s + 2))];
+    // its line is the ground's own, drawn squashed; with something in the way it took a wire's route instead
+    const flat = on(g, "ground") ? SLANT : 1;
+    const [x, y] = [q.x - o.x, q.y - o.y];
+    const l = Math.hypot(x, y) || 1;
+    const k = back ? -1 : 1;
+    const [u, v] = [(x / l) * k, (y / l) * k];
+    const off = way === "highway" ? 1.35 * m : 0;
+    const is = drawing(way, u, v);
+    if (el.dataset.is !== is.top) {
+      el.dataset.is = is.top;
+      for (const [part, d] of Object.entries(is)) el.querySelector(`.box-${part}`)?.setAttribute("d", d);
+    }
+    el.setAttribute("visibility", "visible");
+    // on the right hand of the way it goes
+    el.setAttribute("transform", `translate(${p.x - v * off} ${(p.y + u * off) * flat}) scale(${m})`);
+  });
+}
 /** put everything that runs on this way where it is now */
 export function moveTraffic(g: SVGGElement, t: number) {
   const way = g.dataset.cityWay as CityWay | undefined;
@@ -103,10 +199,9 @@ export function moveTraffic(g: SVGGElement, t: number) {
   if (!way || !line?.getAttribute("d") || g.style.display === "none") return;
   const len = line.getTotalLength();
   if (!len) return;
+  if (way !== "air" && on(g, "town")) return moveTown(g, way, line, len, Date.now() / 1000);
   const k = way === "air" ? 1 : 1.5 * (Number(g.dataset.metre) || 0.5);
-  // a path between two towns carries barrows, fewer of them and at a walk
-  const slow = g.classList.contains("is-lane") ? 0.45 : 1;
-  const [gap, speed] = [(TRAFFIC[way].gap * k) / slow, TRAFFIC[way].speed * k * slow];
+  const [gap, speed] = [TRAFFIC[way].gap * k, TRAFFIC[way].speed * k];
   g.querySelectorAll<SVGGElement>("[data-goes]").forEach((el, i) => {
     let s: number;
     let back = false;

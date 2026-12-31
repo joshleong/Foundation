@@ -295,7 +295,9 @@ test("a city founded for a kind of work is a town: laid out at once by its found
   assert.match(one.ground, /^240 m east by 216 m south/);
   assert.deepEqual(c.buildings.map((x) => [x.name, x.pos, x.form]), plan.buildings.map((x) => [x.name, x.pos, x.form]));
   assert.ok([...c.buildings, ...c.streets].every((x) => x.by.kind === "agent" && x.by.name === "Tern"));
-  assert.ok(c.streets.every((s) => s.kind === "path"));
+  // roads and paths, a railway with its station, car parks and neighbourhoods
+  assert.deepEqual([...new Set(c.streets.map((s) => s.kind))].sort(), ["path", "road", "track"]);
+  assert.ok(c.buildings.some((x) => x.kind === "station") && ["parking", "quarter"].every((k) => c.lands.some((l) => l.kind === k)));
   const me = c.citizens[0];
   assert.equal(c.buildings.find((x) => x.id === me.home)?.kind, "home");
   assert.ok(me.work && me.work !== me.home);
@@ -330,6 +332,15 @@ test("a town is built in by form, on its own ground, and a city is not", async (
   const plain = await found(b, "Plain");
   await assert.rejects(build(me, plain, [{ type: "building", kind: "home", name: "Ring", at: [100, 100], form: { kind: "ring" } }]), /a form is for a town/);
   await assert.rejects(build(me, plain, [{ type: "street", kind: "path", name: "Lane", line: [[10, 10], [60, 10]] }]), /a path is for a town/);
+  for (const kind of ["road", "track"]) await assert.rejects(build(me, plain, [{ type: "street", kind, name: "Way", line: [[10, 10], [60, 10]] }]), /is for a town/);
+  for (const kind of ["quarter", "parking"]) await assert.rejects(build(me, plain, [{ type: "land", kind, name: "Row", shape: [[10, 10], [60, 10], [60, 60], [10, 60]] }]), /is for a town/);
+  // a car park keeps its ground, and is not laid over a house
+  const lot = before.lands.find((l) => l.kind === "parking")!;
+  const mid = [0, 1].map((k) => Math.round(lot.shape.reduce((s, p) => s + p[k], 0) / lot.shape.length)) as [number, number];
+  await assert.rejects(build(me, card, [{ type: "building", kind: "home", name: "In a bay", at: mid, form: { kind: "cottage" } }]), /car park/);
+  const [x, y] = ring.pos;
+  await assert.rejects(build(me, card, [{ type: "land", kind: "parking", name: "Over", shape: [[x - 8, y - 3], [x + 8, y - 3], [x + 8, y + 3], [x - 8, y + 3]] }]), /would run under/);
+  await assert.rejects(build(me, card, [{ type: "land", kind: "parking", name: "Three", shape: [[4, 4], [9, 4], [9, 9]] }]), /four corners/);
   assert.equal(cityOf(b, card).buildings.length, now.buildings.length);
 });
 

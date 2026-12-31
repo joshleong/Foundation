@@ -13,7 +13,7 @@ export function modelTown(work: CityWork, seed: number, people = 8): City {
     id: `town-${work}-${seed}`,
     head: { is: "city", by, at: START, work },
     citizens: [],
-    streets: plan.paths.map((p) => ({ is: "street", ...made("s"), kind: "path", ...p })),
+    streets: plan.streets.map((p) => ({ is: "street", ...made("s"), ...p })),
     lands: plan.lands.map((l) => ({ is: "land", ...made("l"), ...l })),
     districts: [],
     buildings: plan.buildings.map((b) => ({ is: "building", ...made("b"), ...b, parts: formParts(b.form) })),

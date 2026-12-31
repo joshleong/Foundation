@@ -17,6 +17,9 @@ import type { Glow, TreeKind } from "./forms";
 import type { Drawn } from "./kit";
 import type { TownModel } from "./build";
 import { figure, plant } from "./plants";
+import type { Opened } from "./rooms";
+import type { Rolling } from "./traffic";
+import { TRAIN, wheels, WHEELS, type Wheels } from "./wheels";
 
 export interface TownLook {
   /** linear colours */
@@ -49,18 +52,30 @@ export interface Eye {
 export const GRID_EYE = { turn: 0, tilt: TOWN_TILT };
 
 export type Sight = (x: number, y: number, z: number) => { x: number; y: number; d: number };
-/** the sheet of walkers: ways to face, steps to a stride, and the ground each stands in, metres */
-export const SPRITE = { ways: 16, steps: 8, wide: 5, deep: 5 };
+/** the sheet of walkers: ways to face, and a row for each step of a stride, one for standing still and one for sitting */
+export const SPRITE = { ways: 16, steps: 8 };
+/** the sheet of cars: ways to head, so many to a row, a kind after a kind */
+export const CARS = { ways: 48, row: 24, kinds: ["pale", "grey", "dark"] as readonly Wheels[] };
+/** the sheet of trains: how far off east and west a track turns, degrees, in so many steps; an end that heads east, one that heads west, and a middle */
+export const TRAINS = { off: 8, steps: 9 };
 export interface Sprites {
   art: HTMLCanvasElement;
   /** pixels a metre */
   k: number;
-  /** where each one's feet are on it */
+  /** where each one stands on it, and how much of it round there is its own, pixels */
   feet: Array<{ x: number; y: number }>;
+  cell: { w: number; up: number; down: number };
+}
+/** all that moves in a town, drawn for one view and one light */
+export interface Figures {
+  people: Sprites;
+  cars: Sprites;
+  trains: Sprites;
 }
 /** how far the light looks, metres of depth between nought and one */
 export const DEPTH = 850;
 
+const FLOATS = { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } as const;
 const TILES = 4;
 const DIRS = TILES * TILES;
 const SUN = new THREE.Vector3(-0.62, 0.86, -0.3).normalize();
@@ -72,7 +87,9 @@ precision highp sampler2DShadow;
 const VERT = /* glsl */ `
 attribute vec2 along;
 attribute vec4 skin;
-uniform vec4 uGrow;
+#ifdef LID
+uniform float uUp;
+#endif
 varying vec3 vPos;
 varying vec3 vNor;
 varying vec2 vUv;
@@ -85,6 +102,9 @@ void main() {
     n = mat3(instanceMatrix) * n;
   #endif
   p = modelMatrix * p;
+  #ifdef LID
+    p.y += uUp;
+  #endif
   vPos = p.xyz;
   vNor = normalize(mat3(modelMatrix) * n);
   vUv = along;
@@ -102,6 +122,12 @@ uniform vec3 uPaper, uStone, uMetal, uFrame, uDark, uLeaf, uBark, uPerson, uGlas
 uniform vec3 uLook;
 uniform vec3 uSun;
 uniform float uLit, uShade, uPane, uNight;
+// a room with its roof off: its middle, how far its lamps reach, and up to where
+uniform vec4 uRoom;
+uniform float uRoomTop;
+#ifdef LID
+uniform float uUp, uCut, uGone;
+#endif
 varying vec3 vPos;
 varying vec3 vNor;
 varying vec2 vUv;
@@ -120,6 +146,9 @@ float seam(float u, float every, float wide) {
   return clamp((wide * 0.5 + w * 0.5 - d) / w, 0.0, 1.0) * min(1.0, wide / w + 0.35);
 }
 void main() {
+  #ifdef LID
+    if (vPos.y - uUp < uCut) discard;
+  #endif
   float mat = floor(vSkin.x + 0.5);
   vec3 n = normalize(vNor);
   bool leaf = mat > 5.5 && mat < 6.5;
@@ -141,6 +170,12 @@ void main() {
   // light thrown back up by the pale ground and the walls about
   L += vec3((leaf ? 0.10 : 0.17 - 0.09 * n.y) * (0.3 + 0.7 * opened));
 
+  if (uRoom.w > 0.0 && vPos.y < uRoomTop && vSkin.z < 0.5) {
+    vec2 off = vPos.xz - uRoom.xy;
+    float d = length(off);
+    float in1 = (1.0 - smoothstep(uRoom.z * 0.75, uRoom.z * 1.02, d)) * uRoom.w * clamp(0.75 + 0.35 * n.y - 0.8 * dot(n.xz, off / max(d, 0.1)), 0.0, 1.0);
+    L += in1 * (mat > 7.5 && mat < 8.5 ? 0.3 : 1.0) * mix(vec3(0.16), uLamp * uLit * 1.9 * (0.55 + 0.45 * opened), uNight);
+  }
   vec3 base = uPaper;
   float grain = noise(vPos * 9.0) * 0.6 + noise(vPos * 31.0) * 0.4;
   if (mat < 0.5) base = uPaper * (0.982 + 0.03 * grain);
@@ -159,7 +194,8 @@ void main() {
   else if (mat < 5.5) base = uPaper;
   else if (mat < 6.5) base = uLeaf * (0.78 + 0.44 * noise(vPos * 3.1));
   else if (mat < 7.5) base = uBark;
-  else base = uPerson;
+  else if (mat < 8.5) base = uPerson;
+  else base = uPaper;
   base *= vSkin.w;
   float line = 0.0;
   if (vSkin.y > 0.0 && mat < 4.5) line = seam(vUv.x, vSkin.y, 0.045) * 0.26;
@@ -169,6 +205,9 @@ void main() {
     if (vSkin.y > 0.0) slabs += max(seam(vUv.x, vSkin.y, 0.04), seam(vUv.y + 0.6, 1.2, 0.035)) * 0.15;
     else slabs += max(seam(vUv.x, 0.9, 0.03), seam(vUv.y, 0.9, 0.03)) * 0.10;
   }
+  // a road: darker than the walks beside it, its lines pale
+  bool road = mat > 8.5;
+  if (road) slabs = vSkin.w > 1.5 ? 0.02 : 0.17 + 0.05 * grain;
   base *= 1.0 - line;
   vec3 col = base * L;
   float g = vSkin.z;
@@ -186,9 +225,23 @@ void main() {
     vec3 col2 = mix(day, uLamp * uLit * room * (1.15 - 0.5 * up), uNight);
     float a = mix(0.5, 0.86, uNight) + 0.18 * rim;
     gl_FragColor = vec4(col2 * a, a);
+    #ifdef LID
+      gl_FragColor *= 1.0 - uGone;
+    #endif
     return;
   }
-  gl_FragColor = vec4(col * (1.0 - g), (1.0 - g) + g * (1.0 - s));
+  vec3 out3 = col * (1.0 - g);
+  // by night a road is a little paler than the ground it lies on
+  float a = (1.0 - g) + g * (1.0 - s);
+  if (road) {
+    float cover = uNight * (vSkin.w > 1.5 ? 0.42 : 0.10);
+    out3 = mix(out3, uStone * (0.4 + L), cover);
+    a = mix(a, 1.0, cover);
+  }
+  gl_FragColor = vec4(out3, a);
+  #ifdef LID
+    gl_FragColor *= 1.0 - uGone;
+  #endif
 }`;
 const DEPTH_FRAG = /* glsl */ `precision highp float; void main() { gl_FragColor = vec4(1.0); }`;
 const DEPTH_VERT = /* glsl */ `
@@ -248,8 +301,40 @@ function glowGeometry(glows: readonly Glow[]): THREE.BufferGeometry {
   return g;
 }
 
+function standing(scene: THREE.Scene, g: THREE.BufferGeometry, m: THREE.Material, at: number, id?: string): Standing {
+  const mesh = new THREE.Mesh(g, m);
+  scene.add(mesh);
+  return { scene, mesh, at, id };
+}
+function throwAway(l: readonly Standing[]) {
+  for (const { mesh: o } of l) {
+    o.removeFromParent();
+    o.geometry.dispose();
+    if (o instanceof THREE.InstancedMesh) o.dispose();
+  }
+}
+
 /** the n-th of a run of points spread evenly over a square */
 const spread = (n: number): [number, number] => [(0.5 + n * 0.7548776662466927) % 1, (0.5 + n * 0.5698402909980532) % 1];
+
+/** sixteen directions of light and the shadow each throws */
+interface Lit16 {
+  shadow: THREE.WebGLRenderTarget;
+  to: THREE.Matrix4[];
+  dir: THREE.Vector3[];
+  power: THREE.Vector2[];
+  flat: number;
+  texel: number;
+  cast: boolean;
+}
+interface Standing {
+  id?: string;
+  scene: THREE.Scene;
+  mesh: THREE.Mesh;
+  at: number;
+  many?: number[];
+}
+const KEPT = 4;
 
 /** a renderer and what is in front of it; one town at a time */
 export class Studio {
@@ -262,9 +347,11 @@ export class Studio {
   private from = new THREE.OrthographicCamera();
   private flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private quad: THREE.Mesh;
-  private shadow: THREE.WebGLRenderTarget;
+  private shadow!: THREE.WebGLRenderTarget;
   private one: THREE.WebGLRenderTarget | null = null;
-  private sum: THREE.WebGLRenderTarget | null = null;
+  /** what each picture has added up to: one, or several under one light (`many`) */
+  private sums: THREE.WebGLRenderTarget[] = [];
+  private on1 = 0;
   private solidMat: THREE.ShaderMaterial;
   private paneMat: THREE.ShaderMaterial;
   private depthMat: THREE.ShaderMaterial;
@@ -274,32 +361,41 @@ export class Studio {
   private showMat: THREE.ShaderMaterial;
   private shared: Record<string, THREE.IUniform>;
   private ground: THREE.Mesh;
-  private town: Array<{ mesh: THREE.Mesh; at: number; many?: number[] }> = [];
-  /** the light a view is turned under: worked out once, for the whole ground */
-  private held = false;
+  private town: Standing[] = [];
+  /** the towns stood last, the newest first: going back to one costs nothing */
+  private kept = new Map<TownModel, Standing[]>();
+  /** the light a still is made in, and those a view is turned under: worked out once, for the whole ground */
+  private still: Lit16;
+  private turning: Lit16[] = [];
+  /** how many of them a moving view is drawn in: the more, the nearer it is to the still it comes to rest as */
+  soft = 1;
   private people: THREE.InstancedMesh[] = [];
+  private wheels = new Map<Wheels, THREE.InstancedMesh>();
+  /** the building whose roof is off: what stands in its place, and its lid over that */
+  private opened: { id: string; stands: Standing[]; lid: THREE.Mesh[] } | null = null;
+  private lids = new THREE.Scene();
+  private lidMat: THREE.ShaderMaterial;
+  private lidPane: THREE.ShaderMaterial;
   private n = 0;
   private seed = 0;
   private size = { w: 0, h: 0 };
   private night = false;
 
+  private tile: number;
   constructor(canvas: HTMLCanvasElement, tile = 1024) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(1);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
-    const side = tile * TILES;
-    this.shadow = new THREE.WebGLRenderTarget(side, side, { depthBuffer: true });
-    this.shadow.depthTexture = new THREE.DepthTexture(side, side, THREE.UnsignedIntType);
-    this.shadow.depthTexture.compareFunction = THREE.LessEqualCompare;
-    this.shadow.depthTexture.minFilter = this.shadow.depthTexture.magFilter = THREE.LinearFilter;
+    this.tile = tile;
+    this.still = this.newLight();
     const c = () => ({ value: new THREE.Color() });
     this.shared = {
-      uShadow: { value: this.shadow.depthTexture },
-      uTo: { value: Array.from({ length: DIRS }, () => new THREE.Matrix4()) },
-      uDir: { value: Array.from({ length: DIRS }, () => new THREE.Vector3()) },
-      uPower: { value: Array.from({ length: DIRS }, () => new THREE.Vector2()) },
+      uShadow: { value: null },
+      uTo: { value: null },
+      uDir: { value: null },
+      uPower: { value: null },
       uFlat: { value: 1 },
       uTexel: { value: 0.2 },
       uLook: { value: new THREE.Vector3() },
@@ -308,11 +404,18 @@ export class Studio {
       uLit: { value: 0 },
       uShade: { value: 1 },
       uNight: { value: 0 },
+      uRoom: { value: new THREE.Vector4() },
+      uRoomTop: { value: 0 },
     };
+    this.under16(this.still);
     const lit = (pane: number, more: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({ uniforms: { ...this.shared, uPane: { value: pane } }, vertexShader: VERT, fragmentShader: COMMON + FRAG, side: THREE.DoubleSide, ...more });
     const over = { transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor } as const;
     this.solidMat = lit(0, { blending: THREE.NoBlending });
     this.paneMat = lit(1, { ...over, depthWrite: false });
+    const lid = { uUp: { value: 0 }, uCut: { value: 0 }, uGone: { value: 0 } };
+    const lidOf = (pane: number) => new THREE.ShaderMaterial({ defines: { LID: 1 }, uniforms: { ...this.shared, ...lid, uPane: { value: pane } }, vertexShader: VERT, fragmentShader: COMMON + FRAG, side: THREE.DoubleSide, ...over, depthWrite: !pane });
+    this.lidMat = lidOf(0);
+    this.lidPane = lidOf(1);
     this.depthMat = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERT, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide, colorWrite: false });
     this.nearMat = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERT, fragmentShader: NEAR_FRAG, side: THREE.DoubleSide, blending: THREE.NoBlending });
     this.glowMat = new THREE.ShaderMaterial({ uniforms: { uLamp: this.shared.uLamp, uLit: this.shared.uLit }, vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, side: THREE.DoubleSide, depthWrite: false, ...over });
@@ -330,7 +433,32 @@ export class Studio {
     this.scene.add(this.ground);
   }
 
+  private newLight(): Lit16 {
+    const side = this.tile * TILES;
+    const shadow = new THREE.WebGLRenderTarget(side, side, { depthBuffer: true });
+    const t = (shadow.depthTexture = new THREE.DepthTexture(side, side, THREE.UnsignedIntType));
+    t.compareFunction = THREE.LessEqualCompare;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    return { shadow, to: Array.from({ length: DIRS }, () => new THREE.Matrix4()), dir: Array.from({ length: DIRS }, () => new THREE.Vector3()), power: Array.from({ length: DIRS }, () => new THREE.Vector2()), flat: 1, texel: 0.2, cast: false };
+  }
+  /** what is drawn from here on is in this light */
+  private under16(l: Lit16) {
+    const u = this.shared;
+    this.shadow = l.shadow;
+    u.uShadow.value = l.shadow.depthTexture;
+    u.uTo.value = l.to;
+    u.uDir.value = l.dir;
+    u.uPower.value = l.power;
+    u.uFlat.value = l.flat;
+    u.uTexel.value = l.texel;
+  }
+  /** the light has changed, or what stands in it */
+  private recast() {
+    for (const l of this.turning) l.cast = false;
+  }
+
   look(l: TownLook, night: boolean) {
+    if (l.sun !== this.sunShare) this.recast();
     const u = this.shared;
     for (const [k, v] of Object.entries({ uPaper: l.paper, uStone: l.stone, uMetal: l.metal, uFrame: l.frame, uDark: l.dark, uLeaf: l.leaf, uBark: l.bark, uPerson: l.person, uGlass: l.glass, uLamp: l.lamp })) (u[k].value as THREE.Color).copy(v);
     u.uLit.value = l.lit;
@@ -342,48 +470,74 @@ export class Studio {
   }
   private sunShare = 0.5;
 
-  /**
-   * everyone who may walk here, drawn once for this view: a row for each step of a stride and one for standing still,
-   * a column for each way to face. Their own shade comes with them
-   */
-  sprites(e: Eye, k = 14): Sprites {
-    const w = SPRITE.wide * SPRITE.ways;
-    const deep = SPRITE.deep * (SPRITE.steps + 1);
+  /** all that may walk or drive here, drawn once for this view */
+  figures(e: Eye, k: number, wheelsK = k): Figures {
+    const { ways, steps } = SPRITE;
+    const people = this.sheet(e, k, { w: 5, h: 1.9 }, ways, steps + 2, (at) => this.walkers(at.map(({ x, y, c, r }) => ({ x, y, a: (c / ways) * Math.PI * 2, step: r / steps, still: r === steps, sit: r > steps }))));
+    const cars = this.sheet(e, wheelsK, { w: 5.8, h: 1.5 }, CARS.row, (CARS.ways * CARS.kinds.length) / CARS.row, (at) => this.rolling(at.map(({ x, y, c, r }) => {
+      const n = r * CARS.row + c;
+      return { kind: CARS.kinds[Math.floor(n / CARS.ways)], p: [x, y], a: ((n % CARS.ways) / CARS.ways) * Math.PI * 2, going: false };
+    })));
+    const trains = this.sheet(e, wheelsK, { w: TRAIN.long + 2.4, h: TRAIN.high }, 3, TRAINS.steps, (at) => this.rolling(at.map(({ x, y, c, r }) => ({ kind: c === 2 ? "middle" : "end", p: [x, y], a: ((r / (TRAINS.steps - 1)) * 2 - 1) * ((TRAINS.off * Math.PI) / 180) + (c === 1 ? Math.PI : 0), going: false }))), (e.turn % 180 ? undefined : 6));
+    return { people, cars, trains };
+  }
+  /** a sheet of things, each on its own piece of ground; their own shade comes with them. `deep`: less ground than it is wide */
+  private sheet(e: Eye, k: number, of: { w: number; h: number }, cols: number, rows: number, place: (at: Array<{ x: number; y: number; c: number; r: number }>) => void, deep = of.w): Sprites {
     const a = (e.turn * Math.PI) / 180;
-    const s = Math.sin((e.tilt * Math.PI) / 180);
-    const at: Array<{ x: number; y: number; a: number; step: number; still?: boolean }> = [];
-    for (let r = 0; r <= SPRITE.steps; r++)
-      for (let c = 0; c < SPRITE.ways; c++) {
-        const [u, v] = [(c + 0.5) * SPRITE.wide - w / 2, (r + 0.5) * SPRITE.deep - deep / 2];
-        at.push({ x: TOWN_W / 2 + u * Math.cos(a) + v * Math.sin(a), y: TOWN_H / 2 - u * Math.sin(a) + v * Math.cos(a), a: (c / SPRITE.ways) * Math.PI * 2, step: r / SPRITE.steps, still: r === SPRITE.steps });
-      }
-    const shown = this.town.map((o) => o.mesh.visible);
-    for (const o of this.town) o.mesh.visible = false;
+    const t = (e.tilt * Math.PI) / 180;
+    const row = deep + of.h / Math.tan(t);
+    const [w, h] = [of.w * cols, row * rows];
+    const at = Array.from({ length: cols * rows }, (_, i) => {
+      const [c, r] = [i % cols, Math.floor(i / cols)];
+      const [u, v] = [(c + 0.5) * of.w - w / 2, (r + 1) * row - deep / 2 - h / 2];
+      return { x: TOWN_W / 2 + u * Math.cos(a) + v * Math.sin(a), y: TOWN_H / 2 - u * Math.sin(a) + v * Math.cos(a), c, r };
+    });
+    const out = [...this.town, ...(this.opened?.stands ?? [])];
+    const shown = out.map((o) => o.mesh.visible);
+    for (const o of out) o.mesh.visible = false;
+    const lids = this.lids.visible;
+    this.lids.visible = false;
+    const room = this.shared.uRoom.value.w;
+    this.shared.uRoom.value.w = 0;
     const night = this.night;
     this.night = false;
-    this.walkers(at);
+    // whoever is out in the town now is not on the sheet
+    this.walkers([]);
+    this.rolling([]);
+    place(at);
     // the canvas keeps the picture it has: these are drawn beside it
-    this.frame({ x: TOWN_W / 2, y: TOWN_H / 2, k, turn: e.turn, tilt: e.tilt }, Math.ceil(w * k), Math.ceil((deep * s + 3) * k));
+    this.frame({ x: TOWN_W / 2, y: TOWN_H / 2, k, turn: e.turn, tilt: e.tilt }, Math.ceil(w * k), Math.ceil(h * Math.sin(t) * k));
     for (let i = 0; i < 4; i++) this.pass();
     const art = this.taken();
     const feet = at.map((p) => this.on(p.x, p.y, 0));
     this.walkers([]);
-    this.town.forEach((o, i) => (o.mesh.visible = shown[i]));
+    this.rolling([]);
+    out.forEach((o, i) => (o.mesh.visible = shown[i]));
+    this.lids.visible = lids;
+    this.shared.uRoom.value.w = room;
     this.night = night;
-    this.held = false;
     this.restart();
-    return { art, k, feet };
+    return { art, k, feet, cell: { w: of.w * k, up: ((deep / 2) * Math.sin(t) + of.h * Math.cos(t)) * k, down: (deep / 2) * Math.sin(t) * k } };
   }
 
   stand(model: TownModel) {
-    this.clear();
-    const add = (scene: THREE.Scene, g: THREE.BufferGeometry, m: THREE.Material, at: number) => {
-      const o = new THREE.Mesh(g, m);
-      o.frustumCulled = false;
-      scene.add(o);
-      this.town.push({ mesh: o, at });
-    };
+    this.open(null);
+    for (const o of this.town) o.mesh.removeFromParent();
+    const had = this.kept.get(model);
+    this.town = had ?? [];
+    this.kept.delete(model);
+    this.kept.set(model, this.town);
+    for (const [old, l] of this.kept) if (this.kept.size > KEPT && old !== model) {
+      this.kept.delete(old);
+      throwAway(l);
+    }
+    this.recast();
+    this.restart();
+    if (had) return had.forEach((o) => o.scene.add(o.mesh));
+    const add = (scene: THREE.Scene, g: THREE.BufferGeometry, m: THREE.Material, at: number) => this.town.push(standing(scene, g, m, at, id));
+    let id = "";
     for (const p of model.parts) {
+      id = p.id;
       add(this.scene, geometry(p.solid), this.solidMat, p.at);
       if (p.glass) add(this.panes, geometry(p.glass), this.paneMat, p.at);
       if (p.glows.length) add(this.lamps, glowGeometry(p.glows), this.glowMat, p.at);
@@ -403,35 +557,64 @@ export class Studio {
         o.setMatrixAt(i, at.matrix);
       });
       this.scene.add(o);
-      this.town.push({ mesh: o, at: 0, many: list.map((t) => t.at) });
+      this.town.push({ scene: this.scene, mesh: o, at: 0, many: list.map((t) => t.at) });
     }
-    this.held = false;
+  }
+  /** take the roof off a building, `f` of the way (0 to 1), or put it back; its lid rises off it and is gone */
+  open(o: Opened | null, f = 1) {
+    const u = this.shared;
+    if (this.opened && this.opened.id !== o?.id) {
+      throwAway(this.opened.stands);
+      for (const m of this.opened.lid) m.removeFromParent();
+      for (const t of this.town) if (t.id === this.opened.id) t.mesh.visible = true;
+      this.opened = null;
+      u.uRoom.value.w = 0;
+      this.recast();
+    }
+    if (o && !this.opened) {
+      const stands = [standing(this.scene, geometry(o.solid), this.solidMat, 0)];
+      if (o.glass) stands.push(standing(this.panes, geometry(o.glass), this.paneMat, 0));
+      if (o.glows.length) stands.push(standing(this.lamps, glowGeometry(o.glows), this.glowMat, 0));
+      const lid: THREE.Mesh[] = [];
+      for (const t of this.town) if (t.id === o.id) {
+        t.mesh.visible = false;
+        const m = t.scene === this.scene ? this.lidMat : t.scene === this.panes ? this.lidPane : null;
+        if (!m) continue;
+        const l = new THREE.Mesh(t.mesh.geometry, m);
+        l.renderOrder = m === this.lidPane ? 1 : 0;
+        this.lids.add(l);
+        lid.push(l);
+      }
+      this.opened = { id: o.id, stands, lid };
+      this.recast();
+    }
+    if (o) {
+      u.uRoom.value.set(o.lamp.x, o.lamp.y, o.lamp.r, Math.min(1, f * 1.4));
+      u.uRoomTop.value = o.cut + 0.04;
+      const l = this.lidMat.uniforms;
+      l.uCut.value = o.cut;
+      l.uUp.value = f * f * (3 - 2 * f) * 7;
+      l.uGone.value = Math.max(0, Math.min(1, (f - 0.15) / 0.85));
+      this.lids.visible = f < 1;
+    }
     this.restart();
   }
   /** the town as it stood at a moment */
   until(t: number) {
     for (const o of this.town) {
       if (o.many) (o.mesh as THREE.InstancedMesh).count = o.many.filter((at) => at <= t).length;
-      else o.mesh.visible = o.at <= t;
+      else o.mesh.visible = o.at <= t && o.id !== this.opened?.id;
     }
-    this.held = false;
+    this.recast();
     this.restart();
   }
-  private clear() {
-    for (const { mesh: o } of this.town) {
-      o.removeFromParent();
-      o.geometry.dispose();
-      if (o instanceof THREE.InstancedMesh) o.dispose();
-    }
-    this.town = [];
-  }
-
   /** who walks here, drawn with the town (the full-screen view); on the grid they are drawn over its still */
-  walkers(at: ReadonlyArray<{ x: number; y: number; z?: number; a: number; step: number; still?: boolean }>) {
-    const POSES = 9;
+  walkers(at: ReadonlyArray<{ x: number; y: number; z?: number; a: number; step: number; still?: boolean; sit?: boolean }>) {
+    const POSES = SPRITE.steps + 2;
+    const MOST = SPRITE.ways * POSES;
     if (!this.people.length)
       for (let i = 0; i < POSES; i++) {
-        const o = new THREE.InstancedMesh(geometry(i === POSES - 1 ? figure(0, 0) : figure(i / (POSES - 1))), this.solidMat, 64);
+        const o = new THREE.InstancedMesh(geometry(i > SPRITE.steps ? figure(0, -1) : i === SPRITE.steps ? figure(0, 0) : figure(i / SPRITE.steps)), this.solidMat, 64);
         o.frustumCulled = false;
         o.count = 0;
         this.scene.add(o);
@@ -439,11 +622,34 @@ export class Studio {
       }
     for (const o of this.people) o.count = 0;
     const m = new THREE.Object3D();
-    for (const p of at.slice(0, 64)) {
-      const o = this.people[p.still ? POSES - 1 : Math.floor((((p.step % 1) + 1) % 1) * (POSES - 1))];
+    for (const p of at.slice(0, MOST)) {
+      const o = this.people[p.sit ? POSES - 1 : p.still ? SPRITE.steps : Math.floor((((p.step % 1) + 1) % 1) * SPRITE.steps)];
+      if (o.count > 63) continue;
       m.position.set(p.x, p.z ?? 0, p.y);
       m.rotation.set(0, Math.PI / 2 - p.a, 0);
       m.scale.setScalar(1.06);
+      m.updateMatrix();
+      o.setMatrixAt(o.count++, m.matrix);
+      o.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** what drives here, drawn with the town */
+  rolling(at: readonly Rolling[]) {
+    if (!this.wheels.size)
+      for (const kind of WHEELS) {
+        const o = new THREE.InstancedMesh(geometry(wheels(kind)), this.solidMat, CARS.ways);
+        o.frustumCulled = false;
+        this.scene.add(o);
+        this.wheels.set(kind, o);
+      }
+    for (const o of this.wheels.values()) o.count = 0;
+    const m = new THREE.Object3D();
+    for (const c of at) {
+      const o = this.wheels.get(c.kind)!;
+      if (o.count >= CARS.ways) continue;
+      m.position.set(c.p[0], c.kind === "end" || c.kind === "middle" ? 0.12 : 0, c.p[1]);
+      m.rotation.set(0, -c.a, 0);
       m.updateMatrix();
       o.setMatrixAt(o.count++, m.matrix);
       o.instanceMatrix.needsUpdate = true;
@@ -460,15 +666,19 @@ export class Studio {
   private frame(e: Eye, w: number, h: number) {
     if (w !== this.size.w || h !== this.size.h) {
       this.one?.dispose();
-      this.sum?.dispose();
-      const o = { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } as const;
-      this.one = new THREE.WebGLRenderTarget(w, h, { ...o, samples: 4 });
-      this.sum = new THREE.WebGLRenderTarget(w, h, { ...o, type: THREE.FloatType, depthBuffer: false });
+      for (const t of this.sums) t.dispose();
+      this.sums = [];
+      this.one = new THREE.WebGLRenderTarget(w, h, { ...FLOATS, samples: 4 });
       this.size = { w, h };
+      this.room(1);
     }
     this.eye = e;
     this.aim(0, 0);
     this.restart();
+  }
+  private room(n: number) {
+    while (this.sums.length < n) this.sums.push(new THREE.WebGLRenderTarget(this.size.w, this.size.h, { ...FLOATS, type: THREE.FloatType, depthBuffer: false }));
+    this.on1 = 0;
   }
   private aim(dx: number, dy: number) {
     const { eye, camera } = this;
@@ -585,31 +795,76 @@ export class Studio {
     u.uTexel.value = (2 * reach) / tile;
   }
 
-  /** one more pass added to the picture. `steady`: the same light and no shift, for a view that is being turned */
+  /** one more pass added to the picture. `steady`: begun again in the lights kept for a view that is being turned; what is added after it goes on from there */
   pass(steady = false) {
-    if (!this.one || !this.sum) return;
-    const r = this.renderer;
+    if (!this.one) return;
+    if (steady) {
+      this.n = 0;
+      while (this.turning.length < this.soft) this.turning.push(this.newLight());
+      for (const [i, l] of this.turning.slice(0, this.soft).entries()) {
+        this.under16(l);
+        if (!l.cast) {
+          // no one's shade is left behind where they were
+          const moving = [...this.people, ...this.wheels.values()];
+          for (const o of moving) o.visible = false;
+          this.light(i, true);
+          for (const o of moving) o.visible = true;
+          l.flat = this.shared.uFlat.value;
+          l.texel = this.shared.uTexel.value;
+          l.cast = true;
+        }
+        this.aim(0, 0);
+        this.add();
+        this.n++;
+      }
+      this.under16(this.still);
+      this.seed = this.n;
+      return;
+    }
     if (this.n === 0) this.seed = 0;
-    if (!steady) this.light(this.seed);
-    else if (!this.held) this.light(0, true);
-    this.held = steady;
+    this.light(this.seed);
     const [a, b] = spread(this.seed + 1);
-    if (steady) this.aim(0, 0);
-    else this.aim(a - 0.5, b - 0.5);
+    this.aim(a - 0.5, b - 0.5);
+    this.add();
+    this.n++;
+    this.seed++;
+    this.aim(0, 0);
+  }
+  /**
+   * one more pass added to each of several pictures of one size, all under one light worked out for the whole town: side
+   * by side they have no seam. `pass` 0 begins them; `show(i)` puts one on the canvas
+   */
+  many(eyes: readonly Eye[], w: number, h: number, pass: number) {
+    if (!pass) {
+      this.view(eyes[0], w, h);
+      this.room(eyes.length);
+    }
+    this.n = this.seed = pass;
+    this.light(pass, true);
+    const [a, b] = spread(pass + 1);
+    eyes.forEach((e, i) => {
+      this.eye = e;
+      this.on1 = i;
+      this.aim(a - 0.5, b - 0.5);
+      this.add();
+    });
+    this.on1 = 0;
+    this.n++;
+  }
+  /** what is in front of the camera, drawn once and added up */
+  private add() {
+    const r = this.renderer;
     r.setRenderTarget(this.one);
     r.clear();
     r.render(this.scene, this.camera);
     if (this.night) r.render(this.lamps, this.camera);
     r.render(this.panes, this.camera);
-    if (steady) this.n = 0;
-    r.setRenderTarget(this.sum);
+    if (this.opened && this.lids.visible) r.render(this.lids, this.camera);
+    r.setRenderTarget(this.sums[this.on1]);
     if (this.n === 0) r.clear();
     this.quad.material = this.addMat;
-    this.addMat.uniforms.uFrom.value = this.one.texture;
+    this.addMat.uniforms.uFrom.value = this.one!.texture;
     r.render(this.full, this.flatCam);
-    this.n++;
-    this.seed++;
-    this.aim(0, 0);
   }
   /** when the card has drawn what it was asked for: nothing more is asked of it until then */
   async drawn(): Promise<void> {
@@ -620,9 +875,35 @@ export class Studio {
     while (!gl.isContextLost() && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise((r) => setTimeout(r, 4));
     gl.deleteSync(f);
   }
+  /** its programs, made ready beside everything else: the first picture stops nothing on the screen */
+  async warm(): Promise<void> {
+    const r = this.renderer;
+    if (!this.one) this.frame(this.eye, 64, 64);
+    const [plain, both] = [new THREE.Scene(), new THREE.Scene()];
+    const g = this.quad.geometry;
+    plain.add(new THREE.Mesh(g, this.depthMat), new THREE.InstancedMesh(g, this.depthMat, 1));
+    both.add(new THREE.Mesh(g, this.addMat));
+    r.setRenderTarget(this.one);
+    const all = [this.scene, this.panes, this.lamps, plain, both].map((s) => r.compileAsync(s, this.camera));
+    r.setRenderTarget(null);
+    this.quad.material = this.showMat;
+    all.push(r.compileAsync(this.full, this.flatCam));
+    await Promise.all(all);
+  }
+  /** the lid's programs, before a roof is first lifted */
+  async warmLid(): Promise<void> {
+    const s = new THREE.Scene();
+    s.add(new THREE.Mesh(this.quad.geometry, this.lidMat), new THREE.Mesh(this.quad.geometry, this.lidPane));
+    this.renderer.setRenderTarget(this.one);
+    const done = this.renderer.compileAsync(s, this.camera);
+    this.renderer.setRenderTarget(null);
+    await done;
+  }
   /** put what has been added up on the canvas */
-  show() {
+  show(i = 0) {
+    this.on1 = i;
     this.put(null);
+    this.on1 = 0;
   }
   /** what has been added up, as a picture of its own */
   private taken(): HTMLCanvasElement {
@@ -650,12 +931,13 @@ export class Studio {
     return art;
   }
   private put(on: THREE.WebGLRenderTarget | null) {
-    if (!this.sum || !this.n) return;
+    const sum = this.sums[this.on1];
+    if (!sum || !this.n) return;
     const r = this.renderer;
     r.setRenderTarget(on);
     r.clear();
     this.quad.material = this.showMat;
-    this.showMat.uniforms.uFrom.value = this.sum.texture;
+    this.showMat.uniforms.uFrom.value = sum.texture;
     this.showMat.uniforms.uN.value = this.n;
     r.render(this.full, this.flatCam);
   }
@@ -686,18 +968,21 @@ export class Studio {
     return this.renderer.info.render.triangles;
   }
   dispose() {
-    this.clear();
-    for (const o of this.people) {
+    this.open(null);
+    for (const l of this.kept.values()) throwAway(l);
+    for (const o of [...this.people, ...this.wheels.values()]) {
       o.geometry.dispose();
       o.dispose();
     }
     this.ground.geometry.dispose();
     this.quad.geometry.dispose();
-    for (const m of [this.solidMat, this.paneMat, this.depthMat, this.nearMat, this.glowMat, this.addMat, this.showMat]) m.dispose();
-    this.shadow.depthTexture?.dispose();
-    this.shadow.dispose();
+    for (const m of [this.lidMat, this.lidPane, this.solidMat, this.paneMat, this.depthMat, this.nearMat, this.glowMat, this.addMat, this.showMat]) m.dispose();
+    for (const l of [this.still, ...this.turning]) {
+      l.shadow.depthTexture?.dispose();
+      l.shadow.dispose();
+    }
     this.one?.dispose();
-    this.sum?.dispose();
+    for (const t of this.sums) t.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

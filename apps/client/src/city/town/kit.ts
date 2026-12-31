@@ -8,7 +8,7 @@ export type P2 = [number, number];
 export type P3 = [number, number, number];
 
 /** what a face is made of; the numbers are the shader's */
-export const MAT = { paper: 0, stone: 1, metal: 2, frame: 3, dark: 4, pave: 5, leaf: 6, bark: 7, person: 8 } as const;
+export const MAT = { paper: 0, stone: 1, metal: 2, frame: 3, dark: 4, pave: 5, leaf: 6, bark: 7, person: 8, road: 9 } as const;
 export type Mat = (typeof MAT)[keyof typeof MAT];
 
 export const TAU = Math.PI * 2;
@@ -74,6 +74,8 @@ export interface Drawn {
 
 /** one lot of triangles, placed as it is filled */
 export class Solid {
+  /** nothing is made above this height (Site.cut) */
+  cut = Infinity;
   private pos = new Column();
   private nor = new Column();
   private uv = new Column(2048);
@@ -139,6 +141,8 @@ export class Solid {
 export interface Site {
   solid: Solid;
   glass: Solid;
+  /** opened: nothing is made above this, and what it goes through is shown cut (rooms.ts) */
+  cut?: number;
 }
 
 export const norm = (v: P3): P3 => {
@@ -168,7 +172,8 @@ export interface Sheet {
 }
 
 /** a surface over the plan, cut along `inside` = 0, with its thickness shown wherever it ends */
-export function sheet(m: Solid, o: Sheet) {
+export function sheet(m: Solid, whole: Sheet) {
+  const o = m.cut === Infinity ? whole : { ...whole, inside: (x: number, y: number) => Math.min(whole.inside?.(x, y) ?? 1, m.cut - whole.top(x, y)) };
   const { top } = o;
   const under = o.under ?? (o.thick ? (x: number, y: number) => top(x, y) - o.thick! : null);
   const inside = o.inside ?? (() => 1);
@@ -309,6 +314,7 @@ export function surf(m: Solid, o: Surf) {
         const [mu, mv] = o.measure?.(u, v) ?? [u, v];
         return { p, n: normal(u, v, cu, cv), u: mu, v: mv, g: o.ground?.(p) };
       });
+      if (ring.some((q) => q.p[2] > m.cut - 0.2)) continue;
       m.quad(ring[0], ring[1], ring[2], ring[3], o.skin);
       if (!t) continue;
       const low = ring.map((q): Corner => ({ ...q, p: back(q.p, q.n), n: [-q.n[0], -q.n[1], -q.n[2]] }));
@@ -414,11 +420,11 @@ export function wall(b: Site, o: Wall) {
     const [a, c] = [path.at(s0), path.at(s1)];
     const [na, nc] = [outward(path, lerp(s0, s1, 0.02)), outward(path, lerp(s0, s1, 0.98))];
     const [ia, ic]: P2[] = [[a[0] - na[0] * t, a[1] - na[1] * t], [c[0] - nc[0] * t, c[1] - nc[1] * t]];
-    const [za, zc] = [top0(o, a, s0), top0(o, c, s1)];
+    const [za, zc] = [top0(b, o, a, s0), top0(b, o, c, s1)];
     const [ba, bc] = [base(a[0], a[1], s0), base(c[0], c[1], s1)];
     if (za <= ba + 0.02 && zc <= bc + 0.02) continue;
     // its inner face stops under the roof too, where the roof falls away inwards
-    const [ya, yc] = [Math.min(za, top0(o, ia, s0)), Math.min(zc, top0(o, ic, s1))];
+    const [ya, yc] = [Math.min(za, top0(b, o, ia, s0)), Math.min(zc, top0(b, o, ic, s1))];
     const strip = (z0a: number, z0c: number, z1a: number, z1c: number, head = false) => {
       if (z1a - z0a < 0.005 && z1c - z0c < 0.005) return;
       const side = (p: P2, q: P2, np: P2, nq: P2, k: Skin, w: number, z1a: number, z1c: number) =>
@@ -457,7 +463,7 @@ export function wall(b: Site, o: Wall) {
     if (!path.closed && i === at.length - 1) m.flat([c[0], c[1], bc], [ic[0], ic[1], bc], [ic[0], ic[1], zc], [c[0], c[1], zc], [-nc[1], nc[0], 0], o.skin);
   }
 }
-const top0 = (o: Wall, p: P2, s: number) => o.top(p[0], p[1], s);
+const top0 = (b: Site, o: Wall, p: P2, s: number) => Math.min(o.top(p[0], p[1], s), b.cut ?? Infinity);
 
 /** the same opening again and again along a wall, `every` metres, none within `clear` of the places named */
 export function windows(len: number, every: number, w: number, z: number, h: number, o: { clear?: Array<[number, number]>; edge?: number } = {}): Opening[] {
@@ -470,6 +476,12 @@ export function windows(len: number, every: number, w: number, z: number, h: num
 
 /** a round bar from one point to another */
 export function rod(m: Solid, a: P3, b: P3, r: number, skin: Skin, sides = 8, r2 = r) {
+  if (Math.max(a[2], b[2]) > m.cut) {
+    const [lo, hi] = a[2] < b[2] ? [a, b] : [b, a];
+    if (lo[2] >= m.cut - 0.05) return;
+    const f = (m.cut - lo[2]) / (hi[2] - lo[2]);
+    [a, b] = [lo, [lerp(lo[0], hi[0], f), lerp(lo[1], hi[1], f), m.cut]];
+  }
   const d = norm(sub(b, a));
   const side = norm(cross(d, Math.abs(d[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1]));
   const other = cross(d, side);
@@ -486,7 +498,8 @@ export function rod(m: Solid, a: P3, b: P3, r: number, skin: Skin, sides = 8, r2
 
 /** a block, its middle at x, y, standing on z */
 export function block(m: Solid, x: number, y: number, z: number, w: number, d: number, h: number, skin: Skin) {
-  const [x0, x1, y0, y1, z1] = [x - w / 2, x + w / 2, y - d / 2, y + d / 2, z + h];
+  if (z > m.cut - 0.1) return;
+  const [x0, x1, y0, y1, z1] = [x - w / 2, x + w / 2, y - d / 2, y + d / 2, Math.min(m.cut, z + h)];
   m.flat([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], skin);
   m.flat([x0, y1, z], [x1, y1, z], [x1, y1, z1], [x0, y1, z1], [0, 1, 0], skin);
   m.flat([x0, y0, z], [x1, y0, z], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], skin);
@@ -496,7 +509,8 @@ export function block(m: Solid, x: number, y: number, z: number, w: number, d: n
 
 const FRAME: Skin = { mat: MAT.frame };
 /** glass from the ground to whatever is over it, between thin upright bars */
-export function glaze(b: Site, path: Path, top: (x: number, y: number) => number, o: { every?: number; base?: number; bar?: number; step?: number; mid?: number } = {}) {
+export function glaze(b: Site, path: Path, over: (x: number, y: number) => number, o: { every?: number; base?: number; bar?: number; step?: number; mid?: number } = {}) {
+  const top = (x: number, y: number) => Math.min(over(x, y), b.cut ?? Infinity);
   const every = o.every ?? 1.5;
   const base = o.base ?? 0;
   const bar = o.bar ?? 0.05;
@@ -527,6 +541,7 @@ export function glaze(b: Site, path: Path, top: (x: number, y: number) => number
 
 /** a flat piece at a height, its edge a line */
 export function slab(m: Solid, path: Path, mid: P2, z: number, thick: number, skin: Skin, step = 0.8, g = 0) {
+  if (z > m.cut - 0.2) return;
   const at = stops(0, path.len, step, path.corners ?? []);
   for (let i = 1; i < at.length; i++) {
     const [a, c] = [path.at(at[i - 1]), path.at(at[i])];

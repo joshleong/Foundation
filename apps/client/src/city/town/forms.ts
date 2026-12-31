@@ -29,9 +29,21 @@ export interface Glow {
   r: number;
   k: number;
 }
+/** a room: its middle, its size inside its walls, the way its door faces (degrees, 0 is +y) and the floor it is on */
+export interface Room {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  turn: number;
+  z: number;
+  /** its floor is there already, of another shape than its own */
+  laid?: boolean;
+}
 export interface Raised {
   trees: Tree[];
   glows: Glow[];
+  rooms?: Room[];
 }
 interface Size {
   w: number;
@@ -49,6 +61,8 @@ const METAL: Skin = { mat: MAT.metal };
 const INSIDE: Skin = { mat: MAT.stone, tone: 0.72 };
 const PAVE: Skin = { mat: MAT.pave };
 const FRAME: Skin = { mat: MAT.frame };
+/** boards, seen when the roof is off */
+export const FLOOR: Skin = { mat: MAT.stone, tone: 1.16, rib: 0.34 };
 
 const pick = <T,>(roll: Roll, l: readonly T[]): T => l[Math.min(l.length - 1, Math.floor(roll() * l.length))];
 const between = (roll: Roll, a: number, b: number) => lerp(a, b, roll());
@@ -158,7 +172,36 @@ const ringHouse =
       trees.push(well(b, off[0], off[1], 0.05, clamp(inR * 0.2, 1, 1.9), h * between(roll, 0.85, 1.1), pick(roll, ["leaf", "cloud", "leaf"])));
       bench(b, off[0] + inR * 0.42, off[1] + inR * 0.2, 0.5, 2.2, 0.05);
     }
-    return { trees, glows };
+    // its rooms stand side by side round the court, all but where the gate is
+    const [r0, r1] = [inR + 1.7, out - 0.75];
+    const rooms: Room[] = [];
+    if (m.cut < Infinity) ring(r0 - 0.2, r1 + 0.1, 0.075, 0, FLOOR);
+    if (square)
+      for (let q = 0; q < 4; q++) {
+        const c = (q * Math.PI) / 2;
+        const many = Math.max(2, Math.round((2 * r0) / 6));
+        for (let i = 0; i < many; i++) {
+          const v = ((i + 0.5) / many - 0.5) * 2 * r0;
+          const p: P2 = [Math.cos(c) * ((r0 + r1) / 2) - Math.sin(c) * v, Math.sin(c) * ((r0 + r1) / 2) + Math.cos(c) * v];
+          if (q === 1 && Math.abs(p[0]) < g / 2 + r0 / many - 0.5) continue;
+          rooms.push({ x: p[0], y: p[1], w: (2 * r0) / many - 0.3, d: r1 - r0, turn: q * 90 + 90, z: 0.06, laid: true });
+        }
+      }
+    else {
+      const many = Math.max(6, Math.round((TAU * r0) / 6));
+      for (let i = 1; i < many; i++) {
+        const a = Math.PI / 2 + (i / many) * TAU;
+        const [c, e] = [Math.cos(a), Math.sin(a)];
+        // the arc's own hollow is lost to a square room
+        const wide = Math.min((TAU * r0) / many - 0.35, 2 * Math.sqrt(r1 * r1 - (r1 - 0.35) ** 2));
+        const sag = r1 - Math.sqrt(r1 * r1 - (wide / 2) ** 2);
+        const far = r1 - sag;
+        rooms.push({ x: (c * (r0 + far)) / 2, y: (e * (r0 + far)) / 2, w: wide, d: far - r0, turn: (a * 180) / Math.PI + 90, z: 0.06, laid: true });
+        const wall2 = a + Math.PI / many;
+        if (m.cut < Infinity && i < many - 1) wall(b, { path: straight([Math.cos(wall2) * (r0 - 0.1), Math.sin(wall2) * (r0 - 0.1)], [Math.cos(wall2) * (r1 + 0.1), Math.sin(wall2) * (r1 + 0.1)]), top: () => eave, thick: 0.16, step: 4, skin: PALE });
+      }
+    }
+    return { trees, glows, rooms };
   };
 
 // ---------- a roof hung between two houses, a tree through it ----------
@@ -184,6 +227,7 @@ const swale: Raise = (b, { w, d, h }, roll) => {
   sheet(m, { xs: stops(-xr, xr, 0.5), ys: stops(-d / 2, d / 2, 0.55), top: (x) => hang(x), thick: 0.22, inside: (x, y) => Math.min(yf(x) - y, y - yb(x), Math.hypot(x - hole[0], y - hole[1]) - r), skin: ROOF });
   wall(b, { path: { ...circle(r + 0.02, hole[0], hole[1]) }, top: (x) => hang(x) - 0.2, thick: 0.18, step: 0.4, skin: INSIDE });
   const glows: Glow[] = [];
+  const rooms: Room[] = [];
   for (const k of [-1, 1]) {
     const [y0, y1] = [rear(k), front(k)];
     const xo = k * (w / 2);
@@ -199,8 +243,9 @@ const swale: Raise = (b, { w, d, h }, roll) => {
     wall(b, { path: straight([z, y1], [a, y1]), top, thick: 0.35, step: 0.5, open: k === side ? [{ s: bw / 2, w: bw * 0.52, z: 0, h: he * 0.86 }] : [{ s: bw / 2, w: 1.2, z: 0, h: 2.3 }], skin: STONE });
     wall(b, { path: straight([a, y0], [z, y0]), top, thick: 0.35, step: 0.5, skin: STONE });
     glows.push({ x: (a + z) / 2, y: y1 + 0.8, z: 0.05, r: 3.6, k: 0.8 });
+    rooms.push({ x: (a + z) / 2, y: (y0 + y1) / 2, w: bw - 0.7, d: long - 0.7, turn: 0, z: 0 });
   }
-  return { trees: [{ x: hole[0], y: hole[1], z: 0, h: h * between(roll, 1.25, 1.5), kind: pick(roll, ["leaf", "leaf", "cloud"]) }], glows };
+  return { rooms, trees: [{ x: hole[0], y: hole[1], z: 0, h: h * between(roll, 1.25, 1.5), kind: pick(roll, ["leaf", "leaf", "cloud"]) }], glows };
 };
 
 // ---------- a long house whose roof sinks to a round court ----------
@@ -230,7 +275,9 @@ const saddle: Raise = (b, { w, d, h }, roll) => {
   glaze(b, { ...court, at: (s) => court.at(court.len - s) }, () => he, { every: 1.35 });
   slab(m, oval(rx, ry, 2.7, c, 0), [c, 0], 0.05, 0, PAVE, 0.6, 0.4);
   const t = well(b, c + rx * between(roll, -0.35, 0.35), 0, 0.05, 1, h * between(roll, 0.85, 1.05), pick(roll, ["cloud", "cloud", "leaf"]));
-  return { trees: [t], glows: [{ x: c, y: 0, z: 0.1, r: rx, k: 1 }, { x: 0, y: d / 2 + 1, z: 0.05, r: 3, k: 0.6 }] };
+  if (m.cut < Infinity) sheet(m, { xs: stops(-w / 2 + 0.3, w / 2 - 0.3, 0.42), ys: stops(-d / 2 + 0.3, d / 2 - 0.3, 0.42), top: () => 0.02, inside: (x, y) => -hole(x, y), skin: FLOOR });
+  const ends: P2[] = [[-w / 2 + 0.4, c - rx - 0.3], [c + rx + 0.3, w / 2 - 0.4]];
+  return { rooms: ends.map(([p, q]) => ({ x: (p + q) / 2, y: 0, w: q - p, d: d - 0.8, turn: 0, z: 0, laid: true })), trees: [t], glows: [{ x: c, y: 0, z: 0.1, r: rx, k: 1 }, { x: 0, y: d / 2 + 1, z: 0.05, r: 3, k: 0.6 }] };
 };
 
 // ---------- a square block that pours into its court ----------
@@ -267,8 +314,15 @@ const basin: Raise = (b, { w, d, h }, roll) => {
   slab(m, court, [0, 0], 0.05, 0, { mat: MAT.pave, tone: 1.04 }, 0.5, 0.6);
   // a way in from the cut corner, between two walls
   wall(b, { path: straight([cx * (a0 - gate - 0.4), b0 - 0.4], [cx * r0 * 0.5, r0 * 0.75]), top: () => high, thick: 0.3, skin: PALE });
+  if (m.cut < Infinity) sheet(m, { xs: grid(a0 - 0.3), ys: grid(b0 - 0.3), top: () => 0.02, inside, skin: FLOOR });
   const ta = phase + 0.9;
-  return { trees: [well(b, Math.cos(ta) * edge(ta) * 0.45, Math.sin(ta) * edge(ta) * 0.45, 0.05, 0.9, h * between(roll, 0.95, 1.15), pick(roll, ["bare", "leaf", "bare"]))], glows: [{ x: 0, y: 0, z: 0.1, r: r0 * 1.1, k: 1.1 }, { x: cx * (a0 - gate / 2), y: b0 + 1, z: 0.05, r: 4, k: 0.9 }] };
+  const far = r0 * 1.38;
+  const rooms: Room[] = [
+    { x: 0, y: -(b0 + far) / 2 + 0.2, w: w - 1.2, d: b0 - far - 0.6, turn: 0, z: 0, laid: true },
+    ...[-1, 1].map((k) => ({ x: (k * (a0 + far)) / 2 - k * 0.2, y: 0, w: 2 * far - 1, d: a0 - far - 0.6, turn: k * 90, z: 0, laid: true })),
+    { x: -cx * a0 * 0.4, y: (b0 + far) / 2 - 0.2, w: a0 * 0.95, d: b0 - far - 0.6, turn: 180, z: 0, laid: true },
+  ];
+  return { rooms, trees: [well(b, Math.cos(ta) * edge(ta) * 0.45, Math.sin(ta) * edge(ta) * 0.45, 0.05, 0.9, h * between(roll, 0.95, 1.15), pick(roll, ["bare", "leaf", "bare"]))], glows: [{ x: 0, y: 0, z: 0.1, r: r0 * 1.1, k: 1.1 }, { x: cx * (a0 - gate / 2), y: b0 + 1, z: 0.05, r: 4, k: 0.9 }] };
 };
 
 // ---------- a glass-fronted house the ground has drawn itself over ----------
@@ -300,7 +354,7 @@ const emerge: Raise = (b, { w, d, h }, roll) => {
   glaze(b, straight([gw / 2 - 0.3, y1 - 0.25], [-gw / 2 + 0.3, y1 - 0.25]), under, { every: gw / 4.4, bar: 0.06, step: 0.5 });
   slab(m, straight4(-gw / 2, y0, gw / 2, y1), [0, (y0 + y1) / 2], 0.04, 0, { mat: MAT.stone, tone: 0.95 }, 3);
   bench(b, -gw * 0.18, y0 + long * 0.5, 1.6, 0.8);
-  return { trees: roll() > 0.45 ? [{ x: w * 0.36 * (roll() > 0.5 ? 1 : -1), y: -d * 0.3, z: 0, h: h * 1.2, kind: pick(roll, ["bare", "leaf", "cloud"]) }] : [], glows: [{ x: 0, y: y1 + 1.5, z: 0.05, r: gw * 0.8, k: 1.3 }] };
+  return { rooms: [{ x: 0, y: (y0 - 1.1 + y1) / 2 - 0.2, w: gw - 0.7, d: long + 0.5, turn: 0, z: 0.05 }], trees: roll() > 0.45 ? [{ x: w * 0.36 * (roll() > 0.5 ? 1 : -1), y: -d * 0.3, z: 0, h: h * 1.2, kind: pick(roll, ["bare", "leaf", "cloud"]) }] : [], glows: [{ x: 0, y: y1 + 1.5, z: 0.05, r: gw * 0.8, k: 1.3 }] };
 };
 /** a rectangle's edge as a line */
 const straight4 = (x0: number, y0: number, x1: number, y1: number): Path => {
@@ -318,6 +372,7 @@ const tent: Raise = (b, { w, d, h }, roll) => {
   const n = Math.max(1, Math.round(w / 10.5));
   const mw = w / n;
   const glows: Glow[] = [];
+  const rooms: Room[] = [];
   const shift = Array.from({ length: n }, (_, i) => (n > 1 ? ((i % 2 ? -1 : 1) * d * 0.09 * between(roll, 0.7, 1.3)) : 0));
   for (let i = 0; i < n; i++) {
     const x0 = -w / 2 + mw * (i + 0.5);
@@ -339,10 +394,11 @@ const tent: Raise = (b, { w, d, h }, roll) => {
     slab(m, straight4(x0 - gx, y0 - gy, x0 + gx, y0 + gy), [x0, y0], 0.08, 0.08, { mat: MAT.stone, tone: 1.02 }, 4);
     // a brace, and the long tables one works at
     rod(m, [x0 + gx, y0 + gy, 0.1], [x0 + gx - 1.9, y0 + gy, under(x0 + gx - 1.9, y0 + gy)], 0.045, FRAME, 4);
-    for (const y of [-0.24, 0.04, 0.3]) block(m, x0, y0 + y * len, 0.62, gx * 1.1, 1, 0.12, PALE);
+    if (m.cut === Infinity) for (const y of [-0.24, 0.04, 0.3]) block(m, x0, y0 + y * len, 0.62, gx * 1.1, 1, 0.12, PALE);
+    rooms.push({ x: x0, y: y0, w: 2 * gx - 0.3, d: 2 * gy - 0.3, turn: 0, z: 0.08 });
     glows.push({ x: x0, y: y0 + gy + 1.2, z: 0.05, r: mw * 0.55, k: 1 }, { x: x0, y: y0, z: 0.12, r: mw * 0.5, k: 0.9 });
   }
-  return { trees: [], glows };
+  return { trees: [], glows, rooms };
 };
 
 // ---------- the ground lifted, with rooms under its edge ----------
@@ -365,17 +421,20 @@ const lift: Raise = (b, { w, d, h }, roll) => {
   const set = 0.7;
   const ends: Array<[number, number]> = [[-w / 2 + 1.2, xa - set], [xb + set, w / 2 - 1.2]];
   const glows: Glow[] = [];
+  const rooms: Room[] = [];
   for (const [u0, u1] of ends) {
     const [p, q] = k > 0 ? [u0, u1] : [-u1, -u0];
     glaze(b, straight([q, yf(q) - set], [p, yf(p) - set]), under, { every: 1.6, step: 0.8 });
     glows.push({ x: (p + q) / 2, y: yf((p + q) / 2) + 0.8, z: 0.05, r: (q - p) * 0.5, k: 0.9 });
+    const deep = d * 0.2;
+    rooms.push({ x: (p + q) / 2, y: Math.min(yf(p), yf(q)) - set - deep / 2 - 0.2, w: (q - p) * 0.8, d: deep, turn: 0, z: 0.03 });
   }
   const [c0, c1] = [k * (k > 0 ? xa : xb), k * (k > 0 ? xb : xa)];
   glaze(b, straight([c1, yn - set], [c0, yn - set]), under, { every: 1.4 });
   glaze(b, straight([c0 - set, yf(c0) - set], [c0 - set, yn - set]), under, { every: 1.6 });
   glaze(b, straight([c1 + set, yn - set], [c1 + set, yf(c1) - set]), under, { every: 1.6 });
   slab(m, straight4(c0, yn, c1, Math.min(yf(c0), yf(c1))), [(c0 + c1) / 2, yn + d * 0.2], 0.04, 0, PAVE, 2, 0.6);
-  return { trees: [well(b, (c0 + c1) / 2, yn + d * 0.2, 0.04, 1.1, h * between(roll, 1.5, 1.9), pick(roll, ["leaf", "cloud", "bare"]))], glows: [...glows, { x: (c0 + c1) / 2, y: yn + d * 0.16, z: 0.08, r: (c1 - c0) * 0.75, k: 0.9 }] };
+  return { rooms, trees: [well(b, (c0 + c1) / 2, yn + d * 0.2, 0.04, 1.1, h * between(roll, 1.5, 1.9), pick(roll, ["leaf", "cloud", "bare"]))], glows: [...glows, { x: (c0 + c1) / 2, y: yn + d * 0.16, z: 0.08, r: (c1 - c0) * 0.75, k: 0.9 }] };
 };
 
 // ---------- a gabled house whose roof runs on and rolls up ----------
@@ -415,7 +474,7 @@ const scroll: Raise = (b, { w, d, h }, roll) => {
   const from: P2 = [X(leg[0]), leg[1] - 0.1];
   const to: P2 = [X(leg[0] - w * 0.02), leg[1] - d * 0.13];
   wall(b, { path: f > 0 ? straight(from, to) : straight(to, from), top: (x, y) => plane(x, y) - 0.2, thick: 0.24, skin: PALE });
-  return { trees: [{ x: X(c[0]), y: c[1], z: 0, h: h * between(roll, 1, 1.25), kind: pick(roll, ["cloud", "leaf", "bare"]) }], glows: [{ x: X(-w * 0.05), y: y1 + 1.2, z: 0.05, r: w * 0.3, k: 1 }, { x: X(c[0]), y: c[1], z: 0.05, r, k: 0.9 }] };
+  return { rooms: [{ x: 0, y: (y0 + y1 - 0.5) / 2, w: w - 0.8, d: y1 - y0 - 1.3, turn: 0, z: 0 }], trees: [{ x: X(c[0]), y: c[1], z: 0, h: h * between(roll, 1, 1.25), kind: pick(roll, ["cloud", "leaf", "bare"]) }], glows: [{ x: X(-w * 0.05), y: y1 + 1.2, z: 0.05, r: w * 0.3, k: 1 }, { x: X(c[0]), y: c[1], z: 0.05, r, k: 0.9 }] };
 };
 
 // ---------- one plate, standing and folded out over posts ----------
@@ -469,7 +528,7 @@ const canopy: Raise = (b, { w, d, h }, roll) => {
     block(m, x, d * (i % 2 ? -0.24 : 0.24), 0.75, 2.2, 1, 0.1, PALE);
     for (const k of [-1, 1]) block(m, x + k * 0.9, d * (i % 2 ? -0.24 : 0.24), 0, 0.1, 0.8, 0.75, FRAME);
   }
-  return { trees: [], glows: [{ x: -w * 0.2, y: d * 0.24, z: 0.05, r: d * 0.4, k: 0.9 }, { x: w * 0.2, y: -d * 0.22, z: 0.05, r: d * 0.36, k: 0.8 }] };
+  return { rooms: [{ x: 0, y: d * 0.24, w: w * 0.8, d: d * 0.3, turn: 180, z: 0 }, { x: w * 0.06, y: -d * 0.24, w: w * 0.8, d: d * 0.3, turn: 0, z: 0 }], trees: [], glows: [{ x: -w * 0.2, y: d * 0.24, z: 0.05, r: d * 0.4, k: 0.9 }, { x: w * 0.2, y: -d * 0.22, z: 0.05, r: d * 0.36, k: 0.8 }] };
 };
 
 // ---------- a gabled hall within an oval wall of metal ----------
@@ -515,7 +574,7 @@ const harbour: Raise = (b, { w, d, h }, roll) => {
     else glaze(b, straight(p, q), over, { every: 1.5, step: 0.5 });
   }
   const [tx, ty] = [w * 0.33, -d * 0.12];
-  return { trees: [well(b, tx, ty, 0.05, 0.95, h * between(roll, 0.9, 1.2), pick(roll, ["bare", "leaf", "cloud"]))], glows: [{ x: w * 0.2, y: 0, z: 0.1, r: d * 0.42, k: 1 }] };
+  return { rooms: [{ x: x0, y: 0, w: gl - 2.2, d: d * 0.62, turn, z: 0.05 }], trees: [well(b, tx, ty, 0.05, 0.95, h * between(roll, 0.9, 1.2), pick(roll, ["bare", "leaf", "cloud"]))], glows: [{ x: w * 0.2, y: 0, z: 0.1, r: d * 0.42, k: 1 }] };
 };
 
 // ---------- tall leaning plates, a room of glass between ----------
@@ -580,7 +639,7 @@ const lean: Raise = (b, { w, d, h }, roll) => {
   for (let i = 0; i <= 16; i++) rod(m, [lerp(xa, xb, i / 16), out - 0.15, floor], [lerp(xa, xb, i / 16), out - 0.15, floor + 1], 0.02, FRAME, 3);
   rod(m, [xa, out - 0.15, floor + 1], [xb, out - 0.15, floor + 1], 0.035, FRAME, 4);
   wall(b, { path: straight([w * 0.3, y0 - 1.1], [w * 0.3, y0 + 0.4]), top: () => h * 0.5, thick: 0.25, skin: STONE });
-  return { trees: [], glows: [{ x: 0, y: d * 0.34, z: 0.05, r: w * 0.55, k: 0.5 }, { x: skew(0, z0), y: d * 0.1, z: floor + 0.05, r: w * 0.4, k: 1 }] };
+  return { rooms: [{ x: (xa + xb) / 2, y: (y0 + 0.5 + front) / 2, w: xb - xa - 0.3, d: front - y0 - 0.7, turn: 0, z: floor }], trees: [], glows: [{ x: 0, y: d * 0.34, z: 0.05, r: w * 0.55, k: 0.5 }, { x: skew(0, z0), y: d * 0.1, z: floor + 0.05, r: w * 0.4, k: 1 }] };
 };
 
 // ---------- a row of bays under roofs that curve up to the light ----------
@@ -619,7 +678,7 @@ const sawtooth: Raise = (b, { w, d, h }, roll) => {
   wall(b, { path: straight([w / 2, -d / 2], [w / 2, d / 2]), top: () => under(w / 2 - 0.02), open: long, skin: STONE, step: 3 });
   wall(b, { path: straight([-w / 2, d / 2], [-w / 2, -d / 2]), top: () => under(-w / 2 + 0.02), open: long, skin: STONE, step: 3 });
   for (let i = 0; i < 3; i++) block(m, w / 2 - s + (i - 1) * 1.5, d / 2 + 0.7, 0, 1, 0.7, 0.6 + (i % 2) * 0.4, PALE);
-  return { trees: [], glows };
+  return { trees: [], glows, rooms: [{ x: 0, y: 0, w: w - 0.9, d: d - 0.9, turn: 0, z: 0 }] };
 };
 
 // ---------- a house with one side of its roof run down to the ground ----------
@@ -648,7 +707,7 @@ const sweep: Raise = (b, { w, d, h }, roll) => {
   wall(b, { path: straight([xb, d / 2 - 0.5], [xa, d / 2 - 0.5]), top: under, step: 0.45, open: [{ s: at(xr + 0.2), w: 1.15, z: 0, h: 2.2 }, { s: at(xr + 0.1), w: sq, z: he + 0.1, h: sq * 1.1 }, { s: at(xr - 2.1), w: sq, z: 1, h: sq }, { s: at(xr + 2.4), w: sq, z: 1, h: sq }], skin: PALE });
   wall(b, { path: straight([xa, -d / 2 + 0.5], [xb, -d / 2 + 0.5]), top: under, step: 0.45, open: [{ s: len / 2, w: sq, z: 1, h: sq }], skin: PALE });
   wall(b, { path: f > 0 ? straight([X(xw), -d / 2 + 0.5], [X(xw), d / 2 - 0.5]) : straight([X(xw), d / 2 - 0.5], [X(xw), -d / 2 + 0.5]), top: under, skin: INSIDE, step: 3 });
-  return { trees: [], glows: [{ x: X(xr), y: d / 2 + 0.8, z: 0.05, r: 2.6, k: 0.8 }] };
+  return { rooms: [{ x: (xa + xb) / 2, y: 0, w: len - 0.8, d: d - 1.8, turn: 0, z: 0 }], trees: [], glows: [{ x: X(xr), y: d / 2 + 0.8, z: 0.05, r: 2.6, k: 0.8 }] };
 };
 
 // ---------- a small house ----------
@@ -669,7 +728,7 @@ const cottage: Raise = (b, { w, d, h }, roll) => {
   const side = windows(2 * c, 2.5, sq, 1, sq, { edge: 1 });
   wall(b, { path: straight([a, -c], [a, c]), top: () => under(a), open: side, skin: PALE, step: 2 });
   wall(b, { path: straight([-a, c], [-a, -c]), top: () => under(a), open: side, skin: PALE, step: 2 });
-  return { trees: [], glows: [{ x: 0, y: d / 2 + 0.9, z: 0.05, r: glass ? w * 0.6 : 2.4, k: glass ? 1.1 : 0.7 }] };
+  return { rooms: [{ x: 0, y: glass ? -0.25 : 0, w: 2 * a - 0.7, d: 2 * c - (glass ? 1.2 : 0.7), turn: 0, z: 0 }], trees: [], glows: [{ x: 0, y: d / 2 + 0.9, z: 0.05, r: glass ? w * 0.6 : 2.4, k: glass ? 1.1 : 0.7 }] };
 };
 
 // ---------- the tree well: the ground raised round one tree ----------
@@ -696,12 +755,53 @@ const treeWell: Raise = (b, { w, h }, roll) => {
   return { trees: [{ x: 0, y: 0, z: 0.12, h: between(roll, 6.5, 9.5), kind: pick(roll, ["leaf", "leaf", "cloud", "bare"]) }], glows: [{ x: 0, y: 0, z: 0.2, r: r * 1.1, k: 0.9 }] };
 };
 
-const RAISE: Record<TownFormKind, Raise> = { ring: ringHouse(false), quad: ringHouse(true), swale, saddle, basin, emerge, tent, lift, scroll, canopy, harbour, lean, sawtooth, sweep, cottage, well: treeWell };
+// ---------- the station: one roof over a hall and its platform, the railway behind ----------
+
+const station: Raise = (b, { w, d, h }, roll) => {
+  const m = b.solid;
+  const back = -d * 0.1;
+  const face = d / 2 - 1.1;
+  const sharp = between(roll, 0.1, 0.15) * w;
+  // it dips between the two, reaches out over the platform, and rises to a point over its door
+  const head = (x: number) => h * (0.6 + 0.4 * Math.exp(-Math.abs(x) / sharp));
+  const top = (x: number, y: number) => {
+    const t = clamp((y + d / 2) / d);
+    return t < 0.42 ? lerp(h * 0.68, h * 0.5, ease(0, 0.42, t)) : lerp(h * 0.5, head(x), ease(0.42, 1, t));
+  };
+  sheet(m, { xs: stops(-w / 2, w / 2, 0.5, [0]), ys: stops(-d / 2, d / 2, 0.5), top, thick: 0.22, skin: RIBBED(1) });
+  const under = (x: number, y: number) => top(x, y) - 0.2;
+  const half = w / 2 - 2.4;
+  glaze(b, straight([half, face], [-half, face]), under, { every: 1.5, step: 0.75, mid: 2.5 });
+  const doors = [0.2, 0.5, 0.8].map((f) => ({ s: f * 2 * half, w: 2.2, z: 0.5, h: 2.5, bare: true }));
+  wall(b, { path: straight([-half, back], [half, back]), top: under, thick: 0.3, step: 1.5, open: [...doors, ...[0.35, 0.65].map((f) => ({ s: f * 2 * half, w: 3.2, z: 1.2, h: 1.6 }))], skin: PALE });
+  wall(b, { path: straight([half, back], [half, face]), top: under, thick: 0.35, step: 0.8, open: [{ s: (face - back) / 2, w: 2.6, z: 1, h: 1.7 }], skin: STONE });
+  wall(b, { path: straight([-half, face], [-half, back]), top: under, thick: 0.35, step: 0.8, open: [{ s: (face - back) / 2, w: 2.6, z: 1, h: 1.7 }], skin: STONE });
+  // the platform, a pale line along its edge, and what holds the roof over it
+  const edge = -d / 2 + 0.1;
+  slab(m, straight4(-w / 2 + 0.4, edge, w / 2 - 0.4, back), [0, (edge + back) / 2], 0.5, 0.5, { mat: MAT.stone, tone: 0.98, rib: 1.2 }, 4);
+  block(m, 0, edge + 0.55, 0.5, w - 1.2, 0.14, 0.015, { mat: MAT.paper, tone: 1.1 });
+  const n = Math.round(w / 7);
+  for (let i = 0; i < n; i++) {
+    const x = lerp(-w / 2 + 1.6, w / 2 - 1.6, i / (n - 1));
+    const y = edge + 1.5;
+    rod(m, [x, y, 0.5], [x, y, 2.6], 0.13, PALE, 8, 0.1);
+    for (const k of [-1, 1]) rod(m, [x, y, 2.6], [x + k * 1.5, y + 0.2, under(x + k * 1.5, y)], 0.07, PALE, 6);
+    if (i < n - 1 && i % 2 === 0) block(m, x + 3.3, back - 0.7, 0.5, 2.4, 0.5, 0.42, PALE);
+  }
+  return {
+    trees: [],
+    glows: [{ x: 0, y: d / 2 + 1.5, z: 0.05, r: w * 0.2, k: 1.1 }, ...[-0.32, 0, 0.32].map((f) => ({ x: f * w, y: edge + 1.6, z: 0.55, r: 5.2, k: 1 }))],
+    rooms: [{ x: 0, y: (back + face) / 2, w: 2 * half - 0.8, d: face - back - 0.7, turn: 0, z: 0 }],
+  };
+};
+
+const RAISE: Record<TownFormKind, Raise> = { station, ring: ringHouse(false), quad: ringHouse(true), swale, saddle, basin, emerge, tent, lift, scroll, canopy, harbour, lean, sawtooth, sweep, cottage, well: treeWell };
 
 /** raise one building where `b` is placed (Solid.at) */
 export function raiseForm(b: Site, kind: TownFormKind, size: Size, seed: number): Raised {
   const roll = dice((seed >>> 0) + 1);
   for (let i = 0; i < 3; i++) roll();
+  b.solid.cut = b.glass.cut = b.cut ?? Infinity;
   return RAISE[kind](b, TOWN_FORMS[kind].round ? { ...size, d: size.w } : size, roll);
 }
 export { outward };

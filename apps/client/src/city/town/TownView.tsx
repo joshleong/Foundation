@@ -3,20 +3,23 @@
  * what is under the pointer, and a drag with the right button (or the two turn buttons) walks round it. While it moves
  * it is drawn in one light worked out for the whole of it; at rest the light goes on adding up until it is the still.
  *
+ * Click a building and its roof comes off (rooms.ts): the rooms are there, and whoever is in.
+ *
  * Its citizens go about their day in it (walk.ts). Pick one, in the town or beside it, and the whole way they are going
  * is dotted out to its door.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildingHeight, CITY_BUILDINGS, partAt, TOWN_FORMS, TOWN_H, TOWN_W, type City, type CityBuilding, type Pt } from "@foundation/protocol";
+import { buildingHeight, CITY_BUILDINGS, partAt, quarterAt, TOWN_FORMS, TOWN_H, TOWN_W, type City, type CityBuilding, type Pt } from "@foundation/protocol";
 import { agoWords } from "../../components/SectionAgents";
 import { CitySide, HoverName, list } from "../CitySide";
 import type { WayOut } from "../cities";
 import { onCityClock, stillMotion } from "../life";
 import { readTownLook } from "./look";
-import { paintPeople, type Walker } from "./people";
-import { holdShots, type Near } from "./shot";
-import type { Eye, Sight, Sprites, Studio } from "./studio";
-import { everyone, placeTags, roomLight, townNow, TownTags, useBusy, useTownModel, useWalkers } from "./TownPlate";
+import { paintLamps, paintLife, type Walker } from "./people";
+import { doesWords, opens, openUp, type Opened, type Seat } from "./rooms";
+import type { Near } from "./shot";
+import type { Eye, Figures, Sight, Studio } from "./studio";
+import { everyone, placeTags, roomLight, townNow, TownTags, useBusy, useRolling, useTownModel, useWalkers } from "./TownPlate";
 import { fitted, gridEye } from "./view";
 
 const NEAREST = 42;
@@ -46,16 +49,22 @@ const inHull = (p: Pt, h: Pt[]) => h.every((a, i) => {
 interface Rest {
   near: Near;
   sight: Sight;
-  people: Sprites;
+  figures: Figures;
 }
+/** how long a roof takes to come off, and to go back, seconds */
+const OFF = 0.95;
+const ON = 0.45;
+/** how one looks into a room: steeply, so that its walls hide little of it */
+const INTO = 57;
 
 export function TownWithin({ city, name, ways, actions }: { city: City; name: string; ways: readonly WayOut[]; actions?: React.ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
   const sky = useRef<HTMLCanvasElement>(null);
   const tags = useRef<HTMLDivElement>(null);
-  const model = useTownModel(city, true);
+  const { model } = useTownModel(city, true);
   const walkers = useWalkers(city);
   const busy = useBusy(city);
+  const rolling = useRolling(city);
   const [mark, setMark] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [hover, setHover] = useState<{ b: CityBuilding; x: number; y: number } | null>(null);
@@ -74,8 +83,27 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   const flight = useRef<{ from: Eye; to: Eye; at: number; ms: number } | null>(null);
   const studio = useRef<Studio | null>(null);
   const rest = useRef<Rest | null>(null);
-  const now = useRef({ walkers, busy, picked, names, before: false });
-  now.current = { walkers, busy, picked, names, before: until !== null };
+  const now = useRef({ city, walkers, busy, rolling, picked, names, before: false });
+  now.current = { city, walkers, busy, rolling, picked, names, before: until !== null };
+  // the roof that is off, or on its way; and the one that is wanted off
+  const roof = useRef<{ o: Opened; f: number } | null>(null);
+  const wanted = useRef<string | null>(null);
+  const seatOf = useCallback((id: string, o: Opened): Seat | undefined => {
+    // who lives there has the first seats, then who works there, then who visits
+    const rank = (z: City["citizens"][number]) => (z.home === o.id ? 0 : z.work === o.id ? 1 : 2);
+    const n = [...now.current.city.citizens].sort((a, b) => rank(a) - rank(b)).findIndex((z) => z.id === id);
+    return o.seats[n % Math.max(1, o.seats.length)];
+  }, []);
+  /** everyone now; those in the building whose roof is off, in their places in it */
+  const all = useCallback((): Walker[] => {
+    const n = now.current;
+    if (n.before) return [];
+    const r = roof.current;
+    return everyone(n.walkers, n.busy, townNow()).map((w) => {
+      const q = r && r.f > 0.35 && !w.walking && w.place === r.o.id ? seatOf(w.id, r.o) : undefined;
+      return q ? { ...w, p: [q.x, q.y], z: q.z, a: q.a, sit: q.sit, indoors: false } : w;
+    });
+  }, [seatOf]);
 
   const held = useCallback((e: Eye): Eye => ({ ...e, k: clamp(e.k, fit.current * 0.9, NEAREST), tilt: clamp(e.tilt, 18, 86), x: clamp(e.x, 0, TOWN_W), y: clamp(e.y, 0, TOWN_H) }), []);
   const look = useCallback(
@@ -100,22 +128,36 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
     let gone = false;
     let raf = 0;
     let off = () => {};
-    const goOn = holdShots();
     const canvas = document.createElement("canvas");
     el.prepend(canvas);
-    void import("./studio")
+    // on a page with other things on it, nothing is made until it is scrolled to, and nothing drawn once it is past
+    let here = false;
+    let come = () => {};
+    const seen = new Promise<void>((r) => (come = r));
+    const io = new IntersectionObserver((es) => {
+      here = es[es.length - 1].isIntersecting;
+      if (here) come();
+    });
+    io.observe(el);
+    void seen
+      .then(() => import("./studio"))
       .then(({ Studio }) => {
         if (gone) return;
         const s = new Studio(canvas);
         studio.current = s;
+        let lamp: string | undefined;
+        let figures: { key: string; of: Figures } | null = null;
         const light = () => {
           const l = roomLight(el);
+          lamp = l === "night" ? getComputedStyle(el).getPropertyValue("--town-night-lamp") : undefined;
+          figures = null;
           s.look(readTownLook(l), l === "night");
           rest.current = null;
           moved.current = performance.now();
         };
         light();
         s.stand(model);
+        roof.current = null;
         const theme = new MutationObserver(light);
         theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
         const size = () => {
@@ -138,11 +180,38 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           const t = performance.now();
           void s.drawn().then(() => {
             free = true;
-            slow = performance.now() - t > 400;
+            const took = performance.now() - t;
+            slow = took > 400;
+            // a card with room to spare draws the moving view in more of the light, so that coming to rest changes little
+            if (!set) s.soft = took < 8 ? Math.min(4, s.soft + 1) : took > 14 ? Math.max(1, s.soft - 1) : s.soft;
           });
+        };
+        // a roof comes off, or goes back before the next one does
+        let drew = 0;
+        const roofs = (t: number) => {
+          const dt = stillMotion() ? 9 : Math.min(0.06, (t - drew) / 1000);
+          drew = t;
+          const want = now.current.before ? null : wanted.current;
+          let r = roof.current;
+          if (!r && want) {
+            const b = now.current.city.buildings.find((x) => x.id === want);
+            const o = b && openUp(b);
+            if (!o) return void (wanted.current = null);
+            r = roof.current = { o, f: 0 };
+          }
+          if (!r) return;
+          const to = r.o.id === want ? 1 : 0;
+          if (r.f === to && to) return;
+          r.f = to ? Math.min(1, r.f + dt / OFF) : Math.max(0, r.f - dt / ON);
+          if (!to && r.f === 0) {
+            roof.current = null;
+            s.open(null);
+          } else s.open(r.o, r.f);
+          moved.current = t;
         };
         const draw = () => {
           raf = requestAnimationFrame(draw);
+          if (!here) return;
           const t = performance.now();
           const fl = flight.current;
           if (fl) {
@@ -153,6 +222,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
             if (f === 1) flight.current = null;
           }
           if (!free) return;
+          roofs(t);
           const px = Math.min(devicePixelRatio, 2);
           const [w, h] = [Math.round(el.clientWidth * px), Math.round(el.clientHeight * px)];
           if (!w || !h) return;
@@ -161,7 +231,10 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
             rest.current = null;
             set = false;
             s.view(at, w, h);
-            s.walkers(now.current.before ? [] : everyone(now.current.walkers, now.current.busy, townNow()).filter((p) => !p.indoors).map((p) => ({ x: p.p[0], y: p.p[1], a: p.a, step: p.gone / 1.5, still: !p.walking })));
+            const folk = all();
+            const cars = now.current.before ? [] : now.current.rolling(townNow(), folk);
+            s.walkers(folk.filter((p) => !p.indoors).map((p) => ({ x: p.p[0], y: p.p[1], z: p.z, a: p.a, step: p.gone / 1.5, still: !p.walking, sit: p.sit })));
+            s.rolling(cars);
             s.pass(true);
             s.show();
             wait();
@@ -172,18 +245,22 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           if (!set) {
             // at rest: who is behind what, the figures for this side of them, and then the light
             set = true;
-            const people = s.sprites(at, clamp(at.k, 12, 40));
+            const key = [at.turn, at.tilt, at.k].map((n) => n.toFixed(2)).join();
+            if (figures?.key !== key) figures = { key, of: s.figures(at, clamp(at.k, 12, 40), clamp(at.k, 10, 26)) };
+            s.walkers([]);
+            s.rolling([]);
             s.view(at, w, h);
+            s.pass(true);
             const nw = Math.min(900, w);
             const nh = Math.round((nw * h) / w);
-            rest.current = { near: { w: nw, h: nh, d: s.near(nw, nh) }, sight: s.sight(), people };
+            rest.current = { near: { w: nw, h: nh, d: s.near(nw, nh) }, sight: s.sight(), figures: figures.of };
             wait();
             return;
           }
           if (s.passes < (slow ? 5 : REST)) {
             s.pass();
-            // the still takes over from the moving picture once it is the better one
-            if (s.passes > 2) s.show();
+            // it goes on from the picture it was moved in, and settles
+            s.show();
             wait();
           }
         };
@@ -193,28 +270,31 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           if (!c) return;
           const r = rest.current;
           const [w, h] = [el.clientWidth, el.clientHeight];
-          const all: Walker[] = n.before ? [] : everyone(n.walkers, n.busy, townNow());
+          const folk = all();
+          const cars = n.before ? [] : n.rolling(townNow(), folk);
           const ctx = c.getContext("2d")!;
-          if (r) {
-            const px = Math.min(devicePixelRatio, 2);
-            const [cw, ch] = [Math.round(w * px), Math.round(h * px)];
-            if (c.width !== cw || c.height !== ch) {
-              c.width = cw;
-              c.height = ch;
-            }
-            paintPeople(ctx, { w: cw, h: ch, k: eye.current.k * px, ...r, picked: n.picked, ink: getComputedStyle(c).color }, all);
-          } else ctx.clearRect(0, 0, c.width, c.height);
-          placeTags(tags.current, all, (p) => {
-            const q = sight(p.p[0], p.p[1], 2.1);
+          const px = Math.min(devicePixelRatio, 2);
+          const [cw, ch] = [Math.round(w * px), Math.round(h * px)];
+          if (c.width !== cw || c.height !== ch) {
+            c.width = cw;
+            c.height = ch;
+          }
+          ctx.clearRect(0, 0, cw, ch);
+          const on = { w: cw, h: ch, k: eye.current.k * px, sight, lamp };
+          if (r) paintLife(ctx, { ...on, ...r, picked: n.picked, ink: getComputedStyle(c).color }, folk, cars);
+          else paintLamps(ctx, on, cars);
+          placeTags(tags.current, folk, (p) => {
+            const q = sight(p.p[0], p.p[1], (p.z ?? 0) + (p.sit ? 1.7 : 2.1));
             return q.x > 0 && q.x < 1 && q.y > 0 && q.y < 1 ? { x: q.x * w, y: q.y * h } : null;
           }, n.names);
         };
-        const tick = () => rest.current && people(rest.current.sight);
+        const tick = () => here && rest.current && people(rest.current.sight);
         if (stillMotion()) {
           const t = window.setInterval(tick, 1000);
           off = () => clearInterval(t);
         } else off = onCityClock(tick);
         raf = requestAnimationFrame(draw);
+        void s.warmLid();
         const stopLight = off;
         off = () => {
           stopLight();
@@ -225,7 +305,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
       .catch((e: Error) => gone || setFail(e.message));
     return () => {
       gone = true;
-      goOn();
+      io.disconnect();
       cancelAnimationFrame(raf);
       off();
       studio.current?.dispose();
@@ -233,7 +313,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
       rest.current = null;
       canvas.remove();
     };
-  }, [model, look]);
+  }, [model, look, all]);
 
   // who is where, in words, once a second
   useEffect(() => {
@@ -309,9 +389,15 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   }, [look]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const drag = useRef<{ x: number; y: number; eye: Eye; turn: boolean; moved: boolean } | null>(null);
-  const goTo = (b: CityBuilding) => {
-    setMark(b.id);
-    flyTo({ x: b.pos[0], y: b.pos[1], k: Math.max(eye.current.k, fit.current * 2.4) });
+  /** go to a building and take its roof off; with none, put the roof back */
+  const goTo = (b: CityBuilding | null) => {
+    setMark(b?.id ?? null);
+    const into = Boolean(b && opens(b));
+    wanted.current = into ? b!.id : null;
+    const el = host.current!;
+    if (into) flyTo({ x: b!.pos[0], y: b!.pos[1], k: clamp((0.56 * Math.min(el.clientWidth, el.clientHeight)) / Math.max(b!.form!.w, b!.form!.d, 12), fit.current * 2, 34), tilt: INTO }, 950);
+    else if (b) flyTo({ x: b.pos[0], y: b.pos[1], k: Math.max(eye.current.k, fit.current * 2.4) });
+    else if (eye.current.tilt === INTO) flyTo({ tilt: gridEye(1).tilt, k: Math.min(eye.current.k, fit.current * 2.6) }, 700);
   };
   const follow = (id: string | null) => {
     setPicked(id);
@@ -329,6 +415,16 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   const shown = city.buildings.find((b) => b.id === mark);
   const step = until ?? stops.length - 1;
   const lives = shown ? city.citizens.filter((c) => c.home === shown.id).map((c) => c.name) : [];
+  const quarter = shown && quarterAt(city, shown.pos);
+  const who = new Map(city.citizens.map((c) => [c.id, c.name]));
+  // who is in, and at what: a run of its own is told apart from the town's day
+  const within = shown && until === null ? everyone(walkers, busy, townNow()).filter((w) => !w.walking && w.place === shown.id).map((w) => {
+    const seat = roof.current?.o.id === shown.id ? seatOf(w.id, roof.current.o) : undefined;
+    const at = seat ? doesWords(seat.is) : "in";
+    return { id: w.id, says: busy.has(w.id) ? `${who.get(w.id)} is at work on this grid now, ${at === "in" ? "in here" : at}.` : `${who.get(w.id)} is ${at}.` };
+  }) : [];
+  const made = shown && city.memories.filter((m) => m.place === shown.id || ((m.kind === "made" || m.kind === "work") && city.citizens.some((c) => c.id === m.of && (c.home === shown.id || c.work === shown.id)))).at(-1);
+  const lately = made ? `${who.get(made.of) ?? "Someone who left"} remembers: ${made.text}` : "";
   const works = shown ? city.citizens.filter((c) => c.work === shown.id).map((c) => c.name) : [];
   return (
     <div className="city-within">
@@ -363,7 +459,8 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           const d = drag.current;
           drag.current = null;
           if (!d || d.moved) return;
-          setMark(buildingAt(at(e))?.id ?? null);
+          const b = buildingAt(at(e));
+          if (b?.id !== mark || !b) goTo(b);
           setPicked(null);
         }}
         onPointerCancel={() => void (drag.current = null)}
@@ -379,7 +476,13 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           <button type="button" onClick={() => turnBy(-45)}>
             Turn left
           </button>
-          <button type="button" onClick={() => flyTo({ ...gridEye(fit.current) }, 780)}>
+          <button
+            type="button"
+            onClick={() => {
+              goTo(null);
+              flyTo({ ...gridEye(fit.current) }, 780);
+            }}
+          >
             Whole town
           </button>
           <button type="button" onClick={() => turnBy(45)}>
@@ -390,17 +493,24 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           <article className="city-mark" data-city-mark={shown.id}>
             <header>
               <b>{shown.name}</b>
-              <button type="button" className="icon-btn" aria-label="Close" onClick={() => setMark(null)}>
+              <button type="button" className="icon-btn" aria-label="Close" onClick={() => goTo(null)}>
                 ✕
               </button>
             </header>
             <p className="city-dim">
               {CITY_BUILDINGS[shown.kind].label}
-              {shown.form && `, ${TOWN_FORMS[shown.form.kind].about}`}. Raised by {shown.by.name}, {agoWords(shown.at)}.
+              {shown.form && `, ${TOWN_FORMS[shown.form.kind].about}`}{quarter && `, in ${quarter.name}`}. Raised by {shown.by.name}, {agoWords(shown.at)}.
             </p>
             {shown.why && <p>{shown.why}</p>}
             {lives.length > 0 && <p className="city-dim">Home to {list(lives)}.</p>}
             {works.length > 0 && <p className="city-dim">{list(works)} work{works.length === 1 ? "s" : ""} here.</p>}
+            {within.map((w) => (
+              <p key={w.id} data-within={w.id}>
+                {w.says}
+              </p>
+            ))}
+            {within.length === 0 && opens(shown) && <p className="city-dim">Nobody is in just now.</p>}
+            {lately && <p className="city-dim">{lately}</p>}
           </article>
         )}
         {stops.length > 2 && (

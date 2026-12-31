@@ -45,6 +45,7 @@ import type { Standing } from "./scene3d";
 import { stillMotion } from "./life";
 import { planCity } from "./plan";
 import { TownPlate } from "./town/TownPlate";
+import { holdShots } from "./town/shot";
 import { TownWithin } from "./town/TownView";
 import "./city.css";
 
@@ -54,6 +55,8 @@ export function CityBody({ panel }: { panel: PanelMeta }) {
   const ways = useWays(panel.id);
   const full = useFullscreenCard() === panel.id;
   const viewer = useUi().role === "viewer";
+  // the grid is covered while a city is full screen: its towns wait to be drawn
+  useEffect(() => (full ? holdShots() : undefined), [full]);
   if (!city) return <div className="city-none">No city stands on this card.</div>;
   // a city with a kind of work is a town (town/): the same card and the same day, drawn close enough to see who is in it
   const Within = city.head.work ? TownWithin : CityWithin;

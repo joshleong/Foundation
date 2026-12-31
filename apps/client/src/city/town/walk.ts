@@ -1,13 +1,12 @@
 /**
  * Where everyone in a town is, and where they are going. A citizen's day has its reasons: the home it sleeps in, the
  * building it works in, its friends' doors, the places it remembers, a seat under a tree. Between them it goes by the
- * paths there are, in at the door. While a run of its is at work on the grid it goes to its place of work and stays.
+ * paths and sidewalks there are, over a road at its crossings, in at the door. While a run of its is at work on the grid it goes to its place of work and stays.
  *
  * Pure, and a day is worked out from the clock, so everyone who looks sees the same people in the same places.
  */
-import { cityFriends, distToLine, doorOf, doorstep, nearestOnLine, placeCitizen, spotIn, townDice, turned, type City, type CityBuilding, type Pt } from "@foundation/protocol";
+import { beside, cityFriends, crossingsOf, distToLine, doorOf, doorstep, footways, nearestOnLine, placeCitizen, spotIn, townDice, turned, WALK_AT, type City, type CityBuilding, type Pt } from "@foundation/protocol";
 import { hash } from "../plan";
-import { pathsOf } from "./build";
 
 /** metres a second: an easy walk, a little hurried so that it is seen to be one */
 export const PACE = 1.8;
@@ -27,9 +26,18 @@ function crossing(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + rx * t, a[1] + ry * t] : null;
 }
 
-/** the paths as a net: every bend, crossing and door a knot */
+/** where people walk, as a net: its paths, its sidewalks and the crossings between them, and every door a knot */
 export function netOf(c: City): Net {
-  const lines = pathsOf(c);
+  const over = crossingsOf(c.streets).map(({ p, dir }): Pt[] => [beside([p, [p[0] + dir[0], p[1] + dir[1]]], WALK_AT)[0], beside([p, [p[0] + dir[0], p[1] + dir[1]]], -WALK_AT)[0]]);
+  const foot = footways(c.streets);
+  const doors = c.buildings.flatMap((b) => {
+    const step = b.form && doorstep(b, foot);
+    return step ? [[b.id, step] as const] : [];
+  });
+  return netOn([...foot, ...over], doors);
+}
+/** lines as a net: every bend and crossing a knot, and each place tied to the line it is nearest */
+export function netOn(lines: readonly Pt[][], places: ReadonlyArray<readonly [string, readonly [Pt, Pt]]>): Net {
   const net: Net = { at: [], next: [], door: new Map() };
   const known = new Map<string, number>();
   const knot = (p: Pt): number => {
@@ -74,13 +82,11 @@ export function netOf(c: City): Net {
         tie(knot(end), knot(q.p));
       });
   });
-  for (const b of c.buildings) {
-    const step = b.form && doorstep(b, lines);
-    if (!step) continue;
+  for (const [id, step] of places) {
     const j = lines.reduce((best, l, i) => (distToLine(step[1], l) < distToLine(step[1], lines[best]) ? i : best), 0);
     on[j].push(step[1]);
     const door = knot(step[0]);
-    net.door.set(b.id, door);
+    net.door.set(id, door);
     tie(door, knot(step[1]));
   }
   lines.forEach((l, i) => {
@@ -215,7 +221,7 @@ export function walkersOf(c: City): Walkers {
       const line = go(last, to, n);
       if (!line) continue;
       const walk = lengthOf(line) / PACE;
-      const stay = to === work ? 34 + roll() * 40 : to === home ? 22 + roll() * 26 : 14 + roll() * 18;
+      const stay = to === work ? 90 + roll() * 110 : to === home ? 80 + roll() * 90 : 24 + roll() * 30;
       legs.push({ to, line, walk, stay, begins: total });
       total += walk + stay;
       last = to;

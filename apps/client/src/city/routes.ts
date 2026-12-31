@@ -4,7 +4,8 @@
  */
 import { CITY_H, CITY_W, TOWN_H, TOWN_W, type City, type CityWay, type Pt } from "@foundation/protocol";
 import type { WireRoute } from "../shell/routeRegistry";
-import { onCard, SEEN } from "./town/view";
+import { railOf, type Side as RailSide } from "./town/traffic";
+import { onCard, SEEN, SLANT } from "./town/view";
 
 export interface P {
   x: number;
@@ -51,12 +52,16 @@ function exit(city: City, way: "highway" | "rail", side: Side): Pt | null {
     }
   return null;
 }
-/** the end of the path that comes nearest a town's edge on that side; none, and it is the middle of the side */
+/** the end of the road that comes nearest a town's edge on that side, or of the path where it has no road; none, and it is the middle of the side */
 function lane(city: City, side: Side): Pt {
   const [w, h] = [TOWN_W, TOWN_H];
   const from = ([x, y]: Pt) => (side === "e" ? w - x : side === "w" ? x : side === "s" ? h - y : y);
   const mid: Pt = side === "e" ? [w - 6, h / 2] : side === "w" ? [6, h / 2] : side === "s" ? [w / 2, h - 6] : [w / 2, 6];
-  const ends = city.streets.flatMap((s) => [s.line[0], s.line[s.line.length - 1]]);
+  const roads = city.streets.filter((s) => s.kind === "road");
+  const all = (roads.length ? roads : city.streets.filter((s) => s.kind !== "track")).flatMap((s) => [s.line[0], s.line[s.line.length - 1]]);
+  // a road that stops within the town leads nowhere
+  const out = all.filter(([x, y]) => Math.min(x, y, w - x, h - y) < 14);
+  const ends = out.length ? out : all;
   // the nearest the edge, and of those the one most in the middle of it
   const cost = (p: Pt) => from(p) + 0.12 * Math.hypot(p[0] - mid[0], p[1] - mid[1]);
   return ends.sort((a, b) => cost(a) - cost(b))[0] ?? mid;
@@ -81,6 +86,65 @@ export function gate(city: City, way: "highway" | "rail", side: Side): Pt {
   return side === "e" ? [CITY_W, CITY_H / 2] : side === "w" ? [0, CITY_H / 2] : side === "s" ? [CITY_W / 2, CITY_H] : [CITY_W / 2, 0];
 }
 
+/** the sides a railway between two towns leaves them by: their tracks run east and west */
+export function railSides(a: Box, b: Box): [RailSide, RailSide] {
+  const dx = b.x + b.w / 2 - a.x - a.w / 2;
+  const first = dx >= 0 ? "e" : "w";
+  // one over the other: out on one side, and in again by the same
+  return [first, Math.abs(dx) < (a.w + b.w) / 4 ? first : first === "e" ? "w" : "e"];
+}
+/** a railway goes on from the end of one town's track to the end of the other's, level with each as it leaves */
+function rails(a: Box, b: Box, ca: City, cb: City): P[] | null {
+  const [sa, sb] = railSides(a, b);
+  const [ra, rb] = [railOf(ca, sa), railOf(cb, sb)];
+  if (!ra || !rb) return null;
+  const p = onGrid(a, ra.line[ra.line.length - 1], ca);
+  const q = onGrid(b, rb.line[rb.line.length - 1], cb);
+  const reach = Math.max(sa === sb ? Math.abs(q.y - p.y) * 0.62 : 0, Math.abs(q.x - p.x) * 0.5);
+  return [p, { x: p.x + (sa === "e" ? reach : -reach), y: p.y }, { x: q.x + (sb === "e" ? reach : -reach), y: q.y }, q];
+}
+
+/** a way laid on the ground two towns stand on: seen from the south as they are, so narrower where it runs east and west (`ground`: its line before that, drawn squashed by SLANT) */
+function onGround([p, c, d, q]: P[]): WireRoute {
+  const as = (k: number) => [p, c, d, q].map((o) => `${o.x.toFixed(2)} ${(o.y * k).toFixed(2)}`);
+  const path = (l: string[]) => `M${l[0]}C${l[1]} ${l[2]} ${l[3]}`;
+  return { pts: bezier(p, c, d, q), d: path(as(1)), clip: null, ground: path(as(1 / SLANT)) };
+}
+/** the ends of a town's roads at its edge (of its paths, where it has none), and how each is heading as it is seen */
+function gates(city: City): Array<{ at: Pt; h: P }> {
+  const roads = city.streets.filter((s) => s.kind === "road");
+  const of = roads.length ? roads : city.streets.filter((s) => s.kind !== "track");
+  return of
+    .flatMap((s) => [s.line[0], s.line[s.line.length - 1]])
+    .filter(([x, y]) => Math.min(x, y, TOWN_W - x, TOWN_H - y) < 14)
+    .flatMap((at) => {
+      const h = heading(city, at);
+      return h ? [{ at, h }] : [];
+    });
+}
+/** a road between two towns goes on from the end of one's to the end of the other's: the two that make the shortest way which stays off both towns and touches nothing else */
+function road(a: Box, b: Box, ca: City, cb: City, clear: (pts: P[]) => boolean): P[] | null {
+  let best: { line: P[]; cost: number } | null = null;
+  const within = (o: P, r: Box) => o.x > r.x + r.w * 0.05 && o.x < r.x + r.w * 0.95 && o.y > r.y + r.h * 0.08 && o.y < r.y + r.h * 0.96;
+  for (const m of gates(ca))
+    for (const n of gates(cb)) {
+      const [p, q] = [onGrid(a, m.at, ca), onGrid(b, n.at, cb)];
+      const far = Math.hypot(q.x - p.x, q.y - p.y);
+      for (const f of [0.15, 0.35, 0.6, 0.95]) {
+        const reach = Math.max(far * f, a.w * 0.05);
+        const line = [p, { x: p.x + m.h.x * reach, y: p.y + m.h.y * reach }, { x: q.x + n.h.x * reach, y: q.y + n.h.y * reach }, q];
+        const pts = bezier(line[0], line[1], line[2], line[3]);
+        let cost = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+          cost += d * (within(pts[i], a) || within(pts[i], b) ? 5 : 1);
+        }
+        if ((!best || cost < best.cost) && clear(pts)) best = { line, cost };
+      }
+    }
+  return best?.line ?? null;
+}
+
 export function lay(way: CityWay, a: Box, b: Box, ca: City, cb: City, others: () => Box[]): WireRoute | null {
   if (way === "air") {
     const field = (c: City): Pt => c.buildings.find((x) => x.kind === "airfield")?.pos ?? (c.head.work ? [TOWN_W / 2, TOWN_H / 2] : [CITY_W / 2, CITY_H / 2]);
@@ -91,6 +155,13 @@ export function lay(way: CityWay, a: Box, b: Box, ca: City, cb: City, others: ()
   const gapX = Math.max(b.x - a.x - a.w, a.x - b.x - b.w);
   const gapY = Math.max(b.y - a.y - a.h, a.y - b.y - b.h);
   if (Math.max(gapX, gapY) < 0) return null;
+  const cards = others();
+  const clear = (pts: P[]) => !cards.some((r) => pts.some((o) => o.x > r.x - 14 && o.x < r.x + r.w + 14 && o.y > r.y - 14 && o.y < r.y + r.h + 14));
+  const line = ca.head.work && cb.head.work ? (way === "rail" ? rails(a, b, ca, cb) : road(a, b, ca, cb, clear)) : null;
+  if (line) {
+    const laid = onGround(line);
+    return clear(laid.pts) ? laid : null;
+  }
   // over the wider gap, unless the other way round more of it is their own roads and there is room to turn
   const TURN = 120;
   const pair = (h: boolean): [Side, Side] => (h ? (dx > 0 ? ["e", "w"] : ["w", "e"]) : dy > 0 ? ["s", "n"] : ["n", "s"]);
@@ -118,7 +189,7 @@ export function lay(way: CityWay, a: Box, b: Box, ca: City, cb: City, others: ()
   Object.assign(c, on(ca, ga, p, q, c));
   Object.assign(d, on(cb, gb, q, p, d));
   const pts = bezier(p, c, d, q);
-  if (others().some((r) => pts.some((o) => o.x > r.x - 14 && o.x < r.x + r.w + 14 && o.y > r.y - 14 && o.y < r.y + r.h + 14))) return null;
+  if (!clear(pts)) return null;
   return { pts, d: `M${p.x} ${p.y}C${c.x} ${c.y} ${d.x} ${d.y} ${q.x} ${q.y}`, clip: null };
 }
 

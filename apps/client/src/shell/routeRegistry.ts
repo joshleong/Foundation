@@ -7,7 +7,8 @@
 
 import { pipeCrossings, type Crossing, type P, type Rect } from "./wireGeometry";
 
-export type WireRoute = { pts: P[]; d: string; clip: Rect | null };
+/** `ground`: the line as it lies on the ground two towns stand on, before that is seen at a slant (city/routes.ts); drawn squashed */
+export type WireRoute = { pts: P[]; d: string; clip: Rect | null; ground?: string };
 type Layer = "ports" | "sheet";
 export type RouteHit = { id: string; layer: Layer };
 const layers = new Map<Layer, Map<string, WireRoute>>();

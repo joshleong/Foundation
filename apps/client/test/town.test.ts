@@ -1,7 +1,7 @@
 /** A town is laid out from its work and a number (protocol towns.ts), raised in its forms (city/town/build.ts), and its people go about in it by its paths (city/town/walk.ts). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CITY_WORKS, distToLine, generateTown, partAt, placeCitizen, siteProblem, TOWN_FORM_KINDS, TOWN_FORMS, TOWN_H, TOWN_W, TOWN_WORKS, townForm, turned, type City, type Pt } from "@foundation/protocol";
+import { CITY_WORKS, distToLine, generateTown, partAt, placeCitizen, ROAD, siteProblem, TOWN_FORM_KINDS, TOWN_FORMS, TOWN_H, TOWN_W, TOWN_WORKS, townForm, turned, type City, type Pt } from "@foundation/protocol";
 import { lay } from "../src/city/routes";
 import { buildTown, type TownModel } from "../src/city/town/build";
 import { raiseForm } from "../src/city/town/forms";
@@ -73,8 +73,8 @@ test("a town is the same to the leaf, built a part at a time, and no tree stands
   const c = towns[0];
   const a = built(c);
   assert.deepEqual(a.trees, built(structuredClone(c)).trees);
-  assert.deepEqual(new Set(a.parts.map((p) => p.id)), new Set([...c.streets, ...c.buildings].map((x) => x.id)));
-  for (const t of a.trees) if (t.kind !== "shrub" && t.at === 0) assert.ok(c.streets.every((s) => distToLine([t.x, t.y], s.line) > 1.2), `a tree on a path at ${t.x}, ${t.y}`);
+  assert.deepEqual(new Set(a.parts.map((p) => p.id)), new Set([...c.streets, ...c.buildings, ...c.lands.filter((l) => l.kind === "parking")].map((x) => x.id)));
+  for (const t of a.trees) if (t.kind !== "shrub" && t.at === 0) assert.ok(c.streets.every((s) => distToLine([t.x, t.y], s.line) > (s.kind === "road" ? ROAD.drive / 2 : 1.2)), `a tree on a path at ${t.x}, ${t.y}`);
 });
 
 test("everyone in a town has a home and a place of work, and the ring houses fill first", () => {

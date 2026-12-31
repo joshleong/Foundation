@@ -119,7 +119,7 @@ const CLOTH: Skin = { mat: MAT.person };
 const CLOTH2: Skin = { mat: MAT.person, tone: 0.72 };
 const SKIN: Skin = { mat: MAT.person, tone: 1.5 };
 /** a ball drawn out along z */
-function ball(m: Solid, c: P3, rx: number, ry: number, rz: number, k: Skin) {
+export function ball(m: Solid, c: P3, rx: number, ry: number, rz: number, k: Skin) {
   const at = (a: number, e: number): { p: P3; n: P3; u: number; v: number } => {
     const n: P3 = [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
     return { p: [c[0] + n[0] * rx, c[1] + n[1] * ry, c[2] + n[2] * rz], n, u: 0, v: 0 };
@@ -130,8 +130,29 @@ function ball(m: Solid, c: P3, rx: number, ry: number, rz: number, k: Skin) {
       m.quad(at(a, e), at(b, e), at(b, f), at(a, f), k);
     }
 }
-/** someone 1.75 m high facing +y, `step` through a stride from 0 to 1; a stride of nought stands still */
+/** the same one, sitting: a chair's seat is at 0.46 m */
+function seated(): Drawn {
+  const m = new Solid();
+  const hip = 0.58;
+  for (const k of [-1, 1]) {
+    rod(m, [k * 0.09, 0, hip], [k * 0.11, 0.42, 0.54], 0.085, CLOTH2, 8, 0.065);
+    rod(m, [k * 0.11, 0.42, 0.54], [k * 0.11, 0.4, 0.06], 0.062, CLOTH2, 8, 0.045);
+    ball(m, [k * 0.11, 0.47, 0.05], 0.05, 0.12, 0.045, CLOTH2);
+    rod(m, [k * 0.19, 0, 1.1], [k * 0.23, 0.14, 0.84], 0.055, CLOTH, 7, 0.046);
+    rod(m, [k * 0.23, 0.14, 0.84], [k * 0.15, 0.4, 0.82], 0.046, CLOTH, 7, 0.034);
+    ball(m, [k * 0.14, 0.43, 0.83], 0.038, 0.06, 0.04, SKIN);
+  }
+  ball(m, [0, 0, hip + 0.02], 0.16, 0.15, 0.13, CLOTH2);
+  ball(m, [0, 0.005, 0.89], 0.185, 0.115, 0.3, CLOTH);
+  ball(m, [0, 0, 1.07], 0.215, 0.1, 0.1, CLOTH);
+  rod(m, [0, 0, 1.11], [0, 0.02, 1.25], 0.052, SKIN, 7);
+  ball(m, [0, 0.03, 1.33], 0.083, 0.098, 0.118, SKIN);
+  ball(m, [0, 0.003, 1.365], 0.09, 0.1, 0.1, CLOTH2);
+  return m.drawn();
+}
+/** someone 1.75 m high facing +y, `step` through a stride from 0 to 1; a stride of nought stands still, one below it sits */
 export function figure(step: number, stride = 0.3): Drawn {
+  if (stride < 0) return seated();
   const m = new Solid();
   const s = Math.sin(step * TAU) * stride;
   const c = Math.cos(step * TAU);

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S npx tsx
 /**
  * Found a town for each kind of work (packages/protocol/src/towns.ts) on a stage's grid, settle people in them who know
- * each other, and join them by lanes: through the tools any citizen uses, so what stands here is what an agent gets.
+ * each other, and join them by roads and railways: through the tools any citizen uses, so what stands here is what an agent gets.
  * For looking, filming and evidence; it talks only to a stage (scripts/swarm-stage.mjs) and spends nothing.
  *
  *   npx tsx scripts/raise-towns.mts <stage.json> [--as "Claude Opus 5.6"]
@@ -37,7 +37,18 @@ const TOWNS: Array<{ name: string; work: CityWork; seed: number; story: string; 
   { name: "Lanternport", work: "trade", seed: 6, story: "A market street, open late.", people: [["Sol", "weighs"], ["Petra", "posts"], ["Otis", "keeps the ledger"], ["Yara", "sells cloth"], ["Milo", "packs"], ["Greer", "calls the boats"]] },
   { name: "Fernmoor", work: "growing", seed: 5, story: "Houses the ground has drawn itself over.", people: [["Hazel", "grows"], ["Reed", "keeps water"], ["Clem", "keeps bees"], ["Ivy", "saves seed"], ["Moss", "plants"], ["Wren", "harvests"]] },
 ];
-const WAYS: Array<[string, string]> = [["Ringwater", "Ribbon"], ["Ribbon", "Cloister"], ["Ringwater", "Timberlane"], ["Ribbon", "Lanternport"], ["Timberlane", "Lanternport"], ["Lanternport", "Fernmoor"], ["Cloister", "Fernmoor"]];
+/** a railway along each row, for their tracks run east and west; roads down the columns, and one along each row beside it */
+const WAYS: Array<[from: string, to: string, way: "highway" | "rail"]> = [
+  ["Ringwater", "Ribbon", "rail"],
+  ["Ribbon", "Cloister", "rail"],
+  ["Timberlane", "Lanternport", "rail"],
+  ["Lanternport", "Fernmoor", "rail"],
+  ["Ringwater", "Timberlane", "highway"],
+  ["Ribbon", "Lanternport", "highway"],
+  ["Cloister", "Fernmoor", "highway"],
+  ["Ringwater", "Ribbon", "highway"],
+  ["Lanternport", "Fernmoor", "highway"],
+];
 
 const cards = new Map<string, string>();
 // a new grid's own first section stands after them
@@ -51,5 +62,5 @@ for (const t of TOWNS) {
   await tool(b, "remember_in_city", { card, kind: "friend", text: `${c} showed me the best tree to sit under.`, with: [c] });
   console.log(`${t.name}: a town for ${t.work}, ${t.people.length + 1} citizens`);
 }
-for (const [from, to] of WAYS) await tool(founder, "link_cities", { from: cards.get(from), to: cards.get(to), way: "highway" });
+for (const [from, to, way] of WAYS) await tool(founder, "link_cities", { from: cards.get(from), to: cards.get(to), way });
 console.log(JSON.stringify(Object.fromEntries(cards)));

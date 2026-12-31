@@ -161,10 +161,12 @@
 .city-plate.is-open > .city-enter:focus-visible {
   opacity: 1;
 }
+/* in the middle: the card's own tools come up in the corner under the pointer, and would take the press */
 .city-enter {
   position: absolute;
-  right: var(--space-5);
+  left: 50%;
   bottom: var(--space-5);
+  translate: -50% 0;
 }
 
 /* names beside the citizens as they walk */
@@ -572,25 +574,106 @@
   stroke-dasharray: 3 9;
   stroke-linecap: round;
 }
-/* between two towns it is a path, paved as theirs are: the joints lie across it */
-.city-way-line.is-lane[data-city-way="highway"] .way-edge {
+/* between two towns a way is what they have, at their size (--way-k is a metre of them) and lying as their ground does:
+   a road between its sidewalks, one track on its sleepers, or a paved path where one of them has no road */
+.city-way-line[data-on~="ground"] [data-route="ground"] {
+  transform: scale(1, 0.6428);
+}
+.city-way-line[data-on~="town"] {
+  --way-walk: color-mix(in srgb, var(--color-frost) calc(4% - 3% * var(--night)), var(--color-void));
+  --way-kerb: color-mix(in srgb, var(--color-frost) calc(20% + 10% * var(--night)), var(--color-void));
+  --way-drive: color-mix(in srgb, var(--color-frost) calc(12% - 6% * var(--night)), var(--color-void));
+}
+.city-way-line :is(.way-walk, .way-kerb) {
+  fill: none;
+  pointer-events: none;
+}
+.city-way-line[data-on~="town"][data-city-way="highway"] .way-edge {
+  stroke: var(--way-kerb);
+  stroke-width: calc(9px * var(--way-k));
+}
+.city-way-line[data-on~="town"][data-city-way="highway"] .way-walk {
+  stroke: var(--way-walk);
+  stroke-width: calc(8.72px * var(--way-k));
+}
+.city-way-line[data-on~="town"][data-city-way="highway"] .way-kerb {
+  stroke: var(--way-kerb);
+  stroke-width: calc(5.7px * var(--way-k));
+}
+.city-way-line[data-on~="town"][data-city-way="highway"] .way-bed {
+  stroke: var(--way-drive);
+  stroke-width: calc(5.4px * var(--way-k));
+}
+.city-way-line[data-on~="town"][data-city-way="highway"] .way-line {
+  stroke: color-mix(in srgb, var(--color-frost) calc(28% * var(--night)), var(--color-void));
+  stroke-width: calc(0.16px * var(--way-k));
+  stroke-dasharray: calc(2px * var(--way-k)) calc(2.6px * var(--way-k));
+}
+.city-way-line[data-on~="lane"] :is(.way-walk, .way-kerb) {
+  display: none;
+}
+.city-way-line[data-on~="lane"][data-city-way="highway"] .way-edge {
   stroke: color-mix(in srgb, var(--color-frost) 17%, var(--color-void));
-  stroke-width: calc(31px * var(--way-k));
+  stroke-width: calc(2.8px * var(--way-k));
   stroke-linecap: round;
 }
-.city-way-line.is-lane[data-city-way="highway"] .way-bed {
+.city-way-line[data-on~="lane"][data-city-way="highway"] .way-bed {
   stroke: color-mix(in srgb, var(--color-frost) 7%, var(--color-void));
-  stroke-width: calc(27px * var(--way-k));
+  stroke-width: calc(2.4px * var(--way-k));
   stroke-linecap: round;
 }
-.city-way-line.is-lane[data-city-way="highway"] .way-line {
+.city-way-line[data-on~="lane"][data-city-way="highway"] .way-line {
   stroke: color-mix(in srgb, var(--color-frost) 14%, var(--color-void));
-  stroke-width: calc(27px * var(--way-k));
-  stroke-dasharray: calc(0.8px * var(--way-k)) calc(12.5px * var(--way-k));
+  stroke-width: calc(2.4px * var(--way-k));
+  stroke-dasharray: calc(0.07px * var(--way-k)) calc(1.13px * var(--way-k));
 }
-.city-way-line.is-lane .way-goes rect,
-.city-way-line.is-lane .way-goes rect.is-dark {
-  fill: color-mix(in srgb, var(--color-frost) 78%, var(--color-void));
+.city-way-line[data-on~="town"][data-city-way="rail"] .way-edge {
+  stroke: var(--way-drive);
+  stroke-width: calc(3.7px * var(--way-k));
+}
+.city-way-line[data-on~="town"][data-city-way="rail"] :is(.way-bed, .way-sleepers) {
+  stroke: color-mix(in srgb, var(--color-frost) 30%, var(--color-void));
+  stroke-width: calc(2.4px * var(--way-k));
+  stroke-dasharray: calc(0.26px * var(--way-k)) calc(0.46px * var(--way-k));
+}
+/* two rails: a wide line, and the ground between them over it */
+.city-way-line[data-on~="town"][data-city-way="rail"] .way-line {
+  stroke: color-mix(in srgb, var(--color-frost) 52%, var(--color-void));
+  stroke-width: calc(1.53px * var(--way-k));
+}
+.city-way-line .way-between {
+  fill: none;
+  pointer-events: none;
+  stroke: var(--way-drive);
+  stroke-width: calc(1.33px * var(--way-k));
+}
+.city-way-line[data-on~="town"][data-city-way="rail"] .way-sleepers {
+  fill: none;
+  pointer-events: none;
+  stroke-width: calc(1.33px * var(--way-k));
+}
+.city-way-line:not([data-on~="town"]) :is(.way-walk, .way-kerb, .way-between, .way-sleepers, [class^="box-"]),
+.city-way-line[data-on~="town"] .way-goes :is(rect, circle) {
+  display: none;
+}
+.way-goes .box-shade {
+  fill: var(--color-frost);
+  opacity: calc(0.16 * (1 - var(--night)));
+}
+.way-goes .box-side {
+  fill: color-mix(in srgb, var(--town-night-stone) calc(var(--night) * 100%), var(--town-day-stone));
+}
+.way-goes :is(.box-top, .box-roof) {
+  fill: color-mix(in srgb, var(--town-night-paper) calc(var(--night) * 100%), var(--town-day-paper));
+}
+.city-way-line[data-city-way="highway"] .way-goes :is(.box-top, .box-roof).is-dark {
+  fill: color-mix(in srgb, var(--town-night-metal) calc(var(--night) * 100%), var(--town-day-frame));
+}
+.way-goes .box-cabin {
+  fill: color-mix(in srgb, var(--town-night-dark) calc(var(--night) * 100%), var(--town-day-dark));
+}
+.way-goes .box-glass {
+  fill: color-mix(in srgb, var(--town-night-lamp) calc(var(--night) * 100%), var(--town-day-dark));
 }
 .city-way-line.is-hover .way-edge {
   stroke: var(--color-frost);
@@ -637,11 +720,6 @@
 .town-ground {
   position: absolute;
 }
-/* its picture ends softly: nothing in it is cut by an edge */
-.town-ground > canvas[data-light] {
-  mask-image: linear-gradient(90deg, transparent, black 1.5%, black 97.5%, transparent), linear-gradient(transparent, black 1.5%, black 97.5%, transparent);
-  mask-composite: intersect;
-}
 .town-ground > canvas,
 .town-stage canvas {
   position: absolute;
@@ -653,11 +731,14 @@
 .town-ground > canvas[data-light]:not([data-baked]) {
   display: none;
 }
-.town-ground > canvas[data-light="night"] {
-  opacity: var(--night);
+/* the light it is in (sheet.ts): the other picture takes over once there is one */
+.town-ground > canvas[data-light] {
+  opacity: 0;
+  transition: opacity var(--dur-rise) var(--ease-out-soft);
 }
-.town-ground > canvas[data-light="day"] {
-  opacity: calc(1 - var(--night));
+.town-ground[data-shown="day"] > canvas[data-light="day"],
+.town-ground[data-shown="night"] > canvas[data-light="night"] {
+  opacity: 1;
 }
 .town-sky {
   color: var(--color-frost);
@@ -672,6 +753,7 @@
   left: 0;
   top: 0;
   translate: -50% -100%;
+  transform-origin: 50% 100%;
   color: var(--color-frost);
   font: 500 var(--text-12) / 1.25 var(--font-sans);
   text-align: center;
@@ -708,6 +790,35 @@
 .town-stage ~ .city-side .city-citizen i {
   background: var(--color-mist);
 }
-[data-far] .town-ground .town-tags {
+/* as on a map, names come with nearness: who it is, and nearer still where they are going */
+.town-ground .town-tags {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-quick) var(--ease-out-soft), visibility var(--dur-quick);
+}
+.town-ground:is([data-near="2"], [data-near="3"]) .town-tags {
+  opacity: 1;
+  visibility: visible;
+}
+.town-quarters {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.town-ground:is([data-near="1"], [data-near="2"]) .town-quarters {
+  opacity: 1;
+}
+.town-quarters > span {
+  position: absolute;
+  translate: -50% -50%;
+  scale: var(--unzoom, 1);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.25 var(--font-sans);
+  text-shadow: 0 0 2px var(--color-void), 0 0 5px var(--color-void), 0 0 10px var(--color-void);
+  white-space: nowrap;
+}
+.town-ground[data-near="2"] .town-tags small {
   display: none;
 }

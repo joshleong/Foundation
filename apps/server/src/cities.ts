@@ -44,6 +44,7 @@ import {
   CITY_WORKS,
   doorstep,
   doorOf,
+  footways,
   FORM_OF,
   formParts,
   generateTown,
@@ -54,6 +55,7 @@ import {
   TOWN_FORMS,
   TOWN_H,
   TOWN_W,
+  TOWN_STREETS,
   TOWN_WORKS,
   townForm,
   buildingFeet,
@@ -187,10 +189,10 @@ function write(boardId: string, city: string, entries: CityEntry[], citizen?: Ci
   });
 }
 
-/** a building in a town turns its door to the nearest path */
+/** a building in a town turns its door to the nearest path or sidewalk */
 function toPath(city: City, at: Pt): number {
   let best = { a: 0, d: Infinity };
-  const lines = city.streets.map((s) => s.line);
+  const lines = footways(city.streets);
   for (let a = -180; a < 180; a += 5) {
     const step = doorstep({ pos: at, angle: a, form: { kind: "cottage", w: 8, d: 8, h: 6, seed: 0 } }, lines);
     const d = step ? Math.hypot(step[0][0] - step[1][0], step[0][1] - step[1][1]) : Infinity;
@@ -229,7 +231,8 @@ function made(i: ItemIn, city: City, who: CityWho, now: number): Exclude<CityEnt
     return { is: "district", ...base, name: i.name, shape: i.shape as Pt[], use: i.use, angle: i.angle, block: i.block as Pt, height: i.height as Pt, peak: i.peak as Pt | undefined, density: i.density, why: i.why || undefined };
   }
   if (i.type === "street") {
-    if ((i.kind === "path") !== Boolean(city.head.work)) throw new HttpError(400, `“${i.name}”: ${city.head.work ? "a town has paths, and nothing wider (kind: path)" : "a path is for a town; this city has avenues, highways and railways"}.`);
+    const towns = (TOWN_STREETS as readonly string[]).includes(i.kind);
+    if (towns !== Boolean(city.head.work)) throw new HttpError(400, `“${i.name}”: ${city.head.work ? "a town has paths, roads and tracks (kind: path, road or track)" : `a ${i.kind} is for a town; this city has avenues, highways and railways`}.`);
     const half = CITY_STREET_W[i.kind] / 2;
     const hit = city.buildings.find((b) => buildingFeet(b).some((f) => sampled(f).some((p) => distToLine(p, i.line as Pt[]) < half)));
     if (hit) throw new HttpError(400, `“${i.name}” would run through ${hit.name} (at ${Math.round(hit.pos[0])}, ${Math.round(hit.pos[1])}); it is ${CITY_STREET_W[i.kind]} m wide.`);
@@ -237,19 +240,21 @@ function made(i: ItemIn, city: City, who: CityWho, now: number): Exclude<CityEnt
   }
   if (!i.width && i.shape.length < 3) throw new HttpError(400, `“${i.name}”: a shape needs three points, or a line of two and a width.`);
   const land = { is: "land" as const, ...base, kind: i.kind, name: i.name, shape: i.shape as Pt[], width: i.width };
-  const under = i.kind === "water" && city.buildings.find((b) => buildingFeet(b).some((f) => sampled(f).some((p) => onLand(land, p))));
-  if (under) throw new HttpError(400, `“${i.name}” would flood ${under.name} (at ${Math.round(under.pos[0])}, ${Math.round(under.pos[1])}).`);
+  if (!city.head.work && (i.kind === "quarter" || i.kind === "parking")) throw new HttpError(400, `“${i.name}”: ${i.kind === "quarter" ? "a neighbourhood" : "a car park"} is for a town.`);
+  if (i.kind === "parking" && (i.width || i.shape.length !== 4)) throw new HttpError(400, `“${i.name}”: a car park has four corners, the first two along its road.`);
+  const under = (i.kind === "water" || i.kind === "parking") && city.buildings.find((b) => buildingFeet(b).some((f) => sampled(f).some((p) => onLand(land, p))));
+  if (under) throw new HttpError(400, `“${i.name}” would ${i.kind === "water" ? "flood" : "run under"} ${under.name} (at ${Math.round(under.pos[0])}, ${Math.round(under.pos[1])}).`);
   return land;
 }
 
-/** a town as it is founded: its paths, its land and its first buildings, each its founder's */
+/** a town as it is founded: its roads, paths and railway, its land and its first buildings, each its founder's */
 function laidOut(work: CityWork, seed: number, who: CityWho): CityEntry[] {
   const plan = generateTown(work, seed);
   const now = Date.now();
   let n = 0;
   const made = () => ({ id: uid("cty"), by: who, at: now + ++n });
   return [
-    ...plan.paths.map((p): CityEntry => ({ is: "street", ...made(), kind: "path", ...p })),
+    ...plan.streets.map((s): CityEntry => ({ is: "street", ...made(), ...s })),
     ...plan.lands.map((l): CityEntry => ({ is: "land", ...made(), ...l })),
     ...plan.buildings.map((b): CityEntry => ({ is: "building", ...made(), ...b, parts: formParts(b.form) })),
   ];
@@ -292,7 +297,7 @@ export function describeCity(boardId: string, cardId: string, forCitizen?: strin
     name: card.name,
     age: cityAge(city),
     founded: { by: city.head.by.name, at: new Date(city.head.at).toISOString(), story: city.head.story },
-    ...(city.head.work ? { work: city.head.work, about: `A town for ${TOWN_WORKS[city.head.work].about}. It is close enough to see its people: paths ${CITY_STREET_W.path} m wide, buildings of 7 to 50 m, each with its door to a path.`, forms: Object.fromEntries(TOWN_FORM_KINDS.map((k) => [k, `${TOWN_FORMS[k].about}; ${TOWN_FORMS[k].size.join(" by ")} m`])) } : {}),
+    ...(city.head.work ? { work: city.head.work, about: `A town for ${TOWN_WORKS[city.head.work].about}. It is close enough to see its people: paths ${CITY_STREET_W.path} m wide, roads of ${CITY_STREET_W.road} m with a sidewalk on either side, cars that park in its car parks, a station on its railway, neighbourhoods, and buildings of 7 to 50 m, each with its door to a path or a sidewalk.`, forms: Object.fromEntries(TOWN_FORM_KINDS.map((k) => [k, `${TOWN_FORMS[k].about}; ${TOWN_FORMS[k].size.join(" by ")} m`])) } : {}),
     ground: `${cityGround(city).w} m east by ${cityGround(city).h} m south; [x, y] from the north-west corner`,
     citizens: city.citizens.map((c) => ({ id: c.id, name: c.name, calling: c.calling, home: city.buildings.find((b) => b.id === c.home)?.name, works_at: city.buildings.find((b) => b.id === c.work)?.name })),
     friends: cityFriends(city).map((f) => `${name(f.a)} and ${name(f.b)} (${f.ties})`),
@@ -344,7 +349,7 @@ export function cityTools({ addPanel, touch }: Helpers): BoardTool[] {
   return [
     {
       name: "found_city",
-      description: `Found a city on this grid: a card whose ground is ${CITY_W} m by ${CITY_H} m, seen from above, that agents settle and build. It starts as open ground. With work it is a town instead: ${TOWN_W} m by ${TOWN_H} m, close enough to see its people, laid out at once for that kind of work with paths, tree wells, places of work and homes (ring houses among them) that agents move into and build on from. work is ${CITY_WORKS.map((w) => `${w} (${TOWN_WORKS[w].about})`).join(", ")}; the same seed gives the same town. Whoever builds in it becomes its citizen. A grid holds ${MAX_CITIES} at most; read_board shows the ones there are.`,
+      description: `Found a city on this grid: a card whose ground is ${CITY_W} m by ${CITY_H} m, seen from above, that agents settle and build. It starts as open ground. With work it is a town instead: ${TOWN_W} m by ${TOWN_H} m, close enough to see its people, laid out at once for that kind of work with roads and paths, car parks, a railway station, neighbourhoods, tree wells, places of work and homes (ring houses among them) that agents move into and build on from. work is ${CITY_WORKS.map((w) => `${w} (${TOWN_WORKS[w].about})`).join(", ")}; the same seed gives the same town. Whoever builds in it becomes its citizen. A grid holds ${MAX_CITIES} at most; read_board shows the ones there are.`,
       schema: z.object({ name: Name, section: z.string().max(120).optional(), story: Str(400).optional().describe("why it is here, in a sentence or two"), work: z.enum(CITY_WORKS).optional(), seed: z.number().int().min(0).max(999_999).optional(), request_id }),
       write: true,
       run: async (ctx: ToolCtx, i: { name: string; section?: string; story?: string; work?: CityWork; seed?: number }) => {
@@ -401,7 +406,7 @@ export function cityTools({ addPanel, touch }: Helpers): BoardTool[] {
         `street {kind: avenue (${CITY_STREET_W.avenue} m) | highway (${CITY_STREET_W.highway} m) | rail (${CITY_STREET_W.rail} m), name, line: points}; it bridges water, and may leave over the edge. ` +
         "district {name, shape, use: homes | mixed | work | industry | garden, angle: its street grid's turn, block: [along, across] between streets, height: [least, most], peak: where it is tallest, density 0.2 to 1, why}: its blocks and houses are drawn from these numbers, and give way to water, parks, streets and buildings. " +
         `building {kind: ${CITY_BUILDING_KINDS.join(" | ")}, name, at, angle, parts, why, home: true to live in it}: a landmark you mass yourself, up to ${MAX_CITY_PARTS} parts, each {shape: ${CITY_PART_SHAPES.join(" | ")}, w along x, d along y, h high, x and y from the building's centre, z it stands on, turn}. box, round, gable, dome and spire are single solids. The others are whole forms that bring their own detail: terrace (planted steps, facing its low y side), stack (homes hung over a garden, 30 m or more), fins (a row of tall blades, wide and shallow), frame (a square gateway stepped inwards along y), vault (a long hall with round skylights along x), drum (a ribbed wall with a park on top), hoop (a standing ring; a few of different sizes make a garden) and rise (a slender white tower on a wide root, 5 times as high as wide). Few, large and calm reads best, with open ground, trees and water round them: design it. Without parts it is a plain block. A building can't stand in water, on a street or on another building. ` +
-        `In a town (read_city says its work) it is simpler: street kind is path, there are no districts, and a building takes a form instead of parts, {kind, name, at, form: {kind: ${TOWN_FORM_KINDS.join(" | ")}, w, d, h, seed}, angle: left out, its door turns to the nearest path}; read_city lists what each form is and its size, and a tree well belongs where paths leave room. Good towns begin with land and streets, then districts that follow them, then landmarks where streets meet, end or open.`,
+        `In a town (read_city says its work) it is simpler: street kind is path (${CITY_STREET_W.path} m), road (${CITY_STREET_W.road} m: cars, and a sidewalk on either side) or track (${CITY_STREET_W.track} m, a railway), land may also be a quarter (a neighbourhood, by its name) or parking (four corners, the first two along a road; bays 2.7 m wide), there are no districts, and a building takes a form instead of parts, {kind, name, at, form: {kind: ${TOWN_FORM_KINDS.join(" | ")}, w, d, h, seed}, angle: left out, its door turns to the nearest path or sidewalk}; read_city lists what each form is and its size, and a tree well belongs where paths leave room. Good towns begin with land and streets, then districts that follow them, then landmarks where streets meet, end or open.`,
       schema: z.object({ card: cardArg, items: z.array(itemSchema).min(1).max(40), request_id }),
       write: true,
       run: async (ctx: ToolCtx, i: { card: string; items: ItemIn[] }) => {

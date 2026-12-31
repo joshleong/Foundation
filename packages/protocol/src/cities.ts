@@ -74,7 +74,8 @@ export interface CityCitizen {
   work?: string;
 }
 
-export const CITY_LANDS = ["water", "park", "square"] as const;
+/** a town has two more: a quarter is a neighbourhood, a name for the ground its houses are gathered on; a car park's first edge lies along its road (townways.ts) */
+export const CITY_LANDS = ["water", "park", "square", "quarter", "parking"] as const;
 export type CityLandKind = (typeof CITY_LANDS)[number];
 /** land of any shape; a line with a `width` is a river, a canal or a green way */
 export interface CityLand extends Made {
@@ -86,9 +87,11 @@ export interface CityLand extends Made {
   width?: number;
 }
 
-export const CITY_STREETS = ["avenue", "highway", "rail", "path"] as const;
+/** the first three are a city's, the rest a town's: a path for feet, a road with its sidewalks, a railway of two tracks */
+export const CITY_STREETS = ["avenue", "highway", "rail", "path", "road", "track"] as const;
+export const TOWN_STREETS = ["path", "road", "track"] as const satisfies readonly CityStreetKind[];
 export type CityStreetKind = (typeof CITY_STREETS)[number];
-export const CITY_STREET_W: Record<CityStreetKind, number> = { avenue: 18, highway: 30, rail: 10, path: 2.4 };
+export const CITY_STREET_W: Record<CityStreetKind, number> = { avenue: 18, highway: 30, rail: 10, path: 2.4, road: 9, track: 7.6 };
 export interface CityStreet extends Made {
   is: "street";
   id: string;
@@ -392,6 +395,8 @@ export function siteProblem(c: City, b: Pick<CityBuilding, "pos" | "angle" | "pa
     for (const p of sampled(foot)) {
       const water = c.lands.find((l) => l.kind === "water" && onLand(l, p));
       if (water) return `it stands in ${water.name} (at ${Math.round(p[0])}, ${Math.round(p[1])})`;
+      const parked = c.lands.find((l) => l.kind === "parking" && onLand(l, p));
+      if (parked) return `it stands in ${parked.name}, a car park (at ${Math.round(p[0])}, ${Math.round(p[1])})`;
       const street = c.streets.find((s) => distToLine(p, s.line) < CITY_STREET_W[s.kind] / 2);
       if (street) return `it stands on ${street.name} (at ${Math.round(p[0])}, ${Math.round(p[1])}; it is ${CITY_STREET_W[street.kind]} m wide)`;
     }
@@ -417,13 +422,14 @@ export function cityPlanText(c: City): string {
       const street = c.streets.find((s) => distToLine(p, s.line) <= Math.max(step, CITY_STREET_W[s.kind] / 2));
       const land = c.lands.find((l) => onLand(l, p));
       if (b >= 0) row += letters[b % letters.length];
-      else if (street) row += street.kind === "rail" ? "+" : street.kind === "highway" ? "=" : "-";
-      else if (land) row += land.kind === "water" ? "~" : land.kind === "park" ? "*" : "o";
+      else if (street) row += street.kind === "rail" || street.kind === "track" ? "+" : street.kind === "highway" || street.kind === "road" ? "=" : "-";
+      else if (land) row += land.kind === "water" ? "~" : land.kind === "park" ? "*" : land.kind === "parking" ? "%" : land.kind === "quarter" ? ":" : "o";
       else if (c.districts.some((d) => inPolygon(p, d.shape))) row += ":";
       else row += ".";
     }
     rows.push(`${String(y * CELL).padStart(4)} ${row}`);
   }
   const key = c.buildings.map((b, i) => `${letters[i % letters.length]} ${b.name}`).join(", ");
+  if (c.head.work) return `Each letter is ${CELL} m by ${CELL} m; the number is metres south; the first column is 0 m east.\n. open ground  : a neighbourhood  ~ water  * park  o square  % car park  - path  = road and its sidewalks  + railway${key ? `\nBuildings: ${key}` : ""}\n${rows.join("\n")}`;
   return `Each letter is ${CELL} m by ${CELL} m; the number is metres south; the first column is 0 m east.\n. open ground  : a district  ~ water  * park  o square  - avenue  = highway  + rail${key ? `\nBuildings: ${key}` : ""}\n${rows.join("\n")}`;
 }
