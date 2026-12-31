@@ -9,12 +9,14 @@ on:
     paths:
       - "apps/chatserver/**"
       - "apps/client/src-tauri/**"
+      - "crates/foundation-vector/**"
       - ".github/workflows/rust.yml"
   push:
     branches: [main]
     paths:
       - "apps/chatserver/**"
       - "apps/client/src-tauri/**"
+      - "crates/foundation-vector/**"
       - ".github/workflows/rust.yml"
 
 concurrency:
@@ -72,5 +74,21 @@ jobs:
           workspaces: apps/client/src-tauri -> target
       # the page the shell carries is built by the release; here an empty one is enough to compile against
       - run: mkdir -p ../dist server && echo '<!doctype html>' > ../dist/index.html
+      - name: Tests
+        run: cargo test --locked --no-fail-fast
+
+  # the drawing engine: its own tests. The wasm it is built to is checked in, and ci.yml's client tests hold it to this source
+  vector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: crates/foundation-vector
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/foundation-vector -> target
       - name: Tests
         run: cargo test --locked --no-fail-fast

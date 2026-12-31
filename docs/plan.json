@@ -4634,6 +4634,24 @@
       "body": "Josh, 2026-12-28: \"add new primitives like vector format primitives that we can use to edit the logos and the images with text\". Built: SPEC §3, docs/drawings.md, docs/evidence/2026-12-28_drawings/. For a person: which old Figma imports to put away, opening the new grids on the team's server, and a look at each against Figma."
     },
     {
+      "id": "drawing-plugins",
+      "title": "Plugins for drawings: menus, labels, drink cards and patterns by script, bags and bottles in 3D, Illustrator's points",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-30: \"I'd like to have the menu generator as well from ando, and the pattern generator there as sort of plugins that you can install into the vector tool on the right side panel, much like figma has a store of plugins\". Built: SPEC §3, docs/plugins.md, docs/evidence/2026-12-30_vector-tools/. For a person: a look at the designs, a label printed at its real size, a laser file run on a scrap."
+    },
+    {
+      "id": "plugins-everywhere",
+      "title": "Plugins for other cards, shared on a grid, and run by agents",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "backlog",
+      "body": "Josh, 2026-12-30: \"it might be interesting for other primitives to have a plugin system as well that can expand the use of a primitive\". A drawing's plugins (docs/plugins.md) name their host. Next: a table's (rows in, rows out) as the second host; a brought script kept with the grid so everyone has its dials; an agent's tool that makes and turns one; a dial that follows the drawing or table it reads."
+    },
+    {
       "id": "physical-polish",
       "title": "Cards in the hand: piles of notes, no blue on words, copy by the keys, the bar's tools as models, a glass media tray",
       "kind": "plan",

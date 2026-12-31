@@ -774,3 +774,15 @@ button.chat-forwarded-head:focus-visible {
 .chat-card-copy-note.note-rendered :is(ul, ol) {
   margin: 0 0 var(--space-2) var(--space-5);
 }
+/* a file made here, seen before it goes */
+.chat-share-seen {
+  max-width: 96px;
+  max-height: 64px;
+  border-radius: var(--radius-paper);
+  outline: 1px solid var(--color-media-outline);
+  object-fit: contain;
+}
+/* asked for from an open drawing, it stands over the drawing */
+body:has([data-vector-editor]) .chat-modal-scrim {
+  z-index: var(--z-toast);
+}

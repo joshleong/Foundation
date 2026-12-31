@@ -1,7 +1,7 @@
 /**
  * The menus' own icons, one family (2026-12-28, Josh: "redesign the icons to make the functions more apparent"). Each is
  * drawn on 16 units in a 1.4 line, round at its ends, and says what the line does to a thing: the thing itself carries a
- * light tint (`f`), what happens to it is the line (`d`). They tint with the words beside them.
+ * tint of its part of the menu (`f`), what happens to it is the line (`d`). They tint with the words beside them.
  *
  * A menu names its icon by the character it always used; where one character stood for two different things the line
  * names the drawing (`mark`, menuLayout.ts). A character with no drawing here is set as type (Σ, ƒ, x̄).
@@ -87,6 +87,22 @@ export const DRAWINGS = {
   pane: { d: `${CARD}M9.6 3.5v9M11.2 6h1.2M11.2 8h1.2`, f: "M9.6 3.5H14v9H9.6z" },
   huddle: { d: "M2.6 10V8.2a5.4 5.4 0 0 1 10.8 0V10M2.6 9h2v4h-2zM11.4 9h2v4h-2z", f: "M2.6 9h2v4h-2zM11.4 9h2v4h-2z" },
   hash: { d: "M6.2 2.6L4.8 13.4M11.2 2.6L9.8 13.4M2.8 6h10.8M2.4 10h10.8" },
+  // each machine by what it is: a box of containers, a small chip, a whole computer, a screen on a cable
+  containers: { d: "M1.8 8.2h12.4c0 3.2-2 5-5.6 5-3.8 0-6.4-1.8-6.8-5zM3.4 8V5.6h2.4V8M5.8 8V5.6h2.4V8M8.2 8V5.6h2.4V8M5.8 5.4V3h2.4v2.4", f: "M1.8 8.2h12.4c0 3.2-2 5-5.6 5-3.8 0-6.4-1.8-6.8-5z" },
+  chip: { d: "M4.2 4.2h7.6v7.6H4.2zM6.6 6.6h2.8v2.8H6.6zM6 4V2M10 4V2M6 14v-2M10 14v-2M4 6H2M4 10H2M14 6h-2M14 10h-2", f: "M4.2 4.2h7.6v7.6H4.2z" },
+  tower: { d: "M4.2 1.8h7.6v12.4H4.2zM6.4 4.4h3.2M6.4 6.6h3.2M8 11.6h.01", f: "M4.2 8.8h7.6v5.4H4.2z" },
+  remote: { d: "M2 2.6h12v7.2H2zM8 9.8v2.4M8 12.2H4.6M8 12.2h3.4M3.6 12.2a1 1 0 1 1-.01 0M12.4 12.2a1 1 0 1 1-.01 0", f: "M2 2.6h12v7.2H2z" },
+  /** a shape with its points out: a drawing, apart from the pencil that renames */
+  drawing: { d: "M3.6 11.8C4 6.6 7 3.8 12 3.6M2.4 11.6h2.4V14H2.4zM11.4 2.4h2.4v2.4h-2.4zM6.2 3.4L11 3.6M3.4 6.4l.2 5", f: "M2.4 11.6h2.4V14H2.4zM11.4 2.4h2.4v2.4h-2.4z" },
+  channel: { d: "M2.2 2.8h11.6v8H7.4L4.2 13.6v-2.8h-2zM6.9 4.8l-.6 4M9.7 4.8l-.6 4M5.6 6h5M5.4 7.8h5", f: "M2.2 2.8h11.6v8H7.4L4.2 13.6v-2.8h-2z" },
+  bridge: { d: "M1.8 11.6h12.4M3.6 11.4V6.2M12.4 11.4V6.2M3.6 6.4c1.2 3 7.6 3 8.8 0M1.8 7.8l1.8-1.4M14.2 7.8l-1.8-1.4M8 8.8v2.6", f: "M3.6 6.4c1.2 3 7.6 3 8.8 0v5H3.6z" },
+  /** what a bag or a bottle wears; what goes out as a file; a script that draws */
+  onThing: { d: "M4.6 4.4h6.8l1 9.4H3.6zM4.6 4.4l.8-2.2h5.2l.8 2.2M6 7.4h4v3.4H6z", f: "M6 7.4h4v3.4H6z" },
+  plugin: { d: "M6.2 3.4a1.8 1.8 0 0 1 3.6 0v.8h3v3h-.8a1.8 1.8 0 0 0 0 3.6h.8v3H3.2v-9.6h3z", f: "M6.2 3.4a1.8 1.8 0 0 1 3.6 0v.8h3v3h-.8a1.8 1.8 0 0 0 0 3.6h.8v3H3.2v-9.6h3z" },
+  unite: { d: "M2.4 2.4h7.4v3.8h3.8v7.4H6.2V9.8H2.4z", f: "M2.4 2.4h7.4v3.8h3.8v7.4H6.2V9.8H2.4z" },
+  minusFront: { d: "M2.4 2.4h7.4v3.8H6.2v3.6H2.4zM9.8 6.2h3.8v7.4H6.2V9.8", f: "M2.4 2.4h7.4v3.8H6.2v3.6H2.4z" },
+  intersect: { d: "M2.4 2.4h7.4v7.4H2.4zM6.2 6.2h7.4v7.4H6.2z", f: "M6.2 6.2h3.6v3.6H6.2z" },
+  exclude: { d: "M2.4 2.4h7.4v7.4H2.4zM6.2 6.2h7.4v7.4H6.2z", f: "M2.4 2.4h7.4v3.8H6.2v3.6H2.4zM9.8 6.2h3.8v7.4H6.2V9.8h3.6z" },
   machine: { d: "M2 3h12v8H2zM6 13.6h4M8 11v2.6M5 6l1.6 1.2L5 8.4M8 8.6h2.4", f: "M2 3h12v8H2z" },
   helm: { d: "M12 8a4 4 0 1 1-8 0a4 4 0 0 1 8 0M9.2 8a1.2 1.2 0 1 1-2.4 0a1.2 1.2 0 0 1 2.4 0M8 1.8v5M8 9.2v5M1.8 8h5M9.2 8h5M3.7 3.7l3.4 3.4M8.9 8.9l3.4 3.4M12.3 3.7L8.9 7.1M7.1 8.9l-3.4 3.4" },
   figure: { d: "M10.2 4.4a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 0 1 4.4 0M3.6 13.8c0-3.2 1.7-5 4.4-5s4.4 1.8 4.4 5z", f: "M3.6 13.8c0-3.2 1.7-5 4.4-5s4.4 1.8 4.4 5z" },
@@ -138,6 +154,23 @@ export const DRAWINGS = {
 
 export type MenuMark = keyof typeof DRAWINGS;
 
+/**
+ * Which part of the menu a line belongs to, said by the tint of its icon's solid half (2026-12-30, Josh: "we need better
+ * icons to distinguish between different parts"): things you put down, where a thing lies, people and talk, machines,
+ * and what goes out or in. The line of the drawing stays the words' ink. Agents keep violet and removing keeps red, by
+ * their row; one that is in no part has the ink's own tint.
+ */
+export type MenuPart = "thing" | "place" | "talk" | "machine" | "out";
+const PARTS: Record<MenuPart, readonly MenuMark[]> = {
+  thing: ["note", "text", "record", "table", "map", "upload", "app", "drawing", "picture", "page", "mesh", "figure", "collection", "pipeline", "tool", "duplicate", "plugin", "markdown", "onThing", "asCard"],
+  place: ["pin", "unpin", "pinLeft", "pinRight", "cells", "float", "toFront", "forward", "backward", "toBack", "fill", "minimize", "restore", "frame", "tidy", "splitColumns", "splitRows", "merge", "addLeft", "addRight", "addAbove", "addBelow", "archive", "putBack", "grid", "pick", "offPile", "spread", "unite", "minusFront", "intersect", "exclude"],
+  talk: ["ping", "share", "said", "thread", "huddle", "channel", "bridge", "hash", "live"],
+  machine: ["machine", "containers", "chip", "tower", "remote", "helm", "command", "neuron", "pane", "ports", "branch"],
+  out: ["copy", "paste", "download", "link", "open", "tab", "window", "globe"],
+};
+const PART_OF = new Map<MenuMark, MenuPart>((Object.entries(PARTS) as Array<[MenuPart, readonly MenuMark[]]>).flatMap(([part, marks]) => marks.map((m) => [m, part] as const)));
+export const partOf = (mark: MenuMark): MenuPart | undefined => PART_OF.get(mark);
+
 /** the characters the menus name their icons by, and the drawing each is */
 const BY_CHAR: Record<string, MenuMark> = {
   "🗑": "trash", "✕": "x", "+": "plus", "＋": "plus", "−": "minus", "✓": "check", "…": "dots", "✎": "pencil", "↶": "undo", "↷": "redo",
@@ -157,8 +190,8 @@ export const markOf = (icon?: string, mark?: MenuMark): MenuMark | undefined => 
 export function MenuGlyph({ mark }: { mark: MenuMark }) {
   const g: Drawing = DRAWINGS[mark];
   return (
-    <svg className="menu-glyph" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={mark === "dots" ? 2 : 1.4} strokeLinecap="round" strokeLinejoin="round" data-mark={mark} aria-hidden>
-      {g.f && <path d={g.f} fill="currentColor" stroke="none" opacity="0.2" />}
+    <svg className="menu-glyph" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={mark === "dots" ? 2 : 1.4} strokeLinecap="round" strokeLinejoin="round" data-mark={mark} data-part={partOf(mark)} aria-hidden>
+      {g.f && <path className="menu-glyph-solid" d={g.f} stroke="none" />}
       <path d={g.d} />
     </svg>
   );
