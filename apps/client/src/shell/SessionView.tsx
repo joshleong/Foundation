@@ -21,6 +21,7 @@ import { renderMarkdown } from "../utils/markdown";
 import { listen, type Listening } from "../lib/voice";
 import { FloorEdge } from "./FloorEdge";
 import { ago } from "./SidePane";
+import { CodeSessionColumn } from "./CodeSessionRead";
 
 const SUGGESTIONS = [
   "What's going on across the company right now?",
@@ -36,7 +37,7 @@ export function SessionView() {
   if (!tab || ui.presenting || ui.inChat) return null;
   return (
     <section className="session floor-pane" style={{ left: paneWidth(ui), width: ui.sessionW }} aria-label={tab.title}>
-      {tab.kind === "agent" ? <AgentSession key={tab.id} tab={tab} /> : <T3Session key={tab.id} tab={tab} />}
+      {tab.kind === "agent" ? <AgentSession key={tab.id} tab={tab} /> : tab.kind === "code" ? <CodeSessionColumn key={tab.id} tab={tab} /> : <T3Session key={tab.id} tab={tab} />}
       <FloorEdge side="right" value={ui.sessionW} {...WIDTHS.session} onChange={(w) => setUi({ sessionW: w })} label="Session" />
     </section>
   );

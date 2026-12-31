@@ -21,12 +21,14 @@ import {
   cityGoods,
   cityWorks,
   inPolygon,
+  isSessionTown,
   partAt,
   standingOf, TOWN_WORKS,
   uid,
   type City,
   type CityBuilding,
   type CityWay,
+  type CodeSession,
   type Pt,
 } from "@foundation/protocol";
 import { agoWords } from "../components/SectionAgents";
@@ -47,11 +49,14 @@ import { planCity } from "./plan";
 import { TownPlate } from "./town/TownPlate";
 import { holdShots } from "./town/shot";
 import { TownWithin } from "./town/TownView";
+import { goInto, townWords, useSessionTown } from "./sessions";
+import { readCodeSession } from "../shell/CodeSessionRead";
+
 import "./city.css";
 
 
 export function CityBody({ panel }: { panel: PanelMeta }) {
-  const city = useCity(panel.id);
+  const { city, off, error, found, show } = useSessionTown(useCity(panel.id));
   const ways = useWays(panel.id);
   const full = useFullscreenCard() === panel.id;
   const viewer = useUi().role === "viewer";
@@ -60,15 +65,40 @@ export function CityBody({ panel }: { panel: PanelMeta }) {
   if (!city) return <div className="city-none">No city stands on this card.</div>;
   // a city with a kind of work is a town (town/): the same card and the same day, drawn close enough to see who is in it
   const Within = city.head.work ? TownWithin : CityWithin;
+  if (isSessionTown(city) && !found)
+    return (
+      <div className="city-none city-sessions-off">
+        <p>{off ? "A town of the coding sessions on your computer: each project a building, each session someone at work in it. Only you see yours." : error ?? "Looking for your sessions…"}</p>
+        {off && (
+          <button
+            type="button"
+            className="f-pill is-primary"
+            onClick={() => void (off === "server" ? api("/api/local/connect", { method: "POST", json: {} }) : Promise.resolve()).then(() => show(true), (e: Error) => toast(e.message, "bad"))}
+          >
+            {off === "server" ? "Connect this computer" : "Show my sessions"}
+          </button>
+        )}
+      </div>
+    );
   return full ? (
-    <Within city={city} name={panel.name} ways={ways} actions={viewer ? undefined : <CityActions card={panel.id} city={city} ways={ways} />} />
+    <Within city={city} name={panel.name} ways={ways} actions={viewer || isSessionTown(city) ? undefined : <CityActions card={panel.id} city={city} ways={ways} />} />
   ) : (
-    <CityFace city={city} name={panel.name} ways={ways} onEnter={() => void toggleFullscreen(panel.id)} />
+    <CityFace
+      city={city}
+      name={panel.name}
+      ways={ways}
+      onEnter={() => void toggleFullscreen(panel.id)}
+      onSession={isSessionTown(city) ? readCodeSession : undefined}
+      onBuilding={(id) => {
+        goInto(panel.id, id);
+        void toggleFullscreen(panel.id);
+      }}
+    />
   );
 }
 
 /** the card: the picture, its name as a map has it, and the way in */
-export function CityFace({ city, name, ways, onEnter }: { city: City; name: string; ways: readonly WayOut[]; onEnter?: () => void }) {
+export function CityFace({ city, name, ways, onEnter, onSession, onBuilding }: { city: City; name: string; ways: readonly WayOut[]; onEnter?: () => void; onSession?: (s: CodeSession) => void; onBuilding?: (id: string) => void }) {
   const kinds = useMemo(() => ways.map((w) => w.way), [ways]);
   const goods = cityGoods(city);
   const words = (
@@ -76,9 +106,9 @@ export function CityFace({ city, name, ways, onEnter }: { city: City; name: stri
         <div className="city-title">
           <b>{name}</b>
           <span>
-            {city.head.work ? `${standingOf(city, reachOfTown(city, ways.length)).name}${city.head.work === "capital" ? "" : ` of ${TOWN_WORKS[city.head.work].label.toLowerCase()}`}` : cityAge(city)}
+            {isSessionTown(city) ? townWords(city) : <>{city.head.work ? `${standingOf(city, reachOfTown(city, ways.length)).name}${city.head.work === "capital" ? "" : ` of ${TOWN_WORKS[city.head.work].label.toLowerCase()}`}` : cityAge(city)}
             {city.citizens.length > 0 && ` · ${count(city.citizens.length, "citizen")}`}
-            {goods.makes.length > 0 && ` · makes ${list(goods.makes)}`}
+            {goods.makes.length > 0 && ` · makes ${list(goods.makes)}`}</>}
           </span>
         </div>
         {cityWorks(city) === 0 && <p className="city-open">Open ground. {city.citizens.length ? "Its citizens build on their first day." : "Go in and settle an agent from this grid’s council."}</p>}
@@ -92,7 +122,7 @@ export function CityFace({ city, name, ways, onEnter }: { city: City; name: stri
   return (
     <div className="city-face">
       {city.head.work ? (
-        <TownPlate city={city}>{words}</TownPlate>
+        <TownPlate city={city} onSession={onSession} onBuilding={onBuilding}>{words}</TownPlate>
       ) : (
         <CityPlate city={city} ways={kinds} open>
           {words}

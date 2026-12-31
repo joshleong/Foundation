@@ -7,7 +7,7 @@
 
 import { FLOWFORM } from "../backend/line";
 import { MADE_CARDS, newDrawing } from "../vector/drawings";
-import { foundCity } from "../city/found";
+import { foundCity, foundSessionTowns } from "../city/found";
 import { MeetingSetup } from "./MeetingSetup";
 import { openNeuron } from "../neuron/open";
 import { goChat, goSettings, goToday, placeOf } from "../lib/place";
@@ -244,6 +244,7 @@ export function CommandBar() {
         : []),
       ...(sec && !FLOWFORM && getUi().role !== "viewer" ? [{ id: city ? "city-named" : "city", glyph: "◍", label: city ? `Found a city: “${city}”` : "Found a city", hint: "ground for this grid's agents to settle and build on, seen from above", run: () => void foundCity(sec, city) }] : []),
       ...(sec && !FLOWFORM && getUi().role !== "viewer" ? CITY_WORKS.map((w) => ({ id: `town-${w}`, glyph: "◍", label: `Found a town: ${TOWN_WORKS[w].label}`, hint: `ring houses, tree wells and places of work for ${TOWN_WORKS[w].about}`, run: () => void foundCity(sec, undefined, w) })) : []),
+      ...(!FLOWFORM && getUi().role !== "viewer" ? [{ id: "session-city", glyph: "◍", label: "Found a city of my coding sessions", hint: "a city and a suburb: each project a building, each session an agent at work in it, seen only by you", run: () => void foundSessionTowns(sec) }] : []),
       { id: "table", glyph: "⊞", label: "Add a table", run: () => void createTable(sec) },
       ...(sec && !FLOWFORM && getUi().role !== "viewer" ? [{ id: "drawing", glyph: "✎", label: "Add a drawing", hint: "shapes, lines, words and pictures you can edit", run: () => newDrawing(sec) }, ...MADE_CARDS.map((m) => ({ id: `drawing-${m.id}`, glyph: "✎", label: `Add a ${m.name.toLowerCase()}`, hint: m.hint, run: () => newDrawing(sec, m) }))] : []),
       // logic nodes (lib/logicNodes.ts): one per op, its about as the hint

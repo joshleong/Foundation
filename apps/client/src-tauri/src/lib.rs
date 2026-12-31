@@ -164,6 +164,7 @@ pub fn run() {
             local_server::local_server_status,
             local_server::start_meeting_models,
             code_sessions::code_sessions,
+            code_sessions::code_session,
             code_sessions::open_code_session,
             local_server::start_local_server,
             local_server::stop_local_server,

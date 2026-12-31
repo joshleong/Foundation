@@ -139,7 +139,8 @@ export class Sheet {
     const near = px < 2.6 ? "0" : px < 5 ? "1" : px < 11 ? "2" : "3";
     if (near !== this.near) this.box.dataset.near = this.near = near;
     // names keep their size on the screen, as a map's do
-    if (px >= 2.6) this.box.style.setProperty("--unzoom", (this.box.clientWidth / v.rect.width).toFixed(3));
+    // the names of projects are read from farther off than those of people
+    if (px >= 2.6 || (px >= 0.8 && this.box.dataset.of === "sessions")) this.box.style.setProperty("--unzoom", (this.box.clientWidth / v.rect.width).toFixed(3));
   }
   /** the window for a view: what is seen and a margin, its pixels lying on the screen's */
   private fit(v: Shown, most: number): Window {

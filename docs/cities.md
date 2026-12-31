@@ -154,6 +154,39 @@ Where a browser never answers the ask for full screen (the pane in Claude's own 
 
 A city founded without a `work` is the one described in the rest of this page, seen from above.
 
+## A city of coding sessions
+
+*Found a city of my coding sessions*, in the command bar, makes a City and a suburb in two sections, joined by a railway
+and a road (2026-12-31, Josh: "model it after all of the vibe coding projects that we have on this computer … model the
+sessions that we have in the city as agents that are working in the city"). `found_city` makes one with `of: "sessions"`.
+
+The grid keeps the ground alone. What stands on it and who is in it is worked out on the screen of whoever looks, from
+their own computer's sessions (`packages/protocol/src/sessiontown.ts`, `apps/client/src/city/sessions.ts`); no project,
+title or word is written to the grid, so two people see two different cities on one ground.
+
+| In the town | What it is |
+|---|---|
+| A building | A project. Folders of one name are one project. Six sessions fill a floor, so more of them make it higher |
+| City or suburb | The projects that hold nine in ten of the sessions are the City's, the rest the suburb's. One that has settled stays; where is kept on the device |
+| Someone at a desk | A session, on the floor that is theirs; those running have the first desks, with their screens lit |
+| Someone at the door | A session that waits for you |
+| Someone walking | A session put down in the last two days |
+
+A project's name stands over its building from far off, with how many sessions it holds; nearer, whoever is running or
+waiting is named under it. A press on someone opens their session: in the column beside the grid, or beside the town
+when it is full screen. A press on a project goes in and takes its roof off.
+
+**The session** (`apps/client/src/shell/CodeSessionRead.tsx`) shows what it is working on (what was last asked, the
+steps it keeps, the step it is at), then the conversation with its thoughts and its steps; one can show the thoughts
+alone. It is read from the tool's own record a page at a time from the end (`apps/server/src/codetranscript.ts`), and
+again every four seconds while it runs. It only reads: to answer, open it in its own app.
+
+- Claude Code, Codex and Devin keep what was said, thought and done; T3 the same without a plan; Antigravity keeps only
+  what was said in a form that can be read.
+- Some thoughts are sealed by the tool that had them. They are counted and said to be sealed.
+- It answers only the person who connected the computer, at that computer, for a session the list shows. In the desktop
+  app the app reads it itself and it stays in the window. What looks like a key is taken out.
+
 ## The forms
 
 `city/forms.ts` turns one part, or one house lot, into the solids both drawings read. The forms are Frontier's (its

@@ -1,0 +1,141 @@
+/* One coding session, read: what it is working on, then what was said, thought and done. */
+.csr {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.5 var(--font-sans);
+}
+.csr-head,
+.csr-now,
+.csr-shows {
+  flex: none;
+  padding: 0 var(--space-5);
+}
+.csr-head {
+  padding-top: var(--space-5);
+}
+.csr-title {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+}
+.csr-title > svg {
+  margin-top: var(--space-1);
+}
+.csr .csr-title h2 {
+  margin: 0;
+  font: 600 var(--text-16) / 1.25 var(--font-sans);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.csr p.csr-dim {
+  margin: var(--space-2) 0 0;
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  overflow-wrap: anywhere;
+}
+/* a dot is as wide as it is high wherever it stands */
+.csr :is(.f-dot, .step-dot) {
+  display: inline-block;
+  flex: none;
+}
+.csr-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.csr-now {
+  margin-top: var(--space-5);
+  max-height: 42%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.csr-now h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font: 600 var(--text-14) / 1.3 var(--font-sans);
+}
+.csr-now h3 small {
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.csr p.csr-asked {
+  display: -webkit-box;
+  margin: var(--space-2) 0 var(--space-4);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  text-wrap: pretty;
+}
+.csr-shows {
+  display: flex;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+  border-bottom: 1px solid var(--color-line);
+}
+.csr-shows button,
+.csr-more {
+  border: 0;
+  padding: var(--space-3) 0;
+  background: none;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.csr-shows button {
+  margin-bottom: -1px;
+  border-bottom: 1px solid transparent;
+}
+.csr-shows button[aria-pressed="true"] {
+  border-color: var(--color-frost);
+  color: var(--color-frost);
+}
+.csr-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+  padding: var(--space-5);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.csr-list > * {
+  flex: none;
+}
+.csr-more {
+  padding-block: var(--space-1);
+}
+.csr-more.is-first {
+  align-self: center;
+}
+.csr-thought p {
+  display: -webkit-box;
+  margin: var(--space-1) 0 0;
+  overflow: hidden;
+  color: var(--color-mist);
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.csr-thought[data-out] p {
+  display: block;
+}
+.csr-kind {
+  color: var(--color-agent);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+}
+@media (hover: hover) and (pointer: fine) {
+  .csr-shows button:hover,
+  .csr-more:hover {
+    color: var(--color-frost);
+  }
+}
