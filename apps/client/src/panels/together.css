@@ -93,6 +93,18 @@
 }
 .together-seat:nth-child(even) { --fig-fill: var(--color-people-blank-2); }
 button.together-seat { cursor: pointer; }
+/* invited, and pointed at: the word says what a press does, a minus stands on their chest, and their colour starts to go */
+.together-word[data-back]::after { content: attr(data-back); display: none; color: var(--color-bad); }
+.together-seat.is-returnable .together-plus { opacity: 0; }
+.together-seat.is-returnable:focus-visible .together-word[data-back]::after { display: block; }
+.together-seat.is-returnable:focus-visible .together-word[data-back] > span { display: none; }
+.together-seat.is-returnable:focus-visible .together-plus { opacity: 1; background: var(--color-bad); color: var(--color-on-fill); }
+@media (hover: hover) {
+  .together-seat.is-returnable:hover .together-word[data-back]::after { display: block; }
+  .together-seat.is-returnable:hover .together-word[data-back] > span { display: none; }
+  .together-seat.is-returnable:hover .together-plus { opacity: 1; background: var(--color-bad); color: var(--color-on-fill); }
+  .together-seat.is-returnable:hover { --fig-light: 0.55; }
+}
 button.together-seat[aria-disabled="true"] { cursor: default; }
 
 /* ---------- the figure ---------- */
@@ -174,17 +186,15 @@ button.together-seat[aria-disabled="true"] { cursor: default; }
   opacity: var(--fig-light);
 }
 .together-limbs, .together-facial { position: absolute; inset: 0; pointer-events: none; }
-.together-hair .together-clay { background-color: var(--hair-colour, var(--fig-ink)); }
+.together-hair .together-clay { background-color: var(--fig-ink); }
 .together-seat:is(.is-on, .is-invitable:focus-visible) .together-figure:has(.together-limbs) {
   --fig-fill: var(--coat);
-  --fig-ink: var(--expression);
-  --hair-colour: var(--color-chat-hair);
+  --fig-ink: var(--color-chat-ink);
 }
 @media (hover: hover) {
   .together-seat.is-invitable:hover .together-figure:has(.together-limbs) {
     --fig-fill: var(--coat);
-    --fig-ink: var(--expression);
-    --hair-colour: var(--color-chat-hair);
+    --fig-ink: var(--color-chat-ink);
   }
 }
 .together-facial ~ svg .together-line { stroke-width: 2.6; }
@@ -499,7 +509,7 @@ button.together-seat:focus-visible .together-name {
     .together-seat.is-invitable:hover :is(.together-rise, .together-tag) { translate: 0 calc((var(--fig-drop, 0) - 7) * var(--fig-u)); }
     .together-seat.is-agent:hover .together-stand { translate: 0 calc(-1 * var(--space-2)); }
   }
-  button.together-seat.is-invitable:active .together-stand { scale: 0.97; transition-duration: var(--dur-press); }
+  button.together-seat:is(.is-invitable, .is-returnable):active .together-stand { scale: 0.97; transition-duration: var(--dur-press); }
   .together-seat.is-sending .together-word > span { animation: together-wait var(--dur-rise) ease-in-out infinite alternate; }
 }
 @keyframes together-wave {

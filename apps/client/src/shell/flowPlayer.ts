@@ -3,69 +3,74 @@
  * rest. A line wakes by the marks its layer already gives it (is-hover, is-picked, is-sending, a chain …), watched here,
  * so no layer renders for it. A line that was woken by a value arriving finishes the pass it is on.
  *
+ * The light is a few strokes of the line itself, each shorter and a little wider than the one under it, all of them
+ * see-through: where they pile up, at its head, it is brightest, and it thins out to nothing behind with no step to be
+ * seen. All of them wear the line's own tone.
+ *
  * It plays nothing for a person who asked for less motion: the lines are lit and still there.
  */
 
-import { VEHICLE_SHAPES } from "../neuron/vehicles";
-import { walkOf, type Walk } from "./pathWalk";
-import { LOOP_S, flowAt, type FlowFrame, type Score } from "./flowScore";
+import { walkOf } from "./pathWalk";
+import { flowAt, loopOf, type FlowFrame, type Score } from "./flowScore";
 
 const NS = "http://www.w3.org/2000/svg";
-/** what the lead is drawn as */
-export const LEAD_SHAPE = "M6.5 0L-4.5 -5.5L-4.5 5.5z";
-/** a number is a ring here: a dart beside the lead read as a second arrow */
-const RING_SHAPE = "M-5.5 0a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0zM-2.4 0a2.4 2.4 0 1 1 4.8 0a2.4 2.4 0 1 1 -4.8 0z";
+/** the light's strokes, from the longest: how much of its length each covers from the head back, and how wide it is */
+const STROKES = Array.from({ length: 8 }, (_, i) => {
+  const t = i / 7;
+  return { share: (1 - t) ** 1.25 * 0.94 + 0.06, wide: 1.2 + 2 * t };
+});
 
 export interface FlowLayer {
   /** the lines awake now */
   awake: string;
   /** in a line: the path it runs */
   path: string;
-  /** in a line: the group its marks are drawn in. Without one they are drawn in a layer of their own over this one: the
-   *  grid's lines rest under the sections, and through a section's paper the marks' colours were washed out */
+  /** in a line: the group its light is drawn in. Without one it is drawn in a layer of its own over this one: the
+   *  grid's lines rest under the sections, and through a section's paper the light was washed out */
   host?: string;
   score(line: SVGGElement): Score;
-  /** a mark's size on the grid, so it can still be read from further off */
+  /** how much wider it is drawn, so it is still seen from further off */
   scale?(): number;
   /** seconds into its loop a line starts at, so neighbours don't march in step */
   phase?(line: SVGGElement): number;
+  /** seconds from one light to the next, for lines that go one after another whatever their lengths; else each its own */
+  every?(line: SVGGElement): number | undefined;
   /** the camera has just moved or is far off: nothing is redrawn this frame */
   resting?(): boolean;
 }
 
 const less = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
 
-const el = <K extends keyof SVGElementTagNameMap>(name: K, cls: string, d?: string) => {
+const el = <K extends keyof SVGElementTagNameMap>(name: K, cls: string) => {
   const e = document.createElementNS(NS, name);
   e.setAttribute("class", cls);
-  if (d) e.setAttribute("d", d);
   return e;
 };
 
-/** one line's marks, drawn into `host`; the design page draws a stopped moment with it too */
+/** one line's light, drawn into `host`; the design page draws a stopped moment with it too */
 export function trainOn(host: SVGGElement, path: SVGPathElement, score: Score) {
   const g = el("g", "flow-train");
   g.setAttribute("aria-hidden", "true");
-  const line = el("path", "flow-line");
-  const body = el("path", "flow-body");
-  const kind = el("path", `flow-mark is-kind is-${score.kind}`, score.kind === "dart" ? RING_SHAPE : VEHICLE_SHAPES[score.kind]);
-  const lead = el("path", "flow-mark is-lead", LEAD_SHAPE);
+  const strokes = STROKES.map(({ share, wide }, i) => {
+    const line = el("path", `flow-light${i === STROKES.length - 1 ? " is-tip" : ""}`);
+    line.style.setProperty("--wide", wide.toFixed(2));
+    return { share, line };
+  });
   const ring = el("circle", "flow-landing");
-  g.append(line, body, kind, lead, ring);
+  g.append(...strokes.map((s) => s.line), ring);
   host.append(g);
   let d = "";
-  let walk: Walk | null = null;
   let length = 0;
-  const window = (p: SVGPathElement, from: number, to: number) => p.setAttribute("stroke-dasharray", to - from > 0.5 ? `0 ${from.toFixed(1)} ${(to - from).toFixed(1)} ${length + 9}` : `0 ${length + 9}`);
   return {
+    /** one whole turn of this line, seconds */
+    loop: () => loopOf(score, length),
     draw(t: number, scale = 1): FlowFrame | null {
       const now = path.getAttribute("d") ?? "";
       if (now !== d) {
         d = now;
-        walk = walkOf(d);
+        const walk = walkOf(d);
         length = walk?.length ?? 0;
-        line.setAttribute("d", d);
-        body.setAttribute("d", d);
+        for (const s of strokes) s.line.setAttribute("d", d);
         if (walk) {
           const end = walk.at(length);
           ring.setAttribute("cx", String(end.x));
@@ -73,21 +78,21 @@ export function trainOn(host: SVGGElement, path: SVGPathElement, score: Score) {
         }
       }
       g.style.display = length ? "" : "none";
-      if (!walk || !length) return null;
+      if (!length) return null;
       const f = flowAt(score, t, length);
-      window(line, ...f.line);
-      const at = new Map(f.riders.map((r) => [r.part, r]));
-      const b = at.get("body");
-      window(body, b ? b.at - (b.span * scale * b.grow) / 2 : 0, b ? b.at + (b.span * scale * b.grow) / 2 : 0);
-      for (const [part, mark] of [["kind", kind], ["lead", lead]] as const) {
-        const r = at.get(part);
-        mark.style.display = r ? "" : "none";
-        if (!r) continue;
-        const p = walk.at(r.at);
-        mark.setAttribute("transform", `translate(${p.x.toFixed(2)} ${p.y.toFixed(2)}) rotate(${p.turn.toFixed(1)}) scale(${(r.grow * scale).toFixed(3)})`);
+      const span = f.head - f.tail;
+      const out = span > 0.5;
+      g.style.setProperty("--flow-w", scale.toFixed(2));
+      for (const { share, line } of strokes) {
+        line.style.opacity = out ? f.glow.toFixed(3) : "0";
+        if (!out) continue;
+        const part = span * share;
+        // by its offset, not a leading gap: a round cap on an empty dash draws a dot at the source
+        line.setAttribute("stroke-dasharray", `${part.toFixed(1)} ${(length + part + 9).toFixed(1)}`);
+        line.setAttribute("stroke-dashoffset", (part - f.head).toFixed(1));
       }
-      ring.setAttribute("r", f.landing === null ? "0" : ((4 + 11 * (1 - (1 - f.landing) ** 3)) * scale).toFixed(1));
-      ring.setAttribute("opacity", f.landing === null ? "0" : (1 - f.landing).toFixed(2));
+      ring.setAttribute("r", ((3 + 4.5 * f.landing) * scale).toFixed(2));
+      ring.setAttribute("opacity", f.landing.toFixed(3));
       return f;
     },
     remove: () => g.remove(),
@@ -102,7 +107,10 @@ interface Playing {
   sent: boolean;
   /** seconds into its run it ends at */
   until: number;
+  /** when it was let go of (the pointer left): the light goes out where it is, it isn't cut off */
+  going?: number;
 }
+const GO_MS = 180;
 
 /** watch a layer's lines and play the ones that wake; returns how to stop */
 export function playFlow(svg: SVGSVGElement, layer: FlowLayer): () => void {
@@ -129,9 +137,13 @@ export function playFlow(svg: SVGSVGElement, layer: FlowLayer): () => void {
   const look = () => {
     const awake = new Set(less?.matches ? [] : svg.querySelectorAll<SVGGElement>(layer.awake));
     for (const [line, p] of playing) {
-      if (!line.isConnected || less?.matches || (!awake.has(line) && !p.sent)) stop(line);
-      else if (awake.has(line)) Object.assign(p, { sent: line.classList.contains("is-sending"), until: Infinity });
-      else if (p.until === Infinity) p.until = Math.ceil((performance.now() - p.since) / 1000 / LOOP_S) * LOOP_S;
+      if (!line.isConnected || less?.matches) stop(line);
+      else if (awake.has(line)) Object.assign(p, { sent: line.classList.contains("is-sending"), until: Infinity, going: undefined });
+      else if (!p.sent) p.going ??= performance.now();
+      else if (p.until === Infinity) {
+        const loop = p.train.loop();
+        p.until = Math.ceil((performance.now() - p.since) / 1000 / loop) * loop;
+      }
     }
     for (const line of awake) {
       if (playing.has(line)) continue;
@@ -149,8 +161,13 @@ export function playFlow(svg: SVGSVGElement, layer: FlowLayer): () => void {
     const scale = layer.scale?.() ?? 1;
     for (const [line, p] of playing) {
       const t = (now - p.since) / 1000;
-      if (t >= p.until) stop(line);
-      else if (!rest && t >= 0) p.train.draw(t, scale);
+      const left = p.going === undefined ? 1 : 1 - (now - p.going) / GO_MS;
+      p.host.style.opacity = left < 1 ? left.toFixed(2) : "";
+      if (t >= p.until || left <= 0) stop(line);
+      else if (!rest && t >= 0) {
+        const every = layer.every?.(line);
+        p.train.draw(every ? Math.min(t % every, p.train.loop() - 0.001) : t, scale);
+      }
     }
     if (playing.size) raf = requestAnimationFrame(tick);
   };

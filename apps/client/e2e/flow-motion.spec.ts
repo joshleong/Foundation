@@ -1,15 +1,14 @@
 /**
- * Data in motion (2026-12-28, Josh: "a way of showing information flowing through the grid, and to use more shapes and
- * geometry and color to help tell the story of data, especially in the neural view but throughout the grid"): a value
- * arriving sends one train down its line and the line rests after it; pointing at a card runs its lines for as long as the
- * pointer is there; the neuron view's live roads run; nothing runs for someone who asked for less motion.
+ * Data in motion (2026-12-31, Josh: "go back to energy lines"): a value arriving sends one length of light down its
+ * line and the line rests after it; pointing at a card runs its lines for as long as the pointer is there; the neuron
+ * view's live roads run; nothing runs for someone who asked for less motion.
  */
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { CLIENT, person, settle, waitLive } from "./helpers";
 import type { AppState, setSectionMode } from "../src/state/store";
 
-const SHOTS = "../../docs/evidence/2026-12-28_flow-motion";
+const SHOTS = "../../docs/evidence/2026-12-31_colour-and-pace";
 type Win = { __foundation: { getState(): AppState; setState(s: Partial<AppState>): void; setSectionMode: typeof setSectionMode } };
 let page: Page;
 let ctx: BrowserContext;
@@ -94,7 +93,7 @@ test("a value arriving sends one train down its line, and the line rests after i
   await expect(line, "what was there when the grid was opened is still").not.toHaveAttribute("data-flowing", "");
   await tool("send_to_port", { panel: APP, port: "parts", value: parts(24, "b") });
   await expect(line).toHaveAttribute("data-flowing", "");
-  await expect(train.locator(".flow-mark.is-kind")).toHaveClass(/is-container/);
+  await expect(train.locator(".flow-light")).toHaveCount(8);
   await page.waitForTimeout(1100);
   await page.screenshot({ scale: "css", clip: { x: 240, y: 90, width: 760, height: 440 }, path: `${SHOTS}/grid-arriving-day.png` });
   await expect(line).not.toHaveAttribute("data-flowing", "", { timeout: 10_000 });
@@ -107,11 +106,15 @@ for (const when of ["day", "night"])
     await openGrid();
     await page.locator(`[data-obj-id="${APP}"]`).locator(".frame-card").first().hover({ position: { x: 60, y: 80 } });
     await expect(page.locator(".port-layer .pipe[data-flowing]")).toHaveCount(2);
-    const mark = page.locator(".flow-layer .flow-mark.is-kind.is-container");
-    await expect.poll(() => mark.getAttribute("transform")).toBeTruthy();
-    const was = await mark.getAttribute("transform");
-    await expect.poll(() => mark.getAttribute("transform"), "it moves").not.toBe(was);
-    await page.waitForTimeout(900);
+    const mark = page.locator(".flow-layer .flow-light.is-tip").first();
+    await expect.poll(() => mark.getAttribute("stroke-dashoffset")).toBeTruthy();
+    const was = await mark.getAttribute("stroke-dashoffset");
+    await expect.poll(() => mark.getAttribute("stroke-dashoffset"), "it moves").not.toBe(was);
+    // half way over, so there is something to see
+    await page.waitForFunction(() => {
+      const at = -Number(document.querySelector(".flow-layer .flow-light.is-tip")?.getAttribute("stroke-dashoffset"));
+      return at > 110 && at < 190;
+    });
     await page.screenshot({ scale: "css", clip: { x: 240, y: 90, width: 760, height: 440 }, path: `${SHOTS}/grid-pointed-${when}.png` });
     await page.mouse.move(5, 5);
     await expect(page.locator(".pipe[data-flowing]")).toHaveCount(0);

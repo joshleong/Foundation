@@ -1,25 +1,29 @@
 /**
  * A checklist drawn as a flow (2026-12-11, Josh: "create new primitives such as rules cards and test cards … render
  * them in a way that makes it easy to understand the UL certification rules, and the tests that we are running to
- * verify them … show how it's splitting into multiple objects into the group, create distinct terminals using this
- * flow language and places where data is splitting, when rolling over the lines have context menus that show up to
- * indicate the data that is flowing through them").
+ * verify them … show how it's splitting into multiple objects into the group"; drawn again 2026-12-31: "we can do better
+ * design for the UL cards and data connections").
  *
- * Read left to right: the rows that came in on the `parts` port stand as a terminal at the top; a trunk runs down
- * the left and splits at a junction for every rule; each rule card takes the rows its scope covers (said on the card
- * and on its lane) and splits again into its test cards; each test card says how many of those rows pass and fail,
- * live, and names the first that fail. A lane is a highway: a light solid road with a light solid line on it, and,
- * while the card is picked or under the pointer, solid segments running along it where rows flow (never dots). Its
- * width grows with its share of the rows. Rolled over, a lane brightens, the rest step back, and a card over it says
- * what flows through it: how many rows, by what scope or test, and the first of them.
+ * Read left to right: the rows that came in on the `parts` port, a line down the left with a branch to every rule, and
+ * out of each rule a curve to each of its tests. A rule says what must be true, in the largest type here, and how many
+ * parts it covers. A test answers: how many of those parts pass, as a figure, and every part it read as a mark in the
+ * table's own order, so where the failures are is seen before a name is read. A curve is in its test's tone.
  *
- * The lanes are one SVG over the column, drawn from where the cards are (measured, in the card's own unscaled
- * pixels, so the grid's zoom never bends them). Pure geometry is `lanePath`.
+ * Nothing moves at rest. Pointing at a rule or a test sends the light down its own lines, from the rows to the rule and
+ * then on to its tests (shell/flowScore.ts, the grid's own); so do new rows, once. A line pointed at says what flows
+ * through it: how many rows, by what scope or test, and the first of them.
+ *
+ * Drawn small (far-detail), each card says its one thing at a size that still reads: a rule its title, a test its figure.
+ *
+ * The lines are one SVG under the cards, drawn from where the cards are (measured, in the card's own unscaled pixels, so
+ * the grid's zoom never bends them).
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CHECK_HAZARDS, CHECK_STATE_WORD, HAZARD_WORD, hazardOf, rowLabel, scopeWords, testsByRule, testWords, type CheckFocus, type CheckHazard, type CheckItem, type CheckRow, type CheckState, type CheckTest, type ChecklistRun } from "@foundation/protocol";
 import { HazardIcon } from "./HazardIcon";
+import { playFlow } from "../shell/flowPlayer";
+import { amountOf } from "../shell/flowScore";
 
 export interface FlowSource {
   /** the card the rows came from ("Critical components") */
@@ -33,10 +37,12 @@ interface Lane {
   /** the rule or test it feeds (a fork: the rule that splits; the bus: none) */
   to: string;
   /** trunk: the rows to one rule; split: a rule's rows to one test. The bus (the shared trunk) and a fork (a rule's
-   *  shared run to its tests) are drawn by the lanes over them, and answer for the whole split when rolled over */
+   *  shared start to its tests) answer for the whole split when rolled over */
   kind: "trunk" | "split" | "bus" | "fork";
-  /** what is drawn ("" for the bus and a fork) */
+  /** what is drawn ("" for a fork) */
   d: string;
+  /** the whole way its rows come, which their light runs ("" for the bus and a fork) */
+  way: string;
   /** what answers the pointer: only the lane's own leg, so a shared run never speaks for one lane */
   hit: string;
   /** its share of the rows that came in, 0..1 */
@@ -44,21 +50,15 @@ interface Lane {
   rows: number;
 }
 
-interface Junction {
-  id: string;
-  x: number;
-  y: number;
-  /** how many ways it splits */
-  ways: number;
+/** out of one card level and into the next level, one bend each way */
+export function curve(x0: number, y0: number, x1: number, y1: number): string {
+  const k = (x1 - x0) / 2;
+  return Math.abs(y1 - y0) < 0.5 ? `M${x0} ${y0}H${x1}` : `M${x0} ${y0}C${x0 + k} ${y0} ${x1 - k} ${y1} ${x1} ${y1}`;
 }
-
-/** an orthogonal lane with rounded corners: out along y0, down (or up) at x1, in along y1 */
-export function lanePath(x0: number, y0: number, x1: number, y1: number, x2: number, r = 8): string {
-  if (Math.abs(y1 - y0) < 0.5) return `M${x0} ${y0}H${x2}`;
-  const k = Math.min(r, Math.abs(y1 - y0) / 2, Math.abs(x1 - x0), Math.abs(x2 - x1));
-  const dy = Math.sign(y1 - y0);
-  return `M${x0} ${y0}H${x1 - k}Q${x1} ${y0} ${x1} ${y0 + dy * k}V${y1 - dy * k}Q${x1} ${y1} ${x1 + k} ${y1}H${x2}`;
-}
+/** down a trunk at `x` and off it to the right at `y` */
+const branch = (x: number, y: number, to: number, r = 14) => `V${y - r}Q${x} ${y} ${x + r} ${y}H${to}`;
+/** where on a card's side its lines meet it */
+const MEETS = 24;
 
 const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -125,7 +125,7 @@ export function ChecklistFlow({
   }, [rules, hazards, run]);
 
   const body = useRef<HTMLDivElement>(null);
-  const [geo, setGeo] = useState<{ lanes: Lane[]; junctions: Junction[]; w: number; h: number }>({ lanes: [], junctions: [], w: 0, h: 0 });
+  const [geo, setGeo] = useState<{ lanes: Lane[]; w: number; h: number }>({ lanes: [], w: 0, h: 0 });
   const [hot, setHot] = useState<{ lane: Lane; x: number; y: number } | null>(null);
   const [hotNode, setHotNode] = useState<string | null>(null);
   const [hotHazard, setHotHazard] = useState<CheckHazard | null>(null);
@@ -160,66 +160,59 @@ export function ChecklistFlow({
         return { x: (r.left - box.left) / k, y: (r.top - box.top) / k, w: r.width / k, h: r.height / k };
       };
       const lanes: Lane[] = [];
-      const junctions: Junction[] = [];
       const src = at("[data-ck-source]");
       const trunkX = 12;
       const feeds: Array<{ id: string; y: number; x: number; rows: number }> = [];
       for (const r of rules) {
         const c = at(`[data-ck-node="${r.id}"]`);
-        if (c) feeds.push({ id: r.id, y: c.y + 22, x: c.x, rows: run.rules.get(r.id)?.length ?? total });
+        if (c) feeds.push({ id: r.id, y: c.y + MEETS, x: c.x, rows: run.rules.get(r.id)?.length ?? total });
       }
       for (const t of loose) {
         const c = at(`[data-ck-node="${t.id}"]`);
-        if (c) feeds.push({ id: t.id, y: c.y + 22, x: c.x, rows: run.tests.get(t.id)?.checked ?? total });
+        if (c) feeds.push({ id: t.id, y: c.y + MEETS, x: c.x, rows: run.tests.get(t.id)?.checked ?? total });
       }
       if (src) {
-        const y0 = src.y + src.h / 2;
+        const y0 = src.y + src.h;
         for (const f of feeds)
           lanes.push({
             id: `in:${f.id}`,
             to: f.id,
             kind: "trunk",
-            d: `M${src.x + 10} ${y0}H${trunkX + 8}Q${trunkX} ${y0} ${trunkX} ${y0 + 8}V${f.y - 8}Q${trunkX} ${f.y} ${trunkX + 8} ${f.y}H${f.x}`,
+            d: `M${trunkX} ${f.y - 14}${branch(trunkX, f.y, f.x)}`,
+            way: `M${trunkX} ${y0}${branch(trunkX, f.y, f.x)}`,
             hit: `M${trunkX + 6} ${f.y}H${f.x}`,
             share: total ? f.rows / total : 0,
             rows: f.rows,
           });
         const last = feeds[feeds.length - 1];
-        if (last) lanes.push({ id: "bus", to: "", kind: "bus", d: "", hit: `M${src.x + 10} ${y0}H${trunkX}V${last.y}`, share: 1, rows: total });
-        feeds.forEach((f, n) => n < feeds.length - 1 && junctions.push({ id: `j:${f.id}`, x: trunkX, y: f.y, ways: 2 }));
+        if (last) lanes.unshift({ id: "bus", to: "", kind: "bus", d: `M${trunkX} ${y0}V${last.y - 14}`, way: "", hit: `M${trunkX} ${y0}V${last.y}`, share: 1, rows: total });
       }
       for (const r of rules) {
         const c = at(`[data-ck-node="${r.id}"]`);
         const tests = byRule.get(r.id) ?? [];
         if (!c || !tests.length) continue;
         const ruleRows = run.rules.get(r.id)?.length ?? 0;
-        const y0 = c.y + 22;
+        const y0 = c.y + MEETS;
         const x0 = c.x + c.w;
-        let splitX = x0 + 22;
         const ends: Array<{ id: string; x: number; y: number }> = [];
         for (const t of tests) {
           const tc = at(`[data-ck-node="${t.id}"]`);
-          if (tc) {
-            ends.push({ id: t.id, x: tc.x, y: tc.y + 22 });
-            splitX = Math.min(splitX, tc.x - 14);
-          }
+          if (tc) ends.push({ id: t.id, x: tc.x, y: tc.y + MEETS });
         }
         // tests beside the rule: out of its right edge; stacked under it (a narrow card): down out of its foot
         const under = ends.length > 0 && ends[0].x < x0;
         const share = total ? ruleRows / total : 0;
         for (const e of ends) {
-          const d = under ? `M${c.x + 12} ${c.y + c.h}V${e.y - 8}Q${c.x + 12} ${e.y} ${c.x + 20} ${e.y}H${e.x}` : lanePath(x0, y0, splitX, e.y, e.x);
-          const hit = under ? `M${c.x + 18} ${e.y}H${e.x}` : `M${splitX + 6} ${e.y}H${e.x}`;
-          lanes.push({ id: `split:${e.id}`, to: e.id, kind: "split", d, hit, share, rows: run.tests.get(e.id)?.checked ?? ruleRows });
+          const d = under ? `M${c.x + 14} ${c.y + c.h}${branch(c.x + 14, e.y, e.x, 10)}` : curve(x0, y0, e.x, e.y);
+          const hit = under ? `M${c.x + 24} ${e.y}H${e.x}` : d;
+          lanes.push({ id: `split:${e.id}`, to: e.id, kind: "split", d, way: d, hit, share, rows: run.tests.get(e.id)?.checked ?? ruleRows });
         }
-        if (ends.length) {
-          const ys = ends.map((e) => e.y);
-          const hit = under ? `M${c.x + 12} ${c.y + c.h}V${Math.max(...ys)}` : `M${x0} ${y0}H${splitX}M${splitX} ${Math.min(y0, ...ys)}V${Math.max(y0, ...ys)}`;
-          lanes.push({ id: `fork:${r.id}`, to: r.id, kind: "fork", d: "", hit, share, rows: ruleRows });
+        if (ends.length > 1) {
+          const hit = under ? `M${c.x + 14} ${c.y + c.h}V${Math.max(...ends.map((e) => e.y))}` : `M${x0} ${y0}h14`;
+          lanes.push({ id: `fork:${r.id}`, to: r.id, kind: "fork", d: "", way: "", hit, share, rows: ruleRows });
         }
-        if (ends.length > 1) junctions.push(under ? { id: `s:${r.id}`, x: c.x + 12, y: ends[0].y, ways: ends.length } : { id: `s:${r.id}`, x: splitX, y: y0, ways: ends.length });
       }
-      const next = { lanes, junctions, w: el.offsetWidth, h: el.offsetHeight };
+      const next = { lanes, w: el.offsetWidth, h: el.offsetHeight };
       setGeo((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
     };
     measure();
@@ -228,11 +221,39 @@ export function ChecklistFlow({
     return () => ro.disconnect();
   }, [items, run, rules, loose, byRule, total]);
 
+  // new rows send one light down every line that carries any
+  const [sending, setSending] = useState(false);
+  const had = useRef(rows);
+  useEffect(() => {
+    if (had.current === rows) return;
+    had.current = rows;
+    setSending(true);
+    const t = window.setTimeout(() => setSending(false), 1200);
+    return () => window.clearTimeout(t);
+  }, [rows]);
+  const lanesEl = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    if (!lanesEl.current) return;
+    return playFlow(lanesEl.current, {
+      awake: ".ckflow-lane.is-flowing:is(.is-hot, .is-sending)",
+      path: ".ckflow-way",
+      host: ".ckflow-light",
+      score: (g) => ({ amount: amountOf(Array.from({ length: Number(g.dataset.rows) })) }),
+      // on to its tests as it lands at the rule, and all of it round again together
+      phase: (g) => (g.classList.contains("is-split") ? -0.95 : 0),
+      every: () => 3.6,
+    });
+  }, []);
+
   const testOf = (rule: string | null | undefined, test: string) => Boolean(rule && byRule.get(rule)?.some((t) => t.id === test));
+  /** the rule a test's rows come through */
+  const ruleOf = (test: string | null) => (test ? (items.find((i) => i.id === test)?.verifies ?? null) : null);
   const lit = (l: Lane) =>
     hot?.lane.id === l.id ||
     hotNode === l.to ||
     (l.kind === "split" && testOf(hotNode, l.to)) ||
+    (l.kind === "trunk" && ruleOf(hotNode) === l.to) ||
+    (hot?.lane.kind === "split" && l.kind === "trunk" && ruleOf(hot.lane.to) === l.to) ||
     (hot?.lane.kind === "bus" && l.kind === "trunk") ||
     (hot?.lane.kind === "fork" && l.kind === "split" && testOf(hot.lane.to, l.to));
   const anyLit = hot !== null || hotNode !== null;
@@ -258,23 +279,28 @@ export function ChecklistFlow({
       : undefined;
 
   return (
-    <div className="ckflow" data-ckflow>
+    <div className="ckflow" data-ckflow data-far-own>
       <div className="ckflow-body" ref={body}>
-        <svg className={`ckflow-lanes${anyLit ? " is-lit" : ""}`} width={geo.w} height={geo.h} aria-hidden>
+        <svg ref={lanesEl} className={`ckflow-lanes${anyLit ? " is-lit" : ""}`} width={geo.w} height={geo.h} aria-hidden>
           {geo.lanes
             .filter((l) => l.d)
             .map((l) => {
-              const w = 1.4 + 2.6 * Math.min(1, l.share);
+              const of = l.kind === "split" ? items.find((i) => i.id === l.to) : undefined;
               return (
-                <g key={l.id} className={`ckflow-lane is-${l.kind}${l.rows ? " is-flowing" : " is-dry"}${lit(l) ? " is-hot" : ""}`} style={{ ["--lane-w" as string]: `${w}px` }}>
-                  <path className="ckflow-road" d={l.d} />
-                  <path className="ckflow-line" d={l.d} />
-                  {l.rows > 0 && <path className="ckflow-flow" pathLength={100} d={l.d} />}
+                <g
+                  key={l.id}
+                  className={`ckflow-lane is-${l.kind}${l.rows ? " is-flowing" : " is-dry"}${lit(l) ? " is-hot" : ""}${sending ? " is-sending" : ""}`}
+                  data-state={of && state(of)}
+                  data-rows={l.rows}
+                >
+                  <path className="ckflow-line" d={l.d} strokeWidth={(1.25 + 1.5 * Math.min(1, l.share)).toFixed(2)} />
+                  {l.way && <path className="ckflow-way" d={l.way} />}
+                  <g className="ckflow-light" />
                 </g>
               );
             })}
           {/* what answers the pointer: the shared runs first, each lane's own leg over them */}
-          {[...geo.lanes.filter((l) => !l.d), ...geo.lanes.filter((l) => l.d)].map((l) => (
+          {[...geo.lanes.filter((l) => !l.way), ...geo.lanes.filter((l) => l.way)].map((l) => (
             <path
               key={`hit:${l.id}`}
               className="ckflow-hit"
@@ -287,11 +313,6 @@ export function ChecklistFlow({
               }}
               onPointerLeave={() => setHot((h) => (h?.lane.id === l.id ? null : h))}
             />
-          ))}
-          {geo.junctions.map((j) => (
-            <g key={j.id} className={`ckflow-junction${j.ways > 2 ? " is-wide" : ""}`} transform={`translate(${j.x} ${j.y})`}>
-              <rect x={-4.5} y={-4.5} width={9} height={9} rx={2} transform="rotate(45)" />
-            </g>
           ))}
         </svg>
 
@@ -318,9 +339,9 @@ export function ChecklistFlow({
               >
                 <HazardIcon hazard={h} />
                 <span className="ckflow-hazard-word">{h ? HAZARD_WORD[h] : "Other"}</span>
-                <span className="ckflow-hazard-n">{plural(t.rules, "rule")}</span>
-                {t.pass > 0 && <span className="ckflow-hazard-pass">{t.pass} pass</span>}
-                {t.fail > 0 && <span className="ckflow-hazard-fail">{t.fail} fail</span>}
+                <span className="ckflow-pips" role="img" aria-label={`${plural(t.rules, "rule")}: ${t.pass} pass, ${t.fail} fail`} data-tip={`${plural(t.rules, "rule")} · ${t.pass} pass · ${t.fail} fail`}>
+                  {(["fail", "open", "pass"] as const).flatMap((s) => Array.from({ length: t[s] }, (_, n) => <i key={s + n} data-state={s} />))}
+                </span>
               </li>
             ))}
           </ul>
@@ -338,7 +359,6 @@ export function ChecklistFlow({
               const tests = byRule.get(r.id) ?? [];
               const covered = run.rules.get(r.id)?.length;
               const h = hazards.get(r.id) ?? null;
-              const passing = tests.filter((t) => state(t) === "pass").length;
               return (
                 <div key={r.id} className="ckflow-row">
                   <article className={`ckflow-card is-rule${hotNode === r.id ? " is-hot" : ""}`} data-state={state(r)} data-hazard={h ?? "rule"} {...nodeProps(r.id)}>
@@ -348,61 +368,36 @@ export function ChecklistFlow({
                       <span className="ckflow-badge" data-tip={h ? HAZARD_WORD[h] : "Rule"}>
                         <HazardIcon hazard={h} />
                       </span>
-                      <span className="ckflow-heading">
-                        <span className="ckflow-kind">Rule{h && !("hazard" in g) ? ` · ${HAZARD_WORD[h]}` : ""}</span>
-                        {r.clause && <span className="ckflow-clause">{r.clause}</span>}
-                      </span>
-                      <StatePill state={state(r)} />
+                      <span className="ckflow-clause">{r.clause ?? (h && !("hazard" in g) ? HAZARD_WORD[h] : "Rule")}</span>
+                      <StateMark state={state(r)} />
                     </header>
                     <p className="ckflow-title">{r.title}</p>
                     {r.detail && <p className="ckflow-detail">{r.detail}</p>}
-                    <dl className="ckflow-facts">
-                      <dt>Covers</dt>
-                      <dd>
+                    <footer className="ckflow-foot">
+                      <span>
+                        {covered !== undefined && source ? <b>{plural(covered, "row")} · </b> : null}
                         {r.scope ? scopeWords(r.scope) : r.appliesTo ? r.appliesTo : "every row"}
-                        {covered !== undefined && source ? <b> · {plural(covered, "row")}</b> : null}
-                      </dd>
-                      {r.scope && r.appliesTo && (
-                        <>
-                          <dt>Applies to</dt>
-                          <dd>{r.appliesTo}</dd>
-                        </>
-                      )}
-                      <dt>Verified by</dt>
-                      <dd>
-                        {tests.length ? (
-                          <span className="ckflow-verified">
-                            <span className="ckflow-pips" aria-hidden>
-                              {tests.map((t) => (
-                                <i key={t.id} data-state={state(t)} />
-                              ))}
-                            </span>
-                            {passing} of {plural(tests.length, "test")} pass
-                          </span>
+                        {r.scope && r.appliesTo ? ` · ${r.appliesTo}` : ""}
+                      </span>
+                      {!tests.length && <span className="ckflow-none">no test yet</span>}
+                      {r.source &&
+                        (r.source.url ? (
+                          <a href={r.source.url} target="_blank" rel="noreferrer noopener" data-tip={`Read in ${r.source.label}`}>
+                            Source ↗
+                          </a>
                         ) : (
-                          <span className="ckflow-none">no test yet</span>
-                        )}
-                      </dd>
-                      {r.source && (
-                        <>
-                          <dt>From</dt>
-                          <dd>
-                            {r.source.url ? (
-                              <a href={r.source.url} target="_blank" rel="noreferrer noopener">
-                                {r.source.label}
-                              </a>
-                            ) : (
-                              r.source.label
-                            )}
-                          </dd>
-                        </>
-                      )}
-                    </dl>
+                          <span>{r.source.label}</span>
+                        ))}
+                    </footer>
                     {!tests.length && !readOnly && onState && <Presses item={r} state={state(r)} onState={onState} />}
+                    <span className="ckflow-glance" data-ink-kept aria-hidden>
+                      <HazardIcon hazard={h} size={26} />
+                      <b>{r.title}</b>
+                    </span>
                   </article>
                   <div className="ckflow-tests">
                     {tests.map((t) => (
-                      <TestCard key={t.id} t={t} hazard={h} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} parts={partsProps} {...nodeProps(t.id)} />
+                      <TestCard key={t.id} t={t} covers={run.rules.get(r.id) ?? rows} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} parts={partsProps} {...nodeProps(t.id)} />
                     ))}
                   </div>
                 </div>
@@ -416,7 +411,7 @@ export function ChecklistFlow({
             <div className="ckflow-row is-loose">
               <div className="ckflow-tests">
                 {loose.map((t) => (
-                  <TestCard key={t.id} t={t} hazard={hazards.get(t.id) ?? null} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} parts={partsProps} {...nodeProps(t.id)} />
+                  <TestCard key={t.id} t={t} covers={rows} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} parts={partsProps} {...nodeProps(t.id)} />
                 ))}
               </div>
             </div>
@@ -429,26 +424,56 @@ export function ChecklistFlow({
   );
 }
 
-const OP_WORD: Record<CheckTest["op"], string> = { present: "filled in", is: "is", one_of: "one of", matches: "matches", at_least: "≥", at_most: "≤" };
+const OP_WORD: Record<CheckTest["op"], string> = { present: "is filled in", is: "is", one_of: "is one of", matches: "matches", at_least: "is at least", at_most: "is at most" };
 
-/** a test as its parts: the column it reads, how, and against what */
+/** a test as a sentence: the column it reads, how, and against what */
 function TestFormula({ test }: { test: CheckTest }) {
   return (
     <p className="ckflow-formula" aria-label={testWords(test)}>
-      <span className="ckflow-formula-col">{test.column}</span>
-      <span className="ckflow-formula-op">{OP_WORD[test.op]}</span>
-      {test.op !== "present" && test.value && <span className="ckflow-formula-val">{test.value}</span>}
+      <b>{test.column}</b> {OP_WORD[test.op]} {test.op !== "present" && test.value && <b>{test.value}</b>}
     </p>
   );
 }
 
-/** a state as a dot and its word */
-function StatePill({ state }: { state: CheckState }) {
+/** a state: its mark (a tick, a cross, a ring) in its tone, and its word */
+function StateMark({ state }: { state: CheckState }) {
   return (
     <span className="ckflow-state" data-state={state}>
-      <i aria-hidden />
+      <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {state === "pass" ? <path d="M3 7.4 5.8 10 11 4.4" /> : state === "fail" ? <path d="M3.8 3.8l6.4 6.4M10.2 3.8l-6.4 6.4" /> : state === "na" ? <path d="M3.5 7h7" /> : <circle cx="7" cy="7" r="4" />}
+      </svg>
       {CHECK_STATE_WORD[state]}
     </span>
+  );
+}
+
+/** past this many parts a test's answer is a bar: a mark each would be too small to point at */
+const MARKS = 90;
+
+/** every part a test read, in the table's order: a mark each, in its tone. Past MARKS (or where not every failure is
+ *  known by name) the two shares as a bar */
+function RowMap({ covers, r, parts }: { covers: readonly CheckRow[]; r: NonNullable<ReturnType<ChecklistRun["tests"]["get"]>>; parts?: PartsProps }) {
+  const failed = useMemo(() => new Map(r.failing.map((f) => [f.row, f])), [r]);
+  if (r.checked > MARKS || r.fail > r.failing.length || covers.length !== r.checked)
+    return (
+      <div className="ckflow-meter" role="img" aria-label={`${r.pass} of ${r.checked} pass`} style={{ ["--pass" as string]: `${pct(r.pass, r.checked)}%` }} />
+    );
+  return (
+    <div className="ckflow-map" role="img" aria-label={`${r.pass} of ${r.checked} pass`}>
+      {covers.map((row, n) => {
+        const f = failed.get(row);
+        const part = parts?.of(row) ?? "";
+        return (
+          <i
+            key={n}
+            data-state={f ? "fail" : "pass"}
+            data-tip={f ? `${f.label}: ${f.value || "empty"}` : part || undefined}
+            data-focus={(parts && part && parts.picked(part)) || undefined}
+            {...(parts && part ? { onPointerEnter: () => parts.enter(part), onPointerLeave: () => parts.leave(part), onClick: (e: { stopPropagation(): void }) => (e.stopPropagation(), parts.press(part)) } : {})}
+          />
+        );
+      })}
+    </div>
   );
 }
 
@@ -460,38 +485,35 @@ interface PartsProps {
   picked: (part: string) => boolean;
 }
 
-function TestCard({ t, hazard, run, state, hot, readOnly, onState, parts, ...rest }: { t: CheckItem; hazard: CheckHazard | null; run: ChecklistRun; state: CheckState; hot: boolean; readOnly?: boolean; onState?: (item: string, state: CheckState) => void; parts?: PartsProps } & Record<string, unknown>) {
+function TestCard({ t, covers, run, state, hot, readOnly, onState, parts, ...rest }: { t: CheckItem; covers: readonly CheckRow[]; run: ChecklistRun; state: CheckState; hot: boolean; readOnly?: boolean; onState?: (item: string, state: CheckState) => void; parts?: PartsProps } & Record<string, unknown>) {
   const r = run.tests.get(t.id);
+  const read = r && r.checked > 0 ? r : null;
   return (
-    <article className={`ckflow-card is-test${hot ? " is-hot" : ""}`} data-state={state} data-hazard={hazard ?? "rule"} {...rest}>
+    <article className={`ckflow-card is-test${hot ? " is-hot" : ""}`} data-state={state} {...rest}>
       <span className="ckflow-terminal is-in" aria-hidden />
       <header className="ckflow-card-top">
-        <span className="ckflow-badge is-small" data-tip={hazard ? HAZARD_WORD[hazard] : "Test"}>
-          <HazardIcon hazard={hazard} size={14} />
-        </span>
-        <span className="ckflow-heading">
-          <span className="ckflow-kind">Test</span>
-          {t.clause && <span className="ckflow-clause">{t.clause}</span>}
-        </span>
-        {run.live.has(t.id) && <span className="ckflow-live">live</span>}
-        <StatePill state={state} />
+        <p className="ckflow-title">{t.title}</p>
+        {read ? (
+          <span className="ckflow-figure" data-tip={`${read.pass} of ${plural(read.checked, "row")} pass, live`}>
+            <b>{read.pass}</b>/{read.checked}
+          </span>
+        ) : (
+          <StateMark state={state} />
+        )}
       </header>
-      <p className="ckflow-title">{t.title}</p>
-      {t.test && <TestFormula test={t.test} />}
+      {(t.test || t.clause) && (
+        <div className="ckflow-reads">
+          {t.test && <TestFormula test={t.test} />}
+          {t.clause && <span className="ckflow-clause">{t.clause}</span>}
+        </div>
+      )}
       {t.detail && <p className="ckflow-detail">{t.detail}</p>}
-      {r && r.checked > 0 && (
+      {read && (
         <div className="ckflow-result">
-          <div className="ckflow-meter" aria-label={`${r.pass} of ${r.checked} pass`}>
-            <i className="is-pass" style={{ width: `${pct(r.pass, r.checked)}%` }} />
-            <i className="is-fail" style={{ width: `${pct(r.fail, r.checked)}%` }} />
-          </div>
-          <p className="ckflow-count">
-            <b>{r.pass}</b> of {plural(r.checked, "row")} pass{r.fail ? <em> · {r.fail} fail</em> : null}
-            <span className="ckflow-pct">{pct(r.pass, r.checked)}%</span>
-          </p>
-          {r.failing.length > 0 && (
-            <ul className="ckflow-failing">
-              {r.failing.slice(0, 3).map((f, n) => {
+          <RowMap covers={covers} r={read} parts={parts} />
+          {read.failing.length > 0 && (
+            <ul className="ckflow-failing" aria-label="What fails">
+              {read.failing.slice(0, 3).map((f, n) => {
                 const part = parts?.of(f.row) ?? "";
                 return (
                   <li
@@ -511,11 +533,21 @@ function TestCard({ t, hazard, run, state, hot, readOnly, onState, parts, ...res
                   </li>
                 );
               })}
-              {r.fail > 3 && <li className="is-more">+{r.fail - 3} more</li>}
+              {read.fail > 3 && <li className="is-more">and {read.fail - 3} more</li>}
             </ul>
           )}
         </div>
       )}
+      <span className="ckflow-glance" data-ink-kept aria-hidden>
+        {read ? (
+          <b className="ckflow-figure">
+            {read.pass}<i>/{read.checked}</i>
+          </b>
+        ) : (
+          <StateMark state={state} />
+        )}
+        <span>{t.test?.column ?? t.title}</span>
+      </span>
       {r && r.checked === 0 && <p className="ckflow-none">No rows in its rule's scope.</p>}
       {!run.live.has(t.id) && !readOnly && onState && <Presses item={t} state={state} onState={onState} />}
     </article>

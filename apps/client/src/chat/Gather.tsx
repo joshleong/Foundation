@@ -3,7 +3,7 @@ import { uid } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { goChat } from "../lib/place";
 import { portraitPng } from "../login/portraits";
-import { colours, swatchOrder, coat, expression } from "../panels/figureColours";
+import { colours, swatchOrder, coat, INK } from "../panels/figureColours";
 import { firstName } from "../panels/togetherLooks";
 import { announce, uploadPhoto } from "../shell/photo";
 import { PartyAvatar } from "./Avatar";
@@ -118,7 +118,7 @@ function AvatarEditor({ name, initial, first, device, demo, onClose, onSave }: E
           disabled={busy} onClick={() => choose({ hue })}>
           <svg viewBox="0 0 32 32" aria-hidden>
             <circle cx="16" cy="16" r="16" fill={coat(hue)} />
-            {look.hue === hue && <path d="m11 16 3.5 3.5 6.5-7" fill="none" stroke={expression(hue)} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
+            {look.hue === hue && <path d="m11 16 3.5 3.5 6.5-7" fill="none" stroke={INK} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
           </svg>
         </button>
       ))}

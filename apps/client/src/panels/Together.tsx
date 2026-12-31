@@ -2,14 +2,15 @@
  * The people of a huddle, standing together (2026-12-20, 2026-12-23, Josh; DESIGN.md, "Together" and "The people of a
  * huddle stand on its frame"): one row, shoulders overlapping, bodies cut by the bottom edge of whatever holds them.
  * Someone in the huddle is coloured in and awake; someone who could be invited is asleep in the quiet tones, and
- * pointing at them wakes them: the press invites. Their name, and the word for where they stand, are over their head.
+ * pointing at them wakes them: the press invites. A press on someone invited takes it back, and they go to sleep again.
+ * Their name, and the word for where they stand, are over their head.
  */
 
 import { FLOWFORM } from "../backend/line";
-import { coat, expression } from "./figureColours";
+import { coat } from "./figureColours";
 import { SideArms, ClayHead, type Gesture } from "./SideArms";
 import { BODY, HEAD, HAIR, EYES, SMILE } from "../characters/PlainFigure";
-import { useEffect, useId, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { easings } from "@foundation/ui";
 import { firstName, togetherLooks, type FigureLook } from "./togetherLooks";
 import type { Arrangement, Spot } from "./ring";
@@ -50,7 +51,7 @@ export function TogetherFigure({ look, gesture = "rest", paired = false }: { loo
   const ear = look.lean < 0 ? 31.5 : 68.5;
   return (
     <span className="together-figure" data-hue={look.hue} aria-hidden
-      style={{ ...(!FLOWFORM && { "--coat": coat(look.hue), "--expression": expression(look.hue) }), "--arm-x": look.hue % 2 ? "18%" : "82%", "--arm-way": look.hue % 2 ? -1 : 1, "--fig-drop": look.drop, "--fig-tip": look.lean, "--fig-beat": (look.hue * 3 + look.hair * 5 + look.drop) % 11 } as CSSProperties}>
+      style={{ ...(!FLOWFORM && { "--coat": coat(look.hue) }), "--arm-x": look.hue % 2 ? "18%" : "82%", "--arm-way": look.hue % 2 ? -1 : 1, "--fig-drop": look.drop, "--fig-tip": look.lean, "--fig-beat": (look.hue * 3 + look.hair * 5 + look.drop) % 11 } as CSSProperties}>
       <span className="together-rise">
         {FLOWFORM && <span className="together-arm">
           <svg viewBox="0 0 100 150">
@@ -124,7 +125,7 @@ export interface TogetherSeatProps {
   /** their place round a tall card's edges, in place of the row */
   spot?: Spot;
   /** a press: without one the seat is someone standing here, not a control */
-  press?: { label: string; tip: string; description?: string; disabled?: boolean; busy?: boolean; onPress(): void; data?: Record<string, string | undefined> };
+  press?: { label: string; tip: string; description?: string; disabled?: boolean; busy?: boolean; /** it undoes what stands: they are invited, and this takes it back */ back?: boolean; onPress(): void; data?: Record<string, string | undefined> };
 }
 
 export function TogetherSeat({ name, look, figure, on, label, standing, word, agent, presence, spot, press }: TogetherSeatProps) {
@@ -143,7 +144,7 @@ export function TogetherSeat({ name, look, figure, on, label, standing, word, ag
   }, [standing]);
   // the words for a state stay; an offer ("Invite", "Here") is there only while they are pointed at
   const kept = standing && standing !== "invite" && standing !== "here";
-  const cls = "together-seat" + (on ? " is-on" : "") + (agent ? " is-agent" : "") + (press && !press.disabled ? " is-invitable" : "") + (standing ? " is-" + standing : "");
+  const cls = "together-seat" + (on ? " is-on" : "") + (agent ? " is-agent" : "") + (press && !press.disabled ? (press.back ? " is-returnable" : " is-invitable") : "") + (standing ? " is-" + standing : "");
   // an offer opens beside the name; how an invitation stands is read over it
   const offer = standing === "invite" || standing === "declined";
   const style = {
@@ -152,14 +153,14 @@ export function TogetherSeat({ name, look, figure, on, label, standing, word, ag
   } as CSSProperties;
   const body = <>
     <span className="together-tag" data-far-rest>
-      {standing && <span key={standing + (word ?? "")} className={"together-word" + (kept ? " is-kept" : "")}><span>{word ?? STANDING[standing]}</span></span>}
+      {standing && <span key={standing + (word ?? "")} className={"together-word" + (kept ? " is-kept" : "")} data-back={press?.back ? "Un-invite" : undefined}><span>{word ?? STANDING[standing]}</span></span>}
       {presence && <i className="together-dot" aria-hidden />}
       <span className="together-name">{label ?? firstName(name)}</span>
     </span>
     <span ref={stand} className="together-stand">
       {look ? <TogetherFigure look={look} gesture={presence === "here" ? "curl" : presence === "online" ? "low" : "rest"} /> : figure}
-      {press && offer && <span className="together-plus" data-far-rest aria-hidden>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 3.5v9M3.5 8h9" /></svg>
+      {press && (offer || press.back) && <span className="together-plus" data-far-rest aria-hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d={offer ? "M8 3.5v9M3.5 8h9" : "M3.5 8h9"} /></svg>
       </span>}
     </span>
   </>;
@@ -202,16 +203,18 @@ export function Together({ children, label, size, count, wrap, ring }: { childre
 
 /** `#/design`: every state a figure can be in */
 export function TogetherSpecimen() {
+  const [now, setNow] = useState<Record<number, Standing>>({});
   const names = ["Ada Lovelace", "Kai Moreno", "Ivo Sato", "Noa Berg", "Tom Reyes", "Mira Chen", "Zoe Grove"];
   const looks = togetherLooks(names);
-  const states: Standing[] = ["here", "here", "invite", "sending", "invited", "accepted", "declined"];
+  const states = (["here", "here", "invite", "sending", "invited", "accepted", "declined"] as Standing[]).map((s, i) => now[i] ?? s);
+  const back = (i: number) => states[i] === "invited" || states[i] === "accepted";
   const where: (Presence | undefined)[] = [undefined, undefined, "here", "online", "offline", "online", "unknown"];
   return <div className="together-sample">
     <div className="together-sample-frame">
       <Together label="Every state of a figure" count={names.length}>
         {names.map((name, i) => <TogetherSeat key={name} name={name} label={i ? undefined : "You"} look={looks[i]} presence={where[i]} standing={i ? states[i] : undefined}
           on={!["invite", "declined"].includes(states[i])}
-          press={i < 2 ? undefined : { label: name + ": " + STANDING[states[i]], tip: name, disabled: states[i] !== "invite" && states[i] !== "declined", onPress: () => {} }} />)}
+          press={i < 2 ? undefined : { label: name + ": " + STANDING[states[i]], tip: name, disabled: states[i] === "sending", back: back(i), onPress: () => setNow({ ...now, [i]: back(i) ? "invite" : "invited" }) }} />)}
       </Together>
     </div>
   </div>;

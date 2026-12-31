@@ -603,18 +603,6 @@
   stroke: var(--color-room-shade);
   stroke-width: 1;
 }
-.neuron-road .flow-line {
-  stroke-width: 2;
-}
-.neuron-road .flow-body {
-  stroke: var(--flow-body);
-  stroke-width: 5;
-  stroke-linecap: butt;
-}
-.neuron-road .flow-mark {
-  stroke: var(--color-room-shade);
-  stroke-width: 1;
-}
 .neuron-road-traffic {
   animation: neuron-fade-in 500ms var(--ease-out-soft) both;
   animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 860ms);

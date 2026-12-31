@@ -32,10 +32,10 @@ import { Spring, type SpringConfig } from "../physics/spring";
 import type { NeuronEnd, NeuronLane, NeuronMake, NeuronModel, NeuronSubject, NeuronSystem, NeuronTemplate } from "./model";
 import type { WireEntry } from "./history";
 import { clampTo, curvePath, fieldBottom, floatNodes, portYs, type P } from "./roads";
-import { vehicleOf, VEHICLE_SHAPES, type Vehicle } from "./vehicles";
+import { vehicleOf, VEHICLE_SHAPES } from "./vehicles";
 import { fieldsOf } from "./carries";
 import { playFlow } from "../shell/flowPlayer";
-import { LOOP_S, amountOf, type Amount } from "../shell/flowScore";
+import { amountOf, type Amount } from "../shell/flowScore";
 import { ShibaRoom } from "../today/ShibaRoom";
 import { DataFigure } from "./DataFigure";
 import { CentreView } from "./CentreView";
@@ -1311,8 +1311,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
       awake: ".neuron-road.is-live",
       path: ".neuron-road-core",
       host: ".neuron-road-traffic",
-      score: (road) => ({ kind: road.dataset.vehicle as Vehicle, amount: (Number(road.dataset.amount) || null) as Amount | null }),
-      phase: (road) => (Number(road.style.getPropertyValue("--i")) * 0.53 + 0.4) % LOOP_S,
+      score: (road) => ({ amount: (Number(road.dataset.amount) || null) as Amount | null }),
+      phase: (road) => Number(road.style.getPropertyValue("--i")) * 0.53 + 0.4,
     });
     return () => {
       eye.disconnect();

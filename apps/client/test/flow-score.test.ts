@@ -1,50 +1,58 @@
-/** What travels a data line (shell/flowScore.ts): the film's times and curve, and each mark telling the truth. */
+/** The light on a data line (shell/flowScore.ts): it leaves, stretches, closes up and arrives, with no kick anywhere. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LOOP_S, PASS_S, amountOf, flowAt, flowEase, scoreOf } from "../src/shell/flowScore.ts";
+import { amountOf, flowAt, flowEase, loopOf, passOf, scoreOf } from "../src/shell/flowScore.ts";
 
 const rows = (n: number) => Array.from({ length: n }, () => ["a"]);
+const LONG = 700;
 
-test("a mark moves as the shapes in the film do, within 2 %", () => {
-  const film = [0, 0.05, 0.13, 0.23, 0.35, 0.47, 0.6, 0.73, 0.84, 0.93, 1];
-  film.forEach((p, i) => assert.ok(Math.abs(flowEase(i / 10) - p) < 0.02, `at ${i * 10} %: ${flowEase(i / 10)} for ${p}`));
+test("it starts and ends at rest: no kick at either end, and quickest in the middle", () => {
+  const speed = (x: number) => (flowEase(x + 1e-4) - flowEase(x - 1e-4)) / 2e-4;
+  assert.deepEqual([flowEase(0), flowEase(0.5), flowEase(1)], [0, 0.5, 1]);
+  assert.ok(speed(0.001) < 0.01 && speed(0.999) < 0.01);
+  for (let x = 0.05; x < 0.5; x += 0.05) assert.ok(speed(x) > speed(x - 0.04) && speed(1 - x) > speed(1 - x + 0.04));
 });
 
-test("the line grows out of its source, reaches the end and drains into it, once a loop", () => {
-  const s = scoreOf("rows", rows(3));
-  const at = (t: number) => flowAt(s, t, 600).line;
-  assert.deepEqual(at(0), [0, 0]);
-  assert.equal(at(0.8)[0], 0, "its tail waits");
-  assert.ok(at(0.8)[1] > 40);
-  assert.ok(at(PASS_S)[1] > 599.9, "its head has arrived");
-  assert.ok(at(PASS_S)[0] > 100 && at(PASS_S)[0] < 600);
-  assert.ok(at(LOOP_S - 0.001)[0] > 599.5, "all of it has gone in");
-  assert.deepEqual(flowAt(s, 1.3, 600), flowAt(s, 1.3 + LOOP_S, 600), "the same moment is the same picture");
-});
-
-test("every mark rides on the drawn line, in order: which way, how much, what kind", () => {
-  const s = scoreOf("text", "a few words here");
-  for (let t = 0; t < LOOP_S; t += 0.02) {
-    const f = flowAt(s, t, 700);
-    for (const r of f.riders) assert.ok(r.at >= f.line[0] - 0.01 && r.at <= f.line[1] + 0.01, `${r.part} at ${t}`);
-    const [lead, body, kind] = (["lead", "body", "kind"] as const).map((p) => f.riders.find((r) => r.part === p)?.at);
-    if (lead !== undefined && body !== undefined) assert.ok(lead > body);
-    if (body !== undefined && kind !== undefined) assert.ok(body > kind);
+test("the head leads, the tail follows, and both come home once a turn", () => {
+  const s = scoreOf(rows(30));
+  const loop = loopOf(s, LONG);
+  let was = flowAt(s, 0, LONG);
+  assert.deepEqual([was.tail, was.head, was.glow], [0, 0, 0]);
+  for (let t = 0; t < loop - 0.02; t += 0.01) {
+    const f = flowAt(s, t, LONG);
+    assert.ok(f.tail <= f.head && f.head >= was.head && f.tail >= was.tail, `at ${t.toFixed(2)}`);
+    assert.ok(f.head - was.head < LONG * 0.03, "it never jumps");
+    was = f;
   }
+  assert.deepEqual([was.tail, was.head, was.glow], [LONG, LONG, 0], "all of it has gone in");
+  assert.deepEqual(flowAt(s, 1.25, LONG), flowAt(s, 1.25 + loop, LONG), "the same moment is the same picture");
 });
 
-test("the dash says how much, and nothing is said of what isn't known", () => {
+test("its length is its speed: short as it leaves, longest halfway, short as it arrives", () => {
+  const s = scoreOf(rows(30));
+  const pass = passOf(LONG) * 1.24;
+  const span = (x: number) => { const f = flowAt(s, x * pass, LONG); return f.head - f.tail; };
+  assert.ok(span(0.5) > 3 * span(0.12) && span(0.5) > 3 * span(0.88));
+});
+
+test("the far end takes it in once, after the head is nearly home, and is still again before the next", () => {
+  const s = scoreOf(rows(3));
+  const loop = loopOf(s, LONG);
+  const lit = Array.from({ length: 400 }, (_, i) => ({ t: (i / 400) * loop, l: flowAt(s, (i / 400) * loop, LONG).landing })).filter((x) => x.l > 0.02);
+  assert.ok(lit[0].t > passOf(LONG) * 0.8 && lit.at(-1)!.t < loop - 0.1);
+  assert.ok(Math.max(...lit.map((x) => x.l)) > 0.9 && Math.max(...lit.map((x) => x.l)) <= 1);
+  assert.equal(lit.filter((x, i) => i > 0 && i < lit.length - 1 && x.l > lit[i - 1].l && x.l >= lit[i + 1].l).length, 1, "one swell");
+});
+
+test("a long line takes longer than a short one, not in proportion", () => {
+  assert.ok(passOf(1200) > passOf(120) && passOf(1200) < 2 * passOf(120));
+});
+
+test("more is a longer light, and nothing known is drawn as the least", () => {
   assert.deepEqual([amountOf(rows(9)), amountOf(rows(10)), amountOf(rows(100))], [1, 2, 3]);
   assert.deepEqual([amountOf("one two"), amountOf({ a: 1 }), amountOf(0), amountOf(false)], [1, 1, 1, 1]);
   assert.deepEqual([amountOf(undefined), amountOf(null), amountOf(""), amountOf([])], [null, null, null, null]);
-  const span = (n: number) => flowAt(scoreOf("rows", rows(n)), 1.4, 900).riders.find((r) => r.part === "body")!.span;
-  assert.ok(span(5) < span(50) && span(50) < span(500));
-  assert.equal(flowAt(scoreOf("json", undefined), 1.4, 900).riders.some((r) => r.part === "body"), false);
-});
-
-test("a short line keeps the kind, then the way, and drops the amount first", () => {
-  const parts = (len: number) => [...new Set(Array.from({ length: 60 }, (_, i) => flowAt(scoreOf("rows", rows(20)), i / 20, len).riders.map((r) => r.part)).flat())].sort();
-  assert.deepEqual(parts(60), ["kind"]);
-  assert.deepEqual(parts(120), ["kind", "lead"]);
-  assert.deepEqual(parts(300), ["body", "kind", "lead"]);
+  const most = (value: unknown) => Math.max(...Array.from({ length: 200 }, (_, i) => { const f = flowAt(scoreOf(value), i / 50, LONG); return f.head - f.tail; }));
+  assert.ok(most(rows(5)) < most(rows(50)) && most(rows(50)) < most(rows(500)));
+  assert.equal(most(undefined), most(rows(5)));
 });

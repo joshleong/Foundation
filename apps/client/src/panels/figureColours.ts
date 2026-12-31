@@ -1,14 +1,16 @@
 /** Stable hue numbers connect huddle looks, the avatar editor and saved portraits. */
 export const colours = [
-  { name: "Ocean", tone: "var(--color-chat-ocean)", lightInk: true },
-  { name: "Gold", tone: "var(--color-chat-gold)", lightInk: false },
-  { name: "Blue", tone: "var(--color-chat-blue)", lightInk: true },
-  { name: "Sunflower", tone: "var(--color-chat-yellow)", lightInk: false },
-  { name: "Navy", tone: "var(--color-chat-navy)", lightInk: true },
-  { name: "Cobalt", tone: "var(--color-chat-cobalt)", lightInk: true },
-  { name: "Sky", tone: "var(--color-chat-sky)", lightInk: false },
-  { name: "Butter", tone: "var(--color-chat-butter)", lightInk: false },
+  { name: "Blue", tone: "var(--color-chat-blue)" },
+  { name: "Orange", tone: "var(--color-chat-orange)" },
+  { name: "Green", tone: "var(--color-chat-green)" },
+  { name: "Yellow", tone: "var(--color-chat-yellow)" },
+  { name: "Pink", tone: "var(--color-chat-pink)" },
+  { name: "Red", tone: "var(--color-chat-red)" },
+  { name: "Sky", tone: "var(--color-chat-sky)" },
+  { name: "Lime", tone: "var(--color-chat-lime)" },
 ] as const;
-export const swatchOrder = [4, 5, 0, 2, 6, 1, 3, 7] as const;
+/** the three primaries, then what lies between them */
+export const swatchOrder = [5, 3, 0, 1, 2, 6, 4, 7] as const;
 export const coat = (n: number) => colours[n].tone;
-export const expression = (n: number) => colours[n].lightInk ? "var(--color-chat-paper)" : "var(--color-chat-navy)";
+/** eyes, mouths and hair: black on every coat */
+export const INK = "var(--color-chat-ink)";

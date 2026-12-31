@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { CLIENT, person, waitLive } from "./helpers";
+import { CLIENT, person, settle, waitLive } from "./helpers";
 
 test("three people and three agent silhouettes fit above the join controls in day and night", async ({ browser }) => {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -61,13 +61,13 @@ test("three people and three agent silhouettes fit above the join controls in da
       const tip = page.locator(".f-tip.is-on");
       await expect(tip).toContainText("Kai Moreno");
       // pointed at, they are coloured in: no longer the quiet tone
-      await expect.poll(() => kai.locator(".together-fill").first().evaluate(el => getComputedStyle(el).fill)).toBe("rgb(239, 200, 67)");
+      await expect.poll(() => kai.locator('[data-part="face"]').first().evaluate(el => getComputedStyle(el).backgroundColor)).toBe("rgb(255, 205, 5)");
       // the word for what a press does floats up over their head
       await expect.poll(() => kai.locator(".together-word").evaluate(el => getComputedStyle(el).opacity)).toBe("1");
       await expect(kai.locator(".together-word")).toHaveText("Invite");
       await kai.press("Enter");
       const sent = seats.getByRole("button", { name: "Kai Moreno: invited" });
-      await expect(sent).toBeDisabled();
+      await expect(sent).toHaveAccessibleDescription(/Press to un-invite/);
       await expect(sent).toHaveClass(/is-on/);
       await expect(sent).toHaveText("InvitedKai");
     } finally { await page.close(); }
@@ -147,7 +147,7 @@ test("the lobby invites a recent person and adds one helper muted without openin
     await expect(dock.getByRole("button", { name: "Camera off" })).toHaveAttribute("aria-pressed", "false");
     await expect(dock.getByLabel("Transcription")).toHaveValue("off");
     await seats.getByRole("button", { name: "Invite Zoe Grove" }).click();
-    await expect(seats.getByRole("button", { name: "Zoe Grove: invited" })).toBeDisabled();
+    await expect(seats.getByRole("button", { name: "Zoe Grove: invited" })).toBeEnabled();
     if (process.env.LOBBY_SHOTS) await card.locator(".huddle-body").screenshot({ path: process.env.LOBBY_SHOTS + "/invited-2x.png", animations: "disabled" });
     await expect.poll(async () => {
       const { channels } = await (await guest.context.request.get(CLIENT + "/api/chat")).json();
@@ -167,7 +167,7 @@ test("the lobby invites a recent person and adds one helper muted without openin
     await answer.getByRole("button", { name: "I'm coming" }).click();
     const coming = seats.getByRole("button", { name: "Zoe Grove: accepted" });
     await expect(coming).toHaveText("AcceptedZoe");
-    await expect(coming).toBeDisabled();
+    await expect(coming).toHaveAccessibleDescription(/Press to un-invite/);
     await expect(answer.getByRole("button", { name: "I'm coming" })).toHaveAttribute("aria-pressed", "true");
     await expect(answer.getByRole("button", { name: "Can't now" })).toHaveAttribute("aria-pressed", "false");
     // changing their mind leaves one answer, never both
@@ -227,10 +227,13 @@ test("shared Grid suggestions follow the server’s Council and helper capabilit
     await card.getByRole("button", { name: /^Show all / }).click();
     await expect(card.locator(".meeting-agent-shadow")).toHaveCount(7);
     // with everyone out they still stand on the frame, their eyes over the bar
-    const floor = await card.locator(".meeting-lobby").evaluate(el => el.getBoundingClientRect().bottom);
+    // (asked in one go, and again until it holds: the camera is still coming in to the meeting the link names)
+    await expect.poll(() => card.evaluate((el) => {
+      const floor = el.querySelector(".meeting-lobby")!.getBoundingClientRect().bottom;
+      return Math.max(...[...el.querySelectorAll("button.together-seat .together-stand")].map((s) => Math.abs(s.getBoundingClientRect().bottom - floor)));
+    })).toBeLessThan(2.5);
+    await settle(page);
     const bar = (await card.locator(".meeting-footbar .meeting-pill").boundingBox())!.y;
-    for (const bottom of await seats.locator(".together-stand").evaluateAll(all => all.map(el => el.getBoundingClientRect().bottom)))
-      expect(Math.abs(bottom - floor)).toBeLessThan(2.5);
     await expect.poll(async () => Math.max(...await seats.locator("[data-council-eye]").evaluateAll(all => all.map(el => el.getBoundingClientRect().bottom)))).toBeLessThan(bar);
     // everyone is out: a line to find one by name
     const search = card.getByLabel("Find a suggestion");

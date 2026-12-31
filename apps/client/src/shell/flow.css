@@ -391,8 +391,8 @@
   }
 }
 
-/* ---------- Data in motion (shell/flowScore.ts says where, flowPlayer.ts draws): a thin line that draws itself out of its
-   source and drains into its end, and three marks on it: which way, how much, what kind ---------- */
+/* ---------- Data in motion (shell/flowScore.ts says where, flowPlayer.ts draws): a length of light in the line's own
+   tone, let go by the source, stretched by its speed, taken in by the far end ---------- */
 .flow-layer {
   position: absolute;
   top: 0;
@@ -416,33 +416,21 @@
 .flow-over[data-chain="4"] {
   opacity: 0.42;
 }
-.flow-line,
-.flow-body {
-  fill: none;
-  stroke-linejoin: round;
-}
-.flow-line {
-  stroke: var(--color-frost);
-  stroke-width: 1.8;
-}
-.flow-body {
-  stroke: var(--flow-body);
-  stroke-width: 5;
-}
-.flow-mark {
-  fill-rule: evenodd;
-  stroke: none;
-}
-.flow-mark.is-lead {
-  fill: var(--flow-lead);
-}
-.flow-mark.is-kind {
-  fill: var(--wire-tone, var(--tone));
-}
-.flow-landing {
+.flow-light {
   fill: none;
   stroke: var(--wire-tone, var(--tone));
-  stroke-width: 1.5;
+  stroke-width: calc(var(--flow-w, 1) * var(--wide) * 1px);
+  stroke-opacity: 0.3;
+  stroke-linejoin: round;
+}
+/* the tip is round, and the tone at its clearest: a little of the room's ink in it, dark by day and light by night */
+.flow-light.is-tip {
+  stroke: color-mix(in srgb, var(--wire-tone, var(--tone)) 86%, var(--color-frost));
+  stroke-opacity: 0.45;
+  stroke-linecap: round;
+}
+.flow-landing {
+  fill: var(--wire-tone, var(--tone));
 }
 
 /* the specimen (#/design, Data in motion) */
@@ -465,6 +453,14 @@
   fill: none;
   stroke: var(--color-line-strong);
   stroke-width: 1;
+}
+.flow-demo-curve {
+  fill: none;
+  stroke: var(--color-pulse);
+  stroke-width: 1.5;
+}
+.flow-demo-curve.is-tail {
+  stroke-opacity: 0.35;
 }
 .flow-demo-kinds {
   display: grid;

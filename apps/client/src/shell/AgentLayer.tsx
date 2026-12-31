@@ -591,7 +591,7 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
     if (FLOWFORM || !shown || !layer.current) return;
     return playFlow(layer.current, pipeFlow((g) => {
       const from = getState().links[g.dataset.wire ?? ""]?.from;
-      return scoreOf(from && portType(from.panel, from.port), from && sourceValueOf(from));
+      return scoreOf(from && sourceValueOf(from));
     }));
   }, [shown]);
   if (!shown) return null;
