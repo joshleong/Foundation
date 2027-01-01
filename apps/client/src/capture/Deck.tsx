@@ -1,6 +1,6 @@
 /**
- * The bar pinned to the clipboard's top. At rest it is one row of marks: capture, record, meet, and on its right what
- * the clipboard opens beside itself (the room's screens, other devices). Its options unfold under it, where the three
+ * The bar pinned to the clipboard's top. At rest it is one row of marks: capture, record, record a part of the screen, meet, and on its right what
+ * the clipboard opens beside itself (the room's screens, other devices). Its options unfold under it, where the four
  * starts stand as cards over what a recording is made with (2026-12-28: "the capture should be smaller icons at the
  * top until it is expanded, as well as the send as feature").
  *
@@ -12,8 +12,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Drawer, fly } from "./Bits";
 import { useCamera } from "./CameraPreview";
-import { COUNTDOWNS, engineFor, type Choices } from "./choices";
-import { CaptureGlyph, CountGlyph, OptionsGlyph, MeetingGlyph, RegionGlyph, SoundGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
+import { COUNTDOWNS, engineFor, withChoices, type Choices } from "./choices";
+import { CaptureGlyph, CountGlyph, OptionsGlyph, MeetingGlyph, RecordAreaGlyph, SoundGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
 import { LiveControls } from "./LiveTake";
 import { startSession, useLive } from "./session";
 import { ENGINE_NAME, ENGINE_NOTE, findEngines, type Engine } from "./speech";
@@ -68,10 +68,10 @@ export function Deck({ shown, native, open, onOpen, aside, canCapture, hotkey, a
   if (live) return <LiveControls live={live} native={native} />;
 
   const engine = engineFor(choices, engines ?? []);
-  const start = (kind: "video" | "audio") => {
+  const start = (kind: "video" | "audio", part = false) => {
     const seat = camera.take();
     if (kind === "audio") seat?.track.stop();
-    startSession({ kind, mic: choices.mic, sound: choices.sound, camera: kind === "video" ? seat : undefined, engine, unwritten: choices.words && !!engines && !engine, keepSound: choices.keepSound, countdown: choices.countdown, area: area && choices.area });
+    startSession(withChoices(choices, engines, { kind, area: part, camera: kind === "video" ? seat : undefined }));
   };
   const nextCount = COUNTDOWNS[(COUNTDOWNS.indexOf(choices.countdown) + 1) % COUNTDOWNS.length];
   const heard = choices.mic ? (choices.sound ? "your microphone and the computer's sound" : "your microphone") : choices.sound ? "the computer's sound" : "no sound";
@@ -80,7 +80,7 @@ export function Deck({ shown, native, open, onOpen, aside, canCapture, hotkey, a
     onOpen(!open);
   };
 
-  /** the three starts: marks on the bar, or cards under it; `here` says which of the two they are now */
+  /** the starts: marks on the bar, or cards under it; `here` says which of the two they are now */
   const starts = (here: boolean) => {
     const at = (name: string) => (here ? { "data-start": name } : {});
     return (
@@ -95,6 +95,13 @@ export function Deck({ shown, native, open, onOpen, aside, canCapture, hotkey, a
           <b>Record</b>
           <span>Your screen</span>
         </button>
+        {area && (
+          <button type="button" className="cb-start" onClick={() => start("video", true)} disabled={!canShare || !camera.ready} aria-label="Record a part of the screen" data-tip={open ? undefined : `Record a part of the screen, with ${heard}`} {...at("area")} {...(here ? { "data-record-area": "" } : {})}>
+            <RecordAreaGlyph size={22} />
+            <b>Area</b>
+            <span>Part of it</span>
+          </button>
+        )}
         <button type="button" className="cb-start" onClick={() => start("audio")} disabled={(!choices.mic && !choices.sound) || (!canShare && !choices.mic)} aria-label="Take notes on a meeting" data-tip={open ? undefined : "Meeting: notes, and what is said"} {...at("meeting")} {...(here ? { "data-meeting": "" } : {})}>
           <MeetingGlyph size={22} />
           <b>Meeting</b>
@@ -122,7 +129,6 @@ export function Deck({ shown, native, open, onOpen, aside, canCapture, hotkey, a
           <Switch on={choices.sound} name="Sound" tip="The computer's sound" glyph={<SoundGlyph />} onPress={() => choose({ sound: !choices.sound })} />
           <Switch on={camera.on} name="Camera" tip="Your camera, in recordings" glyph={<CameraGlyph />} onPress={camera.toggle} />
           <Switch on={choices.words} name="Words" tip="Write down what is said" glyph={<WordsGlyph />} onPress={() => choose({ words: !choices.words })} />
-          {area && <Switch on={choices.area} name="Area" tip="Record a part of the screen" glyph={<RegionGlyph />} onPress={() => choose({ area: !choices.area })} />}
           <button type="button" className={`cb-switch${choices.countdown ? " is-on" : ""}`} aria-label={`Countdown: ${choices.countdown ? `${choices.countdown} seconds` : "off"}`} data-tip="Countdown before a recording" onClick={() => choose({ countdown: nextCount })}>
             <span className="cb-switch-mark" key={choices.countdown}>
               <CountGlyph />

@@ -126,18 +126,20 @@ test("people walk at one pace by the paths, through no building but the two they
 });
 
 test("a citizen whose run is at work goes to its place of work and stays; done, its day goes on", () => {
-  const c = towns[2];
-  const w = walkersOf(c);
-  for (const z of c.citizens) {
-    const from = w.at(z.id, 5000)!;
-    const start = w.at(z.id, 5000, true)!;
-    assert.ok(Math.hypot(start.p[0] - from.p[0], start.p[1] - from.p[1]) < 0.1, "it sets out from where it was");
-    let at = start;
-    for (let t = 5001; t < 5600; t++) at = w.at(z.id, t, true)!;
-    assert.equal(at.place, z.work);
-    assert.equal(at.walking, false);
-    const after = w.at(z.id, 5601)!;
-    assert.ok(Math.hypot(after.p[0] - at.p[0], after.p[1] - at.p[1]) < PACE + 0.1, "it leaves from there");
+  // one town of each work: in some, someone is called on the last steps to a door
+  for (const c of towns.filter((_, i) => i % SEEDS.length === 2)) {
+    const w = walkersOf(c);
+    for (const z of c.citizens) {
+      const from = w.at(z.id, 5000)!;
+      const start = w.at(z.id, 5000, true)!;
+      assert.ok(Math.hypot(start.p[0] - from.p[0], start.p[1] - from.p[1]) < 0.1, "it sets out from where it was");
+      let at = start;
+      for (let t = 5001; t < 5600; t++) at = w.at(z.id, t, true)!;
+      assert.equal(at.place, z.work);
+      assert.equal(at.walking, false);
+      const after = w.at(z.id, 5601)!;
+      assert.ok(Math.hypot(after.p[0] - at.p[0], after.p[1] - at.p[1]) < PACE + 0.1, "it leaves from there");
+    }
   }
 });
 

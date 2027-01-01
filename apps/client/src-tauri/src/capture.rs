@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use crate::{carried, clipboard};
+use crate::{carried, clipboard, control};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 /// the stage laid over a screen while a capture is picked, and the strip while a recording runs
@@ -100,6 +100,10 @@ pub struct ShellInfo {
     /// whether Win+Shift+S is Foundation's
     pub hotkey: bool,
     pub screenshots: String,
+    /// the clipboard's window grows for a picker or an area (`clipboard_room`)
+    pub room: bool,
+    /// who can plan for Control here, in the window that may start it (src/control.rs)
+    pub control: Vec<foundation_control::Who>,
     /// this shell keeps a vault, in the clipboard's own window (src/vault.rs)
     pub vault: bool,
     /// running from a drive, as the clipboard alone (src/carried.rs)
@@ -279,6 +283,8 @@ pub fn capture_shell(app: AppHandle, window: tauri::Window) -> ShellInfo {
         glass: window.label() == WIDGET && clipboard::glass(&app),
         hotkey: hotkey_on(),
         screenshots: screenshots_dir(&app).display().to_string(),
+        room: true,
+        control: if window.label() == WIDGET { control::minds() } else { Vec::new() },
         vault: true,
         carried: carried::home().is_some(),
     }
@@ -335,6 +341,14 @@ fn place_strip(app: &AppHandle, w: &tauri::WebviewWindow) {
     let _ = w.set_size(PhysicalSize::new(sw, sh));
     let _ = w.set_position(PhysicalPosition::new(x, y));
     let _ = w.show();
+}
+
+/// Keep a window out of what is recorded, or put it back in. Elsewhere than on Windows it stays in the picture.
+pub fn unseen(w: &tauri::WebviewWindow, on: bool) {
+    #[cfg(windows)]
+    win::exclude_from_capture(w, on);
+    #[cfg(not(windows))]
+    let _ = (w, on);
 }
 
 /// a recording or a meeting is running in one of the windows
@@ -596,6 +610,23 @@ pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
         .disable_drag_drop_handler()
         .build()?;
     clipboard::setup(app, &widget);
+    // what Control says, at the bottom left: made only where it can work
+    if foundation_control::SUPPORTED {
+        on_drive(WebviewWindowBuilder::new(app, control::NOTE, page(dev, port, "control.html")))
+            .title("Control")
+            .inner_size(control::NOTE_W, 120.0)
+            .visible(false)
+            .decorations(false)
+            .resizable(false)
+            .transparent(true)
+            .shadow(false)
+            .skip_taskbar(true)
+            .always_on_top(true)
+            // it comes up while a person is typing somewhere else
+            .focused(false)
+            .focusable(false)
+            .build()?;
+    }
 
     let capture = MenuItem::with_id(app, "capture", "New capture", true, None::<&str>)?;
     let record = MenuItem::with_id(app, "record", "Record the screen or a meeting", true, None::<&str>)?;

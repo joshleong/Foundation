@@ -126,6 +126,9 @@ export interface TakeInputs {
   camera?: { track: MediaStreamTrack; position: Position; size: InsetSize };
 }
 
+/** what a recording needs of the window it was started in: room for the browser's picker, room to pull an area, or no more than it had */
+export type Room = "picker" | "area" | null;
+
 export type TakePhase = "choosing" | "area" | "counting" | "recording" | "paused" | "saving";
 
 export interface TakeOptions extends TakeInputs {
@@ -137,6 +140,8 @@ export interface TakeOptions extends TakeInputs {
   keepSound: boolean;
   /** ask for a part of the shared screen, in the video's own pixels; null calls the recording off */
   area?: (screen: HTMLVideoElement) => Promise<Rect | null>;
+  /** make the window as large as this needs, before it is shown */
+  room?: (need: Room) => Promise<void>;
   /** something the person should know that doesn't end the recording */
   onSaid: (text: string) => void;
   /** the recording has begun (again, after a restart): what can be listened to */
@@ -361,7 +366,18 @@ export function startTake(opts: TakeOptions): Take {
       monitorTypeSurfaces: "include",
       surfaceSwitching: "include",
     };
-    const screen = await navigator.mediaDevices.getDisplayMedia(wanted as DisplayMediaStreamOptions);
+    // the desktop shell's browser draws its picker inside the window that asks: a narrow one grows first, and is
+    // given back only once the picker has gone, answered or not
+    await opts.room?.("picker");
+    let screen: MediaStream;
+    try {
+      signal.throwIfAborted();
+      screen = await navigator.mediaDevices.getDisplayMedia(wanted as DisplayMediaStreamOptions);
+    } catch (e) {
+      await opts.room?.(null);
+      throw e;
+    }
+    if (signal.aborted || !opts.area) await opts.room?.(null);
     const heard = screen.getAudioTracks();
     const others = heard.length ? new MediaStream(heard) : null;
     const picture = screen.getVideoTracks()[0] ?? null;
@@ -410,7 +426,13 @@ export function startTake(opts: TakeOptions): Take {
     let cut: Rect | null = null;
     if (video && opts.area) {
       phase = "area";
-      cut = await opts.area(video);
+      // the picker takes a moment to leave the screen it stood on
+      await new Promise((r) => setTimeout(r, 250));
+      signal.throwIfAborted();
+      const pulled = opts.area(video);
+      await opts.room?.("area");
+      cut = await pulled;
+      await opts.room?.(null);
       if (!cut) return finish(false), null;
       signal.throwIfAborted();
     }

@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 import "./toolArt.css";
 
-export type ToolArtId = "note" | "text" | "table" | "map" | "media" | "voice" | "app" | "slack" | "huddle" | "area" | "video";
+export type ToolArtId = "note" | "text" | "table" | "map" | "media" | "voice" | "app" | "slack" | "huddle" | "area" | "record-area" | "video";
 /** the tools for where you are; grid, flow and free are how a section's cards lie, and the star is an empty favourites */
 export type PlaceArtId = "section" | "all" | "present" | "tools" | "neuron" | "frame" | "full" | "float" | "pin-left" | "pin-right" | "grid" | "flow" | "free" | "star";
 
@@ -76,6 +76,12 @@ const TOOLS: Record<ToolArtId, ReactNode> = {
     <>
       {corners}
       <rect className="art-accent" x="5.6" y="5.6" width="4.8" height="4.8" rx="0.8" />
+    </>
+  ),
+  "record-area": (
+    <>
+      {corners}
+      <circle className="art-accent" cx="8" cy="8" r="2.7" />
     </>
   ),
   video: (
