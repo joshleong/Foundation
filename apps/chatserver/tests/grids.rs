@@ -399,7 +399,7 @@ async fn a_viewer_reads_and_a_stale_copy_is_refused() {
     let (status, _) = call("POST", &base, &format!("/api/boards/{board}"), &ada, Some(json!({ "parent": board }))).await;
     assert_eq!(status, 400);
     // what this server doesn't keep, it says
-    let (status, _) = call("POST", &base, "/api/boards", &ada, Some(json!({ "kind": "note" }))).await;
+    let (status, _) = call("POST", &base, "/api/boards", &ada, Some(json!({ "kind": "page" }))).await;
     assert_eq!(status, 501);
     let caps: Value = reqwest::get(format!("{base}/api/capabilities")).await.unwrap().json().await.unwrap();
     assert_eq!((caps["hosted"].as_bool(), caps["grids"].as_str(), caps["agents"].as_bool(), caps["local"]["terminal"].as_bool()), (Some(true), Some("sync"), Some(false), Some(false)));
@@ -914,6 +914,65 @@ async fn a_new_grid_has_its_first_section_from_the_server_and_takes_nothing_from
     let pool = sqlx::PgPool::connect(&db).await.unwrap();
     let (bare,): (i64,) = sqlx::query_as("select count(*) from grid_boards").fetch_one(&pool).await.unwrap();
     assert_eq!(bare, 3, "company, Open and Deck: nothing else was made");
+}
+
+/// A note page (docs/notes.md) is a board of its own: one note and its words, no sections. Written in one window it
+/// is in the other's; notes go inside notes only; archiving it keeps it, and its pages move up.
+#[tokio::test]
+async fn a_note_page_is_made_written_by_two_and_nests_in_notes_only() {
+    let Some(db) = fresh_db().await else { return };
+    let (one, two) = (instance(&db).await, instance(&db).await);
+    let ada = sign_in(&one, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&two, "kai@formindustries.co", "Kai").await;
+    let (status, made) = call("POST", &one, "/api/boards", &ada, Some(json!({ "kind": "note", "request_id": "n1" }))).await;
+    assert_eq!(status, 200, "{made}");
+    let note = made["id"].as_str().unwrap().to_string();
+    assert_eq!(call("POST", &one, "/api/boards", &ada, Some(json!({ "kind": "note", "request_id": "n1" }))).await.1["id"], note.as_str(), "asked twice, made once");
+    let listed = |v: &Value, id: &str| v["boards"].as_array().unwrap().iter().find(|b| b["id"] == id).cloned().unwrap_or(Value::Null);
+    let row = listed(&call("GET", &two, "/api/boards", &kai, None).await.1, &note);
+    assert_eq!((row["kind"].as_str(), row["name"].as_str()), (Some("note"), Some("Untitled note")));
+
+    let epoch = epoch_of(&one, &ada, &note).await;
+    let mut a = Client::open(&one, &ada, &note, Some(&epoch)).await;
+    let mut k = Client::open(&two, &kai, &note, Some(&epoch)).await;
+    a.pump(500).await;
+    k.pump(500).await;
+    let words = |c: &Client| {
+        let m = c.doc.get_or_insert_map("noteText");
+        let txn = c.doc.transact();
+        match m.get(&txn, "body") {
+            Some(Out::YText(t)) => Some(yrs::GetString::get_string(&t, &txn)),
+            _ => None,
+        }
+    };
+    assert_eq!(words(&a).as_deref(), Some(""), "its words are there, empty, before any window writes");
+    assert_eq!(a.doc.get_or_insert_map("sections").len(&a.doc.transact()), 0, "and no section");
+    let before = a.doc.transact().state_vector();
+    {
+        let m = a.doc.get_or_insert_map("noteText");
+        let mut txn = a.doc.transact_mut();
+        let Some(Out::YText(t)) = m.get(&txn, "body") else { panic!("no words") };
+        yrs::Text::insert(&t, &mut txn, 0, "- [ ] Balance the rotor");
+    }
+    let update = a.doc.transact().encode_diff_v1(&before);
+    a.ws.send(sync(2, &update)).await.unwrap();
+    k.pump(3000).await;
+    assert_eq!(words(&k).as_deref(), Some("- [ ] Balance the rotor"));
+
+    // inside another note, never inside a grid, and a grid never inside a note
+    let inside = call("POST", &one, "/api/boards", &ada, Some(json!({ "kind": "note", "name": "Parts", "parent": note }))).await.1["id"].as_str().unwrap().to_string();
+    let grid = call("POST", &one, "/api/boards", &ada, Some(json!({ "name": "Grid" }))).await.1["id"].as_str().unwrap().to_string();
+    assert_eq!(call("POST", &one, "/api/boards", &ada, Some(json!({ "kind": "note", "parent": grid }))).await.0, 400);
+    assert_eq!(call("POST", &one, "/api/boards", &ada, Some(json!({ "parent": note }))).await.0, 400);
+    assert_eq!(call("POST", &one, &format!("/api/boards/{grid}"), &ada, Some(json!({ "parent": note }))).await.0, 400);
+    assert_eq!(call("POST", &one, &format!("/api/boards/{note}"), &ada, Some(json!({ "parent": inside }))).await.0, 400, "never a loop");
+
+    // archived with a yes only: what was inside it is at the top now
+    assert_eq!(call("POST", &one, &format!("/api/boards/{note}/archive"), &ada, Some(json!({}))).await.0, 400);
+    assert_eq!(call("POST", &one, &format!("/api/boards/{note}/archive"), &ada, Some(json!({ "confirm": true }))).await.0, 200);
+    let after = call("GET", &one, "/api/boards", &ada, None).await.1;
+    assert!(listed(&after, &note).is_null());
+    assert!(listed(&after, &inside)["parent"].is_null());
 }
 
 /// Who a restricted grid is for can change while people are on it: whoever is taken off loses their window at

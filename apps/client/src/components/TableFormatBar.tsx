@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FormatRow, type FormatItem } from "./FormatRow";
-import { blockHas, cellFormatAt, MARK_TONES, type CellAlign, type CellFormatKey, type CellFormatPatch, type CellNum, type MarkTone } from "@foundation/protocol";
+import { blockHas, CELL_TONES, cellFormatAt, type CellAlign, type CellFormatKey, type CellFormatPatch, type CellNum, type CellTone } from "@foundation/protocol";
+import { TONE_NAMES } from "../lib/cellLook";
 import { setCellFormat, type TableMeta } from "../state/store";
 import { floorInsets } from "../state/ui";
 import { keys } from "../lib/keys";
@@ -15,9 +16,6 @@ export interface Block {
   r1: number;
 }
 
-/** the marks' tones, as a person reads them (the same five a column's conditional marks take) */
-export const TONE_NAMES: Record<MarkTone, string> = { good: "Green", warn: "Amber", bad: "Red", info: "Blue", violet: "Violet" };
-
 /** how a number can show, each with what it looks like */
 export const NUM_KINDS: Array<{ id: CellNum; label: string; sample: string }> = [
   { id: "plain", label: "As typed", sample: "1234.5" },
@@ -25,10 +23,15 @@ export const NUM_KINDS: Array<{ id: CellNum; label: string; sample: string }> = 
   { id: "currency", label: "Currency", sample: "$1,234.50" },
   { id: "percent", label: "Percent", sample: "12.5%" },
   { id: "date", label: "Date", sample: "15 Dec 2026" },
+  { id: "compact", label: "Short", sample: "1.2K" },
+  { id: "scientific", label: "Scientific", sample: "1.23E3" },
 ];
 
+/** every look a cell can have, taken off */
+export const CLEAR_LOOK: CellFormatPatch = { bold: null, italic: null, underline: null, strike: null, size: null, align: null, valign: null, ink: null, fill: null, num: null, dp: null, cur: null, wrap: null, border: null, edges: null };
+
 /** bold or italic on every picked cell, or off when every one has it already (⌘B, ⌘I and the row's buttons) */
-export function toggleCellFormat(table: Pick<TableMeta, "id" | "cellFormat">, block: Block, key: "bold" | "italic" | "wrap" | "border") {
+export function toggleCellFormat(table: Pick<TableMeta, "id" | "cellFormat">, block: Block, key: "bold" | "italic" | "underline" | "strike" | "wrap" | "border") {
   setCellFormat(table.id, block, { [key]: blockHas(table.cellFormat, block, key) ? null : true });
 }
 
@@ -74,7 +77,7 @@ export function TableFormatControls({ formats, block, onPatch }: { formats: unkn
         aria-label="Clear formatting"
         data-tip="Clear formatting: the cells' words stay"
         data-fmt="clear"
-        onClick={() => onPatch({ bold: null, italic: null, align: null, ink: null, fill: null, num: null, wrap: null, border: null })}
+        onClick={() => onPatch(CLEAR_LOOK)}
       >
         <ClearGlyph />
       </button>
@@ -93,7 +96,7 @@ export function TableFormatBar({ table, block, shown }: { table: TableMeta; bloc
 }
 
 /** a menu hung on the page under (or over) its button, so the grid's zoom neither shrinks nor clips it */
-function usePopover(height: number) {
+export function usePopover(height: number) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const [place, setPlace] = useState<React.CSSProperties | null>(null);
@@ -126,13 +129,13 @@ function usePopover(height: number) {
   return { open, setOpen, btnRef, place };
 }
 
-function ColourPicker({ ink, fill, onPatch }: { ink?: MarkTone; fill?: MarkTone; onPatch(p: CellFormatPatch): void }) {
+export function ColourPicker({ ink, fill, onPatch }: { ink?: CellTone; fill?: CellTone; onPatch(p: CellFormatPatch): void }) {
   const { open, setOpen, btnRef, place } = usePopover(136);
-  const row = (key: "ink" | "fill", label: string, now?: MarkTone) => (
+  const row = (key: "ink" | "fill", label: string, now?: CellTone) => (
     <div className="fmt-swatches" role="group" aria-label={label}>
       <span className="fmt-swatches-label">{label}</span>
       <button type="button" className={"fmt-swatch is-none" + (!now ? " is-on" : "")} aria-pressed={!now} aria-label={`${label}: none`} data-tip="None" onClick={() => onPatch({ [key]: null })} />
-      {MARK_TONES.map((t) => (
+      {CELL_TONES.map((t) => (
         <button
           key={t}
           type="button"
@@ -178,7 +181,7 @@ function ColourPicker({ ink, fill, onPatch }: { ink?: MarkTone; fill?: MarkTone;
   );
 }
 
-function NumberPicker({ now, onPick }: { now: CellNum; onPick(n: CellNum): void }) {
+export function NumberPicker({ now, onPick }: { now: CellNum; onPick(n: CellNum): void }) {
   const { open, setOpen, btnRef, place } = usePopover(NUM_KINDS.length * 35 + 8);
   const cur = NUM_KINDS.find((k) => k.id === now) ?? NUM_KINDS[0];
   return (
@@ -233,7 +236,7 @@ function NumberPicker({ now, onPick }: { now: CellNum; onPick(n: CellNum): void 
 }
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-function AlignGlyph({ to }: { to: CellAlign }) {
+export function AlignGlyph({ to }: { to: CellAlign }) {
   const short = to === "left" ? "M2 7h6.5M2 10.5h8" : to === "right" ? "M5.5 7H12M4 10.5h8" : "M3.75 7h6.5M3 10.5h8";
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
@@ -241,14 +244,14 @@ function AlignGlyph({ to }: { to: CellAlign }) {
     </svg>
   );
 }
-function WrapGlyph() {
+export function WrapGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
       <path d="M2 3.5h10M2 7h8.2a1.9 1.9 0 0 1 0 3.8H7.5M8.8 9.6L7.5 10.8l1.3 1.2M2 10.8h3" />
     </svg>
   );
 }
-function BorderGlyph() {
+export function BorderGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
       <rect x="2.2" y="2.2" width="9.6" height="9.6" rx="1" />
@@ -256,7 +259,7 @@ function BorderGlyph() {
     </svg>
   );
 }
-function ClearGlyph() {
+export function ClearGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
       <path d="M3 3.5h7M6.5 3.5L5 11M2.5 11.5l9-9" />

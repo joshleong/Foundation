@@ -78,7 +78,7 @@ html[data-floor="compact"] .chat-strip.has-window .chat-tabs {
   justify-content: space-around;
   margin-bottom: var(--space-2);
 }
-html[data-floor="compact"] .chat-strip.has-window:has(.chat-head) > :is(.chat-head-anchor, .chat-tabs, .chat-search-btn, .chat-window-actions) { display: none; }
+html[data-floor="compact"] .chat-strip.has-window:has(.chat-head) > :is(.chat-head-anchor, .chat-search-btn, .chat-window-actions, .chat-tabs) { display: none; }
 html:is([data-floor="compact"], [data-floor="medium"]) .chat-head-anchor .chat-brand { min-width: var(--touch-min); min-height: var(--touch-min); }
 
 .chat-intro .gather-people { width: min(100%, 264px); margin-inline: 0; }

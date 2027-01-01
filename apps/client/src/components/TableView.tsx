@@ -21,7 +21,7 @@ import { SheetGlyph } from "../sheets/GridTablesTree";
 import { useWayBack } from "../lib/wayBack";
 import { BackToGrid } from "./BackToGrid";
 import { getUi, setUi, toast } from "../state/ui";
-import { COLUMN_TYPES, columnTypeOf, growToMerges, isTicked, mergeAt, parsePlaceRaw, passesTest, placeRaw, readMarks, readMerges, tableRowsShown, type CellMark, type ColumnType } from "@foundation/protocol";
+import { COLUMN_TYPES, columnTypeOf, growToMerges, isTicked, compileMarks, mergeAt, parsePlaceRaw, placeRaw, readMarks, readMerges, tableRowsShown, type ColumnType } from "@foundation/protocol";
 import { pressCellPicture } from "./cellPictureDrag";
 import { heldPictureRaw, holdPicture, MARKER_TYPE } from "../lib/cardClipboard";
 import { TableRules, type RuleKind } from "./TableRules";
@@ -92,9 +92,10 @@ import { useCardLook } from "../lib/cardLook";
 import { Settle } from "./Settle";
 import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
-import { formatValue, yearColumns } from "../lib/cellText";
+import { yearColumns } from "../lib/cellText";
 import { setTablePick } from "../state/tablePick";
-import { cellFormatAt, formatCellNumber } from "@foundation/protocol";
+import { cellFormatAt } from "@foundation/protocol";
+import { cellAttrs, cellStyle, cellWords } from "../lib/cellLook";
 import { FormatToggle } from "./FormatToggle";
 import { TableFormatBar, toggleCellFormat } from "./TableFormatBar";
 import { useFormatBarOpen } from "../lib/formatBar";
@@ -764,7 +765,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       return { x: r.left, y: r.bottom + 6 };
     };
     const filtered = !!table.filters?.[col];
-    const marked = marks.some((m) => m.col === col);
+    const marked = marks.some((m) => col >= m.col && col <= (m.to ?? m.col));
     const these = n === 1 ? `column ${name}` : `columns ${colToName(g.c0)}–${colToName(g.c1)}`;
     openContextMenu(
       e.clientX,
@@ -938,7 +939,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const now = performance.now();
   const cells = [];
   const years = yearColumns(workbook.getTable(table.id)?.cells ?? []);
-  const markOf = (c: number, r: number): CellMark | undefined => (header && r === 0 ? undefined : marks.find((m) => m.col === c && passesTest(m.test, cellShown(table.id, c, r))));
+  const markOf = compileMarks(marks, { cols: table.cols, rows: table.rows, header }, (c, r) => cellShown(table.id, c, r));
   // where each cell is drawn: a merged block once, from its top-left cell, across its columns and the rows of it a
   // filter leaves in sight; the rest of the block isn't drawn
   const slots: Array<{ c: number; r: number; line: number; cs: number; ls: number }> = [];
@@ -972,7 +973,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       const image = cell ? parseImageRaw(cell.raw) : null;
       const file = cell && !image ? parseFileRaw(cell.raw) : null;
       const isLink = cell ? !image && !file && isLinkRaw(cell.raw) : false;
-      const display = cell ? (cell.error ? cell.error : formatValue(cell.value, years.has(c))) : "";
+      const display = cellWords(cell, fmt, years.has(c));
       const type = typeOf(c);
       const place = cell && !image ? parsePlaceRaw(cell.raw) : null;
       const isNum = (cell && typeof cell.value === "number" && !cell.error) || (type === "number" && !!cell && !cell.error);
@@ -1112,7 +1113,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           </motion.button>
         );
       } else {
-        content = <span className="cell-text">{(fmt.num && cell && !cell.error && formatCellNumber(cell.value, fmt.num)) || display}</span>;
+        content = <span className="cell-text">{display}</span>;
       }
 
       cells.push(
@@ -1132,17 +1133,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             (ls > 1 || rowHeightOf(table, r) > CELL_H ? " is-tall" : "") +
             (cs > 1 || ls > 1 ? " is-merged" : "")
           }
-          style={{ gridColumn: cs > 1 ? `${c + 2} / span ${cs}` : c + 2, gridRow: ls > 1 ? `${line} / span ${ls}` : line }}
+          style={{ gridColumn: cs > 1 ? `${c + 2} / span ${cs}` : c + 2, gridRow: ls > 1 ? `${line} / span ${ls}` : line, ...cellStyle(fmt, mark) }}
           data-col-type={type === "text" ? undefined : type}
-          data-mark={mark?.tone}
-          data-bold={fmt.bold || undefined}
-          data-italic={fmt.italic || undefined}
-          data-align={fmt.align}
-          data-ink={fmt.ink}
-          data-fill={fmt.fill}
-          data-num={fmt.num}
-          data-wrap={fmt.wrap || undefined}
-          data-border={fmt.border || undefined}
+          {...cellAttrs(fmt, mark)}
           data-cell-drop={canWrite ? `${table.id}:${c}:${r}` : undefined}
           title={miss}
           onMouseDown={(e) => onCellMouseDown(e, c, r)}
@@ -1277,7 +1270,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         {(filtered || marks.some((m) => m.col === c)) && (
           <span className="colhead-rules" aria-label={[filtered && "filtered", marks.some((m) => m.col === c) && "marked"].filter(Boolean).join(" and ")} data-tip={[filtered && "Filtered", marks.some((m) => m.col === c) && "Marked"].filter(Boolean).join(" · ")}>
             {filtered && <FunnelGlyph />}
-            {marks.some((m) => m.col === c) && <span className="colhead-mark" data-tone={marks.find((m) => m.col === c)!.tone} />}
+            {marks.some((m) => c >= m.col && c <= (m.to ?? m.col)) && <span className="colhead-mark" data-tone={marks.find((m) => c >= m.col && c <= (m.to ?? m.col))!.tone} />}
           </span>
         )}
         {canWrite && (
@@ -1576,7 +1569,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
  * deleted) and written as `img::<name>::/files/<id>`. Only when the upload can't be made (offline, no grid open) is it
  * kept in the cell itself, as before.
  */
-async function pictureIntoCell(tableId: string, col: number, row: number, file: File, name = file.name) {
+export async function pictureIntoCell(tableId: string, col: number, row: number, file: File, name = file.name) {
   const board = activeBoard()?.boardId;
   let src: string;
   try {
@@ -1588,7 +1581,7 @@ async function pictureIntoCell(tableId: string, col: number, row: number, file: 
   workbook.setCell(tableId, col, row, `${IMG_PREFIX}${name.replace(/::/g, ":") || "picture"}::${src}`);
 }
 
-const TYPE_LABEL: Record<ColumnType, { label: string; glyph: string; tip: string }> = {
+export const TYPE_LABEL: Record<ColumnType, { label: string; glyph: string; tip: string }> = {
   text: { label: "Text", glyph: "Aa", tip: "Words, numbers or formulas, as typed" },
   number: { label: "Number", glyph: "#", tip: "Right-aligned, in even figures" },
   checkbox: { label: "Checkbox", glyph: "☑", tip: "Ticked or not; Space ticks it" },
@@ -1599,7 +1592,7 @@ const TYPE_LABEL: Record<ColumnType, { label: string; glyph: string; tip: string
 };
 
 /** a date cell as a person reads it (the cell keeps the ISO day) */
-function dateLabel(raw: string): string {
+export function dateLabel(raw: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
   if (!m) return raw;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
@@ -1655,7 +1648,7 @@ function ExpandGlyph() {
 }
 
 /** a funnel: a column's filter */
-function FunnelGlyph() {
+export function FunnelGlyph() {
   return (
     <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M2.5 3h11l-4.2 5v4.5l-2.6 1.2V8z" />
@@ -1672,7 +1665,7 @@ function PlusGlyph() {
   );
 }
 
-function CheckGlyph() {
+export function CheckGlyph() {
   return (
     <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M3.5 8.5l3 3 6-7" />

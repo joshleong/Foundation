@@ -140,8 +140,8 @@
 /* before a call the card's top line stands in from its edges by as much on every side */
 .meeting-lobby ~ .meeting-state { right: auto; left: calc(var(--space-5) + var(--h-pill)); }
 .meeting-stack-sample .meeting-lobby ~ .meeting-state { left: var(--space-5); }
-.meeting-head { z-index: var(--z-tools); right: var(--space-5); left: calc(3 * var(--h-bar)); justify-content: flex-end; }
-:is(.meeting-head, .meeting-lobby ~ .meeting-state) { margin-top: var(--space-4); }
+.meeting-head { z-index: var(--z-tools); margin-top: var(--space-4); right: var(--space-5); left: calc(3 * var(--h-bar)); justify-content: flex-end; }
+.meeting-lobby ~ .meeting-state { margin-top: var(--space-4); }
 .frame-card:has(.meeting-lobby) > .frame-header > .huddle-mark { margin: var(--space-5) 0 0 var(--space-3); transition: opacity var(--dur-land) var(--ease-out-soft); }
 :is(.meeting-state, .meeting-head) :is(a, button, label, [data-tip], .meeting-invite-list) { pointer-events: auto; }
 

@@ -1,147 +1,100 @@
 /**
- * `#/design` → Sheet and channels (2026-12-03): the full-size sheet's parts and the channels under the
- * sections, drawn from the same classes and the real router, with made-up data. Nothing here reads a board.
+ * `#/design` → Sheet and channels (2026-12-03; the sheet again 2026-12-31): the full-size sheet itself, held still over
+ * a made-up table, and the channels under the sections drawn by the real router. Nothing here reads a board.
  */
 
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BackToGrid } from "../components/BackToGrid";
+import { MenuGlyph } from "../components/menuGlyphs";
+import { workbook } from "../engine/workbook";
+import { Sheet } from "../sheets/Sheet";
+import type { PanelTab } from "../sheets/SheetPanel";
+import { useAppState, type TableMeta } from "../state/store";
 import { PipeRest } from "../shell/PipeParts";
 import { polyline, route } from "../shell/wireGeometry";
-import { FUNCTIONS } from "../engine/formula";
 import "../sheets/sheet.css";
 
-const ROWS: Array<[string, string, string]> = [
-  ["What", "Value", "Note"],
-  ["On hand", "16", ""],
-  ["Worth", "102", "6.375"],
-  ["Target", "25", ""],
-  ["On order", "30", ""],
+const ROWS = [
+  ["Region", "Plan", "Sold", "Of plan", "Status"],
+  ["North", "1200", "1380", "=C2/B2", "Ahead"],
+  ["South", "900", "610", "=C3/B3", "Behind"],
+  ["East", "1500", "1490", "=C4/B4", "On plan"],
+  ["West", "700", "910", "=C5/B5", "Ahead"],
+  ["Total", "=SUM(B2:B5)", "=SUM(C2:C5)", "=C6/B6", ""],
 ];
+const ID = "design-sheet";
 
-/** the sheet at rest on a formula cell: the bar, what the cell reads outlined, the names beside it, the tabs */
+/** the sheet at rest on a formula, a page of its panel open, its numbers formatted and its rules drawn */
 export function SheetSpecimen() {
-  const CW = 136;
-  const RH = 30;
-  const HEAD = 28;
-  const NUMW = 52;
-  const box = (c0: number, r0: number, c1 = c0, r1 = r0) => ({ left: NUMW + c0 * CW, top: HEAD + r0 * RH, width: (c1 - c0 + 1) * CW, height: (r1 - r0 + 1) * RH });
+  const st = useAppState();
+  const [ready, setReady] = useState(false);
+  const [panel, setPanel] = useState<PanelTab | null>("functions");
+  const scroller = useRef<HTMLDivElement>(null);
+  const take = useRef<((text: string) => void) | null>(null);
+  const table = useMemo<TableMeta>(() => {
+    const cellFormat: Record<string, Record<string, unknown>> = {};
+    for (let r = 1; r < 6; r++) {
+      cellFormat[`1,${r}`] = { num: "currency", dp: 0 };
+      cellFormat[`2,${r}`] = { num: "currency", dp: 0 };
+      cellFormat[`3,${r}`] = { num: "percent" };
+    }
+    for (let c = 0; c < 5; c++) cellFormat[`${c},5`] = { ...cellFormat[`${c},5`], bold: true, edges: "t" };
+    return {
+      id: ID,
+      sectionId: ID,
+      name: "Sales by region",
+      x: 0,
+      y: 0,
+      cols: 5,
+      rows: 6,
+      float: false,
+      bornAt: 0,
+      cellFormat,
+      marks: [
+        { col: 2, r0: 1, r1: 4, test: { op: "bar" }, tone: "info" },
+        { col: 3, r0: 1, r1: 4, test: { op: "scale" }, tone: "good" },
+        { col: 4, test: { op: "is", value: "Ahead" }, tone: "good" },
+        { col: 4, test: { op: "is", value: "Behind" }, tone: "bad" },
+      ],
+    };
+  }, []);
+  useEffect(() => {
+    workbook.addTable(ID, table.name, table.cols, table.rows);
+    workbook.setCells(ID, ROWS.flatMap((row, r) => row.map((raw, c) => ({ c, r, raw }))));
+    setReady(true);
+    return () => workbook.removeTable(ID);
+  }, [table]);
   return (
-    <div className="sheet-page design-sheet" style={{ position: "relative", height: 420 }} data-design-sheet>
-      <div className="sheet-body" style={{ paddingTop: "var(--space-3)" }}>
-        <div className="sheet-main">
-          <div className="sheet-title-row">
-            <input className="note-page-title sheet-title" defaultValue="Summary" readOnly aria-label="The table's name" />
-            <span className="sheet-size">3 × 5</span>
-            <button type="button" className="f-pill">
-              Add a row
-            </button>
-            <button type="button" className="f-pill">
-              Copy as CSV
-            </button>
-          </div>
-          <div className="sheet-bar">
-            <span className="sheet-name-box">C3</span>
-            <span className="sheet-fx" aria-hidden>
-              fx
-            </span>
-            <input className="sheet-bar-input" defaultValue="=ROUND(B3/B2, " readOnly aria-label="What C3 holds, as typed" />
-          </div>
-          <div className="sheet-hint">
-            <span className="sheet-signature">
-              <b>ROUND</b>({FUNCTIONS.ROUND.args})<i>{FUNCTIONS.ROUND.about}</i>
-            </span>
-            <span className="sheet-point">Press a cell, or drag over several, to write it here</span>
-          </div>
-          <div className="sheet-scroll" style={{ minHeight: 0 }}>
-            <div className="sheet-plane" style={{ width: NUMW + 3 * CW, height: HEAD + ROWS.length * RH }}>
-              <div className="sheet-heads" style={{ height: HEAD }}>
-                <span className="sheet-corner" style={{ width: NUMW }} />
-                {["A", "B", "C"].map((c) => (
-                  <span key={c} className={`sheet-colhead${c === "C" ? " is-on" : ""}`} style={{ width: CW, display: "grid", placeItems: "center" }}>
-                    {c}
-                  </span>
-                ))}
-              </div>
-              {ROWS.map((row, r) => (
-                <div key={r} className="sheet-row" style={{ top: HEAD + r * RH, height: RH }}>
-                  <span className={`sheet-num${r === 2 ? " is-on" : ""}`} style={{ width: NUMW, display: "grid", placeItems: "center" }}>
-                    {r + 1}
-                  </span>
-                  {row.map((v, c) => (
-                    <div key={c} className={`sheet-cell${r === 0 ? " is-header" : ""}${r > 0 && c > 0 && v ? " is-num" : ""}${r > 0 && c > 0 && v && !(r === 3 && c === 1) ? " is-formula" : ""}`}>
-                      <span className="sheet-text">{v}</span>
-                    </div>
-                  ))}
-                </div>
-              ))}
-              <div className="sheet-reads" style={box(1, 1, 1, 2)} />
-              <div className="sheet-active" style={box(2, 2)} />
-            </div>
-          </div>
-          <div className="sheet-status">
-            <span>3 filled</span>
-            <span>Sum 148</span>
-            <span>Average 49.3333</span>
-          </div>
-        </div>
-        <aside className="sheet-side">
-          <section className="sheet-side-part">
-            <h3 className="sheet-eyebrow">
-              C3<i>a formula</i>
-            </h3>
-            <ul className="sheet-list">
-              <li>
-                <span className="sheet-chip is-reads">Summary!B2:B3</span>
-              </li>
-            </ul>
-          </section>
-          <section className="sheet-side-part">
-            <h3 className="sheet-eyebrow">
-              This table reads<i>3</i>
-            </h3>
-            <ul className="sheet-list">
-              <li>
-                <span className="sheet-chip is-formula">
-                  Parts<i>by formula</i>
-                </span>
-              </li>
-              <li>
-                <span className="sheet-chip is-wire">
-                  Feed<i>by wire · orders</i>
-                </span>
-              </li>
-              <li>
-                <span className="sheet-chip is-map">
-                  Sites<i>as pins on a map</i>
-                </span>
-              </li>
-            </ul>
-          </section>
-          <section className="sheet-side-part is-names">
-            <h3 className="sheet-eyebrow">Names a formula can use</h3>
-            <div className="sheet-names">
-              <span className="sheet-names-label">Other tables</span>
-              <span className="sheet-chip">Parts · Qty</span>
-              <span className="sheet-chip">Parts · Unit cost</span>
-              <span className="sheet-names-label">Notes and cards</span>
-              <span className="sheet-chip">Target · text</span>
-              <span className="sheet-chip">Feed · orders</span>
-            </div>
-          </section>
-        </aside>
+    <div className="design-stack">
+      <div className="chat-seg" role="group" aria-label="The panel's page">
+        {(["functions", "names", "flow", "rules", null] as const).map((p) => (
+          <button key={p ?? "none"} type="button" className="f-pill" aria-pressed={panel === p} onClick={() => setPanel(p)}>
+            {p ?? "closed"}
+          </button>
+        ))}
       </div>
-      <nav className="sheet-tabs">
-        <div className="sheet-tab-group">
-          <span className="sheet-tab-section">Inventory</span>
-          <span className="sheet-tab" style={{ display: "grid", placeItems: "center" }}>
-            Parts
+      <div className="sheet-page design-sheet" style={{ height: 520 }} data-design-sheet inert>
+        <header className="sheet-head">
+          <BackToGrid onClick={() => {}} />
+          <nav className="note-page-path">
+            <span className="note-page-crumb">Operations</span>
+            <span className="note-page-crumb">Report</span>
+          </nav>
+          <span className="sheet-title-box" data-words={table.name}>
+            <input className="sheet-title" defaultValue={table.name} readOnly aria-label="The table's name" />
           </span>
-        </div>
-        <div className="sheet-tab-group">
-          <span className="sheet-tab-section">Report</span>
-          <span className="sheet-tab is-on" style={{ display: "grid", placeItems: "center" }}>
-            Summary
+          <span className="sheet-size">5 × 6</span>
+          <span className="sheet-head-acts">
+            <span className="rich-btn is-on">
+              <MenuGlyph mark="functions" />
+            </span>
+            <span className="rich-btn">
+              <MenuGlyph mark="onGrid" />
+            </span>
           </span>
-        </div>
-      </nav>
+        </header>
+        {ready && <Sheet board="" table={table} st={st} close={() => {}} scroller={scroller} panel={panel} setPanel={setPanel} finding={false} setFinding={() => {}} take={take} start={{ c: 3, r: 3 }} />}
+      </div>
     </div>
   );
 }

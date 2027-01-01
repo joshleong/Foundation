@@ -1316,7 +1316,7 @@ body.is-connecting .cad-gizmo {
   .tray-tools:has(> [data-cad-act="parts"]) .is-look-next { display: inline-flex; }
 }
 @container tray (max-width: 320px) {
-  .tray-tools:has(.tray-count, .cad-feed-refresh, [data-cad-act="play"]) > .is-roomy { display: none; }
+  .tray-tools:has(.cad-feed-refresh, [data-cad-act="play"], .tray-count) > .is-roomy { display: none; }
 }
 @container tray (max-width: 246px) {
   .tray-tools > .is-roomy { display: none; }

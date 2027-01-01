@@ -213,6 +213,7 @@ function tableFrom(v: Rec): KeptTable | null {
     colWidths: json(v.colWidths),
     rowHeights: json(v.rowHeights),
     merges: json(v.merges),
+    freeze: json(v.freeze),
     showRows: int(v.showRows, 1, 1000) ? v.showRows : undefined,
     // how its cells look (cellformat.ts): read card by card, as anything else in the file
     cellFormat: json(v.cellFormat, 200_000),

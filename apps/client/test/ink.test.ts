@@ -119,3 +119,12 @@ test("a dense screen keeps letters a step smaller", () => {
   assert.equal(readsAs(4, 1), 4);
   assert.ok(inkLook(readsAs(3.6, 2)).words === 1 && inkLook(3.6).words < 0.7);
 });
+
+test("a cell's data bar is read from its background, and nothing else is", async () => {
+  const { barOf } = await import("../src/ink/marks");
+  assert.deepEqual(barOf("linear-gradient(to right, color(srgb 0.2 0.3 0.8 / 0.3) 46.2%, rgba(0, 0, 0, 0) 46.2%)"), { at: 0.462, fill: "color(srgb 0.2 0.3 0.8 / 0.3)" });
+  assert.deepEqual(barOf("linear-gradient(to right, rgba(30, 60, 200, 0.3) 100%, rgba(0, 0, 0, 0) 100%)"), { at: 1, fill: "rgba(30, 60, 200, 0.3)" });
+  assert.equal(barOf("linear-gradient(to right, rgba(30, 60, 200, 0.3) 0%, rgba(0, 0, 0, 0) 0%)"), null);
+  assert.equal(barOf("none"), null);
+  assert.equal(barOf("linear-gradient(rgb(0, 0, 0), rgb(255, 255, 255))"), null);
+});

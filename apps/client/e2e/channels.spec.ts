@@ -213,7 +213,7 @@ test("#/design shows the sheet and the channels, by day and by night", async () 
     await ada.locator(".design-head").getByRole("button", { name: `Switch to ${when}` }).click();
     await expect.poll(() => ada.evaluate(() => document.documentElement.classList.contains("is-night"))).toBe(when === "night");
     const section = ada.locator('[data-design-section="Sheet and channels"]');
-    await expect(section.locator("[data-design-sheet] .sheet-reads")).toHaveCount(1);
+    await expect(section.locator("[data-design-sheet] .sheet-reads")).toHaveCount(2);
     // at rest the wires are under the section's paper; lit, over the cards
     const z = await section.locator(".design-channel-wires").evaluateAll((els) => els.map((el) => getComputedStyle(el).zIndex));
     expect(z).toEqual(["-1", "5"]);
