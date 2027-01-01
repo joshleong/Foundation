@@ -1,6 +1,6 @@
 /**
  * Release notes (docs/blog/<version>.md): front-matter (version, date, title)
- * and a markdown body. Settings → Releases shows them newest first; they're
+ * and a markdown body. Settings → Updates shows them newest first; they're
  * bundled with the app (SettingsPage reads the folder with import.meta.glob),
  * so they open offline. scripts/release.mjs uses the same body for the GitHub
  * Release and the updater's notes.

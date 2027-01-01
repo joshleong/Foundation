@@ -35,7 +35,7 @@ Through [Resend](https://resend.com)'s HTTP API. It is on when three things are 
 2. `REACH_MAIL_FROM`: an address on a domain verified at Resend.
 3. The server has a public https address (`FOUNDATION_PUBLIC_URL`), so a link in an email comes back to it.
 
-An admin gives the first two in Settings → General → *The server's email* (sealed, shown as set and its last four characters at most, answered only at the server's computer), or in the server's environment. *Email me a test* sends one to that admin.
+An admin gives the first two in Settings → Notifications → *The server's email* (sealed, shown as set and its last four characters at most, answered only at the server's computer), or in the server's environment. *Email me a test* sends one to that admin.
 
 An email says who and where, with one button; a person may choose to have the words in it too. It goes only to the address its reader signs in with. *Stop these emails* works from the email without signing in, and only on a press: a mail program that opens links on its own changes nothing.
 

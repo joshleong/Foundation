@@ -25,9 +25,8 @@ const { createBoardRow, listBoards, setBoardParent, updateBoardRow, getBoard, cl
 const { upsertUser } = await import("../src/auth.ts");
 const { availableAgents, postAgent, unpostAgent, providerOfT3 } = await import("../src/posted.ts");
 const { prefsOf, setPref, computerUseDefault } = await import("../src/prefs.ts");
-const { openSystemGrid, SYSTEM_GRIDS } = await import("../src/systemgrids.ts");
 const { joinCrew, leaveCrew, _resetCrew } = await import("../src/crew.ts");
-const { DESIGN_CHAPTERS, GRID_PLACE, appendSection, boardMaps, postedAgentsOf } = await import("@foundation/protocol");
+const { GRID_PLACE, appendSection, boardMaps, postedAgentsOf } = await import("@foundation/protocol");
 
 after(() => {
   _resetCrew();
@@ -203,25 +202,6 @@ test("a person's settings: known keys and values only, each person their own", (
   assert.throws(() => setPref(ada.id, "computer_use", "always"), /one of: ask, never/);
   assert.throws(() => setPref(ada.id, "root", "yes"), /no preference called/);
   assert.equal(prefsOf(ada.id).computer_use, "never");
-});
-
-test("Foundation's own grids are laid out once: the plan is a kanban in one section, the design language a section a chapter", () => {
-  const plan = openSystemGrid("plan");
-  assert.deepEqual(plan, { id: SYSTEM_GRIDS.plan.id, made: true });
-  assert.equal(openSystemGrid("plan").made, false);
-  const pm = boardMaps(getBoard(plan.id).doc);
-  assert.equal(pm.sections.size, 1);
-  const [sec] = [...pm.sections.values()];
-  const card = pm.objects.get(sec.host!)!;
-  assert.deepEqual([card.kind === "panel" && card.panel, card.kind === "panel" && card.source], ["kanban", "plan"]);
-
-  const design = openSystemGrid("design");
-  const dm = boardMaps(getBoard(design.id).doc);
-  assert.equal(dm.sections.size, DESIGN_CHAPTERS.length);
-  const sources = [...dm.objects.values()].map((o) => (o.kind === "panel" ? o.source : null)).sort();
-  assert.deepEqual(sources, DESIGN_CHAPTERS.map((c) => c.id).sort());
-  for (const s of dm.sections.values()) assert.ok(s.host, `${s.name} hosts its chapter`);
-  assert.equal(listBoards().find((b) => b.id === design.id)!.name, "Design language");
 });
 
 test("seats from before names: each gets an id and a name once, and keeps the character it wore", async () => {

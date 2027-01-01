@@ -261,11 +261,10 @@ export function UpdatesSection() {
   const phase: UpdatePhase = u.phase === "idle" ? "current" : (u.phase as UpdatePhase);
   return (
     <section className="update-settings" aria-labelledby="update-settings-h">
-      <h2 id="update-settings-h">Updates</h2>
-      <p className="design-lede">
-        The desktop app checks for a new version a few seconds after it opens, and asks before it installs anything. Each installer is signed; one that
-        doesn’t match Foundation’s key is refused.
-      </p>
+      <div className="set-group-head">
+        <h2 id="update-settings-h">This app</h2>
+        <p>The desktop app checks for a new version a few seconds after it opens, and asks before it installs anything. An installer that isn’t signed with Foundation’s key is refused.</p>
+      </div>
       {u.phase === "idle" ? (
         <div className="update-settings-row">
           <span className="update-settings-version">{u.current ? `Foundation ${u.current}` : "Foundation in a browser"}</span>

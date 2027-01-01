@@ -17,6 +17,7 @@ import { isGridResult, matchGridTitles } from "../lib/gridSearch";
 import { openCouncil } from "../lib/councilOpen";
 import { newCharacter, openCharacterStudio } from "../lib/characterStudio";
 import { openPlanGrid } from "../plan/planLive";
+import { FLOORPLAN_URL } from "./SidePane";
 import { openArtGrid } from "../art/artLive";
 import { keys } from "../lib/keys";
 import { openSlackBoard } from "../lib/slackBoard";
@@ -271,9 +272,10 @@ export function CommandBar() {
       { id: "connect", glyph: "⌁", label: "Connect Claude Code / Codex to this grid", hint: "copies an MCP command; more in Settings → Agents", run: copyMcpCommand },
       { id: "today", glyph: "◌", label: "Today", hint: "the Shiba, your todos, the company's apps", run: () => goToday() },
       { id: "chatform", glyph: "✉", label: "Open ChatForm", hint: "channels, direct messages, threads, agents", run: () => goChat() },
-      { id: "settings", glyph: "⚙", label: "Settings", hint: "appearance, agents, avatars, the plan, releases", run: () => goSettings() },
+      { id: "settings", glyph: "⚙", label: "Settings", hint: FLOWFORM ? "appearance, agents, avatars, the plan, releases" : "appearance, notifications, agents, services, people, updates", run: () => goSettings() },
       { id: "remote-setup", glyph: "▣", label: "Set up a JetKVM for remote control", hint: "its password and Tailscale, for a JetKVM card", run: () => goSettings("remote") },
-      { id: "design", glyph: "◐", label: "Design language", hint: "tokens, type, motion, effects", run: () => goSettings("design") },
+      { id: "design", glyph: "◐", label: "Design language", hint: "tokens, type, motion, effects", run: () => (FLOWFORM ? goSettings("design") : void (window.location.hash = "#/design")) },
+      ...(!FLOWFORM ? [{ id: "floorplan", glyph: "▦", label: "App floorplan", hint: "a map of Foundation's own code", run: () => void window.open(FLOORPLAN_URL, "_blank", "noopener") }] : []),
       { id: "night", glyph: isNight() ? "☀" : "☾", label: isNight() ? "Day" : "Night", run: () => setNight(!isNight()) },
       { id: "logout", glyph: "⏻", label: "Sign out", run: async () => {
           await logout();

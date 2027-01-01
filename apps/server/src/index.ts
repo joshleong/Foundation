@@ -74,7 +74,6 @@ import { boardIdFor } from "./flowform-import.ts";
 import { bringFlowformFile, listRooms as listFlowformRooms, liveRooms, pullRoom, roomFiles, startFlowformSync } from "./flowform-live.ts";
 import { beginGrant, downloadsStatus, dropSession, fileThumb } from "./flowformfiles.ts";
 import { isPerson, requirePerson } from "./auth.ts";
-import { isSystemGridKey, openSystemGrid } from "./systemgrids.ts";
 import { connectLocal, codeSessions, codeTranscript, localSessions, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
 import { availableAgents, postAgent, seatKind, seatModel, setSeatRole, unpostAgent } from "./posted.ts";
 import { findSeat } from "./seats.ts";
@@ -84,7 +83,7 @@ import { flushTimeline, startTimeline, timelineRoutes } from "./timeline.ts";
 import { answerAsk, startMachineAsks } from "./machineasks.ts";
 import { answerAppToolAsk } from "./apptools.ts";
 import { createPlanCard, movePlanCard, readPlan, syncPlan, type NewCard } from "./plan.ts";
-import { planGridRoutes } from "./plangrid.ts";
+import { openPlanGrid, planGridRoutes } from "./plangrid.ts";
 import { artBookRoutes, startArtBooks } from "./artbooks.ts";
 import { startDigest } from "./digest.ts";
 import { boardHasChannel, buildSlackBoard, fromBridge, joinFor, setAgents, setCurator, slackLiveStatus, startSlackLive, syncChannel, type BridgeMessage } from "./slacklive.ts";
@@ -379,7 +378,7 @@ r.get("/api/boards/:id/people", (req) => {
   requireBoard(requireUser(req), req.params.id);
   return { people: boardPeople(req.params.id) };
 });
-// ---------- the plan board (docs/plan.json; Settings → Plan) ----------
+// ---------- the plan board (docs/plan.json) ----------
 
 r.get("/api/plan", (req) => {
   const u = requireUser(req);
@@ -1481,12 +1480,11 @@ r.post("/api/boards/:id/agents/remove", async (req) => {
   return { agents: unpostAgent(req.params.id, place, agent, u) };
 });
 
-// ---------- Foundation's own grids (the plan, the design language) and a person's settings ----------
+// ---------- the Plan grid, and a person's settings ----------
 
-r.post("/api/system-grids/:key", (req) => {
+r.post("/api/system-grids/plangrid", (req) => {
   requireUser(req);
-  if (!isSystemGridKey(req.params.key)) throw new HttpError(404, "No such grid");
-  return openSystemGrid(req.params.key);
+  return openPlanGrid();
 });
 
 avatarRoutes(r);

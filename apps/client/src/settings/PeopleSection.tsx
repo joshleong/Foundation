@@ -1,5 +1,5 @@
 /**
- * Settings → General → People on this server (issue #227).
+ * Settings → People (General on the Beta line) (issue #227).
  *
  * Shown to admins: everyone who has signed in to this Foundation server and
  * their server-wide role (Admin, Member, View only). The last admin on the
@@ -55,7 +55,7 @@ export function PeopleSectionView({
   const admins = (users ?? []).filter((u) => u.role === "admin").length;
   return (
     <Group
-      title={
+      heading={
         <>
           People on this server {users && <span className="set-count">{users.length}</span>}
         </>

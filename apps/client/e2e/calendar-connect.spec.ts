@@ -47,7 +47,7 @@ test("returning from sign-in keeps the invitation, calendar access is optional a
   expect(search.get("board")).toBe(id);
   expect(search.has("discard")).toBe(false);
   expect(search.has("arrive")).toBe(false);
-  await page.goto(CLIENT + "/#/settings/general");
+  await page.goto(CLIENT + "/#/settings/services");
   const settings = page.getByRole("region", { name: "Google Calendar" });
   await settings.getByRole("button", { name: "Connect Google Calendar" }).click();
   await expect(settings).toContainText("Connected as");

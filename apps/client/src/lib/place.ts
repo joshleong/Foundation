@@ -11,8 +11,21 @@
 
 import { nativeChatWindow, openChatWindow } from "../chat/window";
 
-export const SETTINGS_TABS = ["general", "agents", "avatars", "plan", "design", "services", "places", "remote", "renderer", "releases"] as const;
-export type SettingsTab = (typeof SETTINGS_TABS)[number];
+import { FLOWFORM } from "../backend/line";
+
+/**
+ * Settings' tabs, in the strip's order. The Beta line (backend/line.ts) keeps the tabs it had: most of them say "To be
+ * implemented" there, and everything else is on General.
+ */
+const TABS = ["general", "notifications", "agents", "avatars", "services", "places", "people", "releases"] as const;
+const BETA_TABS = ["general", "agents", "avatars", "plan", "design", "services", "places", "remote", "renderer", "releases"] as const;
+export type SettingsTab = (typeof TABS)[number] | (typeof BETA_TABS)[number];
+export const SETTINGS_TABS: readonly SettingsTab[] = FLOWFORM ? BETA_TABS : TABS;
+/** a page of its own that a row on a tab opens: the tab it belongs to (and that the strip shows as current) */
+export const SETTINGS_PAGES: Partial<Record<SettingsTab, SettingsTab>> = FLOWFORM ? {} : { remote: "services", renderer: "general" };
+/** where the notification settings are, and how a sentence says it */
+export const NOTIFY_TAB: SettingsTab = FLOWFORM ? "general" : "notifications";
+export const NOTIFY_WORDS = FLOWFORM ? "Settings → General" : "Settings → Notifications";
 
 /** ChatForm's tabs (`#/chat/<tab>/<rest>`; chat/ChatForm.tsx) */
 export const CHAT_TABS = ["chat", "agents", "inbox", "huddles"] as const;
@@ -38,7 +51,7 @@ export function setStartsOn(v: "today" | "grid") {
 export function placeOf(hash: string, search: string = window.location.search): Place {
   if (hash.startsWith("#/settings")) {
     const [tab = "", ...rest] = hash.slice("#/settings".length).replace(/^\//, "").split("/");
-    return { kind: "settings", tab: (SETTINGS_TABS as readonly string[]).includes(tab) ? (tab as SettingsTab) : "general", rest: rest.join("/") };
+    return { kind: "settings", tab: (SETTINGS_TABS as readonly string[]).includes(tab) || tab in SETTINGS_PAGES ? (tab as SettingsTab) : "general", rest: rest.join("/") };
   }
   if (hash === "#/chat" || hash.startsWith("#/chat/")) {
     const [tab = "", ...rest] = hash.slice("#/chat".length).replace(/^\//, "").split("/");

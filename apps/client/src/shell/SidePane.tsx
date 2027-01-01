@@ -981,7 +981,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
 /**
  * The floorplan is a map of Foundation's own code (every part, file and connection, in plain words),
  * made with the floorplan plugin and exported to `public/floorplan.html` — a static page the client
- * serves. Rebuild it after a release: see docs/floorplan.md. Linked from Settings → Plan.
+ * serves. Rebuild it after a release: see docs/floorplan.md. Opened from ⌘K.
  */
 export const FLOORPLAN_URL = "/floorplan.html";
 

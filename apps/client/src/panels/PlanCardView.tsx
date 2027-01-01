@@ -411,8 +411,8 @@ function PlanSummary({ plan, canMove, column }: { plan: Plan | null; canMove: bo
             {busy ? "Syncing…" : "↻ Sync with GitHub"}
           </button>
         )}
-        <a className="f-pill" href="#/settings/plan">
-          Settings → Plan
+        <a className="f-pill" href={`https://github.com/${plan.repo}/issues?q=label%3Aplan+is%3Aclosed`} target="_blank" rel="noopener">
+          What's done, on GitHub ↗
         </a>
       </div>
       {said && <p className="pc-said">{said}</p>}

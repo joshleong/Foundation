@@ -12,6 +12,7 @@ import { getShellState, resetShellState } from "../src/backend/gates";
 import { foundationPath, foundationTarget, legacyServerOrigins } from "../src/backend/guard";
 import { accountRole, colorOf, roomRole, toBoardRow, toBoardRows, toUserInfo } from "../src/backend/mapping";
 import { setInvoke } from "../src/backend/native";
+import { NOTIFY_TAB, SETTINGS_PAGES, SETTINGS_TABS } from "../src/lib/place";
 import { CREATE_LIVE, SURFACES, settingsSurface, tbiAction } from "../src/backend/surfaces";
 import { LOCAL_SERVER_DEFAULT, PRODUCTION_SERVER, currentServer, isLoopback, originOf, targetOf, targets } from "../src/backend/targets";
 
@@ -74,7 +75,7 @@ test("every other Foundation route answers To be implemented (501) without calli
     ["/api/search?q=x&board=b&remote=1", "GET"],
     ["/api/boards", "POST"],
     ["/api/boards/b/tools/place_file", "POST"],
-    ["/api/system-grids/plan", "POST"],
+    ["/api/system-grids/plangrid", "POST"],
     ["/api/agent", "POST"],
     ["/auth/dev", "POST"],
   ] as const) {
@@ -216,6 +217,9 @@ test("the grayed-out surfaces: every one is labelled, and Settings keeps General
   assert.equal(settingsSurface("releases"), null);
   for (const tab of ["agents", "avatars", "plan", "design", "services", "places", "renderer"]) assert.equal(settingsSurface(tab), `settings.${tab}`);
   assert.equal(settingsSurface("unknown-new-tab"), "settings.services");
+  // Foundation sorted its Settings again (2026-12-31); this line keeps the tabs it had, and says its notifications are on General
+  assert.deepEqual([...SETTINGS_TABS], ["general", "agents", "avatars", "plan", "design", "services", "places", "remote", "renderer", "releases"]);
+  assert.deepEqual([SETTINGS_PAGES, NOTIFY_TAB], [{}, "general"]);
   assert.equal(new NotImplementedError("x").message, "To be implemented");
 });
 

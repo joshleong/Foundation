@@ -3,7 +3,7 @@
 You're working on Foundation, the company brain of Form Industries: a shared grid for people, apps and agents. Josh directs.
 
 Every session:
-1. Read `SPEC.md` (status, hookups, known issues) and `DESIGN.md` (the visual contract). The plan is a kanban: `docs/plan.json`, mirrored to GitHub issues and shown in the app under Settings → Plan.
+1. Read `SPEC.md` (status, hookups, known issues) and `DESIGN.md` (the visual contract). The plan is a kanban: `docs/plan.json`, mirrored to GitHub issues and shown in the app as the Plan grid (⌘K → Open the Plan grid).
 2. `npm install && npm test && npm run typecheck`. A red build is the session.
 3. Take the top card in **Next** on the plan board (or a §7 issue that's worse); move it to Doing, then Review or Done when it's checked (`docs/plan.json`; `npm run plan:push` writes public issues and waits for Josh's word).
 4. UI: on tokens only (`packages/ui/src/tokens.css`), shown on `#/design` first, checked in day and night.

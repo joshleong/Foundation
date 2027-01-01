@@ -1,6 +1,6 @@
 /**
  * The plan board's model: docs/plan.json, bundled into the app as the local
- * copy (so Settings → Plan opens even offline), then refreshed from the
+ * copy (so the board opens even offline), then refreshed from the
  * server's file, which is where a move made in the app lands (SettingsPage).
  */
 

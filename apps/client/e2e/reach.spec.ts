@@ -56,7 +56,7 @@ test("a phone with Foundation closed is told, and a huddle's invitation says how
   const bobId = ((await (await bob.context.request.get(CLIENT + "/api/me")).json()) as { user: { id: string } }).user.id;
 
   // Settings: this device, by a press on it
-  await bob.page.goto(CLIENT + "/#/settings/general");
+  await bob.page.goto(CLIENT + "/#/settings/notifications");
   await bob.page.reload();
   const row = bob.page.getByRole("radiogroup", { name: "Tell this device while Foundation is closed" });
   await expect(row).toBeVisible({ timeout: 30_000 });

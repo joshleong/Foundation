@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The plan as a kanban, kept in step between docs/plan.json (the local copy
- * the app shows in Settings → Plan) and GitHub issues (where the team moves
+ * the app shows as the Plan grid, from ⌘K) and GitHub issues (where the team moves
  * cards). Uses the `gh` login; nothing else to install.
  *
  *   node scripts/plan.mjs push      write every card to its issue (makes missing ones), labels and milestones included
@@ -15,7 +15,7 @@
  * A commit that says "Fixes #N" closes the issue when it lands on main; the
  * next pull (or sync) moves the card to Done.
  *
- * Settings → Plan runs `sync` when an admin presses Sync with GitHub, so it
+ * The plan board in the app runs `sync` when an admin presses Sync with GitHub, so it
  * never overwrites what the team wrote on GitHub: it only sends columns that
  * were moved in the app and cards that were made there. FOUNDATION_PLAN_FILE
  * points it at another copy; FOUNDATION_GH at another gh (the tests' stand-in).
@@ -69,7 +69,7 @@ function apiAll(path) {
 }
 
 const marker = (id) => `<!-- plan:${id} -->`;
-const FOOT = "\n\n---\n_Kept in step with `docs/plan.json` (`npm run plan:push` / `plan:pull`); shown in Foundation under Settings → Plan._\n";
+const FOOT = "\n\n---\n_Kept in step with `docs/plan.json` (`npm run plan:push` / `plan:pull`); shown in Foundation as the Plan grid (⌘K)._\n";
 
 function issueBody(plan, card) {
   const ms = plan.milestones.find((m) => m.id === card.milestone);

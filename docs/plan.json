@@ -4423,7 +4423,7 @@
     {
       "issue": null,
       "id": "plan-in-the-desktop-server",
-      "title": "The installed app's server has no plan: Settings → Plan is empty there",
+      "title": "The installed app's server has no plan: the Plan grid is empty there",
       "kind": "bug",
       "milestone": "ship",
       "area": "ship",
@@ -4794,6 +4794,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-31: \"I don't like the new loading icon in foundation, I'd prefer for a procedural dot grid that is forming instead that links to the dot grid we have in foundation, have it form ripples and shapes and other things\". Built: SPEC §3, docs/evidence/2026-12-31_forming-dots/. For a person to check: how it feels in the installed app when a grid is slow to open."
+    },
+    {
+      "id": "settings-sorted",
+      "title": "Settings: every tab is something to set or connect, and Plan and Design language are out",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-31: \"Plan and design language have no meaning in foundation settings, or they are going to the same thing, can we remove them from settings, go into settings and make sure everything makes sense, clean it up and make it useful.\" Built: SPEC §3, docs/evidence/2026-12-31_settings/. For a person to check: the tabs in the installed app, and connecting Flowform, HyperForm and Google Calendar from Services once."
     }
   ]
 }

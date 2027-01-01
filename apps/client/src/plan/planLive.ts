@@ -136,7 +136,7 @@ export async function syncPlan(): Promise<string> {
   return r.summary.moved || r.summary.created ? `Synced: ${r.summary.moved} moved, ${r.summary.created} new on GitHub.` : "Synced: GitHub and the plan agree.";
 }
 
-/** ⌘K and Settings → Plan: the Plan grid (the server lays it out the first time) */
+/** ⌘K: the Plan grid (the server lays it out the first time) */
 export async function openPlanGrid() {
   try {
     const r = await api<{ id: string; made: boolean }>("/api/system-grids/plangrid", { method: "POST", json: {} });

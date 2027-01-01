@@ -349,7 +349,7 @@ async function pass(now: number) {
     }
     const once = `reach-${createHash("sha256").update(m.rows.map((r) => `${r.message_id}:${r.user_id}`).join(" ")).digest("hex").slice(0, 40)}`;
     const off = offUrl(m.user.id);
-    const body = reachMail(m.rows.map((r) => r.line), { name: "Foundation", settingsUrl: page("/#/settings/general"), offUrl: off });
+    const body = reachMail(m.rows.map((r) => r.line), { name: "Foundation", settingsUrl: page("/#/settings/notifications"), offUrl: off });
     const how = await wires.mail(m.user.email, { ...body, off }, once).catch(() => ({ ok: false, again: true }));
     for (const r of m.rows) {
       if (how.ok) run("update reach_queue set mailed_at = ? where message_id = ? and user_id = ?", now, r.message_id, r.user_id);
@@ -419,7 +419,7 @@ async function askByMail(user: UserInfo, body: Record<string, unknown>): Promise
   const known = one<{ id: string }>("select id from users where lower(email) = ?", email);
   if (known && !prefsOf(known.id).email) throw new HttpError(409, "They've turned these emails off. Ask them in ChatForm.");
   const off = known ? offUrl(known.id) : "";
-  const mail = reachMail([{ who: user.name, where: "", why: "huddle", huddle: name, url: meetingLink(board, object, user.id) }], { name: "Foundation", settingsUrl: page("/#/settings/general"), offUrl: off });
+  const mail = reachMail([{ who: user.name, where: "", why: "huddle", huddle: name, url: meetingLink(board, object, user.id) }], { name: "Foundation", settingsUrl: page("/#/settings/notifications"), offUrl: off });
   const how = await wires.mail(email, { ...mail, off }, `ask-${createHash("sha256").update(`${user.id}:${requestId}`).digest("hex").slice(0, 40)}`).catch(() => ({ ok: false, again: true }));
   audit({ actor_kind: "person", actor_id: user.id, actor_name: user.name, board_id: board, door: "http", action: "reach.ask", target: object, service: "mail", provenance: "external", decision: "allowed", result: how.ok ? "ok" : "error" });
   if (!how.ok) throw new HttpError(502, "The email didn't go. Try again in a moment.");
@@ -506,7 +506,7 @@ export function reachRoutes(r: Router) {
     if (user.role !== "admin") throw new HttpError(403, "Only an admin tries the email.");
     if (mailState() !== "ready") throw new HttpError(409, "Give the key and the from address first.");
     const off = offUrl(user.id);
-    const body = reachMail([{ who: "ChatForm", where: "", why: "direct", words: "This is what an email from ChatForm looks like.", url: page("/#/chat") }], { name: "Foundation", settingsUrl: page("/#/settings/general"), offUrl: off });
+    const body = reachMail([{ who: "ChatForm", where: "", why: "direct", words: "This is what an email from ChatForm looks like.", url: page("/#/chat") }], { name: "Foundation", settingsUrl: page("/#/settings/notifications"), offUrl: off });
     const how = await wires.mail(user.email, { ...body, subject: "ChatForm can email you", off }, `try-${randomBytes(12).toString("hex")}`).catch(() => ({ ok: false, again: true }));
     said(user, "reach.mail.test", how.ok, "mail", "one message");
     return how.ok ? { ok: true, said: `Sent to ${user.email}.` } : { ok: false, said: how.again ? "The mail service didn't answer. Try again in a moment." : "The mail service refused it: check the key, and that the from address's domain is verified there." };

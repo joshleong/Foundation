@@ -1,6 +1,6 @@
 /**
  * One interface (Josh, 2026-11-15): Settings is a place inside Foundation with the settings first;
- * the plan and the design language are grids; a grid dragged onto another becomes its child, in the
+ * every tab there is something to set or connect (2026-12-31); a grid dragged onto another becomes its child, in the
  * side menu and on the parent grid; a port under the pointer says what's on it and where it goes; the
  * server's pill is in the top bar.
  */
@@ -9,7 +9,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from "@pla
 import { mkdirSync } from "node:fs";
 import { CLIENT, FRAME, settle, waitLive } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-11-15_one-interface";
+const SHOTS = "../../docs/evidence/2026-12-31_settings";
 let ctx: BrowserContext;
 let ada: Page;
 
@@ -38,7 +38,7 @@ test("Settings is a place in the shell: the side menu stays, the settings come f
   await expect(space).toHaveAttribute("data-settings-tab", "general");
   await expect(ada.locator(".side-pane")).toBeVisible();
   await expect(ada.locator(".top-bar [data-place-tab=settings]")).toBeVisible();
-  await expect(space.locator(".settings-tab")).toHaveText(["General", "Agents", "Avatars", "Plan", "Design language", "Services", "Places", "Remote", "Renderer", "Releases"]);
+  await expect(space.locator(".settings-tab")).toHaveText(["General", "Notifications", "Agents", "Avatars", "Services", "Places", "Updates"]);
   await expect(space.locator(".settings-tab.is-current")).toHaveText("General");
   // the server this app uses is in the side menu, above Settings (2026-11-17)
   await expect(ada.locator(".side-pane [data-server-where=pane] .server-switch-pill")).toBeVisible();
@@ -54,6 +54,11 @@ test("Settings is a place in the shell: the side menu stays, the settings come f
   await expect(ada.locator("html")).not.toHaveClass(/is-night/);
   await expect(scheme.getByRole("radio", { name: "Day" })).toHaveAttribute("aria-checked", "true");
 
+  await settle(ada, 1600);
+  await ada.screenshot({ path: `${SHOTS}/settings-general-day.png` });
+
+  // Agents and Avatars are tabs of their own
+  await space.locator(".settings-tab", { hasText: "Agents" }).click();
   // what agents may do on a machine's desktop is this person's, kept by the server
   const use = space.getByRole("radiogroup", { name: "Using a machine's desktop" });
   await expect(use.getByRole("radio", { name: "Ask me on each machine" })).toHaveAttribute("aria-checked", "true");
@@ -63,11 +68,7 @@ test("Settings is a place in the shell: the side menu stays, the settings come f
   await expect.poll(async () => ((await (await ctx.request.get(`${CLIENT}/api/prefs`)).json()) as { prefs: { computer_use: string } }).prefs.computer_use).toBe("ask");
   // a setting can't be made up
   expect((await ctx.request.post(`${CLIENT}/api/prefs`, { data: { key: "computer_use", value: "always" } })).status()).toBe(400);
-  await settle(ada, 1600);
-  await ada.screenshot({ path: `${SHOTS}/settings-general-day.png` });
 
-  // Agents and Avatars are tabs of their own
-  await space.locator(".settings-tab", { hasText: "Agents" }).click();
   // 2026-11-24: Claude run by Foundation (its three ways), an MCP client of your own, and T3's agents apart
   await expect(space.locator("[data-settings-claude] [data-settings-way]")).toHaveCount(3);
   await expect(space.locator("[data-settings-mcp]")).toContainText("Connect Claude Code or another MCP client");
@@ -79,36 +80,58 @@ test("Settings is a place in the shell: the side menu stays, the settings come f
   await ada.screenshot({ path: `${SHOTS}/settings-avatars.png` });
 });
 
-test("the plan is a kanban card on a grid, the design language a grid of chapters; neither is listed among the grids", async () => {
-  await ada.locator(".settings-tab", { hasText: "Plan" }).click();
-  await expect.poll(() => boardId(ada)).toBe("foundation-plan");
-  await waitLive(ada);
-  const kinds = await state(ada, (s) => Object.values(s.panels).map((p) => `${p.panel}:${p.source}`));
-  expect(kinds).toEqual(["kanban:plan"]);
-  expect(await state(ada, (s) => Object.values(s.sections).length)).toBe(1);
-  const card = ada.locator(".hosted-app.kind-kanban [data-kanban=plan]");
-  await expect(card.locator(".kb-col")).not.toHaveCount(0);
-  await expect(card.locator(".kb-card").first()).toBeVisible({ timeout: 15_000 });
-  // the strip stays over the grid, and the grid's own tools are there: it is a grid
-  await expect(ada.locator(".settings-space.is-grid .settings-tab.is-current")).toHaveText("Plan");
-  await expect(ada.locator(".hud")).toBeVisible();
-  await settle(ada, 1500);
-  await ada.screenshot({ path: `${SHOTS}/settings-plan-grid.png` });
+test("every tab is something to set: what was moved is where it says, an old link lands on General, and People is an admin's", async ({ browser }) => {
+  const at = async (p: Page, hash: string) => {
+    await p.evaluate((h) => void (window.location.hash = h), hash);
+    return p.locator(".settings-space");
+  };
+  let space = await at(ada, "#/settings/notifications");
+  await expect(space.getByRole("radiogroup", { name: "A sound for mentions and direct messages" })).toBeVisible();
 
-  await ada.locator(".settings-tab", { hasText: "Design language" }).click();
-  await expect.poll(() => boardId(ada)).toBe("foundation-design");
-  await waitLive(ada);
-  const chapters = await state(ada, (s) => Object.values(s.panels).filter((p) => p.panel === "design").map((p) => p.source));
-  expect(chapters).toHaveLength(13);
-  expect(await state(ada, (s) => Object.values(s.sections).every((x) => !!x.host))).toBe(true);
-  await expect(ada.locator("[data-design-chapter]").first()).toBeVisible({ timeout: 15_000 });
-  await settle(ada, 2500);
-  await ada.screenshot({ path: `${SHOTS}/settings-design-grid.png` });
+  space = await at(ada, "#/settings/services");
+  await expect(space.getByRole("button", { name: "Connect Flowform" })).toBeVisible();
+  await expect(space.getByRole("button", { name: "Connect HyperForm" })).toBeVisible();
+  await settle(ada, 600);
+  await ada.screenshot({ path: `${SHOTS}/settings-services.png` });
+  // a page with no tab of its own: its row opens it, its tab stays current, and it has a way back
+  await space.locator(".set-row", { hasText: "JetKVM" }).getByRole("button", { name: "Set up" }).click();
+  await expect(space).toHaveAttribute("data-settings-tab", "remote");
+  await expect(space.locator(".settings-tab.is-current")).toHaveText("Services");
+  await space.locator(".set-back").click();
+  await expect(space).toHaveAttribute("data-settings-tab", "services");
 
-  // Foundation's own grids aren't among the grids, and leaving the tab brings back the grid that was open
-  await expect(ada.locator('.side-pane [data-grid-row^="foundation-"]')).toHaveCount(0);
-  await ada.locator(".settings-tab", { hasText: "General" }).click();
-  await expect.poll(() => boardId(ada)).toBe("company");
+  await space.locator(".settings-tab", { hasText: "Updates" }).click();
+  await expect(space.getByRole("button", { name: "Check for updates" })).toBeVisible();
+  await expect(space.locator(".releases-item").first()).toBeVisible();
+
+  // the plan and the design language left Settings (2026-12-31): an old link opens General, over the grid that was open
+  for (const old of ["plan", "design"]) await expect(await at(ada, `#/settings/${old}`)).toHaveAttribute("data-settings-tab", "general");
+  expect(await boardId(ada)).toBe("company");
+
+  // a member isn't offered People, and its address isn't a way in
+  await expect(await at(ada, "#/settings/people")).toHaveAttribute("data-settings-tab", "general");
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
+  await admin.request.post(`${CLIENT}/auth/dev`, { data: { name: "Admin Test", email: "admin@normal.dev" } });
+  const boss = await admin.newPage();
+  await boss.goto("/?rafshim#/settings/people");
+  await expect(boss.locator(".settings-tab.is-current")).toHaveText("People");
+  await expect(boss.locator('[data-person-email="ada@normal.dev"]')).toBeVisible();
+  await admin.close();
+});
+
+test("the plan and the design language open from the command bar", async () => {
+  const run = async (query: string, label: string) => {
+    await ada.keyboard.press("Control+k");
+    await ada.locator(".cmd-field input").fill(query);
+    await ada.locator(".cmd-row", { hasText: label }).first().click();
+  };
+  await ada.goto("/?board=company&rafshim#/board");
+  await waitLive(ada);
+  await run("Plan grid", "Open the Plan grid");
+  // the first time, the server lays out a card for every open one
+  await expect.poll(() => boardId(ada), { timeout: 30_000 }).toBe("foundation-plan-grid");
+  await run("Design lang", "tokens, type, motion");
+  await expect(ada).toHaveURL(/#\/design$/);
 });
 
 /**
@@ -230,7 +253,7 @@ test("#/design shows settings' rows, a grid inside a grid and the provider beads
     await p.goto("/#/design");
     const demo = p.locator("[data-design-settings]");
     await demo.scrollIntoViewIfNeeded();
-    await expect(demo.locator(".set-row")).toHaveCount(3);
+    await expect(demo.locator(".set-row")).toHaveCount(5);
     await expect(demo.locator(".provider-mark")).toHaveCount(9);
     await expect(demo.locator(".grid-link-name")).toContainText("Rim drive");
     await settle(p, 900);

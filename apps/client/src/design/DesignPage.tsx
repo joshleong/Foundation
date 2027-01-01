@@ -38,6 +38,7 @@ import { ShibaDot } from "../today/notices";
 import { ShibaTalk } from "../today/ShibaTalk";
 import { PROVIDER_NAME, ProviderMark } from "../characters/providers";
 import { Group, Row, Seg } from "../settings/SettingsSpace";
+import { ServiceState } from "../settings/ServicesTab";
 import { EgressView, type EgressState } from "../shell/EgressSettings";
 import "../panels/system-cards.css";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -2033,14 +2034,14 @@ function DesignSections() {
 
       <Section
         title="Settings, and grids inside grids"
-        note="Settings is a place inside Foundation: the side menu stays, a strip of tabs sits under the top bar, and the first tab is the settings themselves, as groups of rows on paper (the name in 13/600, what it means in mist 12, the choice at the right as a segmented pill). Plan and Design language are grids. A grid can sit inside another: in the side menu's All Grids it's a row one step in under its parent, and on the parent grid a section stands for it (a card with its name, what it holds and Open the grid). Whose model an agent is shows as a bead in the ink: Claude, ChatGPT, Kimi, DeepSeek, Gemini, Grok, Cursor, a local model."
+        note="Settings is a place inside Foundation: the side menu stays, a strip of tabs sits under the top bar, and every tab is something to set or connect, as groups of rows on paper (the name in 13/600, what it means in mist 12, the choice at the right as a segmented pill). A connection's row says its state first, a dot and a word: green when it's on, grey when it isn't. What nobody can change isn't a row. A grid can sit inside another: in the side menu's All Grids it's a row one step in under its parent, and on the parent grid a section stands for it (a card with its name, what it holds and Open the grid). Whose model an agent is shows as a bead in the ink: Claude, ChatGPT, Kimi, DeepSeek, Gemini, Grok, Cursor, a local model."
       >
         <SettingsDemo />
         <SubGridDemo />
       </Section>
       <Section
         title="People on a hosted server"
-        note="In Settings → General for admins: everyone who has signed in to this Foundation server and their server-wide role (Admin, Member, View only). The last admin on the server cannot be demoted, so the server is never locked out, and every role change is written to the tamper-evident audit log."
+        note="In Settings → People, for admins: everyone who has signed in to this Foundation server and their server-wide role (Admin, Member, View only). The last admin on the server cannot be demoted, so the server is never locked out, and every role change is written to the tamper-evident audit log."
       >
         <PeopleSectionDemo />
       </Section>
@@ -2101,7 +2102,7 @@ function DesignSections() {
         <NoteEditorDemo />
       </Section>
 
-      <Section title="Plan board" note="Settings → Plan: Foundation's own kanban, the local copy of the issues on GitHub. Columns sit on the panel well; cards are raised paper with the title in 13/600 and a meta line in dim 11: a kind dot (red bug, blue plan, amber when it waits on a person), the milestone, the area in code type and the issue number, which links to the issue (a card made here says new in amber until it's synced). Needs you reads amber, Done green. An admin drags a card to another column (the column rings blue) or picks Move to… on the opened card; a moved card keeps an amber hairline and says who moved it until it's synced. Beside the title, + New card opens a form on the panel well, and Sync with GitHub turns while it works, then says what it sent in ok green. Every column's hint takes two lines so the cards start level. Cards travel on the camera spring. Under 720 px the columns stack.">
+      <Section title="Plan board" note="A kanban card on a grid: Foundation's own plan, the local copy of the issues on GitHub. Columns sit on the panel well; cards are raised paper with the title in 13/600 and a meta line in dim 11: a kind dot (red bug, blue plan, amber when it waits on a person), the milestone, the area in code type and the issue number, which links to the issue (a card made here says new in amber until it's synced). Needs you reads amber, Done green. An admin drags a card to another column (the column rings blue) or picks Move to… on the opened card; a moved card keeps an amber hairline and says who moved it until it's synced. Beside the title, + New card opens a form on the panel well, and Sync with GitHub turns while it works, then says what it sent in ok green. Every column's hint takes two lines so the cards start level. Cards travel on the camera spring. Under 720 px the columns stack.">
         <PlanBoardDemo />
       </Section>
 
@@ -2169,13 +2170,13 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="Release notes" note="Settings → Releases: docs/blog/<version>.md, newest first. The versions run down a sticky list on the left (the current one raised paper, the one this app is built as tagged in blue); the post reads on the right at 720 px: an eyebrow with the version and date, the title in display 24, the body in mist 14/1.6 with frost headings and bold. Under 720 px the list runs across the top.">
+      <Section title="Release notes" note="Settings → Updates: docs/blog/<version>.md, newest first. The versions run down a sticky list on the left (the current one raised paper, the one this app is built as tagged in blue); the post reads on the right at 720 px: an eyebrow with the version and date, the title in display 24, the body in mist 14/1.6 with frost headings and bold. Under 720 px the list runs across the top.">
         <div className="design-releases">
           <ReleasesTab posts={DEMO_POSTS} route="" />
         </div>
       </Section>
 
-      <Section title="Release page" note="The Changes tool's first face, and what heads a post in Settings → Releases: a release drawn from its own post. A cover (the mark in pulse, the version in display 300/32, the date, THIS APP on the one running) on a wash of the accent and the agent tint over the panel well; the title in display 20/600; the post's opening paragraph as the description (mist 13/1.55); one bar cut in proportion to the post's parts in the data colours, with the counts (changes · fixes) in dim tabular 11; then each part as a tile on raised paper: its icon on a 14 % wash of its colour, its name 13/600, how many things it lists, and one sentence in mist 12. A tile opens the full notes at its part. On tokens only: white over the room on Today, ink on paper elsewhere.">
+      <Section title="Release page" note="The Changes tool's first face, and what heads a post in Settings → Updates: a release drawn from its own post. A cover (the mark in pulse, the version in display 300/32, the date, THIS APP on the one running) on a wash of the accent and the agent tint over the panel well; the title in display 20/600; the post's opening paragraph as the description (mist 13/1.55); one bar cut in proportion to the post's parts in the data colours, with the counts (changes · fixes) in dim tabular 11; then each part as a tile on raised paper: its icon on a 14 % wash of its colour, its name 13/600, how many things it lists, and one sentence in mist 12. A tile opens the full notes at its part. On tokens only: white over the room on Today, ink on paper elsewhere.">
         <ReleasePageDemo post={DEMO_POSTS[0]} />
       </Section>
 
@@ -2203,7 +2204,7 @@ function DesignSections() {
         <CardMenuDemo />
       </Section>
 
-      <Section title="Rune renderer" note="A second engine beside the web renderer (Settings → Renderer; it's this device's choice, and the web renderer is the default). While Rune draws the board, a quiet glass pill in the bottom bar says so, beside the zoom: a green dot when it's drawing, a breathing blue one while it starts, amber and Rune off when it was asked for and couldn't run (the label says why, and a toast says it once). A press opens the list of where Rune stands. In Settings the two engines are raised cards, the chosen one ringed blue; under them, whether WebGPU and the build are here, then the ledger: each part of the board with one of four words. Never violet: which engine draws is a person's choice.">
+      <Section title="Rune renderer" note="A second engine beside the web renderer (Settings → General → Renderer; it's this device's choice, and the web renderer is the default). While Rune draws the board, a quiet glass pill in the bottom bar says so, beside the zoom: a green dot when it's drawing, a breathing blue one while it starts, amber and Rune off when it was asked for and couldn't run (the label says why, and a toast says it once). A press opens the list of where Rune stands. In Settings the two engines are raised cards, the chosen one ringed blue; under them, whether WebGPU and the build are here, then the ledger: each part of the board with one of four words. Never violet: which engine draws is a person's choice.">
         <RuneDesign />
       </Section>
 
@@ -3279,7 +3280,7 @@ function SettingsDemo() {
   return (
     <div className="design-settings" data-design-settings>
       <div className="set-page">
-        <Group title="Appearance">
+        <Group heading="Appearance">
           <Row name="Colour scheme" detail="Day is paper and ink; night is greys and white.">
             <Seg
               label="Colour scheme"
@@ -3292,11 +3293,18 @@ function SettingsDemo() {
               onChange={setScheme}
             />
           </Row>
-        </Group>
-        <Group title="Cards" note="Preview paper and ink in this light.">
+          <Row name="Card paper" detail="Preview paper and ink in this light." />
           <CardPaperPicker value={paper} select={setPaper} />
         </Group>
-        <Group title="Agents on this computer" note="Nothing that runs code or spends money starts without a person.">
+        <Group heading="Your accounts" note="Yours alone. Each one asks on its own page first, and you can disconnect it here.">
+          <Row name="Flowform" detail={<ServiceState on state="Connected to flowform.example, read-only" />}>
+            <button type="button" className="f-pill">Disconnect</button>
+          </Row>
+          <Row name="HyperForm" detail={<ServiceState on={false} state="Not connected" how="The projects it hosts for you and their deploys, on your Today." />}>
+            <button type="button" className="f-pill is-accent">Connect HyperForm</button>
+          </Row>
+        </Group>
+        <Group heading="What agents may do" note="Starting a machine and running a command in one always wait for a person's press. An agent can only propose them.">
           <Row name="Using a machine's desktop" detail="An agent can drive a machine's desktop only after you allow it on that machine's card.">
             <Seg
               label="Using a machine's desktop"
@@ -3308,7 +3316,6 @@ function SettingsDemo() {
               onChange={setUse}
             />
           </Row>
-          <Row name="Starting a machine" detail="Always a person's press, from a browser." />
         </Group>
       </div>
       <div className="design-settings-side">

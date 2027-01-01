@@ -700,15 +700,15 @@ test("3. Hosted local-feature boundaries: capabilities API, 403 route guards eve
   await ada.locator(".tool-body:not([hidden]) .tool-close").click();
 });
 
-test("4. Admin People management in Settings -> General: Ada sees Ada & Kai, promotes Kai to admin, and verifies persistence", async () => {
+test("4. Admin People management in Settings -> People: Ada sees Ada & Kai, promotes Kai to admin, and verifies persistence", async () => {
   expect(adaPage && kaiPage).toBeTruthy();
   const ada = adaPage!;
   const kai = kaiPage!;
 
   await ada.evaluate(() => {
-    window.location.hash = "#/settings/general";
+    window.location.hash = "#/settings/people";
   });
-  await expect(ada.locator(".settings-space[data-settings-tab='general']")).toBeVisible();
+  await expect(ada.locator(".settings-space[data-settings-tab='people']")).toBeVisible();
 
   const adaRow = ada.locator('[data-person-email="ada@formindustries.co"]');
   const kaiRow = ada.locator('[data-person-email="kai@formindustries.co"]');
