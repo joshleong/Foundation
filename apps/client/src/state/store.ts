@@ -20,10 +20,10 @@ import { arrange, carryTo, cellAtPx, cellsUnder, firstFree, gridSpec, rectOf, sp
 import { byAge, flowBlock, Seats, standersOf, type Block, type Rect, type Stand, type Stander, type StandSide } from "../lib/marginNotes";
 import type { QuickHow, TableCopiedFrom } from "@foundation/protocol";
 import { cutOutOf, putBackOf } from "@foundation/protocol";
-import { patchCellFormats, remapCellFormats, type CellFormatPatch, type CellFormats } from "@foundation/protocol";
+import { borderCellFormats, patchCellFormats, placeCellFormats, remapCellFormats, type CellFormatPatch, type CellFormats, type EdgeKind } from "@foundation/protocol";
 import { CHECKLIST_H, CHECKLIST_W, CITY_CARD_H, CITY_CARD_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
-import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
-import { compareForSort, looksLikeHeader, passesTest, readMarks, readMerges, shiftMerges, withMerge, withoutMerges } from "@foundation/protocol";
+import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace, TableFreeze } from "@foundation/protocol";
+import { compareForSort, looksLikeHeader, passesTest, readMarks, readMerges, remapMarks, shiftMerges, TABLE_MAX_COLS, TABLE_MAX_ROWS, TABLE_SHOWN, withMerge, withoutMerges } from "@foundation/protocol";
 import { shiftRaw } from "../sheets/sheetOps";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NotePoint, type NoteSide, type NoteSize, type PanelDoc, type MarkTone, type TableFeed, type TextFont, type TextVoice, type TextFx, type TextList } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
@@ -97,6 +97,8 @@ export interface TableMeta extends ObjectBase {
   headerRow?: boolean;
   /** how its cells look, by "c,r" (protocol cellformat.ts; read with cellFormatAt) */
   cellFormat?: CellFormats;
+  /** the rows and columns kept in sight in the full-size sheet (protocol TableDoc.freeze; read with readFreeze) */
+  freeze?: TableFreeze;
 }
 
 export interface MapMeta extends ObjectBase {
@@ -3890,40 +3892,57 @@ export const setRowHeight = (id: string, r: number, px: number | null) => setSiz
 export function resizeTable(id: string, cols: number, rows: number) {
   const t = state.tables[id];
   if (!t) return;
-  cols = Math.max(1, Math.min(26, cols));
-  rows = Math.max(1, Math.min(200, rows));
+  // a table an agent or a wire made larger than a person's edit can is never cut down by asking for more
+  cols = Math.max(1, Math.min(Math.max(TABLE_MAX_COLS, t.cols), cols));
+  rows = Math.max(1, Math.min(Math.max(TABLE_MAX_ROWS, t.rows), rows));
   workbook.resize(id, cols, rows);
-  set({ tables: { ...state.tables, [id]: { ...t, cols, rows } } });
+  set({ tables: { ...state.tables, [id]: shownShort(t, { ...t, cols, rows }) } });
+}
+
+/** rows a table can gain at once before its card on the grid shows its first ones and a line for the rest */
+const CARD_ROWS = 40;
+/** a table that outgrows its card is shown short there (TableDoc.showRows); one a person has set, or that was long already, stays */
+const shownShort = (was: TableMeta, t: TableMeta): TableMeta => (t.rows > CARD_ROWS && was.rows <= CARD_ROWS && t.showRows === undefined && !t.allRows ? { ...t, showRows: TABLE_SHOWN } : t);
+
+/** room for a cell at (c, r): the table grows to hold it, never shrinks. False when it is past the largest a table can be */
+export function growTable(id: string, c: number, r: number): boolean {
+  const t = state.tables[id];
+  if (!t) return false;
+  const cols = Math.max(t.cols, c + 1);
+  const rows = Math.max(t.rows, r + 1);
+  if (cols > Math.max(TABLE_MAX_COLS, t.cols) || rows > Math.max(TABLE_MAX_ROWS, t.rows)) return false;
+  if (cols !== t.cols || rows !== t.rows) resizeTable(id, cols, rows);
+  return true;
 }
 
 // spreadsheet structural edits — formulas are rewritten by the workbook
 
 export function insertTableRows(id: string, at: number, count = 1) {
   const t = state.tables[id];
-  if (!t || t.rows + count > 200) return;
+  if (!t || t.rows + count > TABLE_MAX_ROWS) return;
   workbook.insertRows(id, at, count);
-  set({ tables: { ...state.tables, [id]: withMergesOf(remapRows({ ...t, rows: t.rows + count }, (r) => (r < at ? r : r + count)), shiftMerges(readMerges(t.merges), "row", at, count)) } });
+  set({ tables: { ...state.tables, [id]: shownShort(t, withMergesOf(remapRows({ ...t, rows: t.rows + count }, (r) => (r < at ? r : r + count), t.rows), shiftMerges(readMerges(t.merges), "row", at, count))) } });
 }
 
 export function deleteTableRows(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.rows - count < 1) return;
   workbook.deleteRows(id, at, count);
-  set({ tables: { ...state.tables, [id]: withMergesOf(remapRows({ ...t, rows: t.rows - count }, (r) => (r < at ? r : r < at + count ? null : r - count)), shiftMerges(readMerges(t.merges), "row", at, -count)) } });
+  set({ tables: { ...state.tables, [id]: withMergesOf(remapRows({ ...t, rows: t.rows - count }, (r) => (r < at ? r : r < at + count ? null : r - count), t.rows), shiftMerges(readMerges(t.merges), "row", at, -count)) } });
 }
 
 export function insertTableCols(id: string, at: number, count = 1) {
   const t = state.tables[id];
-  if (!t || t.cols + count > 26) return;
+  if (!t || t.cols + count > TABLE_MAX_COLS) return;
   workbook.insertCols(id, at, count);
-  set({ tables: { ...state.tables, [id]: withMergesOf(remapCols({ ...t, cols: t.cols + count }, (c) => (c < at ? c : c + count)), shiftMerges(readMerges(t.merges), "col", at, count)) } });
+  set({ tables: { ...state.tables, [id]: withMergesOf(remapCols({ ...t, cols: t.cols + count }, (c) => (c < at ? c : c + count), t.cols), shiftMerges(readMerges(t.merges), "col", at, count)) } });
 }
 
 export function deleteTableCols(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.cols - count < 1) return;
   workbook.deleteCols(id, at, count);
-  set({ tables: { ...state.tables, [id]: withMergesOf(remapCols({ ...t, cols: t.cols - count }, (c) => (c < at ? c : c < at + count ? null : c - count)), shiftMerges(readMerges(t.merges), "col", at, -count)) } });
+  set({ tables: { ...state.tables, [id]: withMergesOf(remapCols({ ...t, cols: t.cols - count }, (c) => (c < at ? c : c < at + count ? null : c - count), t.cols), shiftMerges(readMerges(t.merges), "col", at, -count)) } });
 }
 
 /** a table with these merges (none: the field goes) */
@@ -3932,8 +3951,16 @@ function withMergesOf(t: TableMeta, merges: CellMerge[]): TableMeta {
   return merges.length ? { ...rest, merges } : rest;
 }
 
+/** a table with these marks (none: the field goes) */
+function withMarksOf(t: TableMeta, marks: CellMark[]): TableMeta {
+  const { marks: _m, ...rest } = t;
+  return marks.length ? { ...rest, marks } : rest;
+}
+
 /** the heights a table keeps by row, moved with its rows: `to(r)` says where row `r` went, null when it went away */
-function remapRows(t: TableMeta, to: (r: number) => number | null): TableMeta {
+function remapRows(t: TableMeta, to: (r: number) => number | null, was?: number): TableMeta {
+  // rows put in or taken out (`was`: how many there were) move the rows a mark covers; rows put in another order don't
+  if (was !== undefined && t.marks) t = withMarksOf(t, remapMarks(readMarks(t.marks), "row", t.rows, was, to));
   if (t.cellFormat) t = withCellFormatsOf(t, remapCellFormats(t.cellFormat, "row", (r) => { const n = to(r); return n !== null && n < t.rows ? n : null; }));
   if (!t.rowHeights) return t;
   const out: (number | null)[] = Array.from({ length: t.rows }, () => null);
@@ -3963,17 +3990,19 @@ export function mergeTableCells(id: string, g: CellMerge, each: "all" | "rows" |
         : [g];
   let merges = withoutMerges(readMerges(t.merges), g);
   let emptied = 0;
+  const empty: Array<{ c: number; r: number; raw: string }> = [];
   for (const b of blocks) {
     merges = withMerge(merges, b);
     for (let r = b.r0; r <= b.r1; r++)
       for (let c = b.c0; c <= b.c1; c++) {
         if (c === b.c0 && r === b.r0) continue;
         if ((workbook.getCell(id, c, r)?.raw ?? "") !== "") {
-          workbook.setCell(id, c, r, "");
+          empty.push({ c, r, raw: "" });
           emptied++;
         }
       }
   }
+  workbook.setCells(id, empty);
   set({ tables: { ...state.tables, [id]: withMergesOf(t, merges) } });
   return emptied;
 }
@@ -4011,7 +4040,7 @@ function splitsMerges(t: TableMeta, axis: "row" | "col", where: (i: number) => n
  * What a table keeps by column (its types, filters and marks) moved with its columns: `to(c)` says where column `c`
  * went, null when it went away. A new column holds text, unfiltered and unmarked.
  */
-function remapCols(t: TableMeta, to: (c: number) => number | null): TableMeta {
+function remapCols(t: TableMeta, to: (c: number) => number | null, was = t.cols): TableMeta {
   const byCol = <T,>(xs: (T | null | undefined)[] | undefined): (T | null)[] | undefined => {
     if (!xs) return undefined;
     const out: (T | null)[] = Array.from({ length: t.cols }, () => null);
@@ -4027,10 +4056,7 @@ function remapCols(t: TableMeta, to: (c: number) => number | null): TableMeta {
   const colTypes = byCol(t.colTypes);
   const filters = byCol(t.filters);
   const colWidths = byCol(t.colWidths);
-  const marks = readMarks(t.marks).flatMap((m) => {
-    const col = to(m.col);
-    return col === null || col >= t.cols ? [] : [{ ...m, col }];
-  });
+  const marks = remapMarks(readMarks(t.marks), "col", t.cols, was, to);
   return { ...rest, ...(colTypes ? { colTypes } : {}), ...(filters ? { filters } : {}), ...(colWidths ? { colWidths } : {}), ...(marks.length ? { marks } : {}) };
 }
 
@@ -4049,6 +4075,44 @@ export function setCellFormat(id: string, block: { c0: number; c1: number; r0: n
   const t = state.tables[id];
   if (!t) return;
   set({ tables: { ...state.tables, [id]: withCellFormatsOf(t, patchCellFormats(t.cellFormat, block, patch)) } });
+}
+
+/** cells' looks put down whole, each its own (a paste, a fill, the format painter) */
+export function placeTableFormats(id: string, cells: Array<{ c: number; r: number; format: unknown }>) {
+  const t = state.tables[id];
+  if (!t || !cells.length) return;
+  const next = withCellFormatsOf(t, placeCellFormats(t.cellFormat, cells));
+  if (JSON.stringify(next.cellFormat) !== JSON.stringify(t.cellFormat)) set({ tables: { ...state.tables, [id]: next } });
+}
+
+/** a border on a block of cells (protocol cellformat.ts borderCellFormats) */
+export function setCellBorders(id: string, block: { c0: number; c1: number; r0: number; r1: number }, kind: EdgeKind) {
+  const t = state.tables[id];
+  if (!t) return;
+  set({ tables: { ...state.tables, [id]: withCellFormatsOf(t, borderCellFormats(t.cellFormat, block, kind)) } });
+}
+
+/** all of a table's marks at once, in the order they are tried */
+export function setTableMarks(id: string, marks: CellMark[]) {
+  const t = state.tables[id];
+  if (!t) return;
+  set({ tables: { ...state.tables, [id]: withMarksOf(t, marks) } });
+}
+
+/** the rows and columns that stay in sight in the full-size sheet; null: the header row, as a new table has it */
+export function setTableFreeze(id: string, freeze: TableFreeze | null) {
+  const t = state.tables[id];
+  if (!t) return;
+  const { freeze: _f, ...rest } = t;
+  set({ tables: { ...state.tables, [id]: freeze ? { ...rest, freeze } : rest } });
+}
+
+/** every column's filter taken off */
+export function clearTableFilters(id: string) {
+  const t = state.tables[id];
+  if (!t?.filters) return;
+  const { filters: _f, ...rest } = t;
+  set({ tables: { ...state.tables, [id]: rest } });
 }
 
 /** whether row 1 is the table's header: as a person said, else as it reads (words, no numbers) */
@@ -4092,15 +4156,17 @@ function reorderRows(id: string, from: number, order: number[]): boolean {
   const at = (r: number) => where.get(r) ?? r;
   if (splitsMerges(t, "row", at)) return false;
   const raws = order.map((r) => Array.from({ length: t.cols }, (_, c) => workbook.getCell(id, c, r)?.raw ?? ""));
+  const moved: Array<{ c: number; r: number; raw: string }> = [];
   order.forEach((was, i) => {
     const to = from + i;
     if (was === to) return;
     for (let c = 0; c < t.cols; c++) {
       const raw = raws[i][c];
       const next = raw.startsWith("=") ? shiftRaw(raw, 0, to - was) : raw;
-      if ((workbook.getCell(id, c, to)?.raw ?? "") !== next) workbook.setCell(id, c, to, next);
+      if ((workbook.getCell(id, c, to)?.raw ?? "") !== next) moved.push({ c, r: to, raw: next });
     }
   });
+  workbook.setCells(id, moved);
   const merges = readMerges(t.merges);
   const now = state.tables[id] ?? t;
   if (now.rowHeights || now.cellFormat || merges.length) set({ tables: { ...state.tables, [id]: withMergesOf(remapRows(now, at), reorderMerges(merges, "row", at)) } });
@@ -4148,14 +4214,16 @@ export function moveTableCols(id: string, at: number, count: number, to: number)
   const place = (c: number) => where.get(c) ?? c;
   if (splitsMerges(t, "col", place)) return false;
   const raws = all.map((c) => Array.from({ length: t.rows }, (_, r) => workbook.getCell(id, c, r)?.raw ?? ""));
+  const moved: Array<{ c: number; r: number; raw: string }> = [];
   all.forEach((was, i) => {
     if (was === i) return;
     for (let r = 0; r < t.rows; r++) {
       const raw = raws[i][r];
       const next = raw.startsWith("=") ? shiftRaw(raw, i - was, 0) : raw;
-      if ((workbook.getCell(id, i, r)?.raw ?? "") !== next) workbook.setCell(id, i, r, next);
+      if ((workbook.getCell(id, i, r)?.raw ?? "") !== next) moved.push({ c: i, r, raw: next });
     }
   });
+  workbook.setCells(id, moved);
   set({ tables: { ...state.tables, [id]: withMergesOf(remapCols(t, place), reorderMerges(readMerges(t.merges), "col", place)) } });
   return true;
 }

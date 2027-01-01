@@ -6,6 +6,7 @@
 
 import { CALLOUT_KINDS, bookmarkHtml, calloutHtml, pageHtml, toggleHtml, type BlockKind, type CalloutKind } from "./blocks";
 import { escapeText, inlineMarkdown } from "../utils/markdown";
+import { tableHtml } from "./noteTable";
 
 /** the blocks a person moves and turns: the surface's own children, and those inside a toggle's body */
 export function blockOf(root: HTMLElement, node: Node | null): HTMLElement | null {
@@ -110,6 +111,10 @@ export function turnInto(block: HTMLElement, kind: BlockKind, extra: { url?: str
     made = html(toggleHtml("", "", true));
     made.querySelector(".md-toggle-head")!.innerHTML = w;
     caret = made.querySelector(".md-toggle-head")!;
+  } else if (kind === "table") {
+    made = html(tableHtml());
+    caret = made.querySelector("th")!;
+    caret.innerHTML = w;
   } else if (kind === "code") {
     made = html(`<pre><code>${words && words !== "<br>" ? escapeText(block.textContent ?? "") : "\n"}</code></pre>`);
     caret = made.querySelector("code")!;
@@ -139,6 +144,8 @@ export function turnInto(block: HTMLElement, kind: BlockKind, extra: { url?: str
     if (!list.querySelector("li")) list.remove();
   } else block.replaceWith(made);
   if (caret.parentElement === null && caret !== made) made.after(caret);
+  // a table at the note's end has a line under it to go on writing in
+  if (kind === "table" && !made.nextElementSibling) lineAfter(made);
   return caret;
 }
 

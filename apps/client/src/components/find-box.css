@@ -1,0 +1,52 @@
+/* Find and replace over a table or a note full size (components/FindBox.tsx). Where it stands is its page's to say. */
+.find-box {
+  position: absolute;
+  z-index: var(--z-menu);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+  color: var(--color-frost);
+  cursor: default;
+}
+.find-box > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.find-box .rich-btn {
+  flex: none;
+  min-width: var(--h-pill);
+  height: var(--h-pill);
+}
+.find-field {
+  flex: none;
+  box-sizing: border-box;
+  width: 184px;
+  height: var(--h-pill);
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1 var(--font-sans);
+  padding: 0 var(--space-3);
+  outline: none;
+}
+.find-field::placeholder {
+  color: var(--color-dim);
+}
+.find-field:focus {
+  border-color: var(--color-pulse);
+}
+.find-count {
+  min-width: 64px;
+  text-align: center;
+  color: var(--color-dim);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
