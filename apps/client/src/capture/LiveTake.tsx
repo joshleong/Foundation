@@ -19,17 +19,18 @@ export const TAG: Record<MomentTag, { name: string; glyph: React.ReactNode }> = 
 };
 
 /** a press that can't be taken back asks once more, in its own place, then forgets it was asked */
-export function SureButton({ label, sure, glyph, className = "cb-round", onSure }: { label: string; sure: string; glyph: React.ReactNode; className?: string; onSure: () => void }) {
-  const [asked, setAsked] = useState(false);
+export function SureButton({ label, sure, glyph, className = "cb-round", onSure }: { label: string; /** the question, or what finds out whether there is one to ask */ sure: string | (() => Promise<string | null>); glyph: React.ReactNode; className?: string; onSure: () => void }) {
+  const [asked, setAsked] = useState<string | null>(null);
   useEffect(() => {
     if (!asked) return;
-    const t = window.setTimeout(() => setAsked(false), 4000);
+    const t = window.setTimeout(() => setAsked(null), 4000);
     return () => window.clearTimeout(t);
   }, [asked]);
+  const ask = async () => setAsked(typeof sure === "string" ? sure : await sure());
   return (
-    <button type="button" className={`${className}${asked ? " is-asking" : ""}`} aria-label={asked ? sure : label} data-tip={asked ? undefined : label} onBlur={() => setAsked(false)} onClick={() => (asked ? onSure() : setAsked(true))}>
+    <button type="button" className={`${className}${asked ? " is-asking" : ""}`} aria-label={asked ?? label} data-tip={asked ? undefined : label} onBlur={() => setAsked(null)} onClick={() => (asked ? onSure() : void ask())}>
       {glyph}
-      {asked && <span>{sure}</span>}
+      {asked && <span>{asked}</span>}
     </button>
   );
 }

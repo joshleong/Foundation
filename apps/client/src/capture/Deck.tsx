@@ -2,18 +2,19 @@
  * The bar pinned to the clipboard's top. At rest it is one row of marks: capture, record, record a part of the screen, meet, and on its right what
  * the clipboard opens beside itself (the room's screens, other devices). Its options unfold under it, where the four
  * starts stand as cards over what a recording is made with (2026-12-28: "the capture should be smaller icons at the
- * top until it is expanded, as well as the send as feature").
+ * top until it is expanded, as well as the send as feature"). Unfolding is one movement, the drawer's: the bar keeps its
+ * height and every button on it its place, and the marks give way to the bar's name where they stand.
  *
  * The switches only say what will be opened. The microphone, the computer's sound and the screen
  * open on a press of Record or Meeting, in this window, and the browser asks which screen first:
  * nothing of ours is moved or folded until that is answered. The camera opens on its own press,
  * to be framed, and goes with the next recording.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Drawer, fly } from "./Bits";
+import { useEffect, useState } from "react";
+import { Check, Drawer } from "./Bits";
 import { useCamera } from "./CameraPreview";
 import { COUNTDOWNS, engineFor, withChoices, type Choices } from "./choices";
-import { CaptureGlyph, CountGlyph, OptionsGlyph, MeetingGlyph, RecordAreaGlyph, SoundGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
+import { CaptureGlyph, CountGlyph, MeetingGlyph, RecordAreaGlyph, SoundGlyph, UnfoldGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
 import { LiveControls } from "./LiveTake";
 import { startSession, useLive } from "./session";
 import { ENGINE_NAME, ENGINE_NOTE, findEngines, type Engine } from "./speech";
@@ -54,17 +55,9 @@ export function Deck({ shown, native, open, onOpen, aside, canCapture, hotkey, a
   const live = useLive();
   const camera = useCamera(shown && !live);
   const [engines, setEngines] = useState<Engine[] | null>(null);
-  const deck = useRef<HTMLElement>(null);
-  // where each start's mark stood before the options opened or folded: it travels from there
-  const from = useRef(new Map<string, DOMRect>());
-  const marks = () => [...(deck.current?.querySelectorAll<HTMLElement>("[data-start]") ?? [])].map((b) => [b.dataset.start!, b.querySelector("svg")!] as const);
   useEffect(() => {
     if (shown) void findEngines().then(setEngines);
   }, [shown]);
-  useLayoutEffect(() => {
-    for (const [name, mark] of marks()) fly(mark, from.current.get(name));
-    from.current.clear();
-  }, [open]);
   if (live) return <LiveControls live={live} native={native} />;
 
   const engine = engineFor(choices, engines ?? []);
@@ -75,50 +68,47 @@ export function Deck({ shown, native, open, onOpen, aside, canCapture, hotkey, a
   };
   const nextCount = COUNTDOWNS[(COUNTDOWNS.indexOf(choices.countdown) + 1) % COUNTDOWNS.length];
   const heard = choices.mic ? (choices.sound ? "your microphone and the computer's sound" : "your microphone") : choices.sound ? "the computer's sound" : "no sound";
-  const toggle = () => {
-    from.current = new Map(marks().map(([name, mark]) => [name, mark.getBoundingClientRect()]));
-    onOpen(!open);
-  };
 
   /** the starts: marks on the bar, or cards under it; `here` says which of the two they are now */
-  const starts = (here: boolean) => {
-    const at = (name: string) => (here ? { "data-start": name } : {});
-    return (
-      <div className="cb-starts">
-        <button type="button" className="cb-start" onClick={() => (camera.off(), onCapture())} disabled={!canCapture} aria-label="Capture a picture of the screen" data-tip={open ? undefined : "Capture"} data-kbd={open || !hotkey ? undefined : "Win Shift S"} {...at("capture")} {...(here ? { "data-capture-new": "" } : {})}>
-          <CaptureGlyph size={22} />
-          <b>Capture</b>
-          <span>{hotkey ? "Win Shift S" : "A picture"}</span>
+  const starts = (here: boolean) => (
+    <div className="cb-starts">
+      <button type="button" className="cb-start" onClick={() => (camera.off(), onCapture())} disabled={!canCapture} aria-label="Capture a picture of the screen" data-tip={open ? undefined : "Capture"} data-kbd={open || !hotkey ? undefined : "Win Shift S"} {...(here ? { "data-capture-new": "" } : {})}>
+        <CaptureGlyph size={22} />
+        <b>Capture</b>
+        <span>{hotkey ? "Win Shift S" : "A picture"}</span>
+      </button>
+      <button type="button" className="cb-start is-record" onClick={() => start("video")} disabled={!canShare || !camera.ready} aria-label="Record your screen" data-tip={open ? undefined : `Record your screen, with ${heard}`} {...(here ? { "data-record": "" } : {})}>
+        <VideoGlyph size={22} />
+        <b>Record</b>
+        <span>Your screen</span>
+      </button>
+      {area && (
+        <button type="button" className="cb-start" onClick={() => start("video", true)} disabled={!canShare || !camera.ready} aria-label="Record a part of the screen" data-tip={open ? undefined : `Record a part of the screen, with ${heard}`} {...(here ? { "data-record-area": "" } : {})}>
+          <RecordAreaGlyph size={22} />
+          <b>Area</b>
+          <span>Part of it</span>
         </button>
-        <button type="button" className="cb-start is-record" onClick={() => start("video")} disabled={!canShare || !camera.ready} aria-label="Record your screen" data-tip={open ? undefined : `Record your screen, with ${heard}`} {...at("record")} {...(here ? { "data-record": "" } : {})}>
-          <VideoGlyph size={22} />
-          <b>Record</b>
-          <span>Your screen</span>
-        </button>
-        {area && (
-          <button type="button" className="cb-start" onClick={() => start("video", true)} disabled={!canShare || !camera.ready} aria-label="Record a part of the screen" data-tip={open ? undefined : `Record a part of the screen, with ${heard}`} {...at("area")} {...(here ? { "data-record-area": "" } : {})}>
-            <RecordAreaGlyph size={22} />
-            <b>Area</b>
-            <span>Part of it</span>
-          </button>
-        )}
-        <button type="button" className="cb-start" onClick={() => start("audio")} disabled={(!choices.mic && !choices.sound) || (!canShare && !choices.mic)} aria-label="Take notes on a meeting" data-tip={open ? undefined : "Meeting: notes, and what is said"} {...at("meeting")} {...(here ? { "data-meeting": "" } : {})}>
-          <MeetingGlyph size={22} />
-          <b>Meeting</b>
-          <span>Take notes</span>
-        </button>
-      </div>
-    );
-  };
+      )}
+      <button type="button" className="cb-start" onClick={() => start("audio")} disabled={(!choices.mic && !choices.sound) || (!canShare && !choices.mic)} aria-label="Take notes on a meeting" data-tip={open ? undefined : "Meeting: notes, and what is said"} {...(here ? { "data-meeting": "" } : {})}>
+        <MeetingGlyph size={22} />
+        <b>Meeting</b>
+        <span>Take notes</span>
+      </button>
+    </div>
+  );
 
   return (
-    <section ref={deck} className={`cb-deck${open ? " is-open" : ""}`} aria-label="Record">
+    <section className={`cb-deck${open ? " is-open" : ""}`} aria-label="Record">
       <div className="cb-bar">
-        {!open && starts(true)}
-        <button type="button" className={`cb-round cb-unfold${open ? " is-on" : ""}`} aria-expanded={open} aria-controls="cb-options" aria-label="Recording options" data-tip={open ? "Fold the options away" : "Recording options"} onClick={toggle}>
-          <OptionsGlyph />
+        <div className="cb-bar-at">
+          {starts(!open)}
+          <b className="cb-bar-name" aria-hidden={!open}>
+            Capture and record
+          </b>
+        </div>
+        <button type="button" className={`cb-round cb-unfold${open ? " is-on" : ""}`} aria-expanded={open} aria-controls="cb-options" aria-label="Recording options" data-tip={open ? "Fold it away" : "Unfold the recording options"} onClick={() => onOpen(!open)}>
+          <UnfoldGlyph />
         </button>
-        {open && <b className="cb-bar-name">Capture and record</b>}
         <span className="cb-gap" />
         {beside}
       </div>

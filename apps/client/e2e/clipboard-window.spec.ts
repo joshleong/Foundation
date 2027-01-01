@@ -11,6 +11,9 @@
  *    the area off and leaves the window (2026-12-30, evidence in docs/evidence/2026-12-30_record-area/);
  *  - Control is asked, followed and stopped in a section of its own that can be put away, and its history is there;
  *    what it says has a window at the bottom left (2026-12-30, evidence in docs/evidence/2026-12-31_control/);
+ *  - its options unfold in one movement, with every button on the bar in its place; its arrow puts the window away and
+ *    its cross quits, asking first where more than the clipboard would go (2026-12-31, evidence in
+ *    docs/evidence/2026-12-31_clipboard-bar/);
  *  - on the brightest desktop the words keep their contrast.
  * Evidence: docs/evidence/2026-12-28_clipboard-window/.
  */
@@ -24,6 +27,8 @@ const ROOM = "../../docs/evidence/2026-12-30_record-area";
 mkdirSync(ROOM, { recursive: true });
 const CONTROL = "../../docs/evidence/2026-12-31_control";
 mkdirSync(CONTROL, { recursive: true });
+const BAR = "../../docs/evidence/2026-12-31_clipboard-bar";
+mkdirSync(BAR, { recursive: true });
 
 type Shell = { calls: Array<[string, unknown]>; emit(event: string, payload: unknown): void; land(dropped: boolean): void };
 const shellOf = (page: Page) => page.evaluate(() => (window as unknown as { shell: Shell }).shell.calls);
@@ -68,6 +73,7 @@ async function standIn(page: Page, { night = true, glass = true, control = false
         capture_strip: () => undefined,
         clipboard_window: () => undefined,
         clipboard_room: () => undefined,
+        clipboard_quit: ({ sure }) => (sure ? null : ((window as unknown as { question?: string }).question ?? null)),
         control_runs: () => ((window as unknown as { runs?: unknown[] }).runs ??= [{ id: "1", at: 1_767_100_000_000, task: "Find last week's invoices", who: "practice", hands: "plan", state: "failed", why: "It kept trying the same thing, so it stopped.", steps: [{ t: 0.4, kind: "look", text: "Inbox" }], asks: null }]),
         control_start: ({ ask }) => ({ id: "2", at: 1_767_200_000_000, ...(ask as object), state: "running", why: null, steps: [], asks: null }),
         control_answer: () => true,
@@ -236,6 +242,80 @@ for (const night of [true, false]) {
     await shot("04_found");
     await board.getByRole("button", { name: "Send to a device" }).first().click();
     await expect(board.locator(".cb-send")).toHaveCount(0);
+  });
+}
+
+for (const night of [true, false]) {
+  const name = night ? "night" : "day";
+  test(`the options unfold in one movement, and the bar holds still, ${name}`, async ({ page }) => {
+    const board = await open(page, 440, { night });
+    await desktop(page, "picture");
+    await bring(page, "drop", ["Frame A.png", "Frame B.png"]);
+    await settle(page);
+    const press = board.getByRole("button", { name: "Recording options" });
+    for (const way of ["unfold", "fold"]) {
+      // the whole of it, a step at a time by its own clock, so a busy computer sees the same: where the bar's buttons
+      // stand, how tall the whole is, and what shows through what
+      const frames = await press.evaluate(async (button: HTMLElement) => {
+        button.click();
+        await new Promise((r) => setTimeout(r, 0));
+        const moves = document.getAnimations().filter((a) => a instanceof CSSTransition);
+        moves.forEach((a) => a.pause());
+        const seen = (what: string) => Number(getComputedStyle(document.querySelector(what)!).opacity);
+        const out: Array<{ buttons: string; bar: number; height: number; through: number; clipped: boolean }> = [];
+        for (let at = 0; at <= 400; at += 16) {
+          moves.forEach((a) => (a.currentTime = at));
+          const bar = document.querySelector(".cb-bar")!;
+          out.push({
+            buttons: [...bar.querySelectorAll(".cb-round")].map((b) => Math.round(b.getBoundingClientRect().left)).join(),
+            bar: Math.round(bar.getBoundingClientRect().height),
+            height: document.querySelector(".cb-deck")!.getBoundingClientRect().height,
+            through: Math.min(seen(".cb-bar .cb-starts"), seen(".cb-bar-name")),
+            clipped: getComputedStyle(document.querySelector("#cb-options")!).clipPath !== "none",
+          });
+        }
+        moves.forEach((a) => a.finish());
+        return out;
+      });
+      expect(new Set(frames.map((f) => `${f.buttons} ${f.bar}`)).size, way).toBe(1);
+      const steps = frames.slice(1).map((f, i) => f.height - frames[i].height);
+      expect(steps.every((d) => (way === "unfold" ? d >= -0.5 : d <= 0.5)), `${way} goes one way: ${steps.map((d) => d.toFixed(1))}`).toBe(true);
+      expect(Math.abs(frames.at(-1)!.height - frames[0].height)).toBeGreaterThan(80);
+      // the marks and the name are never read through each other, and nothing unfolding is seen under the bar's foot
+      expect(Math.max(...frames.map((f) => f.through)), way).toBeLessThan(0.1);
+      const moving = frames.filter((f) => Math.abs(f.height - frames[0].height) > 1 && Math.abs(f.height - frames.at(-1)!.height) > 1);
+      expect(moving.length, `${way}: frames seen on the way`).toBeGreaterThan(3);
+      expect(moving.every((f) => f.clipped), way).toBe(true);
+      await page.mouse.move(2, 890);
+      await settle(page);
+      await page.screenshot({ path: `${BAR}/${way === "unfold" ? "02_unfolded" : "01_at-rest"}-${name}.png`, clip: { x: 0, y: 0, width: 440, height: 420 } });
+    }
+  });
+
+  test(`the arrow puts it away, the cross quits and asks first where more would go, ${name}`, async ({ page }) => {
+    const board = await open(page, 440, { night });
+    await desktop(page, "picture");
+    await board.getByRole("button", { name: "Put the clipboard away" }).click();
+    await expect.poll(() => calls(page, "clipboard_window")).toEqual([{ show: false, tab: null, dock: false }]);
+    expect(await calls(page, "clipboard_quit")).toEqual([]);
+    // nothing else of Foundation's is open: one press
+    await board.getByRole("button", { name: "Quit Foundation" }).click();
+    await expect.poll(() => calls(page, "clipboard_quit")).toEqual([{ sure: false }]);
+    // its window is open too: it is asked, and the second press is the answer
+    await page.evaluate(() => void ((window as unknown as { question: string }).question = "Quit, and stop its server?"));
+    await board.getByRole("button", { name: "Quit Foundation" }).click();
+    const ask = board.getByRole("button", { name: "Quit, and stop its server?" });
+    await expect(ask).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${BAR}/03_asked-${name}.png`, clip: { x: 0, y: 0, width: 440, height: 120 } });
+    await page.setViewportSize({ width: 320, height: 900 });
+    expect(await board.evaluate((el) => [...el.querySelectorAll(".cw-head *")].filter((x) => x.getBoundingClientRect().right > innerWidth).length)).toBe(0);
+    // left alone, the question goes, and nothing has ended
+    await expect(ask).toHaveCount(0);
+    expect((await calls(page, "clipboard_quit")).at(-1)).toEqual({ sure: false });
+    await board.getByRole("button", { name: "Quit Foundation" }).click();
+    await ask.click();
+    await expect.poll(async () => (await calls(page, "clipboard_quit")).at(-1)).toEqual({ sure: true });
   });
 }
 

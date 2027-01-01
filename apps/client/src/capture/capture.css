@@ -398,27 +398,40 @@
 .cb-gap {
   flex: 1;
 }
+/* the marks and the bar's name share one place, as wide as the marks: nothing beside them moves when one gives way. The
+   one that goes is gone before the other comes, so they are never read through each other */
+.cb-bar-at {
+  position: relative;
+  display: flex;
+}
+.cb-bar-at > * {
+  transition:
+    opacity var(--dur-quick) var(--ease-out-soft) var(--dur-press),
+    visibility var(--dur-quick) var(--dur-press);
+}
 .cb-bar-name {
-  padding-left: var(--space-2);
+  position: absolute;
+  inset: 0;
+  padding-left: var(--space-3);
   overflow: hidden;
-  font: 600 var(--text-13) / 1 var(--font-sans);
+  font: 600 var(--text-13) / var(--h-control) var(--font-sans);
   white-space: nowrap;
   text-overflow: ellipsis;
-  animation: cb-come var(--dur-pane) var(--ease-land);
 }
-@keyframes cb-come {
-  from {
-    opacity: 0;
-    translate: var(--space-2) 0;
-  }
+.cb-deck.is-open .cb-bar .cb-starts,
+.cb-deck:not(.is-open) .cb-bar-name {
+  opacity: 0;
+  visibility: hidden;
+  transition-duration: var(--dur-press);
+  transition-delay: 0s;
 }
 
-/* it takes its height from what is in it, and gives it back: what is under it moves once, with it. While it moves,
-   what travels between the bar and a card is seen above its top edge and never under its foot */
+/* it takes its height from what is in it, and gives it back: what is under it moves once, with it. What is in it stands
+   still while its foot goes past */
 .cb-drawer {
   display: grid;
   grid-template-rows: 0fr;
-  clip-path: inset(-64px 0 0 0);
+  clip-path: inset(0);
   transition: grid-template-rows var(--dur-pane) var(--ease-land);
 }
 .cb-drawer.is-open {
@@ -511,10 +524,6 @@
     display: inline;
     font-size: var(--text-12);
   }
-}
-/* folding: the marks have gone up to the bar, and are not left here as well */
-.cb-drawer:not(.is-open) .cb-start > svg {
-  visibility: hidden;
 }
 /* the one that records is lit: white glass with the room's own shade written on it */
 .cb-start.is-record {
@@ -759,16 +768,14 @@
 .cb-round.is-on {
   background: var(--color-raise);
 }
-/* the sliders' knobs change ends when their options open */
-.cb-unfold .knob {
-  fill: var(--color-frost);
-  transition: translate var(--dur-lift) var(--ease-settle);
+/* its two points turn to face each other with what they unfolded */
+.cb-unfold path {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: scale var(--dur-pane) var(--ease-land);
 }
-.cb-unfold.is-on .knob {
-  translate: 5.2px 0;
-}
-.cb-unfold.is-on .knob.is-low {
-  translate: -5.2px 0;
+.cb-unfold.is-on path {
+  scale: 1 -1;
 }
 .cb-beside {
   position: relative;
@@ -1909,6 +1916,9 @@
 }
 .cw-head b {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: 600 var(--text-14) / 1 var(--font-display);
 }
 .cw-head img {

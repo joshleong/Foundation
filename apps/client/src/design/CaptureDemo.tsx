@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { FrameInfo, PickMode, Rect } from "../capture/clip";
 import { Check, Tabs, Well, type TabOf } from "../capture/Bits";
 import { ClipBoard, Landed } from "../capture/ClipBoard";
+import { ClipboardHead } from "../capture/ClipboardHead";
 import type { Run } from "../capture/controlRun";
 import { ControlNote } from "../capture/ControlNote";
 import { ControlPane } from "../capture/ControlPane";
@@ -119,6 +120,11 @@ function Parts({ picture }: { picture: string }) {
           </div>
         </div>
       ))}
+      <div className="clipboard-board f-room" data-width="400" data-clipboard-head-demo>
+        <div className="cb-room" />
+        {/* the tray's window, with Foundation's own open: its cross asks before both go */}
+        <ClipboardHead onOpen={nothing} onAway={nothing} onDock={nothing} onQuit={async (sure) => (sure ? null : "Quit Foundation too?")} />
+      </div>
       <div className="clipboard-board f-room">
         <div className="cb-room" />
         <div className="capture-demo-part clip is-landed">
@@ -228,7 +234,7 @@ export function CaptureDemo() {
         </figure>
       </div>
       <Parts picture={screen.url} />
-      <p className="capture-demo-words">Its parts, to press: every tab stays in reach at 560, 400 and 280 px, a check, a clip dropped somewhere that took it, and a picture held over the board.</p>
+      <p className="capture-demo-words">Its parts, to press: every tab stays in reach at 560, 400 and 280 px, a check, the tray window's first row (the arrow puts it away, the cross quits), a clip dropped somewhere that took it, and a picture held over the board.</p>
       <div className="capture-demo-row" data-capture-demo-phases>
         {(["choosing", "counting", "recording", "paused", "saving"] as const).map((phase) => (
           <div key={phase} className="cb-pill f-room">
