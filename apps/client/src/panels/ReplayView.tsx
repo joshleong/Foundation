@@ -658,7 +658,7 @@ export interface Paper {
 }
 
 /** one card as it was: a note's words, a table's cells, a picture, a CAD file's still; anything else its mark and name */
-function OldCard({ o, doc, size, scale, moment, paper }: { o: ObjectDoc; doc: Y.Doc; size: { w: number; h: number }; scale: number; moment?: MeetingMoment; paper?: Paper }) {
+export function OldCard({ o, doc, size, scale = 1, moment, paper }: { o: ObjectDoc; doc: Y.Doc; size: { w: number; h: number }; scale?: number; moment?: MeetingMoment; paper?: Paper }) {
   if (moment && o.kind === "panel" && o.panel === "huddle" && [o.id, o.transcriptOf].includes(moment.timeline.session.huddleId))
     return <PastMeeting moment={moment} transcript={!!o.transcriptOf} />;
   if (o.kind === "note") {

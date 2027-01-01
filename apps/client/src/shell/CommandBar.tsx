@@ -213,6 +213,8 @@ export function CommandBar() {
       list.push({ id: "pipeline-named", glyph: "◆", label: `Start a design pipeline: “${term}”`, hint: "Brief → Concept → CAD → Simulate → Review → Release", run: () => startPipeline(term) });
     list.push(
       { id: "present", glyph: "▶", label: "Present this grid", keys: "P", run: () => setUi({ presenting: true }) },
+      // hand control (hands/): the camera opens for this press and closes with Esc or Stop
+      ...(!FLOWFORM && activeBoard() && ui.size !== "compact" && !!navigator.mediaDevices ? [{ id: "hands", glyph: "◎", label: "Control the grid with your hands", hint: "uses the camera, on this device only; Esc stops it", run: () => void import("../hands/session").then((m) => m.startHands()) }] : []),
       { id: "company", glyph: "◉", label: "Go to the company grid", hint: "every app we run, live", run: () => void window.dispatchEvent(new CustomEvent("foundation:board", { detail: "company" })) },
       ...(!FLOWFORM && caps.loaded && caps.grids === "all" && activeBoard() && ui.role !== "viewer" ? [{ id: "meeting", glyph: "◐", label: "Set up a meeting", hint: "Start with a topic or bring a Calendar invitation", run: () => setMeetingBoard(board) }] : []),
       ...(ui.command && !FLOWFORM && caps.loaded && caps.grids === "sync" && caps.gridHuddles === "live" && canAddHuddle(board, sec) ? [{

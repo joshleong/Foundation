@@ -223,7 +223,7 @@ test("what's inside the PDF and the Word file is found, the match marked, in ⌘
     // the search pane
     await p.keyboard.press("Control+F");
     await p.locator(".search-field").fill("osterlund");
-    const srow = p.locator(".search-row", { hasText: "intake-spec.pdf" });
+    const srow = p.locator(".search-stage .search-row", { hasText: "intake-spec.pdf" });
     await expect(srow.locator(".search-row-snip mark").first()).toHaveText("Osterlund", { timeout: 8000 });
     await expect(p.locator(".search-row", { hasText: "shroud.step" })).toBeVisible(); // the STEP header's description
     await settle(p, 500);

@@ -188,6 +188,8 @@ pub fn run() {
             capture::clip_forget,
             clipboard::clipboard_window,
             clipboard::clipboard_room,
+            clipboard::clipboard_quit,
+            tucked::ready_for_update,
             control::control_start,
             control::control_stop,
             control::control_answer,
@@ -349,12 +351,31 @@ pub fn run() {
                 #[cfg(windows)]
                 chat_window::clear(app);
             }
-            // a server this app started goes when it quits, and its T3
             if let RunEvent::Exit = event {
-                app.state::<t3_here::T3Here>().0.stop();
-                local_server::shutdown(app);
+                stop_started(app);
             }
         });
+}
+
+pub(crate) fn showing(app: &tauri::AppHandle, label: &str) -> bool {
+    app.get_webview_window(label).and_then(|w| w.is_visible().ok()).unwrap_or(false)
+}
+
+/// one of Foundation's own windows is open: the main one, or ChatForm's
+pub(crate) fn window_open(app: &tauri::AppHandle) -> bool {
+    #[cfg(windows)]
+    if showing(app, chat_window::LABEL) {
+        return true;
+    }
+    showing(app, "main")
+}
+
+/// The programs this app started end: as it quits, and before an update replaces the files they run from (Windows'
+/// updater ends this process at once, past `RunEvent::Exit`).
+pub(crate) fn stop_started(app: &tauri::AppHandle) {
+    app.state::<code_sessions::CodeSessions>().0.stop();
+    app.state::<t3_here::T3Here>().0.stop();
+    local_server::shutdown(app);
 }
 
 /// Shown when another program holds the window's port (or Windows has reserved it).

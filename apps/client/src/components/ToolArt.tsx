@@ -9,7 +9,7 @@ import "./toolArt.css";
 
 export type ToolArtId = "note" | "text" | "table" | "map" | "media" | "voice" | "app" | "slack" | "huddle" | "area" | "record-area" | "video";
 /** the tools for where you are; grid, flow and free are how a section's cards lie, and the star is an empty favourites */
-export type PlaceArtId = "section" | "all" | "present" | "tools" | "neuron" | "frame" | "full" | "float" | "pin-left" | "pin-right" | "grid" | "flow" | "free" | "star";
+export type PlaceArtId = "section" | "all" | "actual" | "present" | "tools" | "neuron" | "frame" | "full" | "float" | "pin-left" | "pin-right" | "grid" | "flow" | "free" | "star";
 
 const pane = <rect x="2" y="2.8" width="12" height="10.4" rx="1.6" />;
 const corners = <path d="M2.4 5.4V3.8a1.4 1.4 0 0 1 1.4-1.4h1.6M10.6 2.4h1.6a1.4 1.4 0 0 1 1.4 1.4v1.6M13.6 10.6v1.6a1.4 1.4 0 0 1-1.4 1.4h-1.6M5.4 13.6H3.8a1.4 1.4 0 0 1-1.4-1.4v-1.6" />;
@@ -103,6 +103,12 @@ const PLACES: Record<PlaceArtId, ReactNode> = {
     <>
       <path d="M3 2h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM3 9h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1zM10 9h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z" />
       <rect className="art-accent" x="9" y="2" width="5" height="5" rx="1" />
+    </>
+  ),
+  actual: (
+    <>
+      <path d="M2.8 5.2l1.7-1.1v7.8M11 5.2l1.7-1.1v7.8" />
+      <path className="art-accent" d="M8 6.3h.01M8 10.1h.01" />
     </>
   ),
   present: <path className="art-accent" d="M4.6 3.4v9.2a.7.7 0 0 0 1.1.6l7-4.6a.7.7 0 0 0 0-1.2l-7-4.6a.7.7 0 0 0-1.1.6z" />,

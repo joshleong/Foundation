@@ -104,10 +104,12 @@ test("the top bar's right end is the tools; the bottom bar is search at the left
   await expect.poll(() => ids("bar")).toEqual(["note", "table", "media", "map", "app", "slack"]);
   expect(await ids("fav")).toEqual([]);
   // the tools for where you are change with it: the grid far out, a section in use, a card picked
-  const place = () => hud.locator("[data-place-tool]").evaluateAll((els) => els.map((e) => e.getAttribute("data-place-tool")));
+  const place = () => hud.locator('[data-tool-run="place"] [data-place-tool]').evaluateAll((els) => els.map((e) => e.getAttribute("data-place-tool")));
   await admin.keyboard.press("0");
   await settle(admin, 900);
-  expect(await place()).toEqual(["section", "all", "present"]);
+  expect(await place()).toEqual(["section"]);
+  // how the grid is looked at is a run of its own, at the pill's right and the same everywhere (2026-12-31)
+  expect(await hud.locator('[data-tool-run="view"] [data-place-tool]').evaluateAll((els) => els.map((e) => e.getAttribute("data-place-tool")))).toEqual(["all", "actual", "present"]);
   const note = await admin.evaluate(() => Object.values((window as any).__foundation.getState().notes as Record<string, { id: string }>)[0].id);
   await admin.evaluate((id) => (window as any).__foundation.setState({ focusLevel: "object", activeObjectId: id }), note);
   await admin.keyboard.press("1");
@@ -138,19 +140,19 @@ test("the top bar's right end is the tools; the bottom bar is search at the left
   await expect(admin.locator(".agents-pane")).toHaveCount(0);
 });
 
-test("search pops up right above its button; the pin moves it to the right and back; the line under it is the grid's hairline, typing or not", async () => {
+test("search opens out of the middle of the bar; the pin moves it to the right and back; the line under it is the grid's hairline, typing or not", async () => {
   await admin.locator(".hud-search").click();
   const pop = admin.locator('[data-search-mode="pop"]');
   await expect(pop).toBeVisible();
   await settle(admin, 400);
   const p = (await pop.boundingBox())!;
-  const pill = await box(admin, ".hud-search");
-  expect(p.y + p.height).toBeLessThanOrEqual(pill.y);
-  expect(pill.y - (p.y + p.height)).toBeLessThan(16);
-  expect(Math.abs(p.x - pill.x)).toBeLessThan(2);
+  // 2026-12-31: it stands where the tool pill stood, in the middle (search-stage.spec.ts has the rest)
+  const pill = await box(admin, "[data-tool-pill]");
+  expect(Math.abs(p.y + p.height - pill.y - pill.height)).toBeLessThan(2);
+  expect(Math.abs(p.x + p.width / 2 - pill.x - pill.width / 2)).toBeLessThan(2);
   await pop.locator(".search-field").fill("Foundation");
   const line = await token(admin, "--color-line");
-  expect(await css(admin, '[data-search-mode="pop"] .search-head', "border-bottom-color")).toBe(line);
+  expect(await css(admin, '[data-search-mode="pop"] .find-line', "border-top-color")).toBe(line);
   await admin.screenshot({ path: `${SHOTS}/02_search-over-the-bar.png` });
   // pinned: a floor pane at the right, the bar's window gone; the line is the same hairline while focused
   await pop.locator("[data-search-pin]").click();
