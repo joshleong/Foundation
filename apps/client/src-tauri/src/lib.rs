@@ -26,12 +26,14 @@ mod control;
 mod code_sessions;
 #[cfg(target_os = "macos")]
 mod full_screen;
+mod helper;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
 mod send;
 mod server;
 mod shell_path;
+mod t3_here;
 mod team_link;
 mod tucked;
 mod vault;
@@ -148,6 +150,7 @@ pub fn run() {
         .manage(local_server::LocalServer::default())
         .manage(local_server::MeetingModels::default())
         .manage(code_sessions::CodeSessions::default())
+        .manage(t3_here::T3Here::default())
         // the capture clipboard: the tray, the stage over a screen, Win+Shift+S (src/capture.rs)
         .manage(capture::Capture::default())
         // the clipboard's own window: its place, its size and its glass (src/clipboard.rs)
@@ -169,6 +172,7 @@ pub fn run() {
             code_sessions::code_sessions,
             code_sessions::code_session,
             code_sessions::open_code_session,
+            t3_here::t3_here,
             local_server::start_local_server,
             local_server::stop_local_server,
             capture::capture_shell,
@@ -184,6 +188,8 @@ pub fn run() {
             capture::clip_forget,
             clipboard::clipboard_window,
             clipboard::clipboard_room,
+            clipboard::clipboard_quit,
+            tucked::ready_for_update,
             control::control_start,
             control::control_stop,
             control::control_answer,
@@ -345,11 +351,31 @@ pub fn run() {
                 #[cfg(windows)]
                 chat_window::clear(app);
             }
-            // a server this app started goes when it quits
             if let RunEvent::Exit = event {
-                local_server::shutdown(app);
+                stop_started(app);
             }
         });
+}
+
+pub(crate) fn showing(app: &tauri::AppHandle, label: &str) -> bool {
+    app.get_webview_window(label).and_then(|w| w.is_visible().ok()).unwrap_or(false)
+}
+
+/// one of Foundation's own windows is open: the main one, or ChatForm's
+pub(crate) fn window_open(app: &tauri::AppHandle) -> bool {
+    #[cfg(windows)]
+    if showing(app, chat_window::LABEL) {
+        return true;
+    }
+    showing(app, "main")
+}
+
+/// The programs this app started end: as it quits, and before an update replaces the files they run from (Windows'
+/// updater ends this process at once, past `RunEvent::Exit`).
+pub(crate) fn stop_started(app: &tauri::AppHandle) {
+    app.state::<code_sessions::CodeSessions>().0.stop();
+    app.state::<t3_here::T3Here>().0.stop();
+    local_server::shutdown(app);
 }
 
 /// Shown when another program holds the window's port (or Windows has reserved it).

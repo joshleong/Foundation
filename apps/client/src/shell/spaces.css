@@ -1491,10 +1491,6 @@
 .search-pane .search-chip.is-on {
   box-shadow: none;
 }
-/* the bottom bar's search pill: its key chip keeps clear of the pill's rounded end */
-.hud-search {
-  padding-right: var(--space-4);
-}
 /* the server switch's panel, when open (server.css): in flow between the grids and the Settings band */
 /* the server's panel takes the room the menu has above the Settings band and scrolls inside it: taller than that
    room (a 900 px window, with company servers listed), its foot lay under the band where no scroll reached it */

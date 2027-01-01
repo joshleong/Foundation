@@ -5,7 +5,7 @@
  * hierarchy, I just need to bring in more of the sessions from other agents and clients").
  *
  * Two lists, one place:
- *  - **T3**: Foundation's own T3's threads (t3/T3Threads.tsx: nested, older ones folded, a right-click to archive or
+ *  - **T3**: Foundation's own T3's threads, the server's or this app's own (lib/t3.ts; t3/T3Threads.tsx: nested, older ones folded, a right-click to archive or
  *    start one). A press opens T3's tool at that thread with T3's own thread sidebar folded: this list is already it.
  *  - **By project**: every session on this computer, gathered by the repository it works in (the This computer grid,
  *    server localdev.ts): Claude Code in the desktop app and the CLI, T3 threads (Foundation's and Vision Code's),
@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { LOCAL_GRID_ID, type LocalProject, type LocalSession } from "@foundation/protocol";
 import { api } from "../lib/api";
-import { refreshAvailable, useAvailable } from "../lib/agentsAvailable";
+import { archiveT3, openingT3, useT3 } from "../lib/t3";
 import { toast } from "../state/ui";
 import { openT3At } from "../t3/open";
 import { T3Threads } from "../t3/T3Threads";
@@ -115,21 +115,18 @@ function ProjectGroup({ p, onOpenGrid }: { p: LocalProject; onOpenGrid(id: strin
 }
 
 export function SideSessions({ live, onOpenGrid, canWrite }: { live: boolean; onOpenGrid(id: string): void; canWrite: boolean }) {
-  const { t3, host } = useAvailable();
+  const { where, state: t3, host } = useT3(live);
   const [sessions, err] = useSessions(live && FLOWFORM);
   useEffect(() => {
-    if (!live) return;
-    void refreshAvailable();
-    const t = setInterval(() => void refreshAvailable(), 6000);
-    return () => clearInterval(t);
-  }, [live]);
+    if (live) openingT3();
+  }, [live, where]);
   const work = (host?.work ?? []) as unknown as T3Work[];
   const agents = useMemo(() => (host?.agents ?? []).map((a) => ({ id: a.id, name: a.name, driver: a.driver, where: a.where ?? "local", added: a.added })), [host]);
   const look = placeOf();
+  // in the app it is this person's own, whatever they may do on the grid
+  const may = canWrite || where === "app";
   const archive = (ids: string[]) =>
-    void Promise.all(ids.map((id) => api(`/api/t3host/threads/${encodeURIComponent(id)}/archive`, { method: "POST", json: {} })))
-      .then(() => refreshAvailable())
-      .catch((e: Error) => toast(e.message, "bad"));
+    void archiveT3(ids).catch((e: Error) => toast(e.message, "bad"));
   return (
     <div className="side-sessions" data-side-sessions>
       {!FLOWFORM && <CodeSessions live={live} onOpenGrid={onOpenGrid} />}
@@ -144,11 +141,11 @@ export function SideSessions({ live, onOpenGrid, canWrite }: { live: boolean; on
           work={work}
           agents={agents}
           look={look}
-          canWrite={canWrite}
-          actions={{ open: (id) => openT3At(id), startNew: canWrite ? () => openT3At() : undefined, archive: canWrite ? archive : undefined }}
+          canWrite={may}
+          actions={{ open: (id) => openT3At(id), startNew: may ? () => openT3At() : undefined, archive: may ? archive : undefined }}
         />
       ) : (
-        <p className="pane-empty ss-empty">{t3 === "running" ? "No threads in T3 yet. Ask an agent from a section, or start one in T3." : t3 === "error" ? `T3 stopped: ${host?.detail ?? "no reason given"}` : "T3 is off. Its threads list here once a person starts it."}</p>
+        <p className="pane-empty ss-empty">{t3 === "running" ? "No threads in T3 yet. Ask an agent from a section, or start one in T3." : t3 === "error" ? `T3 stopped: ${host?.detail ?? "no reason given"}` : t3 === "starting" ? "T3 is starting. Its threads list here in a moment." : where ? "T3 is off. Its threads list here once a person starts it." : "T3 runs on a person’s own computer. Open Foundation’s desktop app to have it here."}</p>
       )}
 
       {FLOWFORM && (

@@ -109,7 +109,8 @@ import { gridOutline } from "./subgrids.ts";
 import { canSeeCardFile, canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
 import { actorScope, audit, auditPress, callScope, readAudit, verifyAudit, type ScopeActor } from "./audit.ts";
 import { egressState, routeScope, serviceKind, setAllowance } from "./egress.ts";
-import { listServerUsers, requireLocalFeature, serverCapabilities, setServerUserRole, type ServerRole } from "./hosted.ts";
+import { listServerUsers, serverCapabilities, setServerUserRole, type ServerRole } from "./hosted.ts";
+import { hostedServer, requireLocalFeature } from "./localfeatures.ts";
 
 // people's grid edits go in the activity log, from the first board loaded
 startGridLog();
@@ -130,7 +131,7 @@ setCurator((o) => startRun(o));
 const r = new Router();
 registerVmRoutes(r);
 
-r.get("/api/health", () => ({ ok: true, name: "foundation", version: SERVER_VERSION, hosted: flowform.hostedServer(), at: Date.now() }));
+r.get("/api/health", () => ({ ok: true, name: "foundation", version: SERVER_VERSION, hosted: hostedServer(), at: Date.now() }));
 r.get("/api/capabilities", () => serverCapabilities());
 
 // ---------- admin people (hosted.ts) ----------
@@ -153,7 +154,7 @@ r.post("/api/admin/users/:id/role", async (req) => {
 // (`flowform` stays for the clients that read it to find the Google button: its routes sign in with this server's own Google client when it has one)
 r.get("/auth/config", (req) => {
   const doors = signInDoors(req);
-  return { google: doors.google, devLogin: doors.devLogin, flowform: doors.flowform ? { url: flowform.flowformUrl() } : undefined, invite: doors.invite, provider: googleSignIn() ? "google" : "flowform", hosted: flowform.hostedServer(), version: SERVER_VERSION, minClient: minClient() || null };
+  return { google: doors.google, devLogin: doors.devLogin, flowform: doors.flowform ? { url: flowform.flowformUrl() } : undefined, invite: doors.invite, provider: googleSignIn() ? "google" : "flowform", hosted: hostedServer(), version: SERVER_VERSION, minClient: minClient() || null };
 });
 r.get("/api/me", (req) => ({ user: userFromRequest(req) }));
 // a person's own photo (profile.ts): their own session only, an archived upload on no board; a viewer may (it writes no board: READ_POSTS)
@@ -2081,7 +2082,7 @@ server.listen(config.port, config.host, () => {
   const doors = [config.google.clientId ? "Google" : `Google through Flowform (${flowform.flowformUrl()})`, config.devLogin ? "dev login (this computer only)" : ""].filter(Boolean);
   console.log(`  sign-in            ${doors.join(" + ")}`);
   // never locked out without being told why: dev login is off unless asked for
-  if (flowform.hostedServer() && !googleSignIn()) console.log("  sign-in            NOT SET UP for this address: a hosted server needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (docs/hosting.md)");
+  if (hostedServer() && !googleSignIn()) console.log("  sign-in            NOT SET UP for this address: a hosted server needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (docs/hosting.md)");
   if (config.clientDir) console.log(`  web client         ${config.clientDir}`);
   if (!config.devLogin && !config.google.clientId) console.log("  dev login          off. To sign in by email on this computer, add FOUNDATION_DEV_LOGIN=1 to .env and restart");
   console.log(`  agent              ${rt.subscription ? "Claude Code (subscription)" : rt.subscriptionNote ? `— (${rt.subscriptionNote.split("\n")[0]})` : "—"}${rt.api ? ` · API (${rt.model})` : ""}`);

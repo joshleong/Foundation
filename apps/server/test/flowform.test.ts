@@ -50,7 +50,7 @@ process.env.FOUNDATION_ADMIN_EMAILS = "";
 
 // config reads FLOWFORM_URL at import, so import after the fake is listening
 const load = async () => {
-  const ff = await import("../src/flowform.ts");
+  const ff = { ...(await import("../src/flowform.ts")), ...(await import("../src/localfeatures.ts")) };
   const { config } = await import("../src/config.ts");
   config.flowformUrl = process.env.FLOWFORM_URL!;
   return ff;

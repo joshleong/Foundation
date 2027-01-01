@@ -9,7 +9,9 @@
     "core:default",
     "opener:default",
     "updater:allow-check",
-    "updater:allow-download-and-install",
+    "updater:allow-download",
+    "updater:allow-install",
+    "allow-ready-for-update",
     "process:allow-restart",
     "core:window:allow-set-focus",
     "core:window:allow-minimize",
@@ -28,6 +30,7 @@
     "allow-code-sessions",
     "allow-code-session",
     "allow-open-code-session",
+    "allow-t3-here",
     "allow-stop-local-server",
     "allow-browser-profiles",
     "allow-open-in-profile"

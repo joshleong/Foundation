@@ -1,5 +1,5 @@
 /**
- * The hand button, the camera and the real tracker (src/hands), on a drawn hand: the camera is a stand-in that shows an
+ * Hand control from ⌘K, the camera and the real tracker (src/hands), on a drawn hand: the camera is a stand-in that shows an
  * open hand and then one with thumb and finger together, and everything after it is what a person's camera goes through.
  * How a jointed hand is read from many sides is in test/hands.test.ts, and what a pinch then does to the grid in
  * quick.spec.ts. With a person's own hand it is still to be tried. Windows draws a pinch the tracker reads as half
@@ -50,13 +50,16 @@ test("the camera's hand is a ring on the grid, thumb and finger close it, and St
   type W = { __asked: number; __hand: string; __track?: MediaStreamTrack };
   expect(await page.evaluate(() => (window as unknown as W).__asked)).toBe(0);
 
-  const button = page.locator("[data-hands-button]");
+  const card = page.locator(".hands-card");
   // if the tracker can't start, the check says why, as the page does (a build has no source files to ask)
   if (!process.env.E2E_BUILD) await page.evaluate(async () => {
     const { onHands, handsNow } = await import(/* @vite-ignore */ "/src/hands/session.ts" as string);
     onHands(() => handsNow().message && ((window as unknown as { __why: string }).__why = handsNow().message));
   });
-  await button.click();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("with your hands");
+  await page.locator(".cmd").getByText("Control the grid with your hands").click();
+  await expect(card).toBeVisible();
   const seen = async () => ((await page.locator(".hand-cursor[data-shown]").count()) === 1 ? "a hand" : page.evaluate(() => (window as unknown as { __why?: string }).__why ?? "no hand yet"));
   await expect.poll(seen, { timeout: 60_000 }).toBe("a hand");
   const close = () => page.locator(".hand-cursor[data-shown] .hand-ring").first().evaluate((el) => Number((el as HTMLElement).style.getPropertyValue("--close")));
@@ -70,7 +73,7 @@ test("the camera's hand is a ring on the grid, thumb and finger close it, and St
   console.log("hands", { open, pinched });
 
   await page.keyboard.press("Escape");
-  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect(card).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as W).__track!.readyState)).toBe("ended");
   await expect(page.locator(".hand-cursors")).toHaveCount(0);
   expect(elsewhere).toEqual([]);

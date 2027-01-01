@@ -30,7 +30,7 @@ function madeUp(now: number): CodeSessions {
 }
 
 for (const scheme of ["dark", "light"] as const) {
-  test(`sessions from every tool, kept in step, each opening in its own app, ${scheme}`, async ({ browser }) => {
+  test(`sessions from every tool, kept in step, each opening here or in its own app, ${scheme}`, async ({ browser }) => {
     mkdirSync(SHOTS, { recursive: true });
     const p = await person(browser, "Ada Test", `ada-sessions-${scheme}@normal.dev`, "company", { colorScheme: scheme, deviceScaleFactor: 2 });
     const page = p.page;
@@ -47,6 +47,7 @@ for (const scheme of ["dark", "light"] as const) {
         convertFileSrc: (x: string) => x,
         invoke: async (cmd: string, args: { link?: string }) => {
           if (cmd === "code_sessions") return w.__looks++, w.__made;
+          if (cmd === "code_session") return JSON.stringify({ session: JSON.parse(w.__made).sessions[0], items: [], before: null, sealed: 0 });
           if (cmd === "open_code_session") return void w.__opened.push(args.link!);
           throw new Error(`no ${cmd} in this stand-in`);
         },
@@ -59,7 +60,7 @@ for (const scheme of ["dark", "light"] as const) {
     const opened = () => page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
     const shot = (name: string) => page.screenshot({ path: `${SHOTS}/${name}-${scheme}.png`, clip: { x: 0, y: 0, width: 420, height: 760 } });
 
-    // nothing is read until a person asks
+    // a person who runs nothing here is asked first (an admin's are read from the start: my-sessions.spec.ts)
     const ask = page.getByRole("button", { name: "Show sessions" });
     await expect(ask).toBeVisible();
     await settle(page, 600);
@@ -85,12 +86,25 @@ for (const scheme of ["dark", "light"] as const) {
     await house.getByRole("button", { name: "3 more" }).click();
     await expect(house.locator("[data-ss-session]")).toHaveCount(8);
 
-    // each opens in its own app: the session where the tool has a link to one, its folder where it doesn't
-    await work.locator(".ss-row").click();
-    await list.getByRole("button", { name: /Tidy the sensor readings/ }).click();
-    await list.getByRole("button", { name: /Humidity chart/ }).click();
-    await list.getByRole("button", { name: /Move the harvest log/ }).click();
+    // a press reads it here, beside the grid, and its row says which one is open
+    const first = work.locator("[data-ss-session]");
+    await first.click();
+    const read = page.locator(".session .csr");
+    await expect(read.getByRole("heading", { level: 2 })).toHaveText("Watch the vents open as it warms");
+    await expect(first).toHaveAttribute("aria-current", "true");
+    expect(await opened()).toEqual([]);
+    await first.hover();
+    await shot("03_open-here");
+    // the arrow on a row opens its own app: the session where the tool has a link to one, its folder where it doesn't
+    await work.getByRole("button", { name: /^Opens in Claude Code/ }).click();
+    for (const title of ["Tidy the sensor readings", "Humidity chart, day and night", "Move the harvest log to SQLite"]) {
+      const row = list.locator(".ss-item").filter({ hasText: title });
+      await row.hover();
+      await row.locator(".ss-out").click();
+    }
     await expect.poll(opened).toEqual(["claude://code/continue?session=local_vents-1", `codex://threads/${uuid(2)}`, `claude://resume?session=${uuid(3)}`, "devin://file/C:/Work/orchard"]);
+
+    await read.getByRole("button", { name: "Hide" }).click();
 
     // narrowed to one tool, and back
     await list.locator('[data-ss-tool="codex"]').click();

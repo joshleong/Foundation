@@ -2,9 +2,9 @@
  * One coding session, read (2026-12-31, Josh: "when we click on an agent in the city, we are able to load the chat
  * session, and details on that, his chain of thought and what he or she is working on"): what it is working on first,
  * then the conversation with its thoughts and its steps, the newest at the foot. Beside a town of sessions, and in the
- * session column on the grid. It reads; to answer one, open it in its own app.
+ * session column on the grid, where a second tab shows its agent in the city. It reads; to answer one, open it in its own app.
  */
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CODE_TOOL_NAME, codeSessionCommand, codeSessionLink, type CodeItem, type CodeSession } from "@foundation/protocol";
 import { ErrorCard } from "../components/ErrorCard";
 import { openCodeSession, useCodeSessions } from "../lib/codeSessions";
@@ -12,6 +12,7 @@ import { rowsOf, type Shows } from "../lib/codeRows";
 import { useCodeTranscript, type CodeTranscriptView } from "../lib/codeTranscript";
 import { ago } from "../panels/LocalView";
 import { openSession, setUi, toast, type SessionTab } from "../state/ui";
+import { openT3At } from "../t3/open";
 import { renderMarkdown } from "../utils/markdown";
 import { ToolMark } from "./toolMarks";
 import "./code-session-read.css";
@@ -56,11 +57,18 @@ function Thought({ text }: { text: string }) {
   );
 }
 
-/** open one beside the grid */
-export const readCodeSession = (s: CodeSession) => openSession({ id: `code:${s.tool}/${s.id}`, kind: "code", title: s.title });
+// a town is a good deal to fetch: when the tab is opened
+const AgentPlaceView = lazy(() => import("../city/AgentPlaceView").then((m) => ({ default: m.AgentPlaceView })));
+export type PlaceView = typeof AgentPlaceView;
+/** one picked in the city opens in the city */
+let toCity: string | null = null;
+
+export const codeTab = (s: Pick<CodeSession, "tool" | "id">) => `code:${s.tool}/${s.id}`;
+/** open one beside the grid: a thread of Foundation's own T3 in T3's page, any other in the session column */
+export const readCodeSession = (s: CodeSession) => (s.own ? openT3At(s.id) : openSession({ id: codeTab(s), kind: "code", title: s.title }));
 export function CodeSessionColumn({ tab }: { tab: SessionTab }) {
   const { found, off, error } = useCodeSessions(true);
-  const s = found?.sessions.find((x) => `code:${x.tool}/${x.id}` === tab.id);
+  const s = found?.sessions.find((x) => codeTab(x) === tab.id);
   const close = () => setUi({ session: null });
   if (s) return <CodeSessionRead s={s} onClose={close} closeLabel="Hide" />;
   return (
@@ -79,11 +87,14 @@ export function CodeSessionColumn({ tab }: { tab: SessionTab }) {
   );
 }
 
-export function CodeSessionRead({ s, onClose, closeLabel = "Close" }: { s: CodeSession; onClose?: () => void; closeLabel?: string }) {
-  return <CodeSessionPage s={s} view={useCodeTranscript(s)} onClose={onClose} closeLabel={closeLabel} />;
+/** `inTown`: it stands beside the town already */
+export function CodeSessionRead({ s, onClose, closeLabel = "Close", inTown }: { s: CodeSession; onClose?: () => void; closeLabel?: string; inTown?: boolean }) {
+  return <CodeSessionPage s={s} view={useCodeTranscript(s)} onClose={onClose} closeLabel={closeLabel} Place={inTown ? undefined : AgentPlaceView} />;
 }
 /** the page itself, from what was read (also on #/design, with a made-up session) */
-export function CodeSessionPage({ s, view: { talk, error, earlier }, onClose, closeLabel = "Close" }: { s: CodeSession; view: CodeTranscriptView; onClose?: () => void; closeLabel?: string }) {
+export function CodeSessionPage({ s, view: { talk, error, earlier }, onClose, closeLabel = "Close", Place, startInCity = false }: { s: CodeSession; view: CodeTranscriptView; onClose?: () => void; closeLabel?: string; Place?: PlaceView | React.ComponentType<React.ComponentProps<PlaceView>>; startInCity?: boolean }) {
+  const [inCity, setInCity] = useState(startInCity || toCity === codeTab(s));
+  useEffect(() => void (toCity = null), []);
   const [shows, setShows] = useState<Shows>("all");
   const list = useRef<HTMLDivElement>(null);
   // it stays at the foot while one is there, and where one is reading when more comes in above
@@ -97,7 +108,7 @@ export function CodeSessionPage({ s, view: { talk, error, earlier }, onClose, cl
     if (h.foot) el.scrollTop = el.scrollHeight;
     else if (h.first && h.first !== first) el.scrollTop += el.scrollHeight - h.high;
     held.current = { ...h, high: el.scrollHeight, first };
-  }, [rows, first]);
+  }, [rows, first, inCity]);
   const asked = [...(talk?.items ?? [])].reverse().find((i) => i.kind === "user");
   const last = [...(talk?.items ?? [])].reverse().find((i) => i.kind === "tool");
   const link = codeSessionLink(s);
@@ -137,7 +148,14 @@ export function CodeSessionPage({ s, view: { talk, error, earlier }, onClose, cl
             </a>
           )}
         </div>
+        {Place && <CityTabs first="Session" inCity={inCity} onChange={setInCity} />}
       </header>
+      {Place && inCity ? (
+        <Suspense fallback={<p className="csr-dim csr-coming">Opening the city…</p>}>
+          <Place s={s} onPick={(x) => ((toCity = codeTab(x)), readCodeSession(x))} />
+        </Suspense>
+      ) : (
+        <>
       {talk && (asked || talk.plan) && (
         <section className="csr-now" aria-label="Working on">
           <h3>
@@ -219,6 +237,22 @@ export function CodeSessionPage({ s, view: { talk, error, earlier }, onClose, cl
           </p>
         )}
       </div>
+        </>
+      )}
     </article>
+  );
+}
+
+/** what one reads and where its agent is: the session column's two tabs, and T3's */
+export function CityTabs({ first, inCity, onChange }: { first: string; inCity: boolean; onChange: (inCity: boolean) => void }) {
+  return (
+    <div className="csr-tabs" role="group" aria-label="What to look at">
+      <button type="button" aria-pressed={!inCity} onClick={() => onChange(false)}>
+        {first}
+      </button>
+      <button type="button" aria-pressed={inCity} onClick={() => onChange(true)} data-city-tab>
+        In the city
+      </button>
+    </div>
   );
 }

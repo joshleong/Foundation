@@ -46,7 +46,7 @@ import { boardMaps, logActivity, MACHINE_DISTROS, machineName, type MachineState
 import { editBoard, getBoard } from "./boards.ts";
 import { one } from "./db.ts";
 import { config } from "./config.ts";
-import { localFeatureAllowed, requireLocalFeature } from "./hosted.ts";
+import { localFeatureAllowed, requireLocalFeature } from "./localfeatures.ts";
 import { HttpError } from "./http.ts";
 
 // ---------- engines ----------

@@ -4,9 +4,9 @@
  * favorite picked tools portion on the right, and a dynamic contextual tool section on the left that adapts depending
  * on what level you are zoomed in on, and what you are selecting on the canvas as well").
  *
- * Three runs on one pill, drawn by GridToolbar.tsx:
+ * Four runs on one pill, drawn by GridToolbar.tsx:
  *
- *   [ what fits what you have: the level you're at, what's picked ] | [ the bar: what you add ] | [ your favourites ]
+ *   [ what fits what you have: the level you're at, what's picked ] | [ the bar: what you add ] | [ your favourites ] | [ the view ]
  *
  * The bar and the favourites are this person's, kept on this computer (localStorage), each a list of `ToolId`s; the
  * bar starts as `DEFAULT_BAR`. What's on the left is worked out from the place, never stored (`contextTools`).
@@ -15,6 +15,7 @@
 
 import { useSyncExternalStore } from "react";
 import { addSectionAs } from "../components/SectionStartPicker";
+import { FLOWFORM } from "../backend/line";
 import { toggleFullscreen } from "../lib/cardUse";
 import { sectionStartDefault } from "../lib/sectionStart";
 import { openNeuron } from "../neuron/open";
@@ -212,7 +213,12 @@ export function contextTools(p: ToolPlace): PlaceTool[] {
   }
   return [
     ...(p.viewer ? [] : [{ id: "section", label: "A new section, beside the one in use", glyph: "⊕", run: () => void addSectionAs(p.sectionId, "right", sectionStartDefault()) }]),
-    { id: "all", label: "See the whole grid", glyph: "▦", run: () => requestSnap({ kind: "all" }) },
-    { id: "present", label: "Present", glyph: "▷", run: () => setUi({ presenting: true }) },
+    ...(FLOWFORM ? [seeAll, present] : []),
   ];
 }
+
+const seeAll: PlaceTool = { id: "all", label: "See the whole grid", glyph: "▦", run: () => requestSnap({ kind: "all" }) };
+const present: PlaceTool = { id: "present", label: "Present", glyph: "▷", run: () => setUi({ presenting: true }) };
+
+/** how the grid is looked at: a run of its own, the same at every level and for a viewer too */
+export const viewTools = (zoomTo100: () => void): PlaceTool[] => [seeAll, { id: "actual", label: "Zoom to 100%", glyph: "⊙", run: zoomTo100 }, present];

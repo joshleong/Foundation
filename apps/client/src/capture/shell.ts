@@ -59,6 +59,11 @@ export const setHotkey = (on: boolean) => invoke<void>("capture_set_hotkey", { o
 /** `tab`: the one it opens on. `dock`: back down the screen's right side, as wide as it first was */
 export const showClipboardWindow = (show: boolean, tab?: string, dock = false) => invoke<void>("clipboard_window", { show, tab: tab ?? null, dock });
 /**
+ * Close the clipboard for good: Foundation leaves the tray and ends. Where a window or a server of Foundation's would go
+ * with it, nothing ends and the answer is what to ask; `sure` is the person's yes to that.
+ */
+export const quitClipboard = (sure: boolean) => invoke<string | null>("clipboard_quit", { sure });
+/**
  * The clipboard's own window grows for what is about to be shown in it, and goes back to where it stood with null.
  * `unseen` keeps it out of recordings. In any other window, and in a page with no shell, it does nothing.
  */

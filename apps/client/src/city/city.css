@@ -1108,3 +1108,91 @@
 .town-ground[data-near="2"] .town-tags small {
   display: none;
 }
+
+/* where one agent is: the town kept on it, in a column (AgentPlaceView.tsx) */
+.city-within.is-alone {
+  display: block;
+}
+.is-alone .city-stage {
+  height: 100%;
+}
+.is-alone .city-bar.town-turns {
+  right: 50%;
+  bottom: var(--space-4);
+  translate: 50% 0;
+}
+.is-alone .city-bar button {
+  height: 26px;
+  padding: 0 var(--space-4);
+  font-size: var(--text-12);
+  white-space: nowrap;
+}
+/* one name among the figures: the one it is kept on */
+.is-alone .town-tags > span:not(.is-on, .town-sign) {
+  display: none;
+}
+.is-alone .town-tags > .is-on {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  text-shadow: none;
+}
+.agent-place {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-5) 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.5 var(--font-sans);
+}
+.agent-place > * {
+  flex: none;
+}
+.agent-place > :is(header, h4, p, .csr-do) {
+  margin-inline: var(--space-5);
+}
+.agent-place :is(h3, h4, p) {
+  margin-block: 0;
+}
+.agent-place h3 {
+  font: 600 var(--text-16) / 1.25 var(--font-sans);
+}
+.agent-place h4 {
+  margin-top: var(--space-6);
+  font: 600 var(--text-13) / 1.3 var(--font-sans);
+}
+.agent-place-town {
+  height: clamp(280px, 52vh, 620px);
+  margin-top: var(--space-4);
+}
+.agent-place .ss-list {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-3);
+  list-style: none;
+}
+.t3-in-city {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.t3-in-city-head {
+  display: flex;
+  flex: none;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-5) var(--space-5) 0;
+}
+.t3-in-city-head h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: 600 var(--text-16) / 1.25 var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
