@@ -4758,6 +4758,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-30: \"go back to a simpler design for each icon in the style of the rest of foundation, and just animate them slightly with a pop of color and a tag to indicate what they do that floats above it\". Built: SPEC §3, docs/evidence/2026-12-30_bar-icons/. For a person to decide: whether a section's own Grid, Flow and Free switch should lose its small models too."
+    },
+    {
+      "id": "search-stage",
+      "title": "Search over the grid, large, with cards drawn as themselves; the bottom bar sorted",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-31: \"make it a great search experience that the search box becomes large up into the middle menu\", with the grid faded, suggestions over the field and results \"as visual as they are in the grid\". The view is a section of its own on the middle bar, hand control moved to the command bar, the council is last at the right. Built: SPEC §3, docs/evidence/2026-12-31_search-stage/. Next: a picture for maps and apps."
     }
   ]
 }

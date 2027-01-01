@@ -29,7 +29,7 @@ for (const when of ["day", "night"] as const) {
     await shot("rest");
     const buttons = pill.locator(".tool-btn:has(.tool-icon)");
     const n = await buttons.count();
-    expect(n).toBe(10);
+    expect(n).toBe(11);
     const tag = page.locator(".f-tip.is-on.is-tag");
     for (let i = 0; i < n; i++) {
       const rest = await accent(page, i);

@@ -281,13 +281,13 @@ export function ChatServerDemo() {
         <div className="chat-demo-bar">
           <ChatServerNoteView server={chatServerName(FORM_CHAT_SERVER.origin)} who="Josh Leong" />
         </div>
-        <p className="chat-demo-cap" style={{ marginTop: "var(--space-6)" }}>
+        <p className="chat-demo-cap is-apart">
           Settings · ChatForm on Foundation's server
         </p>
         <div className="chat-server-demo-card is-rows set-rows">
           <ChatServerSettingView current="" foundation="localhost:4410" remembered={[FORM_CHAT_SERVER, { origin: "http://localhost:4420" }]} onUse={noop} initialDraft="" />
         </div>
-        <p className="chat-demo-cap" style={{ marginTop: "var(--space-6)" }}>
+        <p className="chat-demo-cap is-apart">
           Settings · on a chat server
         </p>
         <div className="chat-server-demo-card is-rows set-rows">

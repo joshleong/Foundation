@@ -32,17 +32,17 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
       await settle(page, 800);
 
       const field = page.locator(".search-field");
-      const next = page.locator(".search-pane .is-next");
+      const next = page.locator(".search-stage .is-next");
       const find = async (words: string) => {
         await page.keyboard.press("ControlOrMeta+f");
         await expect(field).toBeFocused();
         await field.fill(words);
       };
-      const rows = page.locator(".search-row");
+      const rows = page.locator(".find-tile");
 
       await find("quoin");
       await expect(rows).toHaveCount(2);
-      const order = await rows.evaluateAll((els) => els.map((e) => e.querySelector(".search-row-title")!.textContent));
+      const order = await rows.evaluateAll((els) => els.map((e) => e.querySelector(".find-name")!.textContent));
       expect([...order].sort()).toEqual(["Quoin first", "Quoin second"]);
       const idOf = (title: string | null) => (title === "Quoin first" ? one : two);
       await expect(next).toContainText(order[0]!);
@@ -54,9 +54,9 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
       await page.keyboard.press("ArrowUp");
       await expect(next).toContainText(order[1]!);
       await expect(field).toBeFocused();
-      await page.locator(".search-pane").screenshot({ path: `../../docs/evidence/2026-12-21_search-keys/arrows-${name.toLowerCase()}.png` });
+      await page.locator(".search-stage").screenshot({ path: `../../docs/evidence/2026-12-21_search-keys/arrows-${name.toLowerCase()}.png` });
       await page.keyboard.press("Enter");
-      await expect(page.locator(".search-pane")).toHaveCount(0);
+      await expect(page.locator(".search-stage")).toHaveCount(0);
       await expect.poll(() => at(page)).toBe(idOf(order[1]));
 
       // the words before are still on screen, and Enter comes at once: it waits for these words' own results
@@ -65,7 +65,7 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
       await field.fill("sprag");
       await page.keyboard.press("Enter");
       await expect.poll(() => at(page)).toBe(other);
-      await expect(page.locator(".search-pane")).toHaveCount(0);
+      await expect(page.locator(".search-stage")).toHaveCount(0);
 
       await find("quoin");
       await expect(rows).toHaveCount(2);
@@ -73,7 +73,7 @@ for (const [name, engine] of [["Chromium", chromium], ["WebKit", webkit]] as con
       await page.keyboard.press("Enter");
       await expect.poll(() => at(page)).toBe(idOf(order[0]));
       await page.keyboard.press("Escape");
-      await expect(page.locator(".search-pane")).toHaveCount(0);
+      await expect(page.locator(".search-stage")).toHaveCount(0);
     } finally {
       await browser.close();
     }

@@ -1,0 +1,307 @@
+/* Search over the grid (SearchStage.tsx): the tool pill swells into it, its field where the pill stood. */
+.search-shade {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-hud);
+}
+.search-shade::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-void);
+  opacity: 0.5;
+  transition: opacity var(--dur-pane) var(--ease-out-soft);
+}
+.search-shade[data-deep]::before {
+  opacity: 0.82;
+}
+.search-stage {
+  --stage-bottom: calc(var(--council-clearance) + min(52px, 100 * var(--council-clearance)));
+  position: absolute;
+  z-index: var(--z-search-pop);
+  inset-inline: 0;
+  bottom: var(--stage-bottom);
+  margin-inline: auto;
+  width: min(940px, 100%);
+  max-height: min(680px, calc(100dvh - var(--hud-top) - var(--hud-bottom) - var(--stage-bottom) - 2 * var(--space-5)));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-pane);
+  background: var(--color-void);
+  box-shadow:
+    var(--shadow-lift),
+    0 0 0 1px var(--color-line-strong);
+  color: var(--color-frost);
+  animation: search-stage-in var(--dur-pane) var(--ease-land);
+}
+/* with words it keeps one height, so the results don't push the edge about as they come */
+.search-stage:has([data-found]) {
+  height: 680px;
+}
+@keyframes search-stage-in {
+  from {
+    clip-path: inset(calc(100% - 44px) calc(50% - var(--from-w) / 2) 0 round 22px);
+  }
+  to {
+    clip-path: inset(0 round 8px);
+  }
+}
+/* the pill has become the field, unless a huddle's tray shares the dock: then Search stands over both */
+.hud:has(.search-stage) .tool-pill {
+  visibility: hidden;
+}
+.hud:has(.search-stage):has(.huddle-tray.is-docked) .tool-pill {
+  visibility: visible;
+}
+.hud:has(.huddle-tray.is-docked) .search-stage {
+  --stage-bottom: calc(var(--council-clearance) + 56px);
+}
+/* a short window holds one layer over the bar: the council steps out (shell.css), and Search takes its room */
+@media (max-height: 560px) {
+  .hud .search-stage {
+    --stage-bottom: 0px;
+  }
+}
+/* a result in the hand: the whole grid is there to put it on */
+.search-stage {
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+body.is-dragging-hit .search-stage,
+body.is-dragging-hit .search-shade::before {
+  opacity: 0;
+}
+body.is-dragging-hit :is(.search-stage, .search-shade) {
+  pointer-events: none;
+}
+
+.find-line {
+  flex: none;
+  order: 9;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 60px;
+  padding-inline: var(--space-5) var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+.find-line > svg {
+  flex: none;
+  color: var(--color-mist);
+}
+.find-line .search-field {
+  height: 100%;
+  font-size: var(--text-20);
+  letter-spacing: -0.01em;
+}
+.find-line .search-field::placeholder {
+  color: var(--color-dim);
+}
+.search-stage .search-filters {
+  flex: none;
+  padding: var(--space-4) var(--space-5) var(--space-3);
+}
+.search-stage .search-chip {
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+.search-stage .search-chip.is-on {
+  box-shadow: none;
+}
+
+.find-results {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-4);
+  padding: var(--space-3) var(--space-5) var(--space-5);
+  container: find / inline-size;
+}
+.find-results[hidden] {
+  display: none;
+}
+.find-none {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-7) var(--space-5);
+  color: var(--color-mist);
+  font: 400 var(--text-14) / 1.5 var(--font-sans);
+  text-align: center;
+}
+.find-none p {
+  margin: 0;
+}
+.find-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: var(--space-5);
+}
+/* a result: the card as it is on the grid, and its name under it; no box of its own round it */
+.find-tile {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-frost);
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
+}
+.find-face {
+  position: relative;
+  flex: 1;
+  display: block;
+  min-height: 156px;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  pointer-events: none;
+}
+.find-card {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.find-live,
+.find-live > .panel-body {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.find-live .panel-inner {
+  display: block;
+  height: 100%;
+}
+/* a card taller than its room goes on past it */
+.find-face.is-long {
+  mask-image: linear-gradient(to bottom, #000 82%, transparent);
+}
+.find-face > :is(img, .f-prog, .rp-card, .grid-preview) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.find-tile:is(.is-next, :focus-visible) {
+  outline: none;
+}
+.find-tile:is(.is-next, :focus-visible)::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--space-3));
+  border-radius: var(--radius-pane);
+  background: var(--color-pulse-dim);
+}
+@media (hover: hover) {
+  .find-tile:hover .find-name {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.find-words {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.find-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 500 var(--text-13) / 1.3 var(--font-sans);
+}
+.find-kind {
+  flex: none;
+  max-width: 50%;
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-dim);
+  font: 400 var(--text-12) / 1.3 var(--font-sans);
+}
+/* the letters typed stand out of the name by what the rest gives up, which night's white accent can show too */
+.search-stage :is(.find-name, .search-row-title):has(mark) {
+  color: var(--color-mist);
+}
+.search-stage mark {
+  background: transparent;
+  color: var(--color-pulse);
+  font-weight: 600;
+}
+.find-tile .clip-btn {
+  top: var(--space-3);
+  right: var(--space-3);
+  translate: none;
+}
+.find-tile:is(:hover, :focus-within) > .clip-btn {
+  opacity: 1;
+  scale: 1;
+}
+/* the best one is the largest */
+@container find (width >= 520px) {
+  .find-tile.is-best {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+  .find-tile.is-best .find-face {
+    min-height: 336px;
+  }
+}
+.find-rows {
+  display: grid;
+  gap: 1px;
+}
+.find-tiles + .find-rows {
+  margin-top: var(--space-5);
+}
+
+.find-meant {
+  flex: none;
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-top: 1px solid var(--color-line);
+}
+.find-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 28px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-frost) 7%, transparent);
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.find-chip > span {
+  display: inline-grid;
+  color: var(--color-mist);
+}
+@media (hover: hover) {
+  .find-chip:hover {
+    background: color-mix(in srgb, var(--color-frost) 13%, transparent);
+  }
+}
+@media (pointer: coarse) {
+  .find-chip,
+  .search-stage .search-chip {
+    height: var(--touch-min);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-stage {
+    animation: none;
+  }
+}
