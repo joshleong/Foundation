@@ -52,7 +52,7 @@ test("ChatForm signs into both windows, keeps the room and returns a card to the
   await expect(chat.locator("input[data-chat-search]")).toBeFocused();
   await chat.keyboard.press("Escape");
   await expect(main.locator(".login")).toHaveCount(0, { timeout: 25_000 });
-  const open = main.getByRole("button", { name: "Open ChatForm in its own window" });
+  const open = main.getByRole("button", { name: "Open as app, in its own window" });
   await open.click();
   await expect.poll(() => last(main)).toEqual({ kind: "chat", hash: new URL(main.url()).hash });
   await chat.getByRole("button", { name: "Open Foundation", exact: true }).click();

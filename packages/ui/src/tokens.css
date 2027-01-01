@@ -821,6 +821,18 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   font-weight: 600;
   white-space: nowrap;
 }
+/* beside a column of icons: a name you read, sliding out from the column (shell/Tip.tsx glides it) */
+.f-tip.is-rail {
+  overflow: hidden;
+  padding: var(--space-3) var(--space-4);
+  font: 600 var(--text-13) / 1 var(--font-sans);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  translate: -6px 0;
+}
+.f-tip.is-rail.is-on {
+  translate: 0 0;
+}
 @media (prefers-reduced-motion: no-preference) {
   .f-tip.is-tag.is-on {
     animation: tag-rise var(--dur-land) var(--ease-spring);

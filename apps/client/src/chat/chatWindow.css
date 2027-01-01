@@ -14,11 +14,37 @@
 .chat-brand:focus-visible { outline: var(--focus-ring); }
 .chat-head-anchor .chat-brand-pop { left: 0; right: auto; width: min(320px, calc(100vw - var(--space-6))); }
 .chat-appearance { display: flex; align-items: center; justify-content: space-between; padding-inline: var(--space-3); }
-.chat-strip.has-window h1 { gap: var(--space-2); }
-@media (max-width: 1100px) {
-  .chat-strip.has-window .server-switch-place { display: none; }
+/* ---------- one row (2026-12-31): the mark, the tabs, the open conversation's head, search and Open as app ----------
+   The head keeps the room the tabs leave; where that is less than it needs, it goes to a row of its own by wrapping. */
+.chat-strip.has-window {
+  container: strip / inline-size;
+  flex-wrap: wrap;
+  height: auto;
+  gap: 0 var(--space-3);
+  padding: 0 var(--space-4) 0 var(--space-5);
 }
-.chat-strip.has-window { gap: var(--space-3); }
+.chat-strip.has-window h1 { height: 52px; gap: var(--space-2); }
+.chat-strip-slot { flex: 1 1 480px; min-width: 0; height: 52px; }
+.chat-strip-slot > .chat-head {
+  height: 100%;
+  gap: var(--space-2);
+  padding: 0;
+  border-bottom: 0;
+}
+/* a hairline sets the conversation apart from the tabs, and its own actions from ChatForm's */
+.chat-strip-slot > .chat-head::before,
+.chat-strip.has-window .chat-strip-slot:has(> .chat-head)::after {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin-inline: var(--space-2);
+  background: var(--color-line);
+}
+.chat-strip-slot:has(> .chat-head) { display: flex; align-items: center; }
+.chat-strip-slot > .chat-head { flex: 1 1 0; }
+.chat-strip-slot .chat-head-mark > svg { width: 16px; height: 16px; }
+.chat-strip.has-window .chat-strip-search { flex: 0 1 220px; }
 .chat-window-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; }
 .chat-install .chat-install-help {
   position: fixed;
@@ -30,35 +56,30 @@
   font: 400 var(--text-13) / 1.5 var(--font-sans);
 }
 .chat-install-help p { margin: var(--space-3) 0; }
-.chat-window-actions .chat-head-btn { min-height: 32px; }
-@media (max-width: 1140px) {
-  .chat-strip.has-window .chat-head-btn > span { display: none; }
+/* on a row of its own, the head has nothing to its left to stand apart from */
+@container strip (max-width: 860px) {
+  .chat-strip-slot > .chat-head::before { display: none; }
 }
-@media (max-width: 990px) {
-  .chat-strip.has-window .server-note { display: none; }
-  .chat-strip.has-window h1 { font-size: 0; gap: 0; }
-  .chat-strip.has-window { gap: var(--space-2); padding-inline: var(--space-3); }
-  .chat-strip.has-window .chat-tabs { min-width: 0; flex: 0 1 auto; overflow-x: auto; }
-  .chat-strip.has-window .settings-tab { padding-inline: var(--space-3); }
+@container strip (max-width: 1280px) {
+  .chat-strip .server-switch-place, .chat-install .chat-head-btn > span { display: none; }
 }
-@media (max-width: 620px) {
-  html .chat-strip.has-window {
-    display: grid;
-    grid-template-columns: auto 1fr auto auto;
-    gap: var(--space-1) var(--space-2);
-    height: auto;
-    padding: var(--space-1) var(--space-3) var(--space-2);
-  }
-  html .chat-strip.has-window h1 { font-size: var(--text-14); gap: var(--space-2); }
-  .chat-strip.has-window .chat-tabs { grid-row: 2; grid-column: 1 / -1; justify-self: stretch; justify-content: space-around; }
-  .chat-strip.has-window .chat-window-actions { grid-column: 4; grid-row: 1; }
-  .chat-strip.has-window .chat-strip-search { grid-row: 1; grid-column: 3; }
-  .chat-strip.has-window .chat-head-gap { grid-row: 1; grid-column: 2; }
-  .chat-window-actions { gap: var(--space-1); }
+@container strip (max-width: 1080px) {
+  h1 .chat-brand { font-size: 0; gap: 0; }
+  .chat-strip .chat-head-topic { display: none; }
 }
-@media (max-width: 365px) {
-  html .chat-strip.has-window h1 { font-size: 0; gap: 0; }
+/* a phone: the list has the mark and the tabs; a conversation has the row to itself, and its way back leads to them */
+html[data-floor="compact"] .chat-strip.has-window { padding: 0 var(--space-3); }
+html[data-floor="compact"] .chat-strip.has-window .chat-strip-slot { flex: 1 1 0; }
+html[data-floor="compact"] .chat-strip.has-window .chat-strip-slot::after,
+html[data-floor="compact"] .chat-strip.has-window .chat-head::before { display: none; }
+html[data-floor="compact"] .chat-strip.has-window .chat-tabs {
+  order: 1;
+  flex: 1 0 100%;
+  justify-content: space-around;
+  margin-bottom: var(--space-2);
 }
+html[data-floor="compact"] .chat-strip.has-window:has(.chat-head) > :is(.chat-head-anchor, .chat-tabs, .chat-search-btn, .chat-window-actions) { display: none; }
+html:is([data-floor="compact"], [data-floor="medium"]) .chat-head-anchor .chat-brand { min-width: var(--touch-min); min-height: var(--touch-min); }
 
 .chat-intro .gather-people { width: min(100%, 264px); margin-inline: 0; }
 .chat-welcome-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

@@ -18,6 +18,7 @@ import { openContextMenu } from "../components/ContextMenu";
 import { setUi } from "../state/ui";
 import { gridsOf, useWhereabouts } from "../lib/whereabouts";
 import { useGrids } from "../lib/grids";
+import { FLOWFORM } from "../backend/line";
 
 export interface SidebarProps {
   channels: ChatChannelView[];
@@ -91,7 +92,7 @@ export function Sidebar(p: SidebarProps) {
   const row = (c: ChatChannelView, where: string) => <Row key={`${where}-${c.id}`} c={c} meId={p.meId} online={p.online} current={p.current === c.id && !p.view} onOpen={p.onOpen} typing={p.typing?.has(c.id)} carry={p.carry} icon={icons} />;
 
   return (
-    <nav className={`chat-sidebar${icons ? " is-icons" : ""}`} aria-label="Conversations" data-chat-side-icons={icons ? "on" : "off"}>
+    <nav className={`chat-sidebar${icons ? " is-icons" : ""}`} aria-label="Conversations" data-chat-side-icons={icons ? "on" : "off"} data-tip-rail={icons && !FLOWFORM ? "" : undefined}>
       <div className="chat-side-top">
         <button type="button" className="chat-side-iconize" onClick={toggleIcons} aria-pressed={icons} aria-label={icons ? "Show the conversations' names" : "Fold the list to icons"} data-tip={icons ? "Show names" : "Fold to icons"} data-chat-side-iconize>
           <IconSideList />
@@ -107,7 +108,7 @@ export function Sidebar(p: SidebarProps) {
           </button>
         )}
         {p.mentions && (
-          <button type="button" className={`chat-side-row is-nav${p.view === "mentions" ? " is-current" : ""}${p.mentions.unseen > 0 ? " is-unread" : ""}`} onClick={() => p.onView("mentions")} data-side-mentions data-tip={icons ? "Recent mentions" : undefined}>
+          <button type="button" className={`chat-side-row is-nav${p.view === "mentions" ? " is-current" : ""}${p.mentions.unseen > 0 ? " is-unread" : ""}`} onClick={() => p.onView("mentions")} data-side-mentions data-tip={icons ? `Recent mentions${!FLOWFORM && p.mentions.unseen > 0 ? ` · ${p.mentions.unseen} new` : ""}` : undefined}>
             <span className="chat-side-mark">
               <IconAt />
             </span>
@@ -215,6 +216,8 @@ export function Row({ c, meId, online, current, onOpen, typing, carry, icon }: {
   const direct = isDirect(c);
   const n = direct ? c.unread : mentions;
   const title = chatTitle(c, meId);
+  // as an icon its label says what its badge counts
+  const waiting = FLOWFORM || muted ? "" : direct || !mentions ? (unread ? ` · ${c.unread} unread` : "") : ` · ${mentions} ${mentions === 1 ? "mention" : "mentions"} of you`;
   const hand = carry ? carryHandlers(() => ({ id: c.id, title: c.kind === "open" || c.kind === "private" ? `#${title}` : title, kind: kindWord(c) })) : null;
   return (
     <button
@@ -239,8 +242,8 @@ export function Row({ c, meId, online, current, onOpen, typing, carry, icon }: {
       }
       data-channel-row={c.id}
       data-channel-name={title}
-      data-tip={icon ? (c.kind === "open" || c.kind === "private" ? `#${title}` : title) : undefined}
-      aria-label={icon ? title : undefined}
+      data-tip={icon ? (c.kind === "open" || c.kind === "private" ? `#${title}` : title) + waiting : undefined}
+      aria-label={icon ? title + waiting : undefined}
       aria-current={current ? "page" : undefined}
     >
       <span className="chat-side-mark">{channelMark(c, meId, online)}</span>

@@ -469,10 +469,11 @@ for (const size of CHECKED) {
     }
     await expect(nudge).toHaveCount(0);
     if (size.floor === "compact") {
-      // search is its mark; pressed, it is the strip's width, and it searches
+      // a conversation has the row to itself: search is in its More menu; pressed, the field is the row's width, and it searches
       const search = page.locator(".chat-strip-search");
-      expect(Math.round((await search.boundingBox())!.width)).toBe(44);
-      await search.tap();
+      await expect(page.locator(".chat-tabs")).toBeHidden();
+      await page.locator('.chat-head [aria-label="More"]').tap();
+      await page.locator('[data-head-menu="search"]').tap();
       await expect(page.locator("[data-chat-search]")).toBeFocused();
       expect((await search.boundingBox())!.width).toBeGreaterThanOrEqual(size.width * 0.8);
       await page.keyboard.type("shroud");

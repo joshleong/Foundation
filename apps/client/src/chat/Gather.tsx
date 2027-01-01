@@ -6,7 +6,6 @@ import { portraitPng } from "../login/portraits";
 import { colours, swatchOrder, coat, INK } from "../panels/figureColours";
 import { firstName } from "../panels/togetherLooks";
 import { announce, uploadPhoto } from "../shell/photo";
-import { PartyAvatar } from "./Avatar";
 import { Modal } from "./Dialogs";
 import { Portrait } from "./GatherArt";
 import { DETAILS, readLook, startingLook, type Look } from "./gatherLook";
@@ -19,21 +18,25 @@ const haircuts = ["Fringe", "Curls", "Topknot", "Tuft", "Side part"];
 const extras = { plain: "None", glasses: "Glasses", headphones: "Headphones" };
 type Person = { id: string; name: string };
 
-export function ChatProfile({ me, firstUse }: { me: Person | null; firstUse?: boolean }) {
+/** the avatar editor: opened from ChatForm's own menu (ChatWindow.tsx), and by itself on the first visit */
+export function ChatProfile({ me, firstUse, open, onClose }: { me: Person | null; firstUse?: boolean; open: boolean; onClose(): void }) {
   const chat = useChat();
   if (FLOWFORM || !chat.loaded || !me || chat.me?.id !== me.id) return null;
-  const person = chat.people.find(p => p.kind === "person" && p.id === me.id);
-  return <Profile key={me.id} me={me} color={person?.color} firstUse={firstUse} device={chat.remote} />;
+  return <Profile key={me.id} me={me} firstUse={firstUse} device={chat.remote} open={open} onClose={onClose} />;
 }
 
-function Profile({ me, color, firstUse, device }: {
-  me: Person; color?: string; firstUse?: boolean; device: boolean;
+function Profile({ me, firstUse, device, open: asked, onClose }: {
+  me: Person; firstUse?: boolean; device: boolean; open: boolean; onClose(): void;
 }) {
   const choice = usePortraitChoice(me.id);
-  const [open, setOpen] = useState(() => firstUse && choice === null ? "welcome" : "");
+  const [welcome, setWelcome] = useState(() => !!firstUse && choice === null);
+  const shut = () => {
+    setWelcome(false);
+    onClose();
+  };
   const close = () => {
-    if (open === "welcome" && choice === null) rememberPortrait(me.id, "skipped");
-    setOpen("");
+    if (welcome && choice === null) rememberPortrait(me.id, "skipped");
+    shut();
   };
 
   const save = async (look: Look, svg: SVGSVGElement, request: string) => {
@@ -43,17 +46,11 @@ function Profile({ me, color, firstUse, device }: {
       announce(await uploadPhoto(image, request));
     }
     if (!rememberPortrait(me.id, JSON.stringify(look)) && device) throw new Error("Allow site storage to keep your avatar on this device.");
-    setOpen("");
+    shut();
   };
 
-  return <>
-    <button type="button" className="gather-profile" aria-label="Edit your ChatForm avatar" aria-haspopup="dialog"
-      aria-expanded={!!open} data-tip={`${me.name} · Edit avatar`} data-chat-profile onClick={() => setOpen("edit")}>
-      <PartyAvatar party={{ ...me, color, kind: "person" }} size={32} />
-    </button>
-    {open && <AvatarEditor name={me.name} initial={readLook(choice) ?? startingLook(me.name)} first={open === "welcome"}
-      device={device} onSave={save} onClose={close} />}
-  </>;
+  return (asked || welcome) && <AvatarEditor name={me.name} initial={readLook(choice) ?? startingLook(me.name)} first={welcome}
+    device={device} onSave={save} onClose={close} />;
 }
 
 interface EditorProps {

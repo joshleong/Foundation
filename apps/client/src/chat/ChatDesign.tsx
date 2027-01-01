@@ -144,6 +144,7 @@ export function ChatFormDemo() {
   const items = useMemo(() => layoutTimeline(DEMO_MESSAGES, { readSeq: 6, meId: ME.id, pending: PENDING }), []);
   const thread = useMemo(() => layoutTimeline(REPLIES, { meId: ME.id }).filter((i) => i.kind !== "day"), []);
   const shroud = DEMO_CHANNELS[0];
+  const head = <ChannelHead channel={shroud} meId={ME.id} people={[ADA, KAI, NOA]} online={[KAI.id]} pinned={[ROOT]} onTopic={() => {}} onStar={() => {}} onNotify={() => {}} onListener={FLOWFORM ? undefined : async () => {}} listenerOptions={["Claude", "Shiba"]} onExport={() => {}} canAdmin onArchive={() => {}} onLeave={() => {}} />;
   return (
     <div className="chat-demo">
       <div className="chat-demo-row">
@@ -161,7 +162,7 @@ export function ChatFormDemo() {
         </div>
       </div>
       <div className="chat-demo-frame">
-        <header className="chat-strip">
+        <header className={FLOWFORM ? "chat-strip" : "chat-strip has-window"}>
           {FLOWFORM ? <h1><ChatMark size={18} />ChatForm</h1> : <ChatBrand sample />}
           <nav className="settings-tabs chat-tabs" aria-label="ChatForm (design)">
             {["Chat", "Agents", "Inbox", "Huddles"].map((t, i) => (
@@ -170,18 +171,23 @@ export function ChatFormDemo() {
               </span>
             ))}
           </nav>
-          <span className="chat-head-gap" />
-          <label className="chat-strip-search">
-            <IconSearch />
-            <input placeholder="Search messages" aria-label="Search messages (design)" readOnly />
-          </label>
-          {!FLOWFORM && <ChatWindowLink />}
+          {FLOWFORM ? <>
+            <span className="chat-head-gap" />
+            <label className="chat-strip-search">
+              <IconSearch />
+              <input placeholder="Search messages" aria-label="Search messages (design)" readOnly />
+            </label>
+          </> : <>
+            <div className="chat-strip-slot">{head}</div>
+            <button type="button" className="chat-head-btn chat-search-btn" aria-label="Search messages" data-tip="Search messages"><IconSearch /></button>
+            <div className="chat-window-actions"><ChatWindowLink /></div>
+          </>}
         </header>
         <div className="chat-body">
           <div className="chat-tab-chat has-thread">
             <Sidebar channels={DEMO_CHANNELS} meId={ME.id} online={[KAI.id]} current="ch_shroud" onOpen={() => {}} onView={() => {}} onNew={() => {}} typing={new Set(["ch_kai"])} />
             <div className="chat-main">
-              <ChannelHead channel={shroud} meId={ME.id} people={[ADA, KAI, NOA]} online={[KAI.id]} pinned={[ROOT]} onTopic={() => {}} onStar={() => {}} onNotify={() => {}} onListener={FLOWFORM ? undefined : async () => {}} listenerOptions={["Claude", "Shiba"]} onExport={() => {}} canAdmin onArchive={() => {}} onLeave={() => {}} />
+              {FLOWFORM && head}
               <Timeline items={items} me={ME} actions={NOOP} srcOf={srcOf} intro={<ChannelIntro c={shroud} meId={ME.id} />} onRetry={() => {}} onDiscard={() => {}} />
               <div className="chat-main-foot">
                 <Composer
