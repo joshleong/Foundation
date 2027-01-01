@@ -57,9 +57,13 @@ export * from "./reviews.ts";
 export * from "./checklists.ts";
 export * from "./cities.ts";
 export * from "./towns.ts";
+export * from "./townstoreys.ts";
 export * from "./townways.ts";
+export * from "./townbuild.ts";
+export * from "./towngrowth.ts";
 export * from "./cadnotes.ts";
 export * from "./vectors.ts";
+export * from "./plugins.ts";
 export { absolutePath } from "./svgpath.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";

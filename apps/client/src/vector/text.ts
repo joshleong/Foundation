@@ -242,7 +242,9 @@ export function refit(n: VectorNode, text: VectorText, measure?: Measure): Vecto
 const lineAt = (lines: readonly LaidLine[], i: number) => Math.max(0, lines.filter((l) => l.from <= i).length - 1);
 /** how far along its line a character stands, in a box `w` wide */
 export function alongOf(t: VectorText, l: LaidLine, i: number, w: number, measure: Measure = onCanvas): number {
-  return (w - widthOf(t, l.from, l.end, measure)) * across(t) + widthOf(t, l.from, Math.min(l.end, Math.max(l.from, i)), measure);
+  // the space after a line's last letter isn't the words' (VectorFace.tsx)
+  const long = l.end > l.from ? widthOf(t, l.from, l.end, measure) - (t.letter ?? 0) : 0;
+  return (w - long) * across(t) + widthOf(t, l.from, Math.min(l.end, Math.max(l.from, i)), measure);
 }
 /** where the caret stands before a character: its line, and how far along it */
 export function caretAt(t: VectorText, lines: readonly LaidLine[], i: number, w: number, measure?: Measure): { line: number; x: number } {

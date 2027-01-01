@@ -1,11 +1,11 @@
 /** A city's picture is worked out from what its citizens built (city/plan.ts), and the ways between two follow their roads. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CITY_H, CITY_PART_SHAPES, CITY_W, siteProblem, type City, type Pt } from "@foundation/protocol";
+import { CITY_H, CITY_PART_SHAPES, CITY_W, siteProblem, type City, type CityWay, type Pt } from "@foundation/protocol";
 import { MODEL_CITIES, modelCity } from "../src/design/cityModel";
 import { footOf } from "../src/city/draw";
 import { eased, planCity } from "../src/city/plan";
-import { gate, lay } from "../src/city/routes";
+import { gate, layAll, type Box } from "../src/city/routes";
 import { baysRound } from "../src/city/scene3d";
 
 const cities = MODEL_CITIES.map((m, i) => modelCity(m, `c${i}`));
@@ -57,13 +57,16 @@ test("a way leaves a city where its own road runs off the ground, and gives way 
   assert.ok(meridian.streets.some((s) => s.kind === "highway" && toLine([x, y], s.line) < 1));
   const a = { x: 0, y: 0, w: CITY_W, h: CITY_H };
   const b = { x: CITY_W + 900, y: 300, w: CITY_W, h: CITY_H };
-  const road = lay("highway", a, b, meridian, highfield, () => []);
+  const lay = (way: CityWay, cards: Box[]) => layAll([{ id: "w", way, a, b, ca: meridian, cb: highfield }], cards).get("w");
+  const between = { x: CITY_W + 300, y: -500, w: 200, h: 3000 };
+  const road = lay("highway", [])?.route;
   assert.ok(road);
-  assert.deepEqual([road.pts[0].x, road.pts[32].x], [CITY_W, CITY_W + 900]);
+  assert.deepEqual([road.pts[0].x, road.pts[road.pts.length - 1].x], [CITY_W, CITY_W + 900]);
   assert.ok(Math.abs(road.pts[0].y - y) < 1);
-  assert.equal(lay("highway", a, b, meridian, highfield, () => [{ x: CITY_W + 300, y: -500, w: 200, h: 3000 }]), null);
+  // it goes under what stands between, and is not drawn there
+  assert.deepEqual(lay("highway", [between])?.cut, [between]);
   // a plane flies over it
-  assert.ok(lay("air", a, b, meridian, highfield, () => [{ x: CITY_W + 300, y: -500, w: 200, h: 3000 }]));
+  assert.deepEqual(lay("air", [between])?.cut, []);
 });
 
 test("open ground plans to nothing, and a shape too small to hold a house breaks nothing", () => {

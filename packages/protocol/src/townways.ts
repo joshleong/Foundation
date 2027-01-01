@@ -1,16 +1,14 @@
 /**
- * Getting about in a town: a road is a carriageway with a sidewalk on either side, people cross it at its crossings,
- * and cars stand in the bays of a car park beside it. All of it follows from the lines the town keeps, the same for the
- * server that places a door and the client that draws a kerb.
+ * Getting about in a town. It is a place for walking: a road comes in from the edge only as far as its stop, where the
+ * pods that use it open their doors, and past that the same line is a broad walk (2026-12-30, Josh: "let's have them
+ * stop near the edges and make the cities mostly walkable cities"). All of it follows from the lines the town keeps, the same for the
+ * server that places a door and the client that draws a kerb, so a town founded with roads right through it is walked too.
  */
-import { CITY_STREET_W, distToLine, type City, type CityLand, type CityStreet, type Pt } from "./cities.ts";
+import { CITY_STREET_W, type City, type CityLand, type CityStreet, type Pt } from "./cities.ts";
+import { TOWN_W } from "./towns.ts";
 
-/** a road's carriageway and each of its sidewalks, metres (CITY_STREET_W.road is all three) */
-export const ROAD = { drive: 5.4, walk: 1.8 };
-/** from a road's middle to the middle of a sidewalk */
-export const WALK_AT = ROAD.drive / 2 + ROAD.walk / 2;
-/** a car's bay: across and along */
-export const BAY = { w: 2.7, d: 5.4 };
+/** metres: how wide a road is, the walk it turns into, how far in its stop is, how wide and long the stop, and how far from the road's middle people walk beside it */
+export const ROAD = { drive: 4, walk: 3.4, in: 27, stop: { half: 3.3, long: 9 }, beside: 4.1 };
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const lineLength = (l: readonly Pt[]) => l.reduce((s, p, i) => (i ? s + dist(l[i - 1], p) : 0), 0);
@@ -48,65 +46,89 @@ export function beside(l: readonly Pt[], by: number): Pt[] {
 type Way = Pick<CityStreet, "kind" | "line">;
 export const isRoad = (s: Pick<CityStreet, "kind">) => s.kind === "road";
 export const roadsOf = <T extends Way>(streets: readonly T[]): T[] => streets.filter((s) => s.kind === "road" && s.line.length > 1);
-/** the lines people walk by: a path's own, and a road's two sidewalks */
-export const footways = (streets: readonly Way[]): Pt[][] =>
-  streets.flatMap((s) => (s.line.length < 2 || s.kind === "track" ? [] : isRoad(s) ? [beside(s.line, WALK_AT), beside(s.line, -WALK_AT)] : [s.line]));
 
-/** where people cross: the point in the middle of the road, and the way the road goes there */
-export interface Crossing {
-  p: Pt;
-  dir: Pt;
+/** the part of a line between two distances along it */
+export function partOfLine(l: readonly Pt[], from: number, to: number): Pt[] {
+  const out: Pt[] = [pointAlong(l, from).p];
+  let run = 0;
+  for (let i = 1; i < l.length; i++) {
+    run += dist(l[i - 1], l[i]);
+    if (run > from + 0.05 && run < to - 0.05) out.push(l[i]);
+  }
+  out.push(pointAlong(l, to).p);
+  return out;
 }
-/** a road is crossed where a path comes to it, and at least every so often; never on another road's carriageway */
-export function crossingsOf(streets: readonly Way[]): Crossing[] {
-  const roads = roadsOf(streets);
-  const out: Crossing[] = [];
-  for (const r of roads) {
-    const len = lineLength(r.line);
-    const at: number[] = [];
-    const clear = (s: number) => {
-      const { p } = pointAlong(r.line, s);
-      return s > 5 && s < len - 5 && at.every((x) => Math.abs(x - s) > 9) && roads.every((o) => o === r || distToLine(p, o.line) > ROAD.drive + 3) && streets.every((o) => o.kind !== "track" || distToLine(p, o.line) > 8);
-    };
-    const step = 1;
-    for (const s of streets) {
-      if (s.kind !== "path" || s.line.length < 2) continue;
-      let best = { d: Infinity, s: 0 };
-      for (let q = 0; q <= len; q += step) {
-        const d = distToLine(pointAlong(r.line, q).p, s.line);
-        if (d < best.d) best = { d, s: q };
-      }
-      if (best.d < 1.2 && clear(best.s)) at.push(best.s);
+/** where two lines meet: the point, and how far along the first it is */
+export function meets(a: readonly Pt[], b: readonly Pt[]): Array<{ p: Pt; s: number }> {
+  const out: Array<{ p: Pt; s: number }> = [];
+  let run = 0;
+  for (let i = 1; i < a.length; i++) {
+    const [p, q] = [a[i - 1], a[i]];
+    const [rx, ry] = [q[0] - p[0], q[1] - p[1]];
+    for (let j = 1; j < b.length; j++) {
+      const [c, d] = [b[j - 1], b[j]];
+      const [sx, sy] = [d[0] - c[0], d[1] - c[1]];
+      const k = rx * sy - ry * sx;
+      if (Math.abs(k) < 1e-9) continue;
+      const t = ((c[0] - p[0]) * sy - (c[1] - p[1]) * sx) / k;
+      const u = ((c[0] - p[0]) * ry - (c[1] - p[1]) * rx) / k;
+      if (t >= 0 && t < 1 && u >= 0 && u < 1) out.push({ p: [p[0] + rx * t, p[1] + ry * t], s: run + dist(p, q) * t });
     }
-    for (let q = 22; q < len - 14; q += 6) if (clear(q) && at.every((x) => Math.abs(x - q) > 38)) at.push(q);
-    for (const s of at) out.push(pointAlong(r.line, s));
+    run += dist(p, q);
   }
   return out;
 }
+/** how near a town's edge a line has to end to lead out of it. `deep` here and below: how deep its ground is (deepOf) */
+export const leadsOut = ([x, y]: Pt, deep: number) => Math.min(x, y, TOWN_W - x, deep - y) < 14;
 
-export interface Bay {
-  /** the middle of it, and the way a car in it faces, radians from east towards south */
-  p: Pt;
-  a: number;
-  /** where a car turns in from the road */
-  mouth: Pt;
+/** the road in: from the town's edge as far as its stop, where the pods that use it open their doors */
+export interface Spur {
+  /** its street's place in the list and which end of it this is, so a road through a town has two */
+  key: string;
+  street: number;
+  /** from the edge in to the end of the stop */
+  line: Pt[];
+  /** where the town's railway goes over it, metres from the edge */
+  track: number | null;
 }
-/** a car park's bays, side by side along its first edge, which lies on its road */
-export function baysOf(l: Pick<CityLand, "shape">): Bay[] {
-  const [a, b, c] = l.shape;
-  if (!a || !b || !c) return [];
-  const long = dist(a, b);
-  const deep = dist(b, c);
-  const n = Math.floor(long / BAY.w + 0.05);
-  const u: Pt = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
-  const v: Pt = [(c[0] - b[0]) / (deep || 1), (c[1] - b[1]) / (deep || 1)];
-  return Array.from({ length: n }, (_, i) => {
-    const s = (i + 0.5) * (long / n);
-    const mouth: Pt = [a[0] + u[0] * s, a[1] + u[1] * s];
-    return { mouth, p: [mouth[0] + (v[0] * deep) / 2, mouth[1] + (v[1] * deep) / 2], a: Math.atan2(v[1], v[0]) };
-  });
+/** a road as it is used, in parts: the ends of it that lead out are driven, as far as their stops; the rest is a walk */
+function partsOf(streets: readonly Way[], i: number, deep: number): { spurs: Spur[]; walk: Pt[] | null } {
+  const { line } = streets[i];
+  const len = lineLength(line);
+  const ends = [leadsOut(line[0], deep), leadsOut(line[line.length - 1], deep)];
+  const most = ends[0] && ends[1] ? len / 2 - 5 : len;
+  const spurs: Spur[] = [];
+  const cut = [0, len];
+  for (const e of [0, 1]) {
+    if (!ends[e]) continue;
+    const l = e ? [...line].reverse() : line;
+    const over = streets.flatMap((s) => (s.kind === "track" ? meets(l, s.line).map((x) => x.s) : [])).sort((a, b) => a - b)[0] ?? null;
+    const long = Math.min(most, Math.max(ROAD.in, over === null || over > ROAD.in ? 0 : over + 20));
+    if (long < 8) continue;
+    spurs.push({ key: `${i}${e ? "b" : "a"}`, street: i, line: partOfLine(l, 0, long), track: over !== null && over < long ? over : null });
+    cut[e] = e ? len - long : long;
+  }
+  return { spurs, walk: cut[1] - cut[0] > 2 ? partOfLine(line, cut[0], cut[1]) : null };
 }
-export const parkingOf = (c: Pick<City, "lands">) => c.lands.filter((l) => l.kind === "parking");
+const roadParts = (streets: readonly Way[], deep: number) => streets.flatMap((s, i) => (isRoad(s) && s.line.length > 1 ? [{ i, ...partsOf(streets, i, deep) }] : []));
+/** every road into a town */
+export const spursOf = (streets: readonly Way[], deep: number): Spur[] => roadParts(streets, deep).flatMap((r) => r.spurs);
+/** the broad walks its roads are, past their stops */
+export const promenades = (streets: readonly Way[], deep: number): Array<{ street: number; line: Pt[] }> => roadParts(streets, deep).flatMap((r) => (r.walk ? [{ street: r.i, line: r.walk }] : []));
+/** the lines people walk by: the paths, the walks, and the ground either side of a road in, never the road */
+export function footways(streets: readonly Way[], deep: number): Pt[][] {
+  const parts = roadParts(streets, deep);
+  return [
+    ...streets.flatMap((s) => (s.kind === "path" && s.line.length > 1 ? [s.line] : [])),
+    ...parts.flatMap((r) => (r.walk ? [r.walk] : [])),
+    ...parts.flatMap((r) => r.spurs).flatMap((s) => {
+      const len = lineLength(s.line);
+      // from the edge, or from this side of the railway
+      const near = partOfLine(s.line, Math.min(len - 1, s.track === null ? 3 : s.track + 7), len);
+      return [1, -1].map((k): Pt[] => [...beside(near, k * ROAD.beside), s.line[s.line.length - 1]]);
+    }),
+  ];
+}
 /** the neighbourhood a point is in */
 export const quarterAt = (c: Pick<City, "lands">, p: Pt): CityLand | undefined => {
   const mid = (l: CityLand): Pt => [l.shape.reduce((s, q) => s + q[0], 0) / l.shape.length, l.shape.reduce((s, q) => s + q[1], 0) / l.shape.length];

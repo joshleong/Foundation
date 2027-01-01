@@ -1379,6 +1379,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.top-bar {
+  --tab-lip: 5px;
+  --tab-edge: color-mix(in srgb, var(--color-frost) 38%, transparent);
+}
 .top-bar .tab.is-space {
   position: relative;
   height: 100%;
@@ -1404,10 +1408,18 @@
    contrast on the tab header"): no tint and no ring. The bar's hairline steps up its two sides and stops under it,
    so the tab and the grid are one opening; the grid shows through it, only softly blurred under the title.
    (Before, 2026-12-09: a selection's tint and ring, closed on four sides.) */
+/* (2026-12-31, Josh: "clearer around it's stroke when selected, and it's glass lighter and more of the color of the
+   grid": one stroke round its top and both sides, stronger than the bar's hairline and joined to it, open at the foot.
+   Inside it the glass is lit: clear paper at the top, going to the grid's own colour where it opens onto it.) */
 .top-bar .tab.is-space.is-current {
-  border-left-color: var(--color-line);
-  border-right-color: var(--color-line);
-  background: transparent;
+  align-self: flex-end;
+  height: calc(100% - var(--tab-lip));
+  /* the words stay on the line of the other tabs' */
+  padding-bottom: var(--tab-lip);
+  border: 1px solid var(--tab-edge);
+  border-bottom: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: linear-gradient(color-mix(in srgb, var(--color-raise) 78%, transparent), color-mix(in srgb, var(--color-void) 82%, transparent));
   /* (2026-12-11) no blur of its own: the whole bar is the glass (shell.css "The top bar is glass") */
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

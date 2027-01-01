@@ -169,7 +169,9 @@ function Words({ n, id }: { n: VectorNode; id: string }) {
   const t = n.text!;
   const lines = useMemo(() => layText(t, n.w, n.h), [t, n.w, n.h]);
   const anchor = t.align === "center" ? "middle" : t.align === "right" ? "end" : undefined;
-  const x = t.align === "center" ? n.w / 2 : t.align === "right" ? n.w : 0;
+  // a browser counts the space after the last letter too: set to the right or the middle, that space isn't the words'
+  const after = t.letter ?? 0;
+  const x = t.align === "center" ? (n.w + after) / 2 : t.align === "right" ? n.w + after : 0;
   // a line under all the words can't be taken off some of them: with stretches, each says its own
   const under = (s: Look = {}) => [(s.underline ?? t.underline) && "underline", (s.strike ?? t.strike) && "line-through"].filter(Boolean).join(" ") || undefined;
   const words = (ink: string, a: number | undefined) => (

@@ -1,0 +1,74 @@
+/* A card on its way in (Silhouette.tsx): the card's own paper and edge, and its content as a few quiet strokes. One slow
+   breath runs over all of them together, so a grid coming in is one thing and not many. */
+.silhouette {
+  --mark: color-mix(in srgb, var(--color-frost) 15%, transparent);
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+.silhouette-name {
+  display: block;
+  padding: var(--space-3) var(--space-4);
+  overflow: hidden;
+  font: 600 var(--text-13) / 1.4 var(--font-sans);
+  color: var(--color-dim);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.silhouette::after {
+  content: "";
+  position: absolute;
+  inset: 44px var(--space-4) var(--space-4);
+}
+/* a note: lines of words, the last of each paragraph short */
+.silhouette.is-note::after {
+  background:
+    linear-gradient(var(--mark) 0 0) 0 0 / 52% 12px no-repeat,
+    linear-gradient(var(--color-raise) 0 0) 100% 0 / 34% 100% repeat-y,
+    repeating-linear-gradient(transparent 0 26px, var(--mark) 26px 34px, transparent 34px 44px);
+  mask: linear-gradient(black 60%, transparent);
+}
+.silhouette.is-table {
+  border-radius: var(--radius-paper);
+}
+.silhouette.is-table::after {
+  inset: 40px var(--space-4) 0;
+  background: repeating-linear-gradient(transparent 0 10px, var(--mark) 10px 18px, transparent 18px 28px);
+  mask: repeating-linear-gradient(90deg, black 0 68px, transparent 68px 120px);
+}
+.silhouette.is-card::after {
+  border-radius: var(--radius-paper);
+  background: var(--mark);
+}
+.silhouette.is-media {
+  background: color-mix(in srgb, var(--color-frost) 7%, var(--color-void));
+}
+.silhouette.is-text {
+  background: none;
+  box-shadow: none;
+}
+.silhouette.is-text::after {
+  inset: 25% 20% 25% 0;
+  border-radius: var(--radius-pill);
+  background: var(--mark);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .silhouette::after {
+    animation: silhouette-breath calc(var(--dur-rise) * 3) var(--ease-move) infinite alternate;
+  }
+}
+@keyframes silhouette-breath {
+  to {
+    opacity: 0.6;
+  }
+}
+
+/* the grid that was here has gone and the next has not come: paper, and after a moment what is being waited for */
+.grid-viewport[data-waiting] .world {
+  visibility: hidden;
+}

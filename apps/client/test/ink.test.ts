@@ -1,8 +1,8 @@
 /** Writing drawn at a size (src/ink): that nothing in it jumps as a zoom goes by, and what a run of words is read as. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HAND_BACK, HAND_OVER, WORDS_GONE, WORDS_WHOLE, drawnAsInk, inkLook, stroke } from "../src/ink/look";
-import { fitText, linesOf, wordSpans, splitWhere } from "../src/ink/marks";
+import { HAND_BACK, HAND_OVER, WORDS_GONE, WORDS_WHOLE, drawnAsInk, inkLook, readsAs, stroke } from "../src/ink/look";
+import { fitText, linesOf, upright, within, wordSpans, splitWhere } from "../src/ink/marks";
 import { paintMarks } from "../src/ink/paint";
 
 const letters = (s: string) => s.length * 10;
@@ -93,4 +93,29 @@ test("a word broken over two lines is a piece on each, and an emoji's half break
     return out;
   };
   assert.deepEqual(linesOf(raw, rects, 6).map((l) => raw.slice(l.from, l.to)), ["roll-", "\u{1F44D}up"]);
+});
+
+test("a card still turning as it settles is not read, and one that stands straight is, at any zoom", () => {
+  const box = (w: number, h: number, k: number, deg: number) => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    return { width: (w * c + h * s) * k, height: (h * c + w * s) * k };
+  };
+  for (const k of [1.4, 0.6, 0.2]) {
+    assert.ok(upright(934, 404, box(934, 404.4, k, 0)), `straight at ${k}`);
+    assert.ok(!upright(934, 404, box(934, 404, k, 0.8)), `turned at ${k}`);
+  }
+});
+
+test("a word in a list that scrolls is cut by the list as well as by its own box", () => {
+  class Rect { constructor(readonly x: number, readonly y: number, readonly width: number, readonly height: number) {} get left() { return this.x; } get top() { return this.y; } get right() { return this.x + this.width; } get bottom() { return this.y + this.height; } }
+  (globalThis as { DOMRect?: unknown }).DOMRect ??= Rect;
+  const list = new DOMRect(0, 0, 100, 50);
+  assert.equal(within(list, new DOMRect(10, 60, 200, 12)).height, 0, "past the foot of the list there is none of it");
+  const half = within(list, new DOMRect(10, 44, 200, 12));
+  assert.deepEqual([half.left, half.top, half.right, half.bottom], [10, 44, 100, 50]);
+});
+
+test("a dense screen keeps letters a step smaller", () => {
+  assert.equal(readsAs(4, 1), 4);
+  assert.ok(inkLook(readsAs(3.6, 2)).words === 1 && inkLook(3.6).words < 0.7);
 });

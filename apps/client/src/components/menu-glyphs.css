@@ -1,33 +1,69 @@
 /* The menus a step larger, with their own icons (menuGlyphs.tsx; 2026-12-28, Josh: "make the context menu a little bit
-   larger … redesign the icons to make the functions more apparent"). The Beta line keeps its size and its characters. */
+   larger … redesign the icons to make the functions more apparent"), and a step larger again with more air and a tint for
+   each part (2026-12-30, Josh: "just a bit larger and more spacious … better icons to distinguish between different
+   parts"). The Beta line keeps its size and its characters. */
+.menu-glyph-solid {
+  fill: color-mix(in srgb, currentColor 20%, transparent);
+}
+.menu-glyph[data-part] .menu-glyph-solid {
+  fill: color-mix(in srgb, var(--part) 62%, transparent);
+}
+.menu-glyph[data-part="thing"] {
+  --part: var(--viz-1);
+}
+.menu-glyph[data-part="place"] {
+  --part: var(--viz-7);
+}
+.menu-glyph[data-part="talk"] {
+  --part: var(--viz-6);
+}
+.menu-glyph[data-part="machine"] {
+  --part: var(--viz-5);
+}
+.menu-glyph[data-part="out"] {
+  --part: var(--viz-2);
+}
+/* a row in the hand is filled with ink: its icon is all one colour then, and so are an agent's and the one that removes */
+.context-menu .danger .menu-glyph-solid,
+.context-menu .is-agent .menu-glyph-solid,
+.context-menu .is-on .menu-glyph-solid,
+.context-menu :focus-visible .menu-glyph-solid {
+  fill: color-mix(in srgb, currentColor 30%, transparent);
+}
 .menu-glyph {
   display: block;
   flex: none;
 }
 :root:not([data-line="beta"]) .context-menu {
-  min-width: 236px;
+  min-width: 268px;
+  padding: var(--space-3);
+}
+:root:not([data-line="beta"]) .context-menu .menu-divider {
+  margin: var(--space-2) var(--space-3);
+}
+:root:not([data-line="beta"]) .context-menu .menu-heading {
+  height: 28px;
+  padding-top: var(--space-2);
 }
 :root:not([data-line="beta"]) .context-menu .menu-item {
-  height: 34px;
-  gap: var(--space-3);
+  height: 38px;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
   font-size: var(--text-14);
 }
 :root:not([data-line="beta"]) .context-menu .menu-icon {
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  font-size: var(--text-13);
-  opacity: 0.82;
-}
-:root:not([data-line="beta"]) .context-menu .menu-item:focus-visible .menu-icon {
+  width: 20px;
+  font-size: var(--text-14);
   opacity: 1;
 }
 :root:not([data-line="beta"]) .context-menu.is-grouped {
-  width: 272px;
+  width: 316px;
 }
 :root:not([data-line="beta"]) .context-menu .menu-page {
-  min-height: 136px;
-  grid-auto-rows: 34px;
+  min-height: 152px;
+  grid-auto-rows: 38px;
 }
 :root:not([data-line="beta"]) .context-menu .menu-page > .menu-item {
   gap: var(--space-3);
@@ -35,14 +71,14 @@
   font-size: var(--text-13);
 }
 :root:not([data-line="beta"]) .context-menu .menu-iconbtn {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
 }
 :root:not([data-line="beta"]) .context-menu .menu-iconbtn.is-word {
   flex: 1;
   flex-direction: column;
   width: auto;
-  height: 48px;
+  height: 54px;
   gap: var(--space-2);
   padding: 0 var(--space-2);
   font-size: var(--text-11);
@@ -56,8 +92,8 @@
   font-variant-numeric: tabular-nums;
 }
 :root:not([data-line="beta"]) .context-menu .menu-iconbtn > svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 :root:not([data-line="beta"]) .context-menu .menu-tile {
   font-size: var(--text-13);
@@ -68,8 +104,8 @@
   transition: scale var(--dur-quick) var(--ease-spring);
 }
 @media (hover: hover) {
-  :root:not([data-line="beta"]) .context-menu .menu-item:hover .menu-icon {
-    opacity: 1;
+  :is(.menu-item, .menu-iconbtn):hover .menu-glyph .menu-glyph-solid {
+    fill: color-mix(in srgb, currentColor 30%, transparent);
   }
   :is(.menu-item, .menu-iconbtn):hover .menu-glyph {
     scale: 1.1;
@@ -80,4 +116,11 @@
   .menu-iconbtn > .menu-glyph {
     transition: none;
   }
+}
+:root:not([data-line="beta"]) .context-menu .menu-scope {
+  max-width: none;
+}
+:root:not([data-line="beta"]) .context-menu .menu-glyph {
+  width: 20px;
+  height: 20px;
 }

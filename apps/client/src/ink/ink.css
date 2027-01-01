@@ -44,3 +44,8 @@
 .ink.is-words:not([data-shown]) {
   transition: opacity var(--dur-none) var(--ease-out-soft) var(--dur-press);
 }
+/* the canvas of its words lies over all of it: whatever stacks inside (a rule card over its lanes) stacks in here, and
+   never comes up over its own words (2026-12-31: a checklist's cards showed none of theirs under 62 %) */
+[data-inked="words"] {
+  isolation: isolate;
+}

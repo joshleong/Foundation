@@ -13,10 +13,12 @@
  *    the conversation press *Create* or *Not now*; after, who did which.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ChatAccountProposal, ChatCardShare, ChatForwarded, ChatPlace } from "@foundation/protocol";
 import { renderMarkdown } from "../utils/markdown";
 import { ChatImage, useChatFileSrc } from "./chatFiles";
+import { ProgressiveImage } from "../components/ProgressiveImage";
+import { fileLink, useFileSrc } from "../lib/fileSrc";
 import { FileRow } from "./Files";
 import { PartyAvatar } from "./Avatar";
 import { viaWord } from "./logic";
@@ -38,20 +40,13 @@ export interface CardCopyProps {
   srcOf?: (src: string) => string;
   /** the composer's chip: one line of words, a smaller picture, no players */
   compact?: boolean;
+  fromGrid?: boolean;
 }
 
-export function CardCopy({ card, place, onOpen, srcOf = (s) => s, compact }: CardCopyProps) {
-  const where = place?.boardName ?? (place && place.board !== "chat" ? place.board : undefined);
+export function CardCopy({ onOpen, ...props }: CardCopyProps) {
   return (
-    <div className={`chat-card-copy is-${card.kind}${compact ? " is-compact" : ""}`} data-card-copy={card.kind}>
-      <div className="chat-card-copy-eyebrow">
-        <span>{cardWord(card)}</span>
-        {where && <span className="chat-card-copy-where" title={where}>on {where}</span>}
-      </div>
-      <div className="chat-card-copy-name" title={card.name || place?.label}>
-        {card.name || place?.label || cardWord(card)}
-      </div>
-      <CardBody card={card} srcOf={srcOf} compact={compact} />
+    <div className={`chat-card-copy is-${props.card.kind}${props.compact ? " is-compact" : ""}`} data-card-copy={props.card.kind}>
+      <CardFace {...props} />
       {onOpen && (
         <button type="button" className="chat-card-copy-open" onClick={onOpen} data-card-copy-open>
           Open on the grid
@@ -61,36 +56,59 @@ export function CardCopy({ card, place, onOpen, srcOf = (s) => s, compact }: Car
   );
 }
 
-function CardBody({ card, srcOf, compact }: { card: ChatCardShare; srcOf: (s: string) => string; compact?: boolean }) {
+export function CardFace({ card, place, srcOf = (s) => s, compact, fromGrid }: Omit<CardCopyProps, "onOpen">) {
+  const where = place?.boardName ?? (place && place.board !== "chat" ? place.board : undefined);
+  return (
+    <>
+      <div className="chat-card-copy-eyebrow">
+        <span>{cardWord(card)}</span>
+        {where && <span className="chat-card-copy-where" title={where}>on {where}</span>}
+      </div>
+      <div className="chat-card-copy-name" title={card.name || place?.label}>
+        {card.name || place?.label || cardWord(card)}
+      </div>
+      <CardBody card={card} srcOf={srcOf} compact={compact} fromGrid={fromGrid} />
+    </>
+  );
+}
+
+function CardBody({ card, srcOf, compact, fromGrid }: CardCopyProps & { srcOf: (s: string) => string }) {
   if (card.kind === "note") {
     const text = (card.text ?? "").trim();
     if (!text) return <p className="chat-card-copy-empty">An empty note</p>;
     return <div className="chat-card-copy-note note-rendered" dangerouslySetInnerHTML={{ __html: renderMarkdown(compact ? text.slice(0, 280) : text) }} />;
   }
   if (card.kind === "table" && card.table) return <MiniSheet table={card.table} compact={compact} />;
-  if ((card.kind === "video" || card.kind === "audio") && card.src && !compact) return <Player kind={card.kind} src={srcOf(card.src)} poster={card.image ? srcOf(card.image) : undefined} />;
+  if ((card.kind === "video" || card.kind === "audio") && card.src && !compact) {
+    const props = { kind: card.kind, src: srcOf(card.src), poster: card.image ? srcOf(card.image) : undefined } as const;
+    return fromGrid ? <GridPlayer {...props} /> : <ChatPlayer {...props} />;
+  }
+  const file = card.kind === "file" && card.src ? <FileRow file={{ name: card.name || "file", size: Number.NaN, mime: card.mime ?? "" }} src={srcOf(card.src)} quiet link={fromGrid ? fileLink : undefined} /> : null;
   if (card.image && (card.kind === "image" || card.kind === "panel" || card.kind === "file" || card.kind === "video")) {
     const picture = (
       <span className="chat-card-copy-picture">
-        <ChatImage src={srcOf(card.image)} alt={card.name} tier={compact ? 256 : 512} fit="cover" />
+        {fromGrid
+          ? <ProgressiveImage src={card.image} alt={card.name} targetWidth={512} fit="contain" draggable={false} />
+          : <ChatImage src={srcOf(card.image)} alt={card.name} tier={compact ? 256 : 512} fit="cover" />}
       </span>
     );
-    if (card.kind !== "file" || !card.src) return picture;
-    return (
-      <>
-        {!compact && picture}
-        <FileRow file={{ name: card.name || "file", size: Number.NaN, mime: card.mime ?? "" }} src={srcOf(card.src)} quiet />
-      </>
-    );
+    return file ? <>{!compact && picture}{file}</> : picture;
   }
-  if (card.kind === "file" && card.src) return <FileRow file={{ name: card.name || "file", size: Number.NaN, mime: card.mime ?? "" }} src={srcOf(card.src)} quiet />;
-  return null;
+  return file;
 }
 
-function Player({ kind, src, poster }: { kind: "video" | "audio"; src: string; poster?: string }) {
-  const shown = useChatFileSrc(src, true);
-  const still = useChatFileSrc(poster, !!poster);
-  return kind === "video" ? <video className="chat-card-copy-video" src={shown} poster={still} controls preload="metadata" playsInline /> : <audio className="chat-card-copy-audio" src={shown} controls preload="metadata" />;
+type Clip = { kind: "video" | "audio"; src: string; poster?: string };
+
+function GridPlayer({ kind, src, poster }: Clip) {
+  return <Player kind={kind} src={useFileSrc(src)} poster={useFileSrc(poster)} />;
+}
+
+function ChatPlayer({ kind, src, poster }: Clip) {
+  return <Player kind={kind} src={useChatFileSrc(src)} poster={useChatFileSrc(poster)} />;
+}
+
+function Player({ kind, src, poster }: Partial<Clip>) {
+  return kind === "video" ? <video className="chat-card-copy-video" src={src} poster={poster} controls preload="metadata" playsInline /> : <audio className="chat-card-copy-audio" src={src} controls preload="metadata" />;
 }
 
 /** a table in small: its columns and first rows as cells, and how many more there are */
@@ -134,7 +152,7 @@ export function MiniSheet({ table, compact }: { table: NonNullable<ChatCardShare
 const when = (at: number) => new Date(at).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** a message passed on from another conversation: where from, who, when, and the words it had */
-export function ForwardedBlock({ fwd, onOpen, onOpenPlace, srcOf }: { fwd: ChatForwarded; onOpen?(): void; onOpenPlace?(): void; srcOf?: (s: string) => string }) {
+export function ForwardedBlock({ fwd, onOpen, children }: { fwd: ChatForwarded; onOpen?(): void; children?: ReactNode }) {
   const line = (
     <>
       <span className="chat-forwarded-from">Forwarded from {fwd.channelName}</span>
@@ -155,7 +173,7 @@ export function ForwardedBlock({ fwd, onOpen, onOpenPlace, srcOf }: { fwd: ChatF
         <div className="chat-forwarded-head">{line}</div>
       )}
       {fwd.text && <div className="chat-forwarded-text note-rendered" dangerouslySetInnerHTML={{ __html: renderMarkdown(fwd.text) }} />}
-      {fwd.place?.card ? <CardCopy card={fwd.place.card} place={fwd.place} onOpen={onOpenPlace} srcOf={srcOf} /> : null}
+      {children}
     </div>
   );
 }

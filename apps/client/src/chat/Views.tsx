@@ -4,6 +4,8 @@
  * `has:`); a result opens its message in place, flashed. And Saved: what I kept for later, newest kept first.
  */
 
+import { FLOWFORM } from "../backend/line";
+import { GatherPeople } from "./GatherArt";
 import { ErrorCard } from "../components/ErrorCard";
 import { chatTitle, parseChatQuery, type ChatChannelKind, type ChatChannelView, type ChatMessage, type ChatSaved } from "@foundation/protocol";
 import { IconBookmark } from "./Icons";
@@ -202,15 +204,22 @@ export function SearchView({ q, hits, busy, why, onOpen }: { q: string; hits: Ch
 const stripMarks = (s: string) => s.replace(/<[^>]+>/g, "").replace(/\[\[|\]\]|[«»]/g, "");
 
 /** the channel's start: its name, what it's for, who made it */
-export function ChannelIntro({ c, meId }: { c: ChatChannelView; meId?: string }) {
+export function ChannelIntro({ c, meId, onDirect, onBrowse }: { c: ChatChannelView; meId?: string; onDirect?(): void; onBrowse?(): void }) {
+  const general = !FLOWFORM && c.kind === "open" && c.name === "general";
   const direct = c.kind === "dm" || c.kind === "group" || c.kind === "agent";
   return (
     <div className="chat-intro">
-      <span className="chat-intro-mark">{channelMark(c, meId, undefined, 40)}</span>
+      {general ? <GatherPeople /> : <span className="chat-intro-mark">{channelMark(c, meId, undefined, 40)}</span>}
       <h3>{direct || c.kind === "portal" ? chatTitle(c, meId) : `#${c.name}`}</h3>
       <p>
         {direct ? (c.kind === "agent" ? `A conversation with ${chatTitle(c, meId)}, an agent. What it says is marked as an agent's.` : `The start of your conversation with ${chatTitle(c, meId)}. Only the people in it can read it.`) : c.purpose || (c.kind === "portal" ? `The start of this conversation with ${c.name}${c.origin ? `, on ${c.origin.service}` : ""}.` : `The very start of #${c.name}.`)}
       </p>
+      {general && !c.lastSeq && onBrowse && (
+        <div className="chat-welcome-actions">
+          {onDirect && <button type="button" className="f-pill" onClick={onDirect}>Message a teammate</button>}
+          <button type="button" className="f-pill" onClick={onBrowse}>Browse channels</button>
+        </div>
+      )}
     </div>
   );
 }

@@ -11,6 +11,6 @@ export function Standing({ name, look, asleep }: { name: string; look?: FigureLo
   const own = look ?? togetherLooks([name])[0];
   return <span className="huddle-portrait together-alone" role="img" aria-label={name}>
     {worn ? <CouncilSilhouette character={worn} portrait /> :
-      <span className={"together-seat" + (asleep ? "" : " is-on")}><span className="together-stand"><TogetherFigure look={{ ...own, drop: 0, lean: 0 }} /></span></span>}
+      <span className={"together-seat" + (asleep ? "" : " is-on")}><span className="together-stand"><TogetherFigure look={{ ...own, drop: 0, lean: 0 }} gesture={asleep ? "rest" : own.hair % 2 ? "peace" : "hello"} paired={!asleep} /></span></span>}
   </span>;
 }

@@ -13,6 +13,8 @@ import { startChat, useChat } from "./model";
 import { setListFolded } from "./pins";
 import { useTellWhere } from "./gridChatWhere";
 import { chatTotals, totalsWords } from "./logic";
+import { FLOWFORM } from "../backend/line";
+import { GatherMark } from "./GatherArt";
 import { ChatMark } from "./Icons";
 import { placeOf } from "../lib/place";
 import { useSyncExternalStore } from "react";
@@ -31,7 +33,7 @@ export function ChatButton({ on }: { on: boolean }) {
 export function ChatButtonView({ on, total, tip, words, onClick }: { on: boolean; total: number; tip: string; words: string; onClick?(): void }) {
   return (
     <button type="button" className={`top-today top-chat${on ? " is-on" : ""}`} aria-current={on ? "page" : undefined} onClick={onClick} data-tip={tip} data-top-chat data-place="chat">
-      <ChatMark size={16} />
+      {FLOWFORM ? <ChatMark size={16} /> : <GatherMark size={22} />}
       <span className="top-word">ChatForm</span>
       {total > 0 && (
         <span className="pane-badge" data-chat-badge={total} aria-label={`${total} for you: ${words}`}>

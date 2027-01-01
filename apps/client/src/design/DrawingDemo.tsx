@@ -52,7 +52,7 @@ export function DrawingPanelDemo() {
         <VectorFace nodes={nodes} art={art} name="The same logo, as the panels change it" />
       </div>
       {SHOWN.map(({ width, picked }) => (
-        <div key={width} className="drawing-panel" data-wide={width}>
+        <div key={width} className="drawing-panel" data-wide={width} data-vector-side="shape">
           <Inspector
             nodes={nodes} base={kept} picked={picked} art={art} viewer={false} typing={null}
             put={(list, live) => { setPulled(live ? list : []); if (!live) setKept(over(list)); }}

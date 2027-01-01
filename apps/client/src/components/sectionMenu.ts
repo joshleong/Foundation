@@ -128,9 +128,10 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     ...(getUi().role === "viewer" ? [] : [{ mark: "record" as const, icon: "◉", label: "Record note", action: () => openNoteRecorder(section.id) }]),
     { icon: "⊞", label: "Table", action: () => createTable(section.id) },
     { icon: "◍", label: "Map", action: () => createMap(section.id) },
-    ...(FLOWFORM || getUi().role === "viewer" ? [] : [{ icon: "✎", label: "Drawing", hint: "Shapes, lines, words and pictures you can edit", action: () => newDrawing(section.id) }]),
+    ...(FLOWFORM || getUi().role === "viewer" ? [] : [{ mark: "drawing" as const, icon: "✎", label: "Drawing", hint: "Shapes, lines, words and pictures you can edit", action: () => newDrawing(section.id) }]),
     { icon: "⇪", label: "Media", action: () => upload() },
     {
+      mark: "app" as const,
       icon: "◳",
       label: "App or page",
       action: () => {
@@ -144,17 +145,17 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     { icon: "✦", label: "Agents card", agent: true, action: () => keepAgentsCard(section.id, at(380, 440)) },
     { mark: "pane" as const, icon: "◨", label: "Agents", action: () => openAgentsPane(section.id) },
     { mark: "huddle" as const, icon: "◐", label: "Huddle", action: () => addPanel(section.id, { panel: "huddle", name: "Huddle", ...at(560, 420) }) },
-    { icon: "#", label: "Chat channel", hint: "A ChatForm conversation, on the grid", action: () => void addChatPicker(section.id, at(CHAT_CARD.w, CHAT_CARD.h)) },
-    { icon: "#", label: "Slack channel", action: () => addPanel(section.id, { panel: "slack", name: "Slack", ...at(420, 520) }) },
+    { mark: "channel" as const, icon: "#", label: "Chat channel", hint: "A ChatForm conversation, on the grid", action: () => void addChatPicker(section.id, at(CHAT_CARD.w, CHAT_CARD.h)) },
+    { mark: "bridge" as const, icon: "#", label: "Slack channel", action: () => addPanel(section.id, { panel: "slack", name: "Slack", ...at(420, 520) }) },
     ...tellSlack,
     ]),
     ...tag("machines", [
     { heading: "Machines and computers" },
     // one VM, three weights (2026-12-02, Josh): the section bar holds them in one button
-    { icon: "▣", label: "Docker VM", action: () => startMachine(section.id, at(760, 520), "docker") },
-    { icon: "▣", label: "Kiri VM", action: () => startMachine(section.id, at(760, 520), "kiri") },
-    { icon: "▣", label: "QEMU VM", action: () => startVm(section.id, at(800, 700)) },
-    { icon: "▣", label: "JetKVM", hint: "Open a JetKVM on your tailnet", action: () => startRemote(section.id, at(480, 400)) },
+    { mark: "containers" as const, icon: "▣", label: "Docker VM", action: () => startMachine(section.id, at(760, 520), "docker") },
+    { mark: "chip" as const, icon: "▣", label: "Kiri VM", action: () => startMachine(section.id, at(760, 520), "kiri") },
+    { mark: "tower" as const, icon: "▣", label: "QEMU VM", action: () => startVm(section.id, at(800, 700)) },
+    { mark: "remote" as const, icon: "▣", label: "JetKVM", hint: "Open a JetKVM on your tailnet", action: () => startRemote(section.id, at(480, 400)) },
     { icon: "⎈", label: "Kubernetes", hint: "A cluster: a server and two workers", action: () => void layCluster(section.id) },
     ]),
     ...tag("make", [

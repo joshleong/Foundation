@@ -212,7 +212,7 @@ export function CardChromeDemo() {
         {/* drawn small (2026-12-18, lib/farDetail.ts): a section under half size draws its cards as their shape */}
         <div className="oncall-cell" data-far-demo>
           <div style={{ width: 300, height: 190, overflow: "hidden" }}>
-            <div data-far="1" data-far-k={6} className="small-cards" style={{ width: 700, transform: "scale(0.43)" }}>
+            <div data-far="1" data-far-k={12} className="small-cards" style={{ width: 700, transform: "scale(0.43)" }}>
               <TableCard forward={false} wide={340} />
               <div className="small-stack">
                 <div className="small-card frame-card note-card">

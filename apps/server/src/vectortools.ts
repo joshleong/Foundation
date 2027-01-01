@@ -19,7 +19,8 @@ const shape = z.record(z.string(), z.unknown());
 const SHAPES = [
   "Each shape: { id, type, at, x, y, w, h } and what it needs. type: frame and group hold others (a child says in: <its id>), rect, ellipse, path, text, image. at orders siblings, higher in front. x and y are in the parent's space; m: [a,b,c,d] turns or flips it.",
   "path: d, absolute M L C Q Z only, in the shape's own space from 0,0 to w,h (evenodd for holes). text: { chars, size, font, weight, italic, underline, strike, align: center|right, valign: middle|bottom, line, letter, wrap, fixed (the box keeps its height), runs: [{ n, and what differs of font, weight, italic, underline, strike, size, color }] in order for words of mixed styles }. fills: a list of { kind: \"solid\", color: \"#rrggbb\", a } or { kind: \"linear\"|\"radial\", stops: [{ at: 0..1, color, a }] } or { kind: \"image\", src: \"/files/<id>\", fit: cover|contain }; image needs one of those.",
-  "stroke: { paints, w, align: inside|outside, cap, join, dash }. radius rounds a rect or a frame. opacity, effects ([{ kind: \"shadow\", x, y, r, color, a }, { kind: \"blur\", r }]), clip (a frame), mask, name.",
+  "stroke: { paints, w, align: inside|outside, cap, join, dash }. radius rounds a rect or a frame. opacity, effects ([{ kind: \"shadow\", x, y, r, color, a }, { kind: \"blur\", r }]), clip (a frame), mask, name. job (cut, score, engrave, skip): what a laser cutter does with it.",
+  "A group with `made` was drawn by a plugin from the settings in it: its shapes are drawn again from them when a person turns a dial, so change what is around it, or leave it be.",
 ].join(" ");
 
 function read(ctx: ToolCtx, raw: unknown[]): VectorNode[] {
@@ -43,12 +44,12 @@ export function vectorTools({ addPanel, touch }: Helpers): BoardTool[] {
     {
       name: "add_drawing",
       description: `Make a drawing: a card of editable vector shapes, paths, text and pictures (a logo, a diagram, a label, a picture with words on it). A person can open it and change any shape, so make words text, never outlines. w and h are the drawing's own size, which the shapes are placed in. ${SHAPES}`,
-      schema: z.object({ section: z.string().optional(), name: z.string().trim().min(1).max(200), w: z.number().min(1).max(20_000), h: z.number().min(1).max(20_000), shapes: z.array(shape).min(1).max(VECTOR_NODES_MAX), request_id: z.string().optional() }),
+      schema: z.object({ section: z.string().optional(), name: z.string().trim().min(1).max(200), w: z.number().min(1).max(20_000), h: z.number().min(1).max(20_000), mm: z.boolean().optional().describe("one unit is a millimetre: a label, a menu, something to cut"), shapes: z.array(shape).min(1).max(VECTOR_NODES_MAX), request_id: z.string().optional() }),
       write: true,
-      run: (ctx: ToolCtx, { section, name, w, h, shapes }: { section?: string; name: string; w: number; h: number; shapes: unknown[] }) => {
+      run: (ctx: ToolCtx, { section, name, w, h, mm, shapes }: { section?: string; name: string; w: number; h: number; mm?: boolean; shapes: unknown[] }) => {
         const nodes = read(ctx, shapes);
         const k = Math.min(1, 1600 / w, 1200 / h);
-        const card = addPanel(ctx, { section, panel: "vector", name, w: Math.max(80, w * k), h: Math.max(60, h * k), art: { w, h } });
+        const card = addPanel(ctx, { section, panel: "vector", name, w: Math.max(80, w * k), h: Math.max(60, h * k), art: { w, h, ...(mm ? { mm: true as const } : {}) } });
         editBoard(ctx.boardId, "agent", (doc) => setVectorNodes(doc, card.id, nodes));
         touch(ctx, card.id, `drew “${name}”`);
         return { id: card.id, section: card.sectionId, ...describeVector(nodes) };

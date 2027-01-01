@@ -1,18 +1,19 @@
 /**
  * #/design: a city card (city/CityView.tsx). First the towns (city/town): one for each kind of work, as they lie on a section,
- * a building of every form, and a town full screen. The three model cities (cityModel.ts) as they lie on a section, with no card
+ * a building of every form, one with houses at every step of being built and rebuilt, and a town full screen. The three model cities (cityModel.ts) as they lie on a section, with no card
  * round them, open ground before anyone builds, and full screen. Specimens only: nothing here is on a board or is sent.
  */
-import { CITY_WORKS, cityTrade, TOWN_WORKS, type City } from "@foundation/protocol";
+import { CITY_WORKS, cityTrade, TOWN_CARD_W, TOWN_H, TOWN_WORKS, townCardH, type City } from "@foundation/protocol";
 import type { WayOut } from "../city/cities";
 import { CityFace, CityWithin } from "../city/CityView";
 import { TownWithin } from "../city/town/TownView";
 import { MODEL_CITIES, MODEL_WAYS, modelCity } from "./cityModel";
-import { formsCity, modelTown } from "./townModel";
+import { buildingTown, formsCity, modelTown } from "./townModel";
 
 const cities = MODEL_CITIES.map((m, i) => modelCity(m, `model-${i}`));
 const towns = CITY_WORKS.map((w, i) => modelTown(w, i + 1));
 const forms = formsCity();
+const building = buildingTown();
 const open: City = { ...cities[0], id: "model-open", citizens: [], lands: [], streets: [], districts: [], buildings: [], memories: [], customs: [] };
 const waysFrom = (i: number): WayOut[] =>
   MODEL_WAYS.flatMap((w, n) => {
@@ -39,9 +40,10 @@ export function CityDemo() {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-6)" }}>
       {towns.map((t, i) => (
-        <Card key={t.id} city={t} name={TOWN_WORKS[CITY_WORKS[i]].label} ways={[]} w={i ? 640 : 1300} h={i ? 400 : 812} />
+        <Card key={t.id} city={t} name={TOWN_WORKS[CITY_WORKS[i]].label} ways={[]} w={i ? 640 : 1300} h={((i ? 640 : 1300) * townCardH(t.head.deep ?? TOWN_H)) / TOWN_CARD_W} />
       ))}
-      <Card city={forms} name="Every form" ways={[]} w={1300} h={812} />
+      <Card city={forms} name="Every form" ways={[]} w={1300} h={(1300 * townCardH(forms.head.deep ?? TOWN_H)) / TOWN_CARD_W} />
+      <Card city={building} name="Being built" ways={[]} w={1300} h={812} />
       <Screen is="town" w={1300} h={760}>
         <TownWithin city={towns[3]} name={TOWN_WORKS.design.label} ways={[]} />
       </Screen>

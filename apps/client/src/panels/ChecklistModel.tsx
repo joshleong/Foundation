@@ -23,6 +23,7 @@ import { bodiesOf, frameOf, litKey, middleOf, type PartBody } from "../cad/partB
 import { ease, type Vec3 } from "../cad/camera";
 import { getState, subscribe } from "../state/store";
 import { fetchFile } from "../lib/api";
+import { whenCalm } from "../lib/calm";
 import { fileOf } from "./fileCard";
 import { assetSrc, useFlowformSrc } from "../flowform/media";
 import { activeBoard } from "../sync/board";
@@ -193,7 +194,9 @@ export function ChecklistModel({
     const s = stageRef.current;
     if (!s || !got) return;
     const { w, h } = sizeOf();
-    s.resize(w, h);
+    const drawn = box.current ? box.current.getBoundingClientRect().width / Math.max(1, box.current.offsetWidth) : 1;
+    // in steps, so a zoom doesn't have it made again at every frame
+    s.resize(w, h, 2 ** (Math.ceil(Math.log2(Math.max(0.5, drawn)) * 2) / 2));
     s.show(looks, night, cam.current);
     place(s, w, h);
   };
@@ -232,16 +235,16 @@ export function ChecklistModel({
     if (!got) return;
     const lb = [...byKey.values()].flat();
     const found = frameOf(lb, got.bodies);
-    // room for the labels down each side: the part fits between them
+    // room for the labels down each side: the part fits between them. With nothing to label, the unit fills the view
     const { w } = sizeOf();
-    const to = { ...found, radius: found.radius * Math.min(1.8, w / Math.max(200, w - 2 * 150)) };
+    const to = { ...found, radius: found.radius * (lb.length ? Math.min(1.8, w / Math.max(200, w - 2 * 150)) : 1.04) };
     const key = `${to.at.map((v) => v.toFixed(2)).join(",")}|${to.radius.toFixed(2)}`;
     if (!lastFrameKey.current) {
       // first sight: no glide
       cam.current = { ...cam.current, ...to };
       lastFrameKey.current = key;
-      wake();
-      return;
+      // a scene is set up once the camera is still, in a gap the page has: a grid coming in, or a zoom, isn't held up by it
+      return whenCalm(wake);
     }
     if (key !== lastFrameKey.current) {
       lastFrameKey.current = key;

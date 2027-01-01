@@ -12,12 +12,13 @@
 import { useEffect, useState } from "react";
 import { inDesktop } from "../update/updater";
 import { FLOWFORM } from "../backend/line";
+import { nativeChatWindow } from "../chat/window";
 
 /** the height of the strip that moves the window: the top bar's */
 const BAR = 44;
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
 /** this window draws its own minimize, maximize and close */
-export const ownControls = inDesktop && !isMac;
+export const ownControls = inDesktop && !isMac && !nativeChatWindow;
 
 const win = async () => (await import("@tauri-apps/api/window")).getCurrentWindow();
 const quiet = (p: Promise<unknown>) => void p.catch(() => {});
@@ -25,7 +26,7 @@ const quiet = (p: Promise<unknown>) => void p.catch(() => {});
 /** what a press in the strip must not steal: anything that is itself pressed */
 const PRESSED = "button, a, input, textarea, select, label, [role='button'], [contenteditable='true'], .tab, .presence-stack, .floor-edge, .cmd-scrim, .menu-backdrop";
 
-if (inDesktop && typeof document !== "undefined") {
+if (inDesktop && !nativeChatWindow && typeof document !== "undefined") {
   document.documentElement.classList.add("is-desktop", isMac ? "is-mac" : "has-window-controls");
   document.addEventListener("mousedown", (e) => {
     if (e.button !== 0 || e.clientY >= BAR) return;

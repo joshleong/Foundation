@@ -14,6 +14,7 @@
  * fields named here, a malformed one is not there, and nothing but these fields ever reaches an SVG.
  */
 import * as Y from "yjs";
+import { isMadeArt, vectorMadeFrom, type MadeValue, type VectorMade } from "./plugins.ts";
 
 export const VECTOR_TYPES = ["frame", "group", "rect", "ellipse", "path", "text", "image"] as const;
 export type VectorType = (typeof VECTOR_TYPES)[number];
@@ -119,12 +120,26 @@ export interface VectorNode {
   d?: string;
   evenodd?: boolean;
   text?: VectorText;
+  /** what a laser does with it (vector/laser.ts); unset, its look says: a line is scored, a fill engraved */
+  job?: VectorJob;
+  /** in a group a plugin made: the dial a double press on it opens */
+  edits?: string;
+  /** a group a plugin made, and how its dials stood (plugins.ts): it is picked whole and drawn again when they turn */
+  made?: VectorMade;
 }
+export const VECTOR_JOBS = ["cut", "score", "engrave", "skip"] as const;
+export type VectorJob = (typeof VECTOR_JOBS)[number];
+/** the colour each job has in a laser's file: how the cutters' own programs tell one from another */
+export const LASER_INKS: Record<Exclude<VectorJob, "skip">, string> = { engrave: "#000000", score: "#0000ff", cut: "#ff0000" };
 
 /** the drawing's own size and what lies behind it (a "vector" card's `art`) */
 export interface VectorArt {
   w: number;
   h: number;
+  /** one unit is a millimetre: it prints and is cut at its real size */
+  mm?: true;
+  /** what the drawing stands on (a bag, a bottle: a "stand" plugin), and whether the card shows it so on the grid */
+  on?: VectorMade & { shown?: true };
 }
 
 /** the card a new drawing makes */
@@ -270,8 +285,14 @@ export function vectorNodeFrom(v: unknown): VectorNode | null {
     d: type === "path" ? (v.d as string) : undefined,
     evenodd: type === "path" && v.evenodd === true ? true : undefined,
     text: text ?? undefined,
+    job: VECTOR_JOBS.find((j) => j === v.job),
+    edits: typeof v.edits === "string" && /^[\w.]{1,80}$/.test(v.edits) ? v.edits : undefined,
+    made: type === "group" ? vectorMadeFrom(v.made, handed) : undefined,
   });
 }
+
+/** shapes given to a plugin are shapes, never something a plugin made in turn: a drawing in a drawing in a drawing ends here */
+const handed = (v: unknown) => (Array.isArray(v) ? vectorNodesFrom(v.map((n) => (isRec(n) ? { ...n, made: undefined } : n))) : []);
 
 /** a list of shapes from untrusted data: malformed ones and repeats left out, at most a drawing's worth */
 export function vectorNodesFrom(v: unknown): VectorNode[] {
@@ -283,7 +304,7 @@ export function vectorNodesFrom(v: unknown): VectorNode[] {
     if (out.length >= VECTOR_NODES_MAX) break;
     const n = vectorNodeFrom(raw);
     if (!n || seen.has(n.id)) continue;
-    chars += (n.d?.length ?? 0) + (n.text?.chars.length ?? 0) + 200;
+    chars += (n.d?.length ?? 0) + (n.text?.chars.length ?? 0) + (n.made ? JSON.stringify(n.made).length : 0) + 200;
     if (chars > VECTOR_CHARS_MAX) break;
     seen.add(n.id);
     out.push(n);
@@ -292,7 +313,9 @@ export function vectorNodesFrom(v: unknown): VectorNode[] {
 }
 
 export function vectorArtFrom(v: unknown): VectorArt {
-  return isRec(v) && num(v.w) && num(v.h) && v.w > 0 && v.h > 0 ? { w: v.w, h: v.h } : VECTOR_ART;
+  if (!isRec(v) || !num(v.w) || !num(v.h) || v.w <= 0 || v.h <= 0) return VECTOR_ART;
+  const on = vectorMadeFrom(v.on, handed);
+  return tidy<VectorArt>({ w: v.w, h: v.h, mm: v.mm === true || undefined, on: on && tidy<NonNullable<VectorArt["on"]>>({ ...on, shown: (isRec(v.on) && v.on.shown === true) || undefined }) });
 }
 
 // ---------- the board's map ----------
@@ -332,13 +355,22 @@ export const dropVectors = (doc: Y.Doc, card: string) => vectorsRoot(doc).delete
 /** the archived files a drawing shows, by id */
 export function vectorFiles(nodes: readonly VectorNode[]): string[] {
   const out = new Set<string>();
-  for (const n of nodes) for (const p of [...(n.fills ?? []), ...(n.stroke?.paints ?? [])]) if (p.kind === "image") out.add(p.src.slice("/files/".length));
+  for (const n of nodes) {
+    for (const p of [...(n.fills ?? []), ...(n.stroke?.paints ?? [])]) if (p.kind === "image") out.add(p.src.slice("/files/".length));
+    // and what was given to the plugin that made it
+    for (const v of Object.values(n.made?.with ?? {})) {
+      if (!isMadeArt(v)) continue;
+      if ("src" in v) out.add(v.src.slice("/files/".length));
+      else if ("nodes" in v) for (const f of vectorFiles(v.nodes)) out.add(f);
+    }
+  }
   return [...out];
 }
 /** the same shapes with every picture's file renamed (a card carried to another grid, a kept grid opened) */
 export function withVectorFiles(nodes: readonly VectorNode[], to: (fileId: string) => string): VectorNode[] {
   const paint = (p: VectorPaint): VectorPaint => (p.kind === "image" ? { ...p, src: `/files/${to(p.src.slice("/files/".length))}` } : p);
-  return nodes.map((n) => ({ ...n, ...(n.fills ? { fills: n.fills.map(paint) } : {}), ...(n.stroke ? { stroke: { ...n.stroke, paints: n.stroke.paints.map(paint) } } : {}) }));
+  const value = (v: MadeValue): MadeValue => (!isMadeArt(v) ? v : "src" in v ? { ...v, src: `/files/${to(v.src.slice("/files/".length))}` } : "nodes" in v ? { ...v, nodes: withVectorFiles(v.nodes, to) } : v);
+  return nodes.map((n) => ({ ...n, ...(n.made ? { made: { ...n.made, with: Object.fromEntries(Object.entries(n.made.with).map(([k, v]) => [k, value(v)])) } } : {}), ...(n.fills ? { fills: n.fills.map(paint) } : {}), ...(n.stroke ? { stroke: { ...n.stroke, paints: n.stroke.paints.map(paint) } } : {}) }));
 }
 
 // ---------- the tree ----------

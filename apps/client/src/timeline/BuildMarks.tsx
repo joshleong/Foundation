@@ -4,19 +4,19 @@
  * pointers (build.ts workingAt), the card's place from this window's layout. Nothing of the live crew is drawn then.
  */
 
-import { useEffect, useRef } from "react";
-import { onCamera } from "../state/camera";
+import { useRef } from "react";
+import { useInvScale } from "../lib/invScale";
 import { getState, objectWorldRect } from "../state/store";
 import { aimPoint } from "../shell/Crew";
 import { atWork, getWatch, useBuildKey } from "./watch";
 
 export function BuildMarks() {
   const layer = useRef<HTMLDivElement>(null);
-  useEffect(() => onCamera((c) => layer.current?.style.setProperty("--inv-scale", String(1 / c.scale))), []);
   const key = useBuildKey((w, p) => p >= w.plan!.pace.length ? "" : atWork(w, p).working.map((a) => `${a.who.key}@${a.object ?? a.section}@${a.x ?? ""}`).join("|"), "");
   const w = getWatch();
   // at the end the grid is shown as it stands, with nobody on it
   const working = key && w?.head && w.plan && w.head.playingAt < w.plan.pace.length ? atWork(w, w.head.playingAt).working : [];
+  useInvScale(layer, working.length > 0);
   const st = getState();
   return (
     <div ref={layer} className="bw-marks" aria-hidden>

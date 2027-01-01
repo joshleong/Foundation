@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- The default MSI install level is 1. Keep this feature ID stable so
+         Tauri's MajorUpgrade can migrate the choice on passive updates. -->
+    <Feature Id="ChatFormShortcuts" Title="ChatForm shortcuts" Level="2" AllowAdvertise="no">
+      <ComponentRef Id="Path"/>
+      <ComponentRef Id="ChatFormStartMenu"/>
+      <ComponentRef Id="ChatFormDesktop"/>
+    </Feature>
+
+    <Icon Id="ChatForm.ico" SourceFile="$(sys.SOURCEFILEDIR)icons\chatform.ico"/>
+    <DirectoryRef Id="ApplicationProgramsFolder">
+      <Component Id="ChatFormStartMenu" Guid="*">
+        <Shortcut Id="ChatFormStartMenuShortcut" Name="ChatForm" Description="Open ChatForm"
+                  Target="[#Path]" Arguments="--chatform" WorkingDirectory="INSTALLDIR" Icon="ChatForm.ico">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="co.normallab.foundation.chatform"/>
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\co.normallab.foundation" Name="ChatForm Start Menu Shortcut"
+                       Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="ChatFormDesktop" Guid="*">
+        <Shortcut Id="ChatFormDesktopShortcut" Name="ChatForm" Description="Open ChatForm"
+                  Target="[#Path]" Arguments="--chatform" WorkingDirectory="INSTALLDIR" Icon="ChatForm.ico">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="co.normallab.foundation.chatform"/>
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\co.normallab.foundation" Name="ChatForm Desktop Shortcut"
+                       Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </DirectoryRef>
+
+    <!-- WixUI_InstallDir has no feature picker. After its path validation
+         (order 4), offer one choice on fresh, interactive installs only. -->
+    <UI>
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ChatFormDlg" Order="5">
+        (WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID="1")
+        AND NOT (Installed OR WIX_UPGRADE_DETECTED OR WIX_DOWNGRADE_DETECTED OR Preselected OR PATCH)
+      </Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ChatFormDlg" Order="3">
+        NOT (Installed OR WIX_UPGRADE_DETECTED OR WIX_DOWNGRADE_DETECTED OR Preselected OR PATCH)
+      </Publish>
+      <Dialog Id="ChatFormDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44"
+                 TabSkip="yes" Text="WixUI_Bmp_Banner"/>
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="300" Height="15" Transparent="yes"
+                 NoPrefix="yes" Text="{\WixUI_Font_Title}Open ChatForm in its own window"/>
+        <Control Id="Subtitle" Type="Text" X="25" Y="23" Width="290" Height="15" Transparent="yes"
+                 NoPrefix="yes" Text="Use the same account and conversations as Foundation."/>
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0"/>
+        <Control Id="Shortcuts" Type="CheckBox" X="25" Y="78" Width="320" Height="20"
+                 Property="ChatFormChoice" CheckBoxValue="1"
+                 Text="Add &amp;ChatForm shortcuts to the Start menu and desktop"/>
+        <Control Id="Pin" Type="Text" X="38" Y="104" Width="290" Height="40"
+                 Text="To keep ChatForm on your taskbar, open it from Start, right-click its taskbar icon and choose Pin to taskbar."/>
+        <Control Id="Optional" Type="Text" X="38" Y="152" Width="290" Height="30"
+                 Text="You can always open ChatForm inside Foundation."/>
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0"/>
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="InstallDirDlg">1</Publish>
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Event="AddLocal" Value="ChatFormShortcuts">ChatFormChoice</Publish>
+          <Publish Event="Remove" Value="ChatFormShortcuts">NOT ChatFormChoice AND &amp;ChatFormShortcuts = 3</Publish>
+          <Publish Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+        </Control>
+      </Dialog>
+    </UI>
+  </Fragment>
+</Wix>

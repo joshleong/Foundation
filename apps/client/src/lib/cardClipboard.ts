@@ -41,7 +41,8 @@ import { camera, toWorld } from "../state/camera";
 import { getUi, toast } from "../state/ui";
 import { IMG_PREFIX, workbook } from "../engine/workbook";
 import { clipOf, markerOf, parseMarker, pasteCards, type Clip, type ClipCard, type Pasted } from "../state/cardClip";
-import { vectorFiles } from "@foundation/protocol";
+import { vectorFiles, type VectorNode } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
 import { clipActs, kindWord, removeCard } from "../components/cardMenu";
 import { liftToFront } from "./flowCarry";
 import { gridPointAt } from "./ingest";
@@ -211,6 +212,16 @@ export function heldPictureRaw(marker: string | null | undefined): string | null
   if (one?.kind !== "media" || one.card.media !== "image" || !/^(\/files\/|data:image\/)/.test(one.card.src)) return null;
   if (clip!.board && clip!.board !== (activeBoard()?.boardId ?? "")) return null; // its file is that grid's
   return `${IMG_PREFIX}${one.card.name.replace(/::/g, ":") || "picture"}::${one.card.src}`;
+}
+
+/** a drawing or a picture copied on this grid, for the drawing editor's paste (vector/clip.ts) */
+export function heldForDrawing(text: string): { kind: "shapes"; nodes: VectorNode[]; art: unknown } | { kind: "picture"; src: string; w: number; h: number } | null {
+  const n = parseMarker(text);
+  const clip = n === null ? sameWords(text) : clipFor(n);
+  const one = clip?.cards.length === 1 ? clip.cards[0]! : null;
+  if (!one || (clip!.board && clip!.board !== (activeBoard()?.boardId ?? ""))) return null;
+  if (one.kind === "panel" && one.shapes?.length) return { kind: "shapes", nodes: one.shapes, art: one.card.art };
+  return one.kind === "media" && one.card.media === "image" && one.card.src.startsWith("/files/") ? { kind: "picture", src: one.card.src.split("?")[0]!, w: one.card.w, h: one.card.h } : null;
 }
 
 /** the card, and the notes lying under it, as clips (the top one last), or why it can't be copied */
@@ -406,6 +417,12 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
       if (!words && !/\s/.test(text) && parseYouTube(text) && getUi().role !== "viewer") {
         e.preventDefault();
         void openUrlAsPanel(text, "link");
+      }
+      // shapes copied in a drawing, or an SVG from another program, land as a drawing
+      else if (!words && !FLOWFORM && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(text) && getUi().role !== "viewer") {
+        e.preventDefault();
+        const [shapes, spot] = [cd.getData("application/x-foundation-shapes"), pointerTarget()];
+        void import("../vector/drawings").then((m) => m.drawingFromPaste(text, shapes, spot));
       }
       return;
     }

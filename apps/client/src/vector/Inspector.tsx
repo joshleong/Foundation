@@ -57,7 +57,6 @@ export function Inspector(p: InspectorProps) {
     <aside
       className="vector-side"
       aria-label="Properties"
-      data-vector-side
       data-keep-keys={p.typing ? "" : undefined}
       onMouseDown={(e) => {
         // a press here leaves the keys with the sheet (or the words being typed), and lets go of a figure being typed
@@ -88,12 +87,19 @@ function Sheet({ nodes, base, art, viewer, put, onArt }: InspectorProps) {
           <Num word="W" name="Sheet width" value={art.w} min={1} max={100_000} off={viewer} onSet={(w, live) => onArt({ ...art, w }, live)} />
           <Num word="H" name="Sheet height" value={art.h} min={1} max={100_000} off={viewer} onSet={(h, live) => onArt({ ...art, h }, live)} />
         </div>
+        <Seg name="What one unit is" value={art.mm ? "mm" : "px"} of={UNITS} off={viewer} onSet={(u) => onArt({ ...art, mm: u === "mm" || undefined }, false)} />
       </Part>
-      <Colours name="Colours" list={base} off={viewer} put={put} />
-      <Fonts list={base} off={viewer} put={put} />
+      <Colours name="Colours" list={byHand(base)} off={viewer} put={put} />
+      <Fonts list={byHand(base)} off={viewer} put={put} />
     </>
   );
 }
+const UNITS: ReadonlyArray<Option<"px" | "mm">> = [{ value: "px", name: "Pixels", word: "Pixels" }, { value: "mm", name: "Millimetres", word: "Millimetres" }];
+/** what a plugin made wears what its dials say: a colour changed here would be gone at the next turn of one */
+const byHand = (list: VectorNode[]) => {
+  const made = vectorWithin(list, list.filter((n) => n.made).map((n) => n.id));
+  return made.size ? list.filter((n) => !made.has(n.id)) : list;
+};
 
 // ---------- shapes ----------
 
@@ -108,6 +114,7 @@ const DOWN = [
   { side: "bottom", icon: "alignBottom", name: "Line up bottom edges" },
 ] as const;
 const MIXES: ReadonlyArray<readonly [VectorNode["blend"], string]> = [[undefined, "Normal"], ...VECTOR_BLENDS.map((b) => [b, b[0]!.toUpperCase() + b.slice(1).replace("-", " ")] as const)];
+const JOBS: ReadonlyArray<readonly [VectorNode["job"], string]> = [[undefined, "Laser: by its look"], ["cut", "Laser: cut"], ["score", "Laser: score"], ["engrave", "Laser: engrave"], ["skip", "Laser: leave out"]];
 const CORNERS = ["Top left", "Top right", "Bottom right", "Bottom left"] as const;
 
 function Shapes(p: InspectorProps & { mine: VectorNode[] }) {
@@ -119,7 +126,7 @@ function Shapes(p: InspectorProps & { mine: VectorNode[] }) {
   const drawn = mine.filter((n) => n.type !== "group");
   const inside = (list: VectorNode[]) => {
     const ids = vectorWithin(list, picked);
-    return list.filter((n) => ids.has(n.id));
+    return byHand(list).filter((n) => ids.has(n.id));
   };
   const letters = !!typing && !!one?.text && typing.a !== typing.b && typing.b - typing.a < typing.text.chars.length;
   const holds = mine.length > 1 || mine.some((n) => n.type === "group" || n.type === "frame" || n.text?.runs?.some((r) => r.color));
@@ -130,6 +137,7 @@ function Shapes(p: InspectorProps & { mine: VectorNode[] }) {
       <Part name="Look">
         <Slide name="Opacity" value={only(shared(mine, (n) => Math.round((n.opacity ?? 1) * 100)))} min={0} max={100} rest={100} show={per} off={off} onSet={(v, live) => each((n) => ({ ...n, opacity: v >= 100 ? undefined : v / 100 }), live)} />
         <Pick name="How it mixes with what is under it" icon="blend" value={mine[0]!.blend} mixed={shared(mine, (n) => n.blend).mixed} of={MIXES} off={off} onSet={(blend) => each((n) => ({ ...n, blend }))} />
+        <Pick name="On a laser" icon="laser" value={mine[0]!.job} mixed={shared(mine, (n) => n.job).mixed} of={JOBS} off={off} onSet={(job) => each((n) => ({ ...n, job }))} />
       </Part>
       {mine.some((n) => n.text) && <Words {...p} off={off} />}
       {drawn.length > 0 &&
@@ -158,10 +166,10 @@ function Head({ nodes, base, picked, mine, one, off, viewer, put, onOpen, onGrou
       b.left,
       b.bottom + 4,
       [
-        ...(one?.text ? [{ label: "Edit the words", action: () => onOpen(one) }] : one && (one.type === "path" || one.type === "rect" || one.type === "ellipse") ? [{ label: "Edit the points", action: () => onOpen(one) }] : []),
+        ...(one?.made ? [{ label: "Turn its dials", action: () => onOpen(one) }] : one?.text ? [{ label: "Edit the words", action: () => onOpen(one) }] : one && (one.type === "path" || one.type === "rect" || one.type === "ellipse") ? [{ label: "Edit the points", action: () => onOpen(one) }] : []),
         { label: `Duplicate  ${keys("mod+D")}`, action: onDuplicate },
         ...(mine.length > 1 ? [{ label: `Group  ${keys("mod+G")}`, action: onGroup }] : []),
-        ...(mine.some((n) => n.type === "group" || n.type === "frame") ? [{ label: `Ungroup  ${keys("mod+shift+G")}`, action: onUngroup }] : []),
+        ...(!one?.made && mine.some((n) => n.type === "group" || n.type === "frame") ? [{ label: `Ungroup  ${keys("mod+shift+G")}`, action: onUngroup }] : []),
         { label: "To the front", divider: true, action: () => order("front") },
         { label: "Forward", action: () => order("forward") },
         { label: "Backward", action: () => order("backward") },

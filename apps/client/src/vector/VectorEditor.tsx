@@ -7,11 +7,11 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Press } from "react";
 import {
-  matrixBack, matrixTimes, outlineOf, readOutline, through, vectorArtFrom, vectorPlaces, vectorWithin, withOutline, writeOutline,
-  VECTOR_NODES_MAX, type VectorAnchor, type VectorArt, type VectorBox, type VectorLoop, type VectorMatrix, type VectorNode,
+  matrixBack, matrixTimes, through, vectorArtFrom, vectorPlaces, vectorWithin, withOutline,
+  VECTOR_NODES_MAX, type VectorArt, type VectorBox, type VectorLoop, type VectorMatrix, type VectorNode,
 } from "@foundation/protocol";
 import { BackToGrid } from "../components/BackToGrid";
-import { contextMenuOpen } from "../components/ContextMenu";
+import { closeContextMenu, contextMenuOpen, openContextMenu } from "../components/ContextMenu";
 import { uploadFile } from "../lib/api";
 import { keys } from "../lib/keys";
 import { useWayBack } from "../lib/wayBack";
@@ -19,31 +19,46 @@ import { useStoreSlice } from "../state/slices";
 import { updatePanel, type PanelMeta } from "../state/store";
 import { toast, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
+import { asHanded, copyShapes, handedFromFile, pasted, SHAPES_TYPE, fromClipboard } from "./clip";
 import { DEFAULT_LOOK, openDrawing, shapeId, useOpenDrawing } from "./drawings";
 import { copyOf, cornersIn, group, moveBy, ownBox, pickOf, reorder, resizeAll, resizeTo, snapOf, topmost, turnBy, ungroup, unionOf, type Change } from "./edit";
 import { Icon } from "./icons";
 import { Inspector } from "./Inspector";
 import { Layers } from "./Layers";
+import { handedOf, isSheet, putIn } from "./made";
+import { editorMenu } from "./menu";
+import type { Editor } from "./PluginPanel";
+import { useShelf } from "./plugins";
+import { Side } from "./Side";
+import { StandView, type StandHandle } from "./stand/StandView";
 import { saveSvg } from "./svgOut";
 import { useDrawing } from "./useDrawing";
+import { curveThrough, type CurvePoint } from "./path";
+import { CurveOver, curveDouble, curvePress, PenOver, penPress } from "./pen";
+import { PencilOver, pencilPress, ScissorsOver, scissorsPress } from "./penFree";
+import { finish, type PenLine } from "./penLine";
+import { alive, hasPoints, nearestLeg, pointActs, POINTS_MAX, REACH, targetOf, targetsOf, type PointAt } from "./points";
+import { boxed, nudged, pointsDouble, PointsOver, pointsPress } from "./pointsOver";
 import { indexAt, layText, lineOf, refit, textOf, wordAt } from "./text";
+import { TOOLS, type Tool } from "./tools";
+import { useActs } from "./toolsActs";
+import { ActBar, ToolBar } from "./toolsBar";
+import type { Desk, Draft, View } from "./toolsDesk";
 import { TypeIn, TypeMarks, type Typing } from "./Typing";
 import { VectorFace } from "./VectorFace";
 import "./vector.css";
+import "./pen.css";
 
-type Tool = "pick" | "pen" | "rect" | "ellipse" | "frame" | "line" | "text" | "image";
-const TOOLS: ReadonlyArray<{ id: Tool; name: string; key: string }> = [
-  { id: "pick", name: "Select", key: "V" },
-  { id: "pen", name: "Pen", key: "P" },
-  { id: "rect", name: "Rectangle", key: "R" },
-  { id: "ellipse", name: "Ellipse", key: "O" },
-  { id: "line", name: "Line", key: "L" },
-  { id: "text", name: "Text", key: "T" },
-  { id: "frame", name: "Frame", key: "F" },
-  { id: "image", name: "Picture", key: "I" },
-];
-/** past this many points an outline is moved and scaled, not edited point by point */
-const POINTS_MAX = 1500;
+/** what the pointer is doing: the tool, and what that tool alone keeps */
+type Work =
+  | { tool: "pick" | "pencil" | "scissors" | "rect" | "ellipse" | "frame" | "line" | "text" }
+  /** direct selection, and the points picked */
+  | { tool: "direct"; at: PointAt[] }
+  /** the line being drawn, until it is a shape */
+  | { tool: "pen"; line: PenLine | null }
+  | { tool: "curve"; points: CurvePoint[] };
+const PICK: Work = { tool: "pick" };
+const startOf = (t: Exclude<Tool, "image">): Work => (t === "direct" ? { tool: t, at: [] } : t === "pen" ? { tool: t, line: null } : t === "curve" ? { tool: t, points: [] } : { tool: t });
 /** each handle's side: -1 the left or top, 1 the right or bottom, 0 neither */
 const HANDLES: Array<[number, number]> = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
 const SNAP = 5;
@@ -58,38 +73,42 @@ export function VectorEditorLayer() {
   return card?.panel === "vector" ? <VectorEditor key={card.id} card={card} /> : null;
 }
 
-interface View {
-  k: number;
-  x: number;
-  y: number;
-}
 type Point = [number, number];
-interface Draft {
-  put: VectorNode[];
-  lines?: Array<{ x?: number; y?: number }>;
-}
 
 function VectorEditor({ card }: { card: PanelMeta }) {
+  const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const trace = useRef<SVGPathElement>(null);
+  const space = useRef(false);
   const viewer = useUi().role === "viewer";
-  const sheet = useMemo(() => vectorArtFrom(card.art), [card.art]);
+  const paper = useMemo(() => vectorArtFrom(card.art), [card.art]);
   /** the sheet's size while it is being pulled */
   const [sized, setSized] = useState<VectorArt | null>(null);
-  const art = sized ?? sheet;
+  const art = sized ?? paper;
   const kept = useDrawing(card.id);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [tool, setTool] = useState<Tool>("pick");
+  const [work, setWork] = useState<Work>(PICK);
+  const { tool } = work;
   const [picked, setPicked] = useState<string[]>([]);
   const [entered, setEntered] = useState<string | undefined>();
   const [typing, setTyping] = useState<Typing | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [live, setLive] = useState(false);
-  const [points, setPoints] = useState<{ id: string; at: Array<[number, number]> } | null>(null);
-  const [pen, setPen] = useState<{ points: VectorAnchor[]; to?: Point } | null>(null);
+  /** every shape by its line alone (Ctrl+Shift+Y) */
+  const [outlines, setOutlines] = useState(false);
   const [band, setBand] = useState<VectorBox | null>(null);
   const [view, setView] = useState<View>({ k: 1, x: 0, y: 0 });
+  /** the dial a press on the sheet asked for */
+  const [dial, setDial] = useState<{ dial: string; n: number } | null>(null);
+  /** what it stands on is there, but the flat sheet is what is worked on */
+  const [flat, setFlat] = useState(false);
+  const [stand, setStand] = useState<StandHandle | null>(null);
+  const shelf = useShelf();
+  const thing = art.on && !flat ? shelf.all.find((p) => p.id === art.on!.by) : undefined;
+  const onThing = art.on?.by;
+  useEffect(() => setFlat(false), [onThing]);
 
   // the shape being typed in, its box round the words as they are now
   const typed = useMemo(() => {
@@ -98,9 +117,16 @@ function VectorEditor({ card }: { card: PanelMeta }) {
   }, [typing, kept]);
   // as they stand, and as they are shown while something is pulled
   const base = useMemo(() => over(kept, typed ? [typed] : []), [kept, typed]);
-  const nodes = useMemo(() => over(base, draft?.put ?? []), [base, draft]);
+  const nodes = useMemo(() => over(base, draft?.put ?? [], draft?.drop), [base, draft]);
+  // by their lines alone, shapes don't mix with what is under them
+  const seen = useMemo(() => (outlines ? nodes.map((n) => (n.blend ? { ...n, blend: undefined } : n)) : nodes), [outlines, nodes]);
   const places = useMemo(() => vectorPlaces(nodes), [nodes]);
   const chosen = useMemo(() => picked.filter((id) => places.has(id)), [picked, places]);
+  // the picked paths' points, and every path's where a tool can end on it or cut it
+  const pointed = tool === "direct" || tool === "pen" || tool === "pencil" || tool === "scissors";
+  const targets = useMemo(() => (pointed && !viewer ? targetsOf(nodes, places, chosen) : []), [pointed, viewer, nodes, places, chosen]);
+  const every = tool === "pen" || tool === "scissors" || outlines;
+  const all = useMemo(() => (every ? targetsOf(nodes, places) : []), [every, nodes, places]);
 
   const write = (c: Change) => {
     if (!c.put.length && !c.drop?.length) return true;
@@ -114,6 +140,7 @@ function VectorEditor({ card }: { card: PanelMeta }) {
   // ---------- typing
 
   const startTyping = (n: VectorNode, a: number, b: number, made?: VectorNode) => {
+    setWork(PICK);
     const text = textOf(n);
     setTyping({ id: n.id, made, was: text, text, a, b });
   };
@@ -161,10 +188,13 @@ function VectorEditor({ card }: { card: PanelMeta }) {
 
   // Esc steps out one thing at a time, then leaves
   useWayBack(() => {
+    // a menu open over the editor goes first
+    if (contextMenuOpen()) return closeContextMenu();
     if (typing) return endTyping();
-    if (pen) return endPen(false);
-    if (points) return setPoints(null);
-    if (tool !== "pick") return setTool("pick");
+    if (work.tool === "pen" && work.line) return endPen(work.line);
+    if (work.tool === "curve" && work.points.length) return endCurve(work.points, false);
+    if (work.tool === "direct" && work.at.length) return setWork({ tool: "direct", at: [] });
+    if (tool !== "pick") return setWork(PICK);
     if (picked.length) {
       const up = kept.find((n) => n.id === picked[0])?.in;
       setPicked(entered && up === entered ? [entered] : []);
@@ -178,9 +208,9 @@ function VectorEditor({ card }: { card: PanelMeta }) {
   const fit = useCallback(() => {
     const el = stage.current;
     if (!el) return;
-    const k = Math.min((el.clientWidth - 96) / sheet.w, (el.clientHeight - 96) / sheet.h, 8);
-    setView({ k, x: (el.clientWidth - sheet.w * k) / 2, y: (el.clientHeight - sheet.h * k) / 2 });
-  }, [sheet.w, sheet.h]);
+    const k = Math.min((el.clientWidth - 96) / paper.w, (el.clientHeight - 96) / paper.h, 8);
+    setView({ k, x: (el.clientWidth - paper.w * k) / 2, y: (el.clientHeight - paper.h * k) / 2 });
+  }, [paper.w, paper.h]);
   useLayoutEffect(fit, [fit]);
   const zoom = useCallback((by: number, at?: Point) => {
     const el = stage.current;
@@ -226,7 +256,7 @@ function VectorEditor({ card }: { card: PanelMeta }) {
     addEventListener("pointercancel", off);
   };
   /** a gesture on shapes: `make` says what they become; written once, on release (unless `keep` has another use for them) */
-  const gesture = (e: Press, make: (to: Point, e: PointerEvent) => Draft | null, after?: () => void, keep: (put: VectorNode[]) => void = (put) => write({ put })) => {
+  const gesture = (e: Press, make: (to: Point, e: PointerEvent) => Draft | null, after?: (moved: boolean) => void, keep: (put: VectorNode[]) => void = (put) => write({ put })) => {
     const start: Point = [e.clientX, e.clientY];
     let last: Draft | null = null;
     drag(
@@ -239,7 +269,7 @@ function VectorEditor({ card }: { card: PanelMeta }) {
       (done) => {
         if (last && done) keep(last.put);
         setDraft(null);
-        after?.();
+        after?.(!!last);
       },
     );
   };
@@ -269,7 +299,7 @@ function VectorEditor({ card }: { card: PanelMeta }) {
       () => {
         if (!made && type === "line") return;
         setPicked([id]);
-        setTool("pick");
+        setWork(PICK);
         if (type === "text") {
           // words go on the board once there are some. A drag holds them to its box; a press starts a line that grows, its middle where the press was
           const n = made ?? { ...place(from), y: from[1] - size * 0.6, w: 8, h: lineOf({ chars: "", size }), text: { chars: "", size } };
@@ -298,54 +328,113 @@ function VectorEditor({ card }: { card: PanelMeta }) {
     }
   };
 
-  // ---------- the pen
+  // ---------- what comes in
 
-  function endPen(closed: boolean) {
-    const pts = pen?.points ?? [];
-    setPen(null);
-    if (pts.length > 1) {
-      const id = shapeId();
-      write({ put: [withOutline({ id, type: "path", name: "Path", at: top(), x: 0, y: 0, w: 0, h: 0, d: "", stroke: DEFAULT_LOOK.line, ...(closed ? { fills: DEFAULT_LOOK.fills } : {}) }, [{ points: pts, closed }])] });
-      setPicked([id]);
+  /** shapes or a picture, put in where asked or in the middle of what is seen, no larger than most of the sheet */
+  const bringIn = async (got: ReturnType<typeof handedFromFile>, where?: Point) => {
+    try {
+      const a = await got;
+      const h = a && asHanded(a);
+      if (!h) return void toast("There are no shapes and no picture in that", "warn");
+      const k = Math.min(1, (art.w * 0.6) / h.w, (art.h * 0.6) / h.h);
+      const fits = "nodes" in a && k > 0.4 ? 1 : k;
+      const el = stage.current;
+      const mid = where ?? (el && !thing ? [(el.clientWidth / 2 - view.x) / view.k, (el.clientHeight / 2 - view.y) / view.k] : [art.w / 2, art.h / 2]);
+      const c = putIn(kept, h, [mid[0]! - h.w / 2, mid[1]! - h.h / 2], shapeId);
+      const box = { x: mid[0]! - h.w / 2, y: mid[1]! - h.h / 2, w: h.w, h: h.h };
+      const put = fits === 1 ? c.put : resizeAll(c.put, c.ids, box, { x: mid[0]! - (h.w * fits) / 2, y: mid[1]! - (h.h * fits) / 2, w: h.w * fits, h: h.h * fits });
+      if (write({ put })) setPicked(c.ids);
+    } catch (e) {
+      toast(`That didn't come in: ${(e as Error).message}`, "bad");
     }
-    setTool("pick");
+  };
+  const copy = (cut: boolean, data?: DataTransfer | null) => {
+    const h = handedOf(kept, chosen);
+    if (!h) return false;
+    copyShapes(h, data);
+    if (cut && !viewer) (write({ put: [], drop: [...vectorWithin(kept, chosen)] }), setPicked([]));
+    return true;
+  };
+  const clipboard = useRef<(e: ClipboardEvent) => void>(() => {});
+  clipboard.current = (e) => {
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (e.type !== "paste") {
+      if (copy(e.type === "cut", e.clipboardData)) (e.preventDefault(), e.stopPropagation());
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const d = e.clipboardData;
+    if (viewer || !d) return;
+    void bringIn(pasted({ text: d.getData("text/plain"), shapes: d.getData(SHAPES_TYPE), files: [...d.files], marker: d.getData("application/x-foundation-cards") }));
+  };
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const on = (e: ClipboardEvent) => clipboard.current(e);
+    for (const t of ["copy", "cut", "paste"] as const) el.addEventListener(t, on);
+    return () => {
+      for (const t of ["copy", "cut", "paste"] as const) el.removeEventListener(t, on);
+    };
+  }, []);
+
+  // ---------- the pens
+
+  const sheet = useMemo(() => ({ x: 0, y: 0, w: art.w, h: art.h }), [art.w, art.h]);
+  const desk: Desk = { nodes: kept, places, view, sheet, stage, space, at, screen: (p) => [p[0] * view.k + view.x, p[1] * view.k + view.y], drag, gesture, write, pick: setPicked };
+  const lineLook = (closed: boolean): VectorNode => ({ id: shapeId(), type: "path", name: "Path", at: top(), x: 0, y: 0, w: 0, h: 0, d: "", stroke: DEFAULT_LOOK.line, ...(closed ? { fills: DEFAULT_LOOK.fills } : {}) });
+  /** a drawn line as a shape of its own, picked */
+  const addLine = (loop: VectorLoop) => {
+    const n = withOutline(lineLook(loop.closed), [loop]);
+    if (loop.points.length > 1 && write({ put: [n] })) setPicked([n.id]);
+  };
+  function endPen(line: PenLine, how: Parameters<typeof finish>[3] = {}) {
+    const got = finish(kept, places, line, how, lineLook);
+    if (got && write(got.change)) setPicked([got.id]);
+    setWork(PICK);
   }
-  const penPress = (e: Press) => {
-    const p = at(e);
-    const was = pen?.points ?? [];
-    const first = was[0];
-    if (first && was.length > 1 && Math.hypot(p[0] - first.x, p[1] - first.y) * view.k < 9) return endPen(true);
-    const point: VectorAnchor = { x: p[0], y: p[1] };
-    setPen({ points: [...was, point] });
-    drag(
-      e,
-      (ev) => {
-        const h = at(ev);
-        if (Math.hypot(h[0] - p[0], h[1] - p[1]) * view.k > 3) setPen({ points: [...was, { ...point, out: h, in: [2 * p[0] - h[0], 2 * p[1] - h[1]] }] });
-      },
-      () => {},
-    );
+  function endCurve(points: CurvePoint[], closed: boolean) {
+    addLine(curveThrough(points, closed));
+    setWork(PICK);
+  }
+  const takeBack = () => {
+    if (work.tool === "curve") return setWork({ tool: "curve", points: work.points.slice(0, -1) });
+    if (work.tool !== "pen" || !work.line) return;
+    const points = work.line.points.slice(0, -1);
+    // a path carried on goes back to how it was, and no further
+    setWork({ tool: "pen", line: points.length < (work.line.from?.had ?? 1) ? null : { ...work.line, points } });
   };
 
   // ---------- picking, moving, sizing, turning
 
+  const pan = (e: Press) => {
+    const from = { ...view, cx: e.clientX, cy: e.clientY };
+    drag(e, (ev) => setView({ k: from.k, x: from.x + ev.clientX - from.cx, y: from.y + ev.clientY - from.cy }), () => {});
+  };
   const stagePress = (e: Press<HTMLDivElement>) => {
-    if (e.button === 1 || (e.button === 0 && e.altKey && tool === "pick" && !(e.target as Element).closest("[data-shape]"))) {
-      const from = { ...view, cx: e.clientX, cy: e.clientY };
-      return drag(e, (ev) => setView({ k: from.k, x: from.x + ev.clientX - from.cx, y: from.y + ev.clientY - from.cy }), () => {});
-    }
+    if (e.button === 1 || (e.button === 0 && e.altKey && tool === "pick" && !(e.target as Element).closest("[data-shape]"))) return pan(e);
     if (e.button !== 0) return;
-    if (typing && (e.target as Element).closest("[data-vector-words]")) return wordsPress(e);
-    (document.activeElement as HTMLElement | null)?.blur();
+    if (typing && !space.current && (e.target as Element).closest("[data-vector-words]")) return wordsPress(e);
+    // what was being typed is done, and the keyboard is the editor's
     endTyping();
-    if (tool === "pen") return penPress(e);
-    if (tool !== "pick" && tool !== "image") return make(e, tool);
-    const hit = (e.target as Element).closest<SVGElement>("[data-shape]")?.dataset.shape;
+    root.current?.focus({ preventScroll: true });
+    if (space.current) return pan(e);
+    if (work.tool === "pen") return penPress(e, desk, { line: work.line, picked: targets, all, setLine: (line) => setWork({ tool: "pen", line }), end: endPen });
+    if (work.tool === "curve") return curvePress(e, desk, { points: work.points, setPoints: (points) => setWork({ tool: "curve", points }), end: endCurve });
+    if (work.tool === "pencil") return pencilPress(e, desk, targets, trace, addLine);
+    if (work.tool === "scissors") return scissorsPress(e, desk, targets, all, shapeId);
+    const direct = work.tool === "direct";
+    if (work.tool === "direct" && !viewer && pointsPress(e, desk, targets, work.at, (to) => setWork({ tool: "direct", at: to }))) return;
+    if (work.tool !== "pick" && work.tool !== "direct") return make(e, work.tool);
+    // by its line alone, a shape is pressed near its line
+    const hit = (outlines && nearestLeg(all, at(e), REACH.leg / view.k)?.id) || (e.target as Element).closest<SVGElement>("[data-shape]")?.dataset.shape;
     const node = hit ? kept.find((n) => n.id === hit) : undefined;
     if (!node || node.locked) {
       // a drag from the paper picks what it goes round
-      if (!e.shiftKey) (setPicked([]), setEntered(undefined));
-      setPoints(null);
+      const held = work.tool === "direct" && e.shiftKey ? alive(targets, work.at) : [];
+      if (direct && !e.shiftKey) setWork({ tool: "direct", at: [] });
+      if (!direct && !e.shiftKey) (setPicked([]), setEntered(undefined));
       const from = at(e);
       let box: VectorBox | null = null;
       return drag(
@@ -358,15 +447,25 @@ function VectorEditor({ card }: { card: PanelMeta }) {
         () => {
           setBand(null);
           const b = box;
+          if (direct) {
+            // in the picked paths; with none of them there, in every path it goes round
+            const mine = b ? boxed(targets, b, held) : held;
+            const any = b && !mine.length ? boxed(targetsOf(kept, places), b, []) : [];
+            if (any.length) setPicked([...new Set(any.map((p) => p.id))]);
+            else if (!b && !e.shiftKey && !(work.tool === "direct" && work.at.length)) setPicked([]);
+            return setWork({ tool: "direct", at: any.length ? any : mine });
+          }
           if (b) setPicked(kept.filter((n) => !n.in && !n.locked && !n.hidden && inside(places.get(n.id)?.box, b)).map((n) => n.id));
         },
       );
     }
-    const pick = pickOf(kept, node.id, entered, e.ctrlKey || e.metaKey);
-    if (points && points.id !== pick) setPoints(null);
+    const pick = pickOf(kept, node.id, entered, direct || e.ctrlKey || e.metaKey);
     if (e.shiftKey) return setPicked((was) => (was.includes(pick) ? was.filter((x) => x !== pick) : [...was, pick]));
     const moving = chosen.includes(pick) ? chosen : [pick];
-    if (!chosen.includes(pick)) setPicked([pick]);
+    if (!chosen.includes(pick)) {
+      setPicked([pick]);
+      if (direct) setWork({ tool: "direct", at: [] });
+    }
     if (!viewer) beginMove(e, moving);
   };
   const beginMove = (e: Press, ids: string[]) => {
@@ -433,13 +532,17 @@ function VectorEditor({ card }: { card: PanelMeta }) {
       const [a, b] = wordAt(typing.text.chars, letterAt(e));
       return setTyping({ ...typing, a, b, back: undefined });
     }
-    if (tool === "pen") return endPen(false);
-    if (viewer || tool !== "pick") return;
+    if (work.tool === "pen") return work.line ? endPen(work.line) : undefined;
+    if (work.tool === "curve") return curveDouble(e, desk, { points: work.points, setPoints: (points) => setWork({ tool: "curve", points }) });
+    if (viewer || (tool !== "pick" && tool !== "direct")) return;
+    if (tool === "direct" && pointsDouble(e, desk, targets, (to) => setWork({ tool: "direct", at: to }))) return;
     const hit = (e.target as Element).closest<SVGElement>("[data-shape]")?.dataset.shape;
     const n = kept.find((k) => k.id === hit);
     if (!n || n.locked) return;
     const pick = pickOf(kept, n.id, entered);
-    if (pick !== n.id) {
+    if (kept.find((k) => k.id === pick)?.made) return openMade(pick, n);
+    if (tool === "direct" && n.type !== "text") return;
+    if (tool !== "direct" && pick !== n.id) {
       // into the group, on what was pressed
       setEntered(pick);
       return setPicked([pickOf(kept, n.id, pick)]);
@@ -450,7 +553,7 @@ function VectorEditor({ card }: { card: PanelMeta }) {
       setPicked([n.id]);
       return startTyping(n, i, i);
     }
-    if (n.type === "path" || n.type === "rect" || n.type === "ellipse") openPoints(n);
+    if (hasPoints(n)) openPoints(n);
   };
   /** a third press picks the paragraph */
   const triplePress = (e: React.MouseEvent) => {
@@ -460,32 +563,41 @@ function VectorEditor({ card }: { card: PanelMeta }) {
     const end = chars.indexOf("\n", i);
     setTyping({ ...typing, a: i ? chars.lastIndexOf("\n", i - 1) + 1 : 0, b: end < 0 ? chars.length : end, back: undefined });
   };
-  /** what is inside a shape: a text's words, a group's shapes, an outline's points */
+  /** what is inside a shape: the dials it was made with, a text's words, a group's shapes, an outline's points */
   const openShape = (n: VectorNode) => {
-    if (n.type === "text") startTyping(n, 0, n.text!.chars.length);
+    if (n.made) openMade(n.id);
+    else if (n.type === "text") startTyping(n, 0, n.text!.chars.length);
     else if (n.type === "group") setEntered(n.id);
-    else if (n.type !== "image" && n.type !== "frame") openPoints(n);
+    else if (hasPoints(n)) openPoints(n);
+  };
+  /** what a plugin made is opened by its dials, on the one the pressed shape (or what holds it) belongs to */
+  const openMade = (group: string, pressed?: VectorNode) => {
+    let dial: string | undefined;
+    for (let n = pressed; n && !dial && n.id !== group; n = kept.find((k) => k.id === n!.in)) dial = n.edits;
+    setPicked([group]);
+    setDial((d) => ({ dial: dial ?? "", n: (d?.n ?? 0) + 1 }));
   };
   const openPoints = (n: VectorNode) => {
-    const loops = readOutline(outlineOf(n));
-    const count = loops?.reduce((a, l) => a + l.points.length, 0) ?? 0;
-    if (!loops || count > POINTS_MAX) return void toast(`This outline has ${count || "too many"} points: ungroup it or draw over it to edit it`, "warn");
+    if (!targetOf(n, places.get(n.id)!.m)) return void toast(`This outline has more than ${POINTS_MAX} points: simplify it, ungroup it or draw over it to edit it`, "warn");
     setPicked([n.id]);
-    setPoints({ id: n.id, at: [] });
+    setWork({ tool: "direct", at: [] });
   };
+
+  const { acts, run } = useActs({
+    desk, targets, chosen, write,
+    at: work.tool === "direct" ? work.at : null,
+    quiet: viewer || !!typed || (tool !== "direct" && tool !== "pick"),
+    onPoints: ({ at, ids }) => {
+      if (ids) setPicked(ids);
+      setWork((w) => (w.tool === "direct" ? { tool: "direct", at } : w));
+    },
+    onShapes: setPicked,
+  });
 
   // ---------- keys
 
   const remove = () => {
-    if (points?.at.length) {
-      const n = kept.find((k) => k.id === points.id);
-      const loops = n && readOutline(outlineOf(n));
-      if (!n || !loops) return;
-      const left = loops.map((l, i) => ({ ...l, points: l.points.filter((_, k) => !points.at.some(([a, b]) => a === i && b === k)) })).filter((l) => l.points.length > 1);
-      setPoints({ id: n.id, at: [] });
-      if (left.length) return void write({ put: [withOutline(n, left)] });
-      setPoints(null);
-    }
+    if (work.tool === "direct" && alive(targets, work.at).length) return run("remove");
     if (!chosen.length) return;
     write({ put: [], drop: [...vectorWithin(kept, chosen)] });
     setPicked([]);
@@ -511,31 +623,43 @@ function VectorEditor({ card }: { card: PanelMeta }) {
     if (contextMenuOpen()) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
-    // a slider, a dial or a button of the panel that has the keys keeps the ones it is worked with
+    // a tab, a slider, a dial or a button of the panel that has the keys keeps the ones it is worked with
     const pop = t?.closest("[data-vector-pop]");
     if (!mod && (pop || t?.closest("[data-vector-side]")) && (/^(arrow|page)|^(home|end|enter|tab| )$/.test(k) || (pop && /^(delete|backspace)$/.test(k)))) return;
     // still typing, and nothing else has the keys: they go to the words
     if (typing) return void (!pop && input.current?.focus({ preventScroll: true }));
+    // a button that has the keyboard is pressed by it
+    const button = !!t?.closest?.('[role="toolbar"]') && (k === "enter" || k === " ");
+    const drawing = (work.tool === "pen" && !!work.line) || (work.tool === "curve" && work.points.length > 0);
     const board = activeBoard();
     const did = (() => {
       if (mod && k === "0") return fit(), true;
       if (mod && (k === "=" || k === "+")) return zoom(1.25), true;
       if (mod && k === "-") return zoom(0.8), true;
       if (mod && k === "a") return setPicked(kept.filter((n) => n.in === entered && !n.locked && !n.hidden).map((n) => n.id)), true;
+      if (button) return false;
+      if (k === " ") return (space.current = true);
+      if (mod && e.shiftKey && k === "y") return setOutlines((on) => !on), true;
       if (viewer) return false;
+      if (drawing && ((mod && k === "z" && !e.shiftKey) || k === "backspace")) return takeBack(), true;
+      if (drawing && k === "enter") return work.tool === "pen" ? endPen(work.line!) : work.tool === "curve" && endCurve(work.points, false), true;
+      if (mod && (k === "j" || e.code === "KeyJ")) return run(e.altKey ? "average" : "join"), true;
       if (mod && k === "z") return void (e.shiftKey ? board?.redo() : board?.undo()), true;
       if (mod && k === "y") return board?.redo(), true;
       if (mod && k === "d") return duplicate(), true;
       if (mod && k === "g") return e.shiftKey ? doUngroup() : doGroup(), true;
       if (mod) return false;
       if (k === "delete" || k === "backspace") return remove(), true;
-      if (k === "enter" && pen) return endPen(false), true;
       if (k === "enter" && one) return openShape(one), true;
       if (k === "]" || k === "[") return write({ put: reorder(kept, chosen, k === "]" ? (e.shiftKey ? "front" : "forward") : e.shiftKey ? "back" : "backward") }), true;
       const step = e.shiftKey ? 10 : 1;
       const move = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] }[k];
+      const mine = work.tool === "direct" ? alive(targets, work.at) : [];
+      if (move && mine.length) return write(nudged(targets, mine, move[0]!, move[1]!)), true;
       if (move && chosen.length) return write({ put: moveBy(kept, chosen, move[0]!, move[1]!) }), true;
-      const to = TOOLS.find((x) => x.key.toLowerCase() === k);
+      const act = work.tool === "direct" && !e.altKey && pointActs.find((a) => a.key === k && a.enabled(targets, mine));
+      if (act) return act.amount ? stage.current?.querySelector<HTMLElement>(`[data-vector-act="${act.id}"]`)?.click() : run(act.id), true;
+      const to = TOOLS.find((x) => x.key.toLowerCase() === (e.shiftKey ? "shift+" : "") + k);
       if (to && !e.altKey) return choose(to.id), true;
       return false;
     })();
@@ -545,89 +669,143 @@ function VectorEditor({ card }: { card: PanelMeta }) {
   };
   useEffect(() => {
     const on = (e: KeyboardEvent) => act.current(e);
+    const up = (e: KeyboardEvent | FocusEvent) => (!("key" in e) || e.key === " ") && (space.current = false);
     addEventListener("keydown", on, true);
-    return () => removeEventListener("keydown", on, true);
+    addEventListener("keyup", up, true);
+    addEventListener("blur", up);
+    return () => {
+      removeEventListener("keydown", on, true);
+      removeEventListener("keyup", up, true);
+      removeEventListener("blur", up);
+    };
   }, []);
+  // the app's own keys (V talks, P presents, Ctrl+J opens a session) stand down while the caret is in the editor
+  // (`data-holds-keys`, lib/keysHeld.ts): it comes back here when the button or the menu that had it goes
+  useEffect(() => {
+    const home = () => document.activeElement === document.body && root.current?.focus({ preventScroll: true });
+    home();
+    const left = () => setTimeout(home);
+    addEventListener("focusout", left);
+    return () => removeEventListener("focusout", left);
+  });
   const choose = (t: Tool) => {
     if (t === "image") return picker.current?.click();
-    if (pen) endPen(false);
+    if (work.tool === "pen" && work.line) endPen(work.line);
+    if (work.tool === "curve" && work.points.length) endCurve(work.points, false);
     endTyping();
-    setPoints(null);
-    setTool(t);
+    setWork(startOf(t));
+  };
+
+  const setArt = (a: typeof art) => void updatePanel(card.id, { art: a });
+  const editor: Editor = { card, nodes: kept, art, picked: chosen, viewer, write, preview: setDraft, pick: setPicked, setArt };
+  const menu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    // words being typed are done first: what the menu does is done to the shapes as they then are
+    if (typing) return endTyping(), void setTimeout(() => opening.current(e));
+    const hit = (e.target as Element).closest<SVGElement>("[data-shape]")?.dataset.shape;
+    const node = hit ? kept.find((n) => n.id === hit) : undefined;
+    const id = node && !node.locked ? pickOf(kept, node.id, entered) : undefined;
+    const ids = id && !chosen.includes(id) ? [id] : id || !node ? chosen : [];
+    if (id && !chosen.includes(id)) setPicked([id]);
+    const where = at(e);
+    openContextMenu(e.clientX, e.clientY, editorMenu({
+      editor: { ...editor, picked: ids }, run: (c) => write(c),
+      copy: (cut) => { const h = handedOf(kept, ids); if (h) { copyShapes(h); if (cut) (write({ put: [], drop: [...vectorWithin(kept, ids)] }), setPicked([])); } },
+      paste: () => void bringIn(fromClipboard(), where), dials: (g) => openMade(g), group: doGroup, ungroup: doUngroup, duplicate, remove,
+      undo: () => void activeBoard()?.undo(), redo: () => void activeBoard()?.redo(),
+    }), { kind: ids.length > 1 ? `${ids.length} shapes` : ids.length ? "Shape" : "Sheet", el: null });
+  };
+  const opening = useRef(menu);
+  opening.current = menu;
+  /** a press on the drawing where it stands: the topmost thing there, whole */
+  const pressOn = (p: Point, more: boolean): string | null => {
+    const hit = [...kept].reverse().find((n) => !n.in && !n.locked && !n.hidden && !isSheet(n, art) && inside({ x: p[0], y: p[1], w: 0, h: 0 }, places.get(n.id)?.box ?? { x: 0, y: 0, w: -1, h: -1 }));
+    if (!hit) return setPicked([]), null;
+    setPicked((was) => (more ? [...new Set([...was, hit.id])] : [hit.id]));
+    return hit.id;
   };
 
   const marked = typed && nodes.find((n) => n.id === typed.id && n.text);
-  const editing = points ? nodes.find((n) => n.id === points.id) : undefined;
-  const screen = (p: Point): Point => [p[0] * view.k + view.x, p[1] * view.k + view.y];
   const onStage = (n: VectorNode) => matrixTimes([view.k, 0, 0, view.k, view.x, view.y], places.get(n.id)!.m);
+  const { screen } = desk;
   const path = (pts: readonly Point[], shut = true) => `M${pts.map((p) => screen(p).map((v) => v.toFixed(1)).join(" ")).join("L")}${shut ? "Z" : ""}`;
 
   return (
     // the grid under it has the same keys: none pressed on a control here reaches it
-    <div className="vector-editor" role="dialog" aria-modal="true" aria-label={`${card.name}, drawing`} data-vector-editor onKeyDown={(e) => e.stopPropagation()}>
+    <div ref={root} className="vector-editor" tabIndex={-1} data-holds-keys role="dialog" aria-modal="true" aria-label={`${card.name}, drawing`} data-vector-editor onKeyDown={(e) => e.stopPropagation()}>
       <header className="vector-bar">
         <div>
           <BackToGrid ref={back} onClick={() => openDrawing(null)} />
           <input className="vector-name" aria-label="The drawing's name" key={card.name} defaultValue={card.name} readOnly={viewer} onBlur={(e) => e.target.value.trim() && e.target.value !== card.name && updatePanel(card.id, { name: e.target.value.trim() })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
         </div>
-        {!viewer && (
-          <div className="vector-tools" role="toolbar" aria-label="Tools">
-            {TOOLS.map((t) => (
-              <button key={t.id} type="button" className="top-btn" aria-pressed={tool === t.id} aria-label={t.name} data-tip={`${t.name}  ${t.key}`} data-vector-tool={t.id} onClick={() => choose(t.id)}>
-                <Icon of={t.id} />
-              </button>
-            ))}
-          </div>
-        )}
+        {!viewer && <ToolBar now={tool} onChoose={choose} />}
         <div className="vector-view">
+          {art.on && (
+            <div className="vector-seg vector-flat" role="radiogroup" aria-label="How the drawing is seen">
+              <button type="button" role="radio" aria-checked={!!thing} onClick={() => setFlat(false)}>Standing</button>
+              <button type="button" role="radio" aria-checked={!thing} onClick={() => setFlat(true)}>Flat</button>
+            </div>
+          )}
           <button type="button" className="top-btn" aria-label="Zoom out" data-tip={`Zoom out  ${keys("mod+-")}`} onClick={() => zoom(0.8)}><Icon of="minus" /></button>
           <button type="button" className="vector-zoom" data-tip={`Fit  ${keys("mod+0")}`} onClick={fit}>{Math.round(view.k * 100)}%</button>
           <button type="button" className="top-btn" aria-label="Zoom in" data-tip={`Zoom in  ${keys("mod+=")}`} onClick={() => zoom(1.25)}><Icon of="plus" /></button>
-          <button type="button" className="f-pill vector-save" aria-label="Save as SVG" onClick={() => void saveSvg(card.name, kept, sheet)}><Icon of="save" /><span>Save as SVG</span></button>
+          <button type="button" className="f-pill vector-save" aria-label="Save as SVG" onClick={() => void saveSvg(card.name, kept, paper)}><Icon of="save" /><span>Save as SVG</span></button>
         </div>
       </header>
 
-      <Layers nodes={kept} picked={chosen} viewer={viewer} onPick={(id, more) => { endTyping(); setPicked((was) => (more ? (was.includes(id) ? was.filter((x) => x !== id) : [...was, id]) : [id])); setEntered(kept.find((n) => n.id === id)?.in); setPoints(null); }} onPut={(n) => write({ put: [n] })} />
+      <Layers nodes={kept} picked={chosen} viewer={viewer} onPick={(row, more) => { endTyping(); const id = pickOf(kept, row, undefined, true); setPicked((was) => (more ? (was.includes(id) ? was.filter((x) => x !== id) : [...was, id]) : [id])); setEntered(kept.find((n) => n.id === id)?.in); setWork((w) => (w.tool === "direct" ? { tool: "direct", at: [] } : w)); }} onPut={(n) => write({ put: [n] })} />
 
-      <div ref={stage} className="vector-stage" data-tool={tool} data-vector-stage onPointerDown={stagePress} onDoubleClick={doublePress} onClick={triplePress} onFocus={(e) => setLive((e.target as Element) === input.current)} onBlur={() => setLive(false)} onPointerMove={pen ? (e) => setPen((p) => p && { ...p, to: at(e) }) : undefined}>
+      <div ref={stage} className="vector-stage" data-tool={tool} data-outlines={outlines || undefined} data-vector-stage onPointerDown={stagePress} onDoubleClick={doublePress} onClick={triplePress} onContextMenu={menu} onFocus={(e) => setLive((e.target as Element) === input.current)} onBlur={() => setLive(false)}
+        onDragOver={viewer ? undefined : (e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+        onDrop={viewer ? undefined : (e) => { const f = e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); e.stopPropagation(); void bringIn(handedFromFile(f), at(e)); }}>
         <div className="vector-sheet" style={{ left: view.x, top: view.y, width: art.w * view.k, height: art.h * view.k }}>
-          <VectorFace nodes={nodes} art={art} />
+          <VectorFace nodes={seen} art={art} />
         </div>
         <svg className="vector-over" aria-hidden>
           {draft?.lines?.map((l, i) => (l.x !== undefined ? <line key={i} className="is-guide" x1={l.x * view.k + view.x} x2={l.x * view.k + view.x} y1="0" y2="100%" /> : <line key={i} className="is-guide" y1={l.y! * view.k + view.y} y2={l.y! * view.k + view.y} x1="0" x2="100%" />))}
-          {chosen.length > 1 && chosen.map((id) => <path key={id} className="is-pick is-faint" d={path(cornersIn(places.get(id)!.m, ownBox(nodes, nodes.find((n) => n.id === id)!)))} />)}
-          {frame && !editing && !typed && <Handles m={frame.m} box={frame.box} screen={screen} path={path} bare={viewer || !!nodes.find((n) => n.id === chosen[0])?.locked} onSize={beginSize} onTurn={beginTurn} />}
+          {chosen.length > 1 && tool === "pick" && chosen.map((id) => <path key={id} className="is-pick is-faint" d={path(cornersIn(places.get(id)!.m, ownBox(nodes, nodes.find((n) => n.id === id)!)))} />)}
+          {frame && tool === "pick" && !typed && <Handles m={frame.m} box={frame.box} screen={screen} path={path} bare={viewer || !!nodes.find((n) => n.id === chosen[0])?.locked} onSize={beginSize} onTurn={beginTurn} />}
           {marked && <path className="is-pick is-faint" d={path(cornersIn(places.get(marked.id)!.m, { x: 0, y: 0, w: marked.w, h: marked.h }))} />}
           {marked && <TypeMarks typing={typing!} n={marked} place={onStage(marked)} live={live} />}
-          {editing && <Points n={editing} place={places.get(editing.id)!.m} screen={screen} chosen={points!.at} onChoose={(p) => setPoints({ id: editing.id, at: p })} begin={(e, from, make) => {
-            const back = matrixBack(places.get(editing.id)!.m);
-            const taken = through(back, ...at(e));
-            gesture(e, (to, ev) => {
-              const p = through(back, to[0], to[1]);
-              return { put: [withOutline(kept.find((k) => k.id === editing.id)!, make([from[0] + p[0] - taken[0], from[1] + p[1] - taken[1]], ev))] };
-            });
-          }} onWrite={(loops) => write({ put: [withOutline(editing, loops)] })} />}
-          {pen && <PenLine points={pen.points} to={pen.to} k={view.k} x={view.x} y={view.y} screen={screen} />}
+          {/* a picked thing without points of its own still shows that it is picked */}
+          {tool === "direct" && chosen.filter((id) => !targets.some((t) => t.id === id)).map((id) => <path key={id} className="is-pick" d={path(cornersIn(places.get(id)!.m, ownBox(nodes, nodes.find((n) => n.id === id)!)))} />)}
+          {work.tool === "direct" && !viewer && <PointsOver desk={desk} targets={targets} at={work.at} />}
+          {work.tool === "pen" && <PenOver desk={desk} line={work.line} picked={targets} all={all} />}
+          {work.tool === "curve" && <CurveOver desk={desk} points={work.points} />}
+          {work.tool === "pencil" && <PencilOver desk={desk} picked={targets} trace={trace} />}
+          {work.tool === "scissors" && <ScissorsOver desk={desk} picked={targets} all={all} />}
           {band && <path className="is-band" d={path([[band.x, band.y], [band.x + band.w, band.y], [band.x + band.w, band.y + band.h], [band.x, band.y + band.h]])} />}
         </svg>
         {typed && <TypeIn typing={typing!} n={typed} place={onStage(typed)} input={input} onChange={setTyping} onDone={endTyping} />}
+        {acts.length > 0 && <ActBar label={tool === "direct" ? "Points" : "Shapes"} groups={acts} onRun={run} />}
         {!kept.length && !typing && <p className="vector-empty">Press a tool, then the sheet, to draw.</p>}
+        {thing && (
+          <div className="vector-stand-over" onPointerDown={(e) => { e.stopPropagation(); root.current?.focus({ preventScroll: true }); }} onDoubleClick={(e) => e.stopPropagation()}>
+            <StandView plugin={thing} art={art} nodes={nodes} viewer={viewer} onPress={pressOn} hold={setStand} onTrouble={(why) => toast(why, "warn")}
+              onMove={(ids, dx, dy, done) => { const put = moveBy(kept, ids, dx, dy); if (done) (write({ put }), setDraft(null)); else setDraft({ put }); }}
+              onFile={(f, p) => void bringIn(handedFromFile(f), p)} />
+          </div>
+        )}
       </div>
 
-      <Inspector nodes={nodes} base={base} picked={chosen} art={art} viewer={viewer} typing={typed ? typing : null} put={put} onOpen={openShape}
-        onArt={(to, pulling) => { setSized(pulling ? to : null); if (!pulling) updatePanel(card.id, { art: to }); }}
-        onGroup={doGroup} onUngroup={doUngroup} onDuplicate={duplicate} onRemove={remove} />
+      <Side ed={editor} stand={stand} open={dial}>
+        <Inspector nodes={nodes} base={base} picked={chosen} art={art} viewer={viewer} typing={typed ? typing : null} put={put} onOpen={openShape}
+          onArt={(to, pulling) => { setSized(pulling ? to : null); if (!pulling) setArt(to); }}
+          onGroup={doGroup} onUngroup={doUngroup} onDuplicate={duplicate} onRemove={remove} />
+      </Side>
       <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden onChange={(e) => { void addPicture(e.target.files?.[0]); e.target.value = ""; }} />
     </div>
   );
 }
 
-/** these shapes with some of them changed, or new */
-const over = (list: VectorNode[], put: readonly VectorNode[]): VectorNode[] => {
-  if (!put.length) return list;
+/** these shapes with some of them changed, new or gone */
+const over = (list: VectorNode[], put: readonly VectorNode[], drop: readonly string[] = []): VectorNode[] => {
+  if (!put.length && !drop.length) return list;
   const by = new Map(put.map((n) => [n.id, n]));
   const had = new Set(list.map((n) => n.id));
-  return [...list.map((n) => by.get(n.id) ?? n), ...[...by.values()].filter((n) => !had.has(n.id))];
+  const gone = new Set(drop);
+  return [...list.filter((n) => !gone.has(n.id)).map((n) => by.get(n.id) ?? n), ...[...by.values()].filter((n) => !had.has(n.id))];
 };
 const inside = (b: VectorBox | undefined, r: VectorBox) => !!b && b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h;
 function Handles({ m, box, screen, path, bare, onSize, onTurn }: { m: VectorMatrix; box: VectorBox; screen(p: Point): Point; path(p: readonly Point[]): string; bare: boolean; onSize(e: Press, sx: number, sy: number): void; onTurn(e: Press): void }) {
@@ -651,116 +829,6 @@ function Handles({ m, box, screen, path, bare, onSize, onTurn }: { m: VectorMatr
           })}
         </>
       )}
-    </>
-  );
-}
-
-/** an outline's points and handles. A press picks one, a drag moves it, a double press makes a corner a curve or back, and one on the line adds a point */
-function Points({ n, place, screen, chosen, onChoose, begin, onWrite }: { n: VectorNode; place: VectorMatrix; screen(p: Point): Point; chosen: Array<[number, number]>; onChoose(p: Array<[number, number]>): void; /** follow a press on something that stands at `from` */ begin(e: Press, from: Point, make: (to: Point, e: PointerEvent) => VectorLoop[]): void; onWrite(loops: VectorLoop[]): void }) {
-  const loops = useMemo(() => readOutline(outlineOf(n)) ?? [], [n]);
-  const s = (x: number, y: number) => screen(through(place, x, y));
-  const with_ = (i: number, k: number, p: VectorAnchor) => loops.map((l, a) => (a === i ? { ...l, points: l.points.map((q, b) => (b === k ? p : q)) } : l));
-  const has = (i: number, k: number) => chosen.some(([a, b]) => a === i && b === k);
-  const shifted = (p: VectorAnchor, dx: number, dy: number): VectorAnchor => ({ x: p.x + dx, y: p.y + dy, ...(p.in ? { in: [p.in[0] + dx, p.in[1] + dy] } : {}), ...(p.out ? { out: [p.out[0] + dx, p.out[1] + dy] } : {}) });
-  const movePoint = (e: Press, i: number, k: number) => {
-    e.stopPropagation();
-    const mine: Array<[number, number]> = has(i, k) ? chosen : e.shiftKey ? [...chosen, [i, k]] : [[i, k]];
-    onChoose(mine);
-    const from = loops[i]!.points[k]!;
-    begin(e, [from.x, from.y], (to) => loops.map((l, a) => ({ ...l, points: l.points.map((q, b) => (mine.some(([c, d]) => c === a && d === b) ? shifted(q, to[0] - from.x, to[1] - from.y) : q)) })));
-  };
-  const moveHandle = (e: Press, i: number, k: number, side: "in" | "out") => {
-    e.stopPropagation();
-    const p = loops[i]!.points[k]!;
-    const other = side === "in" ? "out" : "in";
-    const o = p[other];
-    // a smooth point stays smooth unless Alt breaks it
-    const smooth = !!o && Math.abs((p[side]![0] - p.x) * (o[1] - p.y) - (p[side]![1] - p.y) * (o[0] - p.x)) < 0.02 * Math.hypot(p[side]![0] - p.x, p[side]![1] - p.y) * Math.hypot(o[0] - p.x, o[1] - p.y);
-    begin(e, p[side]!, (to, ev) => {
-      const next: VectorAnchor = { ...p, [side]: to };
-      const d = Math.hypot(to[0] - p.x, to[1] - p.y);
-      if (o && smooth && !ev.altKey && d) {
-        const long = Math.hypot(o[0] - p.x, o[1] - p.y);
-        next[other] = [p.x - ((to[0] - p.x) / d) * long, p.y - ((to[1] - p.y) / d) * long];
-      }
-      return with_(i, k, next);
-    });
-  };
-  const bend = (i: number, k: number) => {
-    const l = loops[i]!;
-    const p = l.points[k]!;
-    if (p.in || p.out) return onWrite(with_(i, k, { x: p.x, y: p.y }));
-    const a = l.points[k - 1] ?? (l.closed ? l.points[l.points.length - 1]! : p);
-    const b = l.points[k + 1] ?? (l.closed ? l.points[0]! : p);
-    const [dx, dy] = [(b.x - a.x) / 6, (b.y - a.y) / 6];
-    onWrite(with_(i, k, { x: p.x, y: p.y, in: [p.x - dx, p.y - dy], out: [p.x + dx, p.y + dy] }));
-  };
-  const addOn = (i: number, k: number) => {
-    // the middle of the leg, split so the line keeps its shape (de Casteljau)
-    const l = loops[i]!;
-    const [a, b] = [l.points[k]!, l.points[(k + 1) % l.points.length]!];
-    const half = (p: Point, q: Point): Point => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-    const [p0, p1, p2, p3]: [Point, Point, Point, Point] = [[a.x, a.y], a.out ?? [a.x, a.y], b.in ?? [b.x, b.y], [b.x, b.y]];
-    const [q0, q1, q2] = [half(p0, p1), half(p1, p2), half(p2, p3)];
-    const [r0, r1] = [half(q0, q1), half(q1, q2)];
-    const mid = half(r0, r1);
-    const curved = !!(a.out || b.in);
-    const pts = l.points.map((p, x) => (!curved ? p : x === k ? { ...p, out: q0 } : x === (k + 1) % l.points.length ? { ...p, in: q2 } : p));
-    pts.splice(k + 1, 0, { x: mid[0], y: mid[1], ...(curved ? { in: r0, out: r1 } : {}) });
-    onWrite(loops.map((x, j) => (j === i ? { ...x, points: pts } : x)));
-    onChoose([[i, k + 1]]);
-  };
-  return (
-    <>
-      {loops.flatMap((l, i) =>
-        l.points.map((p, k) => {
-          const q = l.points[k + 1] ?? (l.closed ? l.points[0] : undefined);
-          if (!q) return null;
-          const c = [p.out ?? [p.x, p.y], q.in ?? [q.x, q.y], [q.x, q.y]].map((v) => s(v[0]!, v[1]!).join(" ")).join(" ");
-          const d = `M${s(p.x, p.y).join(" ")}C${c}`;
-          return (
-            <g key={`${i}.${k}`}>
-              <path className="is-pick" d={d} />
-              <path className="vector-leg" d={d} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => (e.stopPropagation(), addOn(i, k))} />
-            </g>
-          );
-        }),
-      )}
-      {loops.flatMap((l, i) =>
-        l.points.map((p, k) => {
-          const [x, y] = s(p.x, p.y);
-          const on = has(i, k);
-          return (
-            <g key={`p${i}.${k}`}>
-              {on && (["in", "out"] as const).map((side) => {
-                const h = p[side];
-                if (!h) return null;
-                const [hx, hy] = s(h[0], h[1]);
-                return (
-                  <g key={side}>
-                    <line className="is-pick is-faint" x1={x} y1={y} x2={hx} y2={hy} />
-                    <circle className="vector-knob" cx={hx} cy={hy} r="4" data-vector-curve={side} onPointerDown={(e) => moveHandle(e, i, k, side)} />
-                  </g>
-                );
-              })}
-              <rect className={`vector-knob${on ? " is-on" : ""}`} x={x - 4} y={y - 4} width="8" height="8" rx={p.in || p.out ? 4 : 1} data-vector-point={`${i},${k}`} onPointerDown={(e) => movePoint(e, i, k)} onDoubleClick={(e) => (e.stopPropagation(), bend(i, k))} />
-            </g>
-          );
-        }),
-      )}
-    </>
-  );
-}
-
-function PenLine({ points, to, k, x, y, screen }: { points: VectorAnchor[]; to?: Point; k: number; x: number; y: number; screen(p: Point): Point }) {
-  const all = to ? [...points, { x: to[0], y: to[1] }] : points;
-  return (
-    <>
-      <path className="is-pick" d={writeOutline([{ points: all, closed: false }])} transform={`matrix(${k} 0 0 ${k} ${x} ${y})`} vectorEffect="non-scaling-stroke" />
-      {points.map((p, i) => {
-        const [px, py] = screen([p.x, p.y]);
-        return <rect key={i} className="vector-knob is-still" x={px - 4} y={py - 4} width="8" height="8" rx="1" />;
-      })}
     </>
   );
 }

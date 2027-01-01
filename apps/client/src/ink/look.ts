@@ -19,7 +19,7 @@ export interface InkLook {
 /** type this size on screen or larger is all letters; under WORDS_GONE there are none. Both are under what can be read:
  *  a stroke through letters that still read looks crossed out */
 export const WORDS_WHOLE = 4.9;
-export const WORDS_GONE = 3.2;
+export const WORDS_GONE = 2.7;
 /** the words of a line stand apart at GAPS_WHOLE, and are one stroke at GAPS_GONE */
 const GAPS_WHOLE = 3.8;
 const GAPS_GONE = 1.6;
@@ -31,6 +31,10 @@ export const smooth = (from: number, to: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
 };
+
+/** a dense screen holds the same letters with more dots each, so they still read a step smaller there (2026-12-31, Josh:
+ *  "you should be able to see more of the text at a higher zoom level") */
+export const readsAs = (px: number, device: number): number => px * Math.sqrt(Math.min(2, Math.max(1, device)));
 
 export function inkLook(px: number): InkLook {
   const words = smooth(WORDS_GONE, WORDS_WHOLE, px);
