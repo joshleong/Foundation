@@ -37,6 +37,20 @@ export function CardBar({ kind = "frame", title, grip = true, children, ...props
   );
 }
 
+/** Cards that mount together are all measured, then all written, before the frame is drawn: a read after another
+ * pill's write lays the whole page out again, once for every card. */
+interface Mounting {
+  read(): void;
+  fit(): void;
+}
+const mounting = new Set<Mounting>();
+function measureMounted() {
+  const all = [...mounting];
+  mounting.clear();
+  for (const pill of all) pill.read();
+  for (const pill of all) pill.fit();
+}
+
 /** One selection, one set of tools. Keep presses (even between buttons) off the
  * drag surface, without stealing the editor's range on pointer-down. */
 export function CardPill({ children, full, label = "Card tools", getScale }: {
@@ -59,7 +73,7 @@ export function CardPill({ children, full, label = "Card tools", getScale }: {
     const dock = hud?.querySelector<HTMLElement>("[data-hud]");
     const flow = card.closest("[data-flow-scroller]")?.closest<HTMLElement>("[data-section-id]")?.dataset.sectionId;
     // how far the pill reaches past the card's right edge (tokens.css)
-    const out = parseFloat(getComputedStyle(card).getPropertyValue("--card-tools-out")) || 0;
+    let out = 0;
     let floor = floorInsets();
     let width = 0;
     let height = 0;
@@ -113,7 +127,8 @@ export function CardPill({ children, full, label = "Card tools", getScale }: {
       card.toggleAttribute("data-tools-wrap", available < buttons + 252);
       card.toggleAttribute("data-tools-overflow", available < buttons);
     };
-    const measure = () => {
+    const read = () => {
+      out = parseFloat(getComputedStyle(card).getPropertyValue("--card-tools-out")) || 0;
       width = card.offsetWidth;
       height = card.clientHeight;
       buttons = pill.offsetWidth;
@@ -131,9 +146,14 @@ export function CardPill({ children, full, label = "Card tools", getScale }: {
         roomRight = (bounds.right - face.right) / zoom;
       }
       previous = undefined;
+    };
+    const measure = () => {
+      read();
       fit();
     };
-    measure();
+    const first: Mounting = { read, fit };
+    if (!mounting.size) queueMicrotask(measureMounted);
+    mounting.add(first);
     const observer = new ResizeObserver(measure);
     if (section) observer.observe(section);
     if (hud) observer.observe(hud);
@@ -152,6 +172,7 @@ export function CardPill({ children, full, label = "Card tools", getScale }: {
       if (id === flow && what === "shown") fit();
     });
     return () => {
+      mounting.delete(first);
       off?.();
       offUi?.();
       if (offFlow) offFlow();
