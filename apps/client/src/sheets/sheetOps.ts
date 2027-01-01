@@ -50,7 +50,7 @@ export function toTsv(rows: string[][]): string {
 }
 
 /** tab-separated text as rows of cells (quoted cells may hold tabs and line breaks); a last empty line is dropped */
-export function fromTsv(text: string): string[][] {
+export function fromTsv(text: string, sep = "\t"): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -65,7 +65,7 @@ export function fromTsv(text: string): string[][] {
       } else if (ch === '"') quoted = false;
       else cell += ch;
     } else if (ch === '"' && cell === "") quoted = true;
-    else if (ch === "\t") {
+    else if (ch === sep) {
       row.push(cell);
       cell = "";
     } else if (ch === "\n") {
@@ -157,6 +157,33 @@ export function pasteCells(rows: string[][], at: Range, from: Pos | null, limit:
   return out;
 }
 
+/** rows of cells as comma-separated text, as every spreadsheet opens it */
+export const toCsvText = (rows: string[][]): string => rows.map((row) => row.map((v) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(",")).join("\r\n");
+/** a CSV file's cells: its separator is whichever of comma, semicolon or tab its first line has most of */
+export function fromCsvText(text: string): string[][] {
+  const body = text.replace(/^\ufeff/, "");
+  const line = body.slice(0, body.search(/[\r\n]/) < 0 ? undefined : body.search(/[\r\n]/));
+  const sep = [",", ";", "\t"].map((s) => ({ s, n: line.split(s).length })).sort((a, b) => b.n - a.n)[0].s;
+  return fromTsv(body, sep);
+}
+
+/** the functions by what they are for; one this list doesn't know is under More */
+const KINDS: Array<[string, string]> = [
+  ["Totals", "SUM AVERAGE COUNT COUNTA MIN MAX MEDIAN PRODUCT SUMPRODUCT COUNTBLANK COUNTUNIQUE"],
+  ["With conditions", "IF IFS IFERROR SUMIF SUMIFS COUNTIF COUNTIFS AVERAGEIF AVERAGEIFS MAXIFS MINIFS AND OR NOT ISBLANK ISNUMBER ISTEXT"],
+  ["Look up", "XLOOKUP VLOOKUP INDEX MATCH"],
+  ["Words", "CONCAT JOIN LEN LEFT RIGHT MID UPPER LOWER TRIM SUBSTITUTE FIND VALUE TEXT"],
+  ["Dates", "TODAY NOW DATE YEAR MONTH DAY DAYS EDATE"],
+  ["Numbers", "ROUND ROUNDUP ROUNDDOWN TRUNC INT FLOOR CEILING ABS SIGN MOD POWER SQRT EXP LN LOG PI SUMSQ"],
+  ["Statistics", "STDEV STDEVP VAR VARP MODE PERCENTILE QUARTILE LARGE SMALL RANK GEOMEAN AVERAGEA"],
+];
+export const FUNCTION_KINDS: Array<{ label: string; names: string[] }> = (() => {
+  const known = new Set<string>();
+  const out = KINDS.map(([label, list]) => ({ label, names: list.split(" ").filter((n) => n in FUNCTIONS && !known.has(n) && known.add(n)) }));
+  const rest = Object.keys(FUNCTIONS).filter((n) => !known.has(n));
+  return rest.length ? [...out, { label: "More", names: rest }] : out;
+})();
+
 /** fill a selection down from its top row (⌘D), or right from its left column (⌘R) */
 export function fillCells(g: Range, dir: "down" | "right", rawAt: (c: number, r: number) => string): Array<{ c: number; r: number; raw: string }> {
   const out: Array<{ c: number; r: number; raw: string }> = [];
@@ -167,6 +194,39 @@ export function fillCells(g: Range, dir: "down" | "right", rawAt: (c: number, r:
       out.push({ c, r, raw: shiftRaw(rawAt(src.c, src.r), c - src.c, r - src.r) });
     }
   return out;
+}
+
+/** the same block as many times over as fits a selection that is a whole number of it (one cell fills any); else once */
+export function tileBlock<T>(rows: readonly (readonly T[])[], at: Range, skip: (r: number) => boolean = () => false): Array<{ c: number; r: number; from: T }> {
+  const h = rows.length;
+  const w = Math.max(0, ...rows.map((r) => r.length));
+  if (!h || !w) return [];
+  const th = at.r1 - at.r0 + 1;
+  const tw = at.c1 - at.c0 + 1;
+  const tiles = th % h === 0 && tw % w === 0;
+  const out: Array<{ c: number; r: number; from: T }> = [];
+  for (let i = 0; i < (tiles ? th : h); i++) {
+    // filling what is in sight leaves the rows a filter hides as they are
+    if (tiles && (th > h || h === 1) && skip(at.r0 + i)) continue;
+    for (let j = 0; j < (tiles ? tw : w); j++) {
+      const from = rows[i % h]?.[j % w];
+      if (from !== undefined) out.push({ c: at.c0 + j, r: at.r0 + i, from });
+    }
+  }
+  return out;
+}
+
+/** a formula as it is kept: the brackets still open at its end closed, as a spreadsheet closes them on Enter */
+export function closeFormula(text: string): string {
+  if (!text.startsWith("=")) return text;
+  let depth = 0;
+  let quoted = false;
+  for (const ch of text) {
+    if (ch === '"') quoted = !quoted;
+    else if (!quoted && ch === "(") depth++;
+    else if (!quoted && ch === ")") depth--;
+  }
+  return !quoted && depth > 0 ? text + ")".repeat(depth) : text;
 }
 
 // ---------- a selection's totals ----------

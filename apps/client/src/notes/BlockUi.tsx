@@ -14,6 +14,10 @@
  * - A press on a to-do's box ticks it; on a toggle's arrow folds it (kept in the note, `<details open>`); on a
  *   page opens it; on a link card opens its address in a new tab.
  *
+ * - **In a table**, Tab and Shift+Tab go from cell to cell (past the last one is a new row), Enter goes to the cell
+ *   under it and out of the table from the last row, and the small bar over it adds and takes away rows and columns.
+ * - The ribbon's Insert, Indent and Outdent ask for theirs here (`askBlocks`): they act on the block the caret is in.
+ *
  * A reader (a viewer, or a note page they may only read) gets the presses that read: open a page or a link,
  * fold a toggle on their own screen.
  */
@@ -22,6 +26,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NOTE_BLOCKS, noteRecent, rankBlocks, readRecents, shortcutOf, type BlockCommand, type BlockKind } from "./blocks";
 import { blockOf, caretBlock, caretIn, caretLine, caretToEnd, caretToStart, ensureBlocks, indentItem, lineAfter, moveBlock, todoHit, toggleHit, turnInto } from "./blockEdit";
+import { addColumn, addRow, besideCell, caretCell, removeColumn, removeRow, underCell, type Cell } from "./noteTable";
 import { openContextMenu, type MenuItem } from "../components/ContextMenu";
 import { openExternal } from "../utils/media";
 import { grids, openGrid, useGrids } from "../lib/grids";
@@ -39,6 +44,11 @@ interface Slash {
   pick: number;
 }
 
+/** what the ribbon asks of the blocks: put one in at the caret, or take the list item a level in or out */
+export type BlockAsk = { insert: BlockKind } | { indent: 1 | -1 };
+const ASK = "note-blocks-ask";
+export const askBlocks = (surface: HTMLElement | null, ask: BlockAsk) => void surface?.dispatchEvent(new CustomEvent<BlockAsk>(ASK, { detail: ask }));
+
 /** what a block is called, for the tab on its menu ("Heading", "To-do", "Paragraph") */
 function blockName(block: HTMLElement): string {
   const t = block.tagName.toLowerCase();
@@ -50,6 +60,7 @@ function blockName(block: HTMLElement): string {
   if (t === "pre") return "Code";
   if (block.classList.contains("md-toggle")) return "Toggle";
   if (block.classList.contains("md-callout")) return "Callout";
+  if (block.classList.contains("md-table")) return "Table";
   return "Paragraph";
 }
 
@@ -76,6 +87,8 @@ export function NoteBlocks({ surface, canWrite, commit, page }: { surface: HTMLD
   const [drop, setDrop] = useState<{ top: number; left: number; width: number } | null>(null);
   const handle = useRef<HTMLButtonElement>(null);
   const rows = useGrids();
+  /** the table the caret is in, and where its bar stands */
+  const [inTable, setInTable] = useState<{ top: number; left: number; head: boolean; only: boolean } | null>(null);
 
   // page blocks wear their page's name now, or say they can't be opened (a page this person can't see)
   useEffect(() => {
@@ -135,6 +148,22 @@ export function NoteBlocks({ surface, canWrite, commit, page }: { surface: HTMLD
     commit();
   };
 
+  /** the bar over the table the caret is in, kept with its caret's cell */
+  const placeTable = () => {
+    const cell = surface ? caretCell(surface) : null;
+    const box = cell?.closest<HTMLElement>(".md-table");
+    if (!cell || !box || !surface) return setInTable(null);
+    setInTable({ top: box.offsetTop - surface.scrollTop, left: box.offsetLeft + box.offsetWidth, head: cell.tagName === "TH", only: cell.parentElement!.children.length < 2 });
+  };
+  const tableDo = (act: (cell: Cell) => HTMLElement | null) => {
+    const cell = surface ? caretCell(surface) : null;
+    const to = cell && act(cell);
+    if (!to) return;
+    caretToEnd(to);
+    commit();
+    placeTable();
+  };
+
   // ---------- keys, input and presses on the surface ----------
 
   useEffect(() => {
@@ -157,7 +186,7 @@ export function NoteBlocks({ surface, canWrite, commit, page }: { surface: HTMLD
       if (!s && typed.includes("/")) {
         const line = caretLine(surface);
         const at = line ? caretIn(line) : null;
-        if (line && at !== null && !line.closest("pre")) {
+        if (line && at !== null && !line.closest("pre, .md-table")) {
           const before = (line.textContent ?? "").slice(0, at);
           // the "/" that came in now, at a word's start, with no space after it yet
           const m = /(^|\s)\/([^\s/]{0,24})$/.exec(before);
@@ -215,6 +244,22 @@ export function NoteBlocks({ surface, canWrite, commit, page }: { surface: HTMLD
         }
       }
       if (!canWrite) return;
+      const cell = caretCell(surface);
+      if (cell && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
+        e.preventDefault();
+        e.stopPropagation();
+        const on = e.key === "Enter" ? underCell(cell) : besideCell(cell, e.shiftKey ? -1 : 1);
+        if (on) caretToEnd(on);
+        else if (e.key === "Tab" && !e.shiftKey) {
+          caretToStart(addRow(cell).parentElement!.firstElementChild as HTMLElement);
+          commit();
+        } else if (e.key === "Enter") {
+          const box = cell.closest<HTMLElement>(".md-table")!;
+          const next = box.nextElementSibling as HTMLElement | null;
+          caretToStart(next?.tagName === "P" && next.contentEditable !== "false" ? next : lineAfter(box));
+        }
+        return;
+      }
       const line = caretLine(surface);
       if (!line) return;
       if (e.key === "Tab" && line.tagName === "LI") {
@@ -318,19 +363,38 @@ export function NoteBlocks({ surface, canWrite, commit, page }: { surface: HTMLD
     const onSel = () => {
       const s = slashRef.current;
       if (s && caretLine(surface) !== s.line) setSlash(null);
+      if (canWrite && document.activeElement === surface) placeTable();
     };
-    const onBlur = () => setTimeout(() => document.activeElement !== surface && setSlash(null), 120);
+    const onBlur = () => setTimeout(() => document.activeElement !== surface && (setSlash(null), setInTable(null)), 120);
+    const onAsk = (e: Event) => {
+      const ask = (e as CustomEvent<BlockAsk>).detail;
+      if (!canWrite) return;
+      if (!surface.firstChild) surface.append(Object.assign(document.createElement("p"), { innerHTML: "<br>" }));
+      ensureBlocks(surface);
+      if (!caretBlock(surface)) caretToEnd(surface.lastElementChild as HTMLElement);
+      if ("indent" in ask) {
+        const li = caretLine(surface);
+        if (li?.tagName === "LI" && indentItem(li, ask.indent)) commit();
+        return;
+      }
+      // words already there stay as they are: the new block goes under them
+      let block = caretBlock(surface)!;
+      if ((block.textContent ?? "").trim() || !block.matches("p, h1, h2, h3, h4")) block = lineAfter(block);
+      void turnHere(ask.insert, block);
+    };
 
     surface.addEventListener("input", onInput);
     surface.addEventListener("keydown", onKey);
     surface.addEventListener("click", onPress);
     surface.addEventListener("blur", onBlur);
+    surface.addEventListener(ASK, onAsk);
     document.addEventListener("selectionchange", onSel);
     return () => {
       surface.removeEventListener("input", onInput);
       surface.removeEventListener("keydown", onKey);
       surface.removeEventListener("click", onPress);
       surface.removeEventListener("blur", onBlur);
+      surface.removeEventListener(ASK, onAsk);
       document.removeEventListener("selectionchange", onSel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -378,9 +442,8 @@ export function NoteBlocks({ surface, canWrite, commit, page }: { surface: HTMLD
       void turnHere(k, block);
     };
     const items: MenuItem[] = [
-      { heading: "Turn into" },
-      ...TURNS.map((k): MenuItem => ({ label: NOTE_BLOCKS.find((b) => b.id === k)!.name, action: turn(k) })),
-      { divider: true },
+      // a table is rows of cells: it is changed from its own bar, not turned into a line
+      ...(block.classList.contains("md-table") ? [] : ([{ heading: "Turn into" }, ...TURNS.map((k): MenuItem => ({ label: NOTE_BLOCKS.find((b) => b.id === k)!.name, action: turn(k) })), { divider: true }] satisfies MenuItem[])),
       {
         icon: "⧉",
         label: "Duplicate",
@@ -490,6 +553,27 @@ export function NoteBlocks({ surface, canWrite, commit, page }: { surface: HTMLD
           </svg>
         </button>
       )}
+      {canWrite && inTable && (
+        <div className="note-table-tools" role="toolbar" aria-label="Table" style={{ top: inTable.top, left: inTable.left }} onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => e.stopPropagation()}>
+          <TableTool name="Row under this one" act={() => tableDo(addRow)} d="M2 2.5h10v4H2zM7 8.8v4M5 10.8h4" hook="row" />
+          <TableTool name="Column to the right" act={() => tableDo(addColumn)} d="M2.5 2h4v10h-4zM8.8 7h4M10.8 5v4" hook="column" />
+          <TableTool name={inTable.head ? "The header row stays" : "Remove this row"} off={inTable.head} act={() => tableDo(removeRow)} d="M2 2.5h10v4H2zM5 10.8h4" hook="row-off" />
+          <TableTool name={inTable.only ? "The only column stays" : "Remove this column"} off={inTable.only} act={() => tableDo(removeColumn)} d="M2.5 2h4v10h-4zM8.8 7h4" hook="column-off" />
+          <TableTool
+            name="Remove the table"
+            act={() =>
+              tableDo((cell) => {
+                const box = cell.closest<HTMLElement>(".md-table")!;
+                const line = lineAfter(box);
+                box.remove();
+                return line;
+              })
+            }
+            d="M3 3l8 8M11 3l-8 8"
+            hook="off"
+          />
+        </div>
+      )}
       {drop && <div className="note-block-drop" style={{ top: drop.top, left: drop.left, width: drop.width }} aria-hidden />}
       {slash &&
         createPortal(
@@ -528,6 +612,16 @@ export function NoteBlocks({ surface, canWrite, commit, page }: { surface: HTMLD
           document.body,
         )}
     </>
+  );
+}
+
+function TableTool({ name, act, d, off = false, hook }: { name: string; act(): void; d: string; off?: boolean; hook: string }) {
+  return (
+    <button type="button" className="rich-btn" aria-label={name} data-tip={name} disabled={off} onClick={act} data-note-table={hook}>
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+        <path d={d} />
+      </svg>
+    </button>
   );
 }
 

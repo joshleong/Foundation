@@ -50,11 +50,6 @@
   gap: var(--space-2);
   padding-inline: var(--space-4);
 }
-.sheet-main > .table-fmt-slot > .rich-bar[role="toolbar"] {
-  border-radius: var(--radius-pane);
-  background: var(--color-raise);
-  box-shadow: none;
-}
 .frame-card:fullscreen .note-inner.card-fill {
   height: 100%;
 }
@@ -179,6 +174,22 @@
   --fmt-tone: var(--viz-4);
   --fmt-ink: var(--viz-4);
 }
+:is(.fmt-swatch)[data-tone="teal"],
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="teal"] {
+  --fmt-tone: var(--viz-5);
+  --fmt-ink: var(--viz-5);
+}
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-fill="teal"] {
+  --fmt-fill: var(--viz-5);
+}
+:is(.fmt-swatch)[data-tone="grey"],
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-ink="grey"] {
+  --fmt-tone: var(--viz-7);
+  --fmt-ink: var(--viz-7);
+}
+:is(.cell, .sheet-cell, .fmt-colour-btn)[data-fill="grey"] {
+  --fmt-fill: var(--viz-7);
+}
 :is(.cell, .sheet-cell, .fmt-colour-btn)[data-fill="good"] {
   --fmt-fill: var(--viz-3);
 }
@@ -238,11 +249,51 @@
   padding-top: var(--space-2);
   line-height: 1.4;
 }
-/* a box in ink round the cell, over the grid's own lines (they stay where they are) */
-.cell[data-border]::after {
+/* its sides in ink (one, some or all), over the grid's own lines (they stay where they are) */
+:is(.cell, .sheet-cell)[data-edges]::after {
   content: "";
   position: absolute;
   inset: -1px 0 0 -1px;
-  border: 1px solid var(--color-mist);
+  border: 0 solid var(--color-mist);
   pointer-events: none;
+}
+:is(.cell, .sheet-cell)[data-edges*="t"]::after {
+  border-top-width: 1px;
+}
+:is(.cell, .sheet-cell)[data-edges*="l"]::after {
+  border-left-width: 1px;
+}
+:is(.cell, .sheet-cell)[data-edges*="b"]::after {
+  border-bottom-width: 1px;
+}
+:is(.cell, .sheet-cell)[data-edges*="r"]::after {
+  border-right-width: 1px;
+}
+:is(.cell, .sheet-cell)[data-line="under"] :is(.cell-text, .sheet-text) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+:is(.cell, .sheet-cell)[data-line="strike"] :is(.cell-text, .sheet-text) {
+  text-decoration: line-through;
+}
+:is(.cell, .sheet-cell)[data-line="both"] :is(.cell-text, .sheet-text) {
+  text-decoration: underline line-through;
+}
+:is(.cell, .sheet-cell)[data-valign="top"] {
+  align-items: flex-start;
+  padding-top: var(--space-2);
+}
+:is(.cell, .sheet-cell)[data-valign="bottom"] {
+  align-items: flex-end;
+  padding-bottom: var(--space-2);
+}
+:is(.cell, .sheet-cell)[style*="--cell-size"] {
+  font-size: var(--cell-size);
+}
+/* a bar as long as its value, and a scale as deep as its value, in the rule's colour (protocol compileMarks) */
+:is(.cell, .sheet-cell)[data-bar] {
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--bar-tone) 30%, transparent) var(--bar-at), transparent var(--bar-at));
+}
+:is(.cell, .sheet-cell)[data-scale] {
+  background-color: color-mix(in srgb, var(--scale-tone) var(--scale-at), var(--color-raise));
 }
