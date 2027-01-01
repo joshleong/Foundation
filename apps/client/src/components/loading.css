@@ -7,12 +7,14 @@
   font: 400 var(--text-13) / 1.4 var(--font-sans);
   animation: loading-in var(--dur-pane) var(--dur-quick) var(--ease-out-soft) both;
 }
-.loading svg {
+/* the dots' ink, and the tone of the one a ripple starts from: read by the canvas */
+.loading canvas {
   flex: none;
-  width: 20px;
-  height: 20px;
-  overflow: visible;
-  cursor: grab;
+  width: 22px;
+  height: 22px;
+  color: var(--color-mist);
+  outline: 0 solid var(--chart-5);
+  pointer-events: none;
 }
 .loading.is-medium,
 .loading.is-page {
@@ -20,56 +22,27 @@
   gap: var(--space-4);
   text-align: center;
 }
-.loading.is-medium svg {
-  width: 56px;
-  height: 56px;
+.loading.is-medium canvas {
+  width: 72px;
+  height: 72px;
 }
+/* the whole page is its paper: the figure in the middle, the words under it */
 .loading.is-page {
   position: absolute;
   inset: 0;
   justify-content: center;
+  pointer-events: none;
 }
-.loading.is-page svg {
-  width: 112px;
-  height: 112px;
+.loading.is-page canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
-.loading-orbit {
-  fill: none;
-  stroke: var(--color-line-strong);
-  vector-effect: non-scaling-stroke;
-}
-.loading-orbit.is-dotted {
-  stroke: var(--color-dim);
-  stroke-width: 1.5px;
-  stroke-linecap: round;
-  stroke-dasharray: 0 1;
-}
-.loading-bead {
-  fill: var(--tone);
-}
-.loading-dash {
-  fill: none;
-  stroke: var(--tone);
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-dasharray: 16 84;
-}
-.loading .tone-0 {
-  --tone: var(--chart-1);
-}
-.loading .tone-1 {
-  --tone: var(--chart-5);
-}
-.loading .tone-2 {
-  --tone: var(--chart-2);
-}
-.is-small .loading-bead {
-  transform-box: fill-box;
-  transform-origin: center;
-  scale: 1.7;
-}
-.is-small .loading-dash {
-  stroke-width: 7;
+.loading.is-page .loading-words {
+  position: absolute;
+  top: calc(50% + 208px);
+  max-width: 90%;
 }
 @keyframes loading-in {
   from {
@@ -86,8 +59,8 @@
 }
 .design-loading-page {
   position: relative;
-  width: 280px;
-  height: 220px;
+  width: min(100%, 560px);
+  height: 500px;
   border-radius: var(--radius-pane);
   background: var(--color-panel);
 }

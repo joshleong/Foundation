@@ -1236,7 +1236,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           The floor's edges are set (and transition) on the mask alone: on the viewport, every card under
           it restyled on each frame of a pane opening */}
       {rune && <RuneSurface />}
-      {waitingFor && <Loading size="page">{`Opening ${boardName ?? "the grid"}`}</Loading>}
+      {waitingFor && <Loading size="page" paper>{`Opening ${boardName ?? "the grid"}`}</Loading>}
       <div className="world-mask" style={{ "--floor-t": `${maskTop}px`, "--floor-r": `${maskRight}px`, "--floor-b": `${insets.bottom}px` } as CSSProperties}>
       <div ref={worldRef} className={"world" + (state.expandedSection && state.sections[state.expandedSection] ? " has-expanded" : "")}>
         {/* Rune draws the grid, its cells and sections on its own canvas; here the web renderer does */}
