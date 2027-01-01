@@ -8,7 +8,7 @@
  */
 
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { getState, hasHeaderRow, peekTable, setObjectFolded, type TableMeta } from "../state/store";
+import { getState, hasHeaderRow, peekTable, setObjectFolded, setTableShown, type TableMeta } from "../state/store";
 
 /** "9 rows, 5 columns": the rows under its header */
 export function tableSizeWords(t: Pick<TableMeta, "id" | "cols" | "rows" | "headerRow">): string {
@@ -86,4 +86,14 @@ export function useTableFold(folded: boolean, width: number, sheet: RefObject<HT
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a width that changes while it is open is the resize's own
   }, [folded]);
   return !(folded && away);
+}
+
+/** under a long table: every row, or the first few again. Someone who can't write opens it for themself (peekTable) */
+export function TableFoot({ table, canWrite }: { table: TableMeta; canWrite: boolean }) {
+  const open = !!table.allRows;
+  return (
+    <button type="button" className="table-foot" aria-expanded={open} data-table-rows onClick={() => (canWrite ? setTableShown(table.id, { allRows: !open }) : peekTable(table.id, !open))}>
+      {open ? "Show fewer rows" : `Show all ${table.rows - (hasHeaderRow(table) ? 1 : 0)} rows`}
+    </button>
+  );
 }

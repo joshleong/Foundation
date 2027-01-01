@@ -118,3 +118,6 @@ export function isFirstSection<S extends { id: string; r0: number; c0: number }>
 
 /** whether an empty section shows the "Bring work here" card */
 export const emptyCardIn = <S extends { id: string; r0: number; c0: number }>(id: string, siblings: S[]): boolean => emptyWhere === "every" || isFirstSection(id, siblings);
+
+/** what a section started this way holds, in the words after "starts" */
+export const startsWith = (start: SectionStart): string => ({ empty: "empty", table: "with a table", note: "with a note", map: "with a map", app: "with an app you pick" })[start];

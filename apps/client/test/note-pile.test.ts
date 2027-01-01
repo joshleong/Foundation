@@ -1,7 +1,7 @@
 /** A pile of notes as data (src/lib/notePile.ts): what is out of sight, in what order, and that no note can be lost. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canPile, onMiddle, pileUnderNote, topOf, turned, type PileNote } from "../src/lib/notePile";
+import { canPile, onMiddle, pileUnderNote, placeInPile, topOf, turned, type PileNote } from "../src/lib/notePile";
 import { clipOf, pasteCards, type ClipCard } from "../src/state/cardClip";
 import type { NoteMeta } from "../src/state/store";
 
@@ -69,4 +69,15 @@ test("a copied pile pastes as a pile of its own; a note copied from under one pa
   assert.deepEqual([b!.x, b!.y], [a!.x, a!.y]);
   const [alone] = pasteCards([clip(note("b", { under: "a", underAt: 0 }))], { sectionId: "s" }, opts).map((p) => p.card as NoteMeta);
   assert.equal(alone!.under, undefined);
+});
+
+test("the pile's index counts from the note made first, goes up by one with a turn and comes round", () => {
+  const made: Record<string, number> = { a: 30, b: 10, c: 20 };
+  const at = (order: string[]) => placeInPile(order.map((id) => ({ id, bornAt: made[id] })));
+  let order = ["b", "a", "c"];
+  const seen = [at(order)];
+  for (let i = 0; i < 3; i++) seen.push(at((order = turned(order, 1))));
+  assert.deepEqual(seen, [0, 1, 2, 0]);
+  assert.equal(at(turned(["b", "a", "c"], -1)), 2);
+  assert.equal(placeInPile([{ id: "x" }]), 0);
 });

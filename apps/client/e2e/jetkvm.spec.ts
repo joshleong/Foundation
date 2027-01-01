@@ -29,8 +29,8 @@ test("a JetKVM is picked from the tailnet and opens in a window of its own", asy
 
   const card = page.locator(".section-card").first();
   await openSectionTools(page, card);
-  // a section an app fills has no foot: its VM is in the ribbon, or under More where that has no room for it
-  const vm = card.locator('.section-foot [data-tool="vm"], .section-tools [data-tool="vm"]').first();
+  // on its face; a section an app fills has it among its tools, or under More where there is no room
+  const vm = card.locator('[data-sec-run] [data-tool="vm"], .section-tools [data-tool="vm"]').first();
   if (await vm.isVisible()) await vm.click();
   else await card.locator("[data-sec-more]").click();
   const choice = page.locator('.vm-choice[data-vm="tailnet"], .tool-tile[data-vm="tailnet"]').first();

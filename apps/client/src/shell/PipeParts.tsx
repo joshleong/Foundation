@@ -77,7 +77,7 @@ const set = (el: Element | null | undefined, at: Record<string, string | number>
 /** write a road into its group (its two `circle.pipe-end`s included) */
 export function writeRoute(g: SVGGElement, r: PlannedRoute) {
   applyWireClip(g, r.clip);
-  g.querySelectorAll<SVGPathElement>("path[data-route]").forEach((p) => p.setAttribute("d", r.d));
+  g.querySelectorAll<SVGPathElement>("path[data-route]").forEach((p) => p.setAttribute("d", (p.dataset.route === "ground" && r.ground) || r.d));
   g.querySelector(".pipe-rest")?.setAttribute("d", r.own.d);
   const { a, b, stops } = fadeOf(r.own);
   const fade = g.querySelector("linearGradient");

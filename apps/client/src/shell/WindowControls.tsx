@@ -11,12 +11,14 @@
 
 import { useEffect, useState } from "react";
 import { inDesktop } from "../update/updater";
+import { FLOWFORM } from "../backend/line";
+import { nativeChatWindow } from "../chat/window";
 
 /** the height of the strip that moves the window: the top bar's */
 const BAR = 44;
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
 /** this window draws its own minimize, maximize and close */
-export const ownControls = inDesktop && !isMac;
+export const ownControls = inDesktop && !isMac && !nativeChatWindow;
 
 const win = async () => (await import("@tauri-apps/api/window")).getCurrentWindow();
 const quiet = (p: Promise<unknown>) => void p.catch(() => {});
@@ -24,7 +26,7 @@ const quiet = (p: Promise<unknown>) => void p.catch(() => {});
 /** what a press in the strip must not steal: anything that is itself pressed */
 const PRESSED = "button, a, input, textarea, select, label, [role='button'], [contenteditable='true'], .tab, .presence-stack, .floor-edge, .cmd-scrim, .menu-backdrop";
 
-if (inDesktop && typeof document !== "undefined") {
+if (inDesktop && !nativeChatWindow && typeof document !== "undefined") {
   document.documentElement.classList.add("is-desktop", isMac ? "is-mac" : "has-window-controls");
   document.addEventListener("mousedown", (e) => {
     if (e.button !== 0 || e.clientY >= BAR) return;
@@ -70,7 +72,7 @@ export function WindowControls({ demo = false, day = false }: { demo?: boolean; 
   const act = (fn: (w: Awaited<ReturnType<typeof win>>) => Promise<unknown>) => (demo ? undefined : () => quiet(win().then(fn)));
 
   return (
-    <div className={`window-controls${demo ? " is-demo" : ""}${day ? " f-day" : ""}`}>
+    <div className={`window-controls${demo ? " is-demo" : ""}${day && FLOWFORM ? " f-day" : ""}`}>
       <button className="win-btn" onClick={act((w) => w.minimize())} data-tip="Minimize" aria-label="Minimize" tabIndex={-1}>
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden>
           <path d="M0.5 5.5h9" />

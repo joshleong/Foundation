@@ -44,9 +44,10 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
-import { BOARD_SCHEMA, readTracks, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, NOTE_BODY, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
+import { dropVectors, readTracks, setVectorNodes, vectorMap, vectorNodesOf, type VectorNode, BOARD_SCHEMA, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, NOTE_BODY, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
 import { ROOT, applyRemote, blankStore, getState, seeMoved, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
 import { workbook } from "../engine/workbook";
+import { gridArrives } from "../lib/arriving";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
 import { toSectionDoc } from "./records";
 import { SERVER, api, openSocket } from "../lib/api";
@@ -70,6 +71,7 @@ export function setFlowformRoomsForTests(open: OpenRoom | null) {
 const flowformBoards = () => !!flowformOverride || (FLOWFORM && inDesktopApp());
 
 const NONE_DRAWN: CadNote[] = [];
+const NO_SHAPES: VectorNode[] = [];
 const LOCAL = Symbol("local");
 /** this device's own housekeeping (a legacy note given its shared text): local, but not a step anyone can undo */
 const QUIET = Symbol("quiet");
@@ -224,12 +226,15 @@ class BoardSync {
       // and notifying re-rendered every presence and crew view on each move of your own pointer
     });
     const m = boardMaps(this.doc);
-    m.objects.observe((e) => !mine(e.transaction.origin) && this.pullObjects([...e.keysChanged]));
-    m.sections.observe((e) => !mine(e.transaction.origin) && this.pullSections());
-    m.grid.observe((e) => !mine(e.transaction.origin) && this.pullGrid());
-    m.links.observe((e) => !mine(e.transaction.origin) && this.pullLinks());
+    // what comes in before the store is this board's is brought over whole, once (wire): piece by piece, the cards of the
+    // grid that was open stood among this one's until then
+    const theirs = (origin: unknown) => this.ready && !mine(origin);
+    m.objects.observe((e) => theirs(e.transaction.origin) && this.pullObjects([...e.keysChanged]));
+    m.sections.observe((e) => theirs(e.transaction.origin) && this.pullSections());
+    m.grid.observe((e) => theirs(e.transaction.origin) && this.pullGrid());
+    m.links.observe((e) => theirs(e.transaction.origin) && this.pullLinks());
     m.cells.observeDeep((events, tx) => {
-      if (mine(tx.origin)) return;
+      if (!theirs(tx.origin)) return;
       const ids = new Set<string>();
       for (const e of events) {
         if (e.target === m.cells) for (const k of (e as Y.YMapEvent<unknown>).keysChanged) ids.add(k);
@@ -238,7 +243,7 @@ class BoardSync {
       this.pullCells([...ids]);
     });
     m.noteText.observeDeep((events, tx) => {
-      if (mine(tx.origin)) return;
+      if (!theirs(tx.origin)) return;
       const ids = new Set<string>();
       for (const e of events) {
         if (e.target === m.noteText) for (const k of (e as Y.YMapEvent<Y.Text>).keysChanged) ids.add(k);
@@ -247,12 +252,23 @@ class BoardSync {
       this.pullNoteText([...ids]);
     });
     // the server's word on who's in each huddle: only the server writes it, so every change is remote
-    m.huddles.observe((e) => this.pullHuddles([...e.keysChanged]));
+    m.huddles.observe((e) => this.ready && this.pullHuddles([...e.keysChanged]));
     m.activity.observe(() => this.notify());
     m.workers.observe(() => this.notify());
     m.cadNotes.observe(() => {
       this.drawn = null;
       for (const fn of this.drawnListeners) fn();
+    });
+    m.vectors.observeDeep((events) => {
+      const cards = new Set<string>();
+      for (const e of events) {
+        if (e.target === m.vectors) for (const k of (e as Y.YMapEvent<unknown>).keysChanged) cards.add(k);
+        else if (typeof e.path[0] === "string") cards.add(e.path[0]);
+      }
+      for (const card of cards) {
+        this.shapes.delete(card);
+        for (const fn of this.shapeListeners.get(card) ?? []) fn();
+      }
     });
     void this.start();
   }
@@ -328,47 +344,62 @@ class BoardSync {
     if (this.flowform) return this.startFlowform();
     const origin = SERVER || window.location.origin;
     const base = scopedCopyKey(this.boardId, origin, this.user.id);
-    this.copyKey = base;
-    try {
-      const reset = localStorage.getItem("foundation-epoch:" + base);
-      if (reset) this.copyKey = scopedCopyKey(this.boardId, origin, this.user.id, reset);
-    } catch { /* private window */ }
-    try {
-      // look at this device's copy before it touches the live doc
-      const staging = new Y.Doc();
-      const peek = new IndexeddbPersistence("foundation-board:" + this.copyKey, staging);
-      await peek.whenSynced;
-      const copyEpoch = boardMaps(staging).meta.get("epoch") as string | undefined;
-      const hasCopy = !!copyEpoch || boardMaps(staging).sections.size > 0;
-      await peek.destroy();
-      staging.destroy();
-      const serverEpoch = hasCopy ? await fetchEpoch(this.boardId) : null;
+    this.copyKey = copyKeyOf(this.boardId, this.user.id);
+    // asked while the copy is read, never waited for before it is shown: what is on this device is on the screen first
+    const asked = fetchEpoch(this.boardId);
+    // left a moment ago, or read ahead (warmBoard): it is in memory, and shows in the frame it was asked for. Never one
+    // with changes the server hasn't had: those come from the copy below, with what it needs to send them
+    const held = recent.get(this.copyKey);
+    if (held && !waitingToSend(this.copyKey)) {
+      // (not in the constructor: whoever asked for this board has it to look at first)
+      await null;
       if (this.closed) return;
-      if (hasCopy && serverEpoch && copyEpoch !== serverEpoch) {
-        // the server's board was made again since this copy: don't merge a different board into it
-        this.copyKey = scopedCopyKey(this.boardId, origin, this.user.id, serverEpoch);
-        try { localStorage.setItem("foundation-epoch:" + base, serverEpoch); } catch { /* private window */ }
-        toast("This board was reset on the server, so this device's older copy was set aside.", "warn");
-      }
+      Y.applyUpdate(this.doc, held, this);
+      this.fromDevice = true;
+      this.wire(false);
+    }
+    try {
       this.idb = new IndexeddbPersistence("foundation-board:" + this.copyKey, this.doc);
       await this.idb.whenSynced;
       const saved = await this.idb.get("offline-v1");
       if (this.closed) return;
       const epoch = boardMaps(this.doc).meta.get("epoch") as string | undefined;
+      const hasCopy = !!epoch || boardMaps(this.doc).sections.size > 0;
       if (epoch) {
         // IndexedDB may have been evicted while an older waiting mark survived.
-        try { this.pending = localStorage.getItem("foundation-pending:" + this.copyKey) === "1"; } catch { /* private window */ }
+        this.pending = waitingToSend(this.copyKey);
         if (this.changes.restore(saved, epoch)) this.pending = true;
         else if (this.pending) this.changes.legacy = true;
       }
-      if (boardMaps(this.doc).sections.size > 0) {
+      // (a note page has no sections: its words are its board)
+      if (boardMaps(this.doc).sections.size > 0 || boardMaps(this.doc).objects.has(NOTE_BODY)) {
         this.fromDevice = true;
         this.wire(false);
       }
+      const served = hasCopy ? await asked : null;
+      if (this.closed) return;
+      // the server's board was made again since this copy: it is never merged into it. The copy, and anything waiting in
+      // it, stays in its own slot, and the board starts again in a new one
+      if (served && epoch !== served) return this.startAgain(base, served);
     } catch {
       /* no IndexedDB here (a private window): online only */
     }
     if (!this.closed) void this.connect();
+  }
+
+  /** the server has another board under this name: this one, and its copy, are put aside for a new one */
+  private startAgain(base: string, epoch: string) {
+    slots.set(base, epoch);
+    try { localStorage.setItem("foundation-epoch:" + base, epoch); } catch { /* private window */ }
+    toast("This board was reset on the server, so this device's older copy was set aside.", "warn");
+    if (current !== this) return;
+    this.destroy();
+    recent.delete(this.copyKey);
+    // what the grid shows is the old board's: none of it is offered to the new one
+    blankStore();
+    storeOf = null;
+    current = new BoardSync(this.boardId, this.user);
+    for (const fn of boardListeners) fn();
   }
 
   // ---------- transport ----------
@@ -546,6 +577,7 @@ class BoardSync {
   private wire(seed: boolean) {
     if (this.ready) return;
     this.ready = true;
+    if (storeOf !== this.boardId) gridArrives();
     const m = boardMaps(this.doc);
     // the This computer grid is laid by the server as it finds projects: never seeded from the store's starter. A note
     // page has no sections either, and isn't new: its board is only read
@@ -561,9 +593,10 @@ class BoardSync {
       this.pullCells(null);
     }
     storeOf = this.boardId;
+    for (const fn of boardListeners) fn();
     setSyncHook((next, prev) => this.push(next, prev));
     // from here on, what this device changes on the grid can be taken back (and put again): see undo()
-    this.gridUndo = new Y.UndoManager([m.grid, m.sections, m.objects, m.links, m.cells, m.noteText, m.cadNotes], {
+    this.gridUndo = new Y.UndoManager([m.grid, m.sections, m.objects, m.links, m.cells, m.noteText, m.cadNotes, m.vectors], {
       trackedOrigins: new Set([LOCAL]),
       captureTimeout: 800,
     });
@@ -668,6 +701,7 @@ class BoardSync {
             m.objects.set(id, toObjectDoc(o));
             // a new table's cell map is made with it, in this same change (see tableCellMap)
             if (slice === "tables" && !was) tableCellMap(this.doc, id);
+            if (slice === "panels" && !was && (o as { panel?: string }).panel === "vector") vectorMap(this.doc, id);
           }
         }
         for (const id of Object.keys(b)) {
@@ -676,7 +710,10 @@ class BoardSync {
             this.changes.removing(this.doc, id);
           m.objects.delete(id);
           if (slice === "notes") m.noteText.delete(id);
-          if (slice === "panels") dropCadNotes(this.doc, id);
+          if (slice === "panels") {
+            dropCadNotes(this.doc, id);
+            dropVectors(this.doc, id);
+          }
         }
       }
       if (next.links !== prev.links) {
@@ -1002,6 +1039,39 @@ class BoardSync {
     this.doc.transact(() => notes.forEach((n) => setCadNote(this.doc, card, n)), LOCAL);
   }
 
+  // ---------- the shapes of a drawing (protocol vectors.ts) ----------
+
+  private shapes = new Map<string, VectorNode[]>();
+  private shapeListeners = new Map<string, Set<() => void>>();
+
+  /** a drawing's shapes, back to front: the same list until one of them changes */
+  vectorNodes(card: string): VectorNode[] {
+    let list = this.shapes.get(card);
+    if (!list) {
+      list = vectorNodesOf(this.doc, card);
+      this.shapes.set(card, list.length ? list : (list = NO_SHAPES));
+    }
+    return list;
+  }
+  onVectorNodes(card: string, fn: () => void) {
+    const set = this.shapeListeners.get(card) ?? new Set();
+    this.shapeListeners.set(card, set.add(fn));
+    return () => {
+      set.delete(fn);
+      if (!set.size && this.shapeListeners.get(card) === set) this.shapeListeners.delete(card);
+    };
+  }
+  /** write shapes and take others away, a step of its own for ⌘Z; false when this device can't write the board */
+  putVectors(card: string, put: readonly VectorNode[], drop: readonly string[] = [], step = true): boolean {
+    if (this.readOnly) {
+      viewOnlyNotice(!!this.flowform);
+      return false;
+    }
+    if (step) this.gridStep();
+    this.doc.transact(() => setVectorNodes(this.doc, card, put, drop), LOCAL);
+    return true;
+  }
+
   // ---------- carets in notes ----------
 
   /**
@@ -1106,6 +1176,8 @@ class BoardSync {
   }
 
   destroy() {
+    // whole, and the server has all of it: kept in memory, so coming back to it waits for nothing
+    if (this.ready && !this.flowform && !this.pending && this.status === "live") remember(this.copyKey, Y.encodeStateAsUpdate(this.doc));
     this.closed = true;
     setSyncHook(null);
     for (const u of this.undoers.values()) u.destroy();
@@ -1175,6 +1247,52 @@ let current: BoardSync | null = null;
 /** the grid whose sections and cards the store holds; null until one is wired (it holds the starter section) */
 let storeOf: string | null = null;
 const boardListeners = new Set<() => void>();
+
+/** which slot a board's copy is in, once the server has made it again: said here too, for a private window */
+const slots = new Map<string, string>();
+function copyKeyOf(boardId: string, userId: string): string {
+  const origin = SERVER || window.location.origin;
+  const base = scopedCopyKey(boardId, origin, userId);
+  let reset = slots.get(base) ?? null;
+  try { reset ??= localStorage.getItem("foundation-epoch:" + base); } catch { /* private window */ }
+  return reset ? scopedCopyKey(boardId, origin, userId, reset) : base;
+}
+const waitingToSend = (copyKey: string): boolean => {
+  try { return localStorage.getItem("foundation-pending:" + copyKey) === "1"; } catch { return false; }
+};
+
+/** the last few boards this window had open, whole, by the key of their copy. Gone with the window, and on signing out */
+const recent = new Map<string, Uint8Array>();
+const RECENT = 6;
+function remember(copyKey: string, board: Uint8Array) {
+  recent.delete(copyKey);
+  recent.set(copyKey, board);
+  for (const old of recent.keys()) {
+    if (recent.size <= RECENT) break;
+    recent.delete(old);
+  }
+}
+
+/** its tab is pointed at: this device's copy is read now, so a press shows it at once. Asks nothing of the server */
+export async function warmBoard(boardId: string) {
+  if (!current || flowformBoards() || current.boardId === boardId) return;
+  const key = copyKeyOf(boardId, current.user.id);
+  if (recent.has(key) || waitingToSend(key)) return;
+  try {
+    // (one that isn't there is not made)
+    const names = await indexedDB.databases?.();
+    if (names && !names.some((d) => d.name === "foundation-board:" + key)) return;
+    const doc = new Y.Doc();
+    const copy = new IndexeddbPersistence("foundation-board:" + key, doc);
+    await copy.whenSynced;
+    if (boardMaps(doc).sections.size && !recent.has(key) && !waitingToSend(key)) remember(key, Y.encodeStateAsUpdate(doc));
+    await copy.destroy();
+    doc.destroy();
+  } catch { /* no IndexedDB here */ }
+}
+
+/** the board whose sections and cards are on the grid now; not yet the one just asked for while that is on its way */
+export const shownBoard = (): string | null => storeOf;
 
 export function joinBoard(boardId: string, user: UserInfo): BoardSync {
   if (current && current.boardId === boardId && current.user.id === user.id) return current;
@@ -1246,6 +1364,7 @@ async function fetchEpoch(boardId: string): Promise<string | null> {
 export async function forgetDevice() {
   current?.destroy();
   current = null;
+  recent.clear();
   try {
     const dbs = (await indexedDB.databases?.()) ?? [];
     await Promise.all(

@@ -1,0 +1,13 @@
+.drawing-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+.drawing-demo > .vector-card {
+  width: 480px;
+  height: 200px;
+}
+.drawing-demo > .table-card {
+  width: 320px;
+}

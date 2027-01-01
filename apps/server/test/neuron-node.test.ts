@@ -122,7 +122,14 @@ test("the node an agent is asked from: its ports and the wires in and out, from 
     mm.objects.set(table.id, table as never);
     mm.links.set("w_in", { id: "w_in", from: { panel: note.id, port: "bo" }, to: { panel: feed.id, port: "i1" }, label: "the brief" });
     mm.links.set("w_out", { id: "w_out", from: { panel: feed.id, port: "o1" }, to: { panel: table.id, port: "rows" } });
-    return { feed: feed.id, section: s.id };
+    // what a note says and a table holds is on their wires too (2026-12-30)
+    const words = { id: uid("note"), kind: "note", sectionId: s.id, name: "Words", text: "keep it under 2 kg", x: 0, y: 0, float: false, bornAt: 4, w: 200, h: 100 };
+    const blank = { ...words, id: uid("note"), name: "Blank", text: "" };
+    mm.objects.set(words.id, words as never);
+    mm.objects.set(blank.id, blank as never);
+    mm.links.set("w_note", { id: "w_note", from: { panel: words.id, port: "text" }, to: { panel: note.id, port: "in" } });
+    mm.links.set("w_blank", { id: "w_blank", from: { panel: blank.id, port: "text" }, to: { panel: note.id, port: "in" } });
+    return { feed: feed.id, section: s.id, note: note.id };
   });
   const card = focusBlock(board, ids.feed);
   assert.match(card, /<focus node="PartForm"/);
@@ -133,7 +140,9 @@ test("the node an agent is asked from: its ports and the wires in and out, from 
   assert.match(card, /open ports \(nothing wired\): out “spare” \[json\]/);
   // a section: what's in it, and only the wires that cross its edge (here, none)
   const sec = focusBlock(board, ids.section);
-  assert.match(sec, /the section “Parts”, holding 3 cards/);
+  assert.match(focusBlock(board, ids.note), /from Words \(in Parts\)[^\n]*: "keep it under 2 kg"/);
+  assert.match(focusBlock(board, ids.note), /from Blank \(in Parts\)[^\n]*: nothing on it yet/);
+  assert.match(sec, /the section “Parts”, holding 5 cards/);
   assert.match(sec, /Inputs \(0\):\n- none wired/);
   assert.equal(isFocus(board, ids.feed), true);
   assert.equal(isFocus(board, ids.section), true);

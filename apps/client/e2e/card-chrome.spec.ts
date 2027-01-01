@@ -5,7 +5,7 @@
  *     keep it); Remove takes the card off, and the character leaves the
  *     board's map, the server's roster and this browser's roster without a
  *     reload. Its drawings stay in the archive. A viewer cannot remove it.
- *  2. Hover leaves cards alone. Selection reveals tools in the lower right.
+ *  2. Hover raises the face. Selection reveals tools in the lower right.
  *     Text, model, live app and terminal keep their positions within each card.
  *     The note's formatting tools open beside or below its pill.
  *  2b. Chat keeps the same geometry with or without paper.
@@ -115,7 +115,7 @@ async function removeCard(p: Page, id: string) {
 }
 const near = (a: number, b: number, by = 0.75) => expect(Math.abs(a - b), `${a} ≈ ${b}`).toBeLessThan(by);
 type Box = { x: number; y: number; w: number; h: number; bottom: number; right: number };
-/** The whole card rises by --lift-picked on selection. */
+/** The whole card rises by --lift-picked on hover and stays there on selection. */
 const liftOf = async (p: Page, id: string) => (await slot(p, id).locator(".frame-card").first().evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue("--lift-picked")))) * (await scaleOf(p, id));
 /** a box as it was, risen by the lift */
 const risen = (r: Box, lift: number): Box => ({ ...r, y: r.y + lift, bottom: r.bottom + lift });
@@ -321,7 +321,7 @@ const sel = (id: string, inner: string) => `.obj-slot[data-obj-id="${id}"] ${inn
 const drawnAt = (p: Page, x: number, y: number, id: string, what: string) =>
   p.evaluate(([x, y, id, what]) => !!document.elementFromPoint(x, y)?.closest(`.obj-slot[data-obj-id="${id}"] ${what}`), [x, y, id, what] as const);
 
-test("2 · a note reserves its bar inside the card and all cards hold still", async () => {
+test("2 · a note reserves its bar and each card lifts as one piece", async () => {
   await frame(ada, ids.Long);
   const s = slot(ada, ids.Long);
   const k = await scaleOf(ada, ids.Long);
@@ -340,14 +340,16 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   await expect(s.locator(".card-pill")).toBeHidden();
   await ada.screenshot({ path: `${RISE_SHOTS}/01_note-at-rest-night.png` });
 
-  // A note stays still under the pointer. Selection reveals the pill.
+  // The note lifts before selection reveals the pill.
   await hover(ada, ids.Long);
+  const hovered = await read();
+  const lift = await liftOf(ada, ids.Long);
+  for (const key of ["card", "inner", "body", "first"] as const) sameBox(hovered[key], risen(rest[key], lift), key);
   await expect(s.locator(".card-pill")).toBeHidden();
   await pick(ada, ids.Long);
   await expect(s.locator(".card-pill")).toBeVisible();
-  // (the press put the caret in its words: Esc gives the caret back and the note stays picked, with its formatting out
-  // below it as long as it is (2026-12-22, Josh: "a expanded menu by default"); the formatting is checked further down)
-  await ada.keyboard.press("Escape");
+  // (the press picked it and put no caret in its words (2026-12-28), and its formatting is out below it as long as it is
+  // picked (2026-12-22, Josh: "a expanded menu by default"); the formatting is checked further down)
   await expect(s.locator(".note-rendered")).not.toHaveClass(/is-writing/);
   await expect(s.locator(".rich-bar")).toBeVisible();
   await settle(ada, 500);
@@ -356,7 +358,6 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   // DESIGN §5 "What is picked"), its box, its body, its words and its corner with it and not a pixel otherwise; the
   // card beside it and the section are where they were
   const on = await read();
-  const lift = await liftOf(ada, ids.Long);
   expect(lift).toBeLessThan(0);
   for (const key of ["card", "inner", "body", "first"] as const) sameBox(on[key], risen(rest[key], lift), key);
   // the resize handle steps up clear of the pill, which stands over the corner now (2026-12-22), and takes the press there
@@ -407,7 +408,7 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   });
   const still = await words();
   await hover(ada, ids.Short);
-  await text.click();
+  await text.dblclick(); // a double-click writes in a note (2026-12-28)
   await expect(text).toHaveClass(/is-writing/);
   const toolbar = w.locator(".rich-bar");
   await expect(toolbar).toBeVisible();
@@ -455,32 +456,30 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   await ada.mouse.click(30, 450);
   await settle(ada, 600);
 
-  // every other card holds still too (2026-12-05, DESIGN §5 Card chrome): a chapter of the design language doesn't
-  // move or get shorter; its bar has its own space
+  // A chapter and its contents rise together.
   await frame(ada, ids["Design · cards"]);
-  // No hover lift. The selected card and the chapter rise together.
   const d0 = { inner: await rect(ada, sel(ids["Design · cards"], ".panel-inner")), card: await rect(ada, sel(ids["Design · cards"], ".frame-card")) };
+  const dLift = await liftOf(ada, ids["Design · cards"]);
   await hover(ada, ids["Design · cards"]);
   const chapter = slot(ada, ids["Design · cards"]);
-  sameBox(await rect(ada, sel(ids["Design · cards"], ".frame-card")), d0.card, "the chapter on hover");
+  sameBox(await rect(ada, sel(ids["Design · cards"], ".frame-card")), risen(d0.card, dLift), "the chapter on hover");
   await selectCard(chapter);
   await settle(ada, 400);
-  const dLift = await liftOf(ada, ids["Design · cards"]);
   sameBox(await rect(ada, sel(ids["Design · cards"], ".frame-card")), risen(d0.card, dLift), "the chapter's card");
   sameBox(await rect(ada, sel(ids["Design · cards"], ".panel-inner")), risen(d0.inner, dLift), "the chapter");
   await leave(ada);
 
-  // a terminal (a machine's card) holds still like a note (2026-11-27, plan card-chrome-elsewhere): its bar sits inside
+  // A terminal keeps its size like a note (2026-11-27, plan card-chrome-elsewhere): its bar sits inside
   // the card and nothing in it moves, so its last line, where you type, never slides under the card's edge
   await frame(ada, ids.Term);
   await settle(ada, 600);
   await expect(slot(ada, ids.Term).locator(".frame-anchor")).toHaveClass(/bar-rise/);
   const t0 = { inner: await rect(ada, sel(ids.Term, ".panel-inner")), card: await rect(ada, sel(ids.Term, ".frame-card")) };
+  const tLift = await liftOf(ada, ids.Term);
   await hover(ada, ids.Term);
-  sameBox(await rect(ada, sel(ids.Term, ".frame-card")), t0.card, "the terminal on hover");
+  sameBox(await rect(ada, sel(ids.Term, ".frame-card")), risen(t0.card, tLift), "the terminal on hover");
   await selectCard(slot(ada, ids.Term));
   const t1 = { bar: await settled(ada, sel(ids.Term, ".frame-header")), inner: await rect(ada, sel(ids.Term, ".panel-inner")), card: await rect(ada, sel(ids.Term, ".frame-card")) };
-  const tLift = await liftOf(ada, ids.Term);
   sameBox(t1.inner, risen(t0.inner, tLift), "the terminal");
   sameBox(t1.card, risen(t0.card, tLift), "the terminal's card");
   // The reserved title ends at the terminal's top edge.
@@ -488,7 +487,7 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   await ada.screenshot({ path: `${RISE_SHOTS}/05_terminal-holds-still-night.png` });
   await leave(ada);
 
-  // a live app holds still: its frame doesn't move, and its document is neither reloaded nor resized
+  // A live app rises with its frame without resizing or reloading its document.
   await frame(ada, ids.Live);
   const iframe = slot(ada, ids.Live).locator(".live-frame iframe");
   await expect(iframe).toHaveCount(1, { timeout: 15_000 });
@@ -499,12 +498,12 @@ test("2 · a note reserves its bar inside the card and all cards hold still", as
   expect(inside, "the app's page").toBeTruthy();
   const doc = async () => ({ ...(await iframe.evaluate((f) => ({ w: f.clientWidth, h: f.clientHeight }))), ...(await inside.evaluate(() => ({ iw: innerWidth, ih: innerHeight }))) });
   const before = { doc: await doc(), frame: await rect(ada, sel(ids.Live, ".live-frame")), card: await rect(ada, sel(ids.Live, ".frame-card")) };
+  const lLift = await liftOf(ada, ids.Live);
   await hover(ada, ids.Live);
-  sameBox(await rect(ada, sel(ids.Live, ".live-frame")), before.frame, "the app on hover");
+  sameBox(await rect(ada, sel(ids.Live, ".live-frame")), risen(before.frame, lLift), "the app on hover");
   await selectCard(slot(ada, ids.Live));
   await settle(ada, 400);
   const after = { doc: await doc(), frame: await rect(ada, sel(ids.Live, ".live-frame")), card: await rect(ada, sel(ids.Live, ".frame-card")) };
-  const lLift = await liftOf(ada, ids.Live);
   sameBox(after.frame, risen(before.frame, lLift), "the app's frame");
   expect(after.doc).toEqual(before.doc);
   sameBox(after.card, risen(before.card, lLift), "the app's card");
@@ -526,12 +525,12 @@ test("2c - a file opens one row of tools and wiring it out sends its rows", asyn
   const c0 = { card: await rect(ada, sel(csv, ".frame-card")), inner: await rect(ada, sel(csv, ".panel-inner")), text: await rect(ada, sel(csv, ".file-text")) };
   const tray = slot(ada, csv).locator(".frame-tray");
   await expect(tray).toBeHidden();
+  const cLift = await liftOf(ada, csv);
   await hover(ada, csv);
   await expect(tray).toBeHidden();
-  sameBox(await rect(ada, sel(csv, ".frame-card")), c0.card, "the CSV on hover");
+  sameBox(await rect(ada, sel(csv, ".frame-card")), risen(c0.card, cLift), "the CSV on hover");
   await openTools(ada, csv);
   const t = await settled(ada, sel(csv, ".frame-tray"));
-  const cLift = await liftOf(ada, csv);
   const c1 = { card: await rect(ada, sel(csv, ".frame-card")), inner: await rect(ada, sel(csv, ".panel-inner")), text: await rect(ada, sel(csv, ".file-text")) };
   for (const key of ["card", "inner", "text"] as const) sameBox(c1[key], risen(c0[key], cLift), key);
   const pill = await rect(ada, sel(csv, ".card-pill"));
@@ -642,10 +641,11 @@ test("2b · a chat card reserves the same top row, and its paper comes off and b
     .toBe(true);
   await hover(ada, id);
   await expect(s.locator(".card-pill")).toBeHidden();
-  expect(await read()).toEqual(rest);
+  const lift = await liftOf(ada, id);
+  const hovered = await read();
+  for (const key of ["card", "chat", "inner"] as const) sameBox(hovered[key], risen(rest[key], lift), key);
   await selectCard(s);
   await settle(ada, 400);
-  const lift = await liftOf(ada, id);
   const up = await read();
   for (const key of ["card", "chat", "inner"] as const) sameBox(up[key], risen(rest[key], lift), key);
   const bar = await settled(ada, sel(id, ".frame-header"));
@@ -927,10 +927,9 @@ for (const scheme of ["light", "dark"] as const) {
     // A resting note, a selected note, the file toolbar and a section.
     await frame(p, ids.Long);
     await p.screenshot({ path: `${CARRIER_SHOTS}/01_card-at-rest-${tone}.png` });
-    // (a note's bar comes with its selection, 2026-12-09; Esc gives the caret back and the note stays picked, its
-    // formatting out below it, 2026-12-22, as in 2)
+    // (a note's bar comes with its selection, 2026-12-09, and its formatting is out below it, 2026-12-22; the press puts
+    // no caret in its words, 2026-12-28, as in 2)
     await pick(p, ids.Long);
-    await p.keyboard.press("Escape");
     await expect(slot(p, ids.Long).locator(".note-rendered")).not.toHaveClass(/is-writing/);
     await expect(slot(p, ids.Long).locator(".rich-bar")).toBeVisible();
     await settle(p, 500);
@@ -964,7 +963,7 @@ for (const scheme of ["light", "dark"] as const) {
     // writing keeps the title inside and adds the toolbar below
     await frame(p, ids.Short);
     await hover(p, ids.Short);
-    await slot(p, ids.Short).locator(".note-rendered").click();
+    await slot(p, ids.Short).locator(".note-rendered").dblclick();
     await expect(slot(p, ids.Short).locator(".rich-bar")).toBeVisible();
     await settle(p, 500);
     await p.screenshot({ path: `${RISE_SHOTS}/11_note-writing-${tone}.png` });
@@ -998,7 +997,9 @@ for (const scheme of ["light", "dark"] as const) {
 
     // The design page loads the models as they enter view. Finish the note checks before visiting CAD.
     p.setDefaultTimeout(30_000);
-    await p.goto("/#/design");
+    // (the cards' chapter alone, here and close up: the whole library is some 77,000 elements, and a slow runner spent
+    // over 30 s drawing it)
+    await p.goto("/#/design/cards");
     const demo = p.locator("[data-card-chrome]");
     await expect(demo).toBeAttached({ timeout: 30_000 });
     await demo.scrollIntoViewIfNeeded();
@@ -1080,7 +1081,7 @@ for (const scheme of ["light", "dark"] as const) {
     await z.request.post(`${CLIENT}/auth/dev`, { data: { name: "Ada Test", email: "ada@normal.dev" } });
     const q = await z.newPage();
     q.setDefaultTimeout(30_000);
-    await q.goto("/#/design");
+    await q.goto("/#/design/cards");
     const one = q.locator("[data-card-chrome] .frame-anchor").first();
     await expect(one).toBeAttached({ timeout: 30_000 });
     await one.scrollIntoViewIfNeeded();

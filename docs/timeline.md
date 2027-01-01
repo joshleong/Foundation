@@ -102,6 +102,22 @@ From the repository root, inspect a moment offline with `node scripts/replay-hud
 
 **A new primitive** adds its kinds to `TIMELINE_KINDS` and calls `recordEvent` where its thing happens. Its cards' adds, removes and edits are already in Changes, because those come from the document, not from the primitive.
 
+**What a person does to the grid itself** is told as they would say it (2026-12-28). `card.pile` and `card.unpile`: a note put on
+another, a pile turned, a note taken off, a pile spread (`NoteDoc.under`). `section.mode`, `section.resize`, `section.archive` and
+`section.restore`. `grid.track`: a row or column added or removed with no section of its own (a section made in a new one says
+which in `data.track`). `grid.resize`: a row or column pulled, or the room between sections. **One act is one event**: the
+server reads a whole transaction together (`actEvents`), so a pile that names ten notes again is one line, sections that only
+made room say nothing, and a drag is one event for its stretch, as with `card.place`. A size a window works out for its cards
+in the same act, and the server's own layout, are not anyone's act.
+
+`huddle.join` and `huddle.leave` are never kept in `timeline_events`. Like the huddle's own span they are read, for each reader, from
+the huddle's record (`huddle_events`), after the same check of who may see that session. Gone and back within a minute is a
+dropped connection, and everyone leaving as it ends is its end. `huddle` carries `data.people`, the names already in its text.
+
+Not recorded: a section's layout settings (direction, gap, columns), its host app being changed, a grid's name and theme, someone listening to a huddle
+without joining it, an invitation sent to Slack or a calendar (one sent in ChatForm is that message, to its members), and
+who was in a huddle that ran before this.
+
 ### Who may read what
 
 1. The timeline and the history answer only to someone who can see the grid (a members-only grid is 404 to anyone else). A viewer may read both; nothing here is a write.
@@ -134,6 +150,12 @@ Portraits and small pictures share the track with icons for calls, messages and 
 - **The grid's timeline** is a band along the foot of the grid, on the floor (a hairline above it, the grid's paper under it): the transport (back to now, play, speed, the moment in words, the range: hour, day, week, all), then the lanes, with one playhead through all of them. Agents are violet, as everywhere. Behind-the-scenes work is drawn hollow, under the agents' own lane: it happened, and no cursor showed it.
 - **Scrubbing** shows the grid as it was: every section draws its cards from history, for this person only, with a banner that says when, and *Back to now*. People's pointers are drawn where they were, and an agent's on the card it was aimed at (what it was doing then is in its lane, not on its pointer). Nothing can be edited in the past.
 - **The moment**: beside the playhead, what was said around that time (asks, answers, messages, huddles) and the voice and video notes left then, which play there. A chat card in the past is drawn as its mark and name; what was said in it is in the moment.
+- **Expanded** (2026-12-28): the button beside Close opens the band taller, and it stays so for that person (`timeline.size`). Under
+  the lanes is the story (`StoryStrip.tsx`, `story.ts`): what happened, in order, each stop with an icon for its kind, a small preview
+  and who did it. A run of the same thing by the same hand within ten minutes is one stop. The stop at the playhead is
+  filled and comes into view; a press goes there, and the left and right arrows walk it. A preview only reads what this reader
+  already has: their slice, the cards on their grid now and, for a card that has gone, their own copy of its history
+  (`lastLooks`, on a document of its own). What is withheld says why, and a card that doesn't read shows its kind's drawing.
 - **A section's timeline** opens from its clock: a slim bar that unfolds from under the section's header (where the clock is), over the top of its body, its own range and playhead. Scrubbing it takes only that section into the past; the grid's timeline, if open, shows where the section's playhead is, and *Follow the grid* joins them again. Closing it returns the section to now. A section that is a grid opens that grid's timeline.
 
 ### Watching a build

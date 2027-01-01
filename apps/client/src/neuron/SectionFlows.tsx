@@ -85,7 +85,7 @@ export function FlowPicture({ into, out }: Pick<SectionFlow, "into" | "out">) {
 export function SectionFlowsView({ name, flow, onPress }: { name: string; flow: SectionFlow; onPress?: () => void }) {
   const tip = flowTip(name, flow);
   return (
-    <button type="button" className="sec-agents-chip sec-neuron-chip sec-tile" data-tip={tip} aria-label={`Neuron view of ${name}: ${flowWords(flow)}`} data-sec-neuron onClick={onPress}>
+    <button type="button" className="sec-agents-chip sec-neuron-chip sec-tile" data-tip={tip} aria-label={`Neuron view of ${name}: ${flowWords(flow)}`} data-sec-flows onClick={onPress}>
       <span className="sec-tile-art">
         <FlowPicture {...flow} />
       </span>

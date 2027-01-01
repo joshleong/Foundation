@@ -1,7 +1,7 @@
 /** The grid's cities as the client reads them: live from the board's `cities` map, which only the server writes. */
 import { useCallback, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
-import { boardMaps, cityTrade, cityWay, readCity, type City, type CityEntry, type CityGood, type CityWay, type LinkDoc } from "@foundation/protocol";
+import { boardMaps, cityTrade, cityWay, reachOf, readCity, type City, type CityEntry, type CityGood, type CityWay, type LinkDoc, type TownReach } from "@foundation/protocol";
 import { useActiveBoard } from "../shell/Presence";
 import { getState, subscribe } from "../state/store";
 import { activeBoard } from "../sync/board";
@@ -47,6 +47,11 @@ export function useCity(card: string): City | null {
 export function isCityLink(l: Pick<LinkDoc, "from" | "to">): boolean {
   const p = getState().panels;
   return p[l.from.panel]?.panel === "city" && p[l.to.panel]?.panel === "city";
+}
+
+/** what a town has beyond its own ground: `ways` to it, and the towns founded from it */
+export function reachOfTown(city: City, ways: number): TownReach {
+  return reachOf(city, Object.values(getState().panels).flatMap((p) => (p.panel === "city" ? (cityNowOn(p.id) ?? []) : [])), ways);
 }
 
 export interface WayOut {

@@ -222,7 +222,7 @@ test("3 · typing in the note: only the urgent line reaches the table; the first
   const first = (await st(ada)).links.find((l) => l.from.panel === NOTE)!;
   await settle(ada, 2800);
   expect(await pipeSending(first.id), "at rest, the note's wire is still").toBe(false);
-  await card(NOTE).locator(".note-rendered").click();
+  await card(NOTE).locator(".note-rendered").dblclick();
   await ada.keyboard.press(DOC_END);
   await ada.keyboard.press("Enter");
   await ada.keyboard.type("URGENT: chamber 3 door seal is leaking", { delay: 25 });
@@ -247,7 +247,7 @@ test("4 · paused, nothing arrives; resumed, it does", async () => {
   await card(filter.id).locator("[data-node-pause]").click();
   await expect(card(filter.id).locator(".node-card")).toHaveAttribute("data-node-status", "paused");
   const before = await sheetText(TABLE);
-  await card(NOTE).locator(".note-rendered").click();
+  await card(NOTE).locator(".note-rendered").dblclick();
   await ada.keyboard.press(DOC_END);
   await ada.keyboard.press("Enter");
   await ada.keyboard.type("URGENT: second leak", { delay: 20 });

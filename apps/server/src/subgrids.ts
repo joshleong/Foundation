@@ -36,6 +36,10 @@ import {
   logActivity,
   noteTextOf,
   cadNotesOf,
+  dropVectors,
+  setVectorNodes,
+  vectorNodesOf,
+  withVectorFiles,
   dropCadNotes,
   setCadNote,
   readTracks,
@@ -161,6 +165,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
       text: card.kind === "note" ? noteTextOf(from, card) : undefined,
       cells: card.kind === "table" ? tableCellsOf(from, card.id) : undefined,
       drawn: cadNotesOf(from, card.id).map((n) => (n.voice ? { ...n, voice: { ...n.voice, fileId: shareFileWith(n.voice.fileId, child, by.userId) } } : n)),
+      shapes: card.kind === "panel" && card.panel === "vector" ? withVectorFiles(vectorNodesOf(from, card.id), (f) => shareFileWith(f, child, by.userId)) : undefined,
       // a character's row goes first, so the new grid finds it when its card arrives
       character: card.kind === "panel" && card.panel === "character" ? (moveCharacter(boardId, child, card.id) ?? src.characters.get(card.id)) : undefined,
     };
@@ -195,9 +200,10 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
     m.meta.set("schema", BOARD_SCHEMA);
     m.grid.set("tracks", tracks);
     for (const s of childSections) m.sections.set(s.id, s);
-    for (const { card, text, cells, drawn, character } of landed) {
+    for (const { card, text, cells, drawn, shapes, character } of landed) {
       m.objects.set(card.id, card);
       for (const n of drawn) setCadNote(doc, card.id, n);
+      if (shapes) setVectorNodes(doc, card.id, shapes);
       if (text !== undefined) setNoteText(doc, card.id, text);
       if (cells) {
         tableCellMap(doc, card.id);
@@ -228,6 +234,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
       m.noteText.delete(id);
       m.cells.delete(id);
       dropCadNotes(doc, id);
+      dropVectors(doc, id);
       m.characters.delete(id);
     }
     for (const l of [...wiresIn, ...wiresCut]) m.links.delete(l.id);
@@ -353,6 +360,7 @@ export function dissolveGrid(boardId: string, ref: string, by: ExtractBy & { can
       text: o.kind === "note" ? noteTextOf(from, o) : undefined,
       cells: o.kind === "table" ? tableCellsOf(from, o.id) : undefined,
       drawn: cadNotesOf(from, o.id).map((n) => (n.voice ? { ...n, voice: { ...n.voice, fileId: shareFileWith(n.voice.fileId, boardId, by.userId) } } : n)),
+      shapes: o.kind === "panel" && o.panel === "vector" ? withVectorFiles(vectorNodesOf(from, o.id), (f) => shareFileWith(f, boardId, by.userId)) : undefined,
       character: o.kind === "panel" && o.panel === "character" ? (moveCharacter(childId, boardId, o.id) ?? cm.characters.get(o.id)) : undefined,
     };
   });
@@ -367,9 +375,10 @@ export function dissolveGrid(boardId: string, ref: string, by: ExtractBy & { can
   editBoard(boardId, "system", (doc) => {
     const m = boardMaps(doc);
     for (const s of back) m.sections.set(s.id, s);
-    for (const { card: c, text, cells, drawn, character } of landed) {
+    for (const { card: c, text, cells, drawn, shapes, character } of landed) {
       m.objects.set(c.id, c);
       for (const n of drawn) setCadNote(doc, c.id, n);
+      if (shapes) setVectorNodes(doc, c.id, shapes);
       if (text !== undefined) setNoteText(doc, c.id, text);
       if (cells) {
         tableCellMap(doc, c.id);

@@ -20,7 +20,7 @@ import { initials } from "../shell/Presence";
 import { getState } from "../state/store";
 import type { MadeGlyph } from "./logic";
 
-export const TimelineSamples = createContext<{ agent: string; picture: string } | null>(null);
+export const TimelineSamples = createContext<{ agent: string; picture: string; words?: Record<string, string>; cells?: string[][] } | null>(null);
 const Crew = createContext<ReturnType<typeof seats>>({});
 
 /** Assign portraits once for the whole range. Filtering the view must not change who wears one. */
@@ -60,6 +60,17 @@ export function TlFace({ actor, size = 24 }: { actor: TimelineActor; size?: numb
       </span>
     );
   return <Face who={{ kind: actor.kind, name: actor.name, id: actor.id }} size={size} tip={false} />;
+}
+
+/** several people together, their faces overlapping; past five, how many more */
+export function TimelineFaces({ names, known, size = 24 }: { names: string[]; known?: TimelineActor; size?: number }) {
+  const shown = names.slice(0, names.length > 5 ? 4 : 5);
+  return (
+    <span className="tl-faces" aria-label={names.join(", ")} role="img">
+      {shown.map((name) => <TlFace key={name} actor={known?.name === name ? known : { kind: "person", name }} size={size} />)}
+      {names.length > shown.length && <span className="tl-faces-more" style={{ width: size, height: size }}>+{names.length - shown.length}</span>}
+    </span>
+  );
 }
 
 /** a card that was made: its picture when it is a picture still on the grid, else the drawing for its kind */

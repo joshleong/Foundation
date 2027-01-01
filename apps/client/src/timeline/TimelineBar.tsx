@@ -18,16 +18,19 @@ import { TIMELINE_LANE_NAMES, type TimelineEvent } from "@foundation/protocol";
 import type { ReplayData } from "../panels/ReplayView";
 import { TimelineMeeting } from "../panels/MeetingReplay";
 import { floorInsets, setUi, toast, useUi } from "../state/ui";
-import { CloseGlyph, TimeGlyph } from "../shell/glyphs";
+import { CloseGlyph, ExpandGlyph, TimeGlyph } from "../shell/glyphs";
 import { RANGE_NAMES, RANGES, SPEEDS, matchingEvents, messageSource, momentAround, rangeClipped, spanWords, stepEvent, timelineOptions, whenWords, type TimelineFilter } from "./logic";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, ReplayIcon, TimelineCrew } from "./Who";
 import { Lanes } from "./Lanes";
 import { Moment, replayable } from "./Moment";
+import { Story } from "./StoryStrip";
+import { setTimelineSize, useTimelineSize, type TimelineSize } from "./size";
 import { GRID, allBackToNow, anyPast, closeTimeline, openTimelines, setRange, subscribeAllHeads, takeMeetingRequest, useTimeline, useTimelines, usePlayhead, type Timeline } from "./model";
 import { FLOWFORM } from "../backend/line";
 import { BuildWatch } from "./BuildWatch";
 import { getWatch, startWatch, useWatch } from "./watch";
 import "./timeline.css";
+import "./story.css";
 
 export function TimelineLayer({ onGrid }: { onGrid: boolean }) {
   const ui = useUi();
@@ -134,7 +137,7 @@ export function useTimelineFilter(tl: Timeline) {
   return { view: slice === tl.slice ? tl : { ...tl, slice }, options, filter, choose, label: channel?.[1] ?? (lane ? TIMELINE_LANE_NAMES[lane] : undefined) };
 }
 
-export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline; still?: boolean; sampleReplay?: ReplayData }) {
+export function TimelineBand({ tl, still = false, sampleReplay, sampleSize }: { tl: Timeline; still?: boolean; sampleReplay?: ReplayData; sampleSize?: TimelineSize }) {
   const ui = useUi();
   const selection = useTimelineFilter(tl);
   const { view, filter, choose } = selection;
@@ -177,6 +180,12 @@ export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline
     previous.current = session;
   }, [session]);
   const v = useTimelines();
+  // tall: the story of what happened under the lanes. Saved Huddles is a list of its own, and Beta has no tall state
+  const kept = useTimelineSize();
+  const [sampled, setSampled] = useState(sampleSize);
+  const size = still ? (sampled ?? "lanes") : kept;
+  const canGrow = !FLOWFORM && !tl.huddlesOnly && (!still || !!sampleSize);
+  const tall = canGrow && size === "tall";
   usePlayhead(tl.head, 30_000);
   // a short window: the lanes fold to two rows, so the grid keeps its paper (followed as the window changes)
   const short = useSyncExternalStore(onResize, () => typeof window !== "undefined" && window.innerHeight < 760);
@@ -214,9 +223,9 @@ export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline
   const f = floorInsets(ui);
   const style = still ? undefined : { left: f.left, right: f.right };
   return (
-    <div ref={band} className={`tl-band${still ? " is-still" : ""}${short ? " is-short" : ""}`} style={style} role="region" aria-label="This grid's timeline" data-tl-band data-saved-huddles={tl.huddlesOnly ? true : undefined} data-tl-state={tl.sliceState}>
+    <div ref={band} className={`tl-band${still ? " is-still" : ""}${short ? " is-short" : ""}${tall ? " is-tall" : ""}`} style={style} role="region" aria-label="This grid's timeline" data-tl-band data-saved-huddles={tl.huddlesOnly ? true : undefined} data-tl-state={tl.sliceState}>
       <Transport tl={view} selection={selection} seek={seek} onClose={() => closeTimeline(tl.key)}
-        replaySaved={replaySaved} onToggle={toggle} title={tl.huddlesOnly ? "Saved Huddles" : tl.childName ? `${tl.childName}'s own timeline` : "Timeline"} />
+        size={canGrow ? size : undefined} onSize={still ? setSampled : setTimelineSize} replaySaved={replaySaved} onToggle={toggle} title={tl.huddlesOnly ? "Saved Huddles" : tl.childName ? `${tl.childName}'s own timeline` : "Timeline"} />
       <TimelineCrew events={tl.slice?.events}>
         <div className={`tl-body${filter ? " is-filtered" : ""}`}>
           <div className="tl-main">
@@ -228,6 +237,7 @@ export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline
             )}
             {tl.huddlesOnly && !view.slice?.events.length && tl.slice && <p className="tl-state">No saved Huddles in this range.</p>}
             {tl.slice && (!tl.huddlesOnly || !!view.slice?.events.length) && <Lanes tl={view} rows={short ? 2 : 0} names={!short} seek={seek} markers={markers} label="Time on this grid" onToggle={toggle} onPick={allowReplay ? openMeeting : undefined} filter={filter} onLane={choose} />}
+            {tall && tl.slice && <Story tl={view} seek={seek} onPick={allowReplay ? openMeeting : undefined} />}
           </div>
           {session ? <TimelineMeeting key={session} session={session} sample={sampleReplay} saved={tl.saved ? tl.saved.get(session) ?? null : undefined} head={tl.head} autoPlay={selected?.autoPlay} close={closeMeeting} /> : tl.requestedMeeting ? <p role="status" className="tl-quiet">Finding the meeting in history…</p> : tl.slice && <Moment tl={view} filter={filter} seek={seek} onReplay={allowReplay ? openMeeting : undefined} />}
         </div>
@@ -242,7 +252,7 @@ function sectionName(id: string): string | null {
 }
 
 /** play, speed, the moment in words, the range, Back to now and close */
-export function Transport({ tl, selection, seek, onClose, title, compact = false, follow, replaySaved, onToggle }: { tl: Timeline; selection: ReturnType<typeof useTimelineFilter>; seek: (t: number | null) => void; onClose: () => void; title: string; compact?: boolean; follow?: () => void; replaySaved?: () => void; onToggle?: () => void }) {
+export function Transport({ tl, selection, seek, onClose, title, compact = false, follow, replaySaved, onToggle, size, onSize }: { size?: TimelineSize; onSize?: (size: TimelineSize) => void; tl: Timeline; selection: ReturnType<typeof useTimelineFilter>; seek: (t: number | null) => void; onClose: () => void; title: string; compact?: boolean; follow?: () => void; replaySaved?: () => void; onToggle?: () => void }) {
   const head = usePlayhead(tl.head, 1000)!;
   const watch = useWatch();
   const words = useRef<HTMLSpanElement>(null);
@@ -357,6 +367,11 @@ export function Transport({ tl, selection, seek, onClose, title, compact = false
           </button>
         ))}
       </span>
+      {size && onSize && (
+        <button type="button" className="tl-icon" onClick={() => onSize(size === "tall" ? "lanes" : "tall")} aria-pressed={size === "tall"} aria-label="Show what happened" data-tip={size === "tall" ? "Fold to the lanes" : "Expand: what happened, with previews"} data-tl-size={size}>
+          <ExpandGlyph size={14} inward={size === "tall"} />
+        </button>
+      )}
       <button type="button" className="tl-close" onClick={onClose} aria-label="Close the timeline" data-tip="Close: back to now" data-kbd={tl.scope === "grid" ? "H" : undefined} data-tl-close>
         <CloseGlyph size={14} />
       </button>

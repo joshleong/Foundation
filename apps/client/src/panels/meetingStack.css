@@ -97,24 +97,79 @@
   justify-content: center;
 }
 
+/* ---------- the card's top line and its bottom edge ---------- */
+/* a huddle's card is held by its icon (panels/PanelView.tsx), its state is beside it, what can be done at the right, and
+   its controls are a pill on the bottom edge, as every card's own tools are: so what it holds may reach past its face */
+.frame-card > .frame-body:has(> .panel-inner > .meeting-stack) { position: relative; z-index: var(--z-grip); overflow: visible; }
+.frame-body > .panel-inner:has(> .meeting-stack) { overflow: visible; }
+.frame-card .meeting-stack { border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.frame-card:is(:fullscreen, .is-expanded-file) .meeting-stack { border-radius: 0; }
+/* the line is over the content where the card has no top bar of its own (full screen, the design page) */
+.meeting-stack.huddle-body { padding-top: calc(var(--space-3) + var(--card-bar-h) - var(--card-head, 0px)); }
+.huddle-mark {
+  order: -1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+  margin-inline-start: calc(-1 * var(--space-1));
+  color: var(--color-mist);
+}
+@media (hover: hover) {
+  .frame-header:hover > .huddle-mark { color: var(--color-frost); }
+}
+.huddle-mark > svg { width: 18px; height: 18px; }
+/* its name is written large on its face until a call takes the room */
+.frame-anchor:not(.is-folded) > .frame-card:has(.meeting-lobby) > .frame-header > .frame-title:not(.frame-rename) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.meeting-state, .meeting-head {
+  position: absolute;
+  z-index: var(--z-content);
+  top: calc(-1 * var(--card-head, 0px));
+  height: var(--card-bar-h);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.meeting-state { right: var(--space-3); }
+.meeting-lobby ~ .meeting-state { right: auto; left: calc(var(--space-3) + var(--h-pill)); }
+.meeting-stack-sample .meeting-lobby ~ .meeting-state { left: var(--space-4); }
+.meeting-head { z-index: var(--z-tools); right: var(--space-2); left: calc(3 * var(--h-bar)); justify-content: flex-end; }
+:is(.meeting-state, .meeting-head) :is(a, button, label, [data-tip], .meeting-invite-list) { pointer-events: auto; }
+
 .meeting-footbar {
+  /* how much of the pill hangs past the card's bottom edge */
+  --bar-out: 0px;
   position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
+  justify-content: center;
+}
+/* over the edge the card is resized by, which keeps the half outside it (App.css .frame-edge) */
+/* wide enough for the card's own tools at the corner beside it: half out over the edge */
+@container meeting (min-width: 440px) {
+  .frame-card:not(.is-expanded-file, :fullscreen) .meeting-footbar,
+  .meeting-stack-sample .meeting-footbar { --bar-out: min(calc(var(--meeting-bar-h, var(--h-bar)) / 2), 25px); padding-inline-end: calc(2 * var(--h-bar) - var(--space-3)); }
+  .meeting-footbar { margin-bottom: calc(-1 * var(--bar-out) - var(--space-3)); }
+}
+@container meeting (min-width: 720px) {
+  .meeting-stack .meeting-footbar { padding-inline: calc(2 * var(--h-bar)); }
 }
 .meeting-state {
-  display: flex;
-  align-items: center;
   gap: var(--space-3);
   min-width: 0;
-  padding-inline-start: var(--space-2);
-  flex: 1 1 min-content;
+  color: var(--color-mist);
 }
 .meeting-state > :is(.huddle-status,.huddle-rec) { white-space: nowrap; }
-.meeting-state .meeting-date { flex-basis: 0; }
-.meeting-footbar:has(.huddle-call-controls) .meeting-date { display: none; }
+.meeting-state .meeting-date { white-space: nowrap; }
+.meeting-stack:has(.huddle-call-controls) .meeting-date { display: none; }
 .meeting-state .meeting-restricted,
 .meeting-state .meeting-page-name {
   white-space: nowrap;
@@ -127,9 +182,8 @@
 .meeting-pill {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: center;
   align-items: center;
-  margin-inline-start: auto;
   max-width: 100%;
   gap: var(--space-1);
   padding: var(--space-2);
@@ -206,13 +260,14 @@
   cursor: pointer;
 }
 .meeting-transcription:focus-within { outline: var(--focus-ring); }
-@container meeting (max-width: 490px) {
+@container meeting (max-width: 640px) {
   .meeting-devices .meeting-access span { display: none; }
   .meeting-devices .meeting-access { padding: 0; }
+}
+@container meeting (max-width: 490px) {
   .meeting-devices .huddle-ctl { height: var(--h-pill); min-width: var(--h-pill); width: var(--h-pill); }
 }
 @container meeting (max-width: 398px) {
-  .meeting-footbar:has(.meeting-devices) .meeting-state:has(> .huddle-status:only-child:not(.is-live)) { display: none; }
   .meeting-pill:has(.meeting-devices) { margin-inline: auto; justify-content: center; }
 }
 @container meeting (max-width: 318px) {
@@ -374,7 +429,7 @@
 .meeting-stack [data-far-rest] {
   transition: opacity var(--dur-land) var(--ease-out-soft), visibility var(--dur-land);
 }
-[data-far] .frame-card:not(:fullscreen, .is-expanded-file) .meeting-stack:has(> :is(.meeting-lobby, .huddle-stage)):not(:has(:focus-visible)),
+[data-far] .frame-card:not(.is-expanded-file, :fullscreen) .meeting-stack:has(> :is(.meeting-lobby, .huddle-stage)):not(:has(:focus-visible)),
 .huddle-far-sample .meeting-stack {
   & [data-far-rest] {
     opacity: 0;
@@ -385,6 +440,7 @@
   & .together-figure .together-body,
   & .together-figure .together-head { animation-play-state: paused; }
   & .together-eyes { animation: none; }
+  & .together-arm, & .together-arm .together-sleeve, & .together-arm .together-palm { animation-play-state: paused; }
   /* a character whose body ends behind the bar comes down onto the card's edge when the bar goes */
   & .council-ghost { --dock-through: 0px; }
   & .huddle-grown {
@@ -398,7 +454,6 @@
 }
 .huddle-grown {
   font-size: min(calc(var(--title-size) * var(--far-k)), max(var(--title-size), 10cqh));
-  transition: --far-k var(--dur-land) var(--ease-out-soft);
 }
 /* in a call the name stands under the pictures, where the bar was */
 .huddle-far-name {
@@ -414,7 +469,7 @@
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: --far-k var(--dur-land) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft);
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
 .huddle-far-name > .f-dot { flex: none; width: 0.5em; height: 0.5em; }
 .huddle-far-name > span:last-child { overflow: hidden; text-overflow: ellipsis; }

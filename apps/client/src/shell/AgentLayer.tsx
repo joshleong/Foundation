@@ -12,8 +12,11 @@
  * DOM is written only when a route changes, crossings only when the set does.
  */
 
-import { moveTraffic, wayRoute, useWayKinds, WayArt, WayChip, wayWords } from "../city/ways";
-import { isCityLink, wayOn } from "../city/cities";
+import { inOrder } from "../city/routes";
+import { moveTraffic, wayRoutes, useWayKinds, WayArt, WayChip, wayWords } from "../city/ways";
+import { setAtWork } from "../city/town/nets";
+import { WayPlates } from "../city/town/WayPlates";
+import { cityNowOn, isCityLink, wayOn } from "../city/cities";
 import { cityNow, onCityClock, stillMotion } from "../city/life";
 import { portHover, setPortHover, usePortHover, useCardHover, useLift } from "./portHover";
 import { peek, ValueSample } from "./flowPeek";
@@ -29,7 +32,7 @@ import { useActiveBoard } from "./Presence";
 import { toWorld, camera, FAR_ZOOM } from "../state/camera";
 import { polyline, route, typesCompatible, type P, type Rect } from "./wireGeometry";
 import { allCrossings, publishRoutes, routesVersion, unpublishRoutes } from "./routeRegistry";
-import { endPanel, portLayout, portPoint, sectionEndRect, toneOf } from "./ports";
+import { endPanel, portLayout, portPoint, sectionEndRect, toneOf, wireTone } from "./ports";
 import { PipeParts, restWidth, writeRoute, writeTunnel } from "./PipeParts";
 import { wirePlan, type PlannedRoute } from "./wirePlan";
 import { anchorsOf, anchorsVersion, subscribeAnchors } from "./portAnchors";
@@ -38,6 +41,9 @@ import { parsePairs, pickedCardOf, portWiresSlice, useStoreSlice } from "../stat
 import type { BoardSync } from "../sync/board";
 import { coveredChips, foldedChips, type ChipBox, type PaperRect } from "../lib/chipPile";
 import { arrivedAt, arrivedWords, isSending, noteOutputs } from "./deliveries";
+import { playFlow } from "./flowPlayer";
+import { pipeFlow } from "./pipeFlow";
+import { scoreOf } from "./flowScore";
 import { WAY_WORDS, wayOf } from "./wireWay";
 
 const SNAP_RADIUS = 32;
@@ -370,6 +376,8 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
     for (const [id, name] of parsePairs(slice.running)) out.set(id, { name });
     return out;
   }, [peerFocus, slice.running]);
+  // a town has a line of its own to light, round what stands in it (city/town/outline.ts)
+  useEffect(() => setAtWork([...agentFocus.keys()].filter((id) => cityNowOn(id)?.head.work)), [agentFocus]);
 
   // Delete / Backspace removes the selected wire; Esc or a click elsewhere lets go
   useEffect(() => {
@@ -420,13 +428,13 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
       lastPlan = plan.version;
       lastWays = ways;
       const roads = new Map<string, PlannedRoute>();
+      const laid = moved && ways.size ? wayRoutes(links, ways, groups.current) : null;
       if (moved)
         for (const l of links) {
           const planned = plan.routes.get(l.id);
           if (!planned) continue;
           // a way between two cities runs from the one's own road to the other's (city/ways.tsx)
-          const way = ways.get(l.id);
-          const own = way && wayRoute(l, way, groups.current.get(l.id));
+          const own = laid?.get(l.id)?.route;
           const was = written.get(l.id);
           roads.set(l.id, !own ? planned : was?.d === own.d && was.clip === planned.clip ? was : { ...own, clip: planned.clip, own: { pts: own.pts, d: own.d, starts: true, ends: true } });
         }
@@ -583,7 +591,16 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
   // and the wires of a picked card brighten where they are, under the sections
   const lifts = (l: LinkDoc) => isHot(l) && !(hover?.paper && hover.id === l.id);
   const lifted = useLift(Boolean(selected) || d !== null || links.some(lifts));
-  if (links.length === 0 && !d && agentFocus.size === 0) return null;
+  const shown = !(links.length === 0 && !d && agentFocus.size === 0);
+  // what the lit lines carry, in motion (flowScore.ts); Beta's lines keep the one they had
+  useEffect(() => {
+    if (FLOWFORM || !shown || !layer.current) return;
+    return playFlow(layer.current, pipeFlow((g) => {
+      const from = getState().links[g.dataset.wire ?? ""]?.from;
+      return scoreOf(from && sourceValueOf(from));
+    }));
+  }, [shown]);
+  if (!shown) return null;
   const state = getState();
   const hovered = hover ? state.links[hover.id] : undefined;
 
@@ -603,13 +620,13 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
         data-city-way={kinds.get(l.id)}
         // how the data gets onto it (shell/wireWay.ts): said in its tooltip; every line is solid
         data-way={wayOf(state.panels[l.from.panel])}
-        style={{ ["--wire-tone" as string]: toneOf(type) }}
+        style={wireTone(type)}
         ref={(el) => {
           if (el) groups.current.set(l.id, el);
           else groups.current.delete(l.id);
         }}
       >
-        {kinds.has(l.id) && <WayArt way={kinds.get(l.id)!} />}
+        {kinds.has(l.id) && <WayArt way={kinds.get(l.id)!} id={l.id} />}
         <PipeParts id={l.id} />
         <circle className="pipe-end" />
         <circle className="pipe-end" />
@@ -668,7 +685,6 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
         className={`port-layer${d ? " is-dragging" : ""}${lifted ? " is-lifted" : ""}`}
         width={size.w}
         height={size.h}
-        style={{ overflow: "visible" }}
         // drawn small when it mounts: the pulse and the tunnels rest from the start (the viewport marks it as the camera changes)
         ref={(el) => {
           layer.current = el;
@@ -676,17 +692,19 @@ export const PortWires = memo(function PortWires({ found }: { found: (P & { id: 
         }}
       >
         {links.filter((l) => !kinds.has(l.id)).map(drawn)}
-        {d && <path ref={ghost} className={`pipe-ghost${d.snap ? " is-snapped" : ""}`} style={{ ["--wire-tone" as string]: toneOf(d.type) }} />}
+        {d && <path ref={ghost} className={`pipe-ghost${d.snap ? " is-snapped" : ""}`} style={wireTone(d.type)} />}
       </svg>
+      {hasWays && <WayPlates lit={links.filter((l) => kinds.has(l.id) && (selected === l.id || isHot(l) || isPicked(l))).map((l) => l.id).join()} />}
       {hasWays && (
-        <svg className="port-layer is-lifted" width={size.w} height={size.h} style={{ overflow: "visible" }}>
-          {links.filter((l) => kinds.has(l.id)).map(drawn)}
+        <svg className="port-layer is-lifted is-ways" width={size.w} height={size.h}>
+          {/* the roads first, then what goes over them */}
+          {inOrder(links.flatMap((l) => (kinds.has(l.id) ? [{ id: l.id, way: kinds.get(l.id)!, l }] : []))).map((x) => drawn(x.l))}
         </svg>
       )}
       {/* an agent's ring stands round its card, over the sections: it isn't a channel */}
       {agentFocus.size > 0 && (
-        <svg className="port-layer port-over" width={size.w} height={size.h} style={{ overflow: "visible" }}>
-        {[...agentFocus.entries()].map(([id, a]) => {
+        <svg className="port-layer port-over" width={size.w} height={size.h}>
+        {[...agentFocus.entries()].filter(([id]) => !cityNowOn(id)?.head.work).map(([id, a]) => {
           // a halo behind the card, never over it: everything is drawn through a mask with the card cut out
           const mask = `agent-ring-mask-${id}`;
           return (
@@ -790,7 +808,7 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
       </span>
       <ValueSample value={sourceValueOf(link.from)} />
       <span className="wire-way" data-wire-way={wayOf(from)}>
-        <svg width="28" height="6" aria-hidden className="pipe" data-way={wayOf(from)} style={{ ["--wire-tone" as string]: toneOf(type) }}>
+        <svg width="28" height="6" aria-hidden className="pipe" data-way={wayOf(from)} style={wireTone(type)}>
           <path className="pipe-wire is-key" d="M2 3H26" />
         </svg>
         {WAY_WORDS[wayOf(from)]}

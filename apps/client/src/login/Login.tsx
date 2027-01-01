@@ -1,5 +1,10 @@
 /**
- * Sign-in: ordinary type and physical controls (light pills that lift and
+ * Sign-in: ordinary type and physical controls beside this year, drawn as an instrument (ringField.ts; DESIGN.md §5
+ * The year ring). In the desktop app it asks which browser profile to sign in with (BrowserChoice.tsx); in a browser,
+ * which can't see profiles, the sign-in's link can be copied to another one. It wears the room, day or night.
+ *
+ * What follows is the Beta line's page, which keeps the wind and is always day:
+ * ordinary type and physical controls (light pills that lift and
  * press on springs, raised inputs) standing in the ASCII wind. There's no card
  * and no frame: the wind knows each element (`asciiWind.shapes`), parts
  * around it and traces its outline in faintly lit glyphs, text by its words
@@ -27,8 +32,10 @@ import { ErrorCard } from "../components/ErrorCard";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { initAsciiWind2 } from "./asciiWind2";
+import { RING_WIDE, startRing, type RingField } from "./ringField";
+import { BrowserChoice } from "./BrowserChoice";
+import { browserProfiles, lastProfile, openSignIn, type BrowserProfile } from "./browsers";
 import { SignInCode } from "./SignInCode";
 import { activeBoard } from "../sync/board";
 import { authConfig, BEARER, chooseServer, devLogin, flowformBegin, flowformPoll, inviteSignIn, SERVER, serverUrl } from "../lib/api";
@@ -37,6 +44,9 @@ import { OPEN_SERVER_PANEL } from "../server/info";
 import { currentName } from "../server/known";
 import { FLOWFORM } from "../backend/line";
 import { CHAT_SERVER, chooseChatServer, saveChatServer } from "../chat/server";
+import { GatherPeople } from "../chat/GatherArt";
+import { chatWindow, nativeChatWindow } from "../chat/window";
+import { TeamChoice } from "./TeamChoice";
 import { FORM_CHAT_SERVER } from "../chat/serverLogic";
 import { localTeamWindow } from "../panels/teamSection";
 import { rememberMeeting } from "./meetingReturn";
@@ -48,6 +58,9 @@ let joinTried = false;
 const inDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 export { codeSignIn } from "./codeSignIn";
 import { codeSignIn } from "./codeSignIn";
+
+/** a phone has no other profile to take a link to */
+const touch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
 /** where the form sits: its width, and the paper around it, in wind cells */
 const FRAME_COLS = 66;
@@ -119,8 +132,16 @@ export function Login({
   /** already signed in (back from flowform): show the page and dissolve at once */
   arriving?: boolean;
 }) {
+  const forChat = chatWindow || (!FLOWFORM && /^#\/chat(?:\/|$)/.test(location.hash));
   const root = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const ring = useRef<RingField | null>(null);
+  /** desktop: the browser profiles to choose between (none: one button, and the system's own browser) */
+  const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
+  /** the page Google signs in on, while it is waited for: it can be opened anywhere on this computer */
+  const [link, setLink] = useState("");
+  const [copied, setCopied] = useState(false);
   const [g, setGrid] = useState<Grid | null>(null);
   const [contentH, setContentH] = useState(0);
   const [cfg, setCfg] = useState<{ google: boolean; devLogin: boolean; flowform?: { url: string }; app?: boolean; invite?: boolean } | null>(null);
@@ -140,7 +161,8 @@ export function Login({
   const [byEmail, setByEmail] = useState(false);
   /** the app (or a page on another site) can be pointed at another server: the Server line, folded until asked for */
   const [pickServer, setPickServer] = useState(false);
-  const offerTeam = !FLOWFORM && !BEARER && !inDesktop && !JOIN_CODE && localTeamWindow(location.origin)
+  const localChatApp = nativeChatWindow && (!BEARER || localTeamWindow(SERVER));
+  const offerTeam = !FLOWFORM && ((!BEARER && !inDesktop) || localChatApp) && !JOIN_CODE && localTeamWindow(location.origin)
     && (!CHAT_SERVER || CHAT_SERVER === FORM_CHAT_SERVER.origin);
   const [team, setTeam] = useState(CHAT_SERVER === FORM_CHAT_SERVER.origin);
   const chatOrigin = team ? FORM_CHAT_SERVER.origin : "";
@@ -157,7 +179,13 @@ export function Login({
   const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
 
   // the wind runs through the form, a little calmer behind it
-  useEffect(() => initAsciiWind2(root.current!, "wind", { quiet: 0.7 }), []);
+  useEffect(() => {
+    if (FLOWFORM) return initAsciiWind2(root.current!, "wind", { quiet: 0.7 });
+    if (forChat) return;
+    ring.current = startRing(root.current!, canvas.current!);
+    return () => ring.current?.stop();
+  }, []);
+  useEffect(() => void browserProfiles().then(setProfiles), []);
   useLayoutEffect(() => {
     const el = root.current!;
     const measure = () => setGrid(measureGrid(el));
@@ -182,22 +210,39 @@ export function Login({
   }, []);
   useEffect(() => () => cancelWait.current(), []);
 
-  const hooks = () => root.current?.asciiWind;
+  const hooks = () => ring.current ?? root.current?.asciiWind;
 
   /** the form's box, on wind cell boundaries (layout only: nothing draws it) */
   const frame = useMemo<Rect | null>(() => {
     if (!g || !contentH) return null;
+    if (!FLOWFORM) {
+      if (forChat) {
+        const width = Math.min(384, g.width - 40);
+        return { x: (g.width - width) / 2, y: Math.max(24, (g.height - contentH) * 0.46), width, height: contentH };
+      }
+      const wide = g.width >= RING_WIDE;
+      const width = Math.min(360, g.width - 48);
+      return {
+        x: wide ? Math.max(48, Math.min(144, g.width * 0.09)) : (g.width - width) / 2,
+        y: Math.max(32, wide ? (g.height - contentH) / 2 : Math.min(96, g.height * 0.1)),
+        width,
+        height: contentH,
+      };
+    }
     const cols = Math.min(FRAME_COLS, Math.floor((g.width - g.left) / g.cw) - 4);
     const rows = Math.ceil(contentH / g.ch) + PAD_ROWS * 2;
     const col = Math.round((g.width / 2 - g.left) / g.cw - cols / 2);
     const row = Math.max(2, Math.round((g.height * 0.47 - g.top) / g.ch - rows / 2));
     return { x: g.left + col * g.cw, y: g.top + row * g.ch, width: cols * g.cw, height: rows * g.ch };
-  }, [g, contentH]);
+  }, [g, contentH, forChat]);
+
+  // the ring stands clear of the form
+  useEffect(() => ring.current?.clear(frame), [frame]);
 
   // on arrival the elements' outlines come up out of the wind, top to bottom
   useEffect(() => {
     if (!frame || open === 1) return;
-    if (reduced || arriving) return setOpen(1);
+    if (forChat || reduced || arriving) return setOpen(1);
     let raf = 0;
     const start = performance.now();
     const step = () => {
@@ -306,7 +351,7 @@ export function Login({
           // slow out of the press, then it runs
           const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2.2) / 2;
           const radius = e * far;
-          root.current?.asciiWind?.dissolve(o.x, o.y, Math.max(1, radius), BAND);
+          hooks()?.dissolve(o.x, o.y, Math.max(1, radius), BAND);
           setLeave({ ox: o.x, oy: o.y, radius });
           if (k < 1) requestAnimationFrame(step);
           else done();
@@ -336,17 +381,21 @@ export function Login({
     requestAnimationFrame(() => ripple(root.current?.querySelector(".login-error") ?? null, 0.45));
   };
 
-  const googleDesktop = async (e: React.MouseEvent) => {
-    ripple(e.currentTarget);
+  /** `where`: a browser profile, the system's own browser, or "link": nothing opens, and the person takes the link there */
+  const googleDesktop = async (el: Element, where?: BrowserProfile | "link") => {
+    ripple(el);
     setError(null);
+    setBusy(true);
     // a page on another site's server (not the app) finishes the same way: Google in its own tab, this page polls
-    const tab = inDesktop ? null : window.open("", "_blank");
+    const tab = inDesktop || where === "link" ? null : window.open("", "_blank");
     try {
       const { url, poll, code, expiresIn } = await flowformBegin();
       setCode(code);
+      setLink(url);
       if (tab) tab.location.href = url;
-      else await openUrl(url);
+      else if (where !== "link") await openSignIn(url, where);
       setWaiting(true);
+      ring.current?.wait(Date.now() + expiresIn * 1000, expiresIn * 1000);
       let live = true;
       cancelWait.current = () => {
         live = false;
@@ -359,18 +408,27 @@ export function Login({
         const r = await flowformPoll(poll);
         if (r.status === "ok" && r.user) {
           setWaiting(false);
+          if (changeChat) return chooseChatServer(chatOrigin);
           return signedIn(r.user);
         }
         if (r.status === "error") throw new Error(r.error ?? "Sign-in didn't finish");
       }
       if (live) throw new Error("Sign-in timed out — try again.");
     } catch (err) {
-      fail((err as Error).message);
+      tab?.close();
+      // a command of the app's own says no in a plain string
+      fail(typeof err === "string" ? err : (err as Error).message);
     } finally {
+      setBusy(false);
       setWaiting(false);
       setCode(null);
+      setLink("");
+      setCopied(false);
+      ring.current?.wait(null);
     }
   };
+
+  const copyLink = () => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => fail("The link couldn't be copied. Cancel, and try again."));
 
   // opened from an invitation link: exchange it once (POST), as the page comes up
   useEffect(() => {
@@ -411,7 +469,7 @@ export function Login({
       const { user } = await devLogin(email.trim(), name.trim());
       localStorage.setItem("foundation-last-email", email.trim());
       localStorage.setItem("foundation-last-name", name.trim());
-      if (openChat) window.location.hash = "#/chat";
+      if (openChat && !forChat) window.location.hash = "#/chat";
       if (changeChat) return chooseChatServer(chatOrigin);
       signedIn(user);
     } catch (err) {
@@ -451,20 +509,22 @@ export function Login({
   const masked = mask ? { WebkitMaskImage: mask, maskImage: mask } : undefined;
   const google = cfg?.flowform || cfg?.google;
   const googleHref = cfg?.flowform ? serverUrl(`/auth/flowform/start?return=${encodeURIComponent(openChat ? "/?arrive#/chat" : "/?arrive")}`) : serverUrl("/auth/google/start");
-  const shown = open > 0.55 || reduced;
+  const shown = forChat || open > 0.55 || reduced;
 
   return (
-    <div className={`login ascii-wind f-day${leave ? " is-leaving" : ""}`} ref={root} data-ascii-wind>
+    <div className={`login ${FLOWFORM ? "ascii-wind f-day" : forChat ? "is-ring is-chat-login" : "is-ring"}${leave ? " is-leaving" : ""}`} ref={root} data-ascii-wind={FLOWFORM || undefined}>
       <div className="login-paper" style={masked} />
+      {!FLOWFORM && !forChat && <canvas className="login-ring" ref={canvas} style={masked} aria-hidden data-year-ring />}
       {g && (
         <div
           className="login-frame"
+          data-ring-clear
           style={{
             left: frame?.x ?? 0,
             top: frame?.y ?? 0,
-            width: frame?.width ?? Math.min(FRAME_COLS * g.cw, g.width - 32),
+            width: frame?.width ?? (FLOWFORM ? Math.min(FRAME_COLS * g.cw, g.width - 32) : Math.min(360, g.width - 48)),
             height: frame?.height,
-            padding: `${PAD_ROWS * g.ch}px ${PAD_COLS * g.cw}px`,
+            padding: FLOWFORM ? `${PAD_ROWS * g.ch}px ${PAD_COLS * g.cw}px` : 0,
             visibility: frame ? "visible" : "hidden",
             ...masked,
           }}
@@ -476,14 +536,18 @@ export function Login({
             animate={shown ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 10, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 260, damping: 22 }}
           >
+            {forChat && <GatherPeople />}
             <div className="f-eyebrow login-eyebrow" data-shape="text">
               Form Industries
             </div>
             <h1 className="login-title" data-shape="text">
-              Foundation
+              {forChat ? "ChatForm" : "Foundation"}
             </h1>
+            {forChat && !waiting && <p className="login-chat-caption">Sign in with your Foundation account.</p>}
 
-            {offerTeam && cfg && !waiting && (
+            {offerTeam && cfg && !waiting && (forChat ? (
+              <TeamChoice checked={team} disabled={busy} onChange={setTeam} />
+            ) : (
               <label className="login-team">
                 <input type="checkbox" checked={team} disabled={busy} data-shape="control"
                   aria-labelledby="login-team-title" aria-describedby="login-team-detail"
@@ -493,24 +557,41 @@ export function Login({
                   <span id="login-team-detail" data-shape="text">Use ChatForm on Vercel. Your grids stay on this computer.</span>
                 </span>
               </label>
-            )}
+            ))}
 
             {waiting ? (
               <>
                 <div className="login-waiting" role="status">
                   <span className="f-dot is-live" />
-                  <span data-shape="text">Finish signing in with Google in your browser.</span>
+                  <span data-shape="text">{FLOWFORM || inDesktop || !link || BEARER ? "Finish signing in with Google in your browser." : "Open the link in the other profile and sign in there."}</span>
                   <motion.button type="button" className="f-pill login-cancel" data-shape="control" whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }} transition={press} onClick={() => cancelWait.current()}>
                     Cancel
                   </motion.button>
                 </div>
+                {!FLOWFORM && link && !inDesktop && !BEARER && (
+                  <button
+                    type="button"
+                    className="f-pill login-copy is-primary"
+                    onClick={copyLink}
+                    data-login-copy
+                  >
+                    {copied ? "Copied. Paste it in the other profile" : "Copy the sign-in link"}
+                  </button>
+                )}
                 {code && <SignInCode code={code} />}
+                {!FLOWFORM && link && (inDesktop || BEARER) && (
+                  <button type="button" className="login-or" onClick={copyLink} data-login-copy>
+                    {copied ? "Copied. Paste it in any browser on this computer" : "Wrong profile? Copy the link"}
+                  </button>
+                )}
               </>
             ) : (
               google && (
                 <>
-                  {codeSignIn(inDesktop || BEARER, cfg) ? (
-                    <motion.button type="button" className="f-pill login-btn" data-shape="control" whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }} transition={press} onClick={googleDesktop}>
+                  {codeSignIn(inDesktop || BEARER, cfg) && profiles.length > 0 ? (
+                    <BrowserChoice profiles={profiles} last={lastProfile()} busy={busy} onPick={(p, el) => void googleDesktop(el, p)} />
+                  ) : codeSignIn(inDesktop || BEARER, cfg) ? (
+                    <motion.button type="button" className="f-pill login-btn" data-shape="control" whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }} transition={press} disabled={!FLOWFORM && busy} onClick={(e) => void googleDesktop(e.currentTarget)}>
                       Connect with Google
                     </motion.button>
                   ) : (
@@ -524,6 +605,12 @@ export function Login({
                     }}>
                       Connect with Google
                     </motion.a>
+                  )}
+                  {/* a page can't see the browser's other profiles, or open one: the link can be taken there */}
+                  {!FLOWFORM && !inDesktop && !BEARER && !touch && codeSignIn(true, cfg) && (
+                    <button type="button" className="login-or" data-shape="text" disabled={busy} onClick={(e) => void googleDesktop(e.currentTarget, "link")} data-login-elsewhere>
+                      Use another Chrome profile
+                    </button>
                   )}
                 </>
               )
@@ -690,9 +777,11 @@ export function Login({
           </motion.div>
         </div>
       )}
-      <div className="login-foot" data-shape="text">
-        Move the cursor — it's the wind.
-      </div>
+      {FLOWFORM && (
+        <div className="login-foot" data-shape="text">
+          Move the cursor — it's the wind.
+        </div>
+      )}
     </div>
   );
 }

@@ -70,10 +70,8 @@ test("a person hosts an app from the VM menu: its machine and its page, and noth
   const cb = (await card.boundingBox())!;
   await page.mouse.move(cb.x + cb.width - 40, Math.min(cb.y + cb.height - 60, 840), { steps: 4 });
   await settle(page, 500);
-  // the section's menu puts its head and its foot bar out; the VM is on the foot
-  await card.locator("[data-sec-menu]").first().click();
-  await settle(page, 700);
-  await card.locator('.section-foot [data-tool="vm"]').first().click();
+  // the VM is on the section's face, one press (2026-12-28)
+  await card.locator('[data-sec-run] [data-tool="vm"]').first().click();
   const pick = page.locator('.vm-menu .vm-choice[data-hosted="example"]');
   await expect(pick).toBeVisible();
   await expect(page.locator(".vm-menu .vm-hosted .tool-sheet-eyebrow")).toHaveText("Host an app");

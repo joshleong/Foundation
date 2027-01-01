@@ -61,7 +61,7 @@ test("one note in two places: written on the grid and on its page, live, kept as
   await expect(k.locator(".note-page-title")).toHaveValue(`Rotor notes ${stamp}`);
 
   // 1. Ada writes a to-do in the card, by the slash menu
-  await cardWords.click();
+  await cardWords.dblclick();
   await a.keyboard.type("/todo");
   await expect(a.locator(".note-slash")).toBeVisible();
   await expect(a.locator(".note-slash-item").first()).toHaveAttribute("data-block", "todo");

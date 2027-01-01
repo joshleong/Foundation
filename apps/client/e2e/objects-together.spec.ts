@@ -119,7 +119,7 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   expect(m.stack?.length).toBe(2);
   const card = page.locator(`[data-media-id="${a.id}"]`);
   const pill = await selectCard(card);
-  await expect(pill.locator(".media-stack-count")).toHaveText(/^\d+\/3$/);
+  await expect(pill.locator("[data-media-count]")).toHaveAttribute("aria-label", /^Picture \d+ of 3/);
   await page.mouse.click(2, 500);
   await expect(pill).toBeHidden();
   await settle(page, 900);

@@ -1,11 +1,15 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { workbook } from "../engine/workbook";
-import { bindMap, getState, gridSize, objectWorldRect, wireBackstage } from "../state/store";
+import { bindMap, getState, gridSize, objectWorldRect, sourceValueOf, wireBackstage } from "../state/store";
 import { pickedCardOf, sheetWiresSlice, useStoreSlice } from "../state/slices";
 import { polyline, route, type P } from "../shell/wireGeometry";
 import { useCardHover, useLift } from "../shell/portHover";
 import { PipeParts, restWidth, writeRoute, writeTunnel } from "../shell/PipeParts";
 import { drawnChannels, wirePlan } from "../shell/wirePlan";
+import { playFlow } from "../shell/flowPlayer";
+import { pipeFlow } from "../shell/pipeFlow";
+import { scoreOf } from "../shell/flowScore";
+import { TABLE_PORT } from "@foundation/protocol";
 import { chainOf } from "../shell/flowChain";
 import { PortWires } from "../shell/AgentLayer";
 import { FLOWFORM } from "../backend/line";
@@ -324,12 +328,19 @@ const WireLayer = memo(function WireLayer({ found }: { found: string | null }) {
     // the loop reads every card's place from the store each frame; only a new set of wires restarts it
   }, [edges]);
 
+  // what the lit lines carry, in motion (shell/flowScore.ts); Beta's lines keep the one they had
+  const any = edges.length > 0;
+  useEffect(() => {
+    if (FLOWFORM || !any || !svgRef.current) return;
+    return playFlow(svgRef.current, pipeFlow((g) => scoreOf(sourceValueOf({ panel: g.dataset.from ?? "", port: TABLE_PORT }))));
+  }, [any]);
+
   const size = gridSize(slice.grid);
   const isHot = (e: Edge) => hotKey === e.key || Boolean(onCard && (onCard.dir === "out" ? e.from === onCard.id : e.to === onCard.id));
   const isPicked = (e: Edge) => pickedCard !== null && (e.from === pickedCard || e.to === pickedCard);
   // a picked card's channels brighten where they are, under the sections (they don't come over them)
   const lifted = useLift(moving || edges.some(isHot));
-  if (edges.length === 0) return null;
+  if (!any) return null;
   const state = getState();
   const sectionOf = (id: string) => (state.tables[id] ?? state.maps[id] ?? state.notes[id] ?? state.panels[id] ?? state.media[id])?.sectionId ?? (state.sections[id] ? id : undefined);
   const nameOf = (id: string) => (state.tables[id] ?? state.maps[id] ?? state.notes[id] ?? state.panels[id] ?? state.media[id] ?? state.sections[id])?.name ?? "a card";

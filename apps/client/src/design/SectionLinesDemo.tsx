@@ -17,7 +17,7 @@ function Grid({ picked, caption }: { picked?: boolean; caption: string }) {
   // the same two numbers the grid sets, at a zoom of 1
   const w = { "--w": "1.5px", "--dash": "4px" } as CSSProperties;
   return (
-    <figure style={{ margin: 0 }} data-section-lines-demo={picked ? "picked" : "hot"}>
+    <figure className="section-lines-figure" data-section-lines-demo={picked ? "picked" : "hot"}>
       <div className="section-lines-demo" style={{ position: "relative", width: 400, height: 200, borderRadius: "var(--radius-pane)", overflow: "hidden" }}>
         <div className="grid-frame" style={{ inset: 0 }} />
         <div className="grid-line-v" style={{ left: 200, height: 200 }} />
@@ -39,7 +39,7 @@ function Bead({ road, caption }: { road: number; caption: string }) {
   const h = 200 + road;
   const card = (left: number, top: number, name: string) => <div className="section-card" style={{ left, top, width: 200 - half * 2, height: (h - road * 2) / 2 }}><span style={label}>{name}</span></div>;
   return (
-    <figure style={{ margin: 0 }} data-line-bead-demo={road}>
+    <figure className="section-lines-figure" data-line-bead-demo={road}>
       <div className="section-lines-demo" style={{ position: "relative", width: 400, height: h, borderRadius: "var(--radius-pane)", overflow: "hidden" }}>
         <div className="grid-frame" style={{ inset: 0 }} />
         {card(half, half, "Stock")}
@@ -48,7 +48,7 @@ function Bead({ road, caption }: { road: number; caption: string }) {
         {card(200 + half, h / 2 + half, "Orders")}
         <div className="gutter-trace gutter-trace-row" style={{ "--w": "1.5px", left: 0, top: h / 2, width: 400, animation: "none" } as CSSProperties} />
         <div className="gutter gutter-row" style={{ left: half, top: h / 2 - 7, width: 200 - road }}>
-          <LineBead axis="row" at={60} zoom={1} road={road} here={{ from: 0, size: 200 - road }} across={{ from: 0, size: 400 - road }} kept={false} onAdd={() => {}} />
+          <LineBead axis="row" at={60} zoom={1} pushes here={{ box: { left: 0, top: 7 + half, width: 200 - road, height: 100 - road }, span: { c0: 0, c1: 0, r0: 1, r1: 1 }, starts: "empty" }} across={{ box: { left: 0, top: 7 + half, width: 400 - road, height: 60 }, span: { c0: 0, c1: 1, r0: 1, r1: 1 }, starts: "empty" }} kept={false} onAdd={() => {}} />
         </div>
       </div>
       <figcaption style={{ marginTop: 8, fontSize: "var(--text-12)", color: "var(--color-mist)" }}>{caption}</figcaption>

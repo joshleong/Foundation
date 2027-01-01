@@ -11,7 +11,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { CHART_H, CHART_W, gridPlaceFrom, cellRef, LAYOUT_GAP_DEFAULT, modePlacesFrom, modeSwitch, NODE_H, NODE_W, sameLayout, sectionLayoutFrom, type GridPlace, type ModePlaces, type SectionLayout, type SectionMode } from "@foundation/protocol";
+import { CHART_H, CHART_W, tableRowsShown, VECTOR_ART, gridPlaceFrom, cellRef, LAYOUT_GAP_DEFAULT, modePlacesFrom, modeSwitch, NODE_H, NODE_W, sameLayout, sectionLayoutFrom, type GridPlace, type ModePlaces, type SectionLayout, type SectionMode } from "@foundation/protocol";
 import { BAND_PX, openTrack, ROOM_INSET, roomOf, runOf, sectionInset, stretchBy, trackPx, withRoom, type GridRoom, type LineStretch } from "@foundation/protocol";
 import { moved, orderBetween, slotAt, wrap, type FlowItem } from "../lib/flowWrap";
 import { flowScrollGoal, flowScrollOf, setFlowScroll } from "../lib/flowScroll";
@@ -75,6 +75,9 @@ export interface TableMeta extends ObjectBase {
   /** written by older builds (protocol TableDoc.w/h); not read: a table is as large as its cells */
   w?: number;
   h?: number;
+  /** a long table shown short: the rows on its card, and whether it is open (protocol TableDoc.showRows) */
+  showRows?: number;
+  allRows?: boolean;
   /** blocks of cells drawn as one (protocol TableDoc.merges; read them with readMerges) */
   merges?: CellMerge[];
   /** the lens on what's wired into it (protocol TableDoc.feed; the server fills the table through it, flows.ts) */
@@ -315,10 +318,16 @@ export function colLeft(t: { colWidths?: (number | null)[] }, c: number): number
 /** a table card's rim: its 1 px edge on either side, around its cells (App.css .table-card) */
 export const TABLE_RIM = 2;
 
+/** the line under a long table that shows the rest of its rows, or puts them away */
+export const TABLE_FOOT_H = 32;
+/** has this table more rows than it shows when it is short */
+export const canShort = (t: Parameters<typeof tableRowsShown>[0]) => tableRowsShown({ ...t, allRows: false }) < t.rows;
+
 /** a table's cells, whole, in their card's rim: the last column and row are never cut by the card's edge */
-export function tableCellsSize(t: { cols: number; rows: number; colWidths?: (number | null)[]; rowHeights?: (number | null)[] }) {
-  let h = 0;
-  for (let r = 0; r < t.rows; r++) h += rowHeightOf(t, r);
+export function tableCellsSize(t: Parameters<typeof tableRowsShown>[0] & { cols: number; colWidths?: (number | null)[]; rowHeights?: (number | null)[] }) {
+  const shown = tableRowsShown(t);
+  let h = canShort(t) ? TABLE_FOOT_H : 0;
+  for (let r = 0; r < shown; r++) h += rowHeightOf(t, r);
   return {
     w: ROWNUM_W + colLeft(t, t.cols) + TABLE_RIM,
     h: HEADER_H + COLHEAD_H + h + TABLE_RIM,
@@ -347,7 +356,7 @@ export function scaleTable(id: string, from: { cols: number[]; rows: number[] },
   if (!t || from.cols.length !== t.cols || from.rows.length !== t.rows) return;
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   const kx = Math.max(0, w - ROWNUM_W - TABLE_RIM) / Math.max(1, sum(from.cols));
-  const ky = Math.max(0, h - HEADER_H - COLHEAD_H - TABLE_RIM) / Math.max(1, sum(from.rows));
+  const ky = Math.max(0, h - HEADER_H - COLHEAD_H - TABLE_RIM - (canShort(t) ? TABLE_FOOT_H : 0)) / Math.max(1, sum(from.rows.slice(0, tableRowsShown(t))));
   const scaled = (xs: number[], k: number, lo: number, hi: number, std: number) => {
     const out = xs.map((x) => {
       const v = Math.round(Math.max(lo, Math.min(hi, x * k)));
@@ -443,9 +452,10 @@ export function isTucked(o: AnyObject): boolean {
 /** a card as this window shows it: a folded table someone here is looking into is an open one, to its section too */
 const opened = new WeakMap<AnyObject, AnyObject>();
 function shown<T extends AnyObject>(o: T): T {
-  if (!o.folded || !state.peeked.includes(o.id)) return o;
+  const rows = "showRows" in o && !o.folded;
+  if ((!o.folded && !rows) || !state.peeked.includes(o.id)) return o;
   let as = opened.get(o);
-  if (!as) opened.set(o, (as = { ...o, folded: false }));
+  if (!as) opened.set(o, (as = rows ? ({ ...o, allRows: true } as T) : { ...o, folded: false }));
   return as as T;
 }
 
@@ -2206,14 +2216,18 @@ function openSection(at: LineStretch, size: number): string {
   return fresh.id;
 }
 
+/** the track a section put on a line opens: as large as the one before it, or a low band across the line */
+export function lineAddSize({ axis, line }: Pick<LineStretch, "axis" | "line">, across: boolean): number {
+  return across ? trackPx(state.grid, BAND_PX[axis]) : (axis === "col" ? state.grid.cols : state.grid.rows)[Math.max(0, line)];
+}
+
 /**
  * A section put on the line between two others (2026-12-23, the owner: "a section should be put between sections";
  * GridGutters' bead): in that stretch, as large as the one before it; or `across` as much of the line as no section
  * lies over, a low band. The camera stays: the person is looking at the line, and what is past it slides along.
  */
 export function addSectionOnLine(at: LineStretch, { across = false, start = "empty" }: { across?: boolean; start?: SectionStart } = {}): string {
-  const tracks = at.axis === "col" ? state.grid.cols : state.grid.rows;
-  const id = across ? openSection({ ...at, ...runOf(state.grid, Object.values(state.sections), at) }, trackPx(state.grid, BAND_PX[at.axis])) : openSection(at, tracks[Math.max(0, at.line)]);
+  const id = openSection(across ? { ...at, ...runOf(state.grid, Object.values(state.sections), at) } : at, lineAddSize(at, across));
   if (!across) fillSection(id, start);
   return id;
 }
@@ -2928,6 +2942,15 @@ export function setObjectFolded(id: string, folded: boolean) {
   const obj = getObject(id);
   if (!obj || !!obj.folded === folded) return;
   patchObject(id, { folded });
+}
+
+/** how many rows a long table shows (null: all of them, always), and whether it is open now */
+export function setTableShown(id: string, to: { showRows?: number | null; allRows?: boolean }) {
+  const t = state.tables[id];
+  if (!t) return;
+  const { showRows: was, allRows: _open, ...rest } = t;
+  const showRows = to.showRows === undefined ? was : (to.showRows ?? undefined);
+  set({ tables: { ...state.tables, [id]: { ...rest, ...(showRows ? { showRows } : {}), ...(showRows && to.allRows ? { allRows: true } : {}) } } });
 }
 
 /** fold every table of a section to its bar, or open them all, as one change (one pinned to the section stays its ground) */
@@ -4306,6 +4329,7 @@ const PANEL_SIZE: Record<PanelMeta["panel"], [number, number]> = {
   review: [REVIEW_W, REVIEW_H],
   checklist: [CHECKLIST_W, CHECKLIST_H],
   city: [CITY_CARD_W, CITY_CARD_H],
+  vector: [VECTOR_ART.w, VECTOR_ART.h],
 };
 
 export function addPanel(
@@ -4390,7 +4414,9 @@ export function movePanel(id: string, x: number, y: number) {
 }
 
 export function resizePanel(id: string, w: number, h: number) {
-  updatePanel(id, { w: Math.max(240, Math.min(2400, w)), h: Math.max(140, Math.min(1800, h)) });
+  // a drawing can be as small as a logo
+  const least = state.panels[id]?.panel === "vector" ? { w: 48, h: 32 } : { w: 240, h: 140 };
+  updatePanel(id, { w: Math.max(least.w, Math.min(2400, w)), h: Math.max(least.h, Math.min(1800, h)) });
 }
 
 /** an app emitted a value on one of its output ports */

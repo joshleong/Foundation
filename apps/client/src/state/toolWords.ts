@@ -52,6 +52,7 @@ export const TOOL_WORDS: Record<string, string> = {
   read_city: "Walked round a city",
   settle_in_city: "Settled in a city",
   build_in_city: "Built in a city",
+  set_city_project: "Set what is worked on",
   remember_in_city: "Kept a memory",
   keep_custom: "Kept a custom",
   link_cities: "Joined two cities",

@@ -1,4 +1,4 @@
-/** Selection exposes the tools. Crossing a card with the pointer must do nothing to the card itself. */
+/** Selection exposes the tools. Hover lifts the card and leaves the tools hidden. */
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -89,7 +89,11 @@ async function choose(page: Page, id: string, target: string) {
   await body.hover();
   await settle(page, 450);
   await expect(card.locator(".card-pill")).toBeHidden();
-  expect(await appearance(card), "hover leaves position, shadow, border and rim alone").toEqual(before);
+  const hover = await appearance(card);
+  expect(hover[0]).toBe("0px -2px");
+  expect(hover[1]).not.toBe(before[1]);
+  expect(hover[1]).not.toBe("none");
+  expect(hover.slice(2), "the border and resize rim stay unchanged").toEqual(before.slice(2));
   await body.click();
   await expect(card).toHaveClass(/ctx-active/);
   await checkPill(card);
@@ -285,7 +289,7 @@ test("a note's byline stays clear of its text with and without paper, even after
     await leave();
     for (const bare of [false, true]) {
       if (bare) {
-        await words.click();
+        await words.dblclick();
         await note.locator("[data-card-more]").click();
         await page.locator(".context-menu").getByRole("button", { name: /Hide the background/ }).click();
         await leave();

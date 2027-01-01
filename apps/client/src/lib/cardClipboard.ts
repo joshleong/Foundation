@@ -40,7 +40,9 @@ import { getObject, getState, leafSection, pileOrder, putCards, revealInFlow, se
 import { camera, toWorld } from "../state/camera";
 import { getUi, toast } from "../state/ui";
 import { IMG_PREFIX, workbook } from "../engine/workbook";
-import { clipOf, markerOf, parseMarker, pasteCards, type Clip, type ClipCard } from "../state/cardClip";
+import { clipOf, markerOf, parseMarker, pasteCards, type Clip, type ClipCard, type Pasted } from "../state/cardClip";
+import { vectorFiles, type VectorNode } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
 import { clipActs, kindWord, removeCard } from "../components/cardMenu";
 import { liftToFront } from "./flowCarry";
 import { gridPointAt } from "./ingest";
@@ -212,11 +214,21 @@ export function heldPictureRaw(marker: string | null | undefined): string | null
   return `${IMG_PREFIX}${one.card.name.replace(/::/g, ":") || "picture"}::${one.card.src}`;
 }
 
+/** a drawing or a picture copied on this grid, for the drawing editor's paste (vector/clip.ts) */
+export function heldForDrawing(text: string): { kind: "shapes"; nodes: VectorNode[]; art: unknown } | { kind: "picture"; src: string; w: number; h: number } | null {
+  const n = parseMarker(text);
+  const clip = n === null ? sameWords(text) : clipFor(n);
+  const one = clip?.cards.length === 1 ? clip.cards[0]! : null;
+  if (!one || (clip!.board && clip!.board !== (activeBoard()?.boardId ?? ""))) return null;
+  if (one.kind === "panel" && one.shapes?.length) return { kind: "shapes", nodes: one.shapes, art: one.card.art };
+  return one.kind === "media" && one.card.media === "image" && one.card.src.startsWith("/files/") ? { kind: "picture", src: one.card.src.split("?")[0]!, w: one.card.w, h: one.card.h } : null;
+}
+
 /** the card, and the notes lying under it, as clips (the top one last), or why it can't be copied */
 function clipsOf(o: AnyObject): { cards: ClipCard[]; under: string[] } | { refuse: string } {
   const cells: Record<string, string> = {};
   if ("cols" in o) for (const [k, c] of workbook.getTable(o.id)?.cells ?? []) if (c.raw) cells[k] = c.raw;
-  const r = clipOf(o, cells, activeBoard()?.cadNotes(o.id));
+  const r = clipOf(o, cells, activeBoard()?.cadNotes(o.id), activeBoard()?.vectorNodes(o.id));
   if ("refuse" in r) return r;
   const under = "text" in o ? pileOrder(o.id).slice(1) : [];
   const beneath = under.flatMap((id) => {
@@ -227,6 +239,14 @@ function clipsOf(o: AnyObject): { cards: ClipCard[]; under: string[] } | { refus
   return { cards: [...beneath, r.clip], under };
 }
 
+/** what was drawn on a pasted card, or is the card, goes in once the card is there */
+function bringDrawings(pasted: Pasted[]) {
+  for (const p of pasted) {
+    if (p.drawn) activeBoard()?.bringCadNotes(p.card.id, p.drawn);
+    if (p.shapes) activeBoard()?.putVectors(p.card.id, p.shapes, [], false);
+  }
+}
+
 /** a copy of the card beside it, the way a paste puts one there, without touching the clipboard */
 function duplicate(o: AnyObject) {
   if (getUi().role === "viewer") return toast("View only: copies need someone who can edit this board", "warn");
@@ -235,7 +255,7 @@ function duplicate(o: AnyObject) {
   activeBoard()?.gridStep();
   const pasted = pasteCards(r.cards, { sectionId: o.sectionId, at: null }, { round: 1, now: Date.now(), id: uid, tableNames: Object.values(getState().tables).map((t) => t.name) });
   putCards(pasted, o.sectionId);
-  for (const p of pasted) if (p.drawn) activeBoard()?.bringCadNotes(p.card.id, p.drawn);
+  bringDrawings(pasted);
   const mine = pasted[pasted.length - 1]!.card;
   liftToFront(mine.id);
   revealInFlow(mine.id);
@@ -301,7 +321,7 @@ function paste(clip: Clip, at = pointerTarget()) {
   // a file or a picture is the grid's own record of its bytes: on another grid it would be a card nobody there can open
   // (the card's menu sends it, and the server gives that grid its own record)
   const here = activeBoard()?.boardId ?? "";
-  if (clip.board && clip.board !== here && clip.cards.some((c) => c.kind === "media" || (c.kind === "panel" && (c.card.fileId || c.card.loop || c.card.panel === "file")))) {
+  if (clip.board && clip.board !== here && clip.cards.some((c) => c.kind === "media" || (c.kind === "panel" && (c.card.fileId || c.card.loop || c.card.panel === "file" || (c.shapes && vectorFiles(c.shapes).length > 0))))) {
     toast("A file card pastes on the grid it came from. To put it on this one, use Send to grid on its menu.", "warn");
     return;
   }
@@ -336,7 +356,7 @@ function paste(clip: Clip, at = pointerTarget()) {
   for (const p of pasted) {
     liftToFront(p.card.id);
     revealInFlow(p.card.id);
-    if (p.drawn) activeBoard()?.bringCadNotes(p.card.id, p.drawn);
+    bringDrawings([p]);
   }
   const one = pasted.length === 1 || clip.cards.some((c) => c.kind === "note" && c.card.under) ? pasted[pasted.length - 1]!.card : null;
   toast(`Pasted ${one ? one.name || kindWord(one) : `${pasted.length} cards`}${clip.cards.some((c) => c.kind === "panel" && c.card.feed) ? " · unlinked from its app: it keeps its last model" : ""}`);
@@ -397,6 +417,12 @@ export function installCardClipboard(onGrid: () => boolean): () => void {
       if (!words && !/\s/.test(text) && parseYouTube(text) && getUi().role !== "viewer") {
         e.preventDefault();
         void openUrlAsPanel(text, "link");
+      }
+      // shapes copied in a drawing, or an SVG from another program, land as a drawing
+      else if (!words && !FLOWFORM && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(text) && getUi().role !== "viewer") {
+        e.preventDefault();
+        const [shapes, spot] = [cd.getData("application/x-foundation-shapes"), pointerTarget()];
+        void import("../vector/drawings").then((m) => m.drawingFromPaste(text, shapes, spot));
       }
       return;
     }

@@ -75,7 +75,7 @@ import { openPlace } from "../lib/openPlace";
 import { openNotice, refreshNotices, seeAllNotices, useNotices } from "./notify";
 import { unseenCount } from "./notifyLogic";
 import { TellNudge, useTellAsk } from "./TellSetting";
-import { layoutTimeline, parseRest, restOf, type ChatRest } from "./logic";
+import { chatTotals, layoutTimeline, parseRest, restOf, type ChatRest } from "./logic";
 import { Sidebar } from "./Sidebar";
 import { setListFolded, usePins } from "./pins";
 import { ChannelHead } from "./ChannelHead";
@@ -84,6 +84,12 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { ThreadPane } from "./Thread";
 import { NewChannelDialog, NewDirectDialog, QuickSwitcher } from "./Dialogs";
 import { BrowseView, ChannelIntro, MentionsView, SavedView, SearchView, ThreadsView, type ThreadRow } from "./Views";
+import { SERVER } from "../lib/api";
+import { chatWindow, nativeChatWindow } from "./window";
+import { ChatProfile } from "./Gather";
+import { NotificationBell } from "./Bell";
+import { ServerSwitch } from "../server/ServerSwitch";
+import { ChatBrand, ChatWindowLink, InstallChat } from "./ChatWindow";
 import { ChatMark, IconBack, IconClose, IconSearch } from "./Icons";
 import type { MessageActions } from "./Message";
 import { SlackNudge } from "./tabs/SlackGuide";
@@ -99,7 +105,6 @@ const InboxTab = lazy(() => import("./tabs/Inbox"));
 const HuddlesTab = lazy(() => import("./tabs/Huddles"));
 
 const LABEL: Record<ChatTab, string> = { chat: "Chat", agents: "Agents", inbox: "Inbox", huddles: "Huddles" };
-const LAST = "chatform-last";
 
 const isField = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -109,8 +114,16 @@ const isField = (t: EventTarget | null) => {
 export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place, { kind: "chat" }> }) {
   const embedMeeting = !FLOWFORM && (inDesktopApp() || localTeamWindow(window.location.origin));
   const ui = useUi();
-  const insets = floorInsets(ui);
+  const insets = chatWindow ? { left: 0, right: 0 } : floorInsets(ui);
   const s = useChat();
+  const waiting = chatWindow ? chatTotals(Object.values(s.channels)).total : 0;
+  useEffect(() => {
+    if (!chatWindow) return;
+    document.title = waiting ? "(" + waiting + ") ChatForm" : "ChatForm";
+    if (window.matchMedia("(display-mode: standalone)").matches && navigator.setAppBadge) {
+      void (waiting ? navigator.setAppBadge(waiting) : navigator.clearAppBadge()).catch(() => {});
+    }
+  }, [waiting]);
   const [switcher, setSwitcher] = useState(false);
   // first run on this device: ask about desktop notifications before anything else in the corner
   const askTell = useTellAsk() && !!s.me && place.tab === "chat";
@@ -127,6 +140,15 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
   // Ctrl/⌘+K: the quick switcher, inside ChatForm (the shell leaves it to us while chat is the place)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (nativeChatWindow && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f" && !e.shiftKey && !e.altKey) {
+        const search = document.querySelector<HTMLInputElement>("input[data-chat-search]");
+        if (search) {
+          e.preventDefault();
+          search.focus();
+          search.select();
+        }
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {
         if (getUi().command) return;
         e.preventDefault();
@@ -144,12 +166,9 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
   };
 
   return (
-    <div className="chatform" style={{ left: insets.left, right: insets.right, top: TOP_BAR }} data-chat-tab={place.tab}>
-      <header className="chat-strip">
-        <h1>
-          <ChatMark size={18} />
-          ChatForm
-        </h1>
+    <div className="chatform" style={{ left: insets.left, right: insets.right, top: chatWindow ? 0 : TOP_BAR }} data-chat-tab={place.tab}>
+      <header className={FLOWFORM ? "chat-strip" : "chat-strip has-window"}>
+        {FLOWFORM ? <h1><ChatMark size={18} />ChatForm</h1> : <ChatBrand />}
         <nav className="settings-tabs chat-tabs" aria-label="ChatForm">
           {(s.remote ? (["chat"] as const) : CHAT_TABS).map((t) => (
             <a key={t} href={`#/chat/${t}`} className={`settings-tab${place.tab === t ? " is-current" : ""}`} aria-current={place.tab === t ? "page" : undefined} data-chat-tab-link={t} onClick={t === "chat" ? () => setListFolded(false) : undefined}>
@@ -200,8 +219,14 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
               </label>
             </GrayOut>
           )}
-          {s.remote ? <ChatServerNote /> : <ServerNote />}
+          {s.remote ? <ChatServerNote /> : chatWindow ? <ServerSwitch where="bar" /> : <ServerNote />}
         </>}
+        {!FLOWFORM && <div className="chat-window-actions">
+          <ChatWindowLink />
+          {chatWindow && !nativeChatWindow && <InstallChat />}
+          {chatWindow && s.status !== "signin" && <NotificationBell />}
+          <ChatProfile me={s.me} firstUse={chatWindow} />
+        </div>}
       </header>
       <div className="chat-body">
         {place.tab === "chat" || s.remote ? (
@@ -212,7 +237,7 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
           </Suspense>
         )}
       </div>
-      {!reading && (askTell ? <TellNudge /> : !s.remote && <SlackNudge user={user} tab={place.tab} />)}
+      {!reading && (askTell ? <TellNudge /> : !chatWindow && !s.remote && <SlackNudge user={user} tab={place.tab} />)}
       <AnimatePresence>
         {switcher && (
           <QuickSwitcher
@@ -257,6 +282,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
   const can = useCallback((what: ChatFeature) => chatCan(s.remote, s.features, what), [s.remote, s.features]);
   const channels = useMemo(() => Object.values(s.channels), [s.channels]);
   const meId = s.me?.id ?? user.id;
+  const lastKey = FLOWFORM ? "chatform-last" : "chatform-last:" + JSON.stringify([CHAT_SERVER || SERVER, meId]);
   const me = useMemo(() => ({ id: meId, name: user.name, handle: chatHandle(user.name), color: user.color }), [meId, user.name, user.color]);
   const go = useCallback((r: Partial<ChatRest>, replace = false) => {
     const hash = `#/chat/chat${restOf(r) ? `/${restOf(r)}` : ""}`;
@@ -268,12 +294,12 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
   const fallback = useMemo(() => {
     let last: string | null = null;
     try {
-      last = localStorage.getItem(LAST);
+      last = localStorage.getItem(lastKey);
     } catch { /* private window */ }
     if (last && s.channels[last] && !s.channels[last].archivedAt) return last;
     const joined = channels.filter((c) => c.me && !c.archivedAt);
     return (joined.find((c) => c.name === "general") ?? channels.find((c) => c.name === "general" && c.kind === "open") ?? joined.sort((a, b) => b.lastPostAt - a.lastPostAt)[0])?.id ?? null;
-  }, [channels, s.channels]);
+  }, [channels, s.channels, lastKey]);
   // on a phone ChatForm is one column at a time (state/ui.ts, compact), and the address says which: nothing named is
   // the list, anything named is that, so a tapped notification lands on its message and the phone's own Back returns
   const compact = useUi().size === "compact";
@@ -286,12 +312,12 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
   const channel = channelId ? s.channels[channelId] : undefined;
   useEffect(() => {
     setOpen(channelId, route.thread);
-    if (channelId) {
+    if (channelId && (FLOWFORM || (channel && s.me))) {
       try {
-        localStorage.setItem(LAST, channelId);
+        localStorage.setItem(lastKey, channelId);
       } catch { /* private window */ }
     }
-  }, [channelId, route.thread]);
+  }, [channelId, route.thread, lastKey, !!channel, !!s.me]);
   // leaving the Chat tab: nothing is open any more (a message that arrives now is told, not taken as read)
   useEffect(() => () => setOpen(null, null), []);
 
@@ -621,6 +647,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
           onTopic={can("topics") && (channel.me || channel.kind === "open") ? (topic) => void updateChannel(channel.id, { topic }).catch(fail) : undefined}
           onStar={can("star") ? (on) => void updateChannel(channel.id, { starred: on }).catch(fail) : undefined}
           onNotify={can("notify") ? (n) => void updateChannel(channel.id, { notify: n }).catch(fail) : undefined}
+          onListener={!FLOWFORM && !s.remote && !viewer && can("agents") ? listener => updateChannel(channel.id, { listener }) : undefined}
           onMembers={can("members") && channel.me ? (add, remove) => void changeMembers(channel.id, add, remove).catch(fail) : undefined}
           noHuddle={!can("huddles")}
           noPins={!can("pins")}
@@ -670,7 +697,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
             }}
             onRetry={retry}
             onDiscard={discard}
-            intro={<ChannelIntro c={channel} meId={meId} />}
+            intro={<ChannelIntro c={channel} meId={meId} onDirect={writes ? () => setDialog("direct") : undefined} onBrowse={() => go({ view: "browse" })} />}
             newBelow={!atFoot && channel.unread > 0 ? channel.unread : 0}
           />
         )}
@@ -689,7 +716,8 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
             audience={channel}
             // under a finger the keyboard comes when the field is pressed, not with the conversation
             autoFocus={!isCoarse()}
-            onSend={(text, files, place) => send(channel.id, text, files, null, place)}
+            listener={!FLOWFORM && !s.remote && !viewer && !channel.origin && can("agents") ? channel.me?.listener : undefined}
+            onSend={(text, files, place, listener) => send(channel.id, text, files, null, place, listener)}
             onTyping={() => sayTyping(channel.id, null)}
             onEditLast={editLast(null)}
           />

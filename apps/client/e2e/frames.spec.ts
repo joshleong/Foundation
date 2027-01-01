@@ -1,17 +1,13 @@
 /**
  * Frames on a real GPU: every surface held to 60 fps (SPEC §5).
  *
- * perf.spec.ts runs headless, where WebGL is SwiftShader, so the sign-in wind
- * (which refuses software renderers) was never measured, and the paper shader
- * cost more than it does on a person's machine. This check runs headed with
+ * perf.spec.ts runs headless, where WebGL is SwiftShader and the paper shader
+ * costs more than it does on a person's machine. This check runs headed with
  * the machine's own GPU at the person's pixel ratio (PERF_DPR, default 2) and
  * measures, from the browser's own clocks:
  *
  *   - page frames: requestAnimationFrame intervals (p50, p95, longest, the
  *     share over one 60 Hz frame) and Long Animation Frames (LoAF)
- *   - the wind's own frames: when its glyph pass draws (a wind can run at
- *     25 fps while the page holds 60, and that reads as slow)
- *   - what one wind frame costs the GPU (draw + finish)
  *
  * on the sign-in (opening, at rest, stirred, typed into, pressed, dissolving
  * into the board), and the board (pan, zoom, drag, live frames, panes).
@@ -52,7 +48,7 @@ test.use({
   },
 });
 
-type Sample = { frames: number[]; loaf: { d: number; b: number; s: string }[]; wind: number[]; firstWind?: number };
+type Sample = { frames: number[]; loaf: { d: number; b: number; s: string }[] };
 export type Result = {
   label: string;
   frames: number;
@@ -66,17 +62,12 @@ export type Result = {
   loaf: number;
   loafBlockingMax: number;
   loafTop: string[];
-  /** the wind's own frames per second while measured, and its p95 interval */
-  windFps?: number;
-  windP95?: number;
-  /** the wind's pacing after (0 = every frame) and why it last backed off */
-  windState?: unknown;
 };
 
 /** the clocks, installed before any page script */
 function instrument() {
   const w = window as unknown as { __perf: { rec: boolean } & Sample };
-  w.__perf = { rec: false, frames: [], loaf: [], wind: [] };
+  w.__perf = { rec: false, frames: [], loaf: [] };
   let last = performance.now();
   const tick = (t: number) => {
     if (w.__perf.rec) w.__perf.frames.push(t - last);
@@ -95,16 +86,6 @@ function instrument() {
   } catch {
     /* no LoAF in this browser */
   }
-  // the wind's glyph pass is the draw of 6 × cells vertices on its canvas; the field pass draws 3
-  const proto = WebGL2RenderingContext.prototype;
-  const draw = proto.drawArrays;
-  proto.drawArrays = function (mode: number, first: number, count: number) {
-    if (count > 3 && (this.canvas as HTMLCanvasElement).dataset?.asciiWindCanvas !== undefined) {
-      w.__perf.firstWind ??= performance.now();
-      if (w.__perf.rec) w.__perf.wind.push(performance.now());
-    }
-    return draw.call(this, mode, first, count);
-  };
 }
 
 async function measure(page: Page, label: string, act: () => Promise<void>): Promise<Result> {
@@ -112,21 +93,17 @@ async function measure(page: Page, label: string, act: () => Promise<void>): Pro
     const p = (window as unknown as { __perf: { rec: boolean } & Sample }).__perf;
     p.frames = [];
     p.loaf = [];
-    p.wind = [];
     p.rec = true;
   });
-  const t0 = Date.now();
   await act();
-  const seconds = (Date.now() - t0) / 1000;
   const r = await page.evaluate(() => {
     const p = (window as unknown as { __perf: { rec: boolean } & Sample }).__perf;
     p.rec = false;
-    return { frames: p.frames.slice(1), loaf: p.loaf, wind: p.wind };
+    return { frames: p.frames.slice(1), loaf: p.loaf };
   });
   const f = [...r.frames].sort((a, b) => a - b);
   const q = (xs: number[], k: number) => (xs.length ? Math.round(xs[Math.min(xs.length - 1, Math.floor(k * xs.length))] * 10) / 10 : 0);
   const over = f.filter((x) => x > FRAME * 1.25).length;
-  const windGaps = r.wind.slice(1).map((t, i) => t - r.wind[i]).sort((a, b) => a - b);
   const res: Result = {
     label,
     frames: f.length,
@@ -139,40 +116,8 @@ async function measure(page: Page, label: string, act: () => Promise<void>): Pro
     loafBlockingMax: Math.round(Math.max(0, ...r.loaf.map((l) => l.b))),
     loafTop: [...r.loaf].sort((a, b) => b.d - a.d).slice(0, 3).map((l) => `${Math.round(l.d)}ms: ${l.s}`),
   };
-  if (r.wind.length) {
-    res.windState = await page.evaluate(() => (document.querySelector("[data-ascii-wind]") as unknown as { asciiWind?: { state?(): unknown } } | null)?.asciiWind?.state?.());
-    res.windFps = Math.round((r.wind.length / seconds) * 10) / 10;
-    res.windP95 = q(windGaps, 0.95);
-  }
   console.log(JSON.stringify(res));
   return res;
-}
-
-/** one wind frame on the GPU: draw it and wait for the GPU to finish */
-async function windCost(page: Page) {
-  return page.evaluate(() => {
-    const root = document.querySelector<HTMLElement & { asciiWind?: { drawNow?(): void; dissolve(x: number, y: number, r: number, b: number): void } }>("[data-ascii-wind]");
-    const canvas = document.querySelector<HTMLCanvasElement>("canvas[data-ascii-wind-canvas]");
-    const gl = canvas?.getContext("webgl2");
-    if (!root?.asciiWind || !gl || !canvas) return null;
-    const debug = gl.getExtension("WEBGL_debug_renderer_info");
-    const times: number[] = [];
-    for (let i = 0; i < 40; i++) {
-      gl.finish();
-      const t = performance.now();
-      if (root.asciiWind.drawNow) root.asciiWind.drawNow();
-      else root.asciiWind.dissolve(0, 0, 0, 0); // before drawNow, the hooks drew at once
-      gl.finish();
-      times.push(performance.now() - t);
-    }
-    times.sort((a, b) => a - b);
-    return {
-      renderer: debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "unknown",
-      canvas: `${canvas.width}×${canvas.height}`,
-      medianMs: Math.round(times[20] * 100) / 100,
-      p90Ms: Math.round(times[36] * 100) / 100,
-    };
-  });
 }
 
 async function freshContext(browser: import("@playwright/test").Browser) {
@@ -194,25 +139,22 @@ test("every surface at 60 fps on this machine's GPU", async ({ browser }) => {
   const context: BrowserContext = await freshContext(browser);
   const page = await context.newPage();
   await page.bringToFront();
-  // the opening: from navigation until the frame has opened and the wind has revealed
+  // the opening: from navigation until the ring has opened
   results.push(
-    await measure(page, "sign-in: arriving (frame opens, wind reveals, 2.5 s)", async () => {
+    await measure(page, "sign-in: arriving (the ring opens, 2.5 s)", async () => {
       await page.goto("/");
       await page.evaluate(() => ((window as unknown as { __perf: { rec: boolean } }).__perf.rec = true));
       await page.waitForSelector(".login-btn, .login-or, .f-input", { timeout: 15_000 });
       await settle(page, 2500);
     }),
   );
-  await page.waitForFunction(() => !!document.querySelector("canvas[data-ascii-wind-canvas]"), undefined, { timeout: 15_000 }).catch(() => {});
-  machine.wind = await windCost(page);
-  // ms from navigation to the wind's first frame (fonts, shader compile and link, atlas)
-  machine.firstWindMs = await page.evaluate(() => Math.round((window as unknown as { __perf: Sample }).__perf.firstWind ?? -1));
+  await page.locator("canvas[data-year-ring]").waitFor();
   console.log(JSON.stringify(machine));
   await settle(page, 2000);
   results.push(await measure(page, "sign-in: at rest (4 s)", () => settle(page, 4000)));
   await page.screenshot({ path: `${OUT}/01_sign-in.png` });
   results.push(
-    await measure(page, "sign-in: the cursor stirs the wind (3 s)", async () => {
+    await measure(page, "sign-in: the cursor parts the ring (3 s)", async () => {
       for (let i = 0; i < 180; i++) {
         await page.mouse.move(W / 2 + Math.sin(i / 9) * W * 0.4, H / 2 + Math.cos(i / 13) * H * 0.35);
         await page.waitForTimeout(16);
@@ -227,12 +169,12 @@ test("every surface at 60 fps on this machine's GPU", async ({ browser }) => {
       }
     }),
   );
-  const or = page.locator(".login-or");
+  const or = page.locator(".login-or", { hasText: "Use your email" });
   if (await or.count()) await or.click();
   await page.locator('input[type="email"]').waitFor();
   await settle(page, 600);
   results.push(
-    await measure(page, "sign-in: typing stirs the wind (name + email)", async () => {
+    await measure(page, "sign-in: typing (name + email)", async () => {
       await page.locator('input[placeholder="Your name"]').fill("");
       await page.locator('input[placeholder="Your name"]').pressSequentially("Ada Lovelace", { delay: 70 });
       await page.locator('input[type="email"]').fill("");
@@ -241,7 +183,7 @@ test("every surface at 60 fps on this machine's GPU", async ({ browser }) => {
   );
   // the board mounts and syncs behind the page (the dissolve waits for it), then the page dissolves
   results.push(
-    await measure(page, "sign-in: the board loads behind the page (wind keeps turning)", async () => {
+    await measure(page, "sign-in: the board loads behind the page (the ring keeps turning)", async () => {
       await page.locator(".login-go").click();
       await page.waitForSelector(".login.is-leaving", { timeout: 15_000 });
     }),
@@ -337,12 +279,11 @@ test("every surface at 60 fps on this machine's GPU", async ({ browser }) => {
   );
   await context.close();
 
-  writeFileSync(`${OUT}/frames.json`, JSON.stringify({ when: new Date().toISOString(), machine, budget: "p95 ≤ 16.7 ms × 1.25; ≤ 5 % of frames over; the wind at ≥ 55 fps while it runs", results }, null, 2));
+  writeFileSync(`${OUT}/frames.json`, JSON.stringify({ when: new Date().toISOString(), machine, budget: "p95 ≤ 16.7 ms × 1.25; ≤ 5 % of frames over", results }, null, 2));
   for (const r of results) {
     // loading the board is measured and reported, not held to the budget: it's one-off work (§5)
     if (/loads behind/.test(r.label)) continue;
     expect.soft(r.p95, `${r.label}: p95 frame`).toBeLessThanOrEqual(FRAME * 1.25);
     expect.soft(r.overPct, `${r.label}: frames over budget (%)`).toBeLessThanOrEqual(5);
-    if (r.windFps !== undefined && /at rest|stirs|ripple|typing/.test(r.label)) expect.soft(r.windFps, `${r.label}: wind fps`).toBeGreaterThanOrEqual(55);
   }
 });

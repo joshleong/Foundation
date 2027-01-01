@@ -20,6 +20,7 @@ import { describeChart, type ChartDoc } from "./charts.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
+import { describeVector, vectorNodesOf, type VectorArt, type VectorShapes } from "./vectors.ts";
 import { readCutFrom, type CutFrom } from "./picturecut.ts";
 import { isLoopCard, pageLoopFrom, type PageLoop } from "./loops.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
@@ -55,7 +56,15 @@ export * from "./vision.ts";
 export * from "./reviews.ts";
 export * from "./checklists.ts";
 export * from "./cities.ts";
+export * from "./towns.ts";
+export * from "./townstoreys.ts";
+export * from "./townways.ts";
+export * from "./townbuild.ts";
+export * from "./towngrowth.ts";
 export * from "./cadnotes.ts";
+export * from "./vectors.ts";
+export * from "./plugins.ts";
+export { absolutePath } from "./svgpath.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
@@ -106,6 +115,7 @@ export const BOARD = {
   cities: "cities", // `<city card id>` → the city, `<city card id>/<id>` → a citizen, land, street, district, building, memory or custom in it (kept by the server alone, cities.ts)
   checklists: "checklists", // checklist card id → CheckItem[] (its rules and checks, who checked each and when; kept by the server alone, checklists.ts)
   cadNotes: "cadNotes", // "<CAD card id>/<note id>" → CadNote (a stroke or words drawn on its model, an entry each so two people drawing both keep theirs, cadnotes.ts)
+  vectors: "vectors", // drawing card id → Y.Map<shape id → VectorNode> (an entry each so two people editing one drawing both keep theirs, vectors.ts)
 } as const;
 
 /** the place that means "the whole grid" in the board's `agents` map */
@@ -308,6 +318,14 @@ export interface TableCopiedFrom {
   at: number;
 }
 
+/** a table with more rows than this is made short: `TABLE_SHOWN` rows on the card, the rest a press away */
+export const TABLE_LONG = 20;
+export const TABLE_SHOWN = 12;
+/** how many of a table's rows its card has room for now */
+export function tableRowsShown(t: Pick<TableDoc, "rows" | "showRows" | "allRows" | "pinned">): number {
+  const n = t.showRows;
+  return t.allRows || t.pinned || typeof n !== "number" || !Number.isInteger(n) || n < 1 ? t.rows : Math.min(t.rows, n);
+}
 export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
   kind: "table";
   cols: number;
@@ -341,6 +359,13 @@ export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
    */
   colWidths?: (number | null)[];
   rowHeights?: (number | null)[];
+  /**
+   * A long table shown short (2026-12-28, Josh: "we don't have to add such big tables again, we can make those also
+   * expandable tables if there is too many rows"): how many rows stand on the card, its header among them, with a line
+   * under them that shows the rest. `allRows` while someone has it open. What reads the table reads every row all the same.
+   */
+  showRows?: number;
+  allRows?: boolean;
   /** blocks of cells drawn as one, their top-left cell holding the words (tablecells.ts CellMerge; read with readMerges) */
   merges?: CellMerge[];
   /**
@@ -571,6 +596,7 @@ export type PanelKind =
   | "review" // a review film from Creation (2026-12-06, reviews.ts): `review` says which film; its timed notes are the board's `reviews` map, the server's alone
   | "checklist" // rules and checks as a stack of cards (2026-12-10, checklists.ts): each open, passing, failing or not applicable, with who checked it; its items are the board's `checklists` map, the server's alone
   | "chart" // a table on this grid drawn as a graph (charts.ts): `chart` says which table and columns; it holds no numbers
+  | "vector" // a drawing (2026-12-28, vectors.ts): shapes, paths, text and pictures a person edits; its shapes are the board's `vectors` map
   | "city" // a city of agents, seen from above (2026-12-23, cities.ts): all that is in it is the board's `cities` map, the server's alone
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
@@ -610,6 +636,8 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   logic?: NodeDoc;
   /** a "chart" card's table, columns and look (charts.ts); read through `chartDocFrom` (any device writes it) */
   chart?: ChartDoc;
+  /** a "vector" card's own size, which its shapes are placed in (vectors.ts); read through `vectorArtFrom` */
+  art?: VectorArt;
   /** a "tool" card's tool and the values set on it (formtools.ts); its runs are in the board's `toolRuns` map */
   tool?: ToolDoc;
   /** a "checklist" card's source (checklists.ts); its items are in the board's `checklists` map */
@@ -1354,6 +1382,7 @@ export function boardMaps(doc: Y.Doc) {
     checklists: doc.getMap<CheckItem[]>(BOARD.checklists),
     cities: doc.getMap<CityEntry>(BOARD.cities),
     cadNotes: doc.getMap<CadNote>(BOARD.cadNotes),
+    vectors: doc.getMap<VectorShapes>(BOARD.vectors),
   };
 }
 
@@ -1635,6 +1664,11 @@ export function describeBoard(doc: Y.Doc): string {
         lines.push(`- ${o.panel} "${o.name}" (${o.id}) ${extra}${ports ? ` ports[${ports}]` : ""}`);
         if (o.text) lines.push(`  ${o.text.slice(0, 240).replace(/\n/g, " ")}`);
         if (o.panel === "chart") lines.push(`  ${describeChart(doc, o).slice(0, 700).replace(/\n/g, " ")}`);
+        if (o.panel === "vector") {
+          const nodes = vectorNodesOf(doc, o.id);
+          const words = describeVector(nodes).words.join(" · ").replace(/\s+/g, " ");
+          lines.push(`  a drawing of ${nodes.length} shape${nodes.length === 1 ? "" : "s"}${words ? `; it says: ${words.slice(0, 400)}` : ""} (read_drawing reads it)`);
+        }
         const city = o.panel === "city" ? readCity(m.cities, o.id) : null;
         if (city) lines.push(`  ${cityAge(city)}; citizens: ${city.citizens.map((c) => c.name).join(", ") || "none yet"} (read_city reads it)`);
       } else if (o.kind === "note" && o.ref) {
@@ -1644,7 +1678,7 @@ export function describeBoard(doc: Y.Doc): string {
       } else if (o.kind === "table") {
         const cells = tableCellsOf(doc, o.id);
         const head = [0, 1, 2, 3, 4, 5].map((c) => cells[`${c},0`] ?? "").filter(Boolean);
-        lines.push(`- table "${o.name}" (${o.id}) ${o.cols}×${o.rows}${o.folded ? ", folded to its bar" : ""} headers: ${head.join(" | ")}`);
+        lines.push(`- table "${o.name}" (${o.id}) ${o.cols}×${o.rows}${o.folded ? ", folded to its bar" : tableRowsShown(o) < o.rows ? `, showing its first ${tableRowsShown(o)} rows` : ""} headers: ${head.join(" | ")}`);
       } else if (o.kind === "media" && o.media === "image") {
         const pics = pilePictures(o);
         if (pics.length > 1) {
@@ -1747,3 +1781,4 @@ export * from "./design.ts";
 
 export { belowMinimum, compareVersions, isVersion } from "./version.ts";
 export * from "./quick.ts";
+export * from "./signinfigure.ts";

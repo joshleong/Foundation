@@ -76,6 +76,9 @@ import { FullscreenBar, useFullscreenCard } from "../components/Fullscreen";
 import { HostPage } from "./HostPage";
 import { RecordedPage, type OnPage } from "./RecordedPage";
 import { FLOWFORM } from "../backend/line";
+import { MeetingGlyph } from "./MeetingGlyph";
+import { drawingFromFile, isSvgFile, openDrawing } from "../vector/drawings";
+import { VectorBody } from "../vector/VectorCard";
 import { FactoryTwinBody, RELOAD_FRAMES, TWIN_CONNECTOR } from "./FactoryTwinView";
 
 /**
@@ -124,6 +127,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   review: "▶",
   checklist: "☑",
   city: "◍",
+  vector: "✎",
 };
 
 export const PanelView = memo(function PanelView({ panel, pos, isActive, getScale, hosted }: Props) {
@@ -233,6 +237,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <Suspense fallback={null}><CityBody panel={panel} /></Suspense>
     ) : panel.panel === "crew" ? (
       <CrewCardBody sectionId={panel.sectionId} />
+    ) : panel.panel === "vector" ? (
+      <VectorBody panel={panel} />
     ) : (
       <AgentBody panel={panel} />
     );
@@ -296,10 +302,13 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   }
 
   const isModel = panel.panel === "file" && MODEL_EXT.test(fileOf(panel).name);
+  const isHuddle = panel.panel === "huddle" && !FLOWFORM;
   return (
     <ObjectFrame
       id={panel.id}
-      title={isModel ? panel.name : `${GLYPH[panel.panel]}  ${panel.name}`}
+      // a huddle's card is known by its icon, which is also what it is held by (the name is on its face)
+      byline={isHuddle ? <span className="huddle-mark" data-tip={panel.name}><MeetingGlyph name="huddle" /></span> : undefined}
+      title={isModel || isHuddle ? panel.name : `${GLYPH[panel.panel]}  ${panel.name}`}
       pos={pos}
       width={panel.w}
       float={panel.float}
@@ -313,14 +322,17 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       confirmRemove={panel.panel === "character" ? { name: panel.name, note: "Its pictures and files stay in the archive." } : undefined}
       primary={primary}
       moreItems={() => getUi().role === "viewer" ? [] : panelShortcuts(panel)}
+      onOpen={panel.panel === "vector" ? () => openDrawing(panel.id) : undefined}
+      // a drawing stands as a picture does: itself, with no bar over it
+      chrome={panel.panel === "vector" ? "icons" : undefined}
       bodyClass={`panel-body panel-${panel.panel}`}
       // a city keeps its picture and is still called by its name from far off, as on a map
       farName={WORD_PANELS.has(panel.panel) || panel.panel === "city"}
-      cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}${panel.panel === "city" ? " is-landed" : ""}`}
+      cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}${panel.panel === "city" ? " is-landed" : ""}${panel.panel === "vector" ? " media-card is-clear has-pill" : ""}`}
       // a model's tools are what it is selected for: out with it, folded by its button. Its whole bar drags it, so
       // the marks at the head of it, which do nothing of their own, are left off
       trayStartsOpen={isModel}
-      grip={!isModel}
+      grip={!isModel && !isHuddle}
       // A full-screen model already has a FileTray inside its CAD viewer.
       tray={panel.panel === "file" && panel.status !== "running" && !(fullscreen && cad && MODEL_EXT.test(fileOf(panel).name))
         ? <FileTray panel={panel} paper={paper} />
@@ -340,8 +352,11 @@ function hasAppBridge(panel: PanelMeta) {
   return panel.panel === "app" && !!panel.url && !panel.fromMachine && !pageInBrowser(panel);
 }
 
-function panelShortcuts({ id, repo, mcp, url, name, loop }: PanelMeta) {
+function panelShortcuts(panel: PanelMeta) {
+  const { id, repo, mcp, url, name, loop } = panel;
   const items: (MenuItem & { label: string; action: () => void })[] = [];
+  if (panel.panel === "vector") items.push({ icon: "✎", label: "Edit the drawing", action: () => openDrawing(id) });
+  if (!FLOWFORM && isSvgFile(panel)) items.push({ icon: "✎", label: "Edit as a drawing", action: () => void drawingFromFile(panel) });
   if (url) items.push({ icon: "↗", label: "Open in a browser tab", action: () => window.open(url, "_blank", "noopener") });
   if (loop && !FLOWFORM && getUi().role !== "viewer") items.push({ icon: "◌", label: "Remove the recording", action: () => updatePanel(id, { loop: undefined }) });
   if (repo) items.push({ face: <GithubGlyph />, label: "Repository", sub: repo, action: () => openRepo(repo) });

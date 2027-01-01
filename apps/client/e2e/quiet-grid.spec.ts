@@ -124,7 +124,7 @@ for (const scheme of ["light", "dark"] as const) {
       await openSectionTools(page, card);
       await expect(card.locator(".sec-council.sec-tile")).toBeVisible();
       await expect(card.locator("[data-flow-in]")).toHaveAttribute("data-flow-in", "2");
-      await expect(card.locator("[data-sec-neuron]")).toHaveAttribute("aria-label", /2 in, 0 out/);
+      await expect(card.locator("[data-sec-flows]")).toHaveAttribute("aria-label", /2 in, 0 out/);
       await settle(page, 400);
       await shot("section-3-ribbon");
       // the council's tile is the council's way in
@@ -215,5 +215,38 @@ test("under a finger the lists' marks are 44 px, no name is squeezed and nothing
     } finally {
       await context.close();
     }
+  }
+});
+
+test("a section split narrow keeps its menu inside its edge: what it opens into goes first, then its clock, then the modes not in force", async ({ browser }) => {
+  const { page, context } = await person(browser, "Ada Lovelace", "ada-quiet-narrow@normal.dev");
+  try {
+    await waitLive(page);
+    const board = await make(page, "Narrow sections");
+    await go(page, board);
+    for (const width of [560, 420, 360, 265, 240, 210]) {
+      const id = await page.evaluate((w) => {
+        type S = { c0: number; c1: number };
+        const f = (window as unknown as { __foundation: { getState(): { grid: { cols: number[] }; sections: Record<string, S> }; setState(p: object): void } }).__foundation;
+        const { grid, sections } = f.getState();
+        const [id, s] = Object.entries(sections)[0]!;
+        f.setState({ grid: { ...grid, cols: grid.cols.map((c, i) => (i >= s.c0 && i <= s.c1 ? w / (s.c1 - s.c0 + 1) : c)) } });
+        return id;
+      }, width);
+      await settle(page, 500);
+      await frame(page, "section", id);
+      const card = page.locator(`.section-card[data-section-id="${id}"]`);
+      const box = (await card.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await settle(page, 500);
+      const at = await card.evaluate((el) => {
+        const edge = el.getBoundingClientRect().right;
+        const shown = [...el.querySelectorAll<HTMLElement>(":scope > .section-header button")].filter((b) => b.offsetWidth);
+        return { past: shown.filter((b) => b.getBoundingClientRect().right > edge).length, menu: shown.some((b) => b.matches("[data-sec-menu]")), modes: shown.filter((b) => b.matches("[data-sec-lay]")).length, vm: shown.some((b) => b.dataset.tool === "vm") };
+      });
+      expect(at, `${width} px`).toEqual({ past: 0, menu: true, modes: width > 245 ? 3 : 1, vm: width > 400 });
+    }
+  } finally {
+    await context.close();
   }
 });

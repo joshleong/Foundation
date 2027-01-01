@@ -10,6 +10,11 @@
 
 import { useMemo } from "react";
 import type { ChatChannelView, ChatFile, ChatMessage, ChatParty } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
+import { TeamChoiceDemo } from "../login/TeamChoice";
+import { GatherDesign } from "./Gather";
+import { ChatBrand, ChatWindowLink } from "./ChatWindow";
+import { GridReference } from "./GridReference";
 import { ChatButtonView } from "./ChatButton";
 import { Sidebar } from "./Sidebar";
 import { ChannelHead } from "./ChannelHead";
@@ -28,6 +33,7 @@ import { ReplayDemo } from "../panels/ReplayDesign";
 import { ChatCardDemo } from "../panels/ChatCardDesign";
 import { InboxDemo } from "./tabs/InboxDesign";
 import { SideMenuDemo } from "./SideMenuDesign";
+import { DEMO_PROFILES } from "../login/demoProfiles";
 import { ChatServerNoteView, ChatSignInView } from "./ChatServer";
 import { ChatServerSettingView } from "../settings/ChatServerSetting";
 import { chatServerName, FORM_CHAT_SERVER } from "./serverLogic";
@@ -76,7 +82,7 @@ const view = (id: string, kind: ChatChannelView["kind"], name: string, extra: Pa
 });
 
 export const DEMO_CHANNELS: ChatChannelView[] = [
-  view("ch_shroud", "open", "fan-shroud", { topic: "Rev C goes to the printer Friday", purpose: "The fan shroud, rev C: CAD, prints, tests.", memberCount: 7, pinned: ["m_3"] }, { starred: true }),
+  view("ch_shroud", "open", "fan-shroud", { topic: "Rev C goes to the printer Friday", purpose: "The fan shroud, rev C: CAD, prints, tests.", memberCount: 7, pinned: ["m_3"] }, { starred: true, ...(!FLOWFORM && { listener: { name: "Shiba", via: "shiba" as const } }) }),
   view("ch_general", "open", "general", { unread: 4, lastPostAt: NOW - 2 * MIN }, { readSeq: 6 }),
   view("ch_design", "private", "design-review", { unread: 2, lastPostAt: NOW - 9 * MIN }, { mentions: 1, readSeq: 8 }),
   view("ch_random", "open", "random", { unread: 0 }, { notify: "none" }),
@@ -156,10 +162,7 @@ export function ChatFormDemo() {
       </div>
       <div className="chat-demo-frame">
         <header className="chat-strip">
-          <h1>
-            <ChatMark size={18} />
-            ChatForm
-          </h1>
+          {FLOWFORM ? <h1><ChatMark size={18} />ChatForm</h1> : <ChatBrand sample />}
           <nav className="settings-tabs chat-tabs" aria-label="ChatForm (design)">
             {["Chat", "Agents", "Inbox", "Huddles"].map((t, i) => (
               <span key={t} className={`settings-tab${i === 0 ? " is-current" : ""}`}>
@@ -172,16 +175,18 @@ export function ChatFormDemo() {
             <IconSearch />
             <input placeholder="Search messages" aria-label="Search messages (design)" readOnly />
           </label>
+          {!FLOWFORM && <ChatWindowLink />}
         </header>
         <div className="chat-body">
           <div className="chat-tab-chat has-thread">
             <Sidebar channels={DEMO_CHANNELS} meId={ME.id} online={[KAI.id]} current="ch_shroud" onOpen={() => {}} onView={() => {}} onNew={() => {}} typing={new Set(["ch_kai"])} />
             <div className="chat-main">
-              <ChannelHead channel={shroud} meId={ME.id} people={[ADA, KAI, NOA]} online={[KAI.id]} pinned={[ROOT]} onTopic={() => {}} onStar={() => {}} onNotify={() => {}} onExport={() => {}} canAdmin onArchive={() => {}} onLeave={() => {}} />
+              <ChannelHead channel={shroud} meId={ME.id} people={[ADA, KAI, NOA]} online={[KAI.id]} pinned={[ROOT]} onTopic={() => {}} onStar={() => {}} onNotify={() => {}} onListener={FLOWFORM ? undefined : async () => {}} listenerOptions={["Claude", "Shiba"]} onExport={() => {}} canAdmin onArchive={() => {}} onLeave={() => {}} />
               <Timeline items={items} me={ME} actions={NOOP} srcOf={srcOf} intro={<ChannelIntro c={shroud} meId={ME.id} />} onRetry={() => {}} onDiscard={() => {}} />
               <div className="chat-main-foot">
                 <Composer
                   channel="ch_shroud"
+                  listener={shroud.me?.listener}
                   placeholder="Message #fan-shroud"
                   people={[ADA, KAI, NOA]}
                   agents={[{ name: "Wren" }]}
@@ -203,6 +208,15 @@ export function ChatFormDemo() {
           </div>
         </div>
       </div>
+      {!FLOWFORM && <>
+        <TeamChoiceDemo />
+        <GatherDesign />
+        <div>
+          <p className="chat-demo-cap">Preview a grid link in the conversation</p>
+          <GridReference place={{ board: "studio", object: "design", label: "Design notes" }} onOpen={() => {}}
+            sample={{ kind: "note", name: "Design notes", text: "The inlet clears the fan. Leave 2 mm for the gasket.", at: 0 }} />
+        </div>
+      </>}
       <ShareDemo />
       <MediaDemo />
       <ChatServerDemo />
@@ -230,6 +244,12 @@ export function ChatServerDemo() {
         <p className="chat-demo-cap">A chat server · sign in</p>
         <div className="chat-server-demo-card">
           <ChatSignInView server={chatServerName(FORM_CHAT_SERVER.origin)} config={{ google: true, devLogin: false, app: true }} onGoogle={noop} onSettings={noop} />
+        </div>
+      </div>
+      <div>
+        <p className="chat-demo-cap">A chat server · sign in, on a computer with several browser profiles</p>
+        <div className="chat-server-demo-card" data-design-chat-profiles>
+          <ChatSignInView server={chatServerName(FORM_CHAT_SERVER.origin)} config={{ google: true, devLogin: false, app: true }} profiles={DEMO_PROFILES} onGoogle={noop} onSettings={noop} />
         </div>
       </div>
       <div>

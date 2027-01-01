@@ -18,15 +18,14 @@ import {
   CITY_WAYS,
   cityAge,
   cityAt,
-  cityFriends,
   cityGoods,
   cityWorks,
   inPolygon,
   partAt,
+  standingOf, TOWN_WORKS,
   uid,
   type City,
   type CityBuilding,
-  type CityMemoryKind,
   type CityWay,
   type Pt,
 } from "@foundation/protocol";
@@ -38,25 +37,31 @@ import { usePosted } from "../lib/posted";
 import { getState, type PanelMeta } from "../state/store";
 import { toast, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
-import { useCity, useWays, type WayOut } from "./cities";
+import { CitySide, count, HoverName, list } from "./CitySide";
+import { reachOfTown, useCity, useWays, type WayOut } from "./cities";
 import { CityPlate, type Look, type PlateHandle } from "./CityPlate";
 import { lens } from "./draw";
 import type { Standing } from "./scene3d";
 import { stillMotion } from "./life";
 import { planCity } from "./plan";
+import { TownPlate } from "./town/TownPlate";
+import { holdShots } from "./town/shot";
+import { TownWithin } from "./town/TownView";
 import "./city.css";
 
-const list = (l: string[]) => (l.length < 2 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`);
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function CityBody({ panel }: { panel: PanelMeta }) {
   const city = useCity(panel.id);
   const ways = useWays(panel.id);
   const full = useFullscreenCard() === panel.id;
   const viewer = useUi().role === "viewer";
+  // the grid is covered while a city is full screen: its towns wait to be drawn
+  useEffect(() => (full ? holdShots() : undefined), [full]);
   if (!city) return <div className="city-none">No city stands on this card.</div>;
+  // a city with a kind of work is a town (town/): the same card and the same day, drawn close enough to see who is in it
+  const Within = city.head.work ? TownWithin : CityWithin;
   return full ? (
-    <CityWithin city={city} name={panel.name} ways={ways} actions={viewer ? undefined : <CityActions card={panel.id} city={city} ways={ways} />} />
+    <Within city={city} name={panel.name} ways={ways} actions={viewer ? undefined : <CityActions card={panel.id} city={city} ways={ways} />} />
   ) : (
     <CityFace city={city} name={panel.name} ways={ways} onEnter={() => void toggleFullscreen(panel.id)} />
   );
@@ -66,13 +71,12 @@ export function CityBody({ panel }: { panel: PanelMeta }) {
 export function CityFace({ city, name, ways, onEnter }: { city: City; name: string; ways: readonly WayOut[]; onEnter?: () => void }) {
   const kinds = useMemo(() => ways.map((w) => w.way), [ways]);
   const goods = cityGoods(city);
-  return (
-    <div className="city-face">
-      <CityPlate city={city} ways={kinds} open>
+  const words = (
+      <>
         <div className="city-title">
           <b>{name}</b>
           <span>
-            {cityAge(city)}
+            {city.head.work ? `${standingOf(city, reachOfTown(city, ways.length)).name}${city.head.work === "capital" ? "" : ` of ${TOWN_WORKS[city.head.work].label.toLowerCase()}`}` : cityAge(city)}
             {city.citizens.length > 0 && ` · ${count(city.citizens.length, "citizen")}`}
             {goods.makes.length > 0 && ` · makes ${list(goods.makes)}`}
           </span>
@@ -83,14 +87,23 @@ export function CityFace({ city, name, ways, onEnter }: { city: City; name: stri
             Go in
           </button>
         )}
-      </CityPlate>
+      </>
+  );
+  return (
+    <div className="city-face">
+      {city.head.work ? (
+        <TownPlate city={city}>{words}</TownPlate>
+      ) : (
+        <CityPlate city={city} ways={kinds} open>
+          {words}
+        </CityPlate>
+      )}
     </div>
   );
 }
 
 /** as close as it goes: pixels to a metre */
 const NEAREST = 6;
-const MEMORY: Record<CityMemoryKind, string> = { work: "Work", made: "Made", friend: "Friends", thought: "Thought" };
 
 /** the landmark under a point: its roof as it is drawn, leaning from the middle of the view, or its foot */
 function landmarkAt(city: City, p: Pt, v: Look): CityBuilding | null {
@@ -219,9 +232,7 @@ export function CityWithin({ city: whole, name, ways, actions, startIn = false }
         {look && <CityPlate ref={plate} city={city} ways={kinds} view={look} names={!inside} />}
         {inside && look && <CityInside city={city} from={look} onVisit={visit} onPick={(b) => goTo(b)} />}
         {hover && !inside && hover.b.id !== picked && (
-          <span className="city-hover" style={{ transform: `translate(${hover.x}px, ${hover.y}px)` }}>
-            {hover.b.name}
-          </span>
+          <HoverName {...hover} />
         )}
         <div className="city-bar" role="group" aria-label="How to look at it">
           <button type="button" className={inside ? "" : "is-on"} aria-pressed={!inside} onClick={() => setInside(false)}>
@@ -326,112 +337,6 @@ function CityInside({ city, from, onVisit, onPick }: { city: City; from: Look; o
   );
 }
 
-function CitySide({ city, name, ways, actions, onGo }: { city: City; name: string; ways: readonly WayOut[]; actions?: React.ReactNode; onGo: (b: CityBuilding) => void }) {
-  const [of, setOf] = useState<string | null>(null);
-  const names = useMemo(() => new Map(city.citizens.map((c) => [c.id, c.name])), [city.citizens]);
-  const who = (id: string) => names.get(id) ?? "someone who left";
-  const friends = useMemo(() => cityFriends(city), [city]);
-  const goods = cityGoods(city);
-  const short = goods.needs.filter((g) => !goods.makes.includes(g));
-  // two ways to one city carry the one trade
-  const towards = [...new Set(ways.map((w) => w.to))].map((to) => ({ w: ways.find((w) => w.to === to)!, by: ways.filter((w) => w.to === to).map((w) => w.way) }));
-  const memories = (of ? city.memories.filter((m) => m.of === of || m.with?.includes(of)) : city.memories).slice(-60).reverse();
-  return (
-    <aside className="city-side" aria-label={`About ${name}`}>
-      <header>
-        <h2>{name}</h2>
-        <p className="city-dim">
-          {cityAge(city)}, founded by {city.head.by.name} {agoWords(city.head.at)}
-        </p>
-        {city.head.story && <p>{city.head.story}</p>}
-      </header>
-      {actions}
-      <section>
-        <h3>Citizens</h3>
-        {!city.citizens.length && <p className="city-dim">Nobody lives here yet.</p>}
-        {city.citizens.map((c) => {
-          const home = city.buildings.find((b) => b.id === c.home);
-          const pals = friends.filter((f) => f.a === c.id || f.b === c.id).map((f) => who(f.a === c.id ? f.b : f.a));
-          const made = city.buildings.filter((b) => b.by.citizen === c.id).length;
-          return (
-            <button key={c.id} type="button" className={`city-citizen${of === c.id ? " is-on" : ""}`} aria-pressed={of === c.id} onClick={() => setOf(of === c.id ? null : c.id)}>
-              <i aria-hidden />
-              <span>
-                <b>{c.name}</b>
-                {c.calling && <em>{c.calling}</em>}
-                <small>
-                  {[made ? `raised ${count(made, "building")}` : "", home ? `lives at ${home.name}` : "", pals.length ? `friends with ${list(pals)}` : "", c.claimed ? "connected agent" : ""].filter(Boolean).join(" · ")}
-                </small>
-              </span>
-            </button>
-          );
-        })}
-      </section>
-      {city.customs.length > 0 && (
-        <section>
-          <h3>Customs</h3>
-          {city.customs.map((u) => (
-            <div key={u.id} className="city-custom">
-              <b>{u.name}</b>
-              <p>{u.text}</p>
-              <small>{u.keptBy.length > 1 ? `Kept by ${list(u.keptBy.map(who))}` : `Proposed by ${u.by.name}`}</small>
-            </div>
-          ))}
-        </section>
-      )}
-      <section>
-        <h3>{of ? `What ${who(of)} remembers` : "Memories"}</h3>
-        {!memories.length && <p className="city-dim">Nothing kept yet.</p>}
-        {memories.map((m) => {
-          const place = city.buildings.find((b) => b.id === m.place);
-          return (
-            <div key={m.id} className="city-memory" data-kind={m.kind}>
-              <small>
-                {MEMORY[m.kind]} · {who(m.of)}
-                {m.with?.length ? ` with ${list(m.with.map(who))}` : ""} · {agoWords(m.at)}
-              </small>
-              <p>{m.text}</p>
-              {place && (
-                <button type="button" className="city-link" onClick={() => onGo(place)}>
-                  {place.name}
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </section>
-      <section>
-        <h3>Trade</h3>
-        <p className="city-dim">
-          {goods.makes.length ? `Makes ${list(goods.makes)}.` : "Makes nothing to send yet."} {short.length ? `Needs ${list(short)}.` : ""}
-        </p>
-        {towards.map(({ w, by }) => (
-          <div key={w.to} className="city-way">
-            <b>{w.name}</b>
-            <small>
-              {list(by.map((x, i) => (i ? CITY_WAY_WORDS[x].toLowerCase() : CITY_WAY_WORDS[x])))}
-              {w.sends.length ? ` · sends ${list(w.sends)}` : ""}
-              {w.receives.length ? ` · receives ${list(w.receives)}` : ""}
-              {!w.sends.length && !w.receives.length ? " · nothing either needs yet" : ""}
-            </small>
-          </div>
-        ))}
-      </section>
-      {city.buildings.length > 0 && (
-        <section>
-          <h3>Landmarks</h3>
-          {city.buildings.map((b) => (
-            <button key={b.id} type="button" className="city-place" onClick={() => onGo(b)}>
-              <span>{b.name}</span>
-              <small>{CITY_BUILDINGS[b.kind].label}</small>
-            </button>
-          ))}
-        </section>
-      )}
-    </aside>
-  );
-}
-
 // ---------- what a person can do ----------
 
 interface Day {
@@ -515,7 +420,10 @@ function CityActions({ card, city, ways }: { card: string; city: City; ways: rea
           </button>
           <small className="city-dim">
             {goes.length ? `Starts ${count(goes.length, "agent run")}: ${list(goes.map((g) => g.name))}, each on its own model.` : "Nobody here can work yet. Settle an agent that sits on a council of this grid."}
-            {answer?.plan.rests.map((r) => ` ${r.name} rests: ${r.why}.`)}
+            {[...new Set(answer?.plan.rests.map((r) => r.why))].map((why) => {
+              const who = answer!.plan.rests.filter((r) => r.why === why).map((r) => r.name);
+              return ` ${list(who)} ${who.length > 1 ? "rest" : "rests"}: ${why}.`;
+            })}
           </small>
           {answer?.day?.ended && (
             <small className="city-dim">

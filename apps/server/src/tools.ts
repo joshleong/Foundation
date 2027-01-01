@@ -33,6 +33,13 @@ import {
   MACHINE_DISTROS,
   noteTextOf,
   cadNotesOf,
+  dropVectors,
+  TABLE_LONG,
+  TABLE_SHOWN,
+  VECTOR_ART,
+  setVectorNodes,
+  vectorNodesOf,
+  withVectorFiles,
   dropCadNotes,
   setCadNote,
   pilePictures,
@@ -119,6 +126,7 @@ import { columnTools, placeSection } from "./columntools.ts";
 import { loopTools, readLoop } from "./looptools.ts";
 import { shapeTools } from "./shapetools.ts";
 import { cutTools, moveCutFrom } from "./cuttools.ts";
+import { vectorTools } from "./vectortools.ts";
 import { chartTools } from "./charttools.ts";
 import { formToolTools } from "./formtooltools.ts";
 import { reviewTools } from "./reviews.ts";
@@ -307,6 +315,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   review: [REVIEW_W, REVIEW_H],
   checklist: [CHECKLIST_W, CHECKLIST_H],
   city: [CITY_CARD_W, CITY_CARD_H],
+  vector: [VECTOR_ART.w, VECTOR_ART.h],
 };
 
 function sectionOrCreate(doc: Y.Doc, section?: string) {
@@ -416,7 +425,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; chart?: PanelDoc["chart"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"] },
+  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; chart?: PanelDoc["chart"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"]; art?: PanelDoc["art"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -444,6 +453,7 @@ export function addPanel(
       tool: p.tool,
       review: p.review,
       checks: p.checks,
+      art: p.art,
       connector: p.connector,
       channel: p.channel,
       fileId: p.fileId,
@@ -865,6 +875,7 @@ export const TOOLS: BoardTool[] = [
         m.noteText.delete(id);
         m.huddles.delete(id);
         dropCadNotes(doc, id);
+        dropVectors(doc, id);
         for (const [lid, l] of m.links.entries()) if (l.from.panel === id || l.to.panel === id) m.links.delete(lid);
       });
       touch(ctx, undefined, `removed a card`);
@@ -888,7 +899,7 @@ export const TOOLS: BoardTool[] = [
         const m = boardMaps(doc);
         const o = m.objects.get(id);
         if (!o) throw new Error(`no card ${id} on this board. read_board lists them.`);
-        if (o.kind === "panel" && !["file", "link", "app", "chart"].includes(o.panel)) throw new Error(`“${o.name}” is a live ${o.panel} card: it can't be copied. Add another one instead.`);
+        if (o.kind === "panel" && !["file", "link", "app", "chart", "vector"].includes(o.panel)) throw new Error(`“${o.name}” is a live ${o.panel} card: it can't be copied. Add another one instead.`);
         if (o.kind !== "media" && o.kind !== "note" && o.kind !== "table" && o.kind !== "panel") throw new Error(`a ${o.kind} card can't be copied`);
         const sec = section ? cardSection(doc, section) : m.sections.get(o.sectionId);
         if (!sec) throw new Error("its section is gone");
@@ -920,6 +931,7 @@ export const TOOLS: BoardTool[] = [
           m.objects.set(nid, copy);
           if (o.kind === "note") setNoteText(doc, nid, noteTextOf(doc, o));
           for (const n of cadNotesOf(doc, o.id)) setCadNote(doc, nid, n);
+          if (o.kind === "panel" && o.panel === "vector") setVectorNodes(doc, nid, vectorNodesOf(doc, o.id));
           if (o.kind === "table") setTableCells(doc, nid, tableCellsOf(doc, o.id));
           ids.push(nid);
         }
@@ -1013,6 +1025,7 @@ export const TOOLS: BoardTool[] = [
       const cells = card.kind === "table" ? tableCellsOf(from, id) : undefined;
       // a voice clip on a drawn note is a file too: the other board gets its own record of it
       const drawn = cadNotesOf(from, id).map((n) => (n.voice ? { ...n, voice: { ...n.voice, fileId: shareFileWith(n.voice.fileId, to_board, ctx.userId) } } : n));
+      const shapes = card.kind === "panel" && card.panel === "vector" ? withVectorFiles(vectorNodesOf(from, id), (f) => shareFileWith(f, to_board, ctx.userId)) : undefined;
       // its file goes with it: the other board gets its own record of the same bytes
       const moved = { ...shareLoopWith(card, to_board, ctx.userId) } as typeof card & { src?: string; fileId?: string; sourceTableId?: string | null };
       if (card.kind === "media") {
@@ -1035,6 +1048,7 @@ export const TOOLS: BoardTool[] = [
         m.objects.set(id, next);
         if (text !== undefined) setNoteText(doc, id, text);
         for (const n of drawn) setCadNote(doc, id, n);
+        if (shapes) setVectorNodes(doc, id, shapes);
         if (cells) {
           tableCellMap(doc, id);
           setTableCells(doc, id, cells);
@@ -1048,6 +1062,7 @@ export const TOOLS: BoardTool[] = [
         m.noteText.delete(id);
         m.cells.delete(id);
         dropCadNotes(doc, id);
+        dropVectors(doc, id);
         for (const [lid, l] of m.links.entries()) if (l.from.panel === id || l.to.panel === id) m.links.delete(lid);
         for (const s of m.sections.values()) if (s.host === id) m.sections.set(s.id, { ...s, host: undefined });
         for (const o of m.objects.values()) if (o.kind === "map" && o.sourceTableId === id) m.objects.set(o.id, { ...o, sourceTableId: null });
@@ -2171,7 +2186,7 @@ export const TOOLS: BoardTool[] = [
         const cols = Math.max(columns.length, ...rows.map((r) => r.length), rows.length ? 1 : 3);
         const by = madeBy(ctx) ?? (ctx.person ? ctx.actor : undefined);
         const copiedFrom = source ? { label: source.label, ...(source.url ? { url: source.url } : {}), ...(source.card ? { card: source.card } : {}), ...(by ? { by } : {}), at: Date.now() } : undefined;
-        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: rows.length ? rows.length + 1 : 6, ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}), ...(folded ? { folded } : {}) };
+        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: rows.length ? rows.length + 1 : 6, ...(rows.length > TABLE_LONG ? { showRows: TABLE_SHOWN } : {}), ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}), ...(folded ? { folded } : {}) };
         const raw: Record<string, string> = {};
         columns.forEach((c, i) => c && (raw[`${i},0`] = c));
         rows.forEach((r, ri) => r.forEach((v, ci) => v !== null && v !== "" && (raw[`${ci},${ri + 1}`] = String(v))));
@@ -2433,6 +2448,8 @@ export const TOOLS: BoardTool[] = [
   ...loopTools({ touch }),
   // charts (charttools.ts): a table on the grid drawn as a graph
   ...chartTools({ addPanel, touch }),
+  // drawings (vectortools.ts): shapes, paths, text and pictures a person or an agent edits
+  ...vectorTools({ addPanel, touch }),
   ...formToolTools({ addPanel, touch }),
   // review films from Creation (reviews.ts): the card, its timed notes and their statuses
   ...reviewTools({ addPanel, touch }),

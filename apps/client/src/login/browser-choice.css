@@ -1,0 +1,93 @@
+/* Which browser profile to sign in with (login/BrowserChoice.tsx): rows on one sheet of paper, hairlines between. */
+.browser-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.browser-choice-ask {
+  margin: 0;
+  color: var(--color-mist);
+  font: 500 var(--text-13) / 1.4 var(--font-sans);
+}
+.browser-choice ul {
+  margin: 0;
+  padding: 0;
+  max-height: min(312px, 46vh);
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pane);
+  background: var(--color-abyss);
+  box-shadow: var(--shadow-lift);
+}
+.browser-choice li + li {
+  border-top: 1px solid var(--color-line);
+}
+.browser-choice li button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--color-frost);
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .browser-choice li button:hover {
+    background: var(--color-carrier-faint);
+  }
+}
+.browser-choice li button:active .browser-choice-face {
+  transform: scale(0.94);
+}
+.browser-choice li button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--radius-pane);
+}
+.browser-choice li button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.browser-choice-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  background: var(--color-carrier);
+  color: var(--color-frost);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+.browser-choice-words {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.browser-choice-words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-choice-words strong {
+  font: 600 var(--text-13) / 1.35 var(--font-sans);
+}
+.browser-choice-words span {
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.35 var(--font-sans);
+}
+.browser-choice-note {
+  flex: none;
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1.2 var(--font-sans);
+}
+.browser-choice-more {
+  display: flex;
+  justify-content: space-between;
+}

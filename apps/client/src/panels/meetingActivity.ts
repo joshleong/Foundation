@@ -19,6 +19,17 @@ export function agentActivity(member: Pick<PostedAgent, "alias" | "name" | "id">
   return { active: true, detail: "Working on this Grid", action };
 }
 
+/** where someone is, as far as this person may see: `unknown` is not a guess that they are away */
+export type Presence = "here" | "online" | "offline" | "unknown";
+export const PRESENCE: Record<Presence, string> = { here: "On this Grid", online: "Online, not on this Grid", offline: "Offline", unknown: "Status unknown" };
+
+/** `online` is null until ChatForm says who is; `here` only holds who the server lets this person see on the grid */
+export function presenceOf(id: string, online: readonly string[] | null, here: readonly Pick<WherePerson, "id">[]): Presence {
+  if (!online) return "unknown";
+  if (!online.includes(id)) return "offline";
+  return here.some(p => p.id === id) ? "here" : "online";
+}
+
 export type InviteRow = PingRow & { active?: boolean; zone?: string };
 
 export function inviteActivity(row: PingRow, online: readonly string[], here: readonly Pick<WherePerson, "id">[],

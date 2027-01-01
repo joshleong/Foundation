@@ -8,7 +8,8 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/
 import { durations, easings, springs } from "@foundation/ui";
 import type { ReachTold } from "@foundation/protocol";
 import { Together, TogetherSeat, type Standing } from "../panels/Together";
-import { rememberInvite, useInvites } from "../panels/invites";
+import type { Arrangement } from "../panels/ring";
+import { rememberInvite, takeBack, useInvites } from "../panels/invites";
 import { askIn, useReach } from "../chat/reach";
 import { InviteByMail } from "./InviteByMail";
 import { standingOf } from "../panels/inviteLogic";
@@ -19,7 +20,7 @@ import { getState, requestSnap } from "../state/store";
 import { toast } from "../state/ui";
 import { useActiveBoard } from "./Presence";
 import { useGridOffsets } from "../lib/gridOffset";
-import { inviteActivity, type InviteRow } from "../panels/meetingActivity";
+import { inviteActivity, presenceOf, PRESENCE, type InviteRow, type Presence } from "../panels/meetingActivity";
 import { goChat, goGrid, placeOf as placeOfHash } from "../lib/place";
 import { boardName, placeOf, type ChatPlace } from "../chat/chatDrop";
 import { useChat } from "../chat/model";
@@ -96,7 +97,11 @@ export interface TrayInvite {
   standing(id: string): Standing;
   /** how their invitation reached them, once the server says */
   told?(id: string): ReachTold["state"] | undefined;
+  /** whether they are on this grid, online or away, from what this person may already see */
+  presence?(id: string): Presence;
   onInvite(r: PingRow): void;
+  /** someone I invited, pressed again: the invitation is taken back */
+  onTakeBack(r: PingRow): void;
   /** someone who has never opened Foundation, by their address: only where this server can send email */
   onMail?(email: string, once: string): Promise<unknown>;
 }
@@ -274,9 +279,10 @@ export function CallTray(p: CallTrayProps) {
 
 /**
  * Who stands at a huddle: you, whoever is in it, then the people you could invite, in one row (panels/Together.tsx).
- * Someone to invite is not coloured in until they are pointed at; the press invites them, and nothing else does.
+ * Someone to invite is not coloured in until they are pointed at; the press invites them, and nothing else does. The next
+ * press takes it back.
  */
-export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, wrap, children }: {
+export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, wrap, ring, children }: {
   me?: string;
   inCall?: TrayPerson[];
   invite: CallTrayProps["invite"];
@@ -285,33 +291,42 @@ export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, w
   /** how many more seats the children add (an agent each) */
   more?: number;
   wrap?: boolean;
+  /** the places round a tall card's edges: you, then the added seats, then the people take them in that order */
+  ring?: Arrangement;
   children?: ReactNode;
 }) {
   const rows = invite && typeof invite !== "string" ? invite.rows : [];
   const looks = togetherLooks([...(me ? [me] : []), ...inCall.map(p => p.name), ...rows.map(r => r.name)]);
   let at = 0;
+  const spots = ring?.kind === "ring" ? ring.spots : undefined;
+  const spot = (person: number) => spots?.[person < (me ? 1 : 0) ? 0 : person + more];
   return <>
     {typeof invite === "string" && <span className="huddle-tray-note">{invite}</span>}
-    <Together label={label} size={size} count={looks.length + more} wrap={wrap}>
-      {me && <TogetherSeat name={me} label="You" look={looks[at++]} on />}
-      {inCall.map(who => <TogetherSeat key={who.id ?? who.name} name={who.name} look={looks[at++]} on standing="here" />)}
+    <Together label={label} size={size} count={looks.length + more} wrap={wrap} ring={ring}>
+      {me && <TogetherSeat name={me} label="You" spot={spot(0)} look={looks[at++]} on />}
+      {inCall.map(who => <TogetherSeat key={who.id ?? who.name} name={who.name} spot={spot(at)} look={looks[at++]} on standing="here" />)}
       {invite && typeof invite !== "string" && rows.map(r => {
         const standing = invite.standing(r.id);
-        // someone who can't now may be asked again; anyone already asked is not asked twice
+        // someone who can't now may be asked again; a press on someone already asked takes it back
         const open = standing === "invite" || standing === "declined";
+        const back = standing === "invited" || standing === "accepted";
         const told = standing === "invited" ? invite.told?.(r.id) : undefined;
         const detail = r.detail.replace(/^worked here /, "Here ") + (r.zone ? " · " + r.zone : "");
-        return <TogetherSeat key={r.id} name={r.name} look={looks[at++]} on={!open} standing={standing} word={told && told !== "waiting" && told !== "none" ? TOLD[told] : undefined}
+        const presence = invite.presence?.(r.id);
+        const whereabouts = presence && (presence === "offline" || presence === "unknown") ? " · " + PRESENCE[presence] : "";
+        return <TogetherSeat key={r.id} name={r.name} spot={spot(at)} presence={presence} look={looks[at++]} on={!open} standing={standing} word={told && told !== "waiting" && told !== "none" ? TOLD[told] : undefined}
           press={{
             label: SAID[standing](r.name),
-            tip: standing === "invited" ? "Invited: " + r.name + " " + (told ? TOLD_TIP[told] : "has a ping that links here, and hasn't answered yet")
+            tip: (standing === "invited" ? "Invited: " + r.name + " " + (told ? TOLD_TIP[told] : "has a ping that links here, and hasn't answered yet")
               : standing === "accepted" ? r.name + " said they're coming"
               : standing === "sending" ? "Inviting " + r.name
-              : (standing === "declined" ? r.name + " can't now · Ask again" : "Invite " + r.name) + " via ChatForm" + (r.detail === "in ChatForm" ? "" : " · " + detail),
-            description: detail,
-            disabled: !open,
+              : (standing === "declined" ? r.name + " can't now · Ask again" : "Invite " + r.name) + " via ChatForm" + (r.detail === "in ChatForm" ? "" : " · " + detail) + whereabouts)
+              + (back ? " · Press to un-invite" + (told === "mail" ? " (the email stays sent)" : "") : ""),
+            description: detail + whereabouts + (back ? " · Press to un-invite" : ""),
+            disabled: !open && !back,
+            back,
             busy: standing === "sending",
-            onPress: () => invite.onInvite(r),
+            onPress: () => (back ? invite.onTakeBack(r) : invite.onInvite(r)),
             data: { "data-huddle-invite": r.id, "data-active": r.active ? "" : undefined },
           }} />;
       })}
@@ -490,12 +505,14 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
 }
 
 /** whom to offer: a grid's huddle only (a channel's already sees it), and only while its card is on the grid in view */
-export function useInvite(grid: string, portal: string, inCall: string[], channel = false): TrayInvite | string | null {
+export function useInvite(grid: string, portal: string, inCall: string[], channel = false, most?: number): TrayInvite | string | null {
   const s = useChat();
   const where = useWhereabouts();
   const invites = useInvites(grid, portal, s.me?.id);
   const mails = useReach().view?.mail.state === "ready";
   const [pending, setPending] = useState<Set<string>>(() => new Set());
+  /** when each of my invitations went out from here: the second half of a double press doesn't take it back */
+  const landed = useRef(new Map<string, number>());
   const active = useActiveBoard();
   const board = active?.boardId;
   const card = getState().panels[portal];
@@ -519,8 +536,9 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
     return inviteRows(
       groups.map((g) => ({ ...g, rows: g.rows.filter(reachable) })),
       inCall,
+      most,
     ).map(row => inviteActivity(row, online, here.people, offsets));
-  }, [active, place?.board, place?.object, s.me?.id, s.status, s.people, s.online, where, offsets, inCall.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, place?.board, place?.object, s.me?.id, s.status, s.people, s.online, where, offsets, inCall.join("|"), most]); // eslint-disable-line react-hooks/exhaustive-deps
   if (channel || card?.meeting?.private) return null;
   if (!place) return "Back on its grid to invite people";
   if (!s.me || s.status === "signin" || s.status === "off") return "Sign in to ChatForm to invite people";
@@ -530,6 +548,8 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
     rows,
     standing: (id) => standingOf(invites(id), pending.has(id)),
     told: (id) => invites(id)?.told,
+    // the same two lists the rows are made of: nothing more is asked about anyone
+    presence: (id) => presenceOf(id, s.status === "live" ? s.online : null, offsets ? othersOn(where, place.board, s.me!.id).people : []),
     onMail: mails ? (email, once) => askIn({ email, board: grid, object: portal, once }) : undefined,
     onInvite: (r) => {
       const now = standingOf(invites(r.id), pending.has(r.id));
@@ -538,6 +558,7 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
       sendPing(r, { ...place, label: card?.name || "a huddle" }).then(
         (message) => {
           rememberInvite(grid, portal, r, message);
+          landed.current.set(r.id, performance.now());
           toast("Invited " + r.name + " through ChatForm", "ok");
         },
         (e: Error) => toast(e.message, "bad"),
@@ -547,5 +568,10 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
         return next;
       }));
     },
+    onTakeBack: (r) => {
+      if (performance.now() - (landed.current.get(r.id) ?? -Infinity) < DOUBLE_MS) return;
+      takeBack(grid, portal, r.id).then(() => toast(r.name + " is no longer invited", "ok"), (e: Error) => toast(e.message, "bad"));
+    },
   };
 }
+const DOUBLE_MS = 700;

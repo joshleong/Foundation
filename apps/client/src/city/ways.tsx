@@ -1,16 +1,18 @@
 /**
- * A way between two cities: a highway with its traffic, a railway with its train, a flight as an arc over whatever
+ * A way between two cities: a plain road and the driverless pods on it, a railway with its train, a flight as an arc over whatever
  * lies between. It leaves each city where that city's own road or line runs off its ground, or from its airfield, so
- * the two plates join up; with a card in between it takes the wire's ordinary route (AgentLayer PortWires). Move a
- * city and its roads follow. A way is as wide as the roads it joins, at the size its cities stand on the grid.
+ * the two plates join up, and where two ways cross one goes over the other (routes.ts layAll). Between two towns it is
+ * drawn as solid as they are (town/WayPlates.tsx): what is here is its line, for the pointer and until that picture is there. Move a city and its roads follow. A way is as wide as the roads it joins, at the size its cities stand on the grid.
  */
 import { useSyncExternalStore } from "react";
-import { boardMaps, CITY_H, CITY_W, CITY_WAY_WORDS, type City, type CityWay, type LinkDoc } from "@foundation/protocol";
+import { boardMaps, CITY_WAY_WORDS, deepOf, ROAD, spursOf, type City, type CityWay, type LinkDoc } from "@foundation/protocol";
 import { useActiveBoard } from "../shell/Presence";
-import type { WireRoute } from "../shell/routeRegistry";
 import { getState, objectWorldRect } from "../state/store";
 import { cityNowOn, wayOn } from "./cities";
-import { lay, type Box } from "./routes";
+import { INNER, layAll, lengthOn, shown, type Box, type Laid, type Way } from "./routes";
+import { netsOf } from "./town/between";
+import { setNets } from "./town/nets";
+import { barrier, barriersOf, onlyRuns, railOf, reachOf, setHolds, setRun } from "./town/traffic";
 
 /** what runs on each way: how many at most, how far apart, how fast (as drawn; a road's are scaled to its cities) */
 const TRAFFIC: Record<CityWay, { n: number; gap: number; speed: number }> = { highway: { n: 14, gap: 70, speed: 34 }, rail: { n: 5, gap: 27, speed: 62 }, air: { n: 1, gap: 0, speed: 78 } };
@@ -18,7 +20,8 @@ const TRAFFIC: Record<CityWay, { n: number; gap: number; speed: number }> = { hi
 /** where a city's ground lies on the grid: all of it, as large as its place has room for (CityPlate, `open`). Where that
     place is under the card's edge is read once a size, from the card itself: the slot around it has no size of its own */
 const insets = new Map<string, { key: string; top: number }>();
-function plateBox(id: string, card: Box & { s: number }): Box {
+function plateBox(id: string, card: Box & { s: number }, city: City): Box {
+  const g = shown(city);
   const key = `${Math.round(card.w)}x${Math.round(card.h)}`;
   let had = insets.get(id);
   if (had?.key !== key) {
@@ -30,49 +33,116 @@ function plateBox(id: string, card: Box & { s: number }): Box {
   }
   const top = had.top * card.s;
   const h = card.h - top;
-  const k = Math.min(card.w / CITY_W, h / CITY_H);
-  return { x: card.x + (card.w - CITY_W * k) / 2, y: card.y + top + (h - CITY_H * k) / 2, w: CITY_W * k, h: CITY_H * k };
+  const k = Math.min(card.w / g.w, h / g.h);
+  return { x: card.x + (card.w - g.w * k) / 2, y: card.y + top + (h - g.h * k) / 2, w: g.w * k, h: g.h * k };
 }
-const kept = new Map<string, { key: string; at: number; a: City; b: City; route: WireRoute | null; k: number }>();
 /** its drawing, told how many pixels of the grid a metre of its cities is (city.css, --way-k) */
-function sized(g: SVGGElement | undefined, k: number) {
+function sized(g: SVGGElement, k: number) {
   const says = k.toFixed(3);
-  if (!g || g.dataset.metre === says) return;
+  if (g.dataset.metre === says) return;
   g.dataset.metre = says;
   g.style.setProperty("--way-k", says);
 }
-/** the way itself, or null while something stands between the two (it then takes the wire's route) */
-export function wayRoute(l: LinkDoc, way: CityWay, g?: SVGGElement): WireRoute | null {
+const kept: { key: string; stood: string; at: number; cities: unknown[]; all: Map<string, Laid> } = { key: "", stood: "", at: 0, cities: [], all: new Map() };
+/** what a way was last drawn as: its bridges and what it goes under are written once a change */
+const drawnAs = new WeakMap<SVGGElement, Laid>();
+/** every way on the grid as it runs now; one that is not here has its two ends on one another, and takes the wire's route */
+export function wayRoutes(links: readonly LinkDoc[], kinds: ReadonlyMap<string, CityWay>, drawings: ReadonlyMap<string, SVGGElement>): Map<string, Laid> {
   const st = getState();
-  const [pa, pb] = [st.panels[l.from.panel], st.panels[l.to.panel]];
-  const [ca, cb] = [cityNowOn(l.from.panel), cityNowOn(l.to.panel)];
-  const ra = pa && objectWorldRect(pa);
-  const rb = pb && objectWorldRect(pb);
-  if (!ra || !rb || !ca || !cb) return null;
-  const key = [way, ra.x, ra.y, ra.w, ra.h, rb.x, rb.y, rb.w, rb.h].map((n) => (typeof n === "number" ? n.toFixed(1) : n)).join();
+  const ends = links.flatMap((l) => {
+    const way = kinds.get(l.id);
+    const [pa, pb] = [st.panels[l.from.panel], st.panels[l.to.panel]];
+    const [ca, cb] = [cityNowOn(l.from.panel), cityNowOn(l.to.panel)];
+    const [ra, rb] = [pa && objectWorldRect(pa), pb && objectWorldRect(pb)];
+    return way && ra && rb && ca && cb ? [{ id: l.id, way, ra, rb, ca, cb }] : [];
+  });
+  const key = ends.map((e) => [e.id, e.way, ...[e.ra, e.rb].flatMap((r) => [r.x, r.y, r.w, r.h].map((n) => n.toFixed(1)))].join()).join(";");
+  const cities = ends.flatMap((e) => [e.ca, e.cb]);
   const now = performance.now();
-  const had = kept.get(l.id);
-  // what stands between is looked at again a couple of times a second; the two ends at every frame
-  if (had && had.key === key && had.a === ca && had.b === cb && now - had.at < 500) {
-    sized(g, had.k);
-    return had.route;
+  // what else stands on the grid is looked at again a couple of times a second; the towns at every frame
+  const same = kept.key === key && cities.length === kept.cities.length && cities.every((c, i) => c === kept.cities[i]);
+  if (same && now - kept.at < 500) return kept.all;
+  const ways: Way[] = ends.map((e) => ({ id: e.id, way: e.way, ca: e.ca, cb: e.cb, a: plateBox(e.ca.id, e.ra, e.ca), b: plateBox(e.cb.id, e.rb, e.cb) }));
+  const mine = new Set(ways.flatMap((w) => [w.ca.id, w.cb.id]));
+  const cards = [st.panels, st.notes, st.tables, st.media, st.maps].flatMap((m) => Object.values(m)).flatMap((o) => (mine.has(o.id) ? [] : (objectWorldRect(o) ?? [])));
+  const said = (r: Box) => [r.x, r.y, r.w, r.h].map(Math.round).join();
+  const stood = [...ways.flatMap((w) => [w.a, w.b]), ...cards].map(said).join(";");
+  const dressed = ways.every((w) => {
+    const g = drawings.get(w.id);
+    return !g || drawnAs.get(g) === kept.all.get(w.id);
+  });
+  if (same && dressed && stood === kept.stood) {
+    kept.at = now;
+    return kept.all;
   }
-  const [ba, bb] = [plateBox(pa.id, ra), plateBox(pb.id, rb)];
-  const k = Math.min(ba.w, bb.w) / CITY_W;
-  sized(g, k);
-  const route = lay(way, ba, bb, ca, cb, () =>
-    [st.panels, st.notes, st.tables, st.media, st.maps].flatMap((m) => Object.values(m)).flatMap((o) => (o.id === pa.id || o.id === pb.id ? [] : (objectWorldRect(o) ?? []))),
-  );
-  kept.set(l.id, { key, at: now, a: ca, b: cb, route, k });
-  return route;
+  const all = layAll(ways, cards);
+  const running = new Set<string>();
+  for (const w of ways) {
+    const g = drawings.get(w.id);
+    const laid = all.get(w.id);
+    const towns = Boolean(w.ca.head.work && w.cb.head.work);
+    // a way is as wide as the narrower end of it: 30 m of a city's ground, or a town's road
+    const k = Math.min(...[[w.a, w.ca] as const, [w.b, w.cb] as const].map(([box, c]) => (c.head.work && !towns ? ((box.w / shown(c).w) * ROAD.drive) / 30 : box.w / shown(c).w)));
+    const roads = [w.ca, w.cb].map((c) => spursOf(c.streets, deepOf(c)));
+    if (g) {
+      sized(g, k);
+      // kept off its classes, which are React's to write again
+      g.dataset.on = [towns && "town", towns && w.way === "highway" && roads.some((r) => !r.length) && "lane", laid?.route.ground && "ground"].filter(Boolean).join(" ");
+      if (laid) dress(g, laid);
+    }
+    if (!towns || !laid?.by || w.way === "air") continue;
+    // what runs on it has all of this before it: out of the one, over the ground between, into the other
+    const between = Math.round(lengthOn(laid.route.pts) / k);
+    if (w.way === "rail") {
+      const [ra, rb] = [railOf(w.ca, laid.by[0] as "e" | "w"), railOf(w.cb, laid.by[1] as "e" | "w")];
+      if (!ra || !rb) continue;
+      setRun(w.id, { way: "rail", run: { a: ra.length - INNER, between, b: rb.length - INNER }, from: w.ca.id, to: w.cb.id, by: laid.by });
+    } else {
+      const [sa, sb] = [roads[0].find((r) => r.key === laid.by![0]), roads[1].find((r) => r.key === laid.by![1])];
+      if (!sa || !sb) continue;
+      const run = { a: reachOf(sa, INNER), between, b: reachOf(sb, INNER) };
+      setRun(w.id, { way: "highway", run, from: w.ca.id, to: w.cb.id, by: laid.by });
+      // the barriers it meets, as far along as they stand
+      const far = run.a + run.between + run.b;
+      setHolds(w.id, [
+        ...barriersOf(w.ca).filter((b) => b.key === sa.key).map((b) => ({ s: run.a + INNER - b.s, shut: b.shut })),
+        ...barriersOf(w.cb).filter((b) => b.key === sb.key).map((b) => ({ s: far - (run.b + INNER - b.s), shut: b.shut })),
+        ...laid.level.map((x) => ({ s: run.a + x.s / k, shut: barrier({ key: w.id, s: 0, p: [0, 0], a: 0 }, x.near).shut })),
+      ]);
+    }
+    running.add(w.id);
+  }
+  onlyRuns(running);
+  setNets(netsOf(ways, all, cards));
+  Object.assign(kept, { key, stood, at: now, cities, all });
+  return all;
+}
+/** cut out of a way what it goes under */
+function dress(g: SVGGElement, laid: Laid) {
+  if (drawnAs.get(g) === laid) return;
+  drawnAs.set(g, laid);
+  const hole = g.querySelector<SVGPathElement>(".way-hole path");
+  const id = hole?.parentElement?.id;
+  if (!hole || !id) return;
+  const far = 1e6;
+  hole.setAttribute("d", laid.cut.length ? `M${-far} ${-far}H${far}V${far}H${-far}Z${laid.cut.map((r) => `M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z`).join("")}` : "");
+  for (const el of g.querySelectorAll(".way-art, .pipe-hit")) laid.cut.length ? el.setAttribute("clip-path", `url(#${id})`) : el.removeAttribute("clip-path");
 }
 
-export function WayArt({ way }: { way: CityWay }) {
+/** what a way is drawn of, the lowest first; between two towns all of it (city.css) */
+const PAVED: Record<CityWay, readonly string[]> = { highway: ["edge", "bed"], rail: ["edge", "bed", "line", "between"], air: ["edge", "bed", "line"] };
+export function WayArt({ way, id }: { way: CityWay; id: string }) {
   return (
     <>
-      <path className="way-edge" data-route />
-      <path className="way-bed" data-route />
-      <path className="way-line" data-route />
+      <clipPath className="way-hole" id={`way-hole-${id.replace(/[^\w-]/g, "_")}`}>
+        <path clipRule="evenodd" />
+      </clipPath>
+      <g className="way-art">
+      <g className="way-paved">
+        {PAVED[way].map((is) => (
+          <path key={is} className={`way-${is}`} data-route="ground" />
+        ))}
+      </g>
       {Array.from({ length: TRAFFIC[way].n }, (_, i) => (
         <g key={i} className="way-goes" data-goes={i} visibility="hidden">
           {way === "highway" ? (
@@ -88,6 +158,7 @@ export function WayArt({ way }: { way: CityWay }) {
           )}
         </g>
       ))}
+      </g>
     </>
   );
 }
@@ -97,7 +168,7 @@ const wrap = (t: number, n: number) => ((t % n) + n) % n;
 export function moveTraffic(g: SVGGElement, t: number) {
   const way = g.dataset.cityWay as CityWay | undefined;
   const line = g.querySelector<SVGPathElement>(".way-bed");
-  if (!way || !line?.getAttribute("d") || g.style.display === "none") return;
+  if (!way || !line?.getAttribute("d") || g.style.display === "none" || (way !== "air" && g.dataset.on?.includes("town"))) return;
   const len = line.getTotalLength();
   if (!len) return;
   const k = way === "air" ? 1 : 1.5 * (Number(g.dataset.metre) || 0.5);

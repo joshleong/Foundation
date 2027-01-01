@@ -119,6 +119,24 @@
   --color-people-4: #e48aa9;
   --color-people-5: #d9433f;
   --color-people-ink: #15142b;
+
+  /* the people of ChatForm (2026-12-31, Josh: "make the colors more primary again and keep the eyes black"): the coats of
+     a huddle's figures, the portrait choices and the mark. Red, yellow and blue first, five more between them, the same by
+     day and by night, and one black for every eye, mouth and head of hair. Presence keeps the people tokens */
+  --color-chat-blue: #2f74e6;
+  --color-chat-orange: #f6821f;
+  --color-chat-green: #24a65a;
+  --color-chat-yellow: #ffcd05;
+  --color-chat-pink: #f58fb5;
+  --color-chat-red: #e8392f;
+  --color-chat-sky: #63bdf2;
+  --color-chat-lime: #a6d234;
+  --color-chat-ink: #12110f;
+  /* its sign-in card: Josh's navy and gold (2026-12-30) */
+  --color-chat-navy: #002868;
+  --color-chat-ocean: #00539d;
+  --color-chat-gold: #ffc400;
+  --color-chat-paper: #f6f3ec;
   /* the light on them and the shade under it (2026-12-23), laid over any of the six */
   --color-people-shine: #ffffff;
   --color-people-shade: #15142b;
@@ -212,6 +230,34 @@
   --city-cloud: #ffffff;
   --city-citizen: #8f76ee;
   --city-citizen-ring: #ffffff;
+  /* a town (2026-12-30, city/town): paper and stone under one soft light; `sun` is the sun's share of it, `lit` its lamps,
+     `shade` how deep the ground's shade is. The ground itself has no colour: it is its section's */
+  --town-day-paper: #f7f6f3;
+  --town-day-stone: #d3d2cf;
+  --town-day-metal: #b9babc;
+  --town-day-frame: #75777a;
+  --town-day-dark: #5b5c5f;
+  --town-day-leaf: #a3a4a3;
+  --town-day-bark: #7d7c7a;
+  --town-day-person: #4e4f53;
+  --town-day-glass: #8b9094;
+  --town-day-lamp: #ffd9a0;
+  --town-day-sun: 0.56;
+  --town-day-lit: 0;
+  --town-day-shade: 1;
+  --town-night-paper: #74767f;
+  --town-night-stone: #5a5c64;
+  --town-night-metal: #7a7c85;
+  --town-night-frame: #232327;
+  --town-night-dark: #26262a;
+  --town-night-leaf: #4a5052;
+  --town-night-bark: #6a6b73;
+  --town-night-person: #c4c5cd;
+  --town-night-glass: #22252a;
+  --town-night-lamp: #ffdcb4;
+  --town-night-sun: 0.7;
+  --town-night-lit: 0.92;
+  --town-night-shade: 0.8;
 
   /* the vault's cards (2026-12-25, packages/vault): a wallet of dyed cards, the same by day and by night because they
      stand in the clipboard's dark room. Our own dyes, never a vendor's livery; white words are 4.5:1 on each */
@@ -400,6 +446,8 @@
   --glass-fill-quiet: color-mix(in srgb, var(--color-abyss) 48%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
   --glass-blur: blur(18px) saturate(1.4);
+  /* glass that takes the grid's paper for its colour (the top bar): saturated, the paper went yellow */
+  --glass-blur-paper: blur(18px);
   /* Keep card edges visible, with extra tint at night for white images behind light text. */
   --pane-fill: color-mix(in srgb, var(--color-void) calc(58% + var(--night-hard) * 8%), transparent);
   --pane-blur: blur(4px);
@@ -424,10 +472,16 @@
      and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section lifts on the same shadow. A tab and a plan card lie in
      the paper and can't come up off it: theirs is one hairline in ink (--ring-ink), never the accent. */
   --lift-picked: -2px;
-  /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
-     "bring up the card a little bit and focus on it for a moment when the mouse hovers over") */
   /* under the place a carried card will settle: wide, soft and low, so the paper there reads as already taking its weight */
   --shadow-place: inset 0 0 0 1.5px color-mix(in srgb, var(--color-pulse) 50%, transparent), 0 18px 30px -14px color-mix(in srgb, var(--color-room-shade) calc(30% + 34% * var(--night)), transparent), 0 4px 10px -4px color-mix(in srgb, var(--color-room-shade) calc(14% + 26% * var(--night)), transparent);
+  /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
+     "bring up the card a little bit and focus on it for a moment when the mouse hovers over") */
+  /* a hairline round a small picture or drawing, and the same inside an empty one: where a border would move what is in it */
+  /* a word said over a card, on a slip of its own */
+  --shadow-said: 0 0 0 var(--ring-w) var(--color-face-line), var(--shadow-sheet);
+  --shadow-line: 0 0 0 1px var(--color-line);
+  --shadow-line-strong: 0 0 0 1px var(--color-line-strong);
+  --shadow-line-in: inset 0 0 0 1px var(--color-line-strong);
   --shadow-hover: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 8%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--color-room-shade) calc(18% + 26% * var(--night)), transparent);
   --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
   /* and a faint light round it (2026-12-27, Josh: "gives a faint color around the object through a light or shadow"): the
@@ -456,6 +510,19 @@
   /* Grid card titles, floating tools and resize feedback. */
   --card-resize-glass: color-mix(in srgb, #9edaff calc(56% - 16% * var(--night)), transparent);
   --card-bar-h: 36px;
+  /* The slit and fine rim are the same on a picture and a note. Only pictures blur the content below. */
+  --pull-height: 9px;
+  --note-pull-width: calc(var(--space-7) + var(--space-6));
+  --pull-fill:
+    linear-gradient(
+      color-mix(in srgb, var(--color-room-shade) 30%, transparent) 0 1px,
+      color-mix(in srgb, var(--color-over-room) 55%, transparent) 1px 2px
+    ) center / 55% 2px no-repeat,
+    color-mix(in srgb, var(--color-over-room) 30%, transparent);
+  --shadow-pull:
+    inset 0 1px 0 color-mix(in srgb, var(--color-over-room) 70%, transparent),
+    0 0 0 0.5px color-mix(in srgb, var(--color-room-shade) 28%, transparent),
+    0 0.5px 1px color-mix(in srgb, var(--color-room-shade) 16%, transparent);
   --card-button: 30px;
   --card-tools-h: 40px;
   /* a card's tools reach this far past its right edge: the gap between two cards */
@@ -748,6 +815,23 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
 .f-tip.is-on {
   opacity: 1;
   translate: 0 0;
+}
+/* a tag over the bottom bar: a pill that comes up off its button */
+.f-tip.is-tag {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .f-tip.is-tag.is-on {
+    animation: tag-rise var(--dur-land) var(--ease-spring);
+  }
+}
+@keyframes tag-rise {
+  from {
+    transform: translateY(8px) scale(0.92);
+  }
 }
 .f-tip .f-kbd {
   border-color: color-mix(in srgb, var(--color-void) 25%, transparent);

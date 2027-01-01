@@ -66,7 +66,7 @@ for (const browserName of ["webkit", "chromium"] as const) {
         const names = await page.evaluate(() =>
           [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")].flatMap((sec) => {
             // the step's size (lib/farDetail.ts nameScale)
-            const k = Math.round(4 ** (Number(sec.dataset.farK ?? 0) / 12) * 100) / 100;
+            const k = Math.round(4 ** (Number(sec.dataset.farK ?? 0) / 24) * 100) / 100;
             const px = (el: Element, pseudo?: string) => parseFloat(getComputedStyle(el, pseudo).fontSize) / k;
             return [
               ...[...sec.querySelectorAll(".table-anchor:not(.is-pinned) .table-header[data-far-name]")].map((e) => ({ of: "table", k, px: px(e, "::after") })),

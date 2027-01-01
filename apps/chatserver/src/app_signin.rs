@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 
 use crate::{
     St,
-    auth::{User, bearer, cookie_value, create_session, google_person, google_url, html_escape, page_headers, page_with},
+    auth::{User, bearer, cookie_value, create_session, google_person, google_url, page_headers, page_with, quiet_page},
     error::{Result, http, not_found},
     util::{hash_token, now_ms, random_token},
 };
@@ -34,7 +34,7 @@ use crate::{
 pub const TTL_MS: i64 = 5 * 60_000;
 const CONFIRM_COOKIE: &str = "chatform_app_confirm";
 /// no 0/O, 1/I/L, 5/S or 2/Z to mix up when a code is read off one screen and checked on another
-const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRTUVWXY346789";
+pub const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRTUVWXY346789";
 /// attempts in flight at once; beginning is open to anyone who can reach the server, so it is bounded
 const MAX_OPEN: i64 = 500;
 
@@ -124,26 +124,7 @@ pub async fn google_done(st: &St, state: &str, code: Option<&str>, error: Option
 }
 
 fn confirm_page(user: &User, code: &str) -> Response {
-    let html = format!(
-        r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sign in an app? · ChatForm</title>
-<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f3ec;color:#201e19;font:15px/1.5 "Hanken Grotesk",system-ui,sans-serif}}
-@media (prefers-color-scheme:dark){{body{{background:#0a111f;color:#e6ecf7}}}}main{{max-width:460px;padding:32px}}
-h1{{font-size:28px;letter-spacing:-.02em;margin:0 0 8px}}p{{margin:0 0 12px}}.code{{font:600 32px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.12em;margin:16px 0}}
-form{{display:inline}}button{{font:inherit;padding:10px 18px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;margin:8px 8px 0 0}}
-button.yes{{background:#201e19;color:#f6f3ec}}@media (prefers-color-scheme:dark){{button.yes{{background:#e6ecf7;color:#0a111f}}}}</style></head>
-<body><main><h1>Sign in an app?</h1>
-<p>An app on a computer is asking to sign in to ChatForm as <strong>{name}</strong> ({email}).</p>
-<p>That app shows a code on its own screen. This is the code:</p>
-<div class="code">{code}</div>
-<p>Press <em>This is me</em> only if you started this sign-in and the app in front of you shows this same code. If someone sent you this link, press <em>Not me</em>.</p>
-<form method="post" action="/auth/app/confirm/yes"><button class="yes" type="submit">This is me, sign that app in</button></form>
-<form method="post" action="/auth/app/confirm/no"><button type="submit">Not me</button></form>
-</main></body></html>"#,
-        name = html_escape(&user.name),
-        email = html_escape(&user.email),
-        code = html_escape(code),
-    );
-    let mut res = (StatusCode::OK, html).into_response();
+    let mut res = (StatusCode::OK, crate::signin_page::ask(&user.name, &user.email, code)).into_response();
     page_headers(&mut res);
     res
 }
@@ -197,7 +178,7 @@ pub async fn confirm(State(st): State<St>, headers: HeaderMap, Path(answer): Pat
             .execute(&st.db)
             .await?;
         if done.rows_affected() == 1 {
-            page_with(StatusCode::OK, "Nothing was signed in", "That app was not signed in. If you didn't start this, someone may have sent you the link: you can ignore it.")
+            quiet_page("Nothing was signed in", "That app was not signed in. If you didn't start this, someone may have sent you the link: you can ignore it.")
         } else {
             page_with(StatusCode::BAD_REQUEST, "Sign-in expired", "That sign-in took too long or was already answered. Start again from the app.")
         }

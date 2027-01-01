@@ -7,6 +7,7 @@ body {
 }
 
 .boot {
+  position: relative;
   height: 100%;
   background: var(--color-void);
 }
@@ -2281,6 +2282,7 @@ body.is-presenting .empty-cell {
    It comes over everything while one of its wires is lit, picked or being drawn (.is-lifted), and the wires
    that aren't lit step back so the lit ones read alone. DESIGN §5.1.13 */
 .port-layer {
+  overflow: visible;
   position: absolute;
   left: 0;
   top: 0;
@@ -2326,8 +2328,8 @@ body.is-presenting .empty-cell {
 .pipe-fade stop.is-end {
   stop-opacity: 0.65;
 }
-.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over], [data-chain]) > :is(.pipe-trace, .pipe-terminal),
-.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over], [data-chain]) > .pipe-body > :is(.pipe-lane, .pipe-wire, .pipe-pulse) {
+.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over], [data-chain], [data-flowing]) > :is(.pipe-trace, .pipe-terminal),
+.pipe:not(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, .rebinding, [data-over], [data-chain], [data-flowing]) > .pipe-body > :is(.pipe-lane, .pipe-wire, .pipe-pulse) {
   display: none;
 }
 /* both ends stepped back for an expanded section: the wire steps back with them.
@@ -2343,7 +2345,7 @@ body.is-presenting .empty-cell {
     opacity: 1;
   }
 }
-.pipe:is(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, [data-over]) {
+.pipe:is(.is-hover, .is-selected, .is-picked, .is-sending, .is-lit, [data-over], [data-flowing]:not([data-chain])) {
   --pipe-opacity: 1;
 }
 /* the rest of a picked card's chain (WireLayer useChain): the whole way its data came and goes on to, fainter with each
@@ -2429,6 +2431,18 @@ body.is-presenting .empty-cell {
 .port-layer[data-far] .pipe-body,
 .port-layer[data-moving] .pipe-body {
   mask: none;
+}
+/* the line's data is drawn by shell/flowPlayer.ts while it plays (flow.css "Data in motion"): the older single line steps
+   out, and the road under it thins, so the light is what is read */
+.pipe[data-flowing] .pipe-body > .pipe-pulse {
+  display: none;
+}
+.pipe[data-flowing] .pipe-body > .pipe-wire {
+  stroke: color-mix(in srgb, var(--wire-tone) 45%, color-mix(in srgb, var(--color-frost) 26%, transparent));
+  stroke-width: 1.2;
+}
+.pipe[data-flowing] .pipe-body > .pipe-lane {
+  stroke: color-mix(in srgb, var(--color-frost) 5%, transparent);
 }
 @keyframes pipe-flow {
   from {
@@ -4023,6 +4037,37 @@ body.is-connecting .port-in.is-snap {
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
+/* the figure the code draws, the same one the browser's page draws beside it */
+.signin-code-figure {
+  align-self: flex-start;
+  width: min(100%, 176px);
+  margin-bottom: var(--space-4);
+  overflow: visible;
+}
+.signin-code-figure > circle {
+  fill: none;
+  stroke: var(--color-dim);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-dasharray: 0 1;
+}
+.signin-code-figure > .is-star {
+  fill: var(--color-pulse);
+  stroke: none;
+}
+.signin-code-figure > path {
+  fill: none;
+  stroke: var(--color-pulse);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: signin-figure var(--dur-rise) var(--ease-out-soft) both;
+}
+@keyframes signin-figure {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
 .signin-code-value {
   color: var(--color-frost);
   font: 600 var(--text-24) / 1.2 var(--font-code);
@@ -4049,6 +4094,56 @@ body.is-connecting .port-in.is-snap {
   font-size: var(--text-12);
   line-height: 1.45;
   text-wrap: pretty;
+}
+/* Foundation's own sign-in (login/ringField.ts): the form beside this year's ring, in the room's own light */
+.login-ring {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-behind);
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.login.is-ring {
+  isolation: isolate;
+  user-select: none;
+}
+.login.is-chat-login { overflow-y: auto; }
+.login.is-chat-login .login-form { padding-bottom: var(--space-5); }
+.login.is-ring.is-chat-login .login-or { align-self: center; }
+@media (max-height: 600px) {
+  .login.is-chat-login .gather-people { width: min(100%, 200px); }
+}
+.login.is-ring[data-ring-held],
+.login.is-ring[data-ring-held] .login-ring {
+  cursor: grabbing;
+}
+.login.is-ring .login-title {
+  margin-bottom: var(--space-6);
+  font-size: var(--text-40);
+}
+.login.is-ring .login-btn:not(.login-go) {
+  height: 44px;
+  border-color: transparent;
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+  font-size: var(--text-14);
+}
+@media (hover: hover) {
+  .login.is-ring .login-btn:not(.login-go):hover {
+    background: var(--color-volt);
+  }
+}
+.login.is-ring .login-or {
+  align-self: flex-start;
+  margin: 0;
+  padding-inline: 0;
+  min-height: var(--h-control);
+}
+.login-copy {
+  justify-content: center;
+  height: 40px;
 }
 .login-foot {
   position: absolute;
@@ -5244,6 +5339,9 @@ body.is-connecting .port-in.is-snap {
 
 /* Still views of the grid at 100%: same spacing and dot size as gl/background.ts. */
 .floor-demo,
+.section-lines-figure {
+  margin: 0;
+}
 .section-lines-demo,
 .crew-demo-board {
   background: radial-gradient(circle, var(--color-line) 0.45px, transparent 1.05px) 0 0 / 28px 28px var(--color-void);
@@ -6747,7 +6845,10 @@ html[data-theme="room"] .tool-frame.is-themed {
    paper (a wash hid the cards, the mask again by another name): the grid shows through whole, only blurred, as the open
    tab did (2026-12-09). One backdrop-filter for the bar: the open tab no longer has its own (a filter on the bar makes
    it the tab's backdrop root, so the tab's would see only the bar). A phone's bar stays on the paper (phone.css). */
+/* (2026-12-31, Josh: "it's glass lighter and more of the color of the grid": a light wash of the grid's own paper, and
+   no saturation, which turned the paper yellow. What passes under it still shows, softly.) */
 :root:not([data-theme="room"]):not([data-floor]) .top-bar {
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: color-mix(in srgb, var(--color-void) 46%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur-paper);
+  backdrop-filter: var(--glass-blur-paper);
 }

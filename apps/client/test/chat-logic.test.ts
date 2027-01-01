@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ChatChannelView, ChatMessage, ChatParty } from "@foundation/protocol";
+import { chatListenerQuestion, type ChatChannelView, type ChatMessage, type ChatParty } from "@foundation/protocol";
 import {
   applyCompletion,
   applyFormat,
@@ -43,6 +43,14 @@ function msg(author: ChatParty, at: number, extra: Partial<ChatMessage> = {}): C
   n++;
   return { id: `m_${n}`, channel: "ch_1", seq: n, author, type: "text", text: `hello ${n}`, root: null, createdAt: at, editedAt: null, deletedAt: null, files: [], reactions: [], replyCount: 0, lastReplyAt: null, pinned: false, mentions: [], ...extra };
 }
+
+test("the listener takes a final question mark, except when someone is addressed", () => {
+  assert.equal(chatListenerQuestion("What changed?  "), true);
+  assert.equal(chatListenerQuestion("どうですか？"), true);
+  for (const line of ["", "See you soon.", "Ready? Great.", "@kai ready?", "@shiba ready?", "@here ready?", "@unknown ready?"]) {
+    assert.equal(chatListenerQuestion(line), false, line);
+  }
+});
 
 test("a run from one author within five minutes is drawn as one; anyone else, a gap, a day or a card breaks it", () => {
   const a1 = msg(ADA, T0);

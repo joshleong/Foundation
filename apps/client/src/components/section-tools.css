@@ -628,3 +628,94 @@ body.is-connecting .section-foot,
     font-size: 0;
   }
 }
+
+/* ==== What the section opens into, on its face (2026-12-28, SectionTools.tsx SectionRun): its neuron view, an app, a VM.
+   Three quiet presses in one run, then the switch of modes, then the menu; a hairline between each kind. ==== */
+.sec-run {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-right: var(--space-3);
+  margin-right: var(--space-3);
+  border-right: 1px solid var(--color-line);
+}
+.sec-run-tool {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--color-mist);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .sec-run-tool:hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--color-frost);
+  }
+}
+.sec-run-tool.is-on {
+  background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  color: var(--color-frost);
+}
+.sec-run-tool:active { transform: scale(0.95); }
+.sec-run-tool:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+/* looking back, nothing is started from the past */
+body.is-looking-back .sec-run-tool[data-tool] {
+  pointer-events: none;
+  opacity: 0.35;
+}
+/* the switch: its picks are 24 px in a 28 px track, as tall as the presses beside it and 7 px clear of the row above and
+   below (2026-12-27, Josh: "a little smaller and provide more padding from the top and bottom"), and each has as much
+   room before its model as after its word (the model's own margin counts) */
+.sec-face-lay.has-art {
+  gap: var(--space-1);
+  margin-right: var(--space-3);
+  padding: var(--space-1);
+}
+.has-art > .sec-face-lay-opt {
+  height: 24px;
+  gap: var(--space-2);
+  padding: 0 var(--space-5) 0 var(--space-4);
+}
+@container sechead (max-width: 860px) {
+  .sec-run-tool { padding: 0 var(--space-2); min-width: 28px; justify-content: center; }
+  .sec-run-tool > span:not(.sec-foot-glyph) { display: none; }
+}
+@container sechead (max-width: 700px) {
+  .has-art > .sec-face-lay-opt:not(.is-on) { padding: 0 var(--space-3); }
+  .has-art > .sec-face-lay-opt:not(.is-on) > span { display: none; }
+}
+/* a very narrow section keeps every press: its place and count give way first, then the word of the mode in force */
+@container sechead (max-width: 480px) {
+  .section-header > :is(.section-coords, .section-count) { display: none; }
+  .sec-run { padding-right: var(--space-2); margin-right: var(--space-2); gap: 0; }
+  .sec-face-lay.has-art { margin-right: 0; }
+  .has-art > .sec-face-lay-opt,
+  .has-art > .sec-face-lay-opt:not(.is-on) { padding: 0 var(--space-2); }
+}
+@container sechead (max-width: 400px) {
+  .has-art > .sec-face-lay-opt.is-on > span { display: none; }
+}
+/* narrower than all of it: the menu keeps its place inside the edge, and what the section opens into is on the bar's
+   right-click (sectionMenu.ts); then its clock goes, which is on the head too; then, in half of the least a drag
+   leaves (420 px), the two modes not in force, which the right-click has */
+@container sechead (max-width: 340px) {
+  .sec-run:has([data-tool]) { display: none; }
+}
+@container sechead (max-width: 240px) {
+  .section-header > .sec-time-head:not(.is-on) { display: none; }
+}
+@container sechead (max-width: 180px) {
+  .has-art > .sec-face-lay-opt:not(.is-on) { display: none; }
+}

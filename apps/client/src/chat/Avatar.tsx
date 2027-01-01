@@ -1,11 +1,18 @@
 /**
- * Who spoke, as a face. A person: their initials on their own colour, round. An agent: the character it
+ * Who spoke, as a face. A person: their profile picture or initials. An agent: the character it
  * wears (Settings → Avatars; the roster) standing behind a violet baseline, chest up, no disc and no ring,
  * or the ✦ on that line when it wears none; under 20 px the ✦ on the agent tint (AgentFigure.tsx). A
  * ghost (someone on the far side of a bridge): their picture when the service gave one, else the
  * service's monogram on the panel well. A presence dot when it's asked for.
  */
 
+import { useSyncExternalStore } from "react";
+import { FLOWFORM } from "../backend/line";
+import { useFace } from "../lib/faces";
+import { getChat, subscribeChat } from "./model";
+import { Portrait } from "./GatherArt";
+import { usePortraitChoice } from "./portraitChoice";
+import { portraitSource, readLook } from "./gatherLook";
 import type { ChatParty, ChatService } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
 import { initials } from "../shell/Presence";
@@ -26,12 +33,33 @@ export function PartyAvatar({ party, size = 32, online }: { party: ChatParty; si
       </span>
     );
   }
+  const letters = (size < 24 ? initials(party.name).slice(0, 1) : initials(party.name)) || "?";
   return (
     <span className="chat-avatar is-person" style={{ ...style, background: party.color || undefined }} aria-hidden>
-      {(size < 24 ? initials(party.name).slice(0, 1) : initials(party.name)) || "?"}
+      {FLOWFORM ? letters : <PersonFace id={party.id} size={size} letters={letters} />}
       {dot}
     </span>
   );
+}
+
+type FaceProps = { id: string; size: number; letters: string };
+
+function PersonFace(props: FaceProps) {
+  const source = useSyncExternalStore(subscribeChat, () => portraitSource(getChat(), props.id));
+  if (source === "foundation") return <FoundationFace {...props} />;
+  if (source === "device") return <DeviceFace {...props} />;
+  return props.letters;
+}
+
+function FoundationFace({ id, size, letters }: FaceProps) {
+  const face = useFace(id);
+  const src = useFileSrc(face?.photo, !!face?.photo, { width: size * 3 });
+  return src ? <img src={src} alt="" draggable={false} /> : letters;
+}
+
+function DeviceFace({ id, size, letters }: FaceProps) {
+  const look = readLook(usePortraitChoice(id));
+  return look ? <Portrait look={look} size={size} /> : letters;
 }
 
 /** an agent is never a disc (2026-11-20): its figure cut by a baseline, or under 20 px the ✦ on its tint (AgentFigure.tsx) */

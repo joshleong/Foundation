@@ -24,13 +24,15 @@ import { activeBoard, onBoardChange, type BoardSync, type NoteCaret } from "../s
 import { getUi, toast } from "../state/ui";
 
 import { ObjectFrame } from "./ObjectFrame";
-import { FlipGlyph } from "./MediaView";
+import { StackIndex } from "./StackIndex";
+import { EditHint } from "./EditHint";
+import { useEnterToEdit } from "../lib/enterToEdit";
 import { stackDropFor } from "../lib/stackDrop";
-import { pileUnderNote } from "../lib/notePile";
+import { pileUnderNote, placeInPile } from "../lib/notePile";
 import "./note-pile.css";
 import type { CaretSource, NoteEditorHandle } from "./noteEditor";
 import { countRender } from "../state/renders";
-import { RichNote } from "./RichText";
+import { RichNote, writeInNote } from "./RichText";
 import { useNotePage } from "../notes/noteSync";
 import { loadGrids, openGrid, useGrids } from "../lib/grids";
 import { api } from "../lib/api";
@@ -110,17 +112,21 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
   const dropOnto = useMemo(() => (canWrite && !FLOWFORM ? stackDropFor(note.id) : undefined), [note.id, canWrite]);
   const turn = (step: number) => turnPile(note.id, step);
   usePileKeys(isActive && canWrite && pile.length > 0, turn);
+  const onTop = useStoreSlice((st) => (pile.length ? placeInPile([note.id, ...pile].map((id) => ({ id, bornAt: st.notes[id]?.bornAt }))) : 0));
+  // picked up by its words, written in with a double-click or Enter (the Beta line writes with one press, as it did)
+  const picks = canWrite && !FLOWFORM && !source;
+  useEnterToEdit(picks && isActive, () => void writeInNote(document.querySelector(`.frame-card:has(> .frame-body [data-rich-note="${CSS.escape(note.id)}"])`)));
 
   const moreItems = (): MenuItem[] => [
     ...(canWrite && pile.length
       ? [
           { icon: "⇱", label: "Take this note off", action: () => void liftOffPile(note.id) },
-          { icon: "⊞", label: `Spread the pile out (${pile.length + 1})`, action: () => spreadPile(note.id) },
+          { mark: "spread" as const, icon: "⊞", label: `Spread the pile out (${pile.length + 1})`, action: () => spreadPile(note.id) },
           { divider: true as const },
         ]
       : []),
     ...(canWrite ? [{
-      face: <BareGlyph off={!!note.bare} />,
+      ...(FLOWFORM ? { face: <BareGlyph off={!!note.bare} /> } : { mark: note.bare ? ("showBack" as const) : ("hideBack" as const) }),
       label: note.bare ? "Show the background" : "Hide the background",
       action: () => setNoteBare(note.id, !note.bare),
     }] : []),
@@ -143,6 +149,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
   const answer = FLOWFORM || source || note.ref ? null : readingOf(note.text);
   const reading = useStoreSlice((st) => answer !== null && Object.values(st.links).some((l) => l.to.panel === note.id));
 
+  const pageReadOnlyNote = !!note.ref && pageReadOnly;
   const placeholder = (note as { placeholder?: Placeholder }).placeholder;
   return (
     <ObjectFrame
@@ -161,9 +168,8 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       primary={
         <>
           {canWrite && pile.length > 0 && (
-            <button type="button" className="note-pile-count" data-pile-count={pile.length + 1} aria-label={`A pile of ${pile.length + 1} notes: turn to the next`} data-tip="Turn to the next (→)" onClick={() => turn(1)}>
-              <FlipGlyph />
-              <b>{pile.length + 1}</b>
+            <button type="button" className="stack-turn" data-pile-count={pile.length + 1} aria-label={`Note ${onTop + 1} of ${pile.length + 1}: turn to the next`} data-tip="Turn to the next (→)" onClick={() => turn(1)}>
+              <StackIndex at={onTop} total={pile.length + 1} />
             </button>
           )}
           {canWrite && !source && (!note.ref || !pageReadOnly) && <FormatToggle onOpen={writeIn} />}
@@ -171,10 +177,18 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       }
       dropOnto={dropOnto}
       behind={pile.length > 0 && <NotePile ids={pile} />}
+      peel={canWrite && !FLOWFORM && pile.length > 0 ? { label: "Take this note off: drag it off the pile", hint: "Drag off the pile", off: () => void liftOffPile(note.id) } : undefined}
+      grabFace={picks}
+      onOpen={picks ? (e) => void writeInNote(e.currentTarget, e) : undefined}
       onRename={rename}
       data={paper ? { "card-paper": paper } : undefined}
       bodyClass="note-body"
-      overlay={<ChannelNubs id={note.id} />}
+      overlay={
+        <>
+          <ChannelNubs id={note.id} />
+          {picks && !pageReadOnlyNote && <EditHint />}
+        </>
+      }
       // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a
       // grayed-out note that says "To be implemented"; its original data stays on the card (protocol schema7.ts)
       cardClass={"note-card" + (note.bare ? " is-bare" : "") + (note.ref ? " is-page" : "") + (placeholder ? " is-tbi" : "")}
@@ -368,7 +382,9 @@ function boardCarets(board: BoardSync, noteId: string): CaretSource {
 
 /** the caret into a note's words, at their end, if it isn't there already (opening the formatting shows it there) */
 function writeIn(button: HTMLElement) {
-  const words = button.closest(".frame-card")?.querySelector<HTMLElement>(".rich-text[contenteditable=\"true\"]");
+  const card = button.closest(".frame-card");
+  if (writeInNote(card)) return;
+  const words = card?.querySelector<HTMLElement>(".rich-text[contenteditable=\"true\"]");
   if (!words || words.contains(document.activeElement)) return;
   words.focus({ preventScroll: true });
   const sel = window.getSelection();

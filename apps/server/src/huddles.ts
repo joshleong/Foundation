@@ -493,6 +493,21 @@ function relayMedia(room: Room, conn: Conn, packet: unknown) {
   }
 }
 
+/** who each room had when it last settled, so its session records who came and went (the timeline reads it, docs/timeline.md) */
+const seated = new WeakMap<Room, { session: string; people: string[] }>();
+function comeAndGo(room: Room) {
+  const session = room.sessionId;
+  if (!session) return void seated.delete(room);
+  const people = peopleIn(room);
+  const last = seated.get(room);
+  // after a restart a session goes on: whoever is in it then is not said to have arrived again
+  const known = last?.session === session;
+  const was = known ? last.people : people;
+  for (const p of people) if (!was.includes(p)) logEvent(session, "join", p);
+  for (const p of was) if (!people.includes(p)) logEvent(session, "leave", p);
+  seated.set(room, { session, people });
+}
+
 /** the people in it now: one name per person, however many tabs they have open */
 function peopleIn(room: Room): string[] {
   return [...new Set([...room.conns.values()].filter((c) => c.sending).map((c) => c.user.name))];
@@ -556,6 +571,7 @@ function settle(room: Room) {
     endSession(room);
     next = { people: [], recording: null, lastEndedAt: Date.now() };
   }
+  comeAndGo(room);
   if (!hidden && JSON.stringify(prev) !== JSON.stringify(next)) {
     editBoard(room.boardId, "huddle", (doc) => {
       const cur = boardMaps(doc).objects.get(room.huddleId);
@@ -690,6 +706,7 @@ function settleChat(room: Room) {
     }, endGraceMs());
     room.endTimer.unref?.();
   }
+  comeAndGo(room);
   syncChat(room);
 }
 
@@ -1059,8 +1076,10 @@ export function huddleHistoryFor(reader: UserInfo, boardId: string, from: number
       `select at, section_id as section from huddle_events where session_id = ? and board_id = ?
         and type in ('start', 'section', 'placed') order by at, rowid`, s.id, boardId,
     );
+    const moves = all<{ n: number; at: number; type: "join" | "leave"; by: string }>(
+      "select rowid as n, at, type, by from huddle_events where session_id = ? and type in ('join', 'leave') and by is not null order by at, rowid limit 400", s.id);
     const lines = one<{ n: number }>("select count(*) as n from huddle_lines where session_id = ? and source != 'system' and not (source='speech' and trim(text)='[BLANK_AUDIO]')", s.id)?.n ?? 0;
-    return { id: s.id, portal: s.huddle_id, start: s.started_at, end: s.ended_at, people: JSON.parse(s.people_json) as string[], lines, visits, home: s.home };
+    return { id: s.id, portal: s.huddle_id, start: s.started_at, end: s.ended_at, people: JSON.parse(s.people_json) as string[], lines, visits, moves, home: s.home };
   });
 }
 

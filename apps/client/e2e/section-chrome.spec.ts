@@ -53,6 +53,18 @@ const openTools = async (id: string) => {
   await settle(page, 300);
 };
 /** split into two columns from the head (on a narrow section the shape tools fold under one button first) */
+/** a press on a section's bar beside its name: on its place, or where that is left out (far out, or narrow), on the strip that stays clear above its buttons */
+const pressBar = async (id: string, button: "left" | "right" = "left") => {
+  const place = card(id).locator(":scope > .section-header .section-coords");
+  if (await place.isVisible()) return place.click({ button });
+  const b = (await card(id).locator(":scope > .section-header").boundingBox())!;
+  await page.mouse.click(b.x + b.width * 0.6, b.y + 3, { button });
+};
+const pressBarShift = async (id: string) => {
+  await page.keyboard.down("Shift");
+  await pressBar(id);
+  await page.keyboard.up("Shift");
+};
 const splitCols = async (id: string) => {
   const btn = card(id).locator('.section-head [aria-label="Split into two columns"]');
   if (!(await btn.isVisible())) await card(id).locator(".section-head .sec-layout-more").click();
@@ -86,7 +98,8 @@ test("a section at rest is its panel and its name; rolled over, its place, count
       headVisible: cs(".section-head").visibility,
       headClip: cs(".section-head").clipPath,
       headInert: (el.querySelector(".section-head") as HTMLElement).inert,
-      footVisible: cs(".section-foot").visibility,
+      foot: el.querySelectorAll(".section-foot").length,
+      run: [...el.querySelectorAll(".section-header [data-sec-run] button")].map((b) => b.getAttribute("data-tool") ?? "neuron"),
       nameRowPaper: cs(".section-header").backgroundColor,
       menu: r("[data-sec-menu]"),
       archive: el.querySelectorAll("[data-sec-archive-rest]").length,
@@ -98,7 +111,9 @@ test("a section at rest is its panel and its name; rolled over, its place, count
   // away: clipped to nothing behind the panel's edge (above it, where it peeks from)
   expect(at.headClip).toMatch(/inset\(0px 0px 100%|inset\(100% 0px 0px/);
   expect(at.headInert).toBe(true);
-  expect(at.footVisible).toBe("hidden");
+  // 2026-12-28 (Josh: "bring up neuron view, or the option to load a full app or vm back to the top level again")
+  expect(at.foot).toBe(0);
+  expect(at.run).toEqual(["neuron", "app", "vm"]);
   expect(at.nameRowPaper).toBe("rgba(0, 0, 0, 0)");
   expect(at.expanded).toBe("false");
   // top right, at least 24 px to press (at the camera's scale)
@@ -166,14 +181,11 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
     const r = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
     return {
       headClip: cs(".section-head").clipPath,
-      footClip: cs(".section-foot").clipPath,
       headH: r(".section-head").height,
-      footH: r(".section-foot").height,
       nameTop: r(".section-header").top - el.getBoundingClientRect().top,
       add: el.querySelectorAll(".section-head .sec-add .sec-tool").length,
       marks: [...el.querySelectorAll(".section-head .sec-meta .section-rest > *")].map((m) => m.textContent?.trim()),
       ends: [...el.querySelectorAll(".section-head .sec-ends .sec-word")].map((m) => m.textContent?.trim()),
-      footTools: [...el.querySelectorAll(".section-foot .sec-foot-tool")].map((m) => m.getAttribute("data-tool")),
       inBar: [...el.querySelectorAll(".section-tools [data-tool]")].map((m) => m.getAttribute("data-tool")),
       press: r(".section-head .sec-tool").height,
       words: cs(".section-head .sec-word").fontSize,
@@ -181,17 +193,15 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
     };
   });
   expect(at.headClip).toBe("none");
-  expect(at.footClip).toBe("inset(0px)");
   expect(at.expanded).toBe("true");
-  // the foot is one row (48 px at the camera's scale), the head a ribbon of two (100; 2026-12-27, Josh: "give it a little
-  // more room, perhaps two rows"), and the face's edge moved in by it
-  expect(at.headH / at.footH).toBeCloseTo(100 / 48, 1);
+  // the head is a ribbon of two rows (100 px at the camera's scale, its tools 32; 2026-12-27, Josh: "give it a little more
+  // room, perhaps two rows"), and the face's edge moved in by it
+  expect(at.headH / at.press).toBeCloseTo(100 / 32, 1);
   expect(at.nameTop).toBeGreaterThan(at.headH * 0.8);
   expect(at.add).toBeGreaterThan(2);
   // its council and what flows in and out lead it, each a tile that says how much there is
   expect(at.marks).toEqual([expect.stringMatching(/^Council/), expect.stringMatching(/^In · out/)]);
   expect(at.ends).toEqual(["Archive", "Delete"]);
-  expect(at.footTools).toEqual(expect.arrayContaining(["vm", "app"]));
   expect(at.inBar).not.toContain("vm");
   expect(at.words).toBe("14px");
   // the section's rectangle and every neighbour's place are as they were
@@ -210,7 +220,7 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
   await closeTools(otherId);
   // Esc with the keyboard in it
   await openTools(id);
-  await card(id).locator(".section-head [data-sec-neuron]").focus();
+  await card(id).locator(".section-head [data-sec-archive]").focus();
   await page.keyboard.press("Escape");
   await expect(card(id)).toHaveAttribute("data-chrome", "rest");
   await expect(card(id).locator("[data-sec-menu]")).toBeFocused();
@@ -224,12 +234,11 @@ test("its menu pushes its head in, inside the panel, and what's on it zooms out 
   await openTools(id);
   const at = await card(id).evaluate((el) => {
     const r = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
-    return { card: el.getBoundingClientRect().toJSON(), head: r(".section-head").toJSON(), foot: r(".section-foot").toJSON(), scale: Number(getComputedStyle(el.querySelector(".section-body")!).scale) };
+    return { card: el.getBoundingClientRect().toJSON(), head: r(".section-head").toJSON(), scale: Number(getComputedStyle(el.querySelector(".section-body")!).scale) };
   });
   // 2026-12-10 (Josh: "should still be part of the larger section card … push back into the section"): nothing past
   // the panel's edges, and the paper zoomed out a little to the room left
   expect(at.head.top).toBeGreaterThanOrEqual(at.card.top - 2);
-  expect(at.foot.bottom).toBeLessThanOrEqual(at.card.bottom + 2);
   expect(at.scale).toBeLessThan(1);
   expect(at.scale).toBeGreaterThanOrEqual(0.98); // a little: never further than 98% (2026-12-10)
   await page.screenshot({ path: `${SHOTS}/02b_head-pushed-in-night.png` });
@@ -260,25 +269,26 @@ test("the name is edited in place: a click opens it, Enter keeps, Esc drops", as
   await expect(card(id).locator(".section-name")).toHaveText("Design");
 });
 
-test("the foot comes out with the head (from the menu) and holds a VM and an app", async () => {
+test("its neuron view, an app and a VM are one press each on its face; the VM's menu starts nothing by itself", async () => {
   await park();
-  await settle(page, 500);
   const box = await sectionBox(page, "Design");
-  const foot = card(box.id).locator(".section-foot");
-  await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
-  // the pointer on the section alone brings nothing out (2026-12-10: only its menu does)
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 60, { steps: 4 });
-  await settle(page, 600);
-  expect(await foot.evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
-  await openTools(box.id);
-  await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).clipPath)).toBe("inset(0px)");
-  await page.screenshot({ path: `${SHOTS}/04_foot-bar-night.png` });
-  await foot.locator('[data-tool="vm"]').click();
+  // close enough to read: zoomed far out a header is its name alone (far-detail.css)
+  await page.evaluate((id) => (window as unknown as { __foundation: { setState(x: object): void } }).__foundation.setState({ snapRequest: { kind: "section", id, nonce: Math.random() } }), box.id);
+  await settle(page, 1300);
+  const run = card(box.id).locator(".section-header [data-sec-run]");
+  await expect(card(box.id)).toHaveAttribute("data-chrome", "rest");
+  await run.locator('[data-tool="vm"]').click();
   await expect(page.locator(".vm-menu .vm-choice[data-vm]")).toHaveCount(4);
-  await page.screenshot({ path: `${SHOTS}/05_foot-vm-menu-night.png` });
+  expect(await state<number>("(s) => Object.values(s.panels).filter((p) => p.panel === 'machine').length")).toBe(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(".vm-menu")).toHaveCount(0);
-  await closeTools(box.id);
+  await expect(run.locator('[data-tool="vm"]')).toBeFocused();
+  await run.locator('[data-tool="app"]').click();
+  await expect(page.locator(".cmd")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".cmd")).toHaveCount(0);
+  await frame(page, "all");
+  await settle(page, 1000);
 });
 
 test("Archive takes a section off the grid with every card kept; the grid's ⓘ lists it and Restore brings it back", async () => {
@@ -336,8 +346,9 @@ test("over the bar the menu is the section's own; over the paper it is pages of 
   expect(fresh).toBeTruthy();
   await closeTools(design.id);
 
-  // the bar
-  await card(fresh).locator(".section-coords").click({ button: "right" });
+  // the bar, by its name: a section this narrow leaves its place out
+  await near(fresh);
+  await card(fresh).locator(".section-name").click({ button: "right" });
   const menu = page.locator(".context-menu");
   await expect(menu.getByRole("button", { name: /Rename/ })).toBeVisible();
   // its mode, the same three as on its face (2026-12-14: Grid, Flow, Free; they were Organized grid and Free-floating)
@@ -412,15 +423,15 @@ test("sections picked with Shift are merged from the bar or the right-click, car
   const cards = () => state<number>("(s) => [s.notes, s.tables, s.maps, s.media, s.panels].reduce((n, r) => n + Object.keys(r).length, 0)");
   const had = await cards();
   const count = (await sectionIds()).length;
-  await card(design.id).locator(".section-coords").click();
-  await card(fresh).locator(".section-coords").click({ modifiers: ["Shift"] });
+  await pressBar(design.id);
+  await pressBarShift(fresh);
   await expect(page.locator(".section-card.is-picked")).toHaveCount(2);
   const bar = page.locator("[data-picked-bar]");
   await expect(bar).toHaveAttribute("data-picked-bar", "2");
   await expect(bar.locator("[data-picked-merge]")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/11_two-picked-night.png` });
   // the right-click on one of them is theirs
-  await card(fresh).locator(".section-coords").click({ button: "right" });
+  await pressBar(fresh, "right");
   await expect(page.locator(".context-menu").getByRole("button", { name: /Merge 2/ })).toBeVisible();
   await expect(page.locator(".context-menu").getByRole("button", { name: /Split rows/ })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/12_picked-menu-night.png` });
@@ -445,8 +456,8 @@ test("sections picked with Shift are merged from the bar or the right-click, car
     return null;
   }`);
   if (far) {
-    await card(far[0]).locator(".section-coords").click();
-    await card(far[1]).locator(".section-coords").click({ modifiers: ["Shift"] });
+    await pressBar(far[0]);
+    await pressBarShift(far[1]);
     await expect(page.locator("[data-picked-why]")).toContainText("rectangle");
     await page.screenshot({ path: `${SHOTS}/13_no-rectangle-night.png` });
     await page.keyboard.press("Escape");

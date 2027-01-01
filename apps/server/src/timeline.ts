@@ -31,9 +31,12 @@ import {
   boardMaps,
   encodeTake,
   findSection,
+  roomOf,
+  sectionModeFrom,
   type CursorSample,
   type HistoryHead,
   type MediaNoteInfo,
+  type SectionMode,
   type TakeFrames,
   type TimelineActor,
   type TimelineChatMessageData,
@@ -163,7 +166,7 @@ export const HISTORY_CURSORS = 4000;
 export const DENSITY_STEPS = 240;
 
 const SPAN_KINDS = ["person.here", "agent.run", "terminal", "huddle"];
-const CHANGE_KINDS = ["card.add", "card.remove", "card.move", "card.place", "card.rename", "card.edit", "section.add", "section.remove", "section.rename", "section.move", "wire.add", "wire.remove", "note.audio", "note.video"];
+const CHANGE_KINDS = ["card.add", "card.remove", "card.move", "card.place", "card.rename", "card.edit", "section.add", "section.remove", "section.rename", "section.move", "section.mode", "section.resize", "section.archive", "section.restore", "card.pile", "card.unpile", "grid.track", "grid.resize", "wire.add", "wire.remove", "note.audio", "note.video"];
 
 // ---------- who did it ----------
 
@@ -352,12 +355,14 @@ export function endEvent(id: string | null | undefined, end = Date.now(), patch?
 // ---------- history: keeping it ----------
 
 interface Change {
-  t: "obj" | "sec" | "link" | "edit" | "asks";
+  t: "obj" | "sec" | "link" | "edit" | "asks" | "grid";
   action?: "add" | "update" | "delete";
   id: string;
   now?: unknown;
   was?: unknown;
   actor: Actor;
+  /** the transaction it was in: one act can touch many cards and sections (a pile turned, a row added) */
+  tx?: Y.Transaction;
   /** when it was seen (the quiet stretches are measured on this) */
   at: number;
   /** when it is on the timeline: its burst's time (flushLive) */
@@ -640,11 +645,12 @@ function watchDoc(l: Live) {
     const actor = actorOfOrigin(l.board, ev.transaction.origin);
     if (!actor) return;
     const at = Date.now();
-    for (const [id, ch] of ev.changes.keys) queue({ t, action: ch.action, id, now: map.get(id), was: ch.oldValue, actor, at });
+    for (const [id, ch] of ev.changes.keys) queue({ t, action: ch.action, id, now: map.get(id), was: ch.oldValue, actor, at, tx: ev.transaction });
   };
   const onSec = keyed("sec", m.sections as Y.Map<unknown>);
   const onObj = keyed("obj", m.objects as Y.Map<unknown>);
   const onLink = keyed("link", m.links as Y.Map<unknown>);
+  const onGrid = keyed("grid", m.grid as Y.Map<unknown>);
   // the machines' asks: only the server writes them (a socket's write is put back by boards.ts guardServerMaps)
   const onAsks = (ev: Y.YMapEvent<unknown>) => {
     const o = ev.transaction.origin;
@@ -670,6 +676,7 @@ function watchDoc(l: Live) {
   m.sections.observe(onSec as never);
   m.objects.observe(onObj as never);
   m.links.observe(onLink as never);
+  m.grid.observe(onGrid as never);
   m.machineAsks.observe(onAsks as never);
   m.noteText.observeDeep(onText as never);
   m.cells.observeDeep(onCells as never);
@@ -678,6 +685,7 @@ function watchDoc(l: Live) {
     m.sections.unobserve(onSec as never);
     m.objects.unobserve(onObj as never);
     m.links.unobserve(onLink as never);
+    m.grid.unobserve(onGrid as never);
     m.machineAsks.unobserve(onAsks as never);
     m.noteText.unobserveDeep(onText as never);
     m.cells.unobserveDeep(onCells as never);
@@ -734,10 +742,10 @@ const KIND_WORD: Record<string, string> = { note: "a note", table: "a table", ma
 const kindWord = (k: string) => KIND_WORD[k] ?? `a ${k} card`;
 const q = (s: unknown) => `“${clip(s, 60) || "untitled"}”`;
 /** what about a card counts as an edit of its settings (not where it sits, its size, its name or section) */
-const LAYOUT = new Set(["x", "y", "w", "h", "float", "cell", "bornAt", "name", "sectionId", "z"]);
-function settingsChanged(a: Record<string, unknown>, b: Record<string, unknown>) {
+const LAYOUT = new Set(["x", "y", "w", "h", "float", "cell", "bornAt", "name", "sectionId", "z", "under", "underAt", "flowAt", "modePlace"]);
+function settingsChanged(a: Record<string, unknown>, b: Record<string, unknown>, moded = false) {
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (LAYOUT.has(k)) continue;
+    if (LAYOUT.has(k) || (moded && (k === "side" || k === "free"))) continue;
     if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return true;
   }
   return false;
@@ -758,9 +766,28 @@ function eventsFromChanges(l: Live, changes: Change[]) {
   // (an agent's add_note writes the card, then its words), not an edit; what comes in a later burst is
   const born = new Set<string>();
   for (const c of changes) if (c.t === "obj" && c.action === "add") born.add(c.id);
+  const acts = new Map<Y.Transaction, Act>();
   for (const c of changes) {
+    if (!c.tx) continue;
+    let act = acts.get(c.tx);
+    if (!act) acts.set(c.tx, (act = { changes: [], said: new Set(), moded: new Set() }));
+    act.changes.push(c);
+  }
+  const read = new Set<Act>();
+  for (const c of changes) {
+    const act = c.tx && acts.get(c.tx);
+    // what one act did as a whole, before its parts: a pile's notes and a row's sections aren't each an event
+    if (act && !read.has(act)) {
+      read.add(act);
+      try {
+        actEvents(l, act, live, born);
+      } catch (e) {
+        console.error(`timeline: couldn't read an act: ${(e as Error).message}`);
+      }
+    }
+    if (c.t === "grid") continue;
     try {
-      eventFromChange(l, c, live, secName, quiet, born);
+      eventFromChange(l, c, live, secName, quiet, born, act);
     } catch (e) {
       // one malformed change costs its own event, never the burst's history or anyone else's events
       console.error(`timeline: couldn't read a change to ${clip(c.id, 60)}: ${(e as Error).message}`);
@@ -769,7 +796,7 @@ function eventsFromChanges(l: Live, changes: Change[]) {
   if (editSeen.size > 5000) for (const [k, t] of editSeen) if (Date.now() - t > quiet) editSeen.delete(k);
 }
 
-function eventFromChange(l: Live, c: Change, live: ReturnType<typeof boardMaps> | null, secName: (id: string | null) => string | undefined, quiet: number, born: Set<string> = new Set()) {
+function eventFromChange(l: Live, c: Change, live: ReturnType<typeof boardMaps> | null, secName: (id: string | null) => string | undefined, quiet: number, born: Set<string> = new Set(), act?: Act) {
   const a = named(c.actor);
   const ev = (e: Omit<NewEvent, "board" | "actor" | "at">) => insertEvent({ board: l.id, at: c.stamp ?? c.at, actor: a, ...e });
   const sn = (id: string | null) => {
@@ -786,12 +813,14 @@ function eventFromChange(l: Live, c: Change, live: ReturnType<typeof boardMaps> 
       ev({ section: was.section, kind: "card.remove", object: was.id, text: `removed ${kindWord(was.kind)} ${q(was.name)}`, data: { card: was.kind, name: was.name, ...sn(was.section) } });
     } else if (c.action === "update" && now && was) {
       const base = { card: now.kind, name: now.name };
+      // its section was set to another mode: every card in it is laid out again, and that is the one act
+      const moded = now.section !== null && now.section === was.section && !!act?.moded.has(now.section);
       if (now.section !== was.section) ev({ section: now.section, kind: "card.move", object: now.id, text: `moved ${q(now.name)} to ${q(secName(now.section) ?? "another section")}`, data: { ...base, from: was.section, ...sn(now.section) } });
       // dragged or resized inside its section: a person's or an agent's hand, not the server laying cards out
-      else if (a.kind !== "system" && !born.has(now.id) && placeChanged(now.raw, was.raw)) placeOnce(c, l.id, now, was, a);
+      else if (a.kind !== "system" && !born.has(now.id) && !moded && !act?.said.has(now.id) && placeChanged(now.raw, was.raw)) placeOnce(c, l.id, now, was, a);
       if (now.name !== was.name) ev({ section: now.section, kind: "card.rename", object: now.id, text: `renamed ${q(was.name)} to ${q(now.name)}`, data: { ...base, was: was.name } });
       if (now.note && !was.note) noteEvent(c, l.id, now, a, secName(now.section));
-      else if (a.kind !== "system" && !born.has(now.id) && settingsChanged(now.raw, was.raw)) editOnce(c, l.id, now, a, quiet);
+      else if (a.kind !== "system" && !born.has(now.id) && settingsChanged(now.raw, was.raw, moded)) editOnce(c, l.id, now, a, quiet);
     }
   } else if (c.t === "edit") {
     if (born.has(c.id)) return;
@@ -800,14 +829,19 @@ function eventFromChange(l: Live, c: Change, live: ReturnType<typeof boardMaps> 
   } else if (c.t === "sec") {
     const now = c.now === undefined ? null : sectionOf(c.id, c.now);
     const was = c.was === undefined ? null : sectionOf(c.id, c.was);
-    if (c.action === "add" && now) ev({ section: now.id, kind: "section.add", text: `added the section ${q(now.name)}`, data: { name: now.name } });
+    if (c.action === "add" && now) ev({ section: now.id, kind: "section.add", text: `added the section ${q(now.name)}`, data: { name: now.name, ...(act?.track ? { track: act.track } : {}) } });
     else if (c.action === "delete" && was) ev({ section: was.id, kind: "section.remove", text: `removed the section ${q(was.name)}`, data: { name: was.name } });
     else if (c.action === "update" && now && was) {
       if (now.name !== was.name) ev({ section: now.id, kind: "section.rename", text: `renamed the section ${q(was.name)} to ${q(now.name)}`, data: { name: now.name, was: was.name } });
       // the same span somewhere else (a resize or a split isn't a move)
       const span = (s: SectionView) => (s.c0 !== null && s.c1 !== null && s.r0 !== null && s.r1 !== null ? `${s.c1 - s.c0}x${s.r1 - s.r0}` : null);
       const moved = (now.c0 !== was.c0 || now.r0 !== was.r0) && span(now) !== null && span(now) === span(was);
-      if (moved) ev({ section: now.id, kind: "section.move", text: `moved the section ${q(now.name)}`, data: { name: now.name } });
+      if (moved && !act?.said.has(now.id)) ev({ section: now.id, kind: "section.move", text: `moved the section ${q(now.name)}`, data: { name: now.name } });
+      const mode = sectionModeFrom(c.now);
+      const had = sectionModeFrom(c.was);
+      if (mode !== had) ev({ section: now.id, kind: "section.mode", text: `set the section ${q(now.name)} to ${MODE_WORD[mode]}`, data: { name: now.name, mode, was: had } });
+      const off = rec(c.now)?.archived === true;
+      if (off !== (rec(c.was)?.archived === true)) ev({ section: now.id, kind: off ? "section.archive" : "section.restore", text: `${off ? "archived" : "brought back"} the section ${q(now.name)}`, data: { name: now.name } });
     }
   } else if (c.t === "link") {
     if (c.action === "update") return;
@@ -830,6 +864,134 @@ function eventFromChange(l: Live, c: Change, live: ReturnType<typeof boardMaps> 
       data: { from: fromId, to: toId, ...(fromPort ? { fromPort } : {}), ...(toPort ? { toPort } : {}), ...(label ? { label } : {}) },
     });
   } else if (c.t === "asks") askEvents(l, c, live);
+}
+
+const MODE_WORD: Record<SectionMode, string> = { grid: "Grid", flow: "Flow", free: "Free" };
+
+/** one transaction: all that one act changed together, and the cards and sections its own event already speaks for */
+interface Act {
+  changes: Change[];
+  said: Set<string>;
+  /** the sections it set to another mode */
+  moded: Set<string>;
+  /** a row or a column was made in it */
+  track?: "row" | "column";
+}
+
+function actEvents(l: Live, act: Act, live: ReturnType<typeof boardMaps> | null, born: Set<string>) {
+  for (const c of act.changes) if (c.t === "sec" && c.action === "update" && sectionModeFrom(c.now) !== sectionModeFrom(c.was)) act.moded.add(c.id);
+  pileEvents(l, act, live, born);
+  const tracks = act.changes.filter((c) => c.t === "grid" && c.id === "tracks").map((c) => ({ c, section: null as string | null, now: tracksOf(c.now), was: tracksOf(c.was) ?? (c.was === undefined ? ONE_CELL : null) }));
+  const secs = act.changes.filter((c) => c.t === "sec");
+  for (const c of secs) if (c.action === "update") tracks.push({ c, section: c.id, now: tracksOf(rec(c.now)?.grid), was: tracksOf(rec(c.was)?.grid) });
+  // sections that came, went, or took another place: the rest only made room for them
+  const structural = secs.some((c) => c.action !== "update" || (rec(c.now)?.archived === true) !== (rec(c.was)?.archived === true) || rec(c.now)?.parent !== rec(c.was)?.parent);
+  const cards = act.changes.some((c) => c.t === "obj");
+  let tracked = false;
+  for (const { c, section, now, was } of tracks) {
+    if (!now || !was) continue;
+    const where = section ? `the section ${q(rec(c.now)?.name)}` : "the grid";
+    const ev = (kind: string, text: string, track: string) => insertEvent({ board: l.id, at: c.stamp ?? c.at, actor: named(c.actor), section, kind, text, data: { track, ...(section ? { name: clip(rec(c.now)?.name, 200) } : {}) } });
+    const dr = now.rows.length - was.rows.length;
+    const dc = now.cols.length - was.cols.length;
+    if (was === ONE_CELL && !dr && !dc) continue;
+    if (dr || dc) {
+      tracked = true;
+      const track = dr ? "row" : "column";
+      const n = Math.abs(dr || dc);
+      if ((dr || dc) > 0) act.track = track;
+      if (!structural) ev("grid.track", `${(dr || dc) > 0 ? "added" : "removed"} ${n > 1 ? `${n} ${track}s` : `a ${track}`} ${(dr || dc) > 0 ? "to" : "from"} ${where}`, track);
+    } else if (!structural && !cards && c.actor.kind !== "system") {
+      // a size a window works out for itself comes with the cards it fits; an edge dragged comes alone
+      const what = now.room !== was.room ? "room" : now.rows.join() !== was.rows.join() ? "row" : now.cols.join() !== was.cols.join() ? "column" : null;
+      if (what && firstInAWhile(`${l.id}|${section}|${what}|${actorKey(c.actor)}`, c.at)) ev("grid.resize", what === "room" ? `changed the room between sections in ${where}` : `resized a ${what} of ${where}`, what);
+    }
+  }
+  if (structural || tracked) return;
+  // an edge between two sections moves both: the one that grew (or, alone, shrank) most is the one resized
+  let most: { c: Change; name: string; by: number } | null = null;
+  for (const c of secs) {
+    const now = sectionOf(c.id, c.now);
+    const was = sectionOf(c.id, c.was);
+    const area = (s: SectionView | null) => (s && s.c0 !== null && s.c1 !== null && s.r0 !== null && s.r1 !== null ? (s.c1 - s.c0 + 1) * (s.r1 - s.r0 + 1) : null);
+    const a = area(now);
+    const b = area(was);
+    if (a === null || b === null || a === b) continue;
+    if (!most || a - b > most.by) most = { c, name: now!.name, by: a - b };
+  }
+  if (!most || most.c.actor.kind === "system") return;
+  if (firstInAWhile(`${l.id}|${most.c.id}|span|${actorKey(most.c.actor)}`, most.c.at)) insertEvent({ board: l.id, at: most.c.stamp ?? most.c.at, actor: named(most.c.actor), section: most.c.id, kind: "section.resize", text: `resized the section ${q(most.name)}`, data: { name: most.name, by: most.by } });
+}
+
+/** a new grid that has written no tracks yet: one row, one column, of no known size */
+const ONE_CELL = { cols: [0], rows: [0], room: "close" };
+
+/** a grid's tracks as the timeline reads them (any device writes them) */
+function tracksOf(v: unknown): { cols: number[]; rows: number[]; room: string } | null {
+  const t = rec(v);
+  if (!t || !Array.isArray(t.cols) || !Array.isArray(t.rows)) return null;
+  const nums = (a: unknown[]) => a.slice(0, 500).map((n) => Math.round(numOf(n) ?? 0));
+  return { cols: nums(t.cols), rows: nums(t.rows), room: roomOf(t) };
+}
+
+/** true for the first of a stretch of the same act (dragging an edge writes many times) */
+function firstInAWhile(key: string, at: number): boolean {
+  const last = placeSeen.get(key);
+  placeSeen.set(key, at);
+  return last === undefined || at - last >= placeQuietMs();
+}
+
+/**
+ * Notes piled, a pile turned, one taken off, a pile spread (protocol NoteDoc.under: each note names the one on top).
+ * One act names many notes again; it is one event, about the note a person would say it was about.
+ */
+function pileEvents(l: Live, act: Act, live: ReturnType<typeof boardMaps> | null, born: Set<string>) {
+  const joined = new Map<string, CardView[]>();
+  const left = new Map<string, CardView[]>();
+  const passed = new Map<string, string>();
+  let first: Change | null = null;
+  for (const c of act.changes) {
+    if (c.t !== "obj" || c.action !== "update" || born.has(c.id)) continue;
+    const now = cardOf(c.id, c.now);
+    const was = cardOf(c.id, c.was);
+    if (!now || !was) continue;
+    const to = idOf(now.raw.under);
+    const from = idOf(was.raw.under);
+    if (to === from) continue;
+    first ??= c;
+    act.said.add(c.id);
+    if (to && from) passed.set(from, to);
+    else if (to) joined.set(to, [...(joined.get(to) ?? []), now]);
+    else left.set(from!, [...(left.get(from!) ?? []), now]);
+  }
+  if (!first) return;
+  const at = first.stamp ?? first.at;
+  const a = named(first.actor);
+  const card = (id: string) => cardOf(id, live?.objects.get(id));
+  const deleted = new Set(act.changes.filter((c) => c.t === "obj" && c.action === "delete").map((c) => c.id));
+  const say = (kind: string, o: CardView, text: string, how: string, count: number) => insertEvent({ board: l.id, at, actor: a, section: o.section, kind, object: o.id, text, data: { card: o.kind, name: o.name, how, count } });
+  const turnedOff = new Set<string>();
+  for (const [topId, notes] of joined) {
+    act.said.add(topId);
+    const top = card(topId);
+    if (!top) continue;
+    // the one on top was under one of these a moment ago: the pile was turned
+    const before = notes.find((n) => left.get(n.id)?.some((x) => x.id === topId));
+    if (before) {
+      turnedOff.add(before.id);
+      say("card.pile", top, `turned a pile to ${q(top.name)}`, "turn", notes.length);
+    } else say("card.pile", top, notes.length === 1 ? `put ${q(top.name)} on ${q(notes[0].name)}` : `put ${q(top.name)} on ${notes.length} notes`, "on", notes.length);
+  }
+  for (const [topId, notes] of left) {
+    act.said.add(topId);
+    // its top was removed: that is said already
+    if (turnedOff.has(topId) || deleted.has(topId)) continue;
+    const top = card(topId);
+    const heir = notes.length === 1 && passed.get(topId) === notes[0].id;
+    if (heir && top) say("card.unpile", top, `took ${q(top.name)} off its pile`, "off", 1);
+    else if (notes.length === 1) say("card.unpile", notes[0], `took ${q(notes[0].name)} off ${top ? q(top.name) : "its pile"}`, "off", 1);
+    else say("card.unpile", top ?? notes[0], `spread out a pile of ${notes.length + 1} notes`, "spread", notes.length + 1);
+  }
 }
 
 /** where a card sits and how big it is, inside its section (a move to another section is card.move); `cell` is its place in a Grid section */
@@ -1583,6 +1745,18 @@ function chatMessages(reader: UserInfo, boardId: string, doc: Y.Doc, from: numbe
   return out;
 }
 
+/** a huddle's comings and goings, without the ones a dropped connection makes (gone and back within the grace), nor everyone leaving as it ends */
+function comings<T extends { at: number; type: "join" | "leave"; by: string }>(moves: T[], end: number | null): T[] {
+  const drop = new Set<T>();
+  for (const [i, m] of moves.entries()) {
+    if (m.type !== "leave") continue;
+    const back = moves.slice(i + 1).find((x) => x.by === m.by);
+    if (back?.type === "join" && back.at - m.at < hereGraceMs()) drop.add(m).add(back);
+    else if (!back && end !== null && end - m.at < hereGraceMs()) drop.add(m);
+  }
+  return moves.filter((m) => !drop.has(m));
+}
+
 /** huddles held on this grid (its own huddle cards, or a channel's taken to it), as far as this reader may see each session */
 function huddleSpans(reader: UserInfo, boardId: string, doc: Y.Doc, from: number, to: number, under: Set<string> | null): TimelineEvent[] {
   const out: TimelineEvent[] = [];
@@ -1607,8 +1781,25 @@ function huddleSpans(reader: UserInfo, boardId: string, doc: Y.Doc, from: number
         actor: { kind: "person", name: s.people[0] ?? "Someone" },
         object: s.portal,
         text: s.lines ? `${who} · ${s.lines} transcript line${s.lines === 1 ? "" : "s"}` : who,
-        data: { transcriptLines: s.lines, startedAt: s.start, endedAt: s.end, ...(title ? { name: title } : {}) },
+        data: { transcriptLines: s.lines, startedAt: s.start, endedAt: s.end, people: s.people.slice(0, 40), ...(title ? { name: title } : {}) },
         ref: { type: "huddle", id: s.id },
+      });
+    }
+    // who came and went while it was on: read from its own record here, never copied, so its rules are the huddle's
+    for (const m of comings(s.moves, s.end)) {
+      if (m.at < from || m.at > to) continue;
+      const section = visits.findLast((v) => v.at <= m.at)?.section ?? first;
+      if (under && (!section || !under.has(section))) continue;
+      out.push({
+        id: `seat:${s.id}:${m.n}`,
+        board: boardId,
+        section,
+        at: m.at,
+        kind: m.type === "join" ? "huddle.join" : "huddle.leave",
+        actor: { kind: "person", name: m.by },
+        object: s.portal,
+        text: `${m.type === "join" ? "joined" : "left"} ${title ? `the huddle ${q(title)}` : "the huddle"}`,
+        ...(title ? { data: { name: title } } : {}),
       });
     }
   }

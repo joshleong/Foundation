@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { FLOWFORM } from "../backend/line";
 import { keys } from "../lib/keys";
 import { LINE, RIBBON, RIBBON_WORDS, foldTools, ribbonRooms, showsNames } from "../lib/toolFold";
 import { openNoteRecorder } from "../notes/open";
@@ -313,9 +314,12 @@ export function SectionTools({
  * card is offered the whole section. It pushes up out from behind the section's bottom edge on the carrier while the
  * section's menu is pressed, with the head (App.css ".section-head", section-tools.css ".section-foot"). A section that
  * an app fills has none (the app is its foot), and neither has a viewer's.
+ *
+ * On Foundation these stand on the section's face since 2026-12-28 (`SectionRun`; Josh: "bring up neuron view, or the
+ * option to load a full app or vm back to the top level again"), and there is no foot. Foundation Beta keeps it.
  */
 export function hasSectionFoot({ host, viewer }: { host: PanelMeta | null; viewer: boolean }): boolean {
-  return !viewer && !host;
+  return FLOWFORM && !viewer && !host;
 }
 
 /** the section's menu: a panel with its head and foot out */
@@ -347,7 +351,35 @@ export function TrashGlyph() {
 }
 export function SectionFoot({ section, host, hostable, open }: { section: Section; host: PanelMeta | null; hostable: PanelMeta | null; open: boolean }) {
   const viewer = useUi().role === "viewer";
-  const tools = sectionTools(section, { host, hostable, viewer, upload: () => {} }).filter((t) => FOOT_TOOLS.has(t.id));
+  if (!hasSectionFoot({ host, viewer })) return null;
+  return (
+    <div className={"section-foot" + (open ? " is-out" : "")} role="toolbar" aria-label={`Run in ${section.name}`} data-section-foot inert={!open} onPointerDown={(e) => e.stopPropagation()}>
+      <RunTools section={section} hostable={hostable} open={open} className="sec-foot-tool" words={{ vm: "VM", app: "Open an app" }} />
+    </div>
+  );
+}
+
+/**
+ * What the section can open into, on its face, one press each: its neuron view (`children`), an app or page, a VM, and
+ * for a lone app card the whole section. A viewer has the neuron view alone, and so has a section an app fills or that
+ * is a grid. Nothing runs from here: a VM's card waits for a person's Start. Narrow, they keep their marks and lose
+ * their words (section-tools.css).
+ */
+export function SectionRun({ section, host, hostable, grid, children }: { section: Section; host: PanelMeta | null; hostable: PanelMeta | null; grid: boolean; children: ReactNode }) {
+  const viewer = useUi().role === "viewer";
+  return (
+    <span className="sec-run" role="toolbar" aria-label={`Open in ${section.name}`} data-sec-run>
+      {children}
+      {!viewer && !host && !grid && <RunTools section={section} hostable={hostable} open className="sec-run-tool" words={{ vm: "VM", app: "App", fill: "Fill" }} />}
+    </span>
+  );
+}
+
+const RUN_GLYPH: Record<string, ReactNode> = { app: <AppGlyph />, fill: <FillGlyph /> };
+
+/** the VM and app buttons, and the VM's menu, wherever they stand */
+function RunTools({ section, hostable, open, className, words }: { section: Section; hostable: PanelMeta | null; open: boolean; className: string; words: Record<string, string> }) {
+  const tools = sectionTools(section, { host: null, hostable, viewer: false, upload: () => {} }).filter((t) => FOOT_TOOLS.has(t.id));
   const [menu, setMenu] = useState(false);
   const vmRef = useRef<HTMLButtonElement | null>(null);
   const vm = tools.find((t) => t.choices);
@@ -355,15 +387,14 @@ export function SectionFoot({ section, host, hostable, open }: { section: Sectio
   useEffect(() => {
     if (!open) setMenu(false);
   }, [open]);
-  if (!hasSectionFoot({ host, viewer })) return null;
   return (
-    <div className={"section-foot" + (open ? " is-out" : "")} role="toolbar" aria-label={`Run in ${section.name}`} data-section-foot inert={!open} onPointerDown={(e) => e.stopPropagation()}>
+    <>
       {tools.map((t) => (
         <button
           key={t.id}
           ref={t.choices ? vmRef : undefined}
           type="button"
-          className={"sec-foot-tool " + (t.cls ?? "") + (t.choices && menu ? " is-on" : "")}
+          className={`${className} ${t.cls ?? ""}${t.choices && menu ? " is-on" : ""}`}
           data-tip={t.choices && menu ? undefined : t.tip}
           data-kbd={t.kbd}
           aria-label={t.tip}
@@ -373,9 +404,9 @@ export function SectionFoot({ section, host, hostable, open }: { section: Sectio
           onClick={t.choices ? () => setMenu((m) => !m) : t.run}
         >
           <span className="sec-foot-glyph" aria-hidden>
-            {t.glyph}
+            {(!FLOWFORM && RUN_GLYPH[t.id]) || t.glyph}
           </span>
-          {t.id === "vm" ? "VM" : t.id === "app" ? "Open an app" : t.title}
+          <span>{words[t.id] ?? t.title}</span>
         </button>
       ))}
       {menu && vm && (
@@ -392,7 +423,27 @@ export function SectionFoot({ section, host, hostable, open }: { section: Sectio
           }} />}
         </Popover>
       )}
-    </div>
+    </>
+  );
+}
+
+/** an app or page: a window with its bar */
+export function AppGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="1.75" y="2.5" width="12.5" height="11" rx="1.75" />
+      <path d="M1.75 6h12.5M4.25 4.25h.01M6.25 4.25h.01" />
+    </svg>
+  );
+}
+
+/** a card let out to fill its section */
+function FillGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="1.75" y="2.5" width="12.5" height="11" rx="1.75" />
+      <path d="M9.5 5h2.25v2.25M11.75 5 9 7.75M6.5 11H4.25V8.75M4.25 11 7 8.25" />
+    </svg>
   );
 }
 

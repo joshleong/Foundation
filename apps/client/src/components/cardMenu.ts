@@ -18,13 +18,13 @@
  */
 
 import { openNeuron } from "../neuron/open";
-import { isHostable, pageInBrowser, type NotePoint } from "@foundation/protocol";
+import { isHostable, pageInBrowser, TABLE_SHOWN, type NotePoint } from "@foundation/protocol";
 import { toggleFullscreen } from "../lib/cardUse";
 import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
 import { makeNotePage } from "../notes/noteSync";
 import { IS_MAC, keys } from "../lib/keys";
-import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, modeOf, objectsInSection, sideOf, raiseCard, removeObject, requestSnap, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
+import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, modeOf, objectsInSection, sideOf, raiseCard, removeObject, requestSnap, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, setTableShown, updatePanel, type AnyObject } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { openContextMenu, type MenuItem } from "./ContextMenu";
@@ -36,6 +36,7 @@ import { getChat } from "../chat/model";
 import { placedBy, placedWords } from "../lib/placedBy";
 import { noteMenuItems } from "../shell/CardNotes";
 import { textFormatItems } from "./textFormat";
+import { FLOWFORM } from "../backend/line";
 
 /**
  * Copy, cut and paste of cards, for the menus (lib/cardClipboard.ts fills these in when it binds the keys; it reads
@@ -62,24 +63,24 @@ export function placeItems(o: AnyObject): MenuItem[] {
     const side = sideOf(o, sec);
     out.push(
       { divider: true },
-      { row: "lies", icon: "◧", label: side === "left" ? "Unpin from the left" : "Pin left", short: "Pin left", hint: "At the section's left edge, its height: it stays while the rest scrolls", on: side === "left", action: () => setObjectSide(id, side === "left" ? null : "left") },
-      { row: "lies", icon: "◨", label: side === "right" ? "Unpin from the right" : "Pin right", short: "Pin right", hint: "At the section's right edge, its height: it stays while the rest scrolls", on: side === "right", action: () => setObjectSide(id, side === "right" ? null : "right") },
+      { row: "lies", mark: "pinLeft" as const, icon: "◧", label: side === "left" ? "Unpin from the left" : "Pin left", short: "Pin left", hint: "At the section's left edge, its height: it stays while the rest scrolls", on: side === "left", action: () => setObjectSide(id, side === "left" ? null : "left") },
+      { row: "lies", mark: "pinRight" as const, icon: "◨", label: side === "right" ? "Unpin from the right" : "Pin right", short: "Pin right", hint: "At the section's right edge, its height: it stays while the rest scrolls", on: side === "right", action: () => setObjectSide(id, side === "right" ? null : "right") },
     );
   }
   if (lies)
     out.push(
       { divider: true },
-      { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's cells: smaller cards move out of its way", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
-      { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
+      { row: "lies", mark: "cells" as const, icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's cells: smaller cards move out of its way", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
+      { row: "lies", mark: "float" as const, icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
     );
   // where cards lie over each other: a Free section, or a card unlocked in a Grid one (a Flow section's never do)
   if (mode === "free" || (mode === "grid" && !inGrid(o, sec)))
     out.push(
       { divider: true },
-      { row: "order", icon: "⤒", label: "Bring to front", short: "Front", hint: "In front of every card it lies over", action: () => raiseCard(id, "front") },
-      { row: "order", icon: "↑", label: "Bring forward", short: "Forward", hint: "In front of the next card up", action: () => raiseCard(id, "forward") },
-      { row: "order", icon: "↓", label: "Send backward", short: "Back", hint: "Behind the next card down", action: () => raiseCard(id, "backward") },
-      { row: "order", icon: "⤓", label: "Send to back", short: "To back", hint: "Behind every card it lies over", action: () => raiseCard(id, "back") },
+      { row: "order", mark: "toFront" as const, icon: "⤒", label: "Bring to front", short: "Front", hint: "In front of every card it lies over", action: () => raiseCard(id, "front") },
+      { row: "order", mark: "forward" as const, icon: "↑", label: "Bring forward", short: "Forward", hint: "In front of the next card up", action: () => raiseCard(id, "forward") },
+      { row: "order", mark: "backward" as const, icon: "↓", label: "Send backward", short: "Back", hint: "Behind the next card down", action: () => raiseCard(id, "backward") },
+      { row: "order", mark: "toBack" as const, icon: "⤓", label: "Send to back", short: "To back", hint: "Behind every card it lies over", action: () => raiseCard(id, "back") },
     );
   return out;
 }
@@ -88,7 +89,7 @@ export const clipActs: { copy?(id: string, cut: boolean): void; paste?(at?: { x:
 
 /** what a card is called in a sentence */
 export function kindWord(o: AnyObject): string {
-  if (isPanel(o)) return o.panel === "app" ? "app" : o.panel === "link" ? "page" : o.panel === "file" ? "file" : o.panel === "machine" ? "machine" : o.panel;
+  if (isPanel(o)) return o.panel === "app" ? "app" : o.panel === "link" ? "page" : o.panel === "file" ? "file" : o.panel === "machine" ? "machine" : o.panel === "vector" ? "drawing" : o.panel;
   if ("cols" in o) return "table";
   if ("sourceTableId" in o) return "map";
   if ("text" in o) return o.line ? "text" : "note";
@@ -139,17 +140,21 @@ function viewItems(o: AnyObject, viewer: boolean, pill: boolean): MenuItem[] {
   if (pill) items.push({ icon: "⛶", label: "Frame it", action: () => requestSnap({ kind: "object", id }) });
   items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
   if (!pill) items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
-  if (!viewer && !hosted && !o.pinned && !("media" in o) && !("line" in o && o.line) && !(pill && o.folded)) {
+  if (!viewer && !hosted && !o.pinned && !("media" in o) && !(isPanel(o) && o.panel === "vector") && !("line" in o && o.line) && !(pill && o.folded)) {
     if ("cols" in o) items.push(o.folded ? { icon: "▾", label: "Open the table", action: () => setObjectFolded(id, false) } : { icon: "▸", label: "Fold to its bar", action: () => setObjectFolded(id, true) });
     else items.push(o.folded ? { icon: "▢", label: "Restore", action: () => setObjectFolded(id, false) } : { icon: "▁", label: "Minimize", action: () => setObjectFolded(id, true) });
   }
+
+  // a long table stands short, its other rows a press away
+  if (!FLOWFORM && !viewer && !pill && "cols" in o && !o.folded && !o.pinned && (o.showRows || o.rows > TABLE_SHOWN))
+    items.push(o.showRows ? { icon: "≡", label: "Always show every row", action: () => setTableShown(id, { showRows: null }) } : { icon: "≡", label: `Show the first ${TABLE_SHOWN} rows`, hint: "The rest are one press away, under them", action: () => setTableShown(id, { showRows: TABLE_SHOWN }) });
 
   // where it sits, as one line of icons that name themselves on roll-over (2026-12-09, Josh: "the docking functionality
   // in the context menu can just be a horizontal list of icons instead of pushing down the whole context menu")
   if (!viewer) {
     const place: MenuItem[] = [];
     const add = (it: Omit<MenuItem, "row">) => place.push({ ...it, row: "place" });
-    if (canPin(o)) add(o.pinned ? { icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
+    if (canPin(o)) add(o.pinned ? { mark: "unpin" as const, icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { mark: "pin" as const, icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
     if (isPanel(o) && isHostable(o.panel) && sec) {
       if (hosted) add({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
       else if (objectsInSection(o.sectionId).length === 1) add({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
@@ -229,7 +234,7 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   // pushed to the channels (2026-12-12, Josh: "for it to be shared and pushed to the channels"): a copy of it in one or
   // more conversations at once, with words of my own (chat/Share.tsx). A viewer shares too: it writes chat, not the grid
   const chat = getChat();
-  if (chatCan(chat.remote, chat.features, "share")) items.push({ icon: "↗", label: "Share to chat…", hint: "A copy of it in one or more ChatForm conversations", action: () => shareCard(id) });
+  if (chatCan(chat.remote, chat.features, "share")) items.push({ mark: "share" as const, icon: "↗", label: "Share to chat…", hint: "A copy of it in one or more ChatForm conversations", action: () => shareCard(id) });
   items.push(...saidItems(o));
   items.push(...viewItems(o, viewer, false));
 

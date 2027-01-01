@@ -4,7 +4,7 @@ import { emptyCardIn } from "../lib/sectionStart";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
 import { installScrollHint, noteCardScroll } from "../lib/scrollHint";
 import { NOTCH_WAIT_MS, gestureAction, guessGesture, newGesture, notePan, pinchStep, startPinch, touchGesture, wheelMode } from "../lib/wheel";
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "motion/react";
 import { ShaderBackground } from "../gl/background";
 import { Spring, Spring2D, presets } from "../physics/spring";
@@ -44,6 +44,7 @@ import { camera as viewport, FAR_ZOOM, largeBoardStep, PAINTS_WHOLE, paintsScale
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
+import { FLOWFORM } from "../backend/line";
 import { HudRight, HudSearch, ToolPill } from "../shell/GridToolbar";
 import { useCouncilOpen } from "../lib/councilOpen";
 import { PeerCursors } from "../shell/Presence";
@@ -57,7 +58,8 @@ import { PickedSections } from "./PickedSections";
 import { HuddleTray } from "../shell/HuddleTray";
 import { setHandMoves } from "../hands/control";
 import { installTouchGrid, type TouchGridMoves } from "../lib/touch";
-import { activeBoard } from "../sync/board";
+import { activeBoard, onBoardChange, shownBoard } from "../sync/board";
+import { Loading } from "./Loading";
 
 /** e.buttons' bit for each e.button: left 1, middle 4, right 2 */
 const BUTTON_BIT = [1, 4, 2, 8, 16];
@@ -482,14 +484,19 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     [camera, zoom, candidates, frameOf, viewportRect],
   );
 
+  /** frame it: on the camera's springs, or `now`, for a grid that has just come in (there is nothing to glide from) */
   const snapTo = useCallback(
-    (target: SnapTarget) => {
+    (target: SnapTarget, now = false) => {
       const st = getState();
+      const go = (x: number, y: number, scale: number) => {
+        if (now) return setView(x, y, scale);
+        zoom.to(scale);
+        camera.to(x, y);
+      };
       let rect: Rect | null = null;
       let cap = 1;
       if (target.kind === "view") {
-        zoom.to(target.scale);
-        camera.to(target.x, target.y);
+        go(target.x, target.y, target.scale);
         return true;
       }
       if (target.kind === "all" && !target.whole && getUi().size === "compact") {
@@ -508,9 +515,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         const r = sectionFocusRect(st.grid, s);
         const f = floorInsets(getUi());
         const scale = Math.max(MIN_SCALE, Math.min(1.05, Math.max(PHONE_READS, (vp.w - 2 * PHONE_EDGE) / r.w)));
-        zoom.to(scale);
         // as wide as the screen or narrower: centred; wider: from its left edge
-        camera.to(r.w * scale <= vp.w - 2 * PHONE_EDGE ? vp.w / 2 - (r.x + r.w / 2) * scale : PHONE_EDGE - r.x * scale, f.top + PHONE_EDGE - r.y * scale);
+        go(r.w * scale <= vp.w - 2 * PHONE_EDGE ? vp.w / 2 - (r.x + r.w / 2) * scale : PHONE_EDGE - r.x * scale, f.top + PHONE_EDGE - r.y * scale, scale);
         return true;
       }
       if (target.kind === "all") {
@@ -533,12 +539,27 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       if (!rect) return false;
       const frame = frameOf(rect, cap);
       if (!frame) return false;
-      zoom.to(frame.scale);
-      camera.to(frame.x, frame.y);
+      go(frame.x, frame.y, frame.scale);
       return true;
     },
-    [camera, zoom, frameOf],
+    [camera, zoom, frameOf, setView],
   );
+
+  // another grid has come in: it is framed as it stands, before it is first painted. (It was framed when it was asked
+  // for, by the tracks of the grid still on the screen, and then drawn at that size.)
+  const shown = useSyncExternalStore(onBoardChange, shownBoard);
+  const wasShown = useRef(shown);
+  useLayoutEffect(() => {
+    if (wasShown.current === shown) return;
+    wasShown.current = shown;
+    if (!shown) return;
+    const st = getState();
+    const req = st.snapRequest;
+    const named = req && ((req.kind === "section" && st.sections[req.id]) || (req.kind === "object" && getObject(req.id)));
+    snapTo(named ? req : { kind: "all" }, true);
+  }, [shown, snapTo]);
+  const asked = useSyncExternalStore(onBoardChange, () => activeBoard()?.boardId ?? null);
+  const waitingFor = !FLOWFORM && asked !== null && asked !== shown;
 
   // a phone framed a grid before its cards had arrived (snapTo): framed again, once, when they have
   useEffect(
@@ -1130,6 +1151,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       const hitSection = hit && !hit.object && hit.section ? st.sections[hit.section] : null;
       // a Text is written in where it stands: framed, one line would fill the screen (TextView's double-click)
       if (!hit && obj && "line" in obj && obj.line && getUi().role !== "viewer") return;
+      // so is a note, by its words (the card says "Double-click to edit"); from too far off to read them, it comes up first
+      if (!FLOWFORM && !hit && !t.closest("[data-far]") && t.closest(".frame-body")?.querySelector("[data-rich-note][data-held]")) return;
       if (hitSection) {
         rect = sectionFocusRect(st.grid, hitSection);
         target = { kind: "section", id: hitSection.id };
@@ -1190,6 +1213,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     <div
       ref={containerRef}
       className={`grid-viewport ctx-${state.focusLevel}${rune ? " is-rune" : ""}`}
+      data-waiting={waitingFor || undefined}
       onPointerDown={onPointerDown}
       onPointerDownCapture={(e) => {
         // Space held, or the middle or right button: the grid takes the pointer before any card can
@@ -1212,6 +1236,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           The floor's edges are set (and transition) on the mask alone: on the viewport, every card under
           it restyled on each frame of a pane opening */}
       {rune && <RuneSurface />}
+      {waitingFor && <Loading size="page">{`Opening ${boardName ?? "the grid"}`}</Loading>}
       <div className="world-mask" style={{ "--floor-t": `${maskTop}px`, "--floor-r": `${maskRight}px`, "--floor-b": `${insets.bottom}px` } as CSSProperties}>
       <div ref={worldRef} className={"world" + (state.expandedSection && state.sections[state.expandedSection] ? " has-expanded" : "")}>
         {/* Rune draws the grid, its cells and sections on its own canvas; here the web renderer does */}

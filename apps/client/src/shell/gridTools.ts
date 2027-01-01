@@ -52,6 +52,8 @@ export interface GridTool {
   /** its name, in the customise menu and on roll-over */
   label: string;
   tip: string;
+  /** what its tag over the bar says, where the tip is too long for one */
+  tag?: string;
   glyph: string;
   run(sectionId: string): void;
 }
@@ -66,12 +68,13 @@ export const GRID_TOOLS: Record<ToolId, GridTool> = {
   text: { id: "text", label: "Text", tip: "Add text", glyph: "T", run: (id) => void addText(id) },
   table: { id: "table", label: "Table", tip: "Add a table", glyph: "⊞", run: (id) => void createTable(id) },
   map: { id: "map", label: "Map", tip: "Add a map", glyph: "◍", run: (id) => void createMap(id) },
-  media: { id: "media", label: "Image or file", tip: "Upload an image, a video or a file", glyph: "⇪", run: pickFiles },
+  media: { id: "media", label: "Image or file", tip: "Upload an image, a video or a file", tag: "Add an image or file", glyph: "⇪", run: pickFiles },
   voice: { id: "voice", label: "Voice note", tip: "Record a voice or video note", glyph: "◉", run: (id) => openNoteRecorder(id) },
   app: {
     id: "app",
     label: "App or page",
     tip: "Open an app, a site or a link here",
+    tag: "Open an app or page",
     glyph: "◳",
     run: (id) => {
       setActiveSection(id);

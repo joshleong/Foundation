@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from "react-dom";
 import { getState, inputValue, subscribe, type PanelMeta } from "../state/store";
 import type { Port } from "@foundation/protocol";
-import { toneOf } from "./ports";
+import { wireTone } from "./ports";
 import { peek, ValueSample } from "./flowPeek";
 
 export interface PortRef {
@@ -118,7 +118,7 @@ function PortCard({ anchor, panel, port, hint }: { anchor: React.RefObject<HTMLS
     return () => cancelAnimationFrame(raf);
   }, [anchor, port.dir, placed]);
   return (
-    <div ref={card} className={`port-card${placed ? " is-placed" : ""}`} data-port-card={`${panel.id}:${port.id}`} style={{ ["--wire-tone" as string]: toneOf(port.type) }} role="tooltip">
+    <div ref={card} className={`port-card${placed ? " is-placed" : ""}`} data-port-card={`${panel.id}:${port.id}`} style={wireTone(port.type)} role="tooltip">
       <span className="port-label-head">
         <b>{port.name}</b>
         <i>{port.type ?? "json"}</i>
@@ -149,7 +149,7 @@ function PortLinks({ panel, port }: { panel: string; port: Port }) {
         const plain = other ? null : (st.tables[end.panel] ?? st.notes[end.panel]);
         const where = plain ? (st.tables[end.panel] ? "rows" : "text") : (p?.name ?? end.port);
         return (
-          <span key={l.id} className="port-link" style={{ ["--wire-tone" as string]: toneOf(p?.type ?? port.type) }}>
+          <span key={l.id} className="port-link" style={wireTone(p?.type ?? port.type)}>
             <span className="port-link-arrow">{out ? "→" : "←"}</span>
             <b>{other?.name ?? plain?.name ?? "a card that's gone"}</b>
             <span>

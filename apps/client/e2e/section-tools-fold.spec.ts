@@ -8,16 +8,9 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
-import { person, settle, waitLive } from "./helpers";
+import { openSectionTools, person, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-01_section-tools-fold";
-
-/** put a section's head and foot out from its menu, top right (only its menu does, since 2026-12-10) */
-async function openHead(page: Page, card: import("@playwright/test").Locator) {
-  if ((await card.getAttribute("data-chrome")) !== "open") await card.locator("[data-sec-menu]").click();
-  await expect(card).toHaveAttribute("data-chrome", "open");
-  await settle(page, 400);
-}
 
 type Store = { getState(): { grid: { cols: number[]; rows: number[] }; sections: Record<string, { id: string; c0: number; c1: number; r0: number; r1: number }> }; setState(p: object): void };
 
@@ -65,7 +58,7 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   // wide: everything on the bar, no More
   let id = await widen(page, 1600);
   const card = page.locator(`.section-card[data-section-id="${id}"]`);
-  await openHead(page, card);
+  await openSectionTools(page, card);
   await settle(page, 400);
   const wide = await fit(page, id);
   expect(wide.more).toBe(0);
@@ -75,7 +68,7 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   let last = 0;
   for (const w of [760, 560, 440, 360]) {
     id = await widen(page, w);
-    await openHead(page, card);
+    await openSectionTools(page, card);
     await settle(page, 400);
     const f = await fit(page, id);
     expect(f.inside, `${w}: inside its header`).toBe(true);
@@ -87,8 +80,9 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   expect(last).toBeGreaterThan(0);
 
   // More opens the sheet: one tile per folded tool, the first one focused, on the screen inside the window
-  id = await widen(page, 440);
-  await openHead(page, card);
+  // (at 360: at 440 all of it had room already, before the neuron view left the head, and there was no More to press)
+  id = await widen(page, 360);
+  await openSectionTools(page, card);
   const n = (await fit(page, id)).more;
   await card.locator("[data-sec-more]").click();
   const sheet = page.locator(".tool-sheet");
@@ -125,7 +119,7 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
 
   // a tile does what the button does (2026-12-09: the neuron view is the section's own mark now, never folded;
   // what folds is what you add): a folded note is made (the head comes out a beat after the pointer: let it)
-  await openHead(page, card);
+  await openSectionTools(page, card);
   await settle(page, 400);
   await card.locator("[data-sec-more]").click();
   const tile = sheet.locator(".tool-tile").first();
@@ -152,7 +146,7 @@ test("a taller section's ribbon gives up its names before any tool, and never ru
   for (const w of [1600, 1240, 1100, 900, 760, 560, 440, 360]) {
     const id = await widen(page, w, TALL);
     const card = page.locator(`.section-card[data-section-id="${id}"]`);
-    await openHead(page, card);
+    await openSectionTools(page, card);
     await expect(card).toHaveClass(/has-ribbon/);
     const at = await card.locator(".section-head").evaluate((el) => {
       const edge = el.getBoundingClientRect();
@@ -184,16 +178,16 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await page.setViewportSize({ width: 1400, height: 900 });
   const id = await widen(page, 1600);
   const card = page.locator(`.section-card[data-section-id="${id}"]`);
-  await openHead(page, card);
+  await openSectionTools(page, card);
   await settle(page, 400);
 
   // one button for all of it, none of the old two
-  // (since 2026-12-09 it stands on the section's foot bar, with Open an app)
-  const vm = card.locator('.section-foot [data-tool="vm"], .section-tools [data-tool="vm"]');
+  // (since 2026-12-28 it stands on the section's face, with its neuron view and App)
+  const vm = card.locator('[data-sec-run] [data-tool="vm"], .section-tools [data-tool="vm"]');
   await expect(vm).toHaveCount(1);
-  await openHead(page, card);
+  await openSectionTools(page, card);
   await settle(page, 500);
-  await expect(card.locator('.section-tools [aria-label*="WildOS"], .section-foot [aria-label*="WildOS"]')).toHaveCount(0);
+  await expect(card.locator('.section-tools [aria-label*="WildOS"], [data-sec-run] [aria-label*="WildOS"]')).toHaveCount(0);
 
   const panels = () => page.evaluate(() => Object.values((window as any).__foundation.getState().panels).filter((p: any) => p.panel === "machine").map((p: any) => ({ id: p.id, engine: p.machine?.engine ?? null, wantVm: Boolean(p.machine?.wantVm) })));
   const before = (await panels()).map((p) => p.id);
@@ -228,7 +222,7 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await expect(vm).toBeFocused();
 
   // Docker: a machine card set to Docker, nothing started
-  await openHead(page, card);
+  await openSectionTools(page, card);
   await settle(page, 500);
   await vm.click();
   await menu.locator('.vm-choice[data-vm="docker"]').click();
@@ -241,7 +235,7 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await page.reload();
   await waitLive(page);
   await widen(page, 1600);
-  await openHead(page, card);
+  await openSectionTools(page, card);
   await settle(page, 500);
   await settle(page, 400);
   await vm.click();

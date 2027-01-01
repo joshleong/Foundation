@@ -20,6 +20,7 @@ import * as Y from "yjs";
 import { readCutFrom } from "./picturecut.ts";
 import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
 import { chartDocFrom } from "./charts.ts";
+import { setVectorNodes, vectorArtFrom, vectorFiles, vectorNodesFrom, vectorNodesOf, type VectorNode } from "./vectors.ts";
 import { roomOf } from "./tracks.ts";
 import { gridPlaceFrom, modePlacesFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
 import { notePointFrom, noteSideFrom } from "./marginnotes.ts";
@@ -29,13 +30,13 @@ import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCell
 export const KEPT_GRID_FORMAT = "foundation.kept-grid";
 export const KEPT_GRID_VERSION = 1;
 
-/** the panel kinds a kept grid carries: a page, an app at its address, an archived file, a logic node, a chart of a table */
-export const KEPT_PANELS = ["link", "app", "file", "node", "chart"] as const satisfies readonly PanelKind[];
+/** the panel kinds a kept grid carries: a page, an app at its address, an archived file, a logic node, a chart of a table, a drawing */
+export const KEPT_PANELS = ["link", "app", "file", "node", "chart", "vector"] as const satisfies readonly PanelKind[];
 
 export type KeptNote = NoteDoc & { text: string };
 export type KeptTable = TableDoc & { cells: Record<string, string> };
 /** a file card with what was drawn on its model (cadnotes.ts), on the card so the file reads card by card */
-export type KeptPanel = PanelDoc & { drawn?: CadNote[] };
+export type KeptPanel = PanelDoc & { drawn?: CadNote[]; /** a drawing's shapes (vectors.ts) */ shapes?: VectorNode[] };
 export type KeptCard = KeptNote | KeptTable | MapDoc | MediaDoc | KeptPanel;
 
 export interface KeptGrid {
@@ -211,6 +212,7 @@ function tableFrom(v: Rec): KeptTable | null {
     colWidths: json(v.colWidths),
     rowHeights: json(v.rowHeights),
     merges: json(v.merges),
+    showRows: int(v.showRows, 1, 1000) ? v.showRows : undefined,
     // how its cells look (cellformat.ts): read card by card, as anything else in the file
     cellFormat: json(v.cellFormat, 200_000),
   });
@@ -307,6 +309,8 @@ function panelFrom(v: Rec): KeptPanel | null {
     loop: panel === "link" || panel === "app" ? (pageLoopFrom(v.loop) ?? undefined) : undefined,
     logic: panel === "node" ? json(v.logic, 20_000) : undefined,
     chart,
+    art: panel === "vector" ? vectorArtFrom(v.art) : undefined,
+    shapes: panel === "vector" ? vectorNodesFrom(v.shapes) : undefined,
   });
 }
 
@@ -375,7 +379,7 @@ export function keepGrid(doc: Y.Doc, o: { name: string; builtBy: string[]; keptA
       leave("card in an archived section");
       continue;
     }
-    const withWords = r.kind === "note" && r.ref === undefined ? { ...r, text: noteTextOf(doc, raw as NoteDoc) } : r.kind === "table" ? { ...r, cells: tableCellsOf(doc, String(r.id)) } : r.kind === "panel" ? { ...r, drawn: drawn.get(String(r.id)) } : r;
+    const withWords = r.kind === "note" && r.ref === undefined ? { ...r, text: noteTextOf(doc, raw as NoteDoc) } : r.kind === "table" ? { ...r, cells: tableCellsOf(doc, String(r.id)) } : r.kind === "panel" ? { ...r, drawn: drawn.get(String(r.id)), ...(r.panel === "vector" ? { shapes: vectorNodesOf(doc, String(r.id)) } : {}) } : r;
     const card = keptCardFrom(withWords);
     if (!card) {
       leave(r.kind === "panel" ? String(r.panel) : r.kind === "note" && r.ref !== undefined ? "note page" : String(r.kind));
@@ -402,7 +406,7 @@ export function keepGrid(doc: Y.Doc, o: { name: string; builtBy: string[]; keptA
     }
     if (c.kind === "panel" && c.fileId) files.add(c.fileId);
     for (const f of loopFileIds(c)) files.add(f);
-    if (c.kind === "panel") for (const f of cadNoteFiles(c.drawn ?? [])) files.add(f);
+    if (c.kind === "panel") for (const f of [...cadNoteFiles(c.drawn ?? []), ...vectorFiles(c.shapes ?? [])]) files.add(f);
   }
   const schema = m.meta.get("schema");
   const order = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -519,11 +523,12 @@ export function layKeptGrid(doc: Y.Doc, grid: KeptGrid, fresh: (prefix: string) 
     } else if (c.kind === "map") {
       m.objects.set(nid, { ...c, id: nid, sectionId, sourceTableId: c.sourceTableId ? (card.get(c.sourceTableId) ?? null) : null });
     } else if (c.kind === "panel") {
-      const { drawn, ...rest } = c;
+      const { drawn, shapes, ...rest } = c;
       // a chart reads the table that came with it; one whose table was not kept reads none, and says so
       const chart = rest.chart && { ...rest.chart, table: rest.chart.table ? (card.get(rest.chart.table) ?? null) : null };
       m.objects.set(nid, { ...rest, ...(chart ? { chart } : {}), id: nid, sectionId });
       for (const n of drawn ?? []) setCadNote(doc, nid, n);
+      if (shapes) setVectorNodes(doc, nid, shapes);
     } else {
       m.objects.set(nid, { ...c, id: nid, sectionId });
     }

@@ -390,3 +390,98 @@
     animation: none;
   }
 }
+
+/* ---------- Data in motion (shell/flowScore.ts says where, flowPlayer.ts draws): a length of light in the line's own
+   tone, let go by the source, stretched by its speed, taken in by the far end ---------- */
+.flow-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z-port-lifted);
+  overflow: visible;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.flow-train {
+  pointer-events: none;
+}
+/* further along a picked card's chain, fainter (as the lines themselves are) */
+.flow-over[data-chain="2"] {
+  opacity: 0.8;
+}
+.flow-over[data-chain="3"] {
+  opacity: 0.6;
+}
+.flow-over[data-chain="4"] {
+  opacity: 0.42;
+}
+.flow-light {
+  fill: none;
+  stroke: var(--wire-tone, var(--tone));
+  stroke-width: calc(var(--flow-w, 1) * var(--wide) * 1px);
+  stroke-opacity: 0.3;
+  stroke-linejoin: round;
+}
+/* the tip is round, and the tone at its clearest: a little of the room's ink in it, dark by day and light by night */
+.flow-light.is-tip {
+  stroke: color-mix(in srgb, var(--wire-tone, var(--tone)) 86%, var(--color-frost));
+  stroke-opacity: 0.45;
+  stroke-linecap: round;
+}
+.flow-landing {
+  fill: var(--wire-tone, var(--tone));
+}
+
+/* the specimen (#/design, Data in motion) */
+.flow-demo {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 860px;
+}
+.flow-demo-stage {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+  background: var(--color-void);
+}
+.flow-demo svg {
+  display: block;
+  max-width: 100%;
+}
+.flow-demo-road {
+  fill: none;
+  stroke: var(--color-line-strong);
+  stroke-width: 1;
+}
+.flow-demo-curve {
+  fill: none;
+  stroke: var(--color-pulse);
+  stroke-width: 1.5;
+}
+.flow-demo-curve.is-tail {
+  stroke-opacity: 0.35;
+}
+.flow-demo-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: var(--space-3);
+}
+.flow-demo-kinds figure {
+  margin: 0;
+}
+.flow-demo-kinds figcaption,
+.flow-demo-clock {
+  font-size: var(--text-12);
+  color: var(--color-mist);
+}
+.flow-demo-clock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.flow-demo-clock input {
+  flex: 1;
+  accent-color: var(--color-pulse);
+}

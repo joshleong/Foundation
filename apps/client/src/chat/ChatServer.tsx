@@ -13,11 +13,14 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { FLOWFORM } from "../backend/line";
+import { GatherPeople } from "./GatherArt";
 import { goSettings } from "../lib/place";
 import { chatServerName, FORM_CHAT_SERVER } from "./serverLogic";
 import { initAsciiWind2 } from "../login/asciiWind2";
 import { SignInCode } from "../login/SignInCode";
+import { BrowserChoice } from "../login/BrowserChoice";
+import { browserProfiles, lastProfile, openSignIn, type BrowserProfile } from "../login/browsers";
 import { CHAT_REMOTE, CHAT_SERVER_NAME, chatBegin, chatConfig, chatDevLogin, chatPoll, type ChatServerConfig } from "./server";
 import { chatSignedIn, useChat } from "./model";
 import "./chat.css";
@@ -41,7 +44,11 @@ export interface ChatSignInViewProps {
   link?: string | null;
   waiting?: boolean;
   busy?: boolean;
-  onGoogle?(): void;
+  /** the desktop app: this computer's browser profiles, when there is more than one to choose between */
+  profiles?: BrowserProfile[];
+  onGoogle?(profile?: BrowserProfile): void;
+  /** the desktop app: open the link again where it was opened */
+  onReopen?(): void;
   onCancel?(): void;
   onDev?(email: string, name: string): void;
   onRetry?(): void;
@@ -54,18 +61,19 @@ export function ChatSignInView(p: ChatSignInViewProps) {
   const team = p.server === chatServerName(FORM_CHAT_SERVER.origin);
   const canApp = !!p.config && (p.config.app ?? p.config.google);
   return (
-    <div className="chat-tab-empty chat-signin" data-chat-signin>
+    <div className={FLOWFORM ? "chat-tab-empty chat-signin" : "chat-tab-empty chat-signin is-gather"} data-chat-signin>
+      {!FLOWFORM && !p.waiting && <GatherPeople />}
       <div className="f-eyebrow">{team ? "Form Industries" : "Foundation"}</div>
-      <h2>{p.waiting ? "Check your code" : "Sign in to ChatForm"}</h2>
+      <h2>{p.waiting ? "Check your code" : FLOWFORM ? "Sign in to ChatForm" : "Welcome to ChatForm"}</h2>
       {!p.waiting && !p.error && (
-        <p>{p.note || (team ? "Use your Form Industries Google account for messages and video meetings." : "Your grids stay on Foundation.")}</p>
+        <p>{p.note || (team && !FLOWFORM ? "Sign in with your Form Industries Google account to join your team in chat and video meetings." : team ? "Use your Form Industries Google account for messages and video meetings." : "Your grids stay on Foundation.")}</p>
       )}
       {p.waiting ? (
         <div className="chat-signin-wait" role="status">
           {p.code && <SignInCode code={p.code} />}
           <div className="chat-signin-acts">
             {p.link && (
-              <a className="f-pill login-btn" href={p.link} target="_blank" rel="noreferrer" data-chat-signin-link>
+              <a className="f-pill login-btn" href={p.link} target="_blank" rel="noreferrer" onClick={(e) => { if (p.onReopen) { e.preventDefault(); p.onReopen(); } }} data-chat-signin-link>
                 Reopen Google
               </a>
             )}
@@ -83,8 +91,9 @@ export function ChatSignInView(p: ChatSignInViewProps) {
           )}
           {!p.config && !p.error && <p className="chat-signin-note" role="status">Checking sign-in options…</p>}
           <div className="chat-signin-acts">
-            {canApp && (
-              <button type="button" className="f-pill login-btn is-accent" disabled={p.busy} onClick={p.onGoogle} data-chat-signin-google>
+            {canApp && !!p.profiles?.length && <BrowserChoice profiles={p.profiles} last={lastProfile()} busy={p.busy} onPick={(profile) => p.onGoogle?.(profile)} />}
+            {canApp && !p.profiles?.length && (
+              <button type="button" className="f-pill login-btn is-accent" disabled={p.busy} onClick={() => p.onGoogle?.()} data-chat-signin-google>
                 {p.busy ? "Opening Google…" : "Sign in with Google"}
               </button>
             )}
@@ -136,7 +145,8 @@ export function ChatSignIn({ note, onDismiss }: { note?: string; onDismiss?: () 
   useEffect(() => initAsciiWind2(page.current!), []);
   const [config, setConfig] = useState<ChatServerConfig | null>(null);
   const [error, setError] = useState("");
-  const [step, setStep] = useState<"opening" | "dev" | { code: string; url: string } | null>(null);
+  const [step, setStep] = useState<"opening" | "dev" | { code: string; url: string; profile?: BrowserProfile } | null>(null);
+  const [profiles, setProfiles] = useState<BrowserProfile[]>([]);
   const attempt = useRef<AbortController | null>(null);
   const pending = step && typeof step === "object" ? step : null;
 
@@ -146,6 +156,7 @@ export function ChatSignIn({ note, onDismiss }: { note?: string; onDismiss?: () 
   };
   useEffect(() => {
     ask();
+    void browserProfiles().then(setProfiles);
     // leaving the panel ends the wait (the server's attempt expires by itself in five minutes)
     return () => attempt.current?.abort();
   }, []);
@@ -156,7 +167,7 @@ export function ChatSignIn({ note, onDismiss }: { note?: string; onDismiss?: () 
     setStep(null);
   };
 
-  const google = async () => {
+  const google = async (profile?: BrowserProfile) => {
     const controller = new AbortController();
     attempt.current = controller;
     const { signal } = controller;
@@ -171,9 +182,9 @@ export function ChatSignIn({ note, onDismiss }: { note?: string; onDismiss?: () 
     try {
       const { url, poll, code, expiresIn } = await chatBegin(signal);
       if (signal.aborted) return;
-      setStep({ code, url });
+      setStep({ code, url, profile });
       if (tab && !tab.closed) tab.location.replace(url);
-      else if (inDesktop) await openUrl(url);
+      else if (inDesktop) await openSignIn(url, profile);
       const until = Date.now() + expiresIn * 1000;
       while (!signal.aborted && Date.now() < until) {
         await new Promise((ok) => setTimeout(ok, 1500));
@@ -186,7 +197,8 @@ export function ChatSignIn({ note, onDismiss }: { note?: string; onDismiss?: () 
       if (!signal.aborted) throw new Error("The sign-in timed out. Try again.");
     } catch (e) {
       tab?.close();
-      if (!signal.aborted) setError((e as Error).message);
+      // a command of the app's own says no in a plain string
+      if (!signal.aborted) setError(typeof e === "string" ? e : (e as Error).message);
     } finally {
       if (attempt.current === controller) {
         attempt.current = null;
@@ -218,7 +230,9 @@ export function ChatSignIn({ note, onDismiss }: { note?: string; onDismiss?: () 
         link={pending?.url}
         waiting={!!pending}
         busy={!!step}
-        onGoogle={() => void google()}
+        profiles={profiles}
+        onGoogle={(profile) => void google(profile)}
+        onReopen={inDesktop && pending ? () => void openSignIn(pending.url, pending.profile).catch((e) => setError(String(e))) : undefined}
         onCancel={cancel}
         onDev={(e, n) => void dev(e, n)}
         onRetry={ask}

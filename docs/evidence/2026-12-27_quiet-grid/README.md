@@ -14,3 +14,9 @@ The ripple is read from the canvas frame by frame in the spec: it comes after th
 ## Checked with `main` at b24b1234c (2026-12-28)
 
 These browser checks fail here and on a clean checkout of that `main`, run the same way on the same Mac (file, then line): agent-connections 8, agent-pane 222, assistant-setup 5, cad-feed 108, cad-object 432/521, capture 141, character-studio 117, chart 41, council 325, design-sweep 39, grid-flow 41, grid-trackpad 9, hosted-app 64, navigator-geometry 18, number-route 141, one-interface 133, people-notes 34, phone 277/345/427/541/703, physical 56/77, plan-grid 141, screens 24, section-agents 86, section-layout 159, section-modes 351, sub-grid 223, timeline-live 120, today 17, trail 61, wheel 70, woodform-kiri 108. Some expect an older app (six kinds of agent where there are seven), and two press Home or Ctrl+A, which do something else on a Mac. The rest were not looked into.
+
+## Checked again with `main` at 4fe6c861 (2026-12-31)
+
+That `main` put a section's neuron view, app and VM back on its face and took its foot away. Both hold: at rest a section is its name, and those three come with the rest when it is pointed at. The pictures here are of the two together. In a section split to under about 380 px they ran the menu past its edge, on `main` too; now they give way first (`e2e/quiet-grid.spec.ts`, 560 to 210 px).
+
+The list above is of the earlier `main` and was not run again, but for the phone's.

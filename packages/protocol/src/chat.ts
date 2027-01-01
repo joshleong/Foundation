@@ -77,6 +77,8 @@ export interface ChatMembership {
   /** all: every message makes it unread · mentions: only a mention does · none: muted */
   notify: "all" | "mentions" | "none";
   starred: boolean;
+  /** The agent this member chose for their own new questions in this channel. */
+  listener?: ChatAgentRef;
   joinedAt: number;
 }
 
@@ -453,6 +455,7 @@ export type ChatEvent =
   | { t: "channel-gone"; rev: number; channel: string }
   | { t: "member"; rev: number; channel: string; party: ChatParty; joined: boolean }
   | { t: "read"; rev: number; channel: string; readSeq: number; mentions: number }
+  | { t: "listener"; rev: number; channel: string; listener: ChatAgentRef | null }
   | { t: "typing"; rev: number; channel: string; root: string | null; party: ChatParty }
   | { t: "presence"; rev: number; online: string[] }
   /** who is on each grid this person can see, whenever that changes (whereabouts.ts) */
@@ -503,6 +506,11 @@ export function chatMentionHandles(text: string): string[] {
   const plain = text.replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`/g, " ");
   for (const m of plain.matchAll(/(^|[^\p{L}\p{N}_@./])@([\p{L}\p{N}][\p{L}\p{N}._-]{0,63})/gu)) out.add(m[2].replace(/[.]+$/, "").toLowerCase());
   return [...out];
+}
+
+/** Explicit mentions take precedence over the channel composer's question shortcut. */
+export function chatListenerQuestion(text: string): boolean {
+  return /[?？]$/.test(text.trimEnd()) && !chatMentionHandles(text).length;
 }
 
 /** a person's handle: their name with no spaces, lower case ("Josh Leong" → "josh.leong"), so `@josh.leong` finds them */

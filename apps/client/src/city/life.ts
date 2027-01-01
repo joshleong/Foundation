@@ -25,7 +25,7 @@ interface Car {
   lane: number;
   dark: boolean;
 }
-const CARS: Record<Road["kind"], [every: number, speed: number]> = { street: [190, 8], avenue: [44, 12], highway: [30, 24], rail: [0, 0] };
+const CARS: Record<Road["kind"], [every: number, speed: number]> = { street: [190, 8], avenue: [44, 12], highway: [30, 24], rail: [0, 0], path: [0, 0], road: [0, 0], track: [0, 0] };
 const DAY = 86_400_000;
 const wrap = (t: number, n: number) => ((t % n) + n) % n;
 

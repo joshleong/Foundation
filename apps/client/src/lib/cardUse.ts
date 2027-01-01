@@ -94,6 +94,10 @@ export function fullscreenCard(): string | null {
   return cardOf(document.fullscreenElement ?? expandedFile);
 }
 
+/** what is asked of the browser, or a no when it says nothing: some embedded ones never do (seen 2026-12-30) */
+const ANSWER_MS = 1200;
+const answered = (asked: Promise<void>) => Promise.race([asked, new Promise<never>((_, no) => window.setTimeout(() => no(new Error("no answer")), ANSWER_MS))]);
+
 export async function toggleFullscreen(id: string) {
   // a picture or a video zooms in out of its card instead, and fills the window (components/ImageView.tsx)
   if (isViewable(id)) {
@@ -114,9 +118,9 @@ export async function toggleFullscreen(id: string) {
   const el = fullscreenTarget(id);
   if (el?.requestFullscreen && document.fullscreenEnabled !== false) {
     try {
-      await el.requestFullscreen({ navigationUI: "hide" });
+      await answered(el.requestFullscreen({ navigationUI: "hide" }));
       return;
-    } catch { /* embedded browsers can deny browser full screen */ }
+    } catch { /* embedded browsers can deny browser full screen, or never answer */ }
   }
   if (el && expandFile(el)) return;
   toast("This window won't let a card go full screen. Open Foundation in its own window or a browser tab to use it", "warn");
@@ -189,6 +193,8 @@ export function installCardUse() {
   });
   window.addEventListener("blur", () => held(false));
   onFullscreen(() => {
+    // the browser's own full screen came after all: one of them is enough
+    if (document.fullscreenElement && expandedFile) return closeExpandedFile(expandedFile);
     const id = fullscreenCard();
     if (id) setUi({ engaged: id });
     else if (getUi().engaged) setUi({ engaged: null });

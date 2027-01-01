@@ -17,12 +17,15 @@
  * stream only), so every tile's sound on is the room once, never doubled. The sound switch mutes them all.
  */
 
+import { Loading } from "../components/Loading";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import * as Y from "yjs";
 import { boardMaps, chartOf, loopFileFrom, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
+import { vectorArtFrom, vectorNodesOf } from "@foundation/protocol";
+import { VectorFace } from "../vector/VectorFace";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { meetingAudio } from "../lib/meetingAudio";
@@ -640,7 +643,7 @@ function cardSize(o: ObjectDoc, flow?: SectionFlow) {
   return { w: (flow?.wide.get(o.id) ?? size.w) * scale, h: (flow?.tall.get(o.id) ?? size.h) * scale };
 }
 
-const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", image: "▨", video: "▶", file: "▯", huddle: "◐", app: "◳", link: "↗", machine: "▣", agent: "✦", replay: "◷", chat: "#", grid: "▦" };
+const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", image: "▨", video: "▶", file: "▯", huddle: "◐", app: "◳", link: "↗", machine: "▣", agent: "✦", replay: "◷", chat: "#", grid: "▦", vector: "✎" };
 
 const NO_STANDS: Stand[] = [];
 
@@ -712,6 +715,15 @@ function OldCard({ o, doc, size, scale, moment, paper }: { o: ObjectDoc; doc: Y.
         <ChartFace title={o.name} data={chartOf(doc, o).data} w={o.w} h={o.h} />
       </div>
     );
+  // a drawing as it was: that document's shapes (a separate display reads no file but its own, so its pictures stay out)
+  if (o.kind === "panel" && o.panel === "vector") {
+    const shapes = vectorNodesOf(doc, o.id);
+    return (
+      <div className="rp-card is-vector" data-rp-card={o.name}>
+        <VectorFace nodes={paper ? shapes.filter((n) => !n.fills?.some((f) => f.kind === "image")) : shapes} art={vectorArtFrom(o.art)} name={o.name} />
+      </div>
+    );
+  }
   const shown = o.kind === "panel" && o.panel === "file" && paper?.file(o);
   if (shown) return shown;
   if (!paper && o.kind === "panel" && o.panel === "file" && o.fileId && MODEL_EXT.test(o.name))
@@ -1010,7 +1022,7 @@ export function GridPlayback({ data, clock, sound, srcFor, small }: Pick<StagePr
 export function SessionReplay({ sessionId, readOnly = false, autoPlay = false, startAt }: { sessionId: string; readOnly?: boolean; autoPlay?: boolean; startAt?: number | null }) {
   // A meeting can still be receiving its last uploads when someone opens history.
   const { data, why, locked } = useReplay(sessionId, readOnly);
-  if (!data) return <div className="rp-wrap">{why ? <p className="rp-note">{locked ? "This session isn't one you can replay." : why}</p> : <p className="rp-note">Opening the replay…</p>}</div>;
+  if (!data) return <div className="rp-wrap">{why ? <p className="rp-note">{locked ? "This session isn't one you can replay." : why}</p> : <p className="rp-note"><Loading size="small">Opening the replay…</Loading></p>}</div>;
   return <SessionReplayView data={data} still={readOnly} autoPlay={autoPlay} startAt={startAt} />;
 }
 
@@ -1128,7 +1140,7 @@ const dayName = (at: number) => {
 export function ReplayBody({ panel }: { panel: PanelMeta }) {
   const { data, locked, why } = useReplay(panel.sessionId);
   if (locked || (!data && why)) return <ClockCardLocked why={locked ? null : why} />;
-  if (!data) return <div className="rp-clock is-loading">Opening the replay…</div>;
+  if (!data) return <div className="rp-clock is-loading"><Loading size="small">Opening the replay…</Loading></div>;
   return <ClockCard panel={panel} data={data} />;
 }
 

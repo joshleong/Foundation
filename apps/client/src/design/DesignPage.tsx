@@ -46,6 +46,9 @@ import { motion } from "motion/react";
 import { durations, easings, isNight, setNight, springs } from "@foundation/ui";
 import { initAsciiWind2 } from "../login/asciiWind2";
 import { SignInCode } from "../login/SignInCode";
+import { DEMO_PROFILES } from "../login/demoProfiles";
+import { BrowserChoice } from "../login/BrowserChoice";
+import { Loading } from "../components/Loading";
 import { JobWhat } from "../panels/JobWhat";
 import { Mark } from "../brand/Mark";
 import { UpdateCard } from "../update/UpdateCard";
@@ -81,11 +84,12 @@ import { SectionLayoutEditor } from "../components/SectionLayoutEditor";
 import { arrange, carryTo, cellAtPx, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
 import type { FlowLattice as Lattice } from "../state/store";
 import type { GridPlace, SectionLayout } from "@foundation/protocol";
-import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
+import { AppGlyph, ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
 import { TOOLS } from "../shell/Tools";
 import { LinesSpecimen } from "./LinesSpecimen";
+import { FlowMotionSpecimen } from "./FlowMotionSpecimen";
 import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
 import { PipeRest } from "../shell/PipeParts";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
@@ -360,6 +364,7 @@ import { CardPaperPicker } from "../settings/CardPaperPicker";
 import type { CardPaper } from "../lib/cardPaper";
 import { CadLooksDemo } from "./CadLooksDemo";
 import { MediaStackDemo } from "./MediaStackDemo";
+import { DelightCardsDemo } from "./DelightCardsDemo";
 import { PictureCutDemo } from "./PictureCutDemo";
 import { LoopDemo } from "./LoopDemo";
 import { SubGridDemo } from "./SubGridDemo";
@@ -377,8 +382,12 @@ import { CadFeedDemo } from "./CadFeedDemo";
 import { CaptureDemo } from "./CaptureDemo";
 import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
+import { DelightTimelineDemo } from "./DelightTimelineDemo";
 import { TextDemo } from "./TextDemo";
+import { DrawingDemo } from "./DrawingDemo";
+import { PluginsDemo } from "./PluginsDemo";
 import { SectionLinesDemo, TableFoldDemo } from "./SectionLinesDemo";
+import { NewSectionDemo } from "./NewSectionDemo";
 import { BackToGrid } from "../components/BackToGrid";
 
 const SURFACES = ["void", "abyss", "panel", "raise", "carrier", "carrier-faint", "carrier-grab", "face-line"];
@@ -431,6 +440,7 @@ function matches(query: string, title: string, note: string): boolean {
 }
 const sectionId = (title: string) => `design-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
 
+/** made-up people, in made-up profiles (Which browser profile) */
 /**
  * The design language. As a page of its own (`#/design`) it is a library: chapters and their sections in a
  * menu on the left, a search over every title and note, and the sections themselves on the right
@@ -941,6 +951,7 @@ function DesignSections() {
 
       <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one system of lines that rests under the sections: about 1 px on the screen, there at its two ends and nearly gone between, with a small dot where it leaves and arrives. A line meets the side that faces the other card, runs in the gaps and never through a card; several into one card make one trunk that ends once; cards that touch get a short link. The pointer on a card lights its own lines and leaves the rest; on an input or output (a port's pill, or a line's dot) it also lifts the layer over the cards and steps the rest back to 10 %.">
         <LinesSpecimen />
+        <FlowMotionSpecimen />
         <ChannelSpecimen />
         <SheetSpecimen />
       </Section>
@@ -1546,6 +1557,7 @@ function DesignSections() {
         <CardChromeDemo />
         <CadLooksDemo />
         <MediaStackDemo />
+        <DelightCardsDemo />
         <PictureCutDemo />
         <LoopDemo />
         <PointerDemo />
@@ -2112,6 +2124,7 @@ function DesignSections() {
 
       <Section title="Timeline" note="2026-11-25, Josh: “a time icon in the section and grid header.” Every grid has a timeline, and every section its part. A clock in the grid's tab beside ⓘ (H, or ⌘K Timeline) opens the band along the grid's foot, on the floor: a hairline above, the paper under it, and it takes its height from the grid as a pane takes its width (framing fits above it; the bottom bar and the grid's council stand on it); it rises from the foot on --dur-pane. It opens on the smallest range that holds the grid's history, fitted to it: a young grid's marks spread across the bar, the unknown before keeping began at most 12 %. The transport (play, 1× 2× 4× where 1× plays the range in a minute, the moment in words in tabular figures, Back to now, the range: Hour, Day, Week, All, close), then six lanes, named: People in their colours, Agents in violet, Behind the scenes hollow violet under them, Changes as ink ticks (removals dim), Chat, Voice and video as round and square marks; a lane with nothing in range folds to a line; the changes' density is the track's texture; before keeping began is hatched behind a dashed edge that says History begins. One pulse playhead through all lanes; hover a mark for who, what and when; press it to go there and frame what it names. The moment sits in a 300 px column at the right (the nearest line marked in the pulse tint, what is withheld its own quiet line, notes play in place); under 900 px it and the lane names fold away and the nearest line rides the transport. While the playhead is off now every section draws its cards as they were, for you only, with a glass banner under the top bar and Back to now (Esc); keys that write stand down. A section's clock (beside its name, always there, and among its tools with the council) opens a slim bar along its foot over its body: its own range and playhead, two condensed rows; scrubbing it takes only that section back (a 2 px pulse ring) and, with the band open, detaches it: its playhead shows on the band as a named marker and Follow the grid joins them again.">
         <TimelineDemo />
+        <DelightTimelineDemo />
       </Section>
 
       <Section title="Server switch" note="2026-12-23, Josh: “too much information, and not enough detail, icons and diagrams … no indication of the grids on the server or where it is.” The pill names the server in use, with its icon and a dot for whether it answers. Pressed, the servers as a map: a line leaves this computer and passes your network, Tailscale and the internet, each server hangs off it at its own stop, and the way to the one in use is lit. A row says whether it answers and how many grids you have there; Use (or Start) is one press. A server's own page is one step behind: the way to it drawn, its grids by name, then sharing, how it runs, and the address and facts, folded. A server tells its grids only to someone signed in there, so before that it says to sign in. Signed in, it opens in the side menu above Settings, on the menu's paper; before that, on glass in the corner.">
@@ -2127,7 +2140,7 @@ function DesignSections() {
       </Section>
 
       <Section title="Signing in an app" note="The desktop app (or a page on another site's server) signs in through Google in the system browser, like a device sign-in. While it waits it shows a code of eight, grouped in fours, from letters and digits that can't be mixed up (no 0/O, 1/I/L, 5/S, 2/Z), in code type, under the waiting line. After Google the browser lands on Foundation's own page (server-rendered, no script, never framed) that says, in plain words, an app on a computer is asking to sign in as this person, shows the same code large, and asks: This is me, sign that app in, or Not me. The app gets its session only after This is me, once; Not me ends it; the whole sign-in is over in five minutes.">
-        <div className="signin-demo f-day">
+        <div className="signin-demo">
           <div className="login-waiting" role="status">
             <span className="f-dot is-live" />
             <span>Finish signing in with Google in your browser.</span>
@@ -2136,6 +2149,24 @@ function DesignSections() {
             </button>
           </div>
           <SignInCode code="HM7Q-4KXT" />
+        </div>
+      </Section>
+
+      <Section title="Which browser profile" note="2026-12-28, Josh: “ask if possible which chrome client the user wants to login with.” In the desktop app the sign-in lists the profiles the browsers on this computer keep, each with the account it is signed in to; one press opens Google in that one. The one used last time is first, four show, the rest are one press away. The list is read on this computer and stays in the window. A web page can't see profiles, so there Use another Chrome profile makes a link to paste in the other one. These people are made up.">
+        <div className="signin-demo" data-design-profiles>
+          <BrowserChoice profiles={DEMO_PROFILES} last="chrome/Profile 2" onPick={() => {}} />
+        </div>
+      </Section>
+
+      <Section title="Loading" note="2026-12-28, Josh: “more procedural but also more thoughtful and playful.” A figure of three orbits drawn from the words it stands over, so a thing always waits under the same figure and no two share one. Each orbit has a bead of its own (a dot, a dash, an arrow) in ink, the accent or the cool tone, at its own pace. It comes in after a moment, so a quick load shows nothing, and a press spins it. It never says how far along it is. Small stands in a line, medium in a card, and the page's own is the one before Foundation opens.">
+        <div className="design-loading" data-design-loading>
+          <Loading size="small">Opening the note…</Loading>
+          <Loading size="small">Opening the replay…</Loading>
+          <Loading>Reading bracket.step…</Loading>
+          <Loading>Reading the model…</Loading>
+          <div className="design-loading-page">
+            <Loading size="page">Opening Foundation</Loading>
+          </div>
         </div>
       </Section>
 
@@ -2155,10 +2186,18 @@ function DesignSections() {
 
       <Section title="Section lines" note="2026-12-07, Josh: “a thinner blue line … very light and possibly dashed when showing over a section that is inbetween it, and it should be contiguous”. The line a resize moves is a guide, not an object: one hairline, 1.5 px on the screen at any zoom, from the boundary's first track to its last, over the sections and their cards and under its knob. Solid in the road between sections (--adjust-line, the focus colour at 60 %); across a section that spans it, dashed 4 on 4 off and lighter (--adjust-line-through, 30 %). No ring, no glow, no scaling, and nothing else lights with it. Picked to move with others it is the same hairline in --select with a soft 1.5 px edge. Night: the same line in the room's white.">
         <SectionLinesDemo />
+        <NewSectionDemo />
       </Section>
 
       <Section title="A table, folded" note="A table's bar carries a chevron at its head, after the grip (2026-12-23, the owner: tables can be collapsed). Pressed, the sheet goes: its height and ink ease together over --dur-pane and the card narrows to 464 at most, five cells of the grid. Folded, the bar says the table's name and, at its right in mist 12, its size in words. Folding is the table's own, for everyone; a viewer opens one for themself and nothing is written. What reads it (a chart, a map, a formula) goes on reading. A section's menu folds or opens all of its tables. Reduced motion: at once.">
         <TableFoldDemo />
+      </Section>
+
+      <Section title="A drawing, and a long table" note="2026-12-28, Josh: “vector format primitives that we can use to edit the logos and the images with text”. A drawing is a card with no bar and no ground: its shapes, words and pictures are the card. A double press opens it over the grid (vector/VectorEditor.tsx): tools in the bar, layers at the left, what is picked at the right, the sheet between. The picked outline, handles and guides are --select; the drawing's own colours are content, the same day and night. A table past 20 rows shows its first 12 and a foot that says how many there are; pressed, every row is there for everyone, or only for the person looking when they can't write.">
+        <DrawingDemo />
+      </Section>
+      <Section title="Plugins for drawings" note="2026-12-30, Josh: “plugins that you can install into the vector tool on the right side panel, much like figma has a store of plugins”. A plugin is one small script (docs/plugins.md): it says which dials it has, the panel draws them, and it draws shapes. What it made stays a group whose dials can be turned again. A drawing can stand on a bag, a bottle or a tin: drag beside it to turn the thing, drag what is on it to move it. The panel is on tokens; what a plugin draws is content, the same day and night.">
+        <PluginsDemo />
       </Section>
 
       <Section title="A card's menu, pinned and minimized" note="Right-click any card: its name, then Frame it, Full screen and Minimize; Pin to the section or Unpin (a table), Let it fill the section or Show as a card (an app), Float or Dock; Inputs and outputs… (the right pane: every port with its type, what is on it now in full, and each card it is wired to); Open as a tab (an app); Copy a link; Remove in the bad colour, last. A viewer gets the ones that change nothing. A table's cells keep their own menu. Pinned, a table leaves the flow and spans its section on the section's own paper: no card under it, its rules only, at the section's exact width; the flow's cards lie over it. A section a person adds starts with one. Minimized, a card is its bar alone (40 tall), always showing, with ▢ to restore.">
@@ -4402,23 +4441,41 @@ function SectionRibbonSpecimens() {
         <span className="section-coords">{place}</span>
         <span className="section-count">3</span>
         <div className="sec-face-tools">
+          {!FLOWFORM && (
+            <span className="sec-run">
+              <span className="sec-run-tool">
+                <NeuronGlyph size={16} />
+                <span>Neuron</span>
+              </span>
+              <span className="sec-run-tool">
+                <span className="sec-foot-glyph"><AppGlyph /></span>
+                <span>App</span>
+              </span>
+              <span className="sec-run-tool">
+                <span className="sec-foot-glyph"><VmGlyph /></span>
+                <span>VM</span>
+              </span>
+            </span>
+          )}
           <span className="sec-face-btn sec-menu is-on">
             <SectionToolsGlyph />
           </span>
         </div>
       </div>
       {head(more)}
-      <div className="section-foot is-out">
-        <span className="sec-foot-tool">
-          <span className="sec-foot-glyph">
-            <VmGlyph />
+      {FLOWFORM && (
+        <div className="section-foot is-out">
+          <span className="sec-foot-tool">
+            <span className="sec-foot-glyph">
+              <VmGlyph />
+            </span>
+            VM
           </span>
-          VM
-        </span>
-        <span className="sec-foot-tool">
-          <span className="sec-foot-glyph">◳</span>Open an app
-        </span>
-      </div>
+          <span className="sec-foot-tool">
+            <span className="sec-foot-glyph">◳</span>Open an app
+          </span>
+        </div>
+      )}
     </div>
   );
   return (
@@ -4427,8 +4484,8 @@ function SectionRibbonSpecimens() {
         {section(960, 240, "Design", "B1")}
         <div className="effect-label">
           A press on its menu, top right (only the menu; the pointer resting on it puts nothing out): the head pushes in from the panel's
-          top, one line (its shape · what you add · its marks · Archive and Delete), and the foot from its bottom, both inside the section; what's on
-          it zooms out from its top a little, no further than 98% (what's left runs under the foot), easing in and settling, no spring. The menu again, or
+          top, one line (its shape · what you add · its marks · Archive and Delete), inside the section; what it opens into (Neuron, App, VM) is on its face, one press each; what's on
+          it zooms out from its top a little, no further than 98%, easing in and settling, no spring. The menu again, or
           Esc, puts it away
         </div>
       </div>
@@ -4458,9 +4515,9 @@ function SectionRibbonSpecimens() {
 /** the bottom bar's three places, still (shell/GridToolbar.tsx draws the live one): far out, a section in use, a card picked */
 function ToolbarSpecimens() {
   const places: Array<{ name: string; tools: Array<[string, string]> }> = [
-    { name: "far out", tools: [["⊕", "A new section"], ["▦", "See the whole grid"], ["▷", "Present"]] },
-    { name: "a section", tools: [["≡", "The section's tools"], ["⌬", "Neuron view"], ["⤢", "Fill the screen with it"]] },
-    { name: "a card", tools: [["✥", "Free float"], ["⌬", "Neuron view"], ["⤢", "Full screen"]] },
+    { name: "far out", tools: [["section", "A new section"], ["all", "See the whole grid"], ["present", "Present"]] },
+    { name: "a section", tools: [["tools", "The section's tools"], ["neuron", "Neuron view"], ["lay-grid", "Grid"], ["lay-flow", "Flow"], ["lay-free", "Free"], ["frame", "Fill the screen with it"]] },
+    { name: "a card", tools: [["float", "Free float"], ["pin-left", "Pin left"], ["pin-right", "Pin right"], ["neuron", "Neuron view"], ["full", "Full screen"]] },
   ];
   return (
     <div className="design-hud" data-design-hud>
@@ -4473,7 +4530,7 @@ function ToolbarSpecimens() {
           </div>
           <ToolStrip
             place={pl.name}
-            here={pl.tools.map(([glyph, label]) => ({ id: label, label, glyph, run: () => {} }))}
+            here={pl.tools.map(([id, label]) => ({ id, label, glyph: "", on: id === "lay-grid", run: () => {} }))}
             bar={DEFAULT_BAR}
             favs={i === 2 ? ["table", "voice"] : []}
           />
@@ -4496,11 +4553,11 @@ function ToolbarSpecimens() {
           </div>
         </div>
       ))}
-      {/* each model large, and the tray the media one opens into */}
+      {/* each icon large, and the tray the media one opens into */}
       <div className="design-tool-art" data-design-tool-art>
         {(["note", "text", "table", "map", "media", "voice", "video", "area", "app", "slack", "huddle"] as ToolArtId[]).map((id) => (
           <button key={id} type="button" className="mt-way" aria-label={id}>
-            <ToolArt tool={id} size={64} />
+            <ToolArt tool={id} size={32} />
             <span>{id}</span>
           </button>
         ))}

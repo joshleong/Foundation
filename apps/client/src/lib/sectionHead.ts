@@ -3,7 +3,7 @@ import { FLOWFORM } from "../backend/line";
 
 /** two rows of 32 px with 4 between, 16 clear above and below */
 const RIBBON_H = 100;
-/** a section this tall has room for the ribbon: its two rows, the name, the foot, and as much again of what is on it */
+/** a section this tall has room for the ribbon: its two rows, the name, and as much again of what is on it */
 const RIBBON_FROM = 380;
 const LINE_H = 48;
 

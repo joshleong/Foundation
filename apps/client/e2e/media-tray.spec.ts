@@ -1,6 +1,6 @@
 /**
- * The bar's tools as small models, and the tray the media one opens into (2026-12-27, Josh: "new 3d illustrative cad
- * style icons that animate", "the media icon perhaps opens up liquid glass morphism like to more options, or a place to
+ * The tray the bar's media tool opens into (2026-12-27, Josh: "the media icon perhaps opens up liquid glass morphism
+ * like to more options, or a place to
  * upload icons into the clipboard").
  */
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
@@ -87,7 +87,7 @@ test("with less motion asked for, nothing on the bar moves", async ({ browser })
   await open(browser, false);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await media().hover();
-  expect(await media().locator(".mode-block").evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName))).toEqual(Array(6).fill("none"));
+  expect(await media().locator(".tool-icon, .tool-icon *").evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).animationName))])).toEqual(["none"]);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect.poll(() => media().locator(".mode-block.is-3").evaluate((e) => getComputedStyle(e).animationName)).toBe("art-send");
+  await expect.poll(() => media().locator(".art-accent").evaluate((e) => getComputedStyle(e).animationName)).toBe("art-pop");
 });
