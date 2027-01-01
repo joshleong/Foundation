@@ -311,6 +311,17 @@ test("a city founded for a kind of work is a town: laid out at once by its found
   assert.equal(cityOf(b, await found(b, "Plain")).buildings.length, 0);
 });
 
+test("a town of coding sessions keeps the ground alone: it says so, takes a kind of work, and never grows by what is done in it", async () => {
+  const b = grid();
+  await assert.rejects(run(person(b), "found_city", { name: "Mine", section: "Harbour", of: "sessions" }), /work/);
+  const { id } = await run<{ id: string }>(person(b), "found_city", { name: "Mine", section: "Harbour", work: "making", of: "sessions", seed: 5 });
+  assert.equal(cityOf(b, id).head.of, "sessions");
+  const was = JSON.stringify(cityOf(b, id).buildings);
+  await run(agent(b), "settle_in_city", { card: id, purpose: "to look round" });
+  for (let i = 0; i < 6; i++) await run(agent(b), "remember_in_city", { card: id, kind: "work", text: `Day ${i}` });
+  assert.equal(JSON.stringify(cityOf(b, id).buildings), was);
+});
+
 test("a town is built in by form, on its own ground, and a city is not", async () => {
   const b = grid();
   const me = agent(b);

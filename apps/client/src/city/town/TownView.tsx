@@ -11,7 +11,7 @@
  * and stays while they are picked, in the town or beside it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildingHeight, CITY_BUILDINGS, hobbyOf, projectOf, isHigher, isStack, levelName, levelsOf, storeyWords, underWay, cityGround, partAt, quarterAt, TOWN_FORMS, type City, type CityBuilding, type Pt } from "@foundation/protocol";
+import { buildingHeight, CITY_BUILDINGS, hobbyOf, isSessionTown, projectOf, isHigher, isStack, levelName, levelsOf, storeyWords, underWay, cityGround, partAt, quarterAt, TOWN_FORMS, type City, type CityBuilding, type Pt } from "@foundation/protocol";
 import { agoWords } from "../../components/SectionAgents";
 import { CitySide, HoverName, list } from "../CitySide";
 import type { WayOut } from "../cities";
@@ -20,11 +20,15 @@ import { isUp } from "./site";
 import { onCityClock, stillMotion } from "../life";
 import { readTownLook } from "./look";
 import { paintLamps, paintLife, type Walker } from "./people";
-import { cutOf, doesWords, floorOf, litOn, opens, openUp, type Opened, type Seat } from "./rooms";
+import { cutOf, doesWords, floorIn, litOn, opens, openUp, seating, type Opened, type Seat } from "./rooms";
 import type { Near } from "./shot";
 import type { Eye, Figures, Sight, Studio } from "./studio";
-import { everyone, placeTags, roomLight, townNow, TownTags, useBusy, useRolling, useTownModel, useWalkers } from "./TownPlate";
+import { everyone, placeTags, REACH, roomLight, townNow, TownTags, useBusy, useRolling, useTownModel, useWalkers } from "./TownPlate";
 import { fitted, frameOf, gridEye } from "./view";
+import { CodeSessionRead } from "../../shell/CodeSessionRead";
+import { CodeRow } from "../../shell/CodeSessions";
+import { goingInto } from "../sessions";
+import { SessionSide } from "../SessionSide";
 
 const NEAREST = 42;
 /** passes added while it rests */
@@ -72,7 +76,8 @@ const ON = 0.45;
 /** how one looks into a room: steeply, so that its walls hide little of it */
 const INTO = 57;
 
-export function TownWithin({ city, name, ways, actions }: { city: City; name: string; ways: readonly WayOut[]; actions?: React.ReactNode }) {
+export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead }: { city: City; name: string; ways: readonly WayOut[]; actions?: React.ReactNode; Reader?: typeof CodeSessionRead }) {
+  const ofSessions = isSessionTown(city);
   const host = useRef<HTMLDivElement>(null);
   const sky = useRef<HTMLCanvasElement>(null);
   const tags = useRef<HTMLDivElement>(null);
@@ -112,14 +117,12 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   // the roof that is off, or on its way; and the one that is wanted off
   const roof = useRef<{ o: Opened; f: number } | null>(null);
   const wanted = useRef<{ id: string; level: number } | null>(null);
+  const seated = useRef<{ o: Opened; city: City; at: Map<string, Seat> } | null>(null);
   /** where someone is in the building that is open; none when they are on another of its floors */
   const seatOf = useCallback((id: string, o: Opened): Seat | undefined => {
-    const b = now.current.city.buildings.find((x) => x.id === o.id);
-    if (!b || floorOf(id, b) !== o.level) return undefined;
-    // who lives there has the first seats, then who works there, then who visits
-    const rank = (z: City["citizens"][number]) => (z.home === o.id ? 0 : z.work === o.id ? 1 : 2);
-    const n = [...now.current.city.citizens].sort((a, b) => rank(a) - rank(b)).findIndex((z) => z.id === id);
-    return o.seats[n % Math.max(1, o.seats.length)];
+    const c = now.current.city;
+    if (seated.current?.o !== o || seated.current.city !== c) seated.current = { o, city: c, at: seating(c, o) };
+    return seated.current.at.get(id);
   }, []);
   /** everyone now; those in the building whose roof is off, in their places in it */
   const all = useCallback((): Walker[] => {
@@ -355,6 +358,13 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
     };
   }, [model, look, all, frame]);
 
+  // come from its name on the grid: straight to that building
+  useEffect(() => {
+    const b = ready && goingInto(city.id);
+    const at = b && city.buildings.find((x) => x.id === b);
+    if (at) goTo(at);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // who is where, in words, once a second
   useEffect(() => {
     const t = setInterval(() => tell((n) => n + 1), 1000);
@@ -391,6 +401,19 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
     const px = Math.min(devicePixelRatio, 2);
     const g = s?.under(p[0] * px, p[1] * px);
     return g ? [g.x, g.y] : [eye.current.x, eye.current.y];
+  };
+  const personAt = (p: Pt): string | null => {
+    const s = studio.current;
+    if (!s) return null;
+    const px = Math.min(devicePixelRatio, 2);
+    let best: { id: string; d: number } | null = null;
+    for (const w of all()) {
+      if (w.indoors) continue;
+      const q = s.on(w.p[0], w.p[1], (w.z ?? 0) + 1);
+      const d = Math.hypot(q.x / px - p[0], q.y / px - p[1]);
+      if (d < REACH && (!best || d < best.d)) best = { id: w.id, d };
+    }
+    return best?.id ?? null;
   };
   const buildingAt = (p: Pt): CityBuilding | null => {
     const s = studio.current;
@@ -441,18 +464,19 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
     wanted.current = { id: b.id, level: n };
     flyTo(over(b, n), 420);
   };
+  const citizens = useMemo(() => new Map(city.citizens.map((z) => [z.id, z])), [city.citizens]);
   /** the floor to begin on: where someone is, else where something runs, else the ground */
   const firstLevel = (b: CityBuilding) => {
-    const l = everyone(walkers, busy, townNow()).filter((w) => !w.walking && w.place === b.id).map((w) => floorOf(w.id, b));
+    const l = everyone(walkers, busy, townNow()).filter((w) => !w.walking && w.place === b.id).map((w) => floorIn(citizens.get(w.id)!, b));
     if (l.length) return Math.min(...l);
     return running(b.id) ? Array.from({ length: levelsOf(b.form!) }, (_, n) => n).find((n) => litOn(b, n, running(b.id))) ?? 0 : 0;
   };
   /** go to a building and take its roof off; with none, put the roof back */
-  const goTo = (b: CityBuilding | null) => {
+  const goTo = (b: CityBuilding | null, floor?: number) => {
     setMark(b?.id ?? null);
     const into = Boolean(b && opens(b) && isUp(b, Date.now()) && underWay(b, Date.now()) === null);
     if (into) setLooked(true);
-    const on = into ? firstLevel(b!) : 0;
+    const on = into ? (floor ?? firstLevel(b!)) : 0;
     setLevel(on);
     wanted.current = into ? { id: b!.id, level: on } : null;
     const el = host.current!;
@@ -462,6 +486,10 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   };
   const follow = (id: string | null) => {
     setPicked(id);
+    // someone at their desk is found by taking the roof off
+    const z = id ? citizens.get(id) : undefined;
+    const b = z?.stays === "in" && city.buildings.find((x) => x.id === z.work);
+    if (b) return goTo(b, z.desk?.floor);
     const w = id ? walkers.at(id, townNow(), busy.has(id)) : null;
     if (w) flyTo({ x: w.p[0], y: w.p[1], k: Math.max(eye.current.k, fit.current * 1.7) });
   };
@@ -480,11 +508,11 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   const quarter = shown && quarterAt(city, shown.pos);
   const who = new Map(city.citizens.map((c) => [c.id, c.name]));
   const floors = shown?.form && opens(shown) && rising === null ? levelsOf(shown.form) : 1;
-  const peopled = new Set(floors > 1 && shown && until === null ? everyone(walkers, busy, townNow()).filter((w) => !w.walking && w.place === shown.id).map((w) => floorOf(w.id, shown)) : []);
+  const peopled = new Set(floors > 1 && shown && until === null ? everyone(walkers, busy, townNow()).filter((w) => !w.walking && w.place === shown.id).map((w) => floorIn(citizens.get(w.id)!, shown)) : []);
   // who is in, and at what: a run of its own is told apart from the town's day
-  const within = shown && until === null ? everyone(walkers, busy, townNow()).filter((w) => !w.walking && w.place === shown.id).map((w) => {
+  const within = shown && until === null && !ofSessions ? everyone(walkers, busy, townNow()).filter((w) => !w.walking && w.place === shown.id).map((w) => {
     const seat = roof.current?.o.id === shown.id ? seatOf(w.id, roof.current.o) : undefined;
-    const up = floors > 1 && !seat ? floorOf(w.id, shown) : null;
+    const up = floors > 1 && !seat ? floorIn(citizens.get(w.id)!, shown) : null;
     const on = shown.kind === "home" ? hobbyOf(city.citizens.find((z) => z.id === w.id)!) : projectOf(city, shown.id);
     const making = seat && ["bench", "easel", "desk", "machine"].includes(seat.is);
     const at = seat ? `${doesWords(seat.is)}${making && on ? `, on ${on}` : ""}` : up === null ? "in" : `on ${levelName(up).toLowerCase()}`;
@@ -492,9 +520,12 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
   }) : [];
   const made = shown && city.memories.filter((m) => m.place === shown.id || ((m.kind === "made" || m.kind === "work") && city.citizens.some((c) => c.id === m.of && (c.home === shown.id || c.work === shown.id)))).at(-1);
   const lately = made ? `${who.get(made.of) ?? "Someone who left"} remembers: ${made.text}` : "";
-  const screens = (shown && computers.get(shown.id)) || [];
+  const screens = (shown && !ofSessions && computers.get(shown.id)) || [];
+  // in a town of sessions, those at the desks of the floor that is open
+  const here = shown && ofSessions ? city.citizens.filter((z) => z.session && z.work === shown.id) : [];
+  const reading = picked ? citizens.get(picked)?.session : undefined;
   const taller = Boolean(shown?.form && shown.raise?.was && isHigher(shown.raise.was, shown.form));
-  const works = shown ? city.citizens.filter((c) => c.work === shown.id).map((c) => c.name) : [];
+  const works = shown && !ofSessions ? city.citizens.filter((c) => c.work === shown.id).map((c) => c.name) : [];
   return (
     <div className="city-within">
       <div
@@ -529,6 +560,8 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           const d = drag.current;
           drag.current = null;
           if (!d || d.moved) return;
+          const z = personAt(at(e));
+          if (z) return z === picked ? undefined : setPicked(z);
           const b = buildingAt(at(e));
           if (b?.id !== mark || !b) goTo(b);
           setPicked(null);
@@ -540,12 +573,22 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
         }}
       >
         <canvas ref={sky} className="town-sky" aria-hidden />
-        <TownTags city={city} ref={tags} picked={picked} onPick={(id) => setPicked(picked === id ? null : id)} />
+        <TownTags city={city} ref={tags} picked={picked} open={shown ? { id: shown.id, level } : null} onPick={(id) => setPicked(picked === id ? null : id)} />
         {hover && hover.b.id !== mark && (
           <HoverName {...hover} says={underWay(hover.b, Date.now()) !== null ? `Being built, done ${inWords(hover.b.raise!.until)}` : opens(hover.b) ? "Click to look inside" : ""} />
         )}
         <div ref={signs} className="town-tags">
-          {until === null && [...computers].map(([id, l]) => {
+          {ofSessions && until === null && city.buildings.filter((b) => b.project).map((b) => {
+            const of = city.citizens.filter((z) => z.session && z.work === b.id);
+            const on = of.filter((z) => z.session!.working).length;
+            return (
+              <span key={b.id} data-sign={b.id} className={`town-sign${on ? "" : " is-quiet"}`} onClick={() => goTo(b)}>
+                <b>{b.name}</b>
+                <small>{on ? `${on} at work` : of.length}</small>
+              </span>
+            );
+          })}
+          {!ofSessions && until === null && [...computers].map(([id, l]) => {
             const n = l.filter((c) => c.on).length;
             return n ? (
               <span key={id} data-sign={id} className="town-sign" onClick={() => goTo(city.buildings.find((b) => b.id === id) ?? null)}>
@@ -555,7 +598,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
             ) : null;
           })}
         </div>
-        {ready && !looked && !shown && <p className="town-hint">Click a house or an office to look inside</p>}
+        {ready && !looked && !shown && <p className="town-hint">{ofSessions ? "Click a project to look inside, or someone to read their session" : "Click a house or an office to look inside"}</p>}
         {fail && <p className="city-open">This window can’t draw the town: {fail}</p>}
         <div className="city-bar town-turns" role="group" aria-label="Walk round it">
           <button type="button" onClick={() => turnBy(-45)}>
@@ -584,8 +627,9 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
             </header>
             <p className="city-dim">
               {CITY_BUILDINGS[shown.kind].label}
-              {shown.form && `, ${isStack(shown.form.kind) ? storeyWords(shown.form) : TOWN_FORMS[shown.form.kind].about}`}{quarter && `, in ${quarter.name}`}. Raised by {shown.by.name}, {agoWords(shown.at)}.
-              {projectOf(city, shown.id) && ` Works on ${projectOf(city, shown.id)}.`}
+              {shown.form && `, ${isStack(shown.form.kind) ? storeyWords(shown.form) : TOWN_FORMS[shown.form.kind].about}`}{quarter && `, in ${quarter.name}`}.{!here.length && ` Raised by ${shown.by.name}, ${agoWords(shown.at)}.`}
+              {here.length > 0 && ` ${here.length} session${here.length === 1 ? "" : "s"} in the last 30 days.`}
+              {!here.length && projectOf(city, shown.id) && ` Works on ${projectOf(city, shown.id)}.`}
             </p>
             {floors > 1 && (
               <div className="town-lift" role="group" aria-label="Floors">
@@ -604,6 +648,13 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
             {shown.why && <p>{shown.why}</p>}
             {lives.length > 0 && <p className="city-dim">Home to {list(lives)}.</p>}
             {works.length > 0 && <p className="city-dim">{list(works)} work{works.length === 1 ? "s" : ""} here.</p>}
+            {here.length > 0 && (
+              <ul className="ss-list is-flat" aria-label={levelName(level)}>
+                {here.filter((z) => z.desk?.floor === level).map((z) => (
+                  <CodeRow key={z.id} s={z.session!} onOpen={() => setPicked(z.id)} />
+                ))}
+              </ul>
+            )}
             {within.map((w) => (
               <p key={w.id} data-within={w.id}>
                 {w.says}
@@ -626,7 +677,7 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
                 {screens.length > 8 && <li><small>and {screens.length - 8} more</small></li>}
               </ul>
             )}
-            {within.length === 0 && rising === null && opens(shown) && <p className="city-dim">Nobody is in just now.</p>}
+            {within.length === 0 && !here.length && rising === null && opens(shown) && <p className="city-dim">Nobody is in just now.</p>}
             {lately && <p className="city-dim">{lately}</p>}
           </article>
         )}
@@ -649,7 +700,15 @@ export function TownWithin({ city, name, ways, actions }: { city: City; name: st
           </div>
         )}
       </div>
-      <CitySide city={city} name={name} ways={ways} actions={actions} onGo={goTo} picked={picked} onPick={follow} whereabouts={whereabouts} />
+      {reading ? (
+        <aside className="city-side is-reading" aria-label={`${name}, ${reading.title}`}>
+          <Reader s={reading} onClose={() => setPicked(null)} closeLabel="Back to the town" />
+        </aside>
+      ) : ofSessions ? (
+        <SessionSide city={city} name={name} onPick={follow} />
+      ) : (
+        <CitySide city={city} name={name} ways={ways} actions={actions} onGo={goTo} picked={picked} onPick={follow} whereabouts={whereabouts} />
+      )}
     </div>
   );
 }

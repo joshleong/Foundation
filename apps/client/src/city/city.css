@@ -921,6 +921,11 @@
   pointer-events: auto;
   cursor: pointer;
 }
+@media (hover: hover) and (pointer: fine) {
+  .town-project button:hover {
+    border-color: var(--color-line-strong);
+  }
+}
 .town-tags .is-on small,
 .city-now {
   color: var(--color-frost);
@@ -954,6 +959,122 @@
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--color-agent);
+}
+/* a project with nobody at work in it is named, without the light */
+.town-tags > .town-sign.is-quiet {
+  background: color-mix(in srgb, var(--color-raise) 88%, transparent);
+}
+.town-sign.is-quiet::before {
+  content: none;
+}
+/* a town of sessions, on the grid: each office is named for its project, and under that whoever is at work in it */
+.town-projects {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.town-project {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  translate: -50% -100%;
+  scale: var(--unzoom, 1);
+  transform-origin: 50% 100%;
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+  white-space: nowrap;
+}
+.city-sessions-off .f-pill {
+  height: auto;
+  padding: var(--space-4) var(--space-6);
+  font-size: var(--text-32);
+}
+.town-project[data-on] {
+  z-index: var(--z-content);
+}
+.town-project button {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-raise) 92%, transparent);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.town-project b {
+  font-weight: 600;
+}
+.town-project small {
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+}
+.town-project .town-agent {
+  display: none;
+}
+.town-agent span {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.town-project[data-on] > button:first-child::before,
+.town-agent::before {
+  content: "";
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-agent);
+}
+.town-ground:is([data-near="1"], [data-near="2"], [data-near="3"]) .town-project[data-on] > button:first-child::before {
+  content: none;
+}
+.town-agent[data-waiting]::before {
+  background: var(--color-warn);
+}
+.town-project > small {
+  display: none;
+}
+.town-ground:is([data-near="1"], [data-near="2"], [data-near="3"]) .town-project .town-agent {
+  display: flex;
+}
+.town-ground:is([data-near="1"], [data-near="2"], [data-near="3"]) .town-project > small {
+  display: block;
+}
+.town-tags[data-pick] > span {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.town-tags > [data-session] b {
+  max-width: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.city-side.is-reading {
+  padding: 0;
+  overflow: hidden;
+}
+.city-sessions-off {
+  box-sizing: border-box;
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+.city-sessions-off p {
+  max-width: 32ch;
+  color: var(--color-frost);
+  font: 500 var(--text-40) / 1.3 var(--font-sans);
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
 }
 /* as on a map, names come with nearness: who it is, and nearer still where they are going */
 .town-ground .town-tags {

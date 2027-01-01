@@ -18,6 +18,7 @@
  */
 
 import type * as Y from "yjs";
+import type { CodeSession } from "./codesessions.ts";
 import { cityGround, formFoot, type CityWork, type TownForm } from "./towns.ts";
 
 export const CITY_W = 1600;
@@ -54,6 +55,8 @@ export interface CityHead extends Made {
   story?: string;
   /** what its work is: it is a town then, on a small ground, of buildings with a form (towns.ts) */
   work?: CityWork;
+  /** whose town it is when nobody builds it: the projects and the agents in it are the coding sessions of whoever looks (sessiontown.ts), and the grid holds the ground alone */
+  of?: "sessions";
   /** how deep a town's ground is, metres north to south, when it is not a town's own (towns.ts deepOf) */
   deep?: number;
   /** what its growth has cost it so far (towngrowth.ts): the server's to say */
@@ -78,6 +81,12 @@ export interface CityCitizen {
   work?: string;
   /** what it works on at home, for the fun of it, in its own word */
   hobby?: string;
+  // the last three are worked out on the screen of whoever looks at a town of sessions (sessiontown.ts), and never written
+  /** it does not go about: it is in at its place of work, or stands at the door of it */
+  stays?: "in" | "door";
+  /** the floor of its place of work it sits on, and which of the seats there */
+  desk?: { floor: number; n: number };
+  session?: CodeSession;
 }
 
 /** a town has two more: a quarter is a neighbourhood, a name for the ground its houses are gathered on; parking is a yard from when cars drove through a town, now set with tables, and no more are laid */

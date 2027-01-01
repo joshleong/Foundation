@@ -4559,7 +4559,7 @@
       "milestone": "company",
       "area": "agents",
       "status": "review",
-      "body": "Josh, 2026-12-23, “make them citizens of these top down cities”.\n\nBuilt: the city on its section with no card round it, buildings in Frontier's forms (2026-12-25), its tools, a day on a person's press, memories, friends, customs, trade, highways, railways and air routes, the view from above by day and night and the 3D view. Towns (2026-12-30): a city founded for a kind of work, laid out from sixteen sculpted forms, whose citizens have homes and places of work and are seen walking between them; with roads, sidewalks, cars that park, neighbourhoods, stations and trains between towns, roofs that lift off onto lived-in rooms, and a picture that loads in tiles as a map does. Then (2026-12-30): towns that are walked, with pods, bridges and barriers between them, a City and open land, growth from what is done in them, offices whose screens are what really runs, and towers put together from interchangeable parts that gain storeys and open at any floor. See docs/cities.md.\n\nLeft: a first day with real models, on a person's press; the speed of a City full screen on a graphics card; the few slow frames when zooming fast; whether a citizen should be one agent across grids; whether a kept grid carries its cities."
+      "body": "Josh, 2026-12-23, “make them citizens of these top down cities”.\n\nBuilt: the city on its section with no card round it, buildings in Frontier's forms (2026-12-25), its tools, a day on a person's press, memories, friends, customs, trade, highways, railways and air routes, the view from above by day and night and the 3D view. Towns (2026-12-30): a city founded for a kind of work, laid out from sixteen sculpted forms, whose citizens have homes and places of work and are seen walking between them; with roads, sidewalks, cars that park, neighbourhoods, stations and trains between towns, roofs that lift off onto lived-in rooms, and a picture that loads in tiles as a map does. Then (2026-12-30): towns that are walked, with pods, bridges and barriers between them, a City and open land, growth from what is done in them, offices whose screens are what really runs, and towers put together from interchangeable parts that gain storeys and open at any floor. Then (2026-12-31): a city and a suburb of the viewer’s own coding sessions, a building a project and a person a session, each opening onto its conversation. See docs/cities.md.\n\nLeft: a first day with real models, on a person's press; the speed of a City full screen on a graphics card; a session opened from an installed desktop app; the few slow frames when zooming fast; whether a citizen should be one agent across grids; whether a kept grid carries its cities."
     },
     {
       "id": "side-panel-marks",
@@ -4689,12 +4689,21 @@
     },
     {
       "id": "clipboard-area-recording",
-      "title": "Record a picked area straight from the media tray, and the clipboard able to drive the computer and Foundation",
+      "title": "Record a picked area straight from the clipboard's window and the media tray, with room for the picker",
       "kind": "plan",
       "milestone": "polish",
       "area": "desktop",
-      "status": "needs-you",
-      "body": "Josh, 2026-12-27: \"I want to be able to select an area to record. I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". The clipboard already records a picked area; the tray only takes a still one. Needs Josh: where the Skydive work lives (no repository or notes by that name were found on this computer), and its licence. Control of the computer starts only on a person's press."
+      "status": "review",
+      "body": "Josh, 2026-12-27: \"I want to be able to select an area to record.\" 2026-12-30: \"select a portion of the screen to record … the pop up should be a little larger it gets scrunched up in the bar … animate the bar to grow\". Built: Area is a start of its own on the clipboard's bar, in the tray's window too, and Record area in the grid's media tray; the tray's window grows for the browser's picker and for the area, and goes back. SPEC §3, docs/capture.md, docs/evidence/2026-12-30_record-area/. The real picker was seen whole in a build of the shell. For a person to check: an area recorded in the installed app."
+    },
+    {
+      "id": "clipboard-freefall",
+      "title": "Control: say it, and it is done on this computer",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "desktop",
+      "status": "review",
+      "body": "Josh, 2026-12-27: \"I'd like the opensource skydive work that we are doing to be brought into clipboard, and able to control the computer and foundation\". 2026-12-30: https://github.com/walidboulanouar/freefall. MIT. It already has a Windows client in Rust (clients/windows on clients/core), so nothing needs rewriting to run here; its planner is Python. Rebuilt 2026-12-31 as Control, in Rust and Rhai (crates/foundation-control), and used by the clipboard and the Control app. SPEC §3, docs/control.md, docs/evidence/2026-12-31_control/. Needs Josh: the first run with Claude. The real mouse and keyboard passed their test 2026-12-31."
     },
     {
       "id": "underlay-flow",

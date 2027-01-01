@@ -21,7 +21,7 @@ expanded, as well as the send as feature".
 A capture is picked from the screen, lands on a clipboard, can be marked up, written on and talked
 over, and is pulled from there onto a grid or into another app. It is also written into the
 Screenshots folder. The same place records the screen with your voice, camera and notes, and takes
-notes in a meeting. One bar stands at its top: three marks (**Capture**, **Record**, **Meeting**), what
+notes in a meeting. One bar stands at its top: four marks (**Capture**, **Record**, **Area**, **Meeting**), what
 they use behind *Recording options*, and at its right end **Screens** and **Send**. Each of the last three
 unfolds under the bar, one at a time; the options stay as they were left. Under it are the tabs:
 **Captures**, **Recordings**, **Meetings**, and **Received** and **Vault** where the shell has them.
@@ -32,7 +32,7 @@ unfolds under the bar, one at a time; the options stay as they were left. Under 
 |---|---|
 | The top bar's **Clipboard** tool | The board in the right-hand pane of Foundation's window (`shell/Tools.tsx`). Foundation line only; Beta's bar is as it was. |
 | The **tray icon** | Foundation in the taskbar's corner. A press opens the tray's window; its menu has New capture, Record the screen or a meeting, Clipboard, Open Foundation, Screenshots folder, the Win+Shift+S switch and Quit. A double press opens Foundation. |
-| The **tray's window** (`clipboard.html`) | The same board, 440 wide and as tall as the screen's work area, down its right side, until a person makes it their own ("The window", below). Opens from the tray and after a capture. It has no Area switch: there is no room in it to pull one. |
+| The **tray's window** (`clipboard.html`) | The same board, 440 wide and as tall as the screen's work area, down its right side, until a person makes it their own ("The window", below). Opens from the tray and after a capture. It grows while the browser's picker is up or an area is pulled, and goes back ("The window", below). |
 | The **stage** (`capture.html`) | The screen under the pointer, held still, with a bar to choose Region, Window or Screen. Pictures only. While a recording runs the same window is a **strip** at the top of the screen: the time, a note, Pause, Stop, throw away. It is kept out of what is recorded, can be moved, and can be put away. |
 
 Closing Foundation's window leaves it in the tray; Quit is in the tray's menu. A second launch
@@ -45,6 +45,15 @@ shows the window again, as before.
 - **Its size is a person's.** Pulled wider it stays docked down the right side at that width; made shorter
   or carried off, it comes back where it was left (`clipboard.json` in the app's data). A place on a screen
   that is gone is docked again. A double press on its bar docks it. It is never under 320 × 420.
+- **It grows for the picker and for an area** (2026-12-30, Josh: "when it selects the screen the pop up should be a
+  little larger it gets scrunched up in the bar … animate the bar to grow a little larger"). WebView2 draws "Choose
+  what to share" inside the window that asks, and 440 is too narrow for it. `clipboard_room` widens the window to
+  860 × 760 or more before the picker is asked for, from the edge it stands at, in about a fifth of a second (at once
+  where less motion is asked for). An area gets the whole of the screen the window is on. Then it goes back to where
+  it stood: the larger size is never kept. On a Mac the picker is the system's own, so only an area makes it grow.
+- **It is out of the picture while it does** (Windows): the clipboard is left out of what is shared while the picker
+  and the area are up, so what is under it can be pulled, and for as long as an area is recorded, so what was pulled is
+  what is kept. A recording of a whole screen shows it, as before.
 - **Its ground is the system's dark glass**: macOS's under-window material, held dark by day too; Windows
   11's acrylic (22H2 on, and solid while the window isn't the one in use, as Windows draws it). The shell
   says so (`ShellInfo.glass`) and only then does the page let the desktop through, under the room's shade.
@@ -149,7 +158,9 @@ its Share and Cancel were below the foot of the screen. Reproduced in the deskto
 are in [the evidence](evidence/2026-12-23_clipboard-recordings/before-shell.txt).
 
 **The order now**: press Record in a window of ordinary size, answer the system's picker, pull an
-area if Area is on, 3-2-1, record. Nothing of ours moves until the picker is answered.
+area if it was **Area** that was pressed, 3-2-1, record. The one thing that moves before the picker is answered is the
+tray's window, which grows to hold it. **Area** was a switch under the options until 2026-12-30; now it is a start of
+its own on the bar, and **Record area** in the grid's media tray begins the same recording with what was last chosen.
 
 | While | The ways out |
 |---|---|
@@ -159,8 +170,8 @@ area if Area is on, 3-2-1, record. Nothing of ours moves until the picker is ans
 | recording, paused | Stop and keep, Start again, throw away (asks twice); the browser's own *Stop sharing* keeps it |
 | the clipboard is closed | the same, on a pill at the window's top right; over the desktop, on the strip |
 
-Switches under the three starts say what a recording takes, and are remembered on the device: your
-microphone, the computer's sound, your camera, words, an area, the countdown. A switch opens nothing
+Switches under the starts say what a recording takes, and are remembered on the device: your
+microphone, the computer's sound, your camera, words, the countdown. A switch opens nothing
 except the camera's own preview; the microphone and the screen open only on Record or Meeting
 (`session.ts`, one recording at a time across every window). The camera sits in a corner or side by
 side, as before. The screen is taken at up to 2560 px on its long side and 30 frames a second.
@@ -197,6 +208,24 @@ browser's maker and cannot hear the others; it is never chosen for them, and Web
 sound is kept either way and *Write it down* does it later. A phrase that fails is tried four times,
 then counted, and the transcript says how many are missing.
 
+## Control
+
+2026-12-30, Josh: "the clipboard should have a special control section that keeps it's chain of thought and history of
+what it's doing, but make it dismissible, I think it can show notifications from the bottom left task bar comes up if
+it's providing direct feedback or talking to the user."
+
+[Control](control.md) works this computer for you. On Windows the clipboard's own window has a mark for it at the bar's
+right end; elsewhere there is none.
+
+- **The section** (`ControlPane.tsx`): what was asked, then a line for each thing it saw, thought, said, pressed or held
+  back, as it happens, with Stop, and the step it is asking about. Under it, what it did before. ✕ puts the section away
+  and Control goes on; the mark on the bar pulses while it works. The history is cleared by a second press.
+- **What it thinks** is the line it writes before its commands. A model's hidden reasoning is not shown.
+- **What it says and asks** comes up at the main screen's bottom left, over the taskbar (`control.html`). It takes no
+  keyboard and is left out of the picture Control sees. Words wait under the pointer and otherwise go by themselves; a
+  question stays until it is answered. While the section is open they are read there and nothing comes up.
+- **Who may start it**, what it may touch and what is kept: [control.md](control.md).
+
 ## Notes on a grid
 
 *Keep on a grid* puts a recording's or a meeting's notes there as a note, in a section you name:
@@ -216,8 +245,8 @@ the note on the grid it is not written over: the clipboard says so, and you choo
 - `apps/client/test/capture.test.ts`: names, picks, the notes file, a meeting's note on a grid, a stored clip read as untrusted, the phrase queue, which engine is chosen.
 - `apps/client/e2e/clipboard-recordings.spec.ts`: the whole job on a drawn screen and two made-up voices, with the transcriber stood in for: record, note, play back, keep a meeting, put its notes on a grid, a change there kept; every state left; the look at three widths, day and night.
 - `apps/server/test/clipboard-speech.test.ts`: who may have a phrase written down, and that nothing is kept.
-- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries and the picture under the pointer, the BMP header, slices, where the strip and the clipboard's window stand.
-- `apps/client/e2e/clipboard-window.spec.ts`: the window with a stand-in shell, day and night: the bar and what unfolds, tabs at five widths, contrast, a search, a drop in, a pull out, docking. `test/drop-in.test.ts`: which addresses are read.
+- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries and the picture under the pointer, the BMP header, slices, where the strip, the clipboard's window and Control's words stand.
+- `apps/client/e2e/clipboard-window.spec.ts`: the window with a stand-in shell, day and night: the bar and what unfolds, tabs at five widths, contrast, a search, a drop in, a pull out, docking; an area recorded from it, and the order in which it asks for room; Control asked, followed, answered, put away, stopped and cleared, and its words coming and going, with made-up runs. `test/control.test.ts`: how its lines are said. `test/drop-in.test.ts`: which addresses are read.
 - `apps/client/e2e/capture.spec.ts`: the stage, the board and the editor in Chromium, day and night;
   in the app, a capture, a voice note, a pull onto the grid and a recording, on Chromium's stand-in
   screen and microphone.

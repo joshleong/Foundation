@@ -12,6 +12,7 @@ import { openContextMenu, type MenuItem } from "../components/ContextMenu";
 import { toast } from "../state/ui";
 import { LocalConnect, ago } from "../panels/LocalView";
 import { ChevronGlyph } from "./SpaceGlyph";
+import { readCodeSession } from "./CodeSessionRead";
 import { ToolMark } from "./toolMarks";
 import "./side-sessions.css";
 
@@ -35,6 +36,7 @@ function menuOf(s: CodeSession): MenuItem[] {
   const folder = s.folder ?? s.root;
   const link = codeSessionLink(s);
   return [
+    { icon: "¶", label: "Read it here", action: () => readCodeSession(s) },
     ...(link ? [{ icon: "↗", label: link.exact ? `Open in ${CODE_TOOL_NAME[s.tool]}` : s.tool === "t3" ? "Open T3 Code" : s.tool === "devin" ? "Open its folder in Devin" : "Open Antigravity", action: () => open(s) }] : []),
     ...(command ? [{ icon: "⌘", label: "Copy the command to carry it on", hint: command, action: () => copy(command, "Command") }] : []),
     ...(folder ? [{ icon: "⧉", label: "Copy its folder", hint: folder, action: () => copy(folder, "Folder") }] : []),

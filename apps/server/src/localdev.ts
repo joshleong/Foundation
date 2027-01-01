@@ -63,6 +63,7 @@ import { t3Threads } from "./t3.ts";
 import { t3Host, type T3Work } from "./t3host.ts";
 import { recordEvent } from "./timeline.ts";
 import { readCodeSessions } from "./codesessions.ts";
+import { codeTranscriptOf } from "./codetranscript.ts";
 
 db.exec(`
   create table if not exists local_watch (
@@ -903,8 +904,21 @@ export async function codeSessions(user: UserInfo, person: boolean) {
   const w = row();
   if (!w || w.on_flag !== 1) return { connected: false };
   if (!person || w.by_id !== user.id) throw new HttpError(403, `These sessions are ${w.by_name}'s: only they can list them.`);
+  return { connected: true, ...(await listed()) };
+}
+const listed = () => {
   if (!looked || Date.now() - looked.at > 4000) looked = { at: Date.now(), what: readCodeSessions() };
-  return { connected: true, ...(await looked.what) };
+  return looked.what;
+};
+/** what was said in one of them, under the list's own rules */
+export async function codeTranscript(user: UserInfo, person: boolean, named: { tool: string; id: string; before?: number }) {
+  if (!person) throw new HttpError(403, "A session is read by a person, from their own browser.");
+  const w = localFeatureAllowed("localDev") ? row() : null;
+  if (!w || w.on_flag !== 1) throw new HttpError(404, "This computer isn't connected, so no session of it can be read.");
+  if (w.by_id !== user.id) throw new HttpError(403, `These sessions are ${w.by_name}'s: only they can read them.`);
+  return codeTranscriptOf(named, (await listed()).sessions).catch((e: Error) => {
+    throw new HttpError(404, e.message);
+  });
 }
 
 /** an admin, in person, connects this computer: the grid is made (members-only, theirs) and the watch starts */

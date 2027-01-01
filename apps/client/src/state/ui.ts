@@ -23,8 +23,8 @@ import type { SheetSelection } from "../sheets/sheetOps";
  */
 export interface SessionTab {
   id: string;
-  /** "agent": a Foundation agent session on this board · "t3": a Vision Code thread, read-only */
-  kind: "agent" | "t3";
+  /** "agent": a Foundation agent session on this board · "t3": a Vision Code thread, read-only · "code": a coding session on this computer, read-only (its id is `code:<tool>/<id>`) */
+  kind: "agent" | "t3" | "code";
   title: string;
 }
 

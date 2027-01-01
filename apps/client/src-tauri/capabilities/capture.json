@@ -18,6 +18,7 @@
     "allow-clip-drag",
     "allow-clip-forget",
     "allow-clipboard-window",
+    "allow-clipboard-room",
     "allow-open-foundation"
   ],
   "remote": {

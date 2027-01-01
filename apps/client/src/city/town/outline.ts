@@ -2,7 +2,7 @@
  * The line round a town: not its card's box but what stands in it, its buildings to their roofs, its woods, its water and
  * the streets between, as one loose contour. Worked out from what the town is, so it is the same at every size and light.
  */
-import { inPolygon, partAt, type City, type Pt } from "@foundation/protocol";
+import { inPolygon, nearestOnLine, partAt, type City, type Pt } from "@foundation/protocol";
 import type { Tree } from "./pieces";
 import { sightOf, type Frame } from "./view";
 
@@ -62,11 +62,18 @@ export function outlineOf(c: Pick<City, "buildings" | "lands" | "streets">, tree
     const r = Math.max(1, (t.h * 0.4) / CELL);
     for (let j = Math.floor(y - r); j <= y + r; j++) for (let i = Math.floor(x - r); i <= x + r; i++) if (Math.hypot(i + 0.5 - x, j + 0.5 - y) <= r) put(i, j);
   }
-  for (const s of c.streets) if (s.kind !== "rail" && s.kind !== "track") for (let n = 1; n < s.line.length; n++) {
-    const [a, b] = [at(...s.line[n - 1], 0), at(...s.line[n], 0)];
+  const strip = (from: Pt, to: Pt) => {
+    const [a, b] = [at(...from, 0), at(...to, 0)];
     const long = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2));
     // wide enough that a street holds together what stands along it, out to the station
     for (let k = 0; k <= long; k++) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) put(Math.floor(a[0] + ((b[0] - a[0]) * k) / long) + i, Math.floor(a[1] + ((b[1] - a[1]) * k) / long) + j);
+  };
+  const walked = c.streets.filter((s) => s.kind !== "rail" && s.kind !== "track");
+  for (const s of walked) for (let n = 1; n < s.line.length; n++) strip(s.line[n - 1], s.line[n]);
+  // one that stands back from its street, a tree well on open ground, is held to it too
+  for (const b of c.buildings) {
+    const near = walked.map((s) => nearestOnLine(b.pos, s.line)).sort((x, y) => x.d - y.d)[0];
+    if (near) strip(b.pos, near.p);
   }
   // evened out twice each way: gaps between neighbours close, corners go round
   const even = (step: number, lines: number, next: number, count: number) => {

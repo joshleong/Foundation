@@ -32,6 +32,8 @@ drag = "=2.1.1"
 # Send (src/send.rs, docs/send.md): the LocalSend-protocol engine, this repository's own crate
 foundation-send = { path = "../../../crates/foundation-send" }
 foundation-send-tauri = { path = "../../../crates/foundation-send-tauri" }
+# Control (src/control.rs, docs/control.md): this repository's own crate
+foundation-control = { path = "../../../crates/foundation-control" }
 # the clipboard's vault (src/vault.rs, docs/vault.md): this repository's own crate
 foundation-vault-tauri = { path = "../../../crates/foundation-vault-tauri" }
 gethostname = "0.5"

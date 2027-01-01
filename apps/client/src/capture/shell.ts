@@ -8,6 +8,7 @@
  */
 import { shellDoor, type VaultDoor } from "@foundation/vault";
 import type { FrameInfo } from "./clip";
+import type { ControlWho } from "./controlRun";
 
 export interface ShellInfo {
   /** the shell grabs the screen itself and lays the stage over it */
@@ -19,6 +20,10 @@ export interface ShellInfo {
   /** Win+Shift+S is Foundation's */
   hotkey: boolean;
   screenshots: string;
+  /** the clipboard's own window grows for a picker or an area, and comes back (`clipboardRoom`) */
+  room?: boolean;
+  /** who can plan for Control here (control.ts); none where it isn't offered, or this window may not start it */
+  control?: ControlWho[];
   /** the shell keeps a vault (docs/vault.md), in the clipboard's own window */
   vault?: boolean;
   /** Foundation is running from a drive, as its clipboard alone */
@@ -27,7 +32,7 @@ export interface ShellInfo {
 
 const inShell = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-async function invoke<T>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> {
+export async function invoke<T>(cmd: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> {
   const core = await import("@tauri-apps/api/core");
   return core.invoke<T>(cmd, args, headers ? { headers } : undefined);
 }
@@ -53,6 +58,12 @@ export const captureEnd = (showClipboard: boolean) => invoke<void>("capture_end"
 export const setHotkey = (on: boolean) => invoke<void>("capture_set_hotkey", { on });
 /** `tab`: the one it opens on. `dock`: back down the screen's right side, as wide as it first was */
 export const showClipboardWindow = (show: boolean, tab?: string, dock = false) => invoke<void>("clipboard_window", { show, tab: tab ?? null, dock });
+/**
+ * The clipboard's own window grows for what is about to be shown in it, and goes back to where it stood with null.
+ * `unseen` keeps it out of recordings. In any other window, and in a page with no shell, it does nothing.
+ */
+export const clipboardRoom = async (need: "picker" | "area" | null, unseen: boolean) =>
+  (await captureShell())?.room ? invoke<void>("clipboard_room", { need, unseen, still: matchMedia("(prefers-reduced-motion: reduce)").matches }) : undefined;
 export const openFoundation = () => invoke<void>("open_foundation");
 
 /** as much of a clip as goes over in one write; the shell takes no more than twice this */

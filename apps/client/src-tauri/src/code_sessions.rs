@@ -2,9 +2,10 @@
 //! Antigravity, Devin and T3, read from the records each keeps here, whichever server the window is signed in to.
 //!
 //! The reading is the server's own (apps/server/src/codesessions.ts), run by the Node the app carries as a small
-//! program of its own (`server/code-sessions.mjs`): a line in, a line of JSON out. It opens no port, runs nothing,
-//! writes nothing, and ends with the app. Nothing starts until a person presses *Show sessions* in the menu, and
-//! what it finds goes to the app's own window only.
+//! program of its own (`server/code-sessions.mjs`): a line in, a line of JSON out. An empty line asks for the list, and
+//! one naming a session asks for a page of what was said in it. It opens no port, runs nothing, writes nothing, and
+//! ends with the app. Nothing starts until a person presses *Show sessions* in the menu, and what it finds goes to the
+//! app's own window only.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -77,9 +78,8 @@ fn start(resources: &Path) -> Result<Reader, String> {
     })
 }
 
-/// one look: what the reader found, as the JSON it wrote
-#[tauri::command]
-pub async fn code_sessions(window: tauri::WebviewWindow) -> Result<String, String> {
+/// a line to the reader, and the line it answers with
+async fn ask(window: tauri::WebviewWindow, line: String) -> Result<String, String> {
     only_main(&window)?;
     let resources = window.path().resource_dir().map_err(|e| e.to_string())?;
     let state = window.state::<CodeSessions>().inner().clone();
@@ -93,7 +93,7 @@ pub async fn code_sessions(window: tauri::WebviewWindow) -> Result<String, Strin
         }
         let reader = slot.as_mut().ok_or("The sessions reader didn't start.")?;
         // the first look at months of sessions takes some seconds; one that never answers is let go
-        let said = reader.stdin.write_all(b"\n").and_then(|_| reader.stdin.flush()).ok().and_then(|_| reader.lines.recv_timeout(Duration::from_secs(45)).ok());
+        let said = writeln!(reader.stdin, "{line}").and_then(|_| reader.stdin.flush()).ok().and_then(|_| reader.lines.recv_timeout(Duration::from_secs(45)).ok());
         said.ok_or_else(|| {
             *slot = None;
             "The sessions reader stopped answering. It starts again at the next look.".to_string()
@@ -101,6 +101,29 @@ pub async fn code_sessions(window: tauri::WebviewWindow) -> Result<String, Strin
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// one look: what the reader found, as the JSON it wrote
+#[tauri::command]
+pub async fn code_sessions(window: tauri::WebviewWindow) -> Result<String, String> {
+    ask(window, String::new()).await
+}
+
+/// a session by its tool and id as one line for the reader, which looks it up among those it lists; nothing else passes
+fn naming(tool: &str, id: &str, before: Option<u64>) -> Option<String> {
+    let known = ["claude", "codex", "antigravity", "devin", "t3"].contains(&tool);
+    let plain = !id.is_empty() && id.len() <= 120 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-:.".contains(&b));
+    (known && plain).then(|| match before {
+        Some(n) => format!(r#"{{"tool":"{tool}","id":"{id}","before":{n}}}"#),
+        None => format!(r#"{{"tool":"{tool}","id":"{id}"}}"#),
+    })
+}
+
+/// a page of what was said in one of them, from its end or from before an earlier page
+#[tauri::command]
+pub async fn code_session(window: tauri::WebviewWindow, tool: String, id: String, before: Option<u64>) -> Result<String, String> {
+    let line = naming(&tool, &id, before).ok_or("That isn't a coding session.")?;
+    ask(window, line).await
 }
 
 /// The links a session row may open, and no other: the same rule as `CODE_LINK` in packages/protocol/src/codesessions.ts.
@@ -128,7 +151,16 @@ pub fn open_code_session(window: tauri::WebviewWindow, link: String) -> Result<(
 
 #[cfg(test)]
 mod tests {
-    use super::allowed;
+    use super::{allowed, naming};
+
+    #[test]
+    fn a_session_is_named_in_one_line() {
+        assert_eq!(naming("codex", "calm-otter_1", None).as_deref(), Some(r#"{"tool":"codex","id":"calm-otter_1"}"#));
+        assert_eq!(naming("claude", "a", Some(9)).as_deref(), Some(r#"{"tool":"claude","id":"a","before":9}"#));
+        for (tool, id) in [("sh", "a"), ("claude", ""), ("claude", "a\"b"), ("claude", "a\nb"), ("claude", "../a")] {
+            assert_eq!(naming(tool, id, None), None, "{tool} {id}");
+        }
+    }
 
     #[test]
     fn only_session_links() {

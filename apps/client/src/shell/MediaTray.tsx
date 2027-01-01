@@ -1,11 +1,11 @@
 /**
  * What the bar's media tool opens into (2026-12-27, Josh: "the media icon perhaps opens up liquid glass morphism like to
  * more options, or a place to upload icons into the clipboard"; "I want to be able to select an area to record"): the
- * ways in (a file, a part of the screen, a voice or a video note), and under them the clipboard itself, whose captures go
+ * ways in (a file, a part of the screen as a picture or a recording, a voice or a video note), and under them the clipboard itself, whose captures go
  * onto the section with a press. Pictures dropped or pasted here are kept on the clipboard, not put on the grid.
  *
- * Nothing is opened or recorded by the tray: the screen, the microphone and the camera are still asked for by the
- * capture stage and the note recorder, on the person's own press there.
+ * The tray itself reads nothing: the screen, the microphone and the camera are asked for by the capture stage, the
+ * clipboard's recorder (with what was last chosen there) and the note recorder, on the person's own press.
  */
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -14,7 +14,10 @@ import { ToolArt, type ToolArtId } from "../components/ToolArt";
 import type { Clip, FrameInfo } from "../capture/clip";
 import { dropClip } from "../capture/drop";
 import { PageStage } from "../capture/RecorderHost";
+import { readChoices, withChoices } from "../capture/choices";
+import { getLive, startSession } from "../capture/session";
 import { captureShell, startCapture } from "../capture/shell";
+import { findEngines } from "../capture/speech";
 import { useClips, usePartUrl } from "../capture/store";
 import { grabWithPicker, keepFiles, keepPicture } from "../capture/take";
 import { openNoteRecorder } from "../notes/open";
@@ -84,6 +87,14 @@ export function MediaTrayBody({ sectionId, close, onGrab }: { sectionId: string;
       if ((e as { name?: string }).name !== "NotAllowedError") setSaid(`The screen couldn't be read: ${(e as Error).message}`);
     }
   };
+  /** with the microphone, the sound and the countdown last chosen on the clipboard, which opens beside it to say how it goes */
+  const recordArea = async () => {
+    setUi({ tool: "capture" });
+    if (getLive()) return;
+    // the browser asks which screen only while this press is fresh: what writes the words down has a moment to answer
+    const engines = await Promise.race([findEngines(), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+    startSession(withChoices(readChoices(), engines, { kind: "video", area: true }));
+  };
   const then = (run: () => void) => () => {
     close();
     run();
@@ -91,6 +102,7 @@ export function MediaTrayBody({ sectionId, close, onGrab }: { sectionId: string;
   const ways: Array<{ art: ToolArtId; name: string; tip: string; run: () => void }> = [
     { art: "media", name: "File", tip: "Upload an image, a video or a file onto the grid", run: then(() => GRID_TOOLS.media.run(sectionId)) },
     { art: "area", name: "Screen area", tip: "Pick a part of the screen; it goes on the clipboard", run: () => void area() },
+    { art: "record-area", name: "Record area", tip: "Record a part of the screen; it goes on the clipboard", run: then(() => void recordArea()) },
     { art: "video", name: "Video note", tip: "Record a video note here", run: then(() => openNoteRecorder(sectionId, "video")) },
     { art: "voice", name: "Voice note", tip: "Record a voice note here", run: then(() => openNoteRecorder(sectionId)) },
   ];

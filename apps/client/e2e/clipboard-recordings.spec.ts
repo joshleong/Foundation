@@ -223,7 +223,7 @@ test("the whole job: record with a voice and notes, play it back, keep a meeting
 
 test("every state can be left: the picker, the area, the countdown, the recording, a closed clipboard", async ({ browser }) => {
   const { context, page } = await person(browser, "Ada", "ada-exits@normal.dev");
-  await sources(page, { hold: true, prefs: { countdown: 10, area: true } });
+  await sources(page, { hold: true, prefs: { countdown: 10 } });
   const tool = await open(page);
   const answer = () => page.evaluate(() => (window as unknown as { held: Held }).held.answer!());
   const idle = async () => {
@@ -241,7 +241,7 @@ test("every state can be left: the picker, the area, the countdown, the recordin
   await idle();
 
   // while the area is being pulled: Esc
-  await tool.locator("[data-record]").click();
+  await tool.locator("[data-record-area]").click();
   await expect(tool.locator("[data-live]")).toHaveAttribute("data-live", "choosing");
   await answer();
   const stage = page.locator(".cap-over [data-capture-stage]");
@@ -253,7 +253,7 @@ test("every state can be left: the picker, the area, the countdown, the recordin
   await idle();
 
   // an area pulled, then the countdown called off
-  await tool.locator("[data-record]").click();
+  await tool.locator("[data-record-area]").click();
   await expect(tool.locator("[data-live]")).toHaveAttribute("data-live", "choosing");
   await answer();
   await expect(stage.locator(".cap-screen")).toBeVisible();
@@ -270,7 +270,7 @@ test("every state can be left: the picker, the area, the countdown, the recordin
   await idle();
 
   // recording with the clipboard closed: a pill says so, and stops it; what is kept is the area
-  await tool.locator("[data-record]").click();
+  await tool.locator("[data-record-area]").click();
   await expect(tool.locator("[data-live]")).toHaveAttribute("data-live", "choosing");
   await answer();
   await expect(stage.locator(".cap-screen")).toBeVisible();
@@ -296,8 +296,6 @@ test("every state can be left: the picker, the area, the countdown, the recordin
   await tool.getByRole("button", { name: "Back to the clipboard" }).click();
 
   // begun again, then thrown away: one press asks, the second does it, and nothing new is kept
-  await tool.getByRole("button", { name: "Recording options" }).click();
-  await tool.getByRole("button", { name: "Record a part of the screen" }).click();
   await tool.locator("[data-record]").click();
   await expect(tool.locator("[data-live]")).toHaveAttribute("data-live", "choosing");
   await answer();

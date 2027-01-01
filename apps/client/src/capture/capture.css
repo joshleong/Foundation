@@ -450,8 +450,9 @@
 
 .cb-starts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-2);
 }
 .cb-start {
   display: flex;
@@ -521,7 +522,8 @@
   background: var(--color-over-room);
   color: var(--color-room-shade);
 }
-.cb-start.is-record > svg {
+.cb-start.is-record > svg,
+.cb-start .is-recording {
   color: var(--color-bad);
 }
 .cb-start.is-record span {
@@ -789,6 +791,16 @@
   height: 6px;
   border-radius: 50%;
   background: var(--color-ok);
+}
+/* it is at work, whether or not its section is unfolded */
+.cb-beside.is-working > svg {
+  color: var(--color-agent);
+  animation: cb-working calc(var(--dur-rise) * 2) var(--ease-move) infinite;
+}
+@keyframes cb-working {
+  50% {
+    opacity: 0.45;
+  }
 }
 .cb-beside.is-busy > svg {
   animation: cb-off 1.2s var(--ease-move) infinite;
