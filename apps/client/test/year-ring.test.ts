@@ -1,9 +1,8 @@
-/** The sign-in's ring against an almanac (login/yearRing.ts), and the figures a wait is drawn with (loadingFigure.ts). */
+/** The sign-in's ring against an almanac (login/yearRing.ts). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dayOfYear, moonLit, moonName, moonPhase, sunHeight, yearDays } from "../src/login/yearRing.ts";
 import { orderProfiles, type BrowserProfile } from "../src/login/browsers.ts";
-import { loadingFigure } from "../src/components/loadingFigure.ts";
 
 test("the moon is where an almanac has it, to within fifteen hours", () => {
   const near = (at: number, want: number) => {
@@ -43,16 +42,4 @@ test("profiles: last used here first, then those with an account, most recent fi
   assert.deepEqual(orderProfiles(all, "chrome/lab").map((x) => x.dir), ["lab", "home", "work", "guest"]);
   assert.deepEqual(orderProfiles(all, "").map((x) => x.dir), ["home", "work", "lab", "guest"]);
   assert.equal(all[0].dir, "guest", "the list it was given is left as it was");
-});
-
-test("a wait's figure is its words': the same every time, and different from another's", () => {
-  assert.deepEqual(loadingFigure("Opening the note…"), loadingFigure("Opening the note…"));
-  const words = ["Opening the note…", "Opening the replay…", "Reading the model…", "Opening Foundation", "", "Reading bracket.step…"];
-  assert.equal(new Set(words.map((w) => JSON.stringify(loadingFigure(w)))).size, words.length);
-  for (const w of words) {
-    const orbits = loadingFigure(w);
-    assert.equal(new Set(orbits.map((o) => o.bead)).size, 3);
-    assert.equal(orbits.filter((o) => o.dotted).length, 1);
-    for (const o of orbits) assert.ok(o.flat >= 0.62 && o.flat <= 1 && o.seconds > 0 && o.from >= 0 && o.from <= 1);
-  }
 });

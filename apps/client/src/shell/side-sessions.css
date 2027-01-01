@@ -326,3 +326,46 @@
 @media (pointer: coarse) {
   .is-marked :is(.ss-row, .ss-project-name, .ss-tool) { min-height: var(--touch-min); }
 }
+
+/* the way to a session's own app, at the end of its row: there as the row is under the pointer or has the keyboard */
+.ss-item {
+  position: relative;
+}
+.ss-row[aria-current] {
+  background: color-mix(in srgb, var(--color-frost) 9%, transparent);
+  color: var(--color-frost);
+}
+.ss-out {
+  position: absolute;
+  inset-block: 0;
+  right: var(--space-2);
+  width: 24px;
+  height: 22px;
+  margin: auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+  opacity: 0;
+}
+.ss-out:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -1.5px;
+}
+.ss-item:focus-within .ss-out {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ss-item:hover .ss-out {
+    opacity: 1;
+  }
+}
+/* with no pointer to hover, the menu on the row has it */
+@media (pointer: coarse) {
+  .ss-out {
+    display: none;
+  }
+}

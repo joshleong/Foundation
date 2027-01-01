@@ -91,6 +91,21 @@ test("found from the command bar, a building a project, an agent opens its sessi
   await expect(read.locator(".s-text")).toHaveCount(0);
   await expect(read.locator(".csr-thought")).toHaveCount(madeUpTalk(sessions[0]).items.filter((i) => i.kind === "reasoning").length);
 
+  // its second tab is where that one is: the building, the desk, and who else is on the floor
+  await read.getByRole("button", { name: "In the city" }).click();
+  const place = read.locator("[data-agent-place]");
+  await expect(place).toHaveAttribute("data-agent-place", "grid", { timeout: 20_000 });
+  await expect(place.getByRole("heading", { level: 3 })).toHaveText(sessions.find((s) => s.title === title && s.working)!.project);
+  await expect(place).toContainText(/desk \d+, (ground floor|floor \d+)\. In Session city\./i);
+  await expect(read.locator(".csr-list")).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/in-the-city.png` });
+  // a floor mate is found in the same way, and its session is the one the column is on
+  const mate = place.locator("[data-ss-session]").first();
+  const next = (await mate.locator(".ss-title").textContent())!;
+  await mate.click();
+  await expect(read.getByRole("heading", { level: 2 })).toHaveText(next);
+  await expect(place).toBeVisible();
+
   // the grid was given the ground, and no project, title or word
   const kept = await page.evaluate(() => {
     const b = (window as unknown as { __foundationBoard: () => { doc: { toJSON(): unknown } } }).__foundationBoard();

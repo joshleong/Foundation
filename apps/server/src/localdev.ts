@@ -53,7 +53,7 @@ import {
 import { config } from "./config.ts";
 import { db, one, run } from "./db.ts";
 import { editBoard, ensureBoardRow, getBoard } from "./boards.ts";
-import { hostedFeatureReason, localFeatureAllowed, requireLocalFeature } from "./hosted.ts";
+import { hostedFeatureReason, localFeatureAllowed, requireLocalFeature } from "./localfeatures.ts";
 import { HttpError } from "./http.ts";
 import { audit } from "./audit.ts";
 import { setMember } from "./members.ts";

@@ -4571,13 +4571,22 @@
       "body": "Josh, 2026-12-24, “offer more icons for the left panel to help organize better … better ways to visualize and organize”.\n\nBuilt: the lists as marks, an icon and a colour for each grid, pinned grids, branches on a line, remembered folds and arrow keys. See DESIGN §5, Side menu · marks, pins and keys.\n\nLeft: icons and pins on the team's Vercel server stay on the device, because it keeps no preferences."
     },
     {
+      "id": "t3-here",
+      "title": "T3 from the desktop app on any server, and its agents in the city",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "shell",
+      "status": "review",
+      "body": "Josh, 2026-12-31, “the t3 panel on the right doesn't seem to be working, it should start progressively by default for me, or at least when I open up the panels, I want to always keep track of all my sessions from foundation”.\n\nBuilt: the app runs its own T3 in the built-in server's folder, back with the window if it was left on, otherwise started by an admin opening T3 or Sessions, or by anyone pressing Start; its threads in the side menu and in the city; a tab beside a session and in T3 that shows where that agent is. See SPEC §3 and docs/cities.md.\n\nLeft: press it in an installed release with the real T3, on Windows and a Mac."
+    },
+    {
       "id": "code-sessions",
       "title": "Coding sessions in the left panel: Claude Code, Codex, Antigravity, Devin and T3",
       "kind": "plan",
       "milestone": "crew",
       "area": "shell",
       "status": "review",
-      "body": "Josh, 2026-12-24, “I do so much coding still in Claude Code, I'd like to move some of those sessions over to this panel as well, to keep track of these sessions of coding and sync them”.\n\nBuilt: every tool's sessions on this computer by project, with state and last activity, opening in their own app. See DESIGN §5, Side menu · Sessions.\n\nLeft: press it in an installed release and on a Mac; links to one session for Antigravity and Devin if they make them; cloud sessions; T3 0.1.17 (Foundation pins 0.1.14)."
+      "body": "Josh, 2026-12-24, “I do so much coding still in Claude Code, I'd like to move some of those sessions over to this panel as well, to keep track of these sessions of coding and sync them”.\n\nBuilt: every tool's sessions on this computer by project, with state and last activity, opening here or in their own app, and read from the start for an admin (2026-12-31). See DESIGN §5, Side menu · Sessions.\n\nLeft: press it in an installed release and on a Mac; links to one session for Antigravity and Devin if they make them; cloud sessions; T3 0.1.17 (Foundation pins 0.1.14)."
     },
     {
       "id": "grid-reads",
@@ -4785,6 +4794,15 @@
       "area": "notes",
       "status": "review",
       "body": "Josh, 2026-12-31: \"the same level of effort to notes as we are doing on tables in terms of design and functionality\". Built: SPEC §3, docs/evidence/2026-12-31_note-full/. Open (SPEC §7): comments on words, who wrote what, columns side by side, column widths in a table, Word files."
+    },
+    {
+      "id": "forming-dots",
+      "title": "Loading, drawn in the grid's own dots: forming, rippling, changing shape",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-31: \"I don't like the new loading icon in foundation, I'd prefer for a procedural dot grid that is forming instead that links to the dot grid we have in foundation, have it form ripples and shapes and other things\". Built: SPEC §3, docs/evidence/2026-12-31_forming-dots/. For a person to check: how it feels in the installed app when a grid is slow to open."
     }
   ]
 }

@@ -24,15 +24,8 @@ const { config } = await import("../src/config.ts");
 const { createSession, upsertUser } = await import("../src/auth.ts");
 const { readAudit, verifyAudit } = await import("../src/audit.ts");
 const { HttpError, Router } = await import("../src/http.ts");
-const {
-  allowHostTools,
-  hostedFeatureReason,
-  listServerUsers,
-  localFeatureAllowed,
-  requireLocalFeature,
-  serverCapabilities,
-  setServerUserRole,
-} = await import("../src/hosted.ts");
+const { listServerUsers, serverCapabilities, setServerUserRole } = await import("../src/hosted.ts");
+const { allowHostTools, hostedFeatureReason, localFeatureAllowed, requireLocalFeature } = await import("../src/localfeatures.ts");
 const { requestHostTerminal } = await import("../src/hostterm.ts");
 const { requestHostBrowser } = await import("../src/hostbrowser.ts");
 const { registerVmRoutes } = await import("../src/vmroutes.ts");

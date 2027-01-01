@@ -7,7 +7,7 @@ import { audit } from "./audit.ts";
 import { hashToken, tokenFrom, userFromSessionHash } from "./auth.ts";
 import { config } from "./config.ts";
 import { one } from "./db.ts";
-import { hostedServer } from "./flowform.ts";
+import { hostedServer } from "./localfeatures.ts";
 import { HttpError, readJson, type Req, type Router } from "./http.ts";
 import { requireBoard } from "./members.ts";
 import { requireAdminHere } from "./network.ts";

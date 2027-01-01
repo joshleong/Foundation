@@ -6,64 +6,15 @@
  * and ChatForm online. Tools that open a shell, drive a desktop browser, mount
  * local folders, watch local git checkouts, or boot containers and QEMU VMs on
  * the server's own host machine are local-computer features and are turned off
- * on a hosted server unless FOUNDATION_ALLOW_HOST_TOOLS=1 is explicitly set.
+ * on a hosted server unless FOUNDATION_ALLOW_HOST_TOOLS=1 is explicitly set
+ * (localfeatures.ts).
  */
 
 import type { UserInfo } from "@foundation/protocol";
 import { audit } from "./audit.ts";
 import { all, one, run } from "./db.ts";
-import { hostedServer } from "./flowform.ts";
 import { HttpError } from "./http.ts";
-
-export type LocalFeature =
-  | "terminal"
-  | "browser"
-  | "machines"
-  | "vms"
-  | "remotes"
-  | "t3"
-  | "vision"
-  | "places"
-  | "localDev"
-  | "factoryform"
-  | "artbooks";
-
-const FEATURE_LABELS: Record<LocalFeature, string> = {
-  terminal: "The built-in terminal",
-  browser: "The server's built-in browser",
-  machines: "Local container machines",
-  vms: "Local QEMU virtual machines",
-  remotes: "JetKVMs on the tailnet",
-  t3: "Local T3 agents",
-  vision: "Vision Code on this computer",
-  places: "Local computer folders (Places)",
-  localDev: "This computer's local projects watch",
-  factoryform: "Starting FactoryForm on this computer",
-  artbooks: "Following a game's art book",
-};
-
-/** Whether host-level tools are explicitly unlocked on a hosted server. */
-export function allowHostTools(): boolean {
-  return process.env.FOUNDATION_ALLOW_HOST_TOOLS === "1";
-}
-
-/** Whether a local-computer feature may run on this server. */
-export function localFeatureAllowed(_feature: LocalFeature): boolean {
-  return !hostedServer() || allowHostTools();
-}
-
-/** Plain, honest one-sentence explanation when a local feature is turned off on a hosted server. */
-export function hostedFeatureReason(feature: LocalFeature, label?: string): string {
-  const what = (label ?? FEATURE_LABELS[feature]).trim();
-  return `${what} runs on a local computer and is turned off on a hosted Foundation server.`;
-}
-
-/** Guard a route or action that requires a local-computer feature. */
-export function requireLocalFeature(feature: LocalFeature, label?: string): void {
-  if (!localFeatureAllowed(feature)) {
-    throw new HttpError(403, hostedFeatureReason(feature, label));
-  }
-}
+import { allowHostTools, hostedServer, localFeatureAllowed, type LocalFeature } from "./localfeatures.ts";
 
 export interface ServerCapabilities {
   hosted: boolean;
