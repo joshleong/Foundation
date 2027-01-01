@@ -33,7 +33,7 @@ const keep = (k: string, on: boolean) => {
   }
 };
 
-export function NoteFrame({ place, hook, lead, path, name, text, canWrite, write, acts, more, title, side, open = false, children }: {
+export function NoteFrame({ place, hook, lead, path, name, text, canWrite, write, acts, more, heading, side, open = false, children }: {
   place: React.CSSProperties;
   /** `data-note-page` or `data-grid-note`, for the checks and for what looks for an open note */
   hook: Record<`data-${string}`, string>;
@@ -50,7 +50,7 @@ export function NoteFrame({ place, hook, lead, path, name, text, canWrite, write
   acts?: ReactNode;
   /** lines of its own under More, after the ones every note has */
   more?: MenuItem[];
-  title: ReactNode;
+  heading: ReactNode;
   /** parts of its own in the panel: the grids it is on, the pages inside it */
   side?: ReactNode;
   /** the panel out from the start, whatever this device remembers (the design page) */
@@ -128,7 +128,7 @@ export function NoteFrame({ place, hook, lead, path, name, text, canWrite, write
           {past && <span className="note-page-crumb is-here">{name}</span>}
         </nav>
         {text !== null && counts.words > 0 && (
-          <span className="note-page-counts" title={`About ${n(counts.minutes, "minute")} to read`}>
+          <span className="note-page-counts" data-tip={`About ${n(counts.minutes, "minute")} to read`}>
             {n(counts.words, "word")}
             {counts.todos > 0 && ` · ${counts.done} of ${counts.todos} done`}
           </span>
@@ -155,7 +155,7 @@ export function NoteFrame({ place, hook, lead, path, name, text, canWrite, write
         <div className="note-page-view">
           <div className="note-page-scroll" ref={scroller}>
             <div className="note-page-col">
-              <div ref={titleBox}>{title}</div>
+              <div ref={titleBox}>{heading}</div>
               {children(ribbon)}
               {canWrite && text !== null && !text.trim() && (
                 <div className="note-starts" role="group" aria-label="Start with">

@@ -178,10 +178,13 @@ test("the ribbon: money, decimals, percent, size, lines, borders, and a look car
 });
 
 test("conditional formatting: a bar, a scale and a word's colour, listed, changed and taken off", async () => {
+  const OPS: Record<string, string> = { bar: "Data bars", scale: "Colour scale", is: "Is exactly" };
   const add = async (place: string, op: string, value?: string, tone?: string) => {
     if (!(await page.locator("[data-sheet-rule-form]").count())) await page.locator("[data-sheet-rule-new]").click();
     await page.locator("[data-sheet-rule-place]").fill(place);
-    await page.locator("[data-sheet-rule-op]").selectOption(op);
+    await page.locator("[data-sheet-rule-op]").click();
+    await page.locator(".context-menu").getByText(OPS[op]!, { exact: true }).click();
+    await expect(page.locator("[data-sheet-rule-op]")).toHaveAttribute("data-sheet-rule-op", op);
     if (value) await page.locator("[data-sheet-rule-value]").fill(value);
     if (tone) await page.locator(`.sheet-rule-form [data-tone="${tone}"]`).click();
     await page.locator("[data-sheet-rule-save]").click();

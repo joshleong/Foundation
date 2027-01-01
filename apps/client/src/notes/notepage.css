@@ -28,7 +28,7 @@
   color: var(--color-mist);
   font: inherit;
   font-size: var(--text-12);
-  padding: 2px 6px;
+  padding: 2px var(--space-2);
   border-radius: var(--radius-paper);
   cursor: pointer;
 }
@@ -38,7 +38,9 @@
   text-overflow: ellipsis;
   max-width: 200px;
 }
-button.note-page-crumb:hover { color: var(--color-frost); background-color: color-mix(in srgb, var(--color-frost) 6%, transparent); }
+@media (hover: hover) {
+  button.note-page-crumb:hover { color: var(--color-frost); background-color: color-mix(in srgb, var(--color-frost) 6%, transparent); }
+}
 .note-page-crumb:is(.is-root, .is-here) { cursor: default; }
 .note-page-crumb.is-here { color: var(--color-frost); font-weight: 600; }
 .note-page-crumb + .note-page-crumb::before { content: "›"; margin-right: 6px; color: var(--color-dim); font-weight: 400; }
@@ -212,10 +214,12 @@ button.note-page-crumb:hover { color: var(--color-frost); background-color: colo
   padding: 6px var(--space-3) 6px calc(var(--space-3) + var(--depth, 0) * 14px);
   cursor: pointer;
 }
-.note-side-row:hover { color: var(--color-frost); background-color: color-mix(in srgb, var(--color-frost) 6%, transparent); }
+@media (hover: hover) {
+  .note-side-row:hover { color: var(--color-frost); background-color: color-mix(in srgb, var(--color-frost) 6%, transparent); }
+}
 .note-side-row.is-on { color: var(--color-frost); font-weight: 600; background-color: var(--color-pulse-dim); }
 .note-side-none { display: block; margin: 0; padding: var(--space-2) var(--space-3); color: var(--color-dim); font-size: var(--text-12); line-height: 1.5; }
-.note-side-done { height: 4px; margin: var(--space-2) var(--space-3); border-radius: 2px; background: var(--color-line); overflow: hidden; }
+.note-side-done { height: 4px; margin: var(--space-2) var(--space-3); border-radius: var(--radius-pill); background: var(--color-line); overflow: hidden; }
 .note-side-done > i { display: block; height: 100%; background: var(--color-ok); }
 
 @container (max-width: 760px) {
@@ -231,7 +235,7 @@ button.note-page-crumb:hover { color: var(--color-frost); background-color: colo
 }
 
 /* on the design page it is held still in a box of its own */
-.design-note {
+.design-note-page {
   position: relative;
   height: 560px;
   border: 1px solid var(--color-line);

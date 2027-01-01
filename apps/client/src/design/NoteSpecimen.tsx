@@ -10,7 +10,7 @@ const NOTE = { id: "design-note", kind: "note", name: "Rotor plan", text: MD, si
 
 export function NoteSpecimen() {
   return (
-    <div className="design-note" data-design-note inert>
+    <div className="design-note-page" data-design-note inert>
       <NoteFrame
         place={{ inset: 0 }}
         hook={{ "data-design": "note" }}
@@ -31,7 +31,7 @@ export function NoteSpecimen() {
             <MenuGlyph mark="onGrid" />
           </span>
         }
-        title={<input className="note-page-title" defaultValue={NOTE.name} readOnly aria-label="The note's title" />}
+        heading={<input className="note-page-title" defaultValue={NOTE.name} readOnly aria-label="The note's title" />}
       >
         {(ribbon) => (
           <div className="note-inner note-page-body" data-size="m">

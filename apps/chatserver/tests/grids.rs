@@ -399,7 +399,7 @@ async fn a_viewer_reads_and_a_stale_copy_is_refused() {
     let (status, _) = call("POST", &base, &format!("/api/boards/{board}"), &ada, Some(json!({ "parent": board }))).await;
     assert_eq!(status, 400);
     // what this server doesn't keep, it says
-    let (status, _) = call("POST", &base, "/api/boards", &ada, Some(json!({ "kind": "note" }))).await;
+    let (status, _) = call("POST", &base, "/api/boards", &ada, Some(json!({ "kind": "page" }))).await;
     assert_eq!(status, 501);
     let caps: Value = reqwest::get(format!("{base}/api/capabilities")).await.unwrap().json().await.unwrap();
     assert_eq!((caps["hosted"].as_bool(), caps["grids"].as_str(), caps["agents"].as_bool(), caps["local"]["terminal"].as_bool()), (Some(true), Some("sync"), Some(false), Some(false)));

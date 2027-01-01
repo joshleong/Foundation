@@ -77,8 +77,10 @@
   text-overflow: ellipsis;
   outline: none;
 }
-.sheet-title:not([readonly]):hover {
-  border-color: var(--color-line);
+@media (hover: hover) {
+  .sheet-title:not([readonly]):hover {
+    border-color: var(--color-line);
+  }
 }
 .sheet-title:focus {
   border-color: var(--color-pulse);
@@ -131,6 +133,8 @@
   padding-inline: var(--space-3);
   border: 0;
   border-radius: 0;
+  background: var(--color-raise);
+  box-shadow: none;
 }
 .sheet-main > .sheet-ribbon .rich-bar .rich-btn {
   min-width: var(--h-pill);
@@ -403,6 +407,7 @@
   cursor: copy;
 }
 .sheet-plane {
+  /* the numbers' width and the letters' height are sheetLayout's, set on the plane */
   position: relative;
 }
 .sheet-heads {
@@ -419,6 +424,7 @@
 .sheet-letters,
 .sheet-cells {
   position: absolute;
+  left: var(--sheet-num-w);
   top: 0;
   height: 100%;
 }
@@ -479,6 +485,7 @@
 }
 .sheet-corner {
   left: 0;
+  width: var(--sheet-num-w);
 }
 .sheet-corner::after {
   content: "";
@@ -504,7 +511,7 @@
   left: var(--space-2);
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-1);
   color: var(--color-pulse);
 }
 .sheet-colhead.is-whole .sheet-colhead-has {
@@ -560,8 +567,10 @@
   height: 5px;
   cursor: row-resize;
 }
-.sheet-grip:hover {
-  background: var(--color-pulse);
+@media (hover: hover) {
+  .sheet-grip:hover {
+    background: var(--color-pulse);
+  }
 }
 
 .sheet-row {
@@ -692,7 +701,7 @@
   min-height: inherit;
 }
 .sheet-editor .sheet-field > * {
-  padding: 5px 7px;
+  padding: var(--space-1) var(--space-2);
 }
 
 /* ---------- under the cells: what is picked adds up to, or what's wrong with it ---------- */
@@ -760,8 +769,10 @@
   font: 500 var(--text-13) / 1 var(--font-sans);
   cursor: pointer;
 }
-.sheet-side-tab:hover {
-  color: var(--color-frost);
+@media (hover: hover) {
+  .sheet-side-tab:hover {
+    color: var(--color-frost);
+  }
 }
 .sheet-side-tab[aria-selected="true"] {
   color: var(--color-frost);
@@ -804,8 +815,10 @@
   text-align: left;
   cursor: pointer;
 }
-.sheet-function:hover {
-  background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+@media (hover: hover) {
+  .sheet-function:hover {
+    background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  }
 }
 .sheet-function span {
   display: block;
@@ -841,7 +854,7 @@
 .sheet-chip {
   max-width: 100%;
   min-height: 24px;
-  padding: 3px var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-paper);
   background: var(--color-raise);
@@ -853,8 +866,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sheet-chip:hover {
-  border-color: var(--color-line-strong);
+@media (hover: hover) {
+  .sheet-chip:hover {
+    border-color: var(--color-line-strong);
+  }
 }
 .sheet-chip i {
   margin-left: var(--space-3);
@@ -935,12 +950,20 @@
   gap: var(--space-4);
   padding: var(--space-3) 0 var(--space-4);
 }
-.sheet-rule-form label {
+.sheet-rule-form :is(label, .sheet-rule-field) {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   color: var(--color-mist);
   font: 500 var(--text-12) / 1.3 var(--font-sans);
+}
+.sheet-rule-op {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
 }
 .sheet-rule-acts {
   display: flex;
@@ -982,8 +1005,10 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.sheet-tab:hover {
-  color: var(--color-frost);
+@media (hover: hover) {
+  .sheet-tab:hover {
+    color: var(--color-frost);
+  }
 }
 .sheet-tab.is-on {
   color: var(--color-frost);

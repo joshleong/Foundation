@@ -91,7 +91,7 @@ export function NotePage({ space, onRename }: { space: BoardRow; onRename(name: 
         { label: ui.paneView === "info" ? "Close people and activity" : "People and activity", action: () => setUi({ paneView: ui.paneView === "info" ? "spaces" : "info" }) },
         ...(canWrite ? [{ label: "Archive…", hint: "Its words are kept", action: () => void archive() } as MenuItem] : []),
       ]}
-      title={<Title name={space.name} canWrite={canWrite} onRename={onRename} />}
+      heading={<Title name={space.name} canWrite={canWrite} onRename={onRename} />}
       side={
         <>
           {inside.length > 0 && (
@@ -230,7 +230,7 @@ export function GridNoteFull({ board, noteId, gridName }: { board: string; noteI
             ]
           : undefined
       }
-      title={<Title name={note?.name ?? "A note"} canWrite={canWrite && !!note} onRename={(name) => renameNote(noteId, name)} max={120} />}
+      heading={<Title name={note?.name ?? "A note"} canWrite={canWrite && !!note} onRename={(name) => renameNote(noteId, name)} max={120} />}
     >
       {(ribbon) => (
         <div className="note-inner note-page-body" data-size={note?.size ?? "m"}>

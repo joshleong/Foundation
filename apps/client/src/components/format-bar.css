@@ -50,11 +50,6 @@
   gap: var(--space-2);
   padding-inline: var(--space-4);
 }
-.sheet-main > .table-fmt-slot > .rich-bar[role="toolbar"] {
-  border-radius: var(--radius-pane);
-  background: var(--color-raise);
-  box-shadow: none;
-}
 .frame-card:fullscreen .note-inner.card-fill {
   height: 100%;
 }

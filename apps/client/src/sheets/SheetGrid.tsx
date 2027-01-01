@@ -85,7 +85,7 @@ function face(p: SheetPaint, c: number, r: number): { content: ReactNode; text: 
       num: false,
       text: null,
       content: (
-        <span className="cell-place" title={place.address || place.name}>
+        <span className="cell-place">
           <PlaceGlyph />
           <span className="sheet-text">{place.name}</span>
         </span>
@@ -143,10 +143,10 @@ const Row = memo(function Row({ paint, r, c0, c1, editing, top }: { paint: Sheet
         data-cell={a1(c, r)}
         {...cellAttrs(fmt, mark)}
         style={{ left: k.x[m ? m.c0 : c], width, height: box.height, ...cellStyle(fmt, mark) } as CSSProperties}
-        title={cell?.error ? ERROR_WORDS[cell.error] : undefined}
+        title={cell?.error ? ERROR_WORDS[cell.error] : tight ? (text ?? undefined) : cell ? parsePlaceRaw(cell.raw)?.address || undefined : undefined}
       >
         {/* a number that doesn't fit is never cut: a digit short is another number */}
-        {editing === c ? null : tight ? <span className="sheet-text is-tight" title={text ?? ""}>{"#".repeat(Math.max(1, Math.floor((width - CELL_AIR) / 8)))}</span> : content}
+        {editing === c ? null : tight ? <span className="sheet-text is-tight">{"#".repeat(Math.max(1, Math.floor((width - CELL_AIR) / 8)))}</span> : content}
       </div>,
     );
   }
@@ -249,26 +249,26 @@ export function SheetPanes({ paint, view, freeze, sel, kind, hiddenRow, editing,
     </div>
   );
   return (
-    <div className="sheet-plane" style={{ width: NUM_W + width, height: HEAD_H + height }}>
+    <div className="sheet-plane" style={{ "--sheet-num-w": `${NUM_W}px`, width: NUM_W + width, height: HEAD_H + height } as CSSProperties}>
       <div className="sheet-heads" style={{ height: HEAD_H, width: NUM_W + width }} role="row">
-        <div className="sheet-letters" style={{ left: NUM_W }}>
+        <div className="sheet-letters">
           {span(bodyC, c1).map(letter)}
         </div>
         <div className="sheet-heads-left" style={{ width: NUM_W + fw }}>
-          <div className="sheet-corner" style={{ width: NUM_W }} aria-label="Select every cell" data-sheet-corner />
-          <div className="sheet-letters" style={{ left: NUM_W }}>
+          <div className="sheet-corner" aria-label="Select every cell" data-sheet-corner />
+          <div className="sheet-letters">
             {span(0, freeze.cols - 1).map(letter)}
           </div>
         </div>
       </div>
       <div className={`sheet-pane is-top${freeze.rows && view.top > 0 ? " is-over" : ""}`} style={{ top: HEAD_H, height: fh, width: NUM_W + width }}>
-        <div className="sheet-cells" style={{ left: NUM_W }}>
+        <div className="sheet-cells">
           {rows(0, freeze.rows - 1, bodyC, c1, 0)}
           {fh > 0 && over({ c0: freeze.cols, c1: k.cols - 1, r0: 0, r1: freeze.rows - 1 })}
         </div>
         <div className={`sheet-pane is-corner${freeze.cols && view.left > 0 ? " is-over" : ""}`} style={{ width: NUM_W + fw, height: fh }}>
           {span(0, freeze.rows - 1).map((r) => number(r, 0))}
-          <div className="sheet-cells" style={{ left: NUM_W }}>
+          <div className="sheet-cells">
             {rows(0, freeze.rows - 1, 0, freeze.cols - 1, 0)}
             {fh > 0 && fw > 0 && over({ c0: 0, c1: freeze.cols - 1, r0: 0, r1: freeze.rows - 1 })}
           </div>
@@ -276,12 +276,12 @@ export function SheetPanes({ paint, view, freeze, sel, kind, hiddenRow, editing,
       </div>
       <div className={`sheet-pane is-left${freeze.cols && view.left > 0 ? " is-over" : ""}`} style={{ width: NUM_W + fw, height: height - fh }}>
         {span(bodyR, r1).map((r) => number(r, fh))}
-        <div className="sheet-cells" style={{ left: NUM_W, top: -fh }}>
+        <div className="sheet-cells" style={{ top: -fh }}>
           {rows(bodyR, r1, 0, freeze.cols - 1, 0)}
           {fw > 0 && over({ c0: 0, c1: freeze.cols - 1, r0: freeze.rows, r1: k.rows - 1 })}
         </div>
       </div>
-      <div className="sheet-cells is-body" style={{ left: NUM_W, top: HEAD_H }}>
+      <div className="sheet-cells is-body" style={{ top: HEAD_H }}>
         {rows(bodyR, r1, bodyC, c1, 0)}
         {over({ c0: freeze.cols, c1: k.cols - 1, r0: freeze.rows, r1: k.rows - 1 })}
       </div>

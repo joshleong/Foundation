@@ -5,6 +5,7 @@
  */
 import { useMemo, useState } from "react";
 import { CELL_TEST_WORDS, CELL_TONES, isMarkRule, MARK_RULE_WORDS, MARK_RULES, readMarks, type CellMark, type CellTestOp, type CellTone, type MarkRuleOp } from "@foundation/protocol";
+import { openContextMenu } from "../components/ContextMenu";
 import { channelsOf } from "../components/ChannelNubs";
 import { FUNCTIONS } from "../engine/formula";
 import { workbook, type Precedent } from "../engine/workbook";
@@ -193,6 +194,7 @@ function Flow({ board, table, st, at, precedents, go, close }: { board: string; 
 }
 
 const TESTS: CellTestOp[] = ["gt", "lt", "between", "is", "isNot", "contains", "without", "starts", "ends", "filled", "empty", "ticked"];
+const wordsOf = (o: CellTestOp | MarkRuleOp) => (isRule(o) ? MARK_RULE_WORDS[o] : CELL_TEST_WORDS[o]);
 const isRule = (op: string): op is MarkRuleOp => (MARK_RULES as readonly string[]).includes(op);
 
 function Rules({ table, sel, whole }: { table: TableMeta; sel: Range; whole: boolean }) {
@@ -270,6 +272,15 @@ function RuleForm({ table, from, at, whole, onSave, onCancel }: { table: TableMe
     const test = isRule(op) ? { op, ...(needs ? { value: value.trim() } : {}) } : { op, ...(needs ? { value: value.trim() } : {}), ...(op === "between" ? { upto: upto.trim() } : {}) };
     onSave({ col: g.c0, ...(g.c1 > g.c0 ? { to: g.c1 } : {}), ...(columns ? {} : { r0: g.r0, r1: g.r1 }), test, tone } as CellMark);
   };
+  const choose = (next: CellTestOp | MarkRuleOp) => {
+    setOp(next);
+    if ((next === "top" || next === "bottom") && !(Number(value) >= 1)) setValue("10");
+  };
+  const pickOp = (el: HTMLElement) => {
+    const b = el.getBoundingClientRect();
+    const line = (o: CellTestOp | MarkRuleOp) => ({ icon: o === op ? "✓" : "", label: wordsOf(o).label, action: () => choose(o) });
+    openContextMenu(b.left, b.bottom + 4, [...TESTS.map(line), { divider: true }, ...MARK_RULES.map(line)]);
+  };
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") save();
     if (e.key !== "Escape") e.stopPropagation();
@@ -280,35 +291,15 @@ function RuleForm({ table, from, at, whole, onSave, onCancel }: { table: TableMe
         Cells
         <input className="sheet-find" value={place} onChange={(e) => setPlace(e.target.value)} onKeyDown={keys} spellCheck={false} aria-invalid={!g} data-sheet-rule-place />
       </label>
-      <label>
-        When the cell is
-        <select
-          className="sheet-find"
-          value={op}
-          onKeyDown={keys}
-          onChange={(e) => {
-            const next = e.target.value as CellTestOp | MarkRuleOp;
-            setOp(next);
-            if ((next === "top" || next === "bottom") && !(Number(value) >= 1)) setValue("10");
-          }}
-          data-sheet-rule-op
-        >
-          <optgroup label="Its value">
-            {TESTS.map((t) => (
-              <option key={t} value={t}>
-                {CELL_TEST_WORDS[t].label}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Beside the others">
-            {MARK_RULES.map((t) => (
-              <option key={t} value={t}>
-                {MARK_RULE_WORDS[t].label}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-      </label>
+      <div className="sheet-rule-field">
+        <span id="sheet-rule-op">When the cell is</span>
+        <button type="button" className="sheet-find sheet-rule-op" aria-haspopup="menu" aria-labelledby="sheet-rule-op sheet-rule-op-now" onKeyDown={(e) => e.key !== "Escape" && e.stopPropagation()} onClick={(e) => pickOp(e.currentTarget)} data-sheet-rule-op={op}>
+          <span id="sheet-rule-op-now">{wordsOf(op).label}</span>
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M2 3.5 5 6.5 8 3.5" />
+          </svg>
+        </button>
+      </div>
       {needs && (
         <label>
           {counts ? "How many" : op === "between" ? "From" : "Compared with"}
