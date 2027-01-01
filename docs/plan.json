@@ -4686,6 +4686,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-30: \"go back to a simpler design for each icon in the style of the rest of foundation, and just animate them slightly with a pop of color and a tag to indicate what they do that floats above it\". Built: SPEC §3, docs/evidence/2026-12-30_bar-icons/. For a person to decide: whether a section's own Grid, Flow and Free switch should lose its small models too."
+    },
+    {
+      "id": "drawing-panel",
+      "title": "A drawing's words edited where they stand, and a new panel of sliders, dials and pickers beside it",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Asked for 2026-12-30: test how exactly an imported Figma drawing can be edited, its text above all, and rebuild the right panel with more icons, better spacing and made-for-it sliders and dials, after Figma's and Vision's. Built: SPEC §3, docs/drawings.md, docs/evidence/2026-12-30_drawing-panel/. For a person: open one of the company's own Figma imports and edit its words against Figma; look at the top right of the bar in the desktop app on Windows and on a Mac."
     }
   ]
 }

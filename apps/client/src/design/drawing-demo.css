@@ -11,3 +11,31 @@
 .drawing-demo > .table-card {
   width: 320px;
 }
+.drawing-panels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+.drawing-panels > .vector-card {
+  flex-basis: 100%;
+  height: 160px;
+}
+.drawing-panel {
+  width: 284px;
+  max-width: 100%;
+}
+.drawing-panel[data-wide="260"] {
+  width: 260px;
+}
+.drawing-panel[data-wide="400"] {
+  width: 400px;
+}
+.drawing-panel[data-wide="560"] {
+  width: 560px;
+}
+.drawing-panel > .vector-side {
+  padding-bottom: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+}

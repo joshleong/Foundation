@@ -14,6 +14,9 @@ schema is `packages/protocol/src/vectors.ts` and outlines are `svgpath.ts`.
 - It has fills (a colour, a gradient, a picture of this grid), a line, an opacity, a mix, a shadow or blur, and may be a
   `mask` for what is over it, hidden or locked.
 - `vectorNodeFrom` rebuilds every shape from the fields it knows. A malformed shape is not there; it never costs the drawing.
+- Words have a font, size, weight and so on, and `runs` for stretches that differ (font, weight, italic, underline, strike,
+  size, colour). `wrap` breaks them at the box's width, `fixed` keeps its height too, neither lets the box grow with them.
+  `breaks` is where the program they came from broke the lines; a paragraph that is typed in is broken again.
 - At most 4,000 shapes, and 4 million characters, in one drawing.
 
 ## Making and changing one
@@ -23,6 +26,12 @@ schema is `packages/protocol/src/vectors.ts` and outlines are `svgpath.ts`.
 - **Editor** (`apps/client/src/vector/VectorEditor.tsx`): V select, P pen, R rectangle, O ellipse, L line, T words,
   F frame, I picture. A double press goes into a group, then to a shape's points or words. Ctrl holds off the snapping,
   Shift keeps a line straight. Ctrl+G groups, Ctrl+D copies, `[` and `]` order, Ctrl+Z takes back.
+- **Words** (`Typing.tsx`, `text.ts`): a double press puts the caret where it was pressed and moves nothing. With some
+  letters picked, the panel changes those alone. Ctrl+B, Ctrl+I and Ctrl+U work; Esc or a press elsewhere finishes.
+- **Panel** (`Inspector.tsx`, on the controls in `controls.tsx`): every control calls `onSet(value, live)`. While it is held
+  the drawing shows the change and nothing is written; on release it is written once, so one undo takes it back.
+  With nothing picked it has the sheet's size, and every colour and font in the drawing to change everywhere at once.
+- **Fonts** (`fonts.ts`): the list shows what this computer has. A font it lacks is named, with a press to replace it.
 - **Out**: Save as SVG.
 - **Agents**: `add_drawing`, `read_drawing`, `edit_drawing` (taking shapes away needs `confirm`). Pictures must be files
   of this grid.

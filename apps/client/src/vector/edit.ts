@@ -1,5 +1,6 @@
 /** What the editor does to a drawing's shapes, apart from the screen: each takes the shapes and answers what to write. */
-import { boxOf, cornersOf, matrixBack, matrixOf, matrixTimes, placeOf, scaleVector, through, vectorPlaces, vectorTree, vectorWithin, type VectorBox, type VectorMatrix, type VectorNode } from "@foundation/protocol";
+import { boxOf, cornersOf, matrixBack, matrixOf, matrixTimes, placeOf, scaleVector, through, vectorPlaces, vectorTree, vectorWithin, type VectorBox, type VectorMatrix, type VectorNode, type VectorPaint } from "@foundation/protocol";
+import { refit, textOf } from "./text";
 
 const ONE: VectorMatrix = [1, 0, 0, 1, 0, 0];
 export interface Change {
@@ -48,12 +49,18 @@ export function ownBox(nodes: readonly VectorNode[], n: VectorNode): VectorBox {
   return unionOf(inside.filter((k) => !k.in).flatMap((k) => places.get(k.id)?.box ?? [])) ?? { x: 0, y: 0, w: 0, h: 0 };
 }
 
+/** words pulled only by a side are as tall as their lines come to at the new width; pulled up or down, or fixed, they keep the height */
+const settled = (was: VectorNode, now: VectorNode, ky: number): VectorNode => {
+  if (!was.text || !now.text?.wrap) return now;
+  return ky === 1 && !textOf(was).fixed ? refit(now, { ...now.text, fixed: false }) : { ...now, text: { ...now.text, fixed: true } };
+};
+
 /** one shape's box pulled to `to`, in its own space */
 export function resizeTo(nodes: readonly VectorNode[], n: VectorNode, to: VectorBox): VectorNode[] {
   const was = ownBox(nodes, n);
   const [kx, ky] = [was.w ? to.w / was.w : 1, was.h ? to.h / was.h : 1];
   const [x, y] = through(matrixOf(n), to.x - was.x * kx, to.y - was.y * ky);
-  return scaleVector(nodes, n.id, kx, ky).map((k) => (k.id === n.id ? { ...k, x, y } : k));
+  return scaleVector(nodes, n.id, kx, ky).map((k) => (k.id === n.id ? settled(n, { ...k, x, y }, ky) : k));
 }
 
 /** several shapes pulled together: the box around them goes from `from` to `to` (the drawing's space) */
@@ -65,7 +72,7 @@ export function resizeAll(nodes: readonly VectorNode[], ids: readonly string[], 
     const up = matrixBack(parentPlace(places, n));
     const [x, y] = through(up, to.x + (m[4] - from.x) * kx, to.y + (m[5] - from.y) * ky);
     const [ax, ay] = n.m ? [Math.hypot(n.m[0] * kx, n.m[1] * ky) / Math.hypot(n.m[0], n.m[1]), Math.hypot(n.m[2] * kx, n.m[3] * ky) / Math.hypot(n.m[2], n.m[3])] : [kx, ky];
-    return scaleVector(nodes, n.id, ax, ay).map((k) => (k.id === n.id ? { ...k, x, y } : k));
+    return scaleVector(nodes, n.id, ax, ay).map((k) => (k.id === n.id ? settled(n, { ...k, x, y }, ay) : k));
   });
 }
 
@@ -76,7 +83,54 @@ export function turnBy(nodes: readonly VectorNode[], ids: readonly string[], rad
   const turn = matrixTimes(matrixTimes([1, 0, 0, 1, about[0], about[1]], [c, s, -s, c, 0, 0]), [1, 0, 0, 1, -about[0], -about[1]]);
   return topmost(nodes, ids).map((n) => ({ ...n, ...placeOf(matrixTimes(matrixBack(parentPlace(places, n)), matrixTimes(turn, places.get(n.id)!.m))) }));
 }
-export const angleOf = (n: VectorNode) => (n.m ? Math.round((Math.atan2(n.m[1], n.m[0]) * 180) / Math.PI * 10) / 10 : 0);
+/** how far a shape is turned; a flipped one, how far since it was flipped */
+export const angleOf = ({ m }: VectorNode) => {
+  if (!m) return 0;
+  const k = m[0] * m[3] - m[1] * m[2] < 0 ? -1 : 1;
+  return Math.round(((Math.atan2(m[1] * k, m[0] * k) * 180) / Math.PI) * 10) / 10 || 0;
+};
+/** turned over about its own middle, along its own sides; several, about the middle of them all */
+export function flip(nodes: readonly VectorNode[], ids: readonly string[], way: "across" | "down"): VectorNode[] {
+  const places = vectorPlaces(nodes);
+  const picked = topmost(nodes, ids);
+  const over: VectorMatrix = way === "across" ? [-1, 0, 0, 1, 0, 0] : [1, 0, 0, -1, 0, 0];
+  const about = (m: VectorMatrix, b: VectorBox) => {
+    const mid = matrixTimes(m, [1, 0, 0, 1, b.x + b.w / 2, b.y + b.h / 2]);
+    return matrixTimes(matrixTimes(mid, over), matrixBack(mid));
+  };
+  const one = picked.length === 1 ? picked[0]! : undefined;
+  const all = one ? about(places.get(one.id)!.m, ownBox(nodes, one)) : about(ONE, unionOf(picked.map((n) => places.get(n.id)!.box)) ?? { x: 0, y: 0, w: 0, h: 0 });
+  return picked.map((n) => ({ ...n, ...placeOf(matrixTimes(matrixBack(parentPlace(places, n)), matrixTimes(all, places.get(n.id)!.m))) }));
+}
+
+// ---------- the colours and fonts a drawing is made of ----------
+
+type Colored = { color?: string };
+/** a shape with each of its colours put through `to`; the same shape when none changes */
+export function recolor(n: VectorNode, to: (color: string) => string): VectorNode {
+  let changed = false;
+  const dye = <T extends Colored>(o: T): T => {
+    const next = o.color && to(o.color);
+    if (!next || next === o.color) return o;
+    changed = true;
+    return { ...o, color: next };
+  };
+  const paints = (list: VectorPaint[]) => list.map((p) => (p.kind === "solid" ? dye(p) : p.kind === "image" ? p : { ...p, stops: p.stops.map(dye) }));
+  const next: VectorNode = {
+    ...n,
+    ...(n.fills ? { fills: paints(n.fills) } : {}),
+    ...(n.stroke ? { stroke: { ...n.stroke, paints: paints(n.stroke.paints) } } : {}),
+    ...(n.effects ? { effects: n.effects.map((e) => (e.kind === "shadow" ? dye(e) : e)) } : {}),
+    ...(n.text?.runs ? { text: { ...n.text, runs: n.text.runs.map(dye) } } : {}),
+  };
+  return changed ? next : n;
+}
+/** the colours these shapes wear, the most worn first */
+export function colorsOf(nodes: readonly VectorNode[]): string[] {
+  const worn = new Map<string, number>();
+  for (const n of nodes) recolor(n, (c) => (worn.set(c, (worn.get(c) ?? 0) + 1), c));
+  return [...worn].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+}
 
 export type Side = "left" | "centre" | "right" | "top" | "middle" | "bottom";
 /** lined up with each other; one alone, with what it stands in */

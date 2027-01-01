@@ -50,8 +50,11 @@ export type VectorEffect = { kind: "shadow"; x: number; y: number; r: number; co
 /** how a stretch of a text's characters differs from the rest: `n` characters, in order from the start */
 export interface VectorRun {
   n: number;
+  font?: string;
   weight?: number;
   italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
   size?: number;
   color?: string;
 }
@@ -63,7 +66,8 @@ export interface VectorText {
   weight?: number;
   italic?: boolean;
   underline?: boolean;
-  /** px */
+  strike?: boolean;
+  /** px; unset, each line is as tall as its own largest letters need */
   line?: number;
   letter?: number;
   align?: "center" | "right";
@@ -71,8 +75,14 @@ export interface VectorText {
   /** the words wrap at the node's width; unset, only a new line breaks them */
   wrap?: boolean;
   /**
-   * Where the program it came from broke the lines (character indexes), so an imported paragraph keeps its shape in
-   * whatever font this device has. Dropped as soon as the words, the type or the width change.
+   * Whether the box keeps its height whatever the words need (a label in the middle of its button); false, the box is
+   * as tall as its lines. Unset, a drawing older than this: told from whether the lines fill the box (client text.ts).
+   */
+  fixed?: boolean;
+  /**
+   * Where the program it came from broke the lines (character indexes; none, it broke none), so an imported paragraph
+   * keeps its shape in whatever font this device has. A paragraph that is typed in is broken again, the others are not;
+   * a change of type or of width breaks them all again.
    */
   breaks?: number[];
   runs?: VectorRun[];
@@ -197,11 +207,12 @@ function effectsFrom(v: unknown): VectorEffect[] {
 function textFrom(v: unknown): VectorText | null {
   if (!isRec(v) || typeof v.chars !== "string" || v.chars.length > VECTOR_TEXT_CHARS || !num(v.size) || v.size <= 0) return null;
   const weight = (w: unknown) => (num(w) && w >= 100 && w <= 1000 ? Math.round(w) : undefined);
+  const yes = (b: unknown) => (typeof b === "boolean" ? b : undefined);
   const runs: VectorRun[] = [];
   if (Array.isArray(v.runs))
     for (const r of v.runs.slice(0, 500)) {
       if (!isRec(r) || !num(r.n) || r.n < 1) break;
-      runs.push(tidy({ n: Math.round(r.n), weight: weight(r.weight), italic: typeof r.italic === "boolean" ? r.italic : undefined, size: num(r.size) && r.size > 0 ? r.size : undefined, color: typeof r.color === "string" && COLOR.test(r.color) ? r.color.toLowerCase() : undefined }));
+      runs.push(tidy({ n: Math.round(r.n), font: typeof r.font === "string" && FONT.test(r.font) ? r.font : undefined, weight: weight(r.weight), italic: yes(r.italic), underline: yes(r.underline), strike: yes(r.strike), size: num(r.size) && r.size > 0 ? r.size : undefined, color: typeof r.color === "string" && COLOR.test(r.color) ? r.color.toLowerCase() : undefined }));
     }
   const breaks = Array.isArray(v.breaks) && v.breaks.length <= 2000 && v.breaks.every((n, i, all) => num(n) && Number.isInteger(n) && n > 0 && (i === 0 || n > (all[i - 1] as number))) ? (v.breaks as number[]) : undefined;
   return tidy<VectorText>({
@@ -211,12 +222,14 @@ function textFrom(v: unknown): VectorText | null {
     weight: weight(v.weight),
     italic: v.italic === true || undefined,
     underline: v.underline === true || undefined,
+    strike: v.strike === true || undefined,
     line: num(v.line) && v.line > 0 ? v.line : undefined,
     letter: num(v.letter) && v.letter !== 0 ? v.letter : undefined,
     align: v.align === "center" || v.align === "right" ? v.align : undefined,
     valign: v.valign === "middle" || v.valign === "bottom" ? v.valign : undefined,
     wrap: v.wrap === true || undefined,
-    breaks: breaks?.length ? breaks : undefined,
+    fixed: yes(v.fixed),
+    breaks: breaks?.length || v.wrap === true ? breaks : undefined,
     runs: runs.length ? runs : undefined,
   });
 }
@@ -591,8 +604,13 @@ export function scaleVector(nodes: readonly VectorNode[], id: string, kx: number
     }
     const next: VectorNode = { ...n, ...place, w: n.w * ax, h: n.h * ay };
     if (n.d) next.d = mapOutline(n.d, (x, y) => [x * ax, y * ay]);
-    if (n.text && !root) next.text = tidy({ ...n.text, size: n.text.size * Math.min(ax, ay), line: n.text.line && n.text.line * Math.min(ax, ay), runs: n.text.runs?.map((r) => (r.size ? { ...r, size: r.size * Math.min(ax, ay) } : r)) });
-    else if (n.text && kx !== 1) next.text = tidy({ ...n.text, breaks: undefined, wrap: true });
+    if (n.text && !root) {
+      const k = Math.min(ax, ay);
+      next.text = tidy({ ...n.text, size: n.text.size * k, line: n.text.line && n.text.line * k, letter: n.text.letter && n.text.letter * k, runs: n.text.runs?.map((r) => (r.size ? { ...r, size: r.size * k } : r)) });
+    } else if (n.text && (kx !== 1 || ky !== 1)) {
+      // a side pulled holds the words to that width; the top or the foot pulled, to that height too
+      next.text = tidy({ ...n.text, wrap: true, ...(kx !== 1 ? { breaks: undefined } : {}), ...(ky !== 1 ? { fixed: true } : {}) });
+    }
     out.push(tidy(next));
     // a frame keeps what it holds as it is (it is a window); a group is what it holds
     if (n.type === "group" || !root) for (const k of b.kids) walk(k, false, ax, ay);
