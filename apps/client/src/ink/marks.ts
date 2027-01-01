@@ -139,6 +139,8 @@ function measurer(font: string, spacing: string) {
 
 interface Style {
   fill: string | null;
+  /** a bar over the fill, from its left edge: how far across (0..1), and its colour (a table's data bar) */
+  bar: { at: number; fill: string } | null;
   edges: Array<["t" | "r" | "b" | "l", number, string]>;
   size: number;
   font: string;
@@ -151,6 +153,11 @@ interface Style {
   /** its words stand in the middle of its height (a cell) */
   middle: boolean;
 }
+/** a background that is one colour up to a place and nothing after it, as the browser says it */
+export function barOf(image: string): Style["bar"] {
+  const m = /^linear-gradient\(to right, (.+?) ([\d.]+)%, (?:transparent|rgba\(0, 0, 0, 0\)) \2%\)$/.exec(image);
+  return m && Number(m[2]) > 0 ? { at: Number(m[2]) / 100, fill: m[1] } : null;
+}
 function styleOf(el: Element): Style {
   const s = getComputedStyle(el);
   const edges: Style["edges"] = [];
@@ -161,6 +168,7 @@ function styleOf(el: Element): Style {
   }
   return {
     fill: shown(s.backgroundColor),
+    bar: barOf(s.backgroundImage),
     edges,
     size: parseFloat(s.fontSize),
     font: `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`,
@@ -211,7 +219,9 @@ export function readMarks(root: HTMLElement, words = false): InkMarks | null {
   const lookOf = (el: Element, up: string): [Style, string] => {
     let key = `${up}>${el.tagName}.${el.getAttribute("class") ?? ""}`;
     for (const a of el.attributes) if (a.name.startsWith("data-") && a.name !== "data-cell-drop") key += `|${a.name}=${a.value}`;
-    if (el.hasAttribute("style") && !el.classList.contains("cell")) key += `|${el.getAttribute("style")}`;
+    // (a cell's own style says where it is, which is no look, unless it sets a length, a depth or a size of its own)
+    const own = el.getAttribute("style");
+    if (own && (!el.classList.contains("cell") || own.includes("--"))) key += `|${own}`;
     let s = looks.get(key);
     if (!s) looks.set(key, (s = styleOf(el)));
     return [s, key];
@@ -232,7 +242,8 @@ export function readMarks(root: HTMLElement, words = false): InkMarks | null {
     if (!words && el !== root && (s.fill || s.edges.length) && w > 0 && h > 0) {
       const lines: InkBox["lines"] = s.edges.map(([side, t, c]) =>
         side === "t" ? [x, y, w, t, c] : side === "b" ? [x, y + h - t, w, t, c] : side === "l" ? [x, y, t, h, c] : [x + w - t, y, t, h, c]);
-      boxes.push({ x, y, w, h, fill: s.fill, lines });
+      if (s.bar) boxes.push({ x, y, w, h, fill: s.fill, lines: [] }, { x, y, w: w * s.bar.at, h, fill: s.bar.fill, lines });
+      else boxes.push({ x, y, w, h, fill: s.fill, lines });
     }
     if (el instanceof HTMLImageElement) {
       if (!words && el.complete && el.naturalWidth && w > 0) pictures.push({ img: el, x, y, w, h, cover: getComputedStyle(el).objectFit !== "contain" });

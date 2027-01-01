@@ -83,7 +83,7 @@ export * from "./cellformat.ts";
 export * from "./kept.ts";
 export * from "./picturecut.ts";
 export * from "./loops.ts";
-import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace, MarkTone } from "./tablecells.ts";
+import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace, MarkTone, TableFreeze } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
 // ---------- board document layout ----------
@@ -381,6 +381,8 @@ export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
    * Unset, it is read from what row 1 holds (tablecells.ts looksLikeHeader): words, and no numbers.
    */
   headerRow?: boolean;
+  /** the rows and columns that stay in sight in the full-size sheet (tablecells.ts readFreeze); unset: the header row */
+  freeze?: TableFreeze;
 }
 export interface MapDoc extends ObjectBaseDoc {
   kind: "map";

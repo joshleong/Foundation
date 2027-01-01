@@ -129,7 +129,11 @@ test("a formula in the bar: the function list helps, a press and a drag write re
   await type(ada, "C3", "=B3/B2");
   await cell(ada, "C3").click();
   await expect(ada.locator(".sheet-reads")).toHaveCount(2);
-  await expect(ada.locator(".sheet-side .sheet-chip.is-reads")).toHaveText(["Summary!B3", "Summary!B2"]);
+  // the panel beside the sheet is closed until asked for
+  await expect(ada.locator(".sheet-side")).toHaveCount(0);
+  await ada.locator("[data-sheet-panel-open]").click();
+  await ada.locator('[data-sheet-panel-tab="flow"]').click();
+  await expect(ada.locator(".sheet-side .sheet-chip.is-reads")).toHaveText(["B3", "B2"]);
   await ada.locator(".sheet-side .sheet-chip.is-reads").first().click();
   await expect(ada.locator(".sheet-name-box")).toHaveText("B3");
   // a wrong name says what's wrong, in words
@@ -142,6 +146,7 @@ test("a formula in the bar: the function list helps, a press and a drag write re
 });
 
 test("names beside the sheet write references to a note and a card's port, and the value follows the port", async () => {
+  await ada.locator('[data-sheet-panel-tab="names"]').click();
   await cell(ada, "B4").click();
   await ada.locator(".sheet-find").fill("target");
   await ada.locator('[data-sheet-name="Target!text"]').click();
@@ -152,6 +157,7 @@ test("names beside the sheet write references to a note and a card's port, and t
   await type(ada, "B5", "=SUM(Feed!orders.lines.qty)");
   await expect(cell(ada, "B5")).toHaveText("7");
   // what the table reads, across the grid: the same channels its wires draw
+  await ada.locator('[data-sheet-panel-tab="flow"]').click();
   const reads = ada.locator(".sheet-side-part").nth(1).locator(".sheet-list").first().locator(".sheet-chip");
   await expect(reads).toHaveCount(3);
   await expect(reads.filter({ hasText: "Parts" })).toHaveCount(1);

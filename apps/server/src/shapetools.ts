@@ -6,7 +6,7 @@
  */
 
 import { z } from "zod";
-import { boardMaps, COLUMN_TYPES, gridPlaceFrom, LAYOUT_COLUMNS_MAX, sectionModeFrom, tableCellMap, type ColumnType, type TableDoc } from "@foundation/protocol";
+import { boardMaps, COLUMN_TYPES, gridPlaceFrom, LAYOUT_COLUMNS_MAX, sectionModeFrom, TABLE_MAX_COLS, TABLE_MAX_ROWS, tableCellMap, type ColumnType, type TableDoc } from "@foundation/protocol";
 import { editBoard } from "./boards.ts";
 import { HttpError } from "./http.ts";
 import type { BoardTool, ToolCtx } from "./tools.ts";
@@ -14,8 +14,8 @@ import type { BoardTool, ToolCtx } from "./tools.ts";
 /** as far as a person's own pull goes (client store.ts COL_MIN … ROW_MAX) */
 const COL = { min: 56, max: 960 };
 const ROW = { min: 28, max: 480 };
-const MAX_COLS = 100;
-const MAX_ROWS = 2000;
+const MAX_COLS = TABLE_MAX_COLS;
+const MAX_ROWS = TABLE_MAX_ROWS;
 
 /** "B3" → its column and row (0-based), or null */
 export function cellAt(ref: string): { c: number; r: number } | null {
