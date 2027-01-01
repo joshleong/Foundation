@@ -4776,6 +4776,15 @@
       "area": "notes",
       "status": "review",
       "body": "Josh, 2026-12-31: \"the same level of effort to notes as we are doing on tables in terms of design and functionality\". Built: SPEC §3, docs/evidence/2026-12-31_note-full/. Open (SPEC §7): comments on words, who wrote what, columns side by side, column widths in a table, Word files."
+    },
+    {
+      "id": "forming-dots",
+      "title": "Loading, drawn in the grid's own dots: forming, rippling, changing shape",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-31: \"I don't like the new loading icon in foundation, I'd prefer for a procedural dot grid that is forming instead that links to the dot grid we have in foundation, have it form ripples and shapes and other things\". Built: SPEC §3, docs/evidence/2026-12-31_forming-dots/. For a person to check: how it feels in the installed app when a grid is slow to open."
     }
   ]
 }
