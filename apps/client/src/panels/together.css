@@ -25,7 +25,10 @@
   padding: var(--space-3) calc(var(--stand-w) * 0.13) 0;
   overflow: visible clip;
 }
-.together.is-wrap { flex-wrap: wrap; }
+/* everyone, in a row that runs on past the frame (panels/MeetingLobby.tsx): the spacers stand for who is out of it */
+.together.is-line { width: max-content; min-width: 100%; }
+.together.is-line > .together-seat { flex: 0 0 var(--stand-w); }
+.together.is-line > i { flex: none; }
 /* round the edges of a tall card (panels/ring.ts): each stands on their own place and leans in, the card cuts them */
 .together.is-ring {
   position: absolute;

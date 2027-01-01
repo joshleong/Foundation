@@ -225,7 +225,19 @@ test("shared Grid suggestions follow the server’s Council and helper capabilit
     await expect(seats).toHaveCount(6);
     await expect(card.getByLabel("Find a suggestion")).toHaveCount(0);
     await card.getByRole("button", { name: /^Show all / }).click();
-    await expect(card.locator(".meeting-agent-shadow")).toHaveCount(7);
+    // one row that runs past the frame: who is out of it is not drawn, and comes as the row is moved
+    const row = card.locator("[data-everyone]");
+    const agents = async () => {
+      const met = new Set<string>();
+      const end = await row.evaluate((el) => (el.scrollLeft = 0, el.scrollWidth));
+      for (let x = 0; x <= end; x += 200) {
+        await row.evaluate((el, to) => { el.scrollLeft = to; }, x);
+        await page.waitForTimeout(60);
+        for (const name of await card.locator("[data-meeting-suggestion]").evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.meetingSuggestion!))) met.add(name);
+      }
+      return met.size;
+    };
+    await expect.poll(agents).toBe(7);
     // with everyone out they still stand on the frame, their eyes over the bar
     // (asked in one go, and again until it holds: the camera is still coming in to the meeting the link names)
     await expect.poll(() => card.evaluate((el) => {
@@ -246,9 +258,12 @@ test("shared Grid suggestions follow the server’s Council and helper capabilit
     await expect(seats).toHaveCount(0);
     await card.getByRole("button", { name: "Clear search" }).click();
     await expect(search).toBeFocused();
-    await expect(card.locator(".meeting-agent-shadow")).toHaveCount(7);
+    await expect.poll(agents).toBe(7);
+    await search.fill("wren");
     await expect(card.getByRole("button", { name: "Start muted to invite Wren" })).toHaveAttribute("aria-description", /Section Council/);
+    await search.fill("vale");
     await expect(card.getByRole("button", { name: "Start muted to invite Vale" })).toHaveAttribute("aria-description", /Grid Council/);
+    await search.fill("wren");
     await expect(seats.locator("video, canvas")).toHaveCount(0);
     await card.getByRole("button", { name: "Start muted to invite Wren" }).click();
     await expect(page.locator(".toast").filter({ hasText: "Start the local Council companion" })).toBeVisible();

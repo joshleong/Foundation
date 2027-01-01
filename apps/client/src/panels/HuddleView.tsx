@@ -17,6 +17,7 @@ import type { QuickAgent } from "./MeetingLobby";
 import { IconLock, IconSend } from "../chat/Icons";
 import { Face } from "../components/Face";
 import { FLOWFORM } from "../backend/line";
+import { LastHuddleSheet, useLastHuddle } from "./LastHuddle";
 import { DesktopDownload, JoinControls, MeetingLobby, MeetingConnection } from "./MeetingLobby";
 import { MeetingReview, StopReview } from "./MeetingReview";
 import { InvitationStatus, TeamSectionCard } from "./MeetingReceipt";
@@ -321,6 +322,8 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
     : people.length;
   const isLive = liveOnly && connected ? liveSeats > 0
     : privateCall || !!review || view.agents.length > 0 || (privateRoom && connected ? people.length > 0 : previewLive);
+  const last = useLastHuddle(boardId, panel.id, { shared: liveOnly, ended: panel.huddle?.lastEndedAt,
+    ask: grid && !isLive && !inThis && !locked && (onScreen || met) && (!liveOnly || (canSave && !privateRoom)) });
   const recording = view.recording ?? (connected && privateRoom ? null : preview?.recording);
 
   const checkingAgent = useRef(false);
@@ -524,6 +527,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
           {readOnly && !isLive && <div className="huddle-portal">You can watch when someone starts the huddle.</div>}
           {grid && !inThis && !review && !readOnly && view.status !== "error" && (isLive ? <DesktopDownload /> : <MeetingLobby name={panel.name} me={me}
             privateRoom={privateRoom} liveOnly={liveOnly}
+            last={last && <LastHuddleSheet last={last} when={day(last.at)} long={duration(last.ms)} open={() => setTab("archive")} />}
             previous={!liveOnly || (canSave && !privateRoom) ? () => setTab("archive") : undefined}
             place={(onScreen || met) && !privateRoom ? { board: boardId, portal: panel.id } : undefined}
             start={sharedHelpers || !liveOnly ? agent => void join(agent) : undefined}

@@ -12,6 +12,7 @@ import { MeetingGlyph } from "./MeetingGlyph";
 import { TranscriptionControl } from "./MeetingTranscription";
 import { MeetingShare } from "./MeetingShare";
 import { MeetingReview } from "./MeetingReview";
+import { useRollOut } from "./useRollOut";
 import "./meetingStack.css";
 
 export type MeetingPage = "room" | "notes" | "archive" | "schedule" | "review";
@@ -94,6 +95,8 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
       document.removeEventListener("focusin", away, true);
     };
   }, [expanded]);
+  // (rolling onto the rest of the bar is not rolling out: the sheet hangs from it)
+  useRollOut(expanded, () => expand(false), bar);
 
   function close() {
     expand(false);

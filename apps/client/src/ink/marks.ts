@@ -195,8 +195,9 @@ const REACH = 0.8;
 export const LIVE = "video, canvas, iframe, object, embed";
 
 /** where the page draws the words itself: a field, whose words are not in the page, a drawing's turned labels, and
- *  something that asks a question at the size of the screen, not of its card (`data-ink-kept`, BrowserDownloads.tsx) */
-export const KEPT = "[data-ink-kept], input, textarea, select, svg [transform] text, svg text[transform]";
+ *  something that asks a question at the size of the screen, not of its card (`data-ink-kept`, BrowserDownloads.tsx).
+ *  What a card puts away when it is drawn small (`data-far-rest`) is the page's too: it may still be fading when it is read */
+export const KEPT = "[data-ink-kept], [data-far-rest], input, textarea, select, svg [transform] text, svg text[transform]";
 
 /** reads `root` (at any zoom) into marks in its own px: all it shows, or its `words` alone. Null while it has no size */
 export function readMarks(root: HTMLElement, words = false): InkMarks | null {

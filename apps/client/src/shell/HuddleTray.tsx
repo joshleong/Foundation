@@ -3,7 +3,7 @@
  * A camera that can move is aimed from the button beside Camera (panels/CameraAim.tsx).
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Children, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { durations, easings, springs } from "@foundation/ui";
 import type { ReachTold } from "@foundation/protocol";
@@ -282,7 +282,7 @@ export function CallTray(p: CallTrayProps) {
  * Someone to invite is not coloured in until they are pointed at; the press invites them, and nothing else does. The next
  * press takes it back.
  */
-export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, wrap, ring, children }: {
+export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, frame, ring, children }: {
   me?: string;
   inCall?: TrayPerson[];
   invite: CallTrayProps["invite"];
@@ -290,7 +290,8 @@ export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, w
   size?: string;
   /** how many more seats the children add (an agent each) */
   more?: number;
-  wrap?: boolean;
+  /** only these seats of a long row are drawn, and the rest are room `pitch` px wide each (panels/everyone.ts) */
+  frame?: { from: number; to: number; pitch: number };
   /** the places round a tall card's edges: you, then the added seats, then the people take them in that order */
   ring?: Arrangement;
   children?: ReactNode;
@@ -300,12 +301,18 @@ export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, w
   let at = 0;
   const spots = ring?.kind === "ring" ? ring.spots : undefined;
   const spot = (person: number) => spots?.[person < (me ? 1 : 0) ? 0 : person + more];
+  const shown = (seats: ReactNode) => {
+    if (!frame) return seats;
+    const all = Children.toArray(seats);
+    const room = (n: number) => { const style = { width: n * frame.pitch }; return <i aria-hidden style={style} />; };
+    return <>{room(frame.from)}{all.slice(frame.from, frame.to)}{room(Math.max(0, all.length - frame.to))}</>;
+  };
   return <>
     {typeof invite === "string" && <span className="huddle-tray-note">{invite}</span>}
-    <Together label={label} size={size} count={looks.length + more} wrap={wrap} ring={ring}>
-      {me && <TogetherSeat name={me} label="You" spot={spot(0)} look={looks[at++]} on />}
-      {inCall.map(who => <TogetherSeat key={who.id ?? who.name} name={who.name} spot={spot(at)} look={looks[at++]} on standing="here" />)}
-      {invite && typeof invite !== "string" && rows.map(r => {
+    <Together label={label} size={size} count={looks.length + more} line={!!frame} ring={ring}>{shown([
+      me && <TogetherSeat key="me" name={me} label="You" spot={spot(0)} look={looks[at++]} on />,
+      inCall.map(who => <TogetherSeat key={who.id ?? who.name} name={who.name} spot={spot(at)} look={looks[at++]} on standing="here" />),
+      invite && typeof invite !== "string" && rows.map(r => {
         const standing = invite.standing(r.id);
         // someone who can't now may be asked again; a press on someone already asked takes it back
         const open = standing === "invite" || standing === "declined";
@@ -329,9 +336,9 @@ export function HuddlePeople({ me, inCall = [], invite, label, size, more = 0, w
             onPress: () => (back ? invite.onTakeBack(r) : invite.onInvite(r)),
             data: { "data-huddle-invite": r.id, "data-active": r.active ? "" : undefined },
           }} />;
-      })}
-      {children}
-    </Together>
+      }),
+      children,
+    ])}</Together>
   </>;
 }
 
