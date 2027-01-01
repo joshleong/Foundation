@@ -124,7 +124,7 @@ setChannelHuddle(channelId, state: ChatHuddleState | null): void
 
 `#/chat` (place kind `chat`, `#/chat/<tab>/<channel id>`), a button beside Today in the top bar's left corner with an unread badge (mentions and DMs count; the roll-over says how many of each). ⌘K → *Open ChatForm*; Ctrl/⌘+K inside ChatForm is the quick switcher's field.
 
-Under the top bar, a strip like Settings': **ChatForm** and four tabs.
+Under the top bar, a strip like Settings': **ChatForm** and four tabs. Since 2026-12-31 the strip is also the conversation's head: its name and actions stand in the same row, with search and *Open as an app* as icons at its end.
 
 | Tab | Holds |
 |---|---|
