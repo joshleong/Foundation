@@ -258,7 +258,7 @@ test("find and replace, a filter of ticked values, and the column's menu", async
   await key(`${MOD}+Home`);
   await key(`${MOD}+f`);
   await page.locator("[data-sheet-find-what]").fill("ahead");
-  await expect(page.locator(".sheet-find-count")).toHaveText("– of 2");
+  await expect(page.locator("[data-sheet-find] .find-count")).toHaveText("– of 2");
   await key("Enter");
   await expect(nameBox()).toHaveText("E2");
   await page.locator("[data-sheet-find-with]").fill("Leading");

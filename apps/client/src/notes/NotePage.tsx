@@ -89,7 +89,7 @@ export function NotePage({ space, onRename }: { space: BoardRow; onRename(name: 
       }
       more={[
         { label: ui.paneView === "info" ? "Close people and activity" : "People and activity", action: () => setUi({ paneView: ui.paneView === "info" ? "spaces" : "info" }) },
-        ...(canWrite ? [{ icon: "🗄", label: "Archive…", hint: "Its words are kept", action: () => void archive() } as MenuItem] : []),
+        ...(canWrite ? [{ label: "Archive…", hint: "Its words are kept", action: () => void archive() } as MenuItem] : []),
       ]}
       title={<Title name={space.name} canWrite={canWrite} onRename={onRename} />}
       side={
