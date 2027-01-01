@@ -51,7 +51,7 @@ import { audit } from "./audit.ts";
 import { isPerson, requirePerson, requireUser } from "./auth.ts";
 import { editBoard, ensureBoardRow } from "./boards.ts";
 import { all, db, one, run } from "./db.ts";
-import { requireLocalFeature } from "./hosted.ts";
+import { requireLocalFeature } from "./localfeatures.ts";
 import { HttpError, readJson, sse, type Req, type Router } from "./http.ts";
 import { boardIsRestricted, canSeeBoard, requireBoard, setBoardAudience } from "./members.ts";
 import { getSetting, requireAdminHere, setSetting } from "./network.ts";

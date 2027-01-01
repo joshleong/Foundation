@@ -26,12 +26,14 @@ mod control;
 mod code_sessions;
 #[cfg(target_os = "macos")]
 mod full_screen;
+mod helper;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
 mod send;
 mod server;
 mod shell_path;
+mod t3_here;
 mod team_link;
 mod tucked;
 mod vault;
@@ -148,6 +150,7 @@ pub fn run() {
         .manage(local_server::LocalServer::default())
         .manage(local_server::MeetingModels::default())
         .manage(code_sessions::CodeSessions::default())
+        .manage(t3_here::T3Here::default())
         // the capture clipboard: the tray, the stage over a screen, Win+Shift+S (src/capture.rs)
         .manage(capture::Capture::default())
         // the clipboard's own window: its place, its size and its glass (src/clipboard.rs)
@@ -169,6 +172,7 @@ pub fn run() {
             code_sessions::code_sessions,
             code_sessions::code_session,
             code_sessions::open_code_session,
+            t3_here::t3_here,
             local_server::start_local_server,
             local_server::stop_local_server,
             capture::capture_shell,
@@ -345,8 +349,9 @@ pub fn run() {
                 #[cfg(windows)]
                 chat_window::clear(app);
             }
-            // a server this app started goes when it quits
+            // a server this app started goes when it quits, and its T3
             if let RunEvent::Exit = event {
+                app.state::<t3_here::T3Here>().0.stop();
                 local_server::shutdown(app);
             }
         });

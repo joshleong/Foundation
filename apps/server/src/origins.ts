@@ -24,7 +24,7 @@
 
 import type { IncomingMessage } from "node:http";
 import { config } from "./config.ts";
-import { hasSessionCookie } from "./auth.ts";
+import { hasSessionCookie } from "./http.ts";
 
 /** the packaged desktop app's window (apps/client/src-tauri/src/lib.rs: fixed, it keys the device's offline copies) */
 export const DESKTOP_PAGE_ORIGINS = ["http://localhost:31440", "tauri://localhost"];

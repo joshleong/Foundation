@@ -3,9 +3,9 @@
  * its streets, lands and buildings take, so the town that is founded and the town that goes on growing (towngrowth.ts)
  * put a door to a path by the same rules. Pure.
  */
-import { convexOverlap, distToLine, inPolygon, turned, type CityBuilding, type CityBuildingKind, type CityLandKind, type CityStreetKind, type Pt } from "./cities.ts";
+import { convexOverlap, distToLine, inPolygon, turned, type City, type CityBuilding, type CityWho, type CityBuildingKind, type CityLandKind, type CityStreetKind, type Pt } from "./cities.ts";
 import { arc, TOWN_LAYS } from "./townplans.ts";
-import { doorstep, formFoot, nearestOnLine, townDice, townForm, CITY_WORKS, TOWN_FORMS, TOWN_H, TOWN_W, TOWN_WORKS, type CityWork, type TownForm, type TownFormKind } from "./towns.ts";
+import { doorstep, formFoot, formParts, nearestOnLine, townDice, townForm, CITY_WORKS, TOWN_FORMS, TOWN_H, TOWN_W, TOWN_WORKS, type CityWork, type TownForm, type TownFormKind } from "./towns.ts";
 import { footways, halfOf, lineLength, meets, pointAlong, promenades, ROAD, spursOf } from "./townways.ts";
 
 const PI = Math.PI;
@@ -303,4 +303,23 @@ function crosses(foot: readonly Pt[], a: Pt, b: Pt): boolean {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const n: Pt = [((b[1] - a[1]) / l) * 0.02, (-(b[0] - a[0]) / l) * 0.02];
   return convexOverlap(foot, [[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]]]);
+}
+
+/** that town standing, with nobody in it and on no grid: everything in it `by` whoever lays it out, a minute apart */
+export function plannedTown(o: { id: string; work: CityWork; seed: number; by: CityWho; at: number; of?: "sessions" }): City {
+  const plan = generateTown(o.work, o.seed);
+  const deep = TOWN_WORKS[o.work].deep;
+  let n = 0;
+  const made = (pre: string) => ({ id: `${pre}${++n}`, by: o.by, at: o.at + n * 60_000 });
+  return {
+    id: o.id,
+    head: { is: "city", by: o.by, at: o.at, work: o.work, ...(deep ? { deep } : {}), ...(o.of ? { of: o.of } : {}) },
+    citizens: [],
+    streets: plan.streets.map((p) => ({ is: "street", ...made("s"), ...p })),
+    lands: plan.lands.map((l) => ({ is: "land", ...made("l"), ...l })),
+    districts: [],
+    buildings: plan.buildings.map((b) => ({ is: "building", ...made("b"), ...b, parts: formParts(b.form) })),
+    memories: [],
+    customs: [],
+  };
 }

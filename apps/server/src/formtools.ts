@@ -49,7 +49,7 @@ import { childOptions, spawnChild } from "./child.ts";
 import { workFolder } from "./childenv.ts";
 import { one, run } from "./db.ts";
 import { storeFile } from "./files.ts";
-import { requireLocalFeature } from "./hosted.ts";
+import { requireLocalFeature } from "./localfeatures.ts";
 import { fileInFolder } from "./infolder.ts";
 import { HttpError } from "./http.ts";
 import { sourceValue } from "./machineio.ts";

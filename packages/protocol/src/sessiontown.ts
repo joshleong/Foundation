@@ -16,7 +16,7 @@
  */
 import type { City, CityBuilding, CityCitizen } from "./cities.ts";
 import { CODE_TOOL_NAME, type CodeSession } from "./codesessions.ts";
-import { firstFloor, isStack, levelsOf, stackOf, STOREY } from "./townstoreys.ts";
+import { firstFloor, isStack, levelName, levelsOf, stackOf, STOREY } from "./townstoreys.ts";
 import { isOffice, townForm, TOWN_FORMS, type TownForm } from "./towns.ts";
 
 /** desks on a floor, unless a project has more sessions than its tower has room for */
@@ -130,4 +130,27 @@ export function dressTown(town: City, projects: readonly TownProject[], settled:
     return [house];
   });
   return { ...town, buildings, citizens: [...town.citizens, ...citizens] };
+}
+
+/** where one session's agent is: its town, its project's building, and who shares its floor */
+export interface SessionPlace {
+  town: City;
+  building: CityBuilding;
+  citizen: CityCitizen;
+  mates: CityCitizen[];
+}
+/** among towns as their sessions make them; null when its project has settled in none of them */
+export function placeOfSession(towns: readonly City[], s: Pick<CodeSession, "tool" | "id">): SessionPlace | null {
+  const id = citizenOf(s);
+  for (const town of towns) {
+    const citizen = town.citizens.find((z) => z.id === id);
+    const building = citizen && town.buildings.find((b) => b.id === citizen.work);
+    if (citizen && building) return { town, building, citizen, mates: town.citizens.filter((z) => z.id !== id && z.session && z.work === building.id && z.desk?.floor === citizen.desk?.floor) };
+  }
+  return null;
+}
+/** "At work at desk 2, floor 3" */
+export function deskWords({ citizen: z }: Pick<SessionPlace, "citizen">): string {
+  const desk = `desk ${(z.desk?.n ?? 0) + 1}, ${levelName(z.desk?.floor ?? 0).toLowerCase()}`;
+  return z.session?.waiting ? `At the door, waiting for you; works at ${desk}` : z.session?.working ? `At work at ${desk}` : z.stays === "in" ? `At ${desk}, where it left off` : `Out in the town; works at ${desk}`;
 }

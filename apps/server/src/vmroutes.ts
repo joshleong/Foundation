@@ -1,7 +1,7 @@
 import type { Router, Req } from "./http.ts";
 import { HttpError, readJson } from "./http.ts";
 import { requirePerson, requireUser } from "./auth.ts";
-import { hostedFeatureReason, localFeatureAllowed, requireLocalFeature } from "./hosted.ts";
+import { hostedFeatureReason, localFeatureAllowed, requireLocalFeature } from "./localfeatures.ts";
 import { canSeeBoard } from "./members.ts";
 import { requireWriter } from "./roles.ts";
 import { uploadVmIso, listFiles } from "./files.ts";

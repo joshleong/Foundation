@@ -29,6 +29,8 @@ export interface CodeSession {
   waiting?: boolean;
   /** last activity, ms */
   at: number;
+  /** a thread of Foundation's own T3: it opens in T3's page here (never in what a reader of records returns) */
+  own?: true;
 }
 
 export interface CodeSource {

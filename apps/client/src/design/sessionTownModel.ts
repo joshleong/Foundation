@@ -3,7 +3,7 @@ import { dressTown, settle, townProjects, type City, type CodeSession, type Code
 import { modelTown } from "./townModel";
 
 const MIN = 60_000;
-const HAS: ReadonlyArray<readonly [project: string, sessions: number]> = [["Greenhouse", 41], ["Orchard", 26], ["Weather kite", 17], ["Tide clock", 12], ["Seed library", 9], ["Loom", 7], ["Beehive", 4], ["Pottery log", 3], ["Bicycle bell", 2], ["Star chart", 1]];
+const HAS: ReadonlyArray<readonly [project: string, sessions: number]> = [["Greenhouse", 41], ["Salt garden", 26], ["Weather kite", 17], ["Tide clock", 12], ["Seed library", 9], ["Loom", 7], ["Beehive", 4], ["Pottery log", 3], ["Bicycle bell", 2], ["Star chart", 1]];
 const WORK = ["Watch the vents open as it warms", "Tidy the sensor readings", "Humidity chart, day and night", "A page for the seed list", "Map the rows by variety", "Move the harvest log to SQLite", "Read the wind from the tail", "Fewer steps to add a row", "Why the pump starts twice", "Print the labels in two sizes", "Check the times at low tide"];
 const TOOLS: CodeTool[] = ["claude", "claude", "codex", "claude", "antigravity", "claude", "devin", "codex"];
 export function madeUpTownSessions(now: number): CodeSession[] {
