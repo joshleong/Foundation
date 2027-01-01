@@ -14,7 +14,7 @@ use tauri::Manager;
 use crate::helper::{only_main, Helper};
 
 #[derive(Default, Clone)]
-pub struct CodeSessions(Helper);
+pub struct CodeSessions(pub Helper);
 
 /// a line to the reader, and the line it answers with. The first look at months of sessions takes some seconds
 async fn ask(window: tauri::WebviewWindow, line: String) -> Result<String, String> {

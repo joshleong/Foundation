@@ -28,12 +28,20 @@ pub fn take_start_hidden(app: &AppHandle) -> bool {
 }
 
 fn tucked(app: &AppHandle) -> bool {
-    let showing = |label: &str| app.get_webview_window(label).and_then(|w| w.is_visible().ok()).unwrap_or(false);
-    #[cfg(windows)]
-    if showing(crate::chat_window::LABEL) {
-        return false;
+    !crate::window_open(app) && !crate::showing(app, crate::capture::STAGE) && !crate::capture::recording(app)
+}
+
+/// The page is about to install the update a person took (update/updater.ts): what this app started goes first, so
+/// nothing of it holds a file the installer replaces. Refused while a recording runs, in the tray's window as in this.
+#[tauri::command(async)]
+pub fn ready_for_update(app: AppHandle, stop: bool) -> Result<(), String> {
+    if crate::capture::recording(&app) {
+        return Err("A recording is running, and the update would end it. Stop it first, then try again".into());
     }
-    !showing("main") && !showing(crate::capture::STAGE) && !crate::capture::recording(app)
+    if stop {
+        crate::stop_started(&app);
+    }
+    Ok(())
 }
 
 async fn take_update(app: &AppHandle) -> Result<(), String> {
@@ -56,7 +64,10 @@ async fn take_update(app: &AppHandle) -> Result<(), String> {
             let _ = fs::remove_file(&m);
             return Ok(());
         }
-        Ok(bytes) => update.install(bytes),
+        Ok(bytes) => {
+            crate::stop_started(app);
+            update.install(bytes)
+        }
         Err(e) => Err(e),
     };
     if let Err(e) = taken {

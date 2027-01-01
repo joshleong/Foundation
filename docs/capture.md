@@ -35,13 +35,20 @@ unfolds under the bar, one at a time; the options stay as they were left. Under 
 | The **tray's window** (`clipboard.html`) | The same board, 440 wide and as tall as the screen's work area, down its right side, until a person makes it their own ("The window", below). Opens from the tray and after a capture. It grows while the browser's picker is up or an area is pulled, and goes back ("The window", below). |
 | The **stage** (`capture.html`) | The screen under the pointer, held still, with a bar to choose Region, Window or Screen. Pictures only. While a recording runs the same window is a **strip** at the top of the screen: the time, a note, Pause, Stop, throw away. It is kept out of what is recorded, can be moved, and can be put away. |
 
-Closing Foundation's window leaves it in the tray; Quit is in the tray's menu. A second launch
-shows the window again, as before.
+Closing Foundation's window leaves it in the tray; Quit is in the tray's menu and is the cross on the tray's window.
+A second launch shows the window again, as before.
 
 ## The window
 
 `src-tauri/src/clipboard.rs` says where it stands and what it is made of, the same on a Mac and on Windows.
 
+- **It has two ways out** (2026-12-31, Josh: "a dismissal arrow, the close button should actually exit out of it").
+  The arrow, or Esc, puts the window away and Foundation stays in the tray. The cross quits Foundation, as the
+  tray's Quit does (`clipboard_quit`, granted to this window only). Where Foundation's or ChatForm's window is open,
+  or a server this app started is running, it asks first, and a second press is the answer. While a recording runs
+  it says so and ends nothing.
+- **The bar unfolds in one movement** (`Deck.tsx`). The drawer under it takes its height; the bar keeps its own, and
+  no button on it moves. The mark that unfolds it is two points facing away, which turn to face when it is open.
 - **Its size is a person's.** Pulled wider it stays docked down the right side at that width; made shorter
   or carried off, it comes back where it was left (`clipboard.json` in the app's data). A place on a screen
   that is gone is docked again. A double press on its bar docks it. It is never under 320 × 420.
@@ -246,7 +253,7 @@ the note on the grid it is not written over: the clipboard says so, and you choo
 - `apps/client/e2e/clipboard-recordings.spec.ts`: the whole job on a drawn screen and two made-up voices, with the transcriber stood in for: record, note, play back, keep a meeting, put its notes on a grid, a change there kept; every state left; the look at three widths, day and night.
 - `apps/server/test/clipboard-speech.test.ts`: who may have a phrase written down, and that nothing is kept.
 - `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries and the picture under the pointer, the BMP header, slices, where the strip, the clipboard's window and Control's words stand.
-- `apps/client/e2e/clipboard-window.spec.ts`: the window with a stand-in shell, day and night: the bar and what unfolds, tabs at five widths, contrast, a search, a drop in, a pull out, docking; an area recorded from it, and the order in which it asks for room; Control asked, followed, answered, put away, stopped and cleared, and its words coming and going, with made-up runs. `test/control.test.ts`: how its lines are said. `test/drop-in.test.ts`: which addresses are read.
+- `apps/client/e2e/clipboard-window.spec.ts`: the window with a stand-in shell, day and night: the bar and what unfolds, tabs at five widths, contrast, a search, a drop in, a pull out, docking; the bar held still on every frame as it unfolds, the arrow and the cross; an area recorded from it, and the order in which it asks for room; Control asked, followed, answered, put away, stopped and cleared, and its words coming and going, with made-up runs. `test/control.test.ts`: how its lines are said. `test/drop-in.test.ts`: which addresses are read.
 - `apps/client/e2e/capture.spec.ts`: the stage, the board and the editor in Chromium, day and night;
   in the app, a capture, a voice note, a pull onto the grid and a recording, on Chromium's stand-in
   screen and microphone.

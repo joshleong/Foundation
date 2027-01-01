@@ -4,7 +4,7 @@
  * on its bar puts it back. Where the system has dark glass to stand it on, the desktop shows through.
  *
  * It opens from the tray's icon, and after a capture. It holds the same board as the top bar's
- * tool, and the way into the whole of Foundation. Put away, it goes on recording: the strip over
+ * tool, and the way into the whole of Foundation (ClipboardHead.tsx). Put away, it goes on recording: the strip over
  * the desktop holds Stop.
  */
 import "@foundation/ui/tokens.css";
@@ -15,10 +15,10 @@ import { createRoot } from "react-dom/client";
 import { initNight } from "@foundation/ui";
 import { SendAsks } from "../send/SendAsk";
 import { ClipBoard, useCaptureShell } from "./ClipBoard";
+import { ClipboardHead } from "./ClipboardHead";
 import { RecorderHost } from "./RecorderHost";
 import { getAreaAsk } from "./session";
-import { clipboardRoom, openFoundation, showClipboardWindow, vaultDoor } from "./shell";
-import { CloseGlyph, ExpandGlyph } from "../shell/glyphs";
+import { clipboardRoom, openFoundation, quitClipboard, showClipboardWindow, vaultDoor } from "./shell";
 import { Tip } from "../shell/Tip";
 
 initNight();
@@ -45,18 +45,12 @@ function ClipboardWindow() {
         alone
         vault={vaultDoor}
         head={
-          <header className="cw-head" data-tauri-drag-region onMouseDown={(e) => e.detail === 2 && !(e.target as HTMLElement).closest("button") && void showClipboardWindow(true, undefined, true)}>
-            <img src="/foundation.svg" alt="" />
-            <b>Clipboard</b>
-            {!carried && (
-              <button type="button" className="cb-round" onClick={() => void openFoundation()} aria-label="Open Foundation" data-tip="Open Foundation">
-                <ExpandGlyph />
-              </button>
-            )}
-            <button type="button" className="cb-round" onClick={() => void showClipboardWindow(false)} aria-label="Close" data-tip="Close (Esc)">
-              <CloseGlyph />
-            </button>
-          </header>
+          <ClipboardHead
+            onOpen={carried ? undefined : () => void openFoundation()}
+            onAway={() => void showClipboardWindow(false)}
+            onQuit={quitClipboard}
+            onDock={() => void showClipboardWindow(true, undefined, true)}
+          />
         }
       />
       <RecorderHost />

@@ -4,8 +4,9 @@
  * The feed (`latest.json` on the newest GitHub release, see tauri.conf.json) names the newest version
  * and a signed installer per platform; the plugin refuses anything not signed with Foundation's key.
  * An installed build checks a few seconds after launch (and every few hours while it stays open); a
- * person presses Update before anything downloads. On Windows the installer runs in passive mode and
- * Foundation exits while it does; on macOS and Linux Foundation relaunches itself.
+ * person presses Update before anything downloads. Before it installs, the shell stops what Foundation runs beside
+ * itself, and it refuses while a recording runs (src-tauri/src/tucked.rs). On Windows the installer runs in passive
+ * mode and Foundation exits while it does, tray and all; on macOS and Linux Foundation relaunches itself.
  *
  * In a browser this module is inert: the web client updates with the server.
  */
@@ -243,15 +244,20 @@ export async function installUpdate() {
       ...readPrefs(),
       pending: { version: update.version, from: state.current ?? update.currentVersion, notes: update.body ?? null, date: update.date ?? null },
     });
+    const { invoke } = await import("@tauri-apps/api/core");
+    // asked before the download as well as after it: a recording is found out about now, not 120 MB later
+    await invoke("ready_for_update", { stop: false });
     let received = 0;
-    await update.downloadAndInstall((ev) => {
+    await update.download((ev) => {
       if (ev.event === "Started") set({ total: ev.data.contentLength ?? null });
       else if (ev.event === "Progress") {
         received += ev.data.chunkLength;
         set({ received });
       } else set({ phase: "installing" });
     });
-    // Windows exits inside downloadAndInstall; macOS and Linux arrive here with the new bundle in place
+    await invoke("ready_for_update", { stop: true });
+    await update.install();
+    // Windows exits inside install; macOS and Linux arrive here with the new bundle in place
     set({ phase: "installing" });
     const { relaunch } = await import("@tauri-apps/plugin-process");
     await relaunch();

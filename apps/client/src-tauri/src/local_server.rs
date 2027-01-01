@@ -438,6 +438,15 @@ pub async fn start_meeting_models(window: tauri::WebviewWindow) -> Result<(), St
     Ok(())
 }
 
+/// whether a server this app started is running: it goes when the app does
+pub fn running(app: &AppHandle) -> bool {
+    app.try_state::<LocalServer>().is_some_and(|state| {
+        let mut slot = state.0.lock().unwrap_or_else(|e| e.into_inner());
+        reap(&mut slot);
+        slot.running.is_some()
+    })
+}
+
 /// the app is quitting: a server it started goes with it
 pub fn shutdown(app: &AppHandle) {
     if let Some(state) = app.try_state::<MeetingModels>() {

@@ -70,6 +70,53 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; End every program that runs from a file, now. Restart Manager names them; its
+; own way to end one that has no window waits half a minute first.
+!macro FoundationEndNow path
+  !insertmacro RestartManager_StartSession $R0
+  ${If} $R0 != ""
+    !insertmacro RestartManager_RegisterFile $R0 "${path}"
+    StrCpy $R2 32
+    System::Alloc 21376 ; 32 of its RM_PROCESS_INFO, 668 bytes each, the process id first
+    Pop $R3
+    System::Call 'RSTRTMGR::RmGetList(p R0, *i .r1, *i R2R2, p R3, *i .r2) i .r0'
+    ${If} $0 = 0
+    ${AndIf} $R2 > 0
+      IntOp $R2 $R2 - 1
+      ${For} $R4 0 $R2
+        IntOp $R5 $R4 * 668
+        IntPtrOp $R5 $R3 + $R5
+        System::Call '*$R5(i .R1)'
+        System::Call 'kernel32::OpenProcess(i 0x100001, i 0, i R1) p .r1' ; to end it, and to wait for that
+        ${If} $1 P<> 0
+          System::Call 'kernel32::TerminateProcess(p r1, i 0)'
+          System::Call 'kernel32::WaitForSingleObject(p r1, i 5000)'
+          System::Call 'kernel32::CloseHandle(p r1)'
+        ${EndIf}
+      ${Next}
+    ${EndIf}
+    System::Free $R3
+    !insertmacro RestartManager_EndSession $R0
+  ${EndIf}
+!macroend
+
+; Foundation in the tray, then the Node it carries: its server, T3 and the
+; sessions reader run from that file. Tauri's own check, which follows, looks for
+; the main program only, and one of these left running held server\node.exe, so
+; an update could stop half way. An update ends them; by hand it asks first.
+!macro FoundationEnd
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  ${If} $PassiveMode = 1
+  ${OrIf} ${Silent}
+    !insertmacro FoundationEndNow "$INSTDIR\server\node.exe"
+  ${EndIf}
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\server\node.exe" "${PRODUCTNAME}"
+!macroend
+
+!macro NSIS_HOOK_PREINSTALL
+  !insertmacro FoundationEnd
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1
@@ -118,6 +165,7 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro FoundationEnd
   ; Tauri removes the registry key before POSTUNINSTALL.
   ReadRegDWORD $ChatFormStart SHCTX "${UNINSTKEY}" "ChatFormStart"
   ReadRegDWORD $ChatFormDesktop SHCTX "${UNINSTKEY}" "ChatFormDesktop"
