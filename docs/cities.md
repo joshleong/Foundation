@@ -187,6 +187,16 @@ again every four seconds while it runs. It only reads: to answer, open it in its
 - It answers only the person who connected the computer, at that computer, for a session the list shows. In the desktop
   app the app reads it itself and it stays in the window. What looks like a key is taken out.
 
+**From anywhere in Foundation** (2026-12-31, Josh: "can you also open the session instead of claude when I click on that
+in foundation, but give me the option to open the session in claude … also have a subtab representing where that agent is
+in the city"). A session in the side menu opens in the column beside the grid; the ↗ on its row, and its menu, open its
+own app. The column has two tabs, *Session* and *In the city* (`city/AgentPlaceView.tsx`): the town live at that desk,
+which floor it is on, the others there, *Show on the grid* and *Go in*. A grid with no such city shows one of the
+screen's own, laid out from a fixed number (`plannedTown`) and written nowhere.
+
+**T3's threads are agents too.** Those of the T3 this window has (`lib/t3.ts`) stand in their project's building beside
+the Claude and Codex sessions on it, and a press opens the thread in T3. T3's pane has the same second tab.
+
 ## The forms
 
 `city/forms.ts` turns one part, or one house lot, into the solids both drawings read. The forms are Frontier's (its

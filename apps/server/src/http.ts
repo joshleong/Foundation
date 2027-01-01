@@ -115,3 +115,11 @@ export function parseCookies(header: string | undefined): Record<string, string>
   }
   return out;
 }
+
+/** the cookie a browser here is signed in by */
+export const SESSION_COOKIE = "foundation_session";
+
+/** the request carries the sign-in cookie (whether or not its session is still live) */
+export function hasSessionCookie(req: { headers: { cookie?: string } }): boolean {
+  return Boolean(parseCookies(req.headers.cookie)[SESSION_COOKIE]);
+}

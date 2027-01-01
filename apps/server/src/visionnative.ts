@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getBoard, listBoards } from "./boards.ts";
 import { db, one, run } from "./db.ts";
 import { storeFile } from "./files.ts";
-import { requireLocalFeature } from "./hosted.ts";
+import { requireLocalFeature } from "./localfeatures.ts";
 import { HttpError } from "./http.ts";
 import { requireBoard } from "./members.ts";
 import { mimeOfPath } from "./projectpack.ts";

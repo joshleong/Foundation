@@ -79,7 +79,7 @@ import type { WebSocket } from "ws";
 import { HYPERFORM_URL, type UserInfo } from "@foundation/protocol";
 import { requirePerson } from "./auth.ts";
 import { config } from "./config.ts";
-import { requireLocalFeature } from "./hosted.ts";
+import { requireLocalFeature } from "./localfeatures.ts";
 import { HttpError, type Req } from "./http.ts";
 import { computerUseDefault } from "./prefs.ts";
 import { canSeeBoard } from "./members.ts";

@@ -1,5 +1,8 @@
 import { SendAsks } from "../send/SendAsk";
 import { ImageViewLayer } from "../components/ImageView";
+import { whenCalm } from "../lib/calm";
+import { appReads, readAtStart } from "../lib/codeSessions";
+import { t3AtStart } from "../lib/t3";
 import { cardOf, fullscreenCard, installCardUse, modHeld } from "../lib/cardUse";
 /**
  * The Foundation shell: the whole app once you're signed in. The open place fills the paper edge
@@ -133,6 +136,16 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       window.removeEventListener("foundation:upload", onUpload);
     };
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // this computer's coding sessions and its T3 are there before a person looks for them (lib/codeSessions.ts, lib/t3.ts)
+  const isAdmin = user.role === "admin";
+  useEffect(() => {
+    if (!appReads()) return;
+    return whenCalm(() => {
+      readAtStart(isAdmin);
+      t3AtStart(isAdmin);
+    });
+  }, [isAdmin]);
 
   // Other clients don't send this window a foundation:boards event. Catch up on
   // return, and while Today is visible, without switching the open board.

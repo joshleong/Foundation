@@ -285,7 +285,7 @@ fn stop_adopted(slot: &mut Slot) {
 
 /// the built-in server's home: the app's data folder (FOUNDATION_DESKTOP_HOME moves it, for a check
 /// run that mustn't touch the real one)
-fn builtin_home(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn builtin_home(app: &AppHandle) -> Result<PathBuf, String> {
     match std::env::var_os("FOUNDATION_DESKTOP_HOME") {
         Some(dir) if !dir.is_empty() => Ok(PathBuf::from(dir)),
         _ => app.path().app_data_dir().map_err(|e| e.to_string()),

@@ -5,7 +5,7 @@
  * (Sessions in the side menu, once a person has turned those on), and nothing of it is written to the grid.
  * Where they are found: useComputers.ts.
  */
-import { isOffice, projectOf, type City } from "@foundation/protocol";
+import { isOffice, projectOf, type City, type CodeSession } from "@foundation/protocol";
 
 export interface Computer {
   id: string;
@@ -15,7 +15,8 @@ export interface Computer {
   says: string;
   /** its screen is lit */
   on: boolean;
-  open?: () => Promise<void>;
+  /** the coding session it shows, which opens beside the town */
+  session?: CodeSession;
 }
 export const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** the offices' computers, by building; what is running first */

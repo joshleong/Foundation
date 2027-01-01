@@ -44,6 +44,7 @@ import { config } from "./config.ts";
 import { all, db, one, run } from "./db.ts";
 import { createSession, fromLoopback, googleIdentity, googleSignIn, googleStart, googleUrlFor, hashToken, isServiceToken, setSessionCookie, signIn, upsertUser, userFromSessionHash } from "./auth.ts";
 import { HttpError, parseCookies, type Req } from "./http.ts";
+import { hostedServer } from "./localfeatures.ts";
 import { finishGrant, keepSession, takeGrant } from "./flowformfiles.ts";
 import { dropGoogleProof } from "./chatsession.ts";
 import { askPage, endPage, type SignInTone } from "./signinpage.ts";
@@ -117,16 +118,6 @@ export function signInCode(): string {
   let c = "";
   for (let i = 0; i < 8; i++) c += SIGN_IN_ALPHABET[randomInt(SIGN_IN_ALPHABET.length)];
   return `${c.slice(0, 4)}-${c.slice(4)}`;
-}
-
-const LOOPBACK_NAMES = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-/** this server is hosted: FOUNDATION_PUBLIC_URL names an address other than this computer */
-export function hostedServer(): boolean {
-  try {
-    return !LOOPBACK_NAMES.has(new URL(config.publicUrl).hostname.toLowerCase());
-  } catch {
-    return false;
-  }
 }
 
 /**

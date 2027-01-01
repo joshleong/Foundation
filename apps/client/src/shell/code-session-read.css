@@ -139,3 +139,34 @@
     color: var(--color-frost);
   }
 }
+/* the session, and where its agent is */
+.csr-tabs {
+  display: flex;
+  gap: var(--space-1);
+  width: fit-content;
+  margin-top: var(--space-5);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-frost) 7%, transparent);
+}
+.csr-tabs button {
+  height: 26px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.csr-tabs button[aria-pressed="true"] {
+  background: var(--color-raise);
+  color: var(--color-frost);
+}
+.csr-tabs button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -1.5px;
+}
+.csr p.csr-coming {
+  padding: var(--space-5);
+}

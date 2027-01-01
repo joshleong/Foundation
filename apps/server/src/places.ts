@@ -33,7 +33,7 @@ import { config } from "./config.ts";
 import { all, db, one, run } from "./db.ts";
 import { imageSize } from "./construct.ts";
 import { storeFile, type FileRow } from "./files.ts";
-import { requireLocalFeature } from "./hosted.ts";
+import { requireLocalFeature } from "./localfeatures.ts";
 import { HttpError } from "./http.ts";
 import { isSecretName } from "./secretnames.ts";
 

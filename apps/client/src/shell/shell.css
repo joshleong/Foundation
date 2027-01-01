@@ -6730,6 +6730,16 @@ body.is-viewer .port {
 .tool-frame.is-themed {
   color-scheme: light;
 }
+.tool-frame[hidden] {
+  display: none;
+}
+.tool-t3-tabs {
+  flex: none;
+  padding: 0 var(--space-5) var(--space-3);
+}
+.tool-t3-tabs .csr-tabs {
+  margin-top: var(--space-3);
+}
 html.is-night .tool-frame.is-themed,
 html[data-theme="room"] .tool-frame.is-themed {
   color-scheme: dark;

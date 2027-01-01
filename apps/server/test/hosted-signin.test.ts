@@ -88,7 +88,7 @@ function res() {
   return { r: r as never, out };
 }
 const cookiesOf = (h: unknown) => ([] as string[]).concat((h as string | string[]) ?? []);
-const load = async () => ({ ff: await import("../src/flowform.ts"), auth: await import("../src/auth.ts"), db: await import("../src/db.ts") });
+const load = async () => ({ ff: { ...(await import("../src/flowform.ts")), ...(await import("../src/localfeatures.ts")) }, auth: await import("../src/auth.ts"), db: await import("../src/db.ts") });
 
 /** the app begins; the person finishes Google in a browser, which lands on the callback */
 async function desktopSignIn(code: string) {

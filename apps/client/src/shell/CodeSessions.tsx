@@ -2,17 +2,20 @@
  * Every coding session on this computer (2026-12-24, Josh: "I do so much coding still in Claude Code, I'd like to move
  * some of those sessions over to this panel as well, to keep track … Codex, Claude, Antigravity and Devin in there as
  * well, with the appropriate icons"): what is at work first, then by project, each row wearing its tool's mark. The
- * tools stand over the list as marks that narrow it. A press opens the session in its own app. Reads only.
+ * tools stand over the list as marks that narrow it. Reads only.
+ *
+ * A press reads the session here, beside the grid (2026-12-31, Josh: "open the session instead of claude when I click on
+ * that in foundation, but give me the option to open the session in claude"); the arrow on its row opens its own app.
  */
 
 import { useState } from "react";
 import { CODE_TOOL_NAME, LOCAL_GRID_ID, byProject, codeSessionCommand, codeSessionLink, type CodeProject, type CodeSession, type CodeSessions as Found, type CodeTool } from "@foundation/protocol";
 import { appReads, openCodeSession, useCodeSessions } from "../lib/codeSessions";
 import { openContextMenu, type MenuItem } from "../components/ContextMenu";
-import { toast } from "../state/ui";
+import { toast, useUi } from "../state/ui";
 import { LocalConnect, ago } from "../panels/LocalView";
 import { ChevronGlyph } from "./SpaceGlyph";
-import { readCodeSession } from "./CodeSessionRead";
+import { codeTab, readCodeSession } from "./CodeSessionRead";
 import { ToolMark } from "./toolMarks";
 import "./side-sessions.css";
 
@@ -36,31 +39,34 @@ function menuOf(s: CodeSession): MenuItem[] {
   const folder = s.folder ?? s.root;
   const link = codeSessionLink(s);
   return [
-    { icon: "¶", label: "Read it here", action: () => readCodeSession(s) },
+    { icon: "¶", label: "Open it here", action: () => readCodeSession(s) },
     ...(link ? [{ icon: "↗", label: link.exact ? `Open in ${CODE_TOOL_NAME[s.tool]}` : s.tool === "t3" ? "Open T3 Code" : s.tool === "devin" ? "Open its folder in Devin" : "Open Antigravity", action: () => open(s) }] : []),
     ...(command ? [{ icon: "⌘", label: "Copy the command to carry it on", hint: command, action: () => copy(command, "Command") }] : []),
     ...(folder ? [{ icon: "⧉", label: "Copy its folder", hint: folder, action: () => copy(folder, "Folder") }] : []),
   ];
 }
 
-export function CodeRow({ s, project = false, onOpen = open }: { s: CodeSession; project?: boolean; onOpen?(s: CodeSession): void }) {
+export function CodeRow({ s, project = false, onOpen = readCodeSession }: { s: CodeSession; project?: boolean; onOpen?(s: CodeSession): void }) {
   const state = s.waiting ? "waiting" : s.working ? "working" : "idle";
+  const here = useUi().session === codeTab(s);
+  const link = s.own ? null : codeSessionLink(s);
   return (
-    <li>
+    <li className="ss-item">
       <button
         type="button"
         className="ss-row"
         data-state={state}
         data-source={s.tool}
         data-ss-session={s.id}
+        aria-current={here || undefined}
         onClick={() => onOpen(s)}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          openContextMenu(e.clientX, e.clientY, menuOf(s), { kind: CODE_TOOL_NAME[s.tool], name: s.title, el: e.currentTarget });
+          if (!s.own) openContextMenu(e.clientX, e.clientY, menuOf(s), { kind: CODE_TOOL_NAME[s.tool], name: s.title, el: e.currentTarget });
         }}
         aria-label={`${s.title}, ${CODE_TOOL_NAME[s.tool]}, ${s.project}, ${state === "idle" ? ago(s.at) : state}`}
-        data-tip={[s.title, s.project, s.worktree ?? s.branch, openWords(s)].filter(Boolean).join(" · ")}
+        data-tip={[s.title, s.project, s.worktree ?? s.branch].filter(Boolean).join(" · ")}
       >
         <span className="ss-mark" aria-hidden>
           <ToolMark tool={s.tool} />
@@ -69,6 +75,11 @@ export function CodeRow({ s, project = false, onOpen = open }: { s: CodeSession;
         {project && s.project && <span className="ss-in">{s.project}</span>}
         {state === "idle" ? <span className="ss-state">{ago(s.at)}</span> : <span className={`f-dot ${state === "waiting" ? "is-warn" : "is-agent is-live"}`} aria-hidden />}
       </button>
+      {link && (
+        <button type="button" className="ss-out" onClick={() => open(s)} aria-label={`${openWords(s)}: ${s.title}`} data-tip={openWords(s)}>
+          ↗
+        </button>
+      )}
     </li>
   );
 }

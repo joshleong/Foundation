@@ -28,6 +28,7 @@
     "allow-code-sessions",
     "allow-code-session",
     "allow-open-code-session",
+    "allow-t3-here",
     "allow-stop-local-server",
     "allow-browser-profiles",
     "allow-open-in-profile"

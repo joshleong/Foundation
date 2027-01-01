@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-t3-here"
+description = "Enables the t3_here command without any pre-configured scope."
+commands.allow = ["t3_here"]
+
+[[permission]]
+identifier = "deny-t3-here"
+description = "Denies the t3_here command without any pre-configured scope."
+commands.deny = ["t3_here"]
