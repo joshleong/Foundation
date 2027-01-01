@@ -85,7 +85,7 @@ const UPDATE_MAX: usize = 16 * 1024 * 1024;
 pub const IMPORT_MAX: usize = 3 * 1024 * 1024;
 /// a cursor's notification must fit Postgres's 8000-byte payload once it is base64 in JSON
 const AWARENESS_MAX: usize = 5_000;
-const KINDS: [&str; 2] = ["grid", "deck"];
+const KINDS: [&str; 3] = ["grid", "deck", "note"];
 
 // ---------- lib0's wire: variable-length integers and byte strings ----------
 
@@ -209,7 +209,31 @@ fn fresh_doc(kind: &str) -> (Vec<u8>, String) {
     const ROW_H: f64 = 1160.0;
     let doc = Doc::new();
     let epoch = new_id("ep");
-    let names: &[&str] = if kind == "deck" { &["Title", "Slide 2", "Slide 3"] } else { &["Section 1"] };
+    // a note page has no sections: its board holds one note, and that note's words (packages/protocol NOTE_BODY)
+    let names: &[&str] = match kind {
+        "deck" => &["Title", "Slide 2", "Slide 3"],
+        "note" => &[],
+        _ => &["Section 1"],
+    };
+    if kind == "note" {
+        let objects = doc.get_or_insert_map("objects");
+        let words = doc.get_or_insert_map("noteText");
+        let mut txn = doc.transact_mut();
+        let body: HashMap<String, Any> = HashMap::from([
+            ("id".to_string(), Any::from(NOTE_BODY)),
+            ("kind".to_string(), Any::from("note")),
+            ("sectionId".to_string(), Any::from("")),
+            ("name".to_string(), Any::from("")),
+            ("x".to_string(), Any::from(0.0)),
+            ("y".to_string(), Any::from(0.0)),
+            ("float".to_string(), Any::from(false)),
+            ("bornAt".to_string(), Any::from(now_ms() as f64)),
+            ("w".to_string(), Any::from(760.0)),
+            ("h".to_string(), Any::from(900.0)),
+        ]);
+        objects.insert(&mut txn, NOTE_BODY, Any::from(body));
+        words.insert(&mut txn, NOTE_BODY, yrs::TextPrelim::new(""));
+    }
     {
         let meta = doc.get_or_insert_map("meta");
         let grid = doc.get_or_insert_map("grid");
@@ -239,6 +263,8 @@ fn fresh_doc(kind: &str) -> (Vec<u8>, String) {
     }
     (whole(&doc), epoch)
 }
+/// the one note of a note page's board
+const NOTE_BODY: &str = "body";
 /// how many sections a grid's document has
 fn section_count(doc: &Doc) -> u32 {
     let sections = doc.get_or_insert_map("sections");
@@ -485,6 +511,14 @@ fn clean_theme(v: &Value) -> Option<&'static str> {
         _ => None,
     }
 }
+/// note pages nest in note pages, and nothing else (docs/notes.md)
+fn notes_hold_notes(kind: &str, into: &str) -> Result<()> {
+    match (kind == "note", into == "note") {
+        (true, false) => Err(bad("A note goes inside another note")),
+        (false, true) => Err(bad("A note holds only notes")),
+        _ => Ok(()),
+    }
+}
 fn require_writer(role: Role, what: &str) -> Result<()> {
     if role == Role::Viewer {
         return Err(forbidden(format!("View only: you can read {what} but not change it. An admin can make you a member.")));
@@ -564,14 +598,15 @@ pub async fn list(State(st): State<St>, headers: HeaderMap) -> Result<Json<Value
     Ok(Json(json!({ "boards": boards })))
 }
 
-/// POST /api/boards { name?, kind?, folder?, parent?, request_id? }: a new grid (or deck)
+/// POST /api/boards { name?, kind?, folder?, parent?, request_id? }: a new grid (or deck, or note page)
 pub async fn create(State(st): State<St>, headers: HeaderMap, Json(body): Json<Value>) -> Result<Json<Value>> {
     let user = require_user(&st, &headers).await?;
     require_writer(account_role(&user.role), "grids")?;
     let kind = match body["kind"].as_str() {
         None | Some("grid") => "grid",
         Some("deck") => "deck",
-        Some(k) => return Err(http(StatusCode::NOT_IMPLEMENTED, format!("This server keeps grids and presentations. A {k} needs a Foundation server of its own."))),
+        Some("note") => "note",
+        Some(k) => return Err(http(StatusCode::NOT_IMPLEMENTED, format!("This server keeps grids, presentations and notes. A {k} needs a Foundation server of its own."))),
     };
     let request_id = body["request_id"].as_str().map(|s| s.chars().take(120).collect::<String>());
     if let Some(r) = &request_id
@@ -580,8 +615,9 @@ pub async fn create(State(st): State<St>, headers: HeaderMap, Json(body): Json<V
         }
     let parent = match body["parent"].as_str().filter(|p| !p.is_empty()) {
         Some(p) => {
-            seen_board(&st, &user, p).await?;
+            let into = seen_board(&st, &user, p).await?;
             require_writer(board_role(&st, &user, p).await?, "that grid")?;
+            notes_hold_notes(kind, &into.kind)?;
             Some(p.to_string())
         }
         None => None,
@@ -590,7 +626,11 @@ pub async fn create(State(st): State<St>, headers: HeaderMap, Json(body): Json<V
         Some(n) => n,
         None => {
             // an unnamed grid takes a name nothing else has: "Untitled grid", then "Untitled grid 2"…
-            let base = if kind == "deck" { "Untitled presentation" } else { "Untitled grid" };
+            let base = match kind {
+                "deck" => "Untitled presentation",
+                "note" => "Untitled note",
+                _ => "Untitled grid",
+            };
             let taken: HashSet<String> = sqlx::query_as::<_, (String,)>("select name from grid_boards where archived_at is null").fetch_all(&st.db).await?.into_iter().map(|r| r.0).collect();
             let mut name = base.to_string();
             let mut n = 2;
@@ -624,7 +664,7 @@ pub async fn create(State(st): State<St>, headers: HeaderMap, Json(body): Json<V
 /// POST /api/boards/:id { name?, folder?, theme?, parent? }: rename a grid, file it, pin its look
 pub async fn update(State(st): State<St>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {
     let user = require_user(&st, &headers).await?;
-    seen_board(&st, &user, &id).await?;
+    let me = seen_board(&st, &user, &id).await?;
     require_writer(board_role(&st, &user, &id).await?, "this grid")?;
     if !body["name"].is_null() {
         let name = clean_name(&body["name"]).ok_or_else(|| bad("A grid needs a name"))?;
@@ -642,8 +682,9 @@ pub async fn update(State(st): State<St>, headers: HeaderMap, Path(id): Path<Str
             if p == id {
                 return Err(bad("A grid can't be inside itself"));
             }
-            seen_board(&st, &user, p).await?;
+            let into = seen_board(&st, &user, p).await?;
             require_writer(board_role(&st, &user, p).await?, "that grid")?;
+            notes_hold_notes(&me.kind, &into.kind)?;
             // never a loop: the grid it goes into is not somewhere inside this one
             let mut up = Some(p.to_string());
             let mut steps = 0;
