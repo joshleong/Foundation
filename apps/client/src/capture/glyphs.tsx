@@ -19,6 +19,13 @@ export const RegionGlyph = (p: P) => (
     <path d="M2.5 5V3.5c0-.6.4-1 1-1H5M11 2.5h1.5c.6 0 1 .4 1 1V5M13.5 11v1.5c0 .6-.4 1-1 1H11M5 13.5H3.5c-.6 0-1-.4-1-1V11M8 6v4M6 8h4" />
   </G>
 );
+/** a part of the screen, being recorded */
+export const RecordAreaGlyph = (p: P) => (
+  <G {...p}>
+    <path d="M2.5 5V3.5c0-.6.4-1 1-1H5M11 2.5h1.5c.6 0 1 .4 1 1V5M13.5 11v1.5c0 .6-.4 1-1 1H11M5 13.5H3.5c-.6 0-1-.4-1-1V11" />
+    <circle className="is-recording" cx="8" cy="8" r="2.4" fill="currentColor" stroke="none" />
+  </G>
+);
 export const WindowGlyph = (p: P) => (
   <G {...p}>
     <rect x="2.2" y="3" width="11.6" height="10" rx="1.6" />

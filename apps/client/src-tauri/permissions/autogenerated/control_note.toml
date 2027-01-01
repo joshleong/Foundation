@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-control-note"
+description = "Enables the control_note command without any pre-configured scope."
+commands.allow = ["control_note"]
+
+[[permission]]
+identifier = "deny-control-note"
+description = "Denies the control_note command without any pre-configured scope."
+commands.deny = ["control_note"]

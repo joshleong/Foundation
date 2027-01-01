@@ -22,6 +22,7 @@ mod chat_identity;
 #[cfg(windows)]
 mod chat_window;
 mod clipboard;
+mod control;
 mod code_sessions;
 #[cfg(target_os = "macos")]
 mod full_screen;
@@ -151,6 +152,8 @@ pub fn run() {
         .manage(capture::Capture::default())
         // the clipboard's own window: its place, its size and its glass (src/clipboard.rs)
         .manage(clipboard::ClipboardWindow::default())
+        // Control: what a person asks to have done on this computer, from the clipboard (src/control.rs)
+        .manage(control::Control::default())
         // the window's size and place, kept between starts (src/window_size.rs)
         .manage(window_size::WindowSize::default())
         // the clipboard's vault: passwords and keys (src/vault.rs, docs/vault.md)
@@ -180,6 +183,14 @@ pub fn run() {
             capture::clip_drag,
             capture::clip_forget,
             clipboard::clipboard_window,
+            clipboard::clipboard_room,
+            control::control_start,
+            control::control_stop,
+            control::control_answer,
+            control::control_runs,
+            control::control_clear,
+            control::control_watch,
+            control::control_note,
             capture::open_foundation,
             send::send_open,
             browsers::browser_profiles,

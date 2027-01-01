@@ -7,6 +7,10 @@
  *    among them, an address typed is asked by itself;
  *  - a picture dropped or pasted is kept, one let go on the board it came from is not kept twice, and one pulled off
  *    leaves by the shell's own drag;
+ *  - it is grown before the browser's picker is asked for and while an area is pulled, and given back after; Esc calls
+ *    the area off and leaves the window (2026-12-30, evidence in docs/evidence/2026-12-30_record-area/);
+ *  - Control is asked, followed and stopped in a section of its own that can be put away, and its history is there;
+ *    what it says has a window at the bottom left (2026-12-30, evidence in docs/evidence/2026-12-31_control/);
  *  - on the brightest desktop the words keep their contrast.
  * Evidence: docs/evidence/2026-12-28_clipboard-window/.
  */
@@ -16,14 +20,18 @@ import { settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-28_clipboard-window";
 mkdirSync(SHOTS, { recursive: true });
+const ROOM = "../../docs/evidence/2026-12-30_record-area";
+mkdirSync(ROOM, { recursive: true });
+const CONTROL = "../../docs/evidence/2026-12-31_control";
+mkdirSync(CONTROL, { recursive: true });
 
 type Shell = { calls: Array<[string, unknown]>; emit(event: string, payload: unknown): void; land(dropped: boolean): void };
 const shellOf = (page: Page) => page.evaluate(() => (window as unknown as { shell: Shell }).shell.calls);
 
 /** a desktop shell that has everything, and does nothing: what the page asks of it is written down */
-async function standIn(page: Page, { night = true, glass = true }: { night?: boolean; glass?: boolean } = {}) {
+async function standIn(page: Page, { night = true, glass = true, control = false }: { night?: boolean; glass?: boolean; control?: boolean } = {}) {
   await page.addInitScript(
-    ([night, glass]) => {
+    ([night, glass, control]) => {
       localStorage.setItem("foundation-night", night ? "1" : "0");
       const heard = new Map<number, (e: unknown) => void>();
       const events = new Map<string, number[]>();
@@ -46,7 +54,7 @@ async function standIn(page: Page, { night = true, glass = true }: { night?: boo
         send({ kind: "looking", asked: 253, of: 253, networks, done: true });
       };
       const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
-        capture_shell: () => ({ native: false, drag: true, glass, hotkey: false, screenshots: "/Users/ada/Pictures/Screenshots", vault: true, carried: false }),
+        capture_shell: () => ({ native: false, drag: true, glass, room: true, hotkey: false, control: control ? ["practice", "claude"] : [], screenshots: "/Users/ada/Pictures/Screenshots", vault: true, carried: false }),
         "plugin:event|listen": ({ event, handler }) => (events.set(event as string, [...(events.get(event as string) ?? []), handler as number]), ++ids),
         "plugin:event|unlisten": () => undefined,
         "plugin:send|state": () => ({ identity: { fingerprint: "s".repeat(64), alias: "Ada's Mac", deviceModel: "Mac", deviceType: "desktop", port: 53317 }, receiving: true, devices: [], transfers: [], addresses: ["192.168.1.20"], saveDir: "/Users/ada/Downloads/Foundation" }),
@@ -59,6 +67,14 @@ async function standIn(page: Page, { night = true, glass = true }: { night?: boo
         clip_forget: () => undefined,
         capture_strip: () => undefined,
         clipboard_window: () => undefined,
+        clipboard_room: () => undefined,
+        control_runs: () => ((window as unknown as { runs?: unknown[] }).runs ??= [{ id: "1", at: 1_767_100_000_000, task: "Find last week's invoices", who: "practice", hands: "plan", state: "failed", why: "It kept trying the same thing, so it stopped.", steps: [{ t: 0.4, kind: "look", text: "Inbox" }], asks: null }]),
+        control_start: ({ ask }) => ({ id: "2", at: 1_767_200_000_000, ...(ask as object), state: "running", why: null, steps: [], asks: null }),
+        control_answer: () => true,
+        control_stop: () => undefined,
+        control_clear: () => void ((window as unknown as { runs?: unknown[] }).runs = []),
+        control_watch: () => undefined,
+        control_note: ({ height }) => (height as number) > 0,
       };
       const w = window as unknown as { shell: Shell; __TAURI_INTERNALS__: unknown; __TAURI_EVENT_PLUGIN_INTERNALS__: unknown };
       w.shell = { calls, emit, land: (dropped) => landed?.(dropped) };
@@ -74,7 +90,7 @@ async function standIn(page: Page, { night = true, glass = true }: { night?: boo
         },
       };
     },
-    [night, glass] as const,
+    [night, glass, control] as const,
   );
 }
 
@@ -196,14 +212,14 @@ for (const night of [true, false]) {
     await shot("01_at-rest");
     expect((await board.locator(".cb-top").boundingBox())!.height).toBeLessThan(48);
     // its three starts are there to press before anything is unfolded
-    for (const start of ["capture-new", "record", "meeting"]) await expect(board.locator(`[data-${start}]`)).toBeVisible();
+    for (const start of ["capture-new", "record", "record-area", "meeting"]) await expect(board.locator(`[data-${start}]`)).toBeVisible();
 
     await board.getByRole("button", { name: "Recording options" }).click();
     await expect(board.getByRole("button", { name: "Your microphone" })).toBeVisible();
     await board.getByRole("button", { name: "The computer's sound" }).click();
     await settle(page);
     await shot("02_options");
-    for (const start of ["capture-new", "record", "meeting"]) await expect(board.locator(`[data-${start}]`)).toHaveCount(1);
+    for (const start of ["capture-new", "record", "record-area", "meeting"]) await expect(board.locator(`[data-${start}]`)).toHaveCount(1);
     const keep = board.getByRole("checkbox", { name: "Keep a meeting's sound" });
     await expect(keep).toBeChecked();
     await keep.click();
@@ -324,6 +340,104 @@ test("a picture comes in by a drop or a paste, and goes out by the system's drag
   await expect(board.locator(".clip-editor")).toBeVisible();
 });
 
+/** a drawn desktop in place of the browser's picker; when it was asked for is written down among the shell's calls */
+const drawnScreen = (page: Page) =>
+  page.addInitScript(() => {
+    localStorage.setItem("foundation.record", JSON.stringify({ mic: false, sound: false, words: false, countdown: 0 }));
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      (window as unknown as { shell: { calls: unknown[] } }).shell.calls.push(["picker", null]);
+      const c = Object.assign(document.createElement("canvas"), { width: 1920, height: 1080 });
+      const g = c.getContext("2d")!;
+      let n = 0;
+      const paint = () => {
+        g.fillStyle = "#24405c";
+        g.fillRect(0, 0, 1920, 1080);
+        g.fillStyle = "#f4efe6";
+        g.fillRect(180, 120, 1000, 720);
+        g.fillStyle = "#24405c";
+        g.font = "600 44px sans-serif";
+        g.fillText("A made-up desktop", 240, 220);
+        for (let r = 0; r < 7; r++) g.fillRect(240, 290 + r * 70, 420 + ((r * 137) % 380), 22);
+        g.fillStyle = "#e9c46a";
+        g.fillRect(1280, 200 + (n++ % 40) * 4, 460, 300);
+      };
+      paint();
+      setInterval(paint, 50);
+      return c.captureStream(24);
+    };
+  });
+
+for (const night of [true, false]) {
+  const name = night ? "night" : "day";
+  test(`a part of the screen is recorded from the tray's window, which has the room for it and gives it back, ${name}`, async ({ page }) => {
+    await drawnScreen(page);
+    const board = await open(page, 440, { night });
+    await desktop(page, "picture");
+    await settle(page);
+    await page.screenshot({ path: `${ROOM}/01_bar-${name}.png`, clip: { x: 0, y: 0, width: 440, height: 300 } });
+    const asked = async () => (await shellOf(page)).filter(([c]) => c === "clipboard_room" || c === "picker").map(([c, a]) => (c === "picker" ? c : [(a as { need: string }).need, (a as { unseen: boolean }).unseen]));
+    // nothing left grown from a page before this one
+    await expect.poll(async () => (await asked()).at(-1)).toEqual([null, false]);
+    const start = await asked();
+    const stage = page.locator(".cap-over [data-capture-stage]");
+
+    // called off by Esc: the window stays, at its own size
+    await board.locator("[data-record-area]").click();
+    await expect(stage.locator(".cap-screen")).toBeVisible();
+    expect(await asked()).toEqual([...start, ["picker", true], "picker", ["area", true]]);
+    await page.keyboard.press("Escape");
+    await expect(stage).toHaveCount(0);
+    await expect(board.locator("[data-record-area]")).toBeEnabled();
+    expect((await asked()).at(-1)).toEqual([null, false]);
+    expect((await shellOf(page)).filter(([c]) => c === "clipboard_window")).toEqual([]);
+
+    // pulled, in a window as large as the shell makes it
+    const before = (await asked()).length;
+    await board.locator("[data-record-area]").click();
+    await expect(stage.locator(".cap-screen")).toBeVisible();
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await settle(page);
+    const b = (await stage.boundingBox())!;
+    expect(b.width / b.height).toBeCloseTo(16 / 9, 2);
+    await page.mouse.move(b.x + b.width * 0.25, b.y + b.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.75, b.y + b.height * 0.75, { steps: 5 });
+    await page.screenshot({ path: `${ROOM}/02_pulling-${name}.png` });
+    await page.mouse.up();
+    await page.setViewportSize({ width: 440, height: 900 });
+    await expect(board.locator("[data-live]")).toHaveAttribute("data-live", "recording");
+    // its size is given back, and it stays out of the picture while a part of the screen is recorded
+    expect((await asked()).slice(before)).toEqual([["picker", true], "picker", ["area", true], [null, true]]);
+    await settle(page, 1200);
+    await page.screenshot({ path: `${ROOM}/03_recording-${name}.png` });
+    await board.getByRole("button", { name: "Stop and keep" }).click();
+    const video = board.locator("video");
+    await expect(video).toBeVisible({ timeout: 15_000 });
+    const w = await video.evaluate(async (v: HTMLVideoElement) => (await new Promise((r) => (v.readyState ? r(0) : (v.onloadedmetadata = r))), v.videoWidth));
+    expect(Math.abs(w - 960)).toBeLessThan(8);
+    await expect.poll(async () => (await asked()).at(-1)).toEqual([null, false]);
+  });
+}
+
+test("a whole screen gets the picker's room only while it is asked, and a picker closed gives it back", async ({ page }) => {
+  await drawnScreen(page);
+  const board = await open(page, 440);
+  const needs = async () => (await shellOf(page)).filter(([c]) => c === "clipboard_room").map(([, a]) => (a as { need: string | null }).need);
+  await settle(page);
+  const atRest = (await needs()).length;
+  await board.locator("[data-record]").click();
+  await expect(board.locator("[data-live]")).toHaveAttribute("data-live", "recording");
+  expect((await needs()).slice(atRest)).toEqual(["picker", null]);
+  await board.getByRole("button", { name: "Throw it away" }).click();
+  await board.getByRole("button", { name: "Throw it away?" }).click();
+  await expect(board.locator("[data-record]")).toBeEnabled();
+  await page.evaluate(() => (navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException("no", "NotAllowedError"); }));
+  const before = (await needs()).length;
+  await board.locator("[data-record]").click();
+  await expect.poll(async () => (await needs()).slice(before)).toEqual(["picker", null, null]);
+  await expect(board.locator("[data-record]")).toBeEnabled();
+});
+
 test("with no glass behind it the window keeps its own ground, and a double press on its bar docks it", async ({ page }) => {
   const board = await open(page, 440, { glass: false });
   await expect(page.locator("html")).not.toHaveClass(/is-glass/);
@@ -353,3 +467,151 @@ for (const night of [true, false]) {
     await send.screenshot({ path: `${SHOTS}/09_send-${name}.png` });
   });
 }
+
+const AT_WORK = {
+  id: "2",
+  at: 1_767_200_000_000,
+  task: "Reply to the caterer that we are twelve",
+  who: "claude",
+  hands: "each",
+  state: "running",
+  why: null as string | null,
+  steps: [
+    { t: 0.5, kind: "look", text: "Inbox" },
+    { t: 1.9, kind: "think", text: "The message is open, so I can answer it here." },
+    { t: 2, kind: "act", text: "Press “Reply”" },
+    { t: 2.5, kind: "refused", text: "Press “Attach”. You said no." },
+    { t: 3.8, kind: "say", text: "The reply is written." },
+  ],
+  asks: null as object | null,
+};
+const SEND = { n: 3, what: "Press “Send”", why: "This sends your message." };
+const tell = (page: Page, run: object) => page.evaluate((r) => (window as unknown as { shell: Shell }).shell.emit("control", r), run);
+const calls = async (page: Page, cmd: string) => (await shellOf(page)).filter(([c]) => c === cmd).map(([, a]) => a);
+
+for (const night of [true, false]) {
+  const name = night ? "night" : "day";
+  test(`Control is asked, followed, put away and stopped, ${name}`, async ({ page }) => {
+    const board = await open(page, 440, { night, control: true });
+    await desktop(page, "light");
+    const way = board.getByRole("button", { name: "Control", exact: true });
+    await way.click();
+    const pane = board.getByRole("region", { name: "Control" });
+    // practice has no hands to choose for; with Claude it only plans until a person says otherwise
+    await expect(pane.getByRole("radiogroup", { name: "What it may do" })).toHaveCount(0);
+    await pane.getByRole("radio", { name: "Claude" }).check();
+    await expect(pane.getByRole("radio", { name: "Only plan" })).toBeChecked();
+    await expect(pane.getByText(/window in front go to Anthropic/)).toBeVisible();
+    await expect(pane.getByRole("button", { name: "Share the window and plan" })).toBeDisabled();
+    await pane.getByRole("radio", { name: "Ask me each step" }).check();
+    await settle(page);
+    await page.screenshot({ path: `${CONTROL}/01_ask-${name}.png` });
+    expect((await faint(page, 4.5)).under, "asking").toEqual([]);
+
+    await pane.getByRole("textbox").fill(AT_WORK.task);
+    await pane.getByRole("button", { name: "Share the window and start" }).click();
+    await expect.poll(() => calls(page, "control_start")).toEqual([{ ask: { task: AT_WORK.task, who: "claude", hands: "each", share: true } }]);
+    await expect(pane.getByRole("textbox")).toHaveCount(0);
+    await tell(page, AT_WORK);
+    await expect(pane.getByRole("log").getByText("Press “Reply”")).toBeVisible();
+    await expect(pane.getByText("Held back: Press “Attach”. You said no.")).toBeVisible();
+    // a step it may not take alone waits for a yes, and the yes names the question it answers
+    await tell(page, { ...AT_WORK, asks: SEND });
+    await expect(pane.getByText("Asking you")).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${CONTROL}/02_at-work-${name}.png` });
+    expect((await faint(page, 4.5)).under, "at work").toEqual([]);
+
+    await pane.getByRole("button", { name: "Allow this" }).click();
+    await expect.poll(() => calls(page, "control_answer")).toEqual([{ id: "2", n: 3, yes: true }]);
+    await tell(page, AT_WORK);
+    await expect(pane.getByRole("group", { name: "Control is asking you" })).toHaveCount(0);
+
+    // put away it goes on, the bar says so, and the shell is told its words are no longer read here
+    await pane.getByRole("button", { name: "Put Control away" }).click();
+    await expect(pane).toHaveCount(0);
+    await expect(way).toHaveClass(/is-working/);
+    expect(await calls(page, "control_stop")).toEqual([]);
+    await expect.poll(async () => (await calls(page, "control_watch")).at(-1)).toEqual({ on: false });
+
+    // its note opens the clipboard on it
+    await page.evaluate(() => (window as unknown as { shell: Shell }).shell.emit("clipboard-tab", "control"));
+    await expect(pane).toBeVisible();
+    await pane.getByRole("button", { name: "Stop" }).click();
+    await expect.poll(() => calls(page, "control_stop")).toHaveLength(1);
+    await tell(page, { ...AT_WORK, state: "stopped" });
+    await expect(pane.getByText("Stopped", { exact: true })).toBeVisible();
+
+    // what it did before, and a history that goes only on a second press
+    await pane.getByRole("button", { name: /Find last week's invoices/ }).click();
+    await expect(pane.getByText("It kept trying the same thing, so it stopped.")).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${CONTROL}/03_history-${name}.png` });
+    await pane.getByRole("button", { name: "Clear the history" }).click();
+    expect(await calls(page, "control_clear")).toEqual([]);
+    await pane.getByRole("button", { name: "Clear it all?" }).click();
+    await expect(pane.getByText("Earlier")).toHaveCount(0);
+  });
+
+  test(`what Control says comes up, and goes by itself or by a press, ${name}`, async ({ page }) => {
+    await standIn(page, { night, control: true });
+    await page.setViewportSize({ width: 380, height: 260 });
+    await page.clock.install();
+    await page.goto("/control.html");
+    const up = page.getByRole("status");
+    const high = async () => ((await calls(page, "control_note")).at(-1) as { height: number } | undefined)?.height ?? -1;
+    await expect.poll(high).toBe(0);
+    // thinking and pressing are not talking
+    await tell(page, { ...AT_WORK, steps: AT_WORK.steps.slice(0, 4) });
+    await expect(up).toHaveCount(0);
+    await tell(page, AT_WORK);
+    await expect(up).toContainText("The reply is written.");
+    await expect.poll(high).toBeGreaterThan(80);
+    await page.clock.runFor(1000);
+    await page.screenshot({ path: `${CONTROL}/04_says-${name}.png`, animations: "disabled" });
+    // under the pointer it waits, and then it goes
+    await up.hover();
+    await page.clock.runFor(30_000);
+    await expect(up).toBeVisible();
+    await page.mouse.move(379, 259);
+    await page.mouse.move(379, 400);
+    await page.evaluate(() => document.querySelector(".ct-up-room")!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null })));
+    await page.clock.runFor(30_000);
+    await expect(up).toHaveCount(0);
+    await expect.poll(high).toBe(0);
+    // a question stays until it is answered, and goes when it is
+    await tell(page, { ...AT_WORK, asks: SEND });
+    await expect(up).toContainText("Press “Send”?");
+    await page.clock.runFor(60_000);
+    await expect(up).toBeVisible();
+    await page.screenshot({ path: `${CONTROL}/06_asks-${name}.png`, animations: "disabled" });
+    await up.getByRole("button", { name: "No", exact: true }).click();
+    await expect.poll(async () => (await calls(page, "control_answer")).at(-1)).toEqual({ id: "2", n: 3, yes: false });
+    // the same words don't come back; how it failed is new
+    await tell(page, AT_WORK);
+    await expect(up).toHaveCount(0);
+    await tell(page, { ...AT_WORK, state: "failed", why: "The model didn't answer." });
+    await expect(up).toContainText("The model didn't answer.");
+    await expect(up.getByRole("button", { name: "Stop" })).toHaveCount(0);
+    await up.getByRole("button", { name: "Show steps" }).click();
+    await expect.poll(async () => (await calls(page, "clipboard_window")).at(-1)).toMatchObject({ show: true, tab: "control" });
+    await expect(up).toHaveCount(0);
+  });
+}
+
+for (const night of [true, false])
+  test(`Control on the design page, ${night ? "night" : "day"}`, async ({ page }) => {
+    await page.addInitScript((n) => localStorage.setItem("foundation-night", n ? "1" : "0"), night);
+    await page.setViewportSize({ width: 1280, height: 1200 });
+    await page.goto("/?rafshim#/design/cards");
+    const demo = page.locator("[data-capture-demo-control]");
+    await demo.scrollIntoViewIfNeeded();
+    await expect(demo.getByRole("log").first()).toBeVisible();
+    await settle(page);
+    await demo.screenshot({ path: `${CONTROL}/05_design-${night ? "night" : "day"}.png`, animations: "disabled" });
+  });
+
+test("a computer Control can't work is offered none", async ({ page }) => {
+  const board = await open(page, 440);
+  await expect(board.getByRole("button", { name: "Control", exact: true })).toHaveCount(0);
+});

@@ -21,6 +21,8 @@ import { ClipEditor } from "./ClipEditor";
 import { Deck } from "./Deck";
 import { mayBring, pictures, readBrought, type Brought } from "./dropIn";
 import { CaptureGlyph, DownloadGlyph, FolderGlyph, MeetingGlyph, NoteGlyph, ToGridGlyph, VideoGlyph, WordsGlyph } from "./glyphs";
+import { controlWatch, useControl } from "./control";
+import { ControlPane } from "./ControlPane";
 import { useGridSync } from "./gridSync";
 import { LiveNotes, SureButton } from "./LiveTake";
 import { PageStage } from "./RecorderHost";
@@ -30,7 +32,7 @@ import { filesOf, getClips, removeClips, useClips, usePartUrl } from "./store";
 import { TalkView } from "./TalkView";
 import { grabWithPicker, keepFiles, keepPicture } from "./take";
 import { ShibaRoom } from "../today/ShibaRoom";
-import { CloseGlyph, MicGlyph, PenGlyph, PlayGlyph, SendGlyph } from "../shell/glyphs";
+import { AgentGlyph, CloseGlyph, MicGlyph, PenGlyph, PlayGlyph, SendGlyph } from "../shell/glyphs";
 import { SendRail, useReach } from "../send/SendRail";
 import { useAsked } from "../screens/ask";
 import { ScreenGlyph, ScreensPane, useRoomScreens } from "../screens/ScreensPane";
@@ -240,7 +242,7 @@ const savedTab = (): Tab => {
 };
 
 /** what is unfolded under the bar */
-type Open = "options" | "screens" | "send" | null;
+type Open = "options" | "screens" | "send" | "control" | null;
 const OPEN_KEY = "foundation.clipboard.options";
 const savedOpen = (): Open => {
   try {
@@ -363,7 +365,7 @@ function VaultElsewhere() {
   );
 }
 
-export function ClipBoard({ head, area = true, vault, address }: { /** the window's or the pane's own first row, standing in the same room */ head?: React.ReactNode; area?: boolean; /** the vault, in the window that is given it; elsewhere its tab opens that window */ vault?: VaultDoor; address?: string }) {
+export function ClipBoard({ head, area = true, alone = false, vault, address }: { /** the window's or the pane's own first row, standing in the same room */ head?: React.ReactNode; /** a part of the screen can be pulled in this window */ area?: boolean; /** this window is all clipboard: a paste anywhere in it is for it */ alone?: boolean; /** the vault, in the window that is given it; elsewhere its tab opens that window */ vault?: VaultDoor; address?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(true);
   const clips = useClips();
@@ -381,6 +383,15 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
   const send = useSend();
   const reach = useReach();
   const room = useRoomScreens(shown && !live && !shell?.carried, unfolded === "screens");
+  const controls = !!shell?.control?.length;
+  const control = useControl(controls);
+  // told the moment it is put away, not when it has folded: what Control says next comes up over the taskbar
+  const reading = controls && unfolded === "control" && !live;
+  useEffect(() => {
+    if (!reading) return;
+    void controlWatch(true);
+    return () => void controlWatch(false);
+  }, [reading]);
   const tabs = TABS.filter((t) => (t.id === "received" ? send.available : t.id === "vault" ? !!shell?.vault : true));
   // Received or Vault was chosen in the desktop app; in a browser tab they aren't there
   const tab: Tab = tabs.some((t) => t.id === chosen) ? chosen : "image";
@@ -413,7 +424,7 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
   const asked = useAsked();
   useEffect(() => void (asked && (setOpen(null), setUnfolded("screens"))), [asked]);
 
-  const bring = useBringIn(host, !area, () => (setOpen(null), setTab("image")), setSaid);
+  const bring = useBringIn(host, alone, () => (setOpen(null), setTab("image")), setSaid);
   const counted = (t: Tab) => (t === "received" ? send.transfers.filter((x) => x.direction === "in" && x.state === "done").length : clips.filter((c) => c.kind === t).length);
 
   useEffect(() => {
@@ -437,11 +448,14 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
     };
   }, []);
 
-  // the main window's Vault tab opens this one on it
+  // the main window's Vault tab opens this one on it, and what Control says opens it on Control
   useEffect(() => {
     let off = () => {};
     let gone = false;
-    void onShell<string>("clipboard-tab", (t) => vault && t === "vault" && (setOpen(null), setTab("vault"))).then((stop) => (gone ? stop() : (off = stop)));
+    void onShell<string>("clipboard-tab", (t) => {
+      if (t === "control") return void (setOpen(null), setUnfolded("control"));
+      if (vault && t === "vault") (setOpen(null), setTab("vault"));
+    }).then((stop) => (gone ? stop() : (off = stop)));
     return () => {
       gone = true;
       off();
@@ -504,16 +518,24 @@ export function ClipBoard({ head, area = true, vault, address }: { /** the windo
           choose={choose}
           onCapture={() => void capture()}
           beside={
-            !shell?.carried && (
+            <>
+              {controls && <Beside id="cb-control" name="Control" tip={control[0]?.asks ? "Control is asking you something" : control[0]?.state === "running" ? "Control is working. What it is doing" : "Control: have something done on this computer"} glyph={<AgentGlyph />} className={control[0]?.state === "running" ? " is-working" : ""} open={unfolded === "control"} onOpen={(on) => unfold(on ? "control" : null)} />}
+              {!shell?.carried && (
               <>
                 {room.screens && <Beside id="cb-screens" name="Screens" tip="Put a grid on a screen in the room" glyph={<ScreenGlyph />} count={room.showing} open={unfolded === "screens"} onOpen={(on) => unfold(on ? "screens" : null)} />}
                 {send.available && (
                   <Beside id="cb-send" name="Send to a device" tip={reach.receiving ? "Send to a device, or find one. Others can send to this one" : "Send to a device, or find one"} glyph={<SendGlyph />} count={reach.ready} className={`${reach.receiving ? " is-receiving" : ""}${reach.busy ? " is-busy" : ""}`} open={unfolded === "send"} onOpen={(on) => unfold(on ? "send" : null)} />
                 )}
               </>
-            )
+              )}
+            </>
           }
         >
+          {controls && (
+            <Drawer id="cb-control" open={unfolded === "control"}>
+              <ControlPane runs={control} minds={shell!.control!} onAway={() => unfold(null)} />
+            </Drawer>
+          )}
           {!shell?.carried && (
             <>
               <Drawer id="cb-screens" open={unfolded === "screens"}>
