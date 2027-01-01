@@ -1362,7 +1362,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         <ChannelNubs id={table.id} />
         <CardTrail id={table.id} />
         <CardBar
-          data-far-name={table.name}
+          data-far-name={FLOWFORM ? table.name : undefined}
           kind="table"
           grip={!table.pinned}
           title={

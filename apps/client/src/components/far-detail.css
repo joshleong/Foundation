@@ -71,7 +71,10 @@
   overflow: visible;
 }
 
-/* ---------- a table's name on its bar ---------- */
+/* ---------- a card's name ---------- */
+/* Foundation's cards wear no larger name when they are small (2026-12-31, Josh: tables "don't need a grey background, and
+   perhaps we just don't need to see the titles", notes "stable to that level of zoom"): the row they have gets smaller
+   with them. A city is still called by its name (city/city.css). The larger names below are Foundation Beta's. */
 [data-far] :is(.colhead-menu, .colhead-type, .table-bump) {
   visibility: hidden;
 }

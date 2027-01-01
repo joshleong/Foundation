@@ -117,7 +117,7 @@ test("the pill comes on a light spring, and not at all for someone who asked for
 });
 
 for (const theme of ["day", "night"] as const)
-  test(`a held note threads the paper's own dots to where it lands, and far names have room, by ${theme}`, async ({ browser }) => {
+  test(`a held note threads the paper's own dots to where it lands, and small cards keep their own name row, by ${theme}`, async ({ browser }) => {
     test.setTimeout(90_000);
     const { context, page } = await start(browser, "Ada", theme);
     try {
@@ -144,19 +144,15 @@ for (const theme of ["day", "night"] as const)
       await page.mouse.up();
       await expect.poll(ink, "the threads go with the card").toBe(0);
 
-      // far out: a name stands inside its band and its card's bar, touching neither edge
+      // far out: no card wears a larger name over its own row (2026-12-31)
       const kept = JSON.parse(readFileSync("../../docs/grids/product-bom.grid.json", "utf8"));
       const { board } = await (await page.context().request.post(`${CLIENT}/api/grids`, { data: { grid: kept, name: `BOM ${theme}`, request_id: randomUUID() } })).json();
       await page.goto(`/?board=${board}`);
       await waitLive(page);
       await frame(page, "all");
       await settle(page, 1500);
-      const far = page.locator(".far-name:visible");
-      expect(await far.count()).toBeGreaterThan(0);
-      for (const n of await far.all()) {
-        const [pad, size] = await n.evaluate((el) => { const s = getComputedStyle(el); return [parseFloat(s.paddingLeft), parseFloat(s.fontSize)]; });
-        expect(pad, "room beside a far name").toBeGreaterThan(size * 0.2);
-      }
+      await expect(page.locator(".section-card[data-far]").first()).toBeVisible();
+      await expect(page.locator(".far-name:visible")).toHaveCount(0);
       await page.screenshot({ path: `${SHOTS}/far-${theme}.png` });
     } finally {
       await context.close();

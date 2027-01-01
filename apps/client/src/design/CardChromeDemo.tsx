@@ -70,7 +70,7 @@ function TableCard({ forward, wide = 300 }: { forward: boolean; wide?: number })
   return (
     <div className="table-anchor carrier-demo-table" style={{ width: wide }}>
       <div className={forward ? "table-card ctx-active" : "table-card"}>
-        <CardBar kind="table" title="Parts" data-far-name="Parts" />
+        <CardBar kind="table" title="Parts" data-far-name={FLOWFORM ? "Parts" : undefined} />
         {forward && <CardPill full={<CardButton label="Open as a sheet"><ExpandGlyph /></CardButton>}>
           <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>
           <CardMore />
@@ -225,12 +225,12 @@ export function CardChromeDemo() {
                       <p>Open alerts: 2</p>
                     </div>
                   </div>
-                  <span className="far-name" aria-hidden>FactoryForm</span>
+                  {FLOWFORM && <span className="far-name" aria-hidden>FactoryForm</span>}
                 </div>
               </div>
             </div>
           </div>
-          <div className="effect-label">{FLOWFORM ? "Drawn under half size, a section's cards are their shape: a table's and a panel's name at a size that reads over its top edge, cells, a note's lines and a panel's words as bars their own length, headings kept. Nothing moves when the words come back." : "Drawn under half size, a table's and a panel's name stands over its top edge at a size that reads. Words are drawn by their size on screen (below). Nothing moves when the words come back."}</div>
+          <div className="effect-label">{FLOWFORM ? "Drawn under half size, a section's cards are their shape: a table's and a panel's name at a size that reads over its top edge, cells, a note's lines and a panel's words as bars their own length, headings kept. Nothing moves when the words come back." : "Drawn under half size, a card is the same card, smaller: its name row keeps its place and its size on the card, with nothing laid over it, and its words are drawn by their size on screen (below). The section's name is the one that stays large enough to read."}</div>
         </div>
         <SettleDemo table={<TableCard forward={false} wide={340} />} note={<Note />} />
         <div className="oncall-cell is-writing-demo">
