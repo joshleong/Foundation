@@ -3,7 +3,7 @@
  * in its rooms, by what it is for. Homes have somewhere to sleep, to eat and to make things; a workshop its benches and
  * machines; a library its shelves; a station its counter. Its seats are where whoever is indoors is to be seen.
  */
-import { isStack, levelAt, levelsOf, townDice, turned, type CityBuilding, type CityBuildingKind, type Pt } from "@foundation/protocol";
+import { firstFloor, levelAt, levelsOf, townDice, turned, type City, type CityBuilding, type CityBuildingKind, type CityCitizen, type Pt } from "@foundation/protocol";
 import { raiseForm } from "./forms";
 import { FLOOR, type Glow, type Room } from "./pieces";
 import { block, MAT, rod, Solid, straight, TAU, wall, type Drawn, type Site, type Skin } from "./kit";
@@ -502,20 +502,39 @@ export const cutOf = (b: CityBuilding, level = 0) => (b.form?.kind === "lean" ? 
 
 /** as many screens as are lit on a floor before the next one's are */
 const A_FLOOR = 6;
-/** the first floor anyone works or lives on: a tower's ground floor is its hall */
-const lowest = (b: CityBuilding) => (b.form && isStack(b.form.kind) && !OPEN_BELOW.includes(b.kind) ? 1 : 0);
-/** of these the ground floor is what they are for */
-const OPEN_BELOW: CityBuildingKind[] = ["market", "theatre", "station", "airfield"];
 /** which floor someone is on in a building: always the same one of it */
 export function floorOf(id: string, b: CityBuilding): number {
-  const from = lowest(b);
+  const from = firstFloor(b);
   let n = 7;
   for (const c of id + b.id) n = (n * 31 + c.charCodeAt(0)) >>> 0;
   return b.form ? from + (n % (levelsOf(b.form) - from)) : 0;
 }
+/** the floor someone is on: their own desk's where they have one */
+export const floorIn = (z: Pick<CityCitizen, "id" | "work" | "desk">, b: CityBuilding): number => (z.desk && z.work === b.id ? z.desk.floor : floorOf(z.id, b));
+/** everyone's place on the floor that is open: those with a desk there at it, and then whoever lives there, works there, or visits */
+export function seating(city: City, o: Opened): Map<string, Seat> {
+  const b = city.buildings.find((x) => x.id === o.id);
+  const out = new Map<string, Seat>();
+  if (!b) return out;
+  const desks = city.citizens.filter((z) => z.desk && z.work === o.id);
+  for (const z of desks) {
+    if (z.desk!.floor !== o.level || !o.seats.length) continue;
+    // a small floor has fewer chairs than people: the rest stand beside one
+    const q = o.seats[z.desk!.n % o.seats.length];
+    const past = Math.floor(z.desk!.n / o.seats.length);
+    out.set(z.id, past ? { ...q, x: q.x + 0.75 * past, y: q.y + 0.4, sit: false } : q);
+  }
+  const free = o.seats.slice(Math.min(out.size, o.seats.length - 1));
+  const rank = (z: CityCitizen) => (z.home === o.id ? 0 : z.work === o.id ? 1 : 2);
+  const rest = desks.length ? city.citizens.filter((z) => !desks.includes(z)) : [...city.citizens];
+  rest.sort((x, y) => rank(x) - rank(y)).forEach((z, n) => {
+    if (free.length && floorOf(z.id, b) === o.level) out.set(z.id, free[n % free.length]);
+  });
+  return out;
+}
 /** how many screens are lit on a floor, of so many in the building: the lowest floors fill first */
 export function litOn(b: CityBuilding, level: number, running: number): number {
-  const n = level - lowest(b);
+  const n = level - firstFloor(b);
   if (n < 0 || !b.form) return 0;
   const rest = Math.max(0, running - n * A_FLOOR);
   return level === levelsOf(b.form) - 1 ? rest : Math.min(A_FLOOR, rest);
@@ -542,7 +561,7 @@ export function openUp(b: CityBuilding, running = 0, level = 0): Opened | null {
     s.cut = s.solid.cut = s.glass.cut = cut - room.z;
     const i = new Inside(s, b, room, roll, lit);
     if (!room.laid) s.solid.flat([-room.w / 2, -room.d / 2, 0.02], [room.w / 2, -room.d / 2, 0.02], [room.w / 2, room.d / 2, 0.02], [-room.w / 2, room.d / 2, 0.02], [0, 0, 1], FLOOR);
-    if (level < lowest(b)) (room === hallOf ? lobby : room.w * room.d > 22 && room.w > 3 ? cafe : lights)(i, room.w, room.d);
+    if (level < firstFloor(b)) (room === hallOf ? lobby : room.w * room.d > 22 && room.w > 3 ? cafe : lights)(i, room.w, room.d);
     else if (room.d < 2.3 && room.w < 6) nook(i, room.w, room.d, n + b.form.seed + level, b.kind === "home");
     else BY[b.kind](i, room.w, room.d);
     seats.push(...i.seats);

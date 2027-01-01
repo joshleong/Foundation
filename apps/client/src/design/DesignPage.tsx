@@ -4556,7 +4556,7 @@ function ToolbarSpecimens() {
       ))}
       {/* each icon large, and the tray the media one opens into */}
       <div className="design-tool-art" data-design-tool-art>
-        {(["note", "text", "table", "map", "media", "voice", "video", "area", "app", "slack", "huddle"] as ToolArtId[]).map((id) => (
+        {(["note", "text", "table", "map", "media", "voice", "video", "area", "record-area", "app", "slack", "huddle"] as ToolArtId[]).map((id) => (
           <button key={id} type="button" className="mt-way" aria-label={id}>
             <ToolArt tool={id} size={32} />
             <span>{id}</span>

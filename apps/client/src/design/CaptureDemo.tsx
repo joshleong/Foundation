@@ -7,6 +7,9 @@ import { useEffect, useState } from "react";
 import type { FrameInfo, PickMode, Rect } from "../capture/clip";
 import { Check, Tabs, Well, type TabOf } from "../capture/Bits";
 import { ClipBoard, Landed } from "../capture/ClipBoard";
+import type { Run } from "../capture/controlRun";
+import { ControlNote } from "../capture/ControlNote";
+import { ControlPane } from "../capture/ControlPane";
 import { CaptureGlyph, DownloadGlyph, MeetingGlyph, VideoGlyph } from "../capture/glyphs";
 import { LiveControls, LiveNotes, LiveStrip } from "../capture/LiveTake";
 import { RecorderHost } from "../capture/RecorderHost";
@@ -148,6 +151,27 @@ function StageAt({ frame, canvas, mode, pull, at, live }: { frame: string; canva
   );
 }
 
+const WORKING: Run = {
+  id: "2",
+  at: Date.UTC(2026, 11, 31, 20, 12),
+  task: "Reply to the caterer that we are twelve",
+  who: "claude",
+  hands: "free",
+  state: "running",
+  why: null,
+  steps: [
+    { t: 0.5, kind: "look", text: "Inbox" },
+    { t: 3.1, kind: "think", text: "The caterer's message is open, so I can answer it here." },
+    { t: 3.2, kind: "act", text: "Press “Reply”" },
+    { t: 6.4, kind: "act", text: "Type 42 characters into “Message”" },
+    { t: 6.5, kind: "say", text: "The reply is written. I'd like to send it." },
+  ],
+  asks: { n: 1, what: "Press “Send”", why: "This presses “Send”." },
+};
+const SAID: Run = { ...WORKING, asks: null };
+const FAILED: Run = { ...SAID, id: "1", at: WORKING.at - 3_600_000, task: "Find last week's invoices", hands: "plan", state: "failed", why: "It kept trying the same thing, so it stopped.", steps: WORKING.steps.slice(0, 2) };
+const nothing = () => {};
+
 export function CaptureDemo() {
   const [screen, setScreen] = useState<{ canvas: HTMLCanvasElement; url: string } | null>(null);
   useEffect(() => {
@@ -190,6 +214,17 @@ export function CaptureDemo() {
         <figure>
           <LiveState live={MEETING} />
           <figcaption>A meeting: the person and the others, written down as they speak</figcaption>
+        </figure>
+      </div>
+      <div className="capture-demo-row" data-capture-demo-control>
+        <figure className="f-room clipboard-board ct-demo">
+          <ControlPane runs={[WORKING, FAILED]} minds={["practice", "claude"]} onAway={nothing} />
+        </figure>
+        <figure className="ct-demo-said">
+          <ControlNote run={WORKING} onOpen={nothing} onStop={nothing} onAway={nothing} />
+          <ControlNote run={SAID} onOpen={nothing} onStop={nothing} onAway={nothing} />
+          <ControlNote run={FAILED} onOpen={nothing} onStop={nothing} onAway={nothing} />
+          <figcaption>Control at work, and what it did before. What it says and asks comes up at the screen's bottom left, over the taskbar.</figcaption>
         </figure>
       </div>
       <Parts picture={screen.url} />

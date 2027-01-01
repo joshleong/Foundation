@@ -187,7 +187,7 @@ test("where two ways cross, one goes over on a bridge or stops at a barrier, and
 });
 
 test("the line round a town goes round all it is made of, and is one line", () => {
-  for (const c of towns.filter((_, i) => i % 2 === 0)) {
+  for (const c of towns) {
     const f = frameOf(c);
     const [line, ...more] = outlineOf(c, [], f);
     assert.equal(more.length, 0, `${c.id}: ${more.length + 1} lines`);

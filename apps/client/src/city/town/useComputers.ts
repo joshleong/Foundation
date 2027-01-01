@@ -28,7 +28,7 @@ export function useComputers(city: City): Map<string, Computer[]> {
     // a card says what it is for in its name, or it is no one's
     const named = (s: string) => projects.find((p) => plain(s).includes(plain(p)));
     return seatComputers(city, [
-      ...(found?.sessions ?? []).filter((s) => s.working || s.waiting || now - s.at < DAY).map(ofSession),
+      ...(found?.sessions ?? []).filter((s) => s.working || s.waiting || (!city.head.of && now - s.at < DAY)).map(ofSession),
       ...crew.flatMap((p) => {
         const z = city.citizens.find((c) => p.crew.seatId && (c.seat === p.crew.seatId || c.id === p.crew.seatId));
         const project = z && projectOf(city, z.work);

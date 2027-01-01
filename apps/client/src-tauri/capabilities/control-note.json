@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "control-note",
+  "description": "What Control says, at the screen's bottom left (src/control.rs): it listens, stops a run, takes a person's yes or no to a step and opens the clipboard. It can't start one.",
+  "windows": ["control"],
+  "permissions": ["core:event:default", "allow-control-stop", "allow-control-answer", "allow-control-note", "allow-clipboard-window"],
+  "remote": {
+    "urls": ["http://localhost:31440/*", "http://localhost:31441/*"]
+  }
+}

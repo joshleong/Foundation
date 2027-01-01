@@ -75,7 +75,7 @@ import { bringFlowformFile, listRooms as listFlowformRooms, liveRooms, pullRoom,
 import { beginGrant, downloadsStatus, dropSession, fileThumb } from "./flowformfiles.ts";
 import { isPerson, requirePerson } from "./auth.ts";
 import { isSystemGridKey, openSystemGrid } from "./systemgrids.ts";
-import { connectLocal, codeSessions, localSessions, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
+import { connectLocal, codeSessions, codeTranscript, localSessions, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
 import { availableAgents, postAgent, seatKind, seatModel, setSeatRole, unpostAgent } from "./posted.ts";
 import { findSeat } from "./seats.ts";
 import { startGridLog } from "./gridlog.ts";
@@ -694,6 +694,8 @@ r.post("/api/local/stop", (req) => stopLocal(requireUser(req), isPerson(req)));
 r.get("/api/local/sessions", (req) => localSessions(requireUser(req), canSeeBoard));
 // and every tool's sessions, to the person who connected this computer
 r.get("/api/local/code-sessions", (req) => codeSessions(requireUser(req), isPerson(req)));
+// one of them, read a page at a time from its end: to that person, at this computer, and never kept
+r.get("/api/local/code-sessions/:tool/:id", (req) => codeTranscript(requireUser(req), isPerson(req), { tool: req.params.tool, id: req.params.id, before: req.query.has("before") ? Number(req.query.get("before")) : undefined }));
 
 // ---------- an address looked up for a map, by a person who can change the grid (geocode.ts) ----------
 

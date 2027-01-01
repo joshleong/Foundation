@@ -9,10 +9,10 @@
  */
 import { useSyncExternalStore } from "react";
 import { clipFileName, clipId, sharedName, sourceOf, type Clip, type FrameInfo, type Line, type Moment, type MomentTag, type Rect } from "./clip";
-import { captureStrip } from "./shell";
+import { captureStrip, clipboardRoom } from "./shell";
 import { listenTo, type Engine, type Listener } from "./speech";
 import { addClip, FileFailure, patchClip, removeClips, type ClipPatch } from "./store";
-import { names, salt, startTake, type Take, type TakeInputs, type TakePhase } from "./take";
+import { names, salt, startTake, type Take, type Room, type TakeInputs, type TakePhase } from "./take";
 
 export interface LiveTake {
   id: string;
@@ -100,6 +100,7 @@ export const getLive = () => own?.state ?? theirs?.live ?? null;
 export const useLive = () => useSyncExternalStore(subscribe, getLive, getLive);
 export const useLanded = () => useSyncExternalStore(subscribe, () => landed, () => landed);
 export const useFinishing = () => useSyncExternalStore(subscribe, () => finishing, () => finishing);
+export const getAreaAsk = () => asking;
 export const useAreaAsk = () => useSyncExternalStore(subscribe, () => asking, () => asking);
 export const useBoardShown = () => useSyncExternalStore(subscribe, () => boards > 0, () => false);
 /** a clipboard is on the screen in this window; the returned function says it is gone */
@@ -182,8 +183,17 @@ export function startSession(opts: StartOptions): void {
       emit();
     });
 
+  /** what the window was last grown for. While a part of the screen is recorded the clipboard is kept out of the
+   * picture: what was pulled is what was under it, and what is recorded is what was pulled. */
+  let need: Room = null;
+  const room = (next: Room) => {
+    need = next;
+    return clipboardRoom(next, next !== null || (opts.area && own?.state.id === id)).catch(() => {});
+  };
+
   const take = startTake({
     ...opts,
+    room,
     area: opts.area ? area : undefined,
     onSaid: (said) => own?.state.id === id && change({ said }),
     onBegin(voices) {
@@ -272,6 +282,8 @@ export function startSession(opts: StartOptions): void {
         own = null;
         asking = null;
         if (strip) void captureStrip(false).catch(() => {});
+        // a picker still open has its room until it is answered (take.ts)
+        if (need !== "picker") void room(null);
       }
       landed = end;
       tell({ t: "live", live: null });

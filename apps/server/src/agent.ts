@@ -22,7 +22,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { AgentGridView, AgentKind } from "@foundation/protocol";
-import { apiClient, apiKey, defaultKind, defaultModel, federationState, runtimeOfKind, scrub } from "./agentkinds.ts";
+import { apiClient, apiKey, defaultKind, defaultModel, federationState, runtimeOfKind } from "./agentkinds.ts";
+import { scrub } from "./secretwords.ts";
 import { LOCAL_PATIENCE, splitThinking, VENDORS, vendorFailure, vendorFetch, vendorModel, vendorOfKind, vendorReady, type Vendor } from "./vendors.ts";
 import { childOptions, execFileChild, execFileSyncChild, execFileText, spawnChild, type ChildOptions, type ChildProcess, type ExecFileOptions, type ExecFileSyncOptions, type SpawnOptions } from "./child.ts";
 import { randomBytes } from "node:crypto";

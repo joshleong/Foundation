@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "control",
+  "description": "Control (src/control.rs, docs/control.md). The clipboard's own window only: the main window shows other people's grids, chat and pages, and must never be added here.",
+  "windows": ["clipboard"],
+  "permissions": ["allow-control-start", "allow-control-stop", "allow-control-answer", "allow-control-runs", "allow-control-clear", "allow-control-watch"],
+  "remote": {
+    "urls": ["http://localhost:31440/*", "http://localhost:31441/*"]
+  }
+}

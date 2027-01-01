@@ -12,6 +12,7 @@
  * within the rush of a morning, and how many steps make up a storey. Pure: the server says it in words, the client
  * draws it (apps/client/src/city/town/stack.ts).
  */
+import type { CityBuilding, CityBuildingKind } from "./cities.ts";
 import { townDice, TOWN_FORMS, townForm, type TownForm, type TownFormKind } from "./towns.ts";
 
 export const TOWN_SKINS = ["frame", "panel", "plain", "glass"] as const;
@@ -269,6 +270,10 @@ export function levelAt(f: TownForm, n: number): number {
   const s = stackOf(f);
   return s ? (n ? s.ground + (n - 1) * STOREY : 0) : f.kind === "ring" ? n * ringOf(f).storey : 0;
 }
+/** of these the ground floor is what they are for */
+const OPEN_BELOW: CityBuildingKind[] = ["market", "theatre", "station", "airfield"];
+/** the first floor anyone works or lives on: a tower's ground floor is its hall */
+export const firstFloor = (b: Pick<CityBuilding, "kind" | "form">) => (b.form && isStack(b.form.kind) && !OPEN_BELOW.includes(b.kind) ? 1 : 0);
 export const levelName = (n: number) => (n ? `Floor ${n + 1}` : "Ground floor");
 
 /** the rooms on a floor of a stack: what is left of it round its lifts and stairs */

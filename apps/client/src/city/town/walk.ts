@@ -209,10 +209,22 @@ export function walkersOf(c: City): Walkers {
     return [...(s ? [s] : inside(by.get(from)!)), ...mid, ...(e ? [e] : inside(by.get(to)!))];
   };
   const days = new Map<string, { legs: Leg[]; total: number; off: number; work: number; n: number }>();
+  /** those who do not go about: in at their work, or side by side at its door */
+  const still = new Map<string, Where>();
+  const waiting = new Map<string, number>();
   let full = c;
   c.citizens.forEach((z, n) => {
+    const at = z.stays && z.work ? by.get(z.work) : undefined;
+    if (at) {
+      const i = z.stays === "door" ? (waiting.get(at.id) ?? 0) : 0;
+      if (z.stays === "door") waiting.set(at.id, i + 1);
+      const o = doorOf(at);
+      const [x, y] = turned((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.9, 1.1, at.angle);
+      still.set(z.id, { p: z.stays === "door" ? [o[0] + x, o[1] + y] : inside(at)[0], a: ((at.angle + 90) * Math.PI) / 180, walking: false, gone: 0, place: at.id, ahead: [], indoors: z.stays === "in", left: 0 });
+      return;
+    }
     // someone who came before homes were given has one here all the same
-    const own = { ...placeCitizen(full), ...JSON.parse(JSON.stringify({ home: z.home, work: z.work })) } as { home?: string; work?: string };
+    const own = { ...(z.home && z.work ? {} : placeCitizen(full)), ...JSON.parse(JSON.stringify({ home: z.home, work: z.work })) } as { home?: string; work?: string };
     full = { ...full, citizens: full.citizens.map((x) => (x.id === z.id ? { ...x, ...own } : x)) };
     const home = own.home && net.door.has(own.home) ? own.home : [...net.door.keys()][n % Math.max(1, net.door.size)];
     const work = own.work && net.door.has(own.work) ? own.work : home;
@@ -260,8 +272,10 @@ export function walkersOf(c: City): Walkers {
     return inLeg(d.legs[i], u - d.legs[i].begins, 0, d.n);
   };
   return {
-    ids: [...days.keys()],
+    ids: [...still.keys(), ...days.keys()],
     at(id, t, busy = false) {
+      const stays = still.get(id);
+      if (stays) return stays;
       const d = days.get(id);
       if (!d) return null;
       let k = called.get(id);
@@ -272,8 +286,10 @@ export function walkersOf(c: City): Walkers {
         if (now.place === to) line = now.ahead.length ? now.ahead : [now.p];
         else {
           // on from where it is: ahead to the next knot of its way, and from there to work
-          const from = now.ahead.length ? now.ahead : (go(now.place, to, d.n) ?? [now.p]);
-          const knot = from.findIndex((p) => net.at.some((q) => dist(p, q) < 0.05));
+          const isKnot = (p: Pt) => net.at.some((q) => dist(p, q) < 0.05);
+          // on its last steps to somewhere there is no knot ahead: it gets there, and sets out from there
+          const from = now.ahead.some(isKnot) ? now.ahead : [...now.ahead, ...(go(now.place, to, d.n) ?? [now.p])];
+          const knot = from.findIndex(isKnot);
           const n = knot < 0 ? -1 : net.at.findIndex((q) => dist(from[knot], q) < 0.05);
           const rest = n < 0 ? null : route(net, n, net.door.get(to)!);
           const end = stand(by.get(to)!, d.n);

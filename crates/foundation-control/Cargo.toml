@@ -1,0 +1,24 @@
+[package]
+name = "foundation-control"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Control (docs/control.md): a person says what they want done on this computer, a model plans it a few steps at a time, and it is done where they can see it. Rust looks, presses and keeps the rules; Rhai scripts say how it asks, what it checks with a person and when it gives up. Shared by Foundation's desktop shell and the Control app."
+
+# its own workspace, as this repository's other crates are
+[workspace]
+
+[dependencies]
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+# what a script has no use for is left out of the language, as in apps/rune: a clock, imports, syntax of its own
+rhai = { version = "1.27", default-features = false, features = ["std", "sync", "no_time", "no_module", "no_custom_syntax", "serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader",
+    "Win32_System_Ole", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",
+] }

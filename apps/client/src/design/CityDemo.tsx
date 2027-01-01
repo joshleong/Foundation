@@ -8,10 +8,15 @@ import type { WayOut } from "../city/cities";
 import { CityFace, CityWithin } from "../city/CityView";
 import { TownWithin } from "../city/town/TownView";
 import { MODEL_CITIES, MODEL_WAYS, modelCity } from "./cityModel";
+import { CodeSessionPage, type CodeSessionRead } from "../shell/CodeSessionRead";
+import { madeUpTalk, madeUpTownSessions, modelSessionTowns } from "./sessionTownModel";
 import { buildingTown, formsCity, modelTown } from "./townModel";
 
 const cities = MODEL_CITIES.map((m, i) => modelCity(m, `model-${i}`));
 const towns = CITY_WORKS.map((w, i) => modelTown(w, i + 1));
+const [sessionCity, sessionSuburb] = modelSessionTowns(Date.now());
+/** the reading of a session, with made-up words in place of this computer's */
+const MadeUpReader: typeof CodeSessionRead = ({ s, onClose, closeLabel }) => <CodeSessionPage s={s} view={{ talk: madeUpTalk(s), error: null }} onClose={onClose} closeLabel={closeLabel} />;
 const forms = formsCity();
 const building = buildingTown();
 const open: City = { ...cities[0], id: "model-open", citizens: [], lands: [], streets: [], districts: [], buildings: [], memories: [], customs: [] };
@@ -47,6 +52,14 @@ export function CityDemo() {
       <Screen is="town" w={1300} h={760}>
         <TownWithin city={towns[3]} name={TOWN_WORKS.design.label} ways={[]} />
       </Screen>
+      <Card city={sessionCity} name="Session city" ways={[]} w={1300} h={(1300 * townCardH(sessionCity.head.deep ?? TOWN_H)) / TOWN_CARD_W} />
+      <Card city={sessionSuburb} name="Session suburb" ways={[]} w={900} h={(900 * townCardH(sessionSuburb.head.deep ?? TOWN_H)) / TOWN_CARD_W} />
+      <Screen is="town" w={1300} h={820}>
+        <TownWithin city={sessionCity} name="Session city" ways={[]} Reader={MadeUpReader} />
+      </Screen>
+      <div style={{ width: 420, height: 820, boxShadow: "0 0 0 1px var(--color-line)" }} data-design-session-read>
+        <MadeUpReader s={{ ...madeUpTownSessions(Date.now())[0], working: true }} />
+      </div>
       {cities.map((c, i) => (
         <Card key={c.id} city={c} name={MODEL_CITIES[i].name} ways={waysFrom(i)} w={i ? 520 : 880} h={i ? 325 : 550} />
       ))}

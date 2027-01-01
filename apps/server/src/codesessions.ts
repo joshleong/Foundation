@@ -11,7 +11,7 @@
  *
  * Read-only, and defensive: these are other programs' files, not APIs, so a missing or changed one is a note, never a
  * crash. Of a transcript only its first and last 64 KB are looked at, for its folder, branch and title. Nothing is
- * sent anywhere, no program is run, and temporary folders are left out. It imports nothing but Node and the protocol:
+ * sent anywhere, no program is run, and temporary folders are left out. It imports nothing but Node, the protocol and plain functions:
  * the desktop app runs it by itself (codesessions-cli.ts), whichever server that app is signed in to.
  */
 
@@ -21,6 +21,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { scrub } from "./secretwords.ts";
 import { t3HomeCandidates } from "./t3paths.ts";
 import type { CodeSession, CodeSessions, CodeSource, CodeTool } from "../../../packages/protocol/src/codesessions.ts";
 
@@ -51,7 +52,7 @@ const DAY = 86_400_000;
 const WORKING_MS = 120_000;
 const PIECE = 64 * 1024;
 const short = (s: string, n = 90) => {
-  const t = s.replace(/\s+/g, " ").trim();
+  const t = scrub(s.replace(/\s+/g, " ").trim());
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 const slash = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -126,7 +127,7 @@ export function readClaude(text: string, said: Said = {}): Said {
     else if (j.type === "user" && !said.first && j.isMeta !== true) {
       const c = (j.message as { content?: unknown } | undefined)?.content;
       const t = typeof c === "string" ? c : Array.isArray(c) ? (c.find((x) => x?.type === "text" && typeof x.text === "string" && !x.text.startsWith("<")) as { text?: string } | undefined)?.text : undefined;
-      if (t && !t.startsWith("<")) said.first = short(t);
+      if (t && !t.startsWith("<")) said.first = short(t.replace(/<system-reminder>[\s\S]*?(<\/system-reminder>|$)/g, ""));
     }
   }
   if (!said.own && named) said.title = named;

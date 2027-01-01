@@ -301,7 +301,8 @@ function standingIn(boardId: string, city: City) {
  */
 function grow(boardId: string, card: string, who: CityWho, after: CityDeed): { grew?: string } {
   const { city } = cityOn(boardId, card);
-  if (!city.head.work || entryCount(boardId, card) >= MAX_CITY_ENTRIES) return {};
+  // a town of sessions grows by them, on the screen of whoever looks (protocol sessiontown.ts)
+  if (!city.head.work || city.head.of || entryCount(boardId, card) >= MAX_CITY_ENTRIES) return {};
   const now = Date.now();
   const next = nextWorks(city, standingIn(boardId, city), now);
   if (!next) return {};
@@ -414,11 +415,12 @@ export function cityTools({ addPanel, touch }: Helpers): BoardTool[] {
   return [
     {
       name: "found_city",
-      description: `Found a city on this grid: a card whose ground is ${CITY_W} m by ${CITY_H} m, seen from above, that agents settle and build. It starts as open ground. With work it is a town instead: ${TOWN_W} m by ${TOWN_H} m, close enough to see its people, laid out at once for that kind of work as a place for walking: paths, roads that stop near its edge, a railway station, cafés, neighbourhoods, tree wells, offices that work on projects, and homes (ring houses among them) that agents move into and build on from. work is ${CITY_WORKS.map((w) => `${w} (${TOWN_WORKS[w].about})`).join(", ")}; the same seed gives the same town. Whoever builds in it becomes its citizen. A town grows by what happens in it: who settles there, what they make and remember, the projects its offices take up, the customs it keeps, the ways that reach it and the towns its citizens found; each brings on the next house, office or tower, and in time the larger ones built where the small ones stood. A grid holds ${MAX_CITIES} at most; read_board shows the ones there are.`,
-      schema: z.object({ name: Name, section: z.string().max(120).optional(), story: Str(400).optional().describe("why it is here, in a sentence or two"), work: z.enum(CITY_WORKS).optional(), seed: z.number().int().min(0).max(999_999).optional(), request_id }),
+      description: `Found a city on this grid: a card whose ground is ${CITY_W} m by ${CITY_H} m, seen from above, that agents settle and build. It starts as open ground. With work it is a town instead: ${TOWN_W} m by ${TOWN_H} m, close enough to see its people, laid out at once for that kind of work as a place for walking: paths, roads that stop near its edge, a railway station, cafés, neighbourhoods, tree wells, offices that work on projects, and homes (ring houses among them) that agents move into and build on from. work is ${CITY_WORKS.map((w) => `${w} (${TOWN_WORKS[w].about})`).join(", ")}; the same seed gives the same town. With of sessions it is a town of coding sessions: the grid keeps its ground, and each person who opens it sees their own computer's projects as its buildings and the sessions in them as its people; nobody builds in one, and a capital with a making town beside it makes a city and its suburb. Whoever builds in a town of the other kind becomes its citizen. A town grows by what happens in it: who settles there, what they make and remember, the projects its offices take up, the customs it keeps, the ways that reach it and the towns its citizens found; each brings on the next house, office or tower, and in time the larger ones built where the small ones stood. A grid holds ${MAX_CITIES} at most; read_board shows the ones there are.`,
+      schema: z.object({ name: Name, section: z.string().max(120).optional(), story: Str(400).optional().describe("why it is here, in a sentence or two"), work: z.enum(CITY_WORKS).optional(), of: z.literal("sessions").optional().describe("needs work"), seed: z.number().int().min(0).max(999_999).optional(), request_id }),
       write: true,
-      run: async (ctx: ToolCtx, i: { name: string; section?: string; story?: string; work?: CityWork; seed?: number }) => {
+      run: async (ctx: ToolCtx, i: { name: string; section?: string; story?: string; work?: CityWork; of?: "sessions"; seed?: number }) => {
         openRun(ctx);
+        if (i.of && !i.work) throw new HttpError(400, "A town of sessions needs its work, which says how it is laid out: capital for the city, making for a suburb.");
         const m = boardMaps(getBoard(ctx.boardId).doc);
         if ([...m.objects.values()].filter((o) => o.kind === "panel" && o.panel === "city").length >= MAX_CITIES) throw new HttpError(409, `A grid holds ${MAX_CITIES} cities at most.`);
         const c = addPanel(ctx, { section: i.section, panel: "city", name: i.name, w: i.work ? TOWN_CARD_W : CITY_CARD_W, h: i.work ? townCardH(TOWN_WORKS[i.work].deep ?? TOWN_H) : CITY_CARD_H, ports: [
@@ -427,7 +429,7 @@ export function cityTools({ addPanel, touch }: Helpers): BoardTool[] {
         ] });
         const { who, citizen } = acting(ctx, null);
         const deep = i.work && TOWN_WORKS[i.work].deep;
-        editBoard(ctx.boardId, "agent", (doc) => void boardMaps(doc).cities.set(c.id, { is: "city", by: who, at: Date.now(), ...(i.story ? { story: i.story } : {}), ...(i.work ? { work: i.work } : {}), ...(deep ? { deep } : {}) }));
+        editBoard(ctx.boardId, "agent", (doc) => void boardMaps(doc).cities.set(c.id, { is: "city", by: who, at: Date.now(), ...(i.story ? { story: i.story } : {}), ...(i.work ? { work: i.work } : {}), ...(i.of ? { of: i.of } : {}), ...(deep ? { deep } : {}) }));
         if (i.work) write(ctx.boardId, c.id, laidOut(i.work, i.seed ?? Math.floor(Math.random() * 1_000_000), who));
         write(ctx.boardId, c.id, [], citizen && housed(cityOn(ctx.boardId, c.id).city, citizen));
         touch(ctx, c.id, `founded the city “${i.name}”`);
