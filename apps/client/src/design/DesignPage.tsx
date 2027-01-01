@@ -2157,7 +2157,7 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="Loading" note="2026-12-28, Josh: “more procedural but also more thoughtful and playful.” A figure of three orbits drawn from the words it stands over, so a thing always waits under the same figure and no two share one. Each orbit has a bead of its own (a dot, a dash, an arrow) in ink, the accent or the cool tone, at its own pace. It comes in after a moment, so a quick load shows nothing, and a press spins it. It never says how far along it is. Small stands in a line, medium in a card, and the page's own is the one before Foundation opens.">
+      <Section title="Loading" note="2026-12-31, Josh: “a procedural dot grid that is forming … that links to the dot grid we have in foundation, have it form ripples and shapes.” The grid's own dots come up from the middle, and each ripple that crosses them leaves another shape standing: a section, a wire between two cards, a chart. The order is read from the words, so a thing always waits under the same dots. Over a grid that is opening they are the paper's own. A press sends a ripple. It comes in after a moment, so a quick load shows nothing, and it never says how far along it is. Small stands in a line, medium in a card, and the page's own is for a grid, and for Foundation itself.">
         <div className="design-loading" data-design-loading>
           <Loading size="small">Opening the note…</Loading>
           <Loading size="small">Opening the replay…</Loading>
