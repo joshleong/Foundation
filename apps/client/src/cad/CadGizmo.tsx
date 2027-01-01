@@ -9,15 +9,17 @@
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { axisVec, facing, fitted, ISO, lookAlong, turned, type AxisEnd, type Box } from "./camera";
-import { cadView, camGoal, glideTo, onCadView, setCadView, useCadLens } from "./view";
+import { FLOWFORM } from "../backend/line";
+import { cadView, camGoal, glideTo, onCadView, setCadHand, setCadView, useCadHand, useCadLens } from "./view";
 
 const R = 25;
 const ENDS: AxisEnd[] = ["+x", "+y", "+z", "-x", "-y", "-z"];
 const nameOf = (e: AxisEnd) => `${e[0] === "-" ? "−" : ""}${e[1].toUpperCase()}`;
 
-export function CadGizmo({ card, up, box, aspect }: { card: string; up: AxisEnd; box: Box; aspect(): number }) {
+export function CadGizmo({ card, up, box, aspect }: { card: string; up: AxisEnd; box(): Box; aspect(): number }) {
   const root = useRef<SVGSVGElement>(null);
   const perspective = useCadLens(card);
+  const { motion } = useCadHand(card);
 
   useEffect(() => {
     const svg = root.current!;
@@ -104,6 +106,9 @@ export function CadGizmo({ card, up, box, aspect }: { card: string; up: AxisEnd;
         <Tool name={perspective ? "Perspective: press for parallel" : "Parallel: press for perspective"} act="lens" on={perspective ? "perspective" : "parallel"} onClick={() => glideTo(card, { lens: perspective ? 0 : 1 })}>
           {perspective ? <path d="M2 6h7v7.5H2zM2 6l9.5-3.5M9 6l2.5-3.5M9 13.5l2.5-11" /> : <path d="M2.5 5.5h7.5v8H2.5zM2.5 5.5l3.5-3h7.5l-3.5 3M13.5 2.5v8l-3.5 3" />}
         </Tool>
+        {!FLOWFORM && <Tool name={motion === "turn" ? "Stop turning" : "Turn by itself"} act="spin" on={motion === "turn" ? "turning" : undefined} onClick={() => setCadHand(card, { motion: motion === "turn" ? null : "turn" })}>
+          {motion === "turn" ? <path d="M5.5 3.5v9M10.5 3.5v9" /> : <path d="M13.6 8c0 1.5-2.5 2.7-5.6 2.7S2.4 9.5 2.4 8 4.9 5.3 8 5.3c1.4 0 2.7.2 3.7.6M10 3.6l2 2.3-2.6 1.4" />}
+        </Tool>}
         <Tool name="Turn left 45°" act="left" wide onClick={() => turnBy(-45)}>
           <path d="M4.5 6.5A4.5 4.5 0 1 1 4 10.5M4.5 2.8v3.7h3.7" />
         </Tool>
@@ -116,7 +121,7 @@ export function CadGizmo({ card, up, box, aspect }: { card: string; up: AxisEnd;
         <Tool name="Tilt to the side 15°" act="down" wide onClick={() => tiltBy(-15)}>
           <path d="M4 6l4 4 4-4" />
         </Tool>
-        <Tool name="Fit" act="fit" onClick={() => glideTo(card, fitted(camGoal(card), up, box, aspect()))}>
+        <Tool name="Fit" act="fit" onClick={() => glideTo(card, fitted(camGoal(card), up, box(), aspect()))}>
           <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
         </Tool>
         <Tool name="Stand it up: the side facing you becomes the top" act="stand" onClick={standUp}>

@@ -33,6 +33,7 @@ import { MODEL_EXT } from "../cad/model";
 import { setCadFacts, useCadLook } from "../cad/look";
 import { CAD, TABULAR, TEXTY, csvShape, fileOf, setCsvShape } from "./fileCard";
 import { FileTray } from "./FileTray";
+import { PartsPicture } from "./PartsPicture";
 import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from "react";
 import { CardButton } from "../components/CardChrome";
 import type { MenuItem } from "../components/ContextMenu";
@@ -42,7 +43,7 @@ import { drawnScaleOf } from "./scaledMouse";
 import { ObjectFrame } from "../components/ObjectFrame";
 import { beginConnect, beginDetach, beginGather, usePortLayout } from "../shell/AgentLayer";
 import { landingsOf, toneOf } from "../shell/ports";
-import { CHARACTER_TYPE, pageInBrowser, pageLoopFrom, VISION_NATIVE } from "@foundation/protocol";
+import { CHARACTER_TYPE, pageInBrowser, pageLoopFrom, partsPictureFrom, VISION_NATIVE } from "@foundation/protocol";
 import { api, fetchFile, uploadFile } from "../lib/api";
 import { fileLink, useFileSrc } from "../lib/fileSrc";
 import { ProgressiveImage } from "../components/ProgressiveImage";
@@ -838,6 +839,7 @@ function FilePreview({ panel, paper }: { panel: PanelMeta; paper?: PaperChoice }
   const presigned = useFlowformSrc(room && panel.fileId ? assetSrc(room, panel.fileId) : null);
   const url = room && panel.fileId ? presigned : file.url;
   const look = useCadLook(panel.id);
+  const picture = useMemo(() => partsPictureFrom(panel.picture), [panel.picture]);
   const [text, setText] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const live = useOnScreen(host, 0.2);
@@ -879,7 +881,14 @@ function FilePreview({ panel, paper }: { panel: PanelMeta; paper?: PaperChoice }
           <span>Uploading {name}…</span>
         </div>
       ) : mime.startsWith("image/") ? (
-        <ProgressiveImage src={url} alt={name} targetWidth={512} enabled={live || seenLive} fit="contain" />
+        picture ? (
+          // made of a CAD card: it knows its parts (cad/picture.ts)
+          <PartsPicture doc={picture}>
+            <ProgressiveImage src={url} alt={name} targetWidth={1024} enabled={live || seenLive} fit="contain" />
+          </PartsPicture>
+        ) : (
+          <ProgressiveImage src={url} alt={name} targetWidth={512} enabled={live || seenLive} fit="contain" />
+        )
       ) : mime.startsWith("video/") ? (
         <video src={shown} muted loop playsInline controls preload="metadata" />
       ) : mime === "application/pdf" ? (

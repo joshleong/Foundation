@@ -3,15 +3,19 @@ import { CardBar, CardButton, CardMore, CardPill, CardTray } from "../components
 import { ExpandGlyph } from "../components/Fullscreen";
 import { useMemo, useState } from "react";
 import * as THREE from "three";
-import { cadNoteFrom, type CadNote } from "@foundation/protocol";
+import { cadNoteFrom, checkRowsFrom, modelRules, type CadNote } from "@foundation/protocol";
 import { material, measure, type Model } from "../cad/model";
 import { CadPreview } from "../cad/CadPreview";
 import type { CadPaper } from "../cad/CadPaper";
 import { CAD_LOOKS, setCadFacts, setCadLook, useCadLook, type CadLook } from "../cad/look";
 import { HOME, ISO, type Cam } from "../cad/camera";
-import { setCadHand, setCadView, type CadHand } from "../cad/view";
+import { setCadHand, setCadView, type CadHand, type CadView } from "../cad/view";
+import { holdCadRules } from "../cad/rules";
+import { oduModel } from "./oduModel";
+import { DEMO_FLOW, DEMO_PARTS } from "./ChecklistDemo";
 import { holdCadNotes } from "../cad/notes";
 import type { Cut } from "../cad/section";
+import { cadTitle } from "../cad/CadTitle";
 import { FileTray } from "../panels/FileTray";
 import { useNear } from "./near";
 import type { PanelMeta } from "../state/store";
@@ -87,9 +91,18 @@ interface Shown {
   cut?: Cut;
   notes?: CadNote[];
   hand?: Partial<CadHand>;
+  /** the title and the line under it */
   name?: string;
+  subtitle?: string;
+  view?: Partial<CadView>;
+  /** the unit made of named parts, with an invented checklist on them, in place of the hub */
+  unit?: boolean;
 }
+const UNIT = { unit: true, name: "Outdoor unit.glb", subtitle: "Two-tonne inverter, with an invented UL checklist" };
 const CARDS: Shown[] = [
+  { id: "design-cad-parts", w: 640, h: 440, ...UNIT, label: "A title and what it is, on the model. Its parts are named down the sides, in the tone its checklist puts them; the pill says how many fail. Press a part, or its name, to pick it: go to it, show it alone, or hide it.", view: { labels: true, rules: true }, hand: { part: "pf1004" } },
+  { id: "design-cad-apart", w: 640, h: 440, ...UNIT, label: "Pulled apart with the slider, each part out from the middle by as far as it stands from it. The camera at the end of the line makes a picture that knows its parts.", view: { labels: true, apart: 0.7 }, hand: { open: "parts" }, cam: { yaw: -0.5, pitch: 0.3 } },
+  { id: "design-cad-measure", w: 480, h: 340, label: "Measured between two points: it takes a corner within reach of the pointer, and says the length along each axis.", hand: { open: "measure", rule: [[-42, 0, 8], [42, 0, 8]] }, cam: { ...ISO }, subtitle: "Turned from 6061, 84 mm flange" },
   { id: "design-cad-560", w: 560, h: 340, paper: "yellow", label: "Read the file type, size and triangle count in the viewer. Choose how the part is drawn and the colour of its paper at the lower right." },
   { id: "design-cad-cut", w: 400, h: 300, paper: "blue", label: "A cut across X at 400 px. Drag the slider to move the cut or turn the part to inspect the hatched face.", cut: { axis: "x", at: 0.5, flip: false, fill: true }, cam: { yaw: -0.95, pitch: 0.4 }, hand: { open: "cut" } },
   { id: "design-cad-note", w: 400, h: 300, label: "Drawn on. The pen's line: draw, write at a point, move, rub out, turn; four inks. A stroke lies on the part and goes behind it as it turns; everyone on the grid sees it", notes: NOTES, cam: { ...ISO }, hand: { open: "note" } },
@@ -99,11 +112,12 @@ const CARDS: Shown[] = [
 ];
 
 function Card({ s, model }: { s: Shown; model: Model }) {
-  const panel = useMemo(() => ({ id: s.id, name: "Rim hub.step", panel: "file", url: "/foundation.svg", mime: "model/step", ports: [], sectionId: "", x: 0, y: 0, w: s.w, h: s.h, float: false }) as unknown as PanelMeta, [s]);
+  const panel = useMemo(() => ({ id: s.id, name: s.name ?? "Rim hub.step", subtitle: s.subtitle, panel: "file", url: "/foundation.svg", mime: "model/step", ports: [], sectionId: "", x: 0, y: 0, w: s.w, h: s.h, float: false }) as unknown as PanelMeta, [s]);
   // the specimen is always the specimen: what was done to it last time isn't kept
   useMemo(() => {
-    setCadView(s.id, { cam: { ...HOME, ...s.cam }, up: null, cut: s.cut ?? null, notesOff: false });
-    setCadHand(s.id, { open: null, ...s.hand });
+    setCadView(s.id, { cam: { ...HOME, ...s.cam }, up: null, cut: s.cut ?? null, notesOff: false, apart: 0, hidden: [], labels: false, rules: false, ...s.view });
+    setCadHand(s.id, { open: null, part: null, only: null, motion: null, rule: [], ...s.hand });
+    if (s.unit) holdCadRules(s.id, { from: ["UL rules and tests"], lit: modelRules([{ items: DEMO_FLOW, arrived: checkRowsFrom(DEMO_PARTS), by: "Part" }]) });
     setCadLook(s.id, s.look ?? "cad");
     holdCadNotes(s.id, s.notes ?? []);
   }, [s]);
@@ -114,7 +128,7 @@ function Card({ s, model }: { s: Shown; model: Model }) {
     <div ref={ref} className="oncall-cell is-file-demo" style={{ width: "fit-content" }} data-cad-demo={s.id}>
       <div className="frame-anchor chrome-bar chrome-demo oncall-static bar-rise has-tray" data-cad-paper={value} style={{ width: s.w }}>
         <div className="frame-card panel-card kind-file ctx-active">
-          <CardBar title="Rim hub" grip={false} />
+          <CardBar title={cadTitle(panel.name)} grip={false} />
           <CardPill full={<CardButton className="fs-open" label="Full screen"><ExpandGlyph /></CardButton>}>
             <FileToolsButton open />
             <CardMore />
@@ -149,7 +163,7 @@ function LookStill({ look, label, model }: { look: CadLook; label: string; model
 
 export function CadLooksDemo() {
   // a part is in one scene at a time: each specimen has its own
-  const parts = useMemo(() => CARDS.map(() => hub()), []);
+  const parts = useMemo(() => CARDS.map((c) => (c.unit ? oduModel() : hub())), []);
   const looks = useMemo(() => CAD_LOOKS.map(() => hub()), []);
   return (
     <div className="adapt-row" data-cad-looks>

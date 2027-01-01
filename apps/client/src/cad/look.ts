@@ -7,6 +7,10 @@
  */
 
 import { useSyncExternalStore } from "react";
+import type { PartTone } from "@foundation/protocol";
+
+/** the token a part is drawn in for how it stands on its checklists */
+export const TONE_TOKEN: Record<PartTone, string> = { fail: "--color-bad", pass: "--color-ok", open: "--color-warn" };
 
 /** CAD: shaded with its feature edges in ink (the default, as a CAD package draws it); the others as named */
 export type CadLook = "cad" | "shaded" | "lines" | "xray";
@@ -23,6 +27,9 @@ export interface CadFacts {
   size: { x: number; y: number; z: number };
   units: "mm" | "as exported";
   triangles: number;
+  /** how many parts a person would count in it (assembly.ts), and whether its file carries a motion to play */
+  parts?: number;
+  moves?: boolean;
 }
 
 /** which way a part stands when nobody has said: CAD's z, or a mesh's y */

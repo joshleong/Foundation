@@ -525,9 +525,10 @@ for (const scheme of ["light", "dark"] as const) {
     const p = await c.newPage();
     await p.goto("/#/design");
     const demo = p.locator("[data-cad-looks]");
+    await expect(demo.locator("[data-cad-demo]")).toHaveCount(9, { timeout: 60_000 });
     // each specimen is drawn as it comes near the screen
     for (const cell of await demo.locator("[data-cad-demo], .is-look-demo").all()) await cell.scrollIntoViewIfNeeded();
-    await expect(demo.locator(".cad-stage img")).toHaveCount(10, { timeout: 60_000 });
+    await expect(demo.locator(".cad-stage img")).toHaveCount(13, { timeout: 60_000 });
     await settle(p, 1200);
     for (const cell of await demo.locator("[data-cad-demo]").all()) {
       await cell.scrollIntoViewIfNeeded();

@@ -932,3 +932,403 @@ body.is-connecting .cad-gizmo {
     margin: 0 var(--space-2);
   }
 }
+
+/* ---------- the title and what it is, on the model (CadTitle.tsx) ---------- */
+
+.cad-title {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-start: var(--space-3);
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  max-width: calc(100% - 112px);
+  pointer-events: none;
+}
+.cad-title :is(.cad-title-name, .cad-title-sub) {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: 1px var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: none;
+  color: var(--cad-print);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cad-title .cad-title-name {
+  font: 600 var(--text-16) / 1.25 var(--font-display);
+}
+.cad-title .cad-title-sub {
+  color: color-mix(in srgb, var(--cad-print) 72%, transparent);
+  font: 500 var(--text-12) / 1.35 var(--font-sans);
+}
+.cad-title :is(button, input) {
+  pointer-events: auto;
+}
+.cad-title button {
+  cursor: text;
+}
+.cad-title input {
+  width: min(300px, 70cqw);
+  background: color-mix(in srgb, var(--cad-print) 8%, var(--cad-paper));
+}
+/* an empty subtitle asks only on the card in hand */
+.cad-title .is-empty {
+  display: none;
+  opacity: 0.8;
+}
+:is(.frame-card.ctx-active, .cad-view.is-full) .cad-title .is-empty {
+  display: block;
+}
+@media (hover: hover) {
+  .cad-title button:hover {
+    background: color-mix(in srgb, var(--cad-print) 8%, transparent);
+  }
+}
+.cad-title :is(button, input):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+.cad-title > .cad-details {
+  position: static;
+  max-width: 100%;
+  padding-inline: var(--space-2);
+}
+@container cad (max-height: 170px) {
+  .cad-title > .cad-title-sub {
+    display: none;
+  }
+}
+@container cad (min-width: 900px) {
+  .cad-title {
+    inset-block-start: var(--space-5);
+    inset-inline-start: var(--space-5);
+    max-width: 50%;
+  }
+  .cad-title .cad-title-name {
+    font-size: var(--text-24);
+  }
+  .cad-title .cad-title-sub {
+    font-size: var(--text-14);
+  }
+}
+
+/* ---------- what stands on its checklists ---------- */
+
+:is(.cad-stage, .file-tray) [data-tone="fail"] { --tone: var(--color-bad); }
+:is(.cad-stage, .file-tray) [data-tone="open"] { --tone: var(--color-warn); }
+:is(.cad-stage, .file-tray) [data-tone="pass"] { --tone: var(--color-ok); }
+.cad-rules {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 20px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tone, var(--cad-print)) 14%, transparent);
+  color: var(--cad-print);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.cad-rules i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone, var(--cad-print));
+}
+.cad-rules[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tone, var(--cad-print)) 30%, transparent);
+}
+.cad-rules:focus-visible {
+  outline: var(--focus-ring);
+}
+
+/* ---------- the parts' names down the sides (CadParts.tsx CadLabels) ---------- */
+
+.cad-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cad-labels svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.cad-labels path {
+  fill: none;
+  stroke: var(--tone, var(--cad-print));
+  stroke-width: 1;
+}
+.cad-labels path.is-rim {
+  stroke: var(--cad-paper);
+  stroke-width: 3;
+  opacity: 0.7;
+}
+.cad-labels circle {
+  fill: var(--tone, var(--cad-print));
+  stroke: var(--cad-paper);
+  stroke-width: 1.5;
+}
+.cad-label {
+  position: absolute;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: color-mix(in srgb, var(--cad-paper) 82%, transparent);
+  color: var(--cad-print);
+  font: 500 var(--text-12) / 22px var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.cad-label b { font-weight: 600; }
+.cad-label span {
+  margin-inline-start: var(--space-2);
+  color: color-mix(in srgb, var(--tone) 70%, var(--cad-print));
+}
+.cad-label[aria-pressed="true"] { box-shadow: var(--pick-ring); }
+@media (hover: hover) {
+  .cad-label:hover { background: color-mix(in srgb, var(--cad-print) 10%, var(--cad-paper)); }
+}
+.cad-label:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+
+/* ---------- the part that is picked ---------- */
+
+.cad-part {
+  position: absolute;
+  z-index: var(--z-overlay);
+  inset-block-end: var(--space-3);
+  inset-inline-start: var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-4);
+  max-width: calc(100% - 2 * var(--space-3));
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.35 var(--font-sans);
+  cursor: default;
+}
+.cad-part > b {
+  text-align: start;
+  overflow: hidden;
+  font-size: var(--text-14);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cad-part-size {
+  grid-column: 1;
+  color: var(--color-mist);
+  font-variant-numeric: tabular-nums;
+}
+.cad-part-rule {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.cad-part-rule i,
+.cad-list-part i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone, var(--color-line));
+}
+.cad-part-acts {
+  grid-area: 1 / 2 / span 2;
+  display: flex;
+}
+.cad-part-acts button,
+.cad-list-eye {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-mist);
+  cursor: pointer;
+}
+.cad-part-acts [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-pulse) 16%, transparent);
+  color: var(--color-pulse);
+}
+:is(.cad-part-acts, .cad-list-eye) svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (hover: hover) {
+  :is(.cad-part-acts button, .cad-list-eye, .cad-list-part):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  }
+}
+:is(.cad-part-acts button, .cad-list-eye, .cad-list-part):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+}
+
+/* ---------- full screen: the specs and the list of parts, down the left ---------- */
+
+.cad-side {
+  position: absolute;
+  inset: calc(var(--space-5) + 76px) auto var(--space-5) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 232px;
+  pointer-events: none;
+}
+.cad-side > .cad-specs {
+  position: static;
+  flex: none;
+}
+.cad-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-2);
+  overflow-y: auto;
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
+  color: var(--color-frost);
+  list-style: none;
+  pointer-events: auto;
+  cursor: default;
+}
+.cad-list li {
+  display: flex;
+  align-items: center;
+}
+.cad-list li[data-off] .cad-list-part { opacity: 0.5; }
+.cad-list-part {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: none;
+  color: inherit;
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  text-align: start;
+  cursor: pointer;
+}
+.cad-list-part span {
+  overflow: hidden;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cad-list-part em {
+  color: var(--color-dim);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.cad-list-part[aria-pressed="true"] { background: color-mix(in srgb, var(--color-pulse) 14%, transparent); }
+
+/* ---------- a length read between two points ---------- */
+
+.cad-stage.is-measure { cursor: crosshair; }
+.cad-point,
+.cad-length {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.cad-point {
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-raise);
+  border-radius: 50%;
+  background: var(--color-pulse);
+}
+.cad-length {
+  margin: -30px 0 0 8px;
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+  font: 600 var(--text-12) / 1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.is-measure .cad-lengths {
+  display: inline-flex;
+  gap: var(--space-3);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.is-measure .cad-lengths i {
+  padding-bottom: 1px;
+  border-bottom: 1.5px solid var(--axis);
+  font-style: normal;
+}
+/* with Parts and Measure beside the looks, the papers are one button sooner, then those two drop their names */
+@container tray (max-width: 640px) {
+  .tray-tools:has(> .is-roomy) .cad-papers { display: none; }
+  .tray-tools:has(> .is-roomy) .cad-paper-compact { display: flex; }
+}
+@container tray (max-width: 560px) {
+  .file-tray .tray-tools > :is(.is-roomy, [data-cad-act="parts"], [data-cad-act="play"]) > b { display: none; }
+}
+/* a card at its own width has Measure; a count of notes, a refresh or a motion takes its place there, and full screen has it */
+/* the four looks stay beside Measure by closing the gaps, and beside Parts as well they are one button */
+@container tray (max-width: 430px) {
+  .tray-tools:has(> .is-roomy) { gap: 0; }
+  .tray-tools:has(> .is-roomy) > .tray-sep { display: none; }
+  .tray-tools:has(> [data-cad-act="parts"]) .tray-looks { display: none; }
+  .tray-tools:has(> [data-cad-act="parts"]) .is-look-next { display: inline-flex; }
+}
+@container tray (max-width: 320px) {
+  .tray-tools:has(.tray-count, .cad-feed-refresh, [data-cad-act="play"]) > .is-roomy { display: none; }
+}
+@container tray (max-width: 246px) {
+  .tray-tools > .is-roomy { display: none; }
+}
+/* the title is on the model, so the bar over it doesn't say it again (it still takes a new name) */
+.frame-anchor:not(.is-folded) > .frame-card:has(.cad-title) > .frame-header > .frame-title:not(.frame-rename) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+/* a narrow model keeps its room: no line asking for a subtitle it has not got */
+@container cad (max-width: 336px) {
+  :is(.frame-card.ctx-active, .cad-view) .cad-title .is-empty { display: none; }
+}

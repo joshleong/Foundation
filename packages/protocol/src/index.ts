@@ -24,6 +24,7 @@ import { describeVector, vectorNodesOf, type VectorArt, type VectorShapes } from
 import { readCutFrom, type CutFrom } from "./picturecut.ts";
 import { isLoopCard, pageLoopFrom, type PageLoop } from "./loops.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
+import type { PartsPicture } from "./cadparts.ts";
 import { cityAge, readCity, type CityEntry } from "./cities.ts";
 import type { MachineHosted } from "./hosted.ts";
 import type { GridPlace, ModePlaces, SectionLayout } from "./layout.ts";
@@ -56,6 +57,7 @@ export * from "./factorytwin.ts";
 export * from "./vision.ts";
 export * from "./reviews.ts";
 export * from "./checklists.ts";
+export * from "./cadparts.ts";
 export * from "./cities.ts";
 export * from "./towns.ts";
 export * from "./townstoreys.ts";
@@ -644,6 +646,10 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   tool?: ToolDoc;
   /** a "checklist" card's source (checklists.ts); its items are in the board's `checklists` map */
   checks?: ChecklistDoc;
+  /** a line under a CAD card's title: what the model is (cadparts.ts) */
+  subtitle?: string;
+  /** a picture made of a CAD card: which parts show in it, and where (cadparts.ts); read through `partsPictureFrom` */
+  picture?: PartsPicture;
   /** a "review" card's film (reviews.ts); its notes are in the board's `reviews` map */
   review?: ReviewDoc;
   /** connector id for panel === "connector" */

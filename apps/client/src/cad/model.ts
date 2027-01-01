@@ -129,7 +129,7 @@ export function dress(model: Model, look: Look, dark: boolean) {
   const width = (model.size.length() / 2) * 0.006;
   const meshes: THREE.Mesh[] = [];
   model.object.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh && !o.userData.isHull) meshes.push(o as THREE.Mesh);
+    if ((o as THREE.Mesh).isMesh && !o.userData.isHull && !o.userData.counts) meshes.push(o as THREE.Mesh);
   });
   for (const mesh of meshes) {
     const base = (mesh.userData.base ??= mesh.material) as THREE.Material | THREE.Material[];
@@ -183,6 +183,8 @@ export interface Model {
   /** its box in the file's own coordinates, and the ball round it: what a view and a cut are measured on */
   box: Box;
   ball: Ball;
+  /** the motions its file carries (a GLB's clips) */
+  clips?: THREE.AnimationClip[];
 }
 
 /** a loaded part as a card keeps it (call before it is put in a scene: its box is the file's) */
@@ -230,7 +232,9 @@ export async function loadModel(name: string, bytes: Uint8Array): Promise<Model>
     }
     case ".glb": {
       const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
-      return measure((await new GLTFLoader().parseAsync(buf(bytes), "")).scene, "as exported");
+      const read = await new GLTFLoader().parseAsync(buf(bytes), "");
+      const m = measure(read.scene, "as exported");
+      return read.animations.length ? { ...m, clips: read.animations } : m;
     }
     default:
       throw new Error(`No 3D preview for ${ext || "this file"}.`);

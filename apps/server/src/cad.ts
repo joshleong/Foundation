@@ -6,7 +6,7 @@
  * (Exact B-rep work stays in Vision's OpenCascade path.)
  */
 
-import { readFile } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { config } from "./config.ts";
 import { one } from "./db.ts";
@@ -50,6 +50,39 @@ export function stepSummary(text: string): CadSummary {
     ? `${r(bbox.size[0])} × ${r(bbox.size[1])} × ${r(bbox.size[2])} ${unit} · ${faces || "no"} faces`
     : `${faces} faces · no geometry points found`;
   return { format: "STEP", unit, bbox, points, faces, products: [...new Set(products)].slice(0, 12), note };
+}
+
+/** the most part names an agent is told, and the most of a file's index that is read for them */
+const NAMES = 400;
+const INDEX = 16 * 1024 * 1024;
+
+/** the names of a GLB's nodes that are drawn, or hold what is: its index is the first chunk (glTF 2.0 §4.4) */
+export function glbNames(buf: Buffer): string[] {
+  if (buf.length < 20 || buf.toString("latin1", 0, 4) !== "glTF" || buf.toString("latin1", 16, 20) !== "JSON") return [];
+  const end = 20 + buf.readUInt32LE(12);
+  if (end > buf.length) return [];
+  try {
+    const { nodes } = JSON.parse(buf.toString("utf8", 20, end)) as { nodes?: Array<{ name?: unknown; mesh?: unknown }> };
+    return Array.isArray(nodes) ? nodes.filter((n) => n && n.mesh !== undefined).map((n) => String(n.name ?? "").trim().slice(0, 120)).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** the parts a model's file names, without drawing it: a GLB's, or a STEP's products; none for the kinds that name none */
+export async function partNamesForFile(fileId: string): Promise<string[]> {
+  const row = one<FileRow>("select * from files where id = ?", fileId);
+  if (!row || !/\.(step|stp|glb)$/i.test(row.name)) return [];
+  const glb = /\.glb$/i.test(row.name);
+  const f = await open(join(config.dataDir, "files", row.sha256));
+  try {
+    const buf = Buffer.alloc(Math.min((await f.stat()).size, glb ? INDEX : 64 * 1024 * 1024));
+    await f.read(buf, 0, buf.length, 0);
+    const names = glb ? glbNames(buf) : [...buf.toString("latin1").matchAll(/PRODUCT\s*\(\s*'([^']*)'/g)].map((m) => m[1].trim().slice(0, 120)).filter(Boolean);
+    return [...new Set(names)].slice(0, NAMES);
+  } finally {
+    await f.close();
+  }
 }
 
 export async function cadSummaryForFile(fileId: string): Promise<CadSummary | null> {

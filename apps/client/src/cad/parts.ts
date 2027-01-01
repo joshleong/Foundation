@@ -14,10 +14,10 @@ import { partGrey, type Model } from "./model";
 import type { PartBody } from "./partBodies";
 import { tokenColor } from "./stage";
 import type { Vec3 } from "./camera";
+import { TONE_TOKEN } from "./look";
 
 /** how a body is drawn: in a tone, plain (nothing picked) or a ghost (something else is) */
 export type BodyLook = PartTone | "plain" | "ghost";
-export const TONE_TOKEN: Record<PartTone, string> = { fail: "--color-bad", pass: "--color-ok", open: "--color-warn" };
 
 const FOV = 28;
 /** how dark a body's edges are drawn in each look */
