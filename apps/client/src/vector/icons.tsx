@@ -2,12 +2,9 @@
 import type { VectorNode } from "@foundation/protocol";
 
 export const ICONS = {
-  // tools and kinds of shape
-  pick: "M4 2.5 13 8 8.8 9 6.6 13z",
-  pen: "M3 13l1-4 6.5-6.5 3 3L7 12zM9 4l3 3",
+  // kinds of shape
   rect: "M3 4h10v8H3z",
   ellipse: "M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3z",
-  line: "M3 13 13 3",
   text: "M3.5 4.5v-1h9v1M8 3.5v9M6.5 12.5h3",
   frame: "M5 2v12M11 2v12M2 5h12M2 11h12",
   image: "M2.5 3.5h11v9h-11zM2.5 11l3.5-3.5 3 3 2-2 2.5 2.5M10.5 6h.01",
@@ -32,7 +29,6 @@ export const ICONS = {
   ratio: "M6.5 9.5l3-3M7 5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.7M9 11l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.3",
   corner: "M3 13V7a4 4 0 0 1 4-4h6",
   corners: "M2.5 6V5A2.5 2.5 0 0 1 5 2.5h1M10 2.5h1A2.5 2.5 0 0 1 13.5 5v1M13.5 10v1a2.5 2.5 0 0 1-2.5 2.5h-1M6 13.5H5A2.5 2.5 0 0 1 2.5 11v-1",
-  clip: "M4.5 1.5v10h10M1.5 4.5h10v10",
   blend: "M6 2.8a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4zM10 4.8a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4z",
   laser: "M8 1.5v7M5.5 1.5h5M8 11.2v.01M4.8 9.2 3.4 7.8M11.2 9.2l1.4-1.4M2.5 13.5h3.2M10.3 13.5h3.2",
   shadow: "M2.5 2.5h8v8h-8zM12.5 5.5h1v8h-8v-1",

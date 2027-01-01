@@ -13,7 +13,7 @@ import {
 import { BackToGrid } from "../components/BackToGrid";
 import { closeContextMenu, contextMenuOpen, openContextMenu } from "../components/ContextMenu";
 import { uploadFile } from "../lib/api";
-import { keys } from "../lib/keys";
+import { IS_MAC, keys } from "../lib/keys";
 import { useWayBack } from "../lib/wayBack";
 import { useStoreSlice } from "../state/slices";
 import { updatePanel, type PanelMeta } from "../state/store";
@@ -414,7 +414,8 @@ function VectorEditor({ card }: { card: PanelMeta }) {
   };
   const stagePress = (e: Press<HTMLDivElement>) => {
     if (e.button === 1 || (e.button === 0 && e.altKey && tool === "pick" && !(e.target as Element).closest("[data-shape]"))) return pan(e);
-    if (e.button !== 0) return;
+    // on a Mac, Ctrl and a press is a right press
+    if (e.button !== 0 || (IS_MAC && e.ctrlKey)) return;
     if (typing && !space.current && (e.target as Element).closest("[data-vector-words]")) return wordsPress(e);
     // what was being typed is done, and the keyboard is the editor's
     endTyping();
