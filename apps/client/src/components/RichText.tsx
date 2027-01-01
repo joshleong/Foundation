@@ -39,9 +39,11 @@ import { focusBeforeMenu, openContextMenu, type MenuItem } from "./ContextMenu";
 import { cardMenuItems } from "./cardMenu";
 import { cardPastesInWords } from "../lib/cardClipboard";
 import { changeEnd, looseSpaces, mapCaret } from "../lib/caret";
-import { formatKey, IS_MAC, keys } from "../lib/keys";
+import { formatKey, IS_MAC, keys, lineKey } from "../lib/keys";
 import { renderNote } from "../notes/blocks";
-import { NoteBlocks } from "../notes/BlockUi";
+import { askBlocks, NoteBlocks } from "../notes/BlockUi";
+import { OWN_STEP } from "../notes/findWords";
+import { openInsertMenu } from "../notes/insertMenu";
 import { openExternal } from "../utils/media";
 import { escapeText } from "../utils/markdown";
 import { useFullscreenCard } from "./Fullscreen";
@@ -441,6 +443,8 @@ export function richCommand(cmd: string, value?: string): void {
   else ex(cmd, value);
 }
 
+const MAKES_BLOCK = new Set(["formatBlock", "quote", "codeBlock", "checklist", "insertUnorderedList", "insertOrderedList", "divider"]);
+
 /** what each text size is called */
 export const SIZE_NAMES: Record<NoteSize, string> = { s: "Small", m: "Normal", l: "Large", xl: "Extra large", xxl: "Huge" };
 
@@ -449,7 +453,7 @@ export const SIZE_NAMES: Record<NoteSize, string> = { s: "Small", m: "Normal", l
  * With `size` it carries the text size: the whole note's, a step smaller or
  * larger (markdown has no sizes of its own, so it is the card's, not a word's).
  */
-export function RichToolbar({ marks, size, onCommand, onLink, onSize, onEmoji, onEmojiAway, onImage, linkAsk = 0, emojiAsk = 0 }: { marks: Marks; size?: NoteSize; onCommand?: (cmd: string, value?: string) => void; /** kept for older callers: a style is a command now (BLOCK_KINDS) */ onStyle?: (s: Style) => void; /** with it, the bar has a Picture button: a picture from this computer goes in at the caret */ onImage?: () => void; onLink?: (url: string) => void; onSize?: (s: NoteSize) => void; /** with it, the bar has an Emoji button: the picked one goes in at the caret */ onEmoji?: (char: string) => void; /** the picker was put away with Esc (the caret goes back to the words) */ onEmojiAway?: () => void; /** bumped to open the link field (the right-click menu's Link…) */ linkAsk?: number; /** bumped to open the emoji picker (the right-click menu's Emoji…) */ emojiAsk?: number }) {
+export function RichToolbar({ marks, size, onCommand, onLink, onSize, onEmoji, onEmojiAway, onImage, steps, onStep, onIndent, onInsert, linkAsk = 0, emojiAsk = 0 }: { /** a page's ribbon has the room for these (notes/NoteFrame.tsx): a step back and forward, a list item in and out, and what can be put in */ steps?: { undo: boolean; redo: boolean }; onStep?: (redo: boolean) => void; onIndent?: (by: 1 | -1) => void; onInsert?: (at: HTMLElement) => void; marks: Marks; size?: NoteSize; onCommand?: (cmd: string, value?: string) => void; /** kept for older callers: a style is a command now (BLOCK_KINDS) */ onStyle?: (s: Style) => void; /** with it, the bar has a Picture button: a picture from this computer goes in at the caret */ onImage?: () => void; onLink?: (url: string) => void; onSize?: (s: NoteSize) => void; /** with it, the bar has an Emoji button: the picked one goes in at the caret */ onEmoji?: (char: string) => void; /** the picker was put away with Esc (the caret goes back to the words) */ onEmojiAway?: () => void; /** bumped to open the link field (the right-click menu's Link…) */ linkAsk?: number; /** bumped to open the emoji picker (the right-click menu's Emoji…) */ emojiAsk?: number }) {
   const [linking, setLinking] = useState(false);
   /** the Emoji button the picker hangs from, while it shows */
   const [emojiAt, setEmojiAt] = useState<HTMLElement | null>(null);
@@ -494,7 +498,19 @@ export function RichToolbar({ marks, size, onCommand, onLink, onSize, onEmoji, o
       </button>
     );
   };
+  const tool = (name: string, glyph: React.ReactNode, act: (at: HTMLElement) => void, off = false, kbd?: string) => (
+    <button type="button" className="rich-btn" aria-label={name} data-tip={name} data-kbd={kbd} disabled={off} onMouseDown={(e) => e.preventDefault()} onClick={(e) => act(e.currentTarget)}>
+      {glyph}
+    </button>
+  );
   const items: FormatItem[] = [
+    ...(onStep
+      ? [
+          { key: "undo", node: tool("Undo", <StepGlyph />, () => onStep(false), !steps?.undo, keys("mod+Z")) },
+          { key: "redo", node: tool("Redo", <StepGlyph redo />, () => onStep(true), !steps?.redo, keys(IS_MAC ? "shift+mod+Z" : "mod+Y")) },
+          { key: "sep0", sep: true as const, node: <span className="rich-sep" /> },
+        ]
+      : []),
     { key: "style", node: <BlockPicker current={blockOf(marks)} onPick={(k) => onCommand?.(...k.cmd)} /> },
     ...(size
       ? [
@@ -518,6 +534,25 @@ export function RichToolbar({ marks, size, onCommand, onLink, onSize, onEmoji, o
     { key: "ul", node: btn("insertUnorderedList", <ListGlyph />, "Bulleted list", marks.ul) },
     { key: "ol", node: btn("insertOrderedList", <ListGlyph numbered />, "Numbered list", marks.ol) },
     { key: "todo", node: btn("checklist", <ChecklistGlyph />, "Checklist", !!marks.todo) },
+    ...(onIndent
+      ? [
+          { key: "outdent", node: tool("A level out", <IndentGlyph out />, () => onIndent(-1), !(marks.ul || marks.ol || marks.todo), keys("shift+Tab")) },
+          { key: "indent", node: tool("A level in", <IndentGlyph />, () => onIndent(1), !(marks.ul || marks.ol || marks.todo), "Tab") },
+        ]
+      : []),
+    ...(onInsert
+      ? [
+          { key: "sep4", sep: true as const, node: <span className="rich-sep" /> },
+          {
+            key: "insert",
+            node: (
+              <button type="button" className="rich-btn is-word" aria-haspopup="menu" data-tip="Put in a table, a callout, a page…" onMouseDown={(e) => e.preventDefault()} onClick={(e) => onInsert(e.currentTarget)} data-note-insert>
+                + Insert
+              </button>
+            ),
+          },
+        ]
+      : []),
     { key: "sep3", sep: true, node: <span className="rich-sep" /> },
     { key: "strike", node: btn("strikeThrough", <s>S</s>, "Strikethrough", marks.strike) },
     { key: "code", node: btn("inlineCode", <CodeGlyph />, "Code: the selected words in mono", !!marks.code) },
@@ -761,6 +796,20 @@ function QuoteGlyph() {
     </svg>
   );
 }
+function StepGlyph({ redo = false }: { redo?: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke} style={redo ? { transform: "scaleX(-1)" } : undefined}>
+      <path d="M5 2.4L2.2 5.2 5 8M2.4 5.2h5.4a3.3 3.3 0 0 1 0 6.6H5.4" />
+    </svg>
+  );
+}
+function IndentGlyph({ out = false }: { out?: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
+      <path d={`M1.8 2.6h10.4M6.6 5.6h5.6M6.6 8.4h5.6M1.8 11.4h10.4${out ? "M4 5.2L2 7l2 1.8" : "M2 5.2L4 7 2 8.8"}`} />
+    </svg>
+  );
+}
 function LinkGlyph() {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
@@ -855,13 +904,19 @@ export function writeInNote(card: Element | null | undefined, at?: { clientX: nu
   return true;
 }
 
-export function RichNote({ note, words, page, selected = false }: { note: NoteMeta; /** its card is the selected one: its formatting is out before a caret is in it */ selected?: boolean; /** a card showing a note page (docs/notes.md): its words are the page's, written to the page's board */ words?: { text: string; write(md: string): void; history(): UndoManager | null; readOnly: boolean }; /** this is a note page's body (a page block made in it goes inside it) */ page?: string | null }) {
+export function RichNote({ note, words, page, ribbon, selected = false }: { note: NoteMeta; /** full size, where its tools go: the ribbon over the page (null until it is drawn) */ ribbon?: HTMLElement | null; /** its card is the selected one: its formatting is out before a caret is in it */ selected?: boolean; /** a card showing a note page (docs/notes.md): its words are the page's, written to the page's board */ words?: { text: string; write(md: string): void; history(): UndoManager | null; readOnly: boolean }; /** this is a note page's body (a page block made in it goes inside it) */ page?: string | null }) {
   const text = words ? words.text : note.text;
   const el = useRef<HTMLDivElement>(null);
   const wordsRef = useRef(words);
   wordsRef.current = words;
   /** the surface, once drawn, for the blocks beside it (notes/BlockUi.tsx) */
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+  // one function for good: a new one on each render would let go of the surface and take it again every time, and what
+  // listens to it (NoteBlocks) would miss the very event that caused the render
+  const hold = useCallback((n: HTMLDivElement | null) => {
+    el.current = n;
+    setSurface(n);
+  }, []);
   useInk(surface);
   /** the markdown the surface shows: what we last wrote, or last drew */
   const shown = useRef<string | null>(null);
@@ -882,6 +937,7 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
   const [marks, setMarks] = useState<Marks>(NO_MARKS);
   const [linkAsk, setLinkAsk] = useState(0);
   const [emojiAsk, setEmojiAsk] = useState(0);
+  const [steps, setSteps] = useState({ undo: false, redo: false });
   const canWrite = getUi().role !== "viewer" && !words?.readOnly;
   /** the card the toolbar is drawn into, under its foot (outside the body, which clips); none: in place, as before */
   const [card, setCard] = useState<HTMLElement | null>(null);
@@ -894,7 +950,7 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
   const held = !FLOWFORM && canWrite && !!card && !expanded;
   /** the press on its way is a finger's: a tap writes, as it did (a finger does not pick a card up by its face) */
   const byTouch = useRef(false);
-  const barShown = canWrite && (expanded || ((focused || selected) && barOpen));
+  const barShown = canWrite && ribbon !== null && (expanded || ((focused || selected) && barOpen));
   /** where the caret was in the text, for a toolbar control that takes the focus (the style picker, the link field) */
   const range = useRef<Range | null>(null);
   const restore = () => {
@@ -956,6 +1012,12 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
 
   /** the words' history; asked for as the writing starts, so it holds all of it */
   const history = useCallback(() => (wordsRef.current ? wordsRef.current.history() : (activeBoard()?.noteUndoManager(note.id) ?? null)), [note.id]);
+  /** a change made by a tool is a step of its own: undo takes it back and leaves the words typed just before it */
+  const commitStep = useCallback(() => {
+    history()?.stopCapturing();
+    commit();
+    history()?.stopCapturing();
+  }, [commit, history]);
   /** a step back, or forward again: the words change under the surface, and it is drawn anew from them */
   const stepBack = useCallback(
     (redo: boolean) => {
@@ -965,6 +1027,14 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
     },
     [commit, history],
   );
+  // what the ribbon's Undo and Redo can do now: every change of the words, ours or a step, comes by here
+  useEffect(() => {
+    if (!ribbon) return;
+    const h = history();
+    const undo = !!h?.undoStack.length;
+    const redo = !!h?.redoStack.length;
+    setSteps((s) => (s.undo === undo && s.redo === redo ? s : { undo, redo }));
+  }, [ribbon, history, text, focused]);
   // Undo and Redo from the app's or the browser's menu come as input events, not keys. The browser's own history never
   // runs on the words: from a field with nothing left to undo it would go on to take back a note's
   useEffect(() => {
@@ -974,9 +1044,15 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
       e.preventDefault();
       if (document.activeElement === surface) stepBack(e.inputType === "historyRedo");
     };
+    // what else writes here as if typed (find and replace) says where its step begins and ends
+    const apart = () => history()?.stopCapturing();
     surface.addEventListener("beforeinput", before);
-    return () => surface.removeEventListener("beforeinput", before);
-  }, [surface, stepBack]);
+    surface.addEventListener(OWN_STEP, apart);
+    return () => {
+      surface.removeEventListener("beforeinput", before);
+      surface.removeEventListener(OWN_STEP, apart);
+    };
+  }, [surface, stepBack, history]);
 
   useEffect(() => {
     if (!focused) return;
@@ -1011,12 +1087,14 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
       if (!el.current) return;
       // a key is pressed with the selection as it is now; a toolbar press has taken it away, so it's put back
       if (!live) restore();
+      // a table's cell holds a line of words: what makes a block of them has nowhere to go
+      if (MAKES_BLOCK.has(cmd) && caretIn(".md-table")) return toast("A table's cell holds words: bold, links and code, not headings or lists", "warn");
       richCommand(cmd, value);
-      commit();
+      commitStep();
       setMarks(readMarks());
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [commit],
+    [commitStep],
   );
 
   /**
@@ -1180,10 +1258,7 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
   return (
     <>
       <div
-        ref={(n) => {
-          el.current = n;
-          if (n !== surface) setSurface(n);
-        }}
+        ref={hold}
         className={`note-rendered rich-text${focused ? " is-writing" : ""}`}
         onContextMenu={onContextMenu}
         contentEditable={canWrite && (!held || focused)}
@@ -1257,6 +1332,15 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
             e.preventDefault();
             command(fmtKey, undefined, true);
           }
+          const line = lineKey(e);
+          if (line) {
+            e.preventDefault();
+            if (line === "strike") command("strikeThrough", undefined, true);
+            else {
+              const [cmd, value] = BLOCK_KINDS.find((k) => k.id === line)!.cmd;
+              command(cmd, value, true);
+            }
+          }
           // ⌘⇧V / Ctrl+Shift+V: the paste that follows is the words alone
           if (e.key.toLowerCase() === "v" && (e.metaKey || e.ctrlKey) && !e.altKey) {
             plainPaste.current = e.shiftKey;
@@ -1329,9 +1413,9 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
           } else if (resting && byTouch.current) writeInNote(e.currentTarget.parentElement, e);
         }}
       />
-      <NoteBlocks surface={surface} canWrite={canWrite} commit={commit} page={page} />
+      <NoteBlocks surface={surface} canWrite={canWrite} commit={commitStep} page={page} />
       {barShown && portalTo(
-        card,
+        ribbon ?? card,
         <div
           className={card ? "rich-bar-slot is-under" : "rich-bar-slot"}
           onBlur={(e) => {
@@ -1349,6 +1433,16 @@ export function RichNote({ note, words, page, selected = false }: { note: NoteMe
             linkAsk={linkAsk}
             emojiAsk={emojiAsk}
             onImage={pickPictures}
+            {...(ribbon && {
+              steps,
+              onStep: (redo: boolean) => (restore(), stepBack(redo)),
+              onIndent: (by: 1 | -1) => (restore(), askBlocks(el.current, { indent: by })),
+              onInsert: (at: HTMLElement) =>
+                openInsertMenu(at, (kind) => {
+                  restore();
+                  askBlocks(el.current, { insert: kind });
+                }),
+            })}
             onEmoji={(c) => {
               // in at the caret (or over the selection), kept in the markdown as the character itself
               restore();

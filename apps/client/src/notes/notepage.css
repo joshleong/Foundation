@@ -1,30 +1,27 @@
-/* A note page full size (notes/NotePage.tsx; docs/notes.md): a column of words on the floor's own paper,
-   its title over it, the pages it sits inside and its actions above. Tokens only. */
+/* A note full size (notes/NotePage.tsx, NoteFrame.tsx; docs/notes.md; DESIGN §5). One slim line, one ribbon, then the
+   words on the floor's own paper, and a panel when it is asked for. Tokens only. */
 
 .note-page {
   position: absolute;
   z-index: var(--z-header);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   background: var(--color-void);
   container-type: inline-size;
 }
-.note-page-col {
-  max-width: 780px;
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-6) 96px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-height: 100%;
-}
+
+/* ---------- the line at the top ---------- */
 .note-page-head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: var(--h-pill);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
 }
-.note-page-path { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; flex: 1; }
+.note-page-path { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; flex: 0 1 auto; }
+.note-page-head .note-page-path { flex-wrap: nowrap; }
 .note-page-crumb {
   border: 0;
   background: transparent;
@@ -35,50 +32,209 @@
   border-radius: var(--radius-paper);
   cursor: pointer;
 }
-.note-page-crumb:hover { color: var(--color-frost); background-color: color-mix(in srgb, var(--color-frost) 6%, transparent); }
-.note-page-crumb + .note-page-crumb::before { content: "›"; margin-right: 6px; color: var(--color-dim); }
-.note-page-acts { display: flex; gap: var(--space-2); flex: none; }
-.note-page-acts .f-pill.is-quiet { color: var(--color-mist); }
+.note-page-head .note-page-crumb {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+button.note-page-crumb:hover { color: var(--color-frost); background-color: color-mix(in srgb, var(--color-frost) 6%, transparent); }
+.note-page-crumb:is(.is-root, .is-here) { cursor: default; }
+.note-page-crumb.is-here { color: var(--color-frost); font-weight: 600; }
+.note-page-crumb + .note-page-crumb::before { content: "›"; margin-right: 6px; color: var(--color-dim); font-weight: 400; }
+.note-page-counts {
+  color: var(--color-dim);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.note-page-acts { display: flex; gap: var(--space-1); flex: none; margin-left: auto; }
+:is(.note-page-acts, .note-side-head) .rich-btn {
+  flex: none;
+  min-width: var(--h-pill);
+  height: var(--h-pill);
+}
+
+/* ---------- the ribbon: RichNote puts its tools here (the same line of tools as the sheet's) ---------- */
+.note-ribbon {
+  flex: none;
+  position: relative;
+  z-index: var(--z-menu);
+  min-height: 48px;
+  border-block: 1px solid var(--color-line);
+  background: var(--color-raise);
+}
+.note-ribbon > .rich-bar-slot {
+  position: relative;
+  inset: auto;
+  justify-content: flex-start;
+  padding: 0;
+}
+.note-ribbon > .rich-bar-slot > .rich-bar[role="toolbar"] {
+  width: 100%;
+  height: 48px;
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.note-ribbon .rich-bar .rich-btn {
+  min-width: var(--h-pill);
+  height: var(--h-pill);
+  border-radius: var(--radius-paper);
+}
+
+/* ---------- the page ---------- */
+.note-page-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+.note-page-view {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  position: relative;
+}
+.note-page-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.note-page-col {
+  box-sizing: border-box;
+  max-width: 780px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-6) 96px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.note-page.is-wide .note-page-col { max-width: 1180px; }
 .note-page-title {
+  box-sizing: border-box;
   width: 100%;
   border: 0;
   background: transparent;
   color: var(--color-frost);
-  font-family: var(--font-display);
-  font-size: var(--text-32);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  padding: var(--space-2) 18px 0;
+  font: 650 var(--text-24) / 1.25 var(--font-display);
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  padding: 0 18px;
   outline: none;
 }
 .note-page-title::placeholder { color: var(--color-dim); }
-.note-page-title:focus-visible { box-shadow: inset 0 -2px 0 var(--color-pulse); }
-.note-page-body { flex: 1; min-height: 60vh; }
-.note-page-body .note-rendered { height: auto; min-height: 60vh; overflow: visible; font-size: calc(15px * var(--note-scale, 1)); padding: var(--space-3) 18px; }
-.note-page-body .note-rendered h1 { font-size: calc(26px * var(--note-scale, 1)); }
-.note-page-body .note-rendered h2 { font-size: calc(20px * var(--note-scale, 1)); }
-.note-page-body .note-rendered h3 { font-size: calc(16px * var(--note-scale, 1)); }
-.note-page-body .note-rendered p,
-.note-page-body .note-rendered ul,
-.note-page-body .note-rendered ol,
-.note-page-body .note-rendered .md-callout { max-width: none; }
+.note-page-body { flex: 1; min-height: 40vh; }
+.note-page-body .note-rendered { height: auto; min-height: 40vh; overflow: visible; font-size: calc(15px * var(--note-scale, 1)); padding: var(--space-3) 18px; }
+.note-page-body .note-rendered h1 { font-size: calc(22px * var(--note-scale, 1)); }
+.note-page-body .note-rendered h2 { font-size: calc(18px * var(--note-scale, 1)); }
+.note-page-body .note-rendered h3 { font-size: calc(15px * var(--note-scale, 1)); }
+.note-page-body .note-rendered :is(h1, h2, h3):not(:first-child) { margin-top: 1.5em; }
+.note-page-body .note-rendered :is(p, ul, ol, .md-callout, .md-table) { max-width: none; }
 .note-page-wait { padding: var(--space-4) 18px; color: var(--color-mist); }
 
-@container (max-width: 560px) {
-  .note-page-col { padding: var(--space-4) var(--space-3) 80px; }
-  .note-page-head { flex-wrap: wrap; }
-  .note-page-title { font-size: var(--text-24); }
+/* an empty note: what it can begin as, under the line that waits for words */
+.note-starts {
+  order: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: 18px;
+  color: var(--color-dim);
+  font-size: var(--text-12);
 }
+.note-page-col:has(.note-starts) .note-page-body,
+.note-page-col:has(.note-starts) .note-rendered { flex: none; min-height: 72px; }
+.note-starts > span { margin-right: var(--space-1); }
 
-/* the page is the box: the words draw no ring of their own, and the toolbar rides the window's foot while you write */
+/* the page is the box: the words draw no ring of their own */
 .note-inner.note-page-body { overflow: visible; }
 .note-page-body .rich-text:focus-visible,
-.note-page-body .rich-text.is-writing { box-shadow: none; overflow: visible; }
-.note-page-body .rich-bar-slot {
-  position: sticky;
-  left: auto;
-  right: auto;
-  bottom: var(--space-4);
-  margin-top: var(--space-2);
+.note-page-body .rich-text.is-writing { box-shadow: none; outline-color: transparent; overflow: visible; }
+
+/* ---------- a table in a note, written in place ---------- */
+.note-page-body .note-rendered .md-table { margin-block: var(--space-4); }
+.note-page-body .note-rendered table { width: 100%; font-size: calc(14px * var(--note-scale, 1)); }
+.note-page-body .note-rendered :is(th, td) { padding: 6px 10px; }
+.note-table-tools {
+  position: absolute;
   z-index: var(--z-edge);
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-hover);
+  /* by its right end, where the line above it has the fewest words */
+  transform: translate(-100%, calc(-100% - 2px));
+}
+.note-table-tools .rich-btn { min-width: 28px; height: 26px; }
+
+/* ---------- what is found ---------- */
+.note-page .find-box { top: var(--space-3); right: var(--space-5); }
+::highlight(note-find) { background-color: color-mix(in srgb, var(--color-warn) 30%, transparent); }
+::highlight(note-find-now) { background-color: var(--color-warn); color: var(--color-void); }
+
+/* ---------- the panel ---------- */
+.note-side {
+  flex: none;
+  box-sizing: border-box;
+  width: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-3) var(--space-6);
+  border-left: 1px solid var(--color-line);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+}
+.note-side-head { display: flex; align-items: center; justify-content: space-between; padding-left: var(--space-3); font: 600 var(--text-13) / 1 var(--font-sans); }
+.note-side section { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--color-line); }
+.note-side h3 { margin: 0 0 var(--space-2); padding-left: var(--space-3); font: 600 var(--text-12) / 1.3 var(--font-sans); color: var(--color-mist); }
+.note-side-row {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--color-mist);
+  font: 500 var(--text-13) / 1.3 var(--font-sans);
+  padding: 6px var(--space-3) 6px calc(var(--space-3) + var(--depth, 0) * 14px);
+  cursor: pointer;
+}
+.note-side-row:hover { color: var(--color-frost); background-color: color-mix(in srgb, var(--color-frost) 6%, transparent); }
+.note-side-row.is-on { color: var(--color-frost); font-weight: 600; background-color: var(--color-pulse-dim); }
+.note-side-none { display: block; margin: 0; padding: var(--space-2) var(--space-3); color: var(--color-dim); font-size: var(--text-12); line-height: 1.5; }
+.note-side-done { height: 4px; margin: var(--space-2) var(--space-3); border-radius: 2px; background: var(--color-line); overflow: hidden; }
+.note-side-done > i { display: block; height: 100%; background: var(--color-ok); }
+
+@container (max-width: 760px) {
+  .note-side { position: absolute; inset: 0 0 0 auto; z-index: var(--z-menu); max-width: 88%; box-shadow: var(--shadow-pane); }
+  .note-page-counts { display: none; }
+}
+@container (max-width: 560px) {
+  .note-page-head { padding-inline: var(--space-3); gap: var(--space-2); }
+  .note-page-col { padding: var(--space-5) 0 80px; }
+  .note-page .find-box { left: var(--space-3); right: var(--space-3); }
+  .note-page .find-field { flex: 1; }
+  .note-page.is-grid-note .note-page-path .note-page-crumb:not(:last-child) { display: none; }
+}
+
+/* on the design page it is held still in a box of its own */
+.design-note {
+  position: relative;
+  height: 560px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+  overflow: hidden;
 }

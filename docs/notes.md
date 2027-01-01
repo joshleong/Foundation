@@ -45,14 +45,17 @@ So there is one `NoteDoc`, one markdown `Y.Text`, one editor. A card either *is*
 
 The note's editor stays **one formatted-text surface over markdown** (`RichNote`), extended into a block editor, rather than a second editor beside it (TipTap / ProseMirror would keep the words as an XML tree, not markdown, and fork the primitive). Each top-level element of the surface is a block.
 
-- **Blocks**: text, title / heading / subheading, bulleted, numbered and to-do lists (nested by Tab), quote, callout (note, tip, warning, caution), toggle (its body folds), code, divider, image, link (a bookmark card), and a page (a sub-page, opened in the pane).
+- **Blocks**: text, title / heading / subheading, bulleted, numbered and to-do lists (nested by Tab), quote, callout (note, tip, warning, caution), toggle (its body folds), code, table, divider, image, link (a bookmark card), and a page (a sub-page, opened in the pane).
 - **Slash menu**: `/` in a block opens a menu of the blocks, filtered as you type (name, then aliases such as `/h2`, `/todo`), Enter or a click turns the block into it. Recently used first.
 - **Markdown shortcuts** at a block's start: `# `, `## `, `### `, `- `, `1. `, `[] `, `> `, `>> ` (toggle), `! ` (callout), ```` ``` ````, `---`.
 - **Drag handle**: a ⋮⋮ beside the block under the pointer. Drag it to move the block; press it for the block's menu (Turn into, Duplicate, Delete, Move up and down).
+- **Tables** (2026-12-31, `notes/noteTable.ts`): a markdown table, its first row the header. Tab and Shift+Tab go from cell to cell and past the last makes a row; Enter goes down, and out from the last row. A bar over the table adds and takes away rows and columns. A cell holds words with their marks, not headings or lists.
 - **Kept as readable markdown**: to-dos `- [ ]` / `- [x]`, callouts GitHub's `> [!NOTE]`, toggles `<details><summary>…</summary> … </details>`, a page `[Title](note:<id>)`, a link block a URL alone on its line, nested list items indented two spaces. Everything else is the markdown notes already used.
 - **Nothing runs or loads on sight**: an embed is a bookmark card that opens in a new tab on a press, never a frame; a picture from elsewhere still waits for a press (`renderMarkdown`'s rule).
 - Two people at once: unchanged. Each change is the smallest edit to the `Y.Text`; someone else's words land without moving the caret.
 - Ideas (not code) from flowplan (yannicschuller/flowplan, **AGPL-3.0**, so nothing is copied): the ranked slash menu with recents, callout kinds as a second level, the hover handle with a block menu.
+
+**Full size** (2026-12-31). `notes/NoteFrame.tsx` is the frame of both a page and a grid's own note: the line at the top, the ribbon (`RichNote` draws its toolbar into it, with undo, redo, indent and Insert, which ask the blocks through `askBlocks`), the contents (`NotePanel.tsx`, read from the markdown by `noteText.ts`), find and replace (`NoteFind.tsx`: ranges over the drawn words, replaced as if typed, so undo and other people see ordinary edits), markdown in and out, and what an empty note can begin as. The card on a grid keeps its own bar.
 
 **Where it shows.** The full-size page is the note space's canvas (`notes/NotePage.tsx`), its body is the active board's `NOTE_BODY` note. A grid card with `ref` opens a small second sync to the page's board (`notes/noteSync.ts`, its own Y.Doc and socket, shared by every card showing that page, closed when the last one goes). The page's title is the space's name.
 
