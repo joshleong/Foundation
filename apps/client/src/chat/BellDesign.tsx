@@ -91,7 +91,7 @@ export function BellDemo() {
       <div>
         <p className="chat-demo-cap">A link preview · the page's words at once, its picture on a press</p>
         <LinkPreviews previews={PREVIEWS} />
-        <p className="chat-demo-cap" style={{ marginTop: "var(--space-6)" }}>
+        <p className="chat-demo-cap is-apart">
           A link straight to a GIF
         </p>
         <LinkPreviews previews={GIF} />

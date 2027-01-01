@@ -1,5 +1,6 @@
 /**
- * The hand button in the bottom bar, the camera's small picture while it is on, and a ring for each hand
+ * Hand control while it is on: the camera's small picture and a ring for each hand. It is started from ⌘K ("Control the
+ * grid with your hands") since 2026-12-31: its button on the bar read as one more thing for the grid, and Josh had it off.
  * (2026-12-24, Josh: "I also like how he used the camera and finger gestures to help control the interface").
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -8,14 +9,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { camera } from "../state/camera";
 import { toast } from "../state/ui";
 import type { Reading } from "./gesture";
-import { handsNow, onHands, onReading, startHands, stopHands, type HandsState } from "./session";
+import { handsNow, onHands, onReading, stopHands, type HandsState } from "./session";
 import "./hands.css";
-
-const HandGlyph = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M5.2 8.6V3.4a1 1 0 0 1 2 0V7M7.2 7V2.4a1 1 0 0 1 2 0V7M9.2 7.2V3.3a1 1 0 0 1 2 0v4.6M11.2 7.9V5.4a1 1 0 0 1 2 0v4.2a4.6 4.6 0 0 1-4.6 4.6c-1.7 0-2.8-.7-3.7-2.1L2.6 8.7a1 1 0 0 1 1.7-1.1l.9 1.2" />
-  </svg>
-);
 
 /** a hand's ring: wide when it is open, closing with the pinch, full while it holds */
 export const HandRing = ({ close, held, children }: { close: number; held: boolean; children?: ReactNode }) => (
@@ -71,7 +66,7 @@ function Cursors({ count }: { count(n: number): void }) {
   );
 }
 
-export function HandsButton() {
+export function HandsLayer() {
   const s = useSyncExternalStore(onHands, handsNow);
   const [seen, setSeen] = useState(0);
   const on = s.state !== "off";
@@ -89,25 +84,17 @@ export function HandsButton() {
     return () => window.removeEventListener("keydown", esc);
   }, [on]);
   const track = s.state === "off" ? undefined : s.track;
-  return (
+  return createPortal(
     <>
-      <button type="button" className={`hud-round f-glass hands-button${on ? " is-on" : ""}`} aria-pressed={on} aria-label={on ? "Stop hand control" : "Control the grid with your hands"}
-        data-tip={on ? "Stop hand control · Esc" : "Move the grid with your hands · Uses the camera, on this device only"} data-hands-button onClick={() => (on ? stopHands() : void startHands())}>
-        <HandGlyph />
-      </button>
-      {createPortal(
-        <>
-          {on && <Cursors count={setSeen} />}
-          <AnimatePresence>
-            {on && (
-              <motion.div className="hands-place" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8, transition: { duration: 0.14 } }} transition={{ type: "spring", stiffness: 300, damping: 28 }}>
-                <HandsCard state={s.state} seen={seen} video={track && <Mirror track={track} />} stop={() => stopHands()} />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </>,
-        document.body,
-      )}
-    </>
+      {on && <Cursors count={setSeen} />}
+      <AnimatePresence>
+        {on && (
+          <motion.div className="hands-place" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8, transition: { duration: 0.14 } }} transition={{ type: "spring", stiffness: 300, damping: 28 }}>
+            <HandsCard state={s.state} seen={seen} video={track && <Mirror track={track} />} stop={() => stopHands()} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>,
+    document.body,
   );
 }

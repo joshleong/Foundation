@@ -29,7 +29,8 @@ import { Spring2D, presets } from "../physics/spring";
 import { camera, onCamera, toWorld } from "../state/camera";
 import { sectionAtWorld } from "../state/store";
 import { clip, unclip } from "../state/clipboard";
-import { toast } from "../state/ui";
+import { FLOWFORM } from "../backend/line";
+import { setUi, toast } from "../state/ui";
 import { chatZoneAt, dropOnChat, hitDropItems } from "../chat/chatDrop";
 import { glyphOf, needsFetch, placeHit, resolveHit } from "./hits";
 import { PAPER, STACK_SHOWN, deal, fan, grabPoint, leanToward, pictureSize, trail } from "./pickupMath";
@@ -240,6 +241,8 @@ export function pickUp(hits: SearchHit[], from: HTMLElement, press: { x: number;
         return void remove(240);
       }
       if (o.kind !== "grid") return flyBack();
+      // the large search stood aside for the carry: what was put down is what to look at now
+      if (!FLOWFORM) setUi({ searchPop: false });
 
       // where each lands, fixed in the board's own space now: the view may move while a file is fetched
       const at = hits.map((_, i) => {

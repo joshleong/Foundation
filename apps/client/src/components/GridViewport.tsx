@@ -45,6 +45,7 @@ import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
 import { FLOWFORM } from "../backend/line";
+import { SearchShade, SearchStage } from "../shell/SearchStage";
 import { HudRight, HudSearch, ToolPill } from "../shell/GridToolbar";
 import { useCouncilOpen } from "../lib/councilOpen";
 import { PeerCursors } from "../shell/Presence";
@@ -1397,7 +1398,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
 
       {/* the bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the
           grid"; shell/GridToolbar.tsx): search bottom left, the tool pill in the middle, talk, the menu of the rest and the
-          council bottom right. Its room is the open paper less the grid's council when it stands at the right */}
+          council bottom right; search opens out of the middle, over the grid faded. Its room is the open paper less the grid's council when it stands at the right */}
+      <SearchShade />
       <div className="hud-room" data-with-council={councilBoard || undefined} style={{
         left: insets.left,
         right: insets.right + (councilBoard ? ui.councilW : 0),
@@ -1421,10 +1423,11 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           <RuneMark />
         </div>
         <div className="tool-dock">
-          <ToolPill far={far} />
+          <ToolPill far={far} zoomTo100={() => zoomAroundCenter(1 / zoom.goal)} />
           <HuddleTray docked />
         </div>
         <HudRight zoomNow={() => zoom.goal} zoomTo100={() => zoomAroundCenter(1 / zoom.goal)} />
+        <SearchStage />
       </motion.div>
       </div>
     </div>

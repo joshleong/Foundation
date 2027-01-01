@@ -63,7 +63,7 @@ import { NightOrb } from "../shell/NightOrb";
 import { InfoGlyph } from "../shell/TopBar";
 import { WindowControls } from "../shell/WindowControls";
 import { SunGlyph, MicGlyph, SearchGlyph } from "../shell/glyphs";
-import { DEFAULT_BAR } from "../shell/gridTools";
+import { DEFAULT_BAR, viewTools } from "../shell/gridTools";
 import { ToolStrip } from "../shell/GridToolbar";
 import { MediaTrayBody } from "../shell/MediaTray";
 import { ToolArt, type ToolArtId } from "../components/ToolArt";
@@ -4514,7 +4514,7 @@ function SectionRibbonSpecimens() {
 /** the bottom bar's three places, still (shell/GridToolbar.tsx draws the live one): far out, a section in use, a card picked */
 function ToolbarSpecimens() {
   const places: Array<{ name: string; tools: Array<[string, string]> }> = [
-    { name: "far out", tools: [["section", "A new section"], ["all", "See the whole grid"], ["present", "Present"]] },
+    { name: "far out", tools: [["section", "A new section"]] },
     { name: "a section", tools: [["tools", "The section's tools"], ["neuron", "Neuron view"], ["lay-grid", "Grid"], ["lay-flow", "Flow"], ["lay-free", "Free"], ["frame", "Fill the screen with it"]] },
     { name: "a card", tools: [["float", "Free float"], ["pin-left", "Pin left"], ["pin-right", "Pin right"], ["neuron", "Neuron view"], ["full", "Full screen"]] },
   ];
@@ -4532,6 +4532,7 @@ function ToolbarSpecimens() {
             here={pl.tools.map(([id, label]) => ({ id, label, glyph: "", on: id === "lay-grid", run: () => {} }))}
             bar={DEFAULT_BAR}
             favs={i === 2 ? ["table", "voice"] : []}
+            view={viewTools(() => {})}
           />
           <div className="hud-right">
             <span className="hud-talk f-glass">
