@@ -179,7 +179,10 @@ body.is-dragging-hit :is(.search-stage, .search-shade) {
 .find-face.is-long {
   mask-image: linear-gradient(to bottom, #000 82%, transparent);
 }
-.find-face > :is(img, .f-prog, .rp-card, .grid-preview) {
+.find-face > img,
+.find-face > .f-prog,
+.find-face > .rp-card,
+.find-face > .grid-preview {
   position: absolute;
   inset: 0;
   width: 100%;

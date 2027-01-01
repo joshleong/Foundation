@@ -4767,6 +4767,24 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-31: \"make it a great search experience that the search box becomes large up into the middle menu\", with the grid faded, suggestions over the field and results \"as visual as they are in the grid\". The view is a section of its own on the middle bar, hand control moved to the command bar, the council is last at the right. Built: SPEC §3, docs/evidence/2026-12-31_search-stage/. Next: a picture for maps and apps."
+    },
+    {
+      "id": "sheet-excel",
+      "title": "A table full size is a spreadsheet: ribbon, undo, formatting, conditional formatting, fill, freeze, find, and a formula panel that opens when asked",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "review",
+      "body": "Josh, 2026-12-31: \"let's get it up to excel level of functionality and capabilties ... the formula panel doesn't make sense, should we have one that can be opened up, there is no redo or undo ... formatting options needed, conditional formatting, title is too big ... better icon for go back to the grid\". Built: SPEC §3, docs/evidence/2026-12-31_sheet-excel/. Open (SPEC §7): charts from a selection, pivots, validation, cell comments, .xlsx, several picked blocks, rules written as formulas."
+    },
+    {
+      "id": "note-full",
+      "title": "A note full size is a page to work in: a ribbon with undo, tables written in place, find and replace, contents, markdown in and out",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "notes",
+      "status": "review",
+      "body": "Josh, 2026-12-31: \"the same level of effort to notes as we are doing on tables in terms of design and functionality\". Built: SPEC §3, docs/evidence/2026-12-31_note-full/. Open (SPEC §7): comments on words, who wrote what, columns side by side, column widths in a table, Word files."
     }
   ]
 }

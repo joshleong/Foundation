@@ -174,6 +174,7 @@ export type BlockKind =
   | "quote"
   | `callout-${CalloutKind}`
   | "code"
+  | "table"
   | "divider"
   | "image"
   | "bookmark"
@@ -206,6 +207,7 @@ export const NOTE_BLOCKS: BlockCommand[] = [
   { id: "callout-warning", name: "Callout: warning", hint: "Something to watch", aliases: ["warning", "warn"], group: "blocks" },
   { id: "callout-caution", name: "Callout: caution", hint: "Something that can go wrong", aliases: ["caution", "danger"], group: "blocks" },
   { id: "code", name: "Code", hint: "Code, as written", aliases: ["code", "pre", "snippet", "```"], md: "```", group: "blocks" },
+  { id: "table", name: "Table", hint: "Rows and columns; Tab goes on to the next cell", aliases: ["table", "grid", "columns", "rows"], group: "blocks" },
   { id: "divider", name: "Divider", hint: "A line across", aliases: ["hr", "rule", "line", "separator", "---"], md: "---", group: "blocks" },
   { id: "page", name: "Page", hint: "A note inside this one", aliases: ["page", "subpage", "sub-page", "note", "child"], group: "media" },
   { id: "image", name: "Image", hint: "A picture by its address", aliases: ["image", "picture", "photo", "img"], group: "media" },

@@ -169,8 +169,36 @@ export class Workbook {
   }
 
   setCell(tableId: string, col: number, row: number, raw: string) {
+    this.setCells(tableId, [{ c: col, r: row, raw }]);
+  }
+
+  /** many cells of a table at once (a paste, a fill, a sort): worked out once, and told once */
+  setCells(tableId: string, cells: Iterable<{ c: number; r: number; raw: string }>) {
     const table = this.tables.get(tableId);
     if (!table) return;
+    const dirty = new Set<CellKey>();
+    let header = false;
+    for (const { c, r, raw } of cells) {
+      dirty.add(this.place(table, c, r, raw));
+      header ||= r === 0;
+    }
+    if (!dirty.size) return;
+    // a header changed: the columns read by name may be other columns now
+    if (header) {
+      for (const k of this.columnReaders(tableId)) {
+        if (dirty.has(k)) continue;
+        const c = this.cellByKey(k);
+        this.detachDeps(k);
+        if (c?.ast) this.attachDeps(k, splitKey(k)[0], c.ast);
+        dirty.add(k);
+      }
+    }
+    this.recalc(dirty);
+  }
+
+  /** put a cell's text in and read it, without working anything out yet */
+  private place(table: TableData, col: number, row: number, raw: string): CellKey {
+    const tableId = table.id;
     const coord = `${col},${row}`;
     const key = cellKey(tableId, col, row);
 
@@ -200,19 +228,7 @@ export class Workbook {
       }
       table.cells.set(coord, cell);
     }
-
-    const dirty = new Set<CellKey>([key]);
-    // a header changed: the columns read by name may be other columns now
-    if (row === 0) {
-      for (const k of this.columnReaders(tableId)) {
-        if (k === key) continue;
-        const c = this.cellByKey(k);
-        this.detachDeps(k);
-        if (c?.ast) this.attachDeps(k, splitKey(k)[0], c.ast);
-        dirty.add(k);
-      }
-    }
-    this.recalc(dirty);
+    return key;
   }
 
   // ---------- dependency graph ----------
@@ -387,8 +403,8 @@ export class Workbook {
     const queue: CellKey[] = [];
     for (const [k, d] of indeg) if (d === 0) queue.push(k);
     const order: CellKey[] = [];
-    while (queue.length) {
-      const k = queue.shift()!;
+    for (let i = 0; i < queue.length; i++) {
+      const k = queue[i];
       order.push(k);
       for (const dep of this.dependents.get(k) ?? []) {
         if (!affected.has(dep)) continue;
@@ -414,8 +430,9 @@ export class Workbook {
       markChanged(k);
     }
     // cycle members
+    const done = new Set(order);
     for (const k of affected) {
-      if (!order.includes(k)) {
+      if (!done.has(k)) {
         const cell = this.cellByKey(k);
         if (cell) {
           cell.error = "#CYCLE";

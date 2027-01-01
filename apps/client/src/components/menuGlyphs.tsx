@@ -149,6 +149,16 @@ export const DRAWINGS = {
   spot: { d: "M8 1.8v3M8 11.2v3M1.8 8h3M11.2 8h3M11.2 8a3.2 3.2 0 1 1-6.4 0a3.2 3.2 0 0 1 6.4 0" },
   command: { d: "M2 3h12v10H2zM4.6 6l2 2-2 2M8.2 10.2h3" },
   branch: { d: "M4.6 5v6M11.4 6.6c0 2.4-3.4 1.8-6.4 3.6M6.2 3.4a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 0 1 3.2 0M6.2 12.6a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 0 1 3.2 0M13 5a1.6 1.6 0 1 1-3.2 0A1.6 1.6 0 0 1 13 5" },
+  // the way back to the grid (an arrow coming down into it), and where a thing stands on it (one cell lit)
+  toGrid: { d: "M2.4 6.6h7v7h-7zM5.9 6.6v7M2.4 10.1h7M14 2L8.6 7.4M8.4 3.6v4h4", f: "M5.9 6.6h3.5v3.5H5.9z" },
+  onGrid: { d: "M2.4 2.4h11.2v11.2H2.4zM6.1 2.4v11.2M9.9 2.4v11.2M2.4 6.1h11.2M2.4 9.9h11.2", f: "M6.1 6.1h3.8v3.8H6.1z" },
+  // the sheet's own
+  paint: { d: "M3 2.6h8.6v3.6H3zM11.6 4.2h1.8v3.6H7.6v2M6.6 9.8h2v3.8h-2z", f: "M3 2.6h8.6v3.6H3z" },
+  freeze: { d: "M2 2.6h12v10.8H2zM2 6h12M6 2.6v10.8", f: "M2 2.6h12V6H6v7.4H2z" },
+  rules: { d: "M2 2.6h12v10.8H2zM2 6.2h12M2 9.8h12M7.6 2.6v10.8", f: "M7.6 6.2H14v3.6H7.6z" },
+  sort: { d: "M4.6 3v9.6M2.4 10.4l2.2 2.4 2.2-2.4M9 4h5M9 7.4h3.8M9 10.8h2.4" },
+  functions: { d: "M9.8 3.2c-1.6-.7-2.7 0-3 1.8L5.6 11c-.3 1.8-1.4 2.4-2.8 1.8M4.4 6.8h4M9.6 8.2l3.8 4.4M13.4 8.2l-3.8 4.4" },
+  newTable: { d: "M14 8.4V3H2v10h6.4M2 6.4h12M6.2 3v10M12 10.4v4M10 12.4h4", f: "M2 3h12v3.4H2z" },
   width: { d: "M2 8h12M4.6 5.4L2 8l2.6 2.6M11.4 5.4L14 8l-2.6 2.6" },
 } satisfies Record<string, Drawing>;
 

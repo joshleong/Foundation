@@ -1,47 +1,38 @@
 /**
- * A note page, full size (docs/notes.md): the canvas of a space of kind "note", where the floor leaves room
- * (under the top bar, between the panes). Its words are the page's board's one note (NOTE_BODY), written in
- * the same editor as a note on a grid (RichNote, with its blocks); a card showing this page on any grid is
+ * A note full size (docs/notes.md): a note page, the canvas of a space of kind "note"; and a grid's own note, over its
+ * grid. Both stand in one frame (NoteFrame.tsx: the line at the top, the ribbon, the page, the panel), and their words
+ * are written in the same editor as a note on a grid (RichNote, with its blocks): a card showing a page on any grid is
  * the same text, live.
  *
- * Over the words: the pages it sits inside (each opens), its title (the space's name: renaming it renames the
- * page everywhere), and its actions: put it on a grid, open its ⓘ (people, activity), archive it. A reader
- * reads; the title and the words stay theirs to look at.
+ * A page's title is the space's name: renaming it renames the page everywhere. A reader reads; the title and the words
+ * stay theirs to look at.
  */
 
-import { Loading } from "../components/Loading";
 import { useEffect, useState } from "react";
-import { useFullGridServer } from "../lib/capabilities";
-import { NOTE_BODY } from "@foundation/protocol";
-import { requestSnap, useAppState } from "../state/store";
-import { floorInsets, getUi, setUi, toast, useUi } from "../state/ui";
-import { RichNote } from "../components/RichText";
-import { gridPath, isNoteKind, openGrid, useGrids, type BoardRow } from "../lib/grids";
-import { openContextMenu, type MenuItem } from "../components/ContextMenu";
-import { api } from "../lib/api";
-import { isSystemGrid } from "../shell/SidePane";
-import { makeNotePage, placeNote } from "./noteSync";
-import { gridsShowing, loadGridNotes, useGridNotes } from "./gridNotes";
-import { useWayBack } from "../lib/wayBack";
 import { BackToGrid } from "../components/BackToGrid";
-import "./notepage.css";
+import { openContextMenu, type MenuItem } from "../components/ContextMenu";
+import { Loading } from "../components/Loading";
+import { MenuGlyph } from "../components/menuGlyphs";
+import { RichNote } from "../components/RichText";
+import { NOTE_BODY } from "@foundation/protocol";
+import { useFullGridServer } from "../lib/capabilities";
+import { gridPath, isNoteKind, openGrid, useGrids, type BoardRow } from "../lib/grids";
+import { useWayBack } from "../lib/wayBack";
+import { isSystemGrid } from "../shell/SidePane";
+import { renameNote, requestSnap, updateNoteText, useAppState } from "../state/store";
+import { floorInsets, getUi, setUi, toast, useUi } from "../state/ui";
+import { archiveNotePage, makeNotePage, placeNote } from "./noteSync";
+import { gridsShowing, loadGridNotes, useGridNotes } from "./gridNotes";
+import { NoteFrame } from "./NoteFrame";
 
 export function NotePage({ space, onRename }: { space: BoardRow; onRename(name: string): void }) {
   const ui = useUi();
   const st = useAppState();
   const rows = useGrids();
-  const insets = floorInsets(ui);
   const body = st.notes[NOTE_BODY];
   const canWrite = space.role !== "viewer";
-  const [title, setTitle] = useState(space.name);
-  useEffect(() => setTitle(space.name), [space.name]);
   const path = gridPath(space, rows);
-
-  const commitTitle = () => {
-    const t = title.replace(/\s+/g, " ").trim().slice(0, 80);
-    if (!t) return setTitle(space.name);
-    if (t !== space.name) onRename(t);
-  };
+  const inside = rows.filter((b) => b.parent === space.id && isNoteKind(b.kind));
 
   const putOn = (e: React.MouseEvent) => {
     const grids = rows.filter((b) => !isNoteKind(b.kind) && (b.kind === "grid" || b.kind === "deck") && !isSystemGrid(b.id) && b.role !== "viewer").sort((a, b) => a.name.localeCompare(b.name));
@@ -65,71 +56,107 @@ export function NotePage({ space, onRename }: { space: BoardRow; onRename(name: 
 
   const archive = async () => {
     if (!window.confirm(`Archive “${space.name}”? It leaves Notes; its words are kept, and cards showing it on grids say it was archived. The pages inside it move up to where it was.`)) return;
-    try {
-      await api(`/api/boards/${encodeURIComponent(space.id)}/tools/archive_note_page`, { method: "POST", json: { confirm: true, request_id: `archive-${space.id}` } });
-      window.dispatchEvent(new Event("foundation:boards"));
-      toast(`“${space.name}” was archived`, "ok");
-      if (space.parent) openGrid(space.parent);
-      else openGrid("company");
-    } catch (e) {
-      toast((e as Error).message, "bad");
-    }
+    const err = await archiveNotePage(space.id);
+    if (err) return toast(err, "bad");
+    toast(`“${space.name}” was archived`, "ok");
+    openGrid(space.parent ?? "company");
   };
 
   return (
-    <div className="note-page" style={{ left: insets.left, right: insets.right, top: insets.top, bottom: insets.bottom }} data-note-page={space.id}>
-      <div className="note-page-col">
-        <header className="note-page-head">
-          <nav className="note-page-path" aria-label="Inside">
-            {path.map((p) => (
-              <button key={p.id} type="button" className="note-page-crumb" onClick={() => openGrid(p.id)}>
-                {p.name}
-              </button>
-            ))}
-          </nav>
-          <div className="note-page-acts">
-            {canWrite && (
-              <button type="button" className="f-pill" onClick={putOn} data-note-put>
-                Put on a grid
-              </button>
-            )}
-            <button type="button" className="f-pill" onClick={() => setUi({ paneView: ui.paneView === "info" ? "spaces" : "info" })} aria-pressed={ui.paneView === "info"}>
-              People and activity
+    <NoteFrame
+      place={placeOf(ui)}
+      hook={{ "data-note-page": space.id }}
+      path={
+        <>
+          <span className="note-page-crumb is-root">Notes</span>
+          {path.map((p) => (
+            <button key={p.id} type="button" className="note-page-crumb" onClick={() => openGrid(p.id)}>
+              {p.name}
             </button>
-            {canWrite && (
-              <button type="button" className="f-pill is-quiet" onClick={() => void archive()} data-note-archive>
-                Archive
-              </button>
-            )}
-          </div>
-        </header>
-        <OnGrids page={space.id} />
-        <input
-          className="note-page-title"
-          value={title}
-          readOnly={!canWrite}
-          aria-label="The note's title"
-          placeholder="Untitled note"
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={commitTitle}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commitTitle();
-              (document.querySelector(".note-page .note-rendered") as HTMLElement | null)?.focus();
-            }
-            if (e.key === "Escape") {
-              setTitle(space.name);
-              (e.target as HTMLInputElement).blur();
-            }
-          }}
-        />
+          ))}
+        </>
+      }
+      name={space.name}
+      text={body ? body.text : null}
+      canWrite={canWrite}
+      write={(md) => updateNoteText(NOTE_BODY, md)}
+      acts={
+        canWrite && (
+          <button type="button" className="rich-btn" aria-label="Put it on a grid" aria-haspopup="menu" data-tip="Put it on a grid: the same note, as a card" onClick={putOn} data-note-put>
+            <MenuGlyph mark="onGrid" />
+          </button>
+        )
+      }
+      more={[
+        { label: ui.paneView === "info" ? "Close people and activity" : "People and activity", action: () => setUi({ paneView: ui.paneView === "info" ? "spaces" : "info" }) },
+        ...(canWrite ? [{ label: "Archive…", hint: "Its words are kept", action: () => void archive() } as MenuItem] : []),
+      ]}
+      heading={<Title name={space.name} canWrite={canWrite} onRename={onRename} />}
+      side={
+        <>
+          {inside.length > 0 && (
+            <section>
+              <h3>Pages inside</h3>
+              {inside.map((p) => (
+                <button key={p.id} type="button" className="note-side-row" onClick={() => openGrid(p.id)}>
+                  {p.name}
+                </button>
+              ))}
+            </section>
+          )}
+          <OnGrids page={space.id} />
+        </>
+      }
+    >
+      {(ribbon) => (
         <div className="note-inner note-page-body" data-size={body?.size ?? "m"}>
-          {body ? <RichNote note={{ ...body, name: space.name }} page={space.id} /> : <div className="note-page-wait"><Loading size="small">Opening the note…</Loading></div>}
+          {body ? <RichNote note={{ ...body, name: space.name }} page={space.id} ribbon={ribbon} /> : <div className="note-page-wait"><Loading size="small">Opening the note…</Loading></div>}
         </div>
-      </div>
-    </div>
+      )}
+    </NoteFrame>
+  );
+}
+
+const placeOf = (ui: ReturnType<typeof getUi>): React.CSSProperties => {
+  const i = floorInsets(ui);
+  return { left: i.left, right: i.right, top: i.top, bottom: i.bottom };
+};
+
+/** the note's name over its words, written in place: Enter goes on to the words, Esc takes back what was typed */
+function Title({ name, canWrite, onRename, max = 80 }: { name: string; max?: number; canWrite: boolean; onRename(name: string): void }) {
+  const [title, setTitle] = useState(name);
+  useEffect(() => setTitle(name), [name]);
+  const commit = () => {
+    const t = title.replace(/\s+/g, " ").trim().slice(0, max);
+    if (!t) return setTitle(name);
+    if (t !== name) onRename(t);
+  };
+  return (
+    <input
+      className="note-page-title"
+      value={title}
+      readOnly={!canWrite}
+      aria-label="The note's title"
+      placeholder="Untitled note"
+      data-own-esc
+      onChange={(e) => setTitle(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+          (document.querySelector(".note-page .note-rendered") as HTMLElement | null)?.focus();
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setTitle(name);
+          const el = e.target as HTMLInputElement;
+          // (the blur would write what state still holds: the old name is put back first)
+          requestAnimationFrame(() => el.blur());
+        }
+      }}
+    />
   );
 }
 
@@ -141,7 +168,6 @@ export function NotePage({ space, onRename }: { space: BoardRow; onRename(name: 
 export function GridNoteFull({ board, noteId, gridName }: { board: string; noteId: string; gridName: string }) {
   const ui = useUi();
   const st = useAppState();
-  const insets = floorInsets(ui);
   const note = st.notes[noteId];
   const section = note ? st.sections[note.sectionId] : undefined;
   const path: { id: string; name: string }[] = [];
@@ -163,49 +189,55 @@ export function GridNoteFull({ board, noteId, gridName }: { board: string; noteI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note?.ref]);
   return (
-    <div className="note-page is-grid-note" style={{ left: insets.left, right: insets.right, top: insets.top, bottom: insets.bottom }} data-grid-note={noteId}>
-      <div className="note-page-col">
-        <header className="note-page-head">
-          <nav className="note-page-path" aria-label="Where it is">
-            <button type="button" className="note-page-crumb is-grid" onClick={close} data-tip="Back to the grid">
-              {gridName}
+    <NoteFrame
+      place={placeOf(ui)}
+      hook={{ "data-grid-note": noteId }}
+      lead={<BackToGrid onClick={close} />}
+      path={
+        <>
+          <button type="button" className="note-page-crumb is-grid" onClick={close} data-tip="Back to the grid">
+            {gridName}
+          </button>
+          {path.map((s) => (
+            <button key={s.id} type="button" className="note-page-crumb" onClick={() => (close(), requestSnap({ kind: "section", id: s.id }))}>
+              {s.name}
             </button>
-            {path.map((s) => (
-              <button key={s.id} type="button" className="note-page-crumb" onClick={() => (close(), requestSnap({ kind: "section", id: s.id }))}>
-                {s.name}
-              </button>
-            ))}
-          </nav>
-          <div className="note-page-acts">
-            <button type="button" className="f-pill" onClick={showOnGrid} data-note-show>
-              Show it on the grid
-            </button>
-            {canWrite && note && (
-              <button
-                type="button"
-                className="f-pill"
-                onClick={() =>
+          ))}
+        </>
+      }
+      name={note?.name || "Note"}
+      text={note ? note.text : null}
+      canWrite={canWrite && !!note}
+      write={(md) => updateNoteText(noteId, md)}
+      acts={
+        <button type="button" className="rich-btn" aria-label="Show it on the grid" data-tip="Show it on the grid" onClick={showOnGrid} data-note-show>
+          <MenuGlyph mark="onGrid" />
+        </button>
+      }
+      more={
+        canWrite && note
+          ? [
+              {
+                label: "Make it a page",
+                hint: "In Notes; the card stays, showing it",
+                action: () =>
                   void makeNotePage(board, noteId).then((r) => {
                     if (typeof r === "string") return toast(r, "bad");
                     close();
                     openGrid(r.id);
-                  })
-                }
-              >
-                Make it a page
-              </button>
-            )}
-            <BackToGrid onClick={close} />
-          </div>
-        </header>
-        <div className="note-page-title is-static" role="heading" aria-level={1}>
-          {note?.name ?? "A note"}
-        </div>
+                  }),
+              },
+            ]
+          : undefined
+      }
+      heading={<Title name={note?.name ?? "A note"} canWrite={canWrite && !!note} onRename={(name) => renameNote(noteId, name)} max={120} />}
+    >
+      {(ribbon) => (
         <div className="note-inner note-page-body" data-size={note?.size ?? "m"}>
-          {note ? <RichNote note={note} /> : <div className="note-page-wait">{st.sections && Object.keys(st.sections).length ? "This note isn't on the grid any more." : <Loading size="small">Opening the note…</Loading>}</div>}
+          {note ? <RichNote note={note} ribbon={ribbon} /> : <div className="note-page-wait">{st.sections && Object.keys(st.sections).length ? "This note isn't on the grid any more." : <Loading size="small">Opening the note…</Loading>}</div>}
         </div>
-      </div>
-    </div>
+      )}
+    </NoteFrame>
   );
 }
 
@@ -214,19 +246,21 @@ function OnGrids({ page }: { page: string }) {
   const all = useGridNotes(false);
   const rows = useGrids();
   const full = useFullGridServer();
-  useEffect(() => { if (full) void loadGridNotes(); }, [full, page]);
+  useEffect(() => {
+    if (full) void loadGridNotes();
+  }, [full, page]);
   const on = gridsShowing(page, all)
     .map((g) => rows.find((b) => b.id === g))
     .filter((b): b is BoardRow => !!b);
   if (!on.length) return null;
   return (
-    <div className="note-page-on" aria-label="On grids">
-      <span className="note-page-on-label">On</span>
+    <section aria-label="On grids">
+      <h3>On grids</h3>
       {on.map((g) => (
         <button
           key={g.id}
           type="button"
-          className="note-page-crumb is-grid"
+          className="note-side-row"
           onClick={() => {
             const card = all[g.id]?.find((n) => n.ref === page);
             openGrid(g.id);
@@ -236,6 +270,6 @@ function OnGrids({ page }: { page: string }) {
           {g.name}
         </button>
       ))}
-    </div>
+    </section>
   );
 }
