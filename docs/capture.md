@@ -47,6 +47,25 @@ A second launch shows the window again, as before.
   tray's Quit does (`clipboard_quit`, granted to this window only). Where Foundation's or ChatForm's window is open,
   or a server this app started is running, it asks first, and a second press is the answer. While a recording runs
   it says so and ends nothing.
+- **Put away, it goes to the right** (Windows; 2027-01-01, Josh: "when dismissing as well according to the icon it
+  should animate to the right"). By the arrow, Esc, the tray's icon or Alt+F4 it slides off the screen's right edge in
+  200 ms, and it comes back in from there in 280. Turned round on the way, it goes back from where it is. Standing
+  further in, or where another screen begins at that edge and would show it passing, it goes 72 px to the right and
+  fades. With Windows' animations switched off it goes at once, and so it does for a capture. On a Mac it goes at once.
+- **Hidden, it is cloaked** (Windows; `clipboard::on_screen`; 2027-01-01, Josh: "creates an empty white rounded
+  rectangle on the screen, and can't be removed"). Windows drew this window while it was hidden, from the moment
+  Foundation started until it was first opened: an empty white sheet with no window there to press. Without its
+  shadow it doesn't, but the shadow is wanted, so `DWMWA_CLOAK` keeps it off the screen too. It is shown and hidden
+  only through `on_screen`. Foundation's own window, made hidden after an update from the tray, isn't drawn.
+- **It is never left empty** (Windows; `src-tauri/src/revive.rs`). What closes this window is drawn by its page, so
+  without its page nothing does. When WebView2 says a page's process or the browser under every window has ended, the
+  clipboard, the strip, the stage and Control's words are put away at once, and each window is made again, Foundation's
+  and ChatForm's too. While the clipboard, the strip or the stage is on the screen its page is asked each second whether anything is
+  drawn in it; three times nothing, and it is put away. The clipboard is then made again and comes back if it was open.
+  A page that doesn't answer is left alone, and a clipboard isn't made again while a recording runs: either may be
+  holding one. A strip made again while a recording runs waits to hear of it before it says there is
+  none. After three times in ten minutes a window stays away until the tray's icon is pressed. Which window and why is
+  written in `windows.log`, in the app's data, and nowhere else.
 - **The bar unfolds in one movement** (`Deck.tsx`). The drawer under it takes its height; the bar keeps its own, and
   no button on it moves. The mark that unfolds it is two points facing away, which turn to face when it is open.
 - **Its size is a person's.** Pulled wider it stays docked down the right side at that width; made shorter
@@ -63,7 +82,9 @@ A second launch shows the window again, as before.
   what is kept. A recording of a whole screen shows it, as before.
 - **Its ground is the system's dark glass**: macOS's under-window material, held dark by day too; Windows
   11's acrylic (22H2 on, and solid while the window isn't the one in use, as Windows draws it). The shell
-  says so (`ShellInfo.glass`) and only then does the page let the desktop through, under the room's shade.
+  says so (`ShellInfo.glass`) and only then does the page let the desktop through, under the room's shade. Dark is
+  asked for again each time it opens: at any change of Windows' settings the window toolkit gives every window the
+  system's own light or dark, and on a light Windows the glass turned light under white words.
   Everywhere else, an older Windows included, it keeps its solid ground.
 - **The words keep their contrast.** `e2e/clipboard-window.spec.ts` measures every word against the pixels
   behind it, over the lightest any of macOS's dark materials drew (145 of 255; the one in use drew 87 over
@@ -252,7 +273,7 @@ the note on the grid it is not written over: the clipboard says so, and you choo
 - `apps/client/test/capture.test.ts`: names, picks, the notes file, a meeting's note on a grid, a stored clip read as untrusted, the phrase queue, which engine is chosen.
 - `apps/client/e2e/clipboard-recordings.spec.ts`: the whole job on a drawn screen and two made-up voices, with the transcriber stood in for: record, note, play back, keep a meeting, put its notes on a grid, a change there kept; every state left; the look at three widths, day and night.
 - `apps/server/test/clipboard-speech.test.ts`: who may have a phrase written down, and that nothing is kept.
-- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries and the picture under the pointer, the BMP header, slices, where the strip, the clipboard's window and Control's words stand.
+- `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries and the picture under the pointer, the BMP header, slices, where the strip, the clipboard's window and Control's words stand, which way the clipboard leaves, and what is done about a window whose page is gone.
 - `apps/client/e2e/clipboard-window.spec.ts`: the window with a stand-in shell, day and night: the bar and what unfolds, tabs at five widths, contrast, a search, a drop in, a pull out, docking; the bar held still on every frame as it unfolds, the arrow and the cross; an area recorded from it, and the order in which it asks for room; Control asked, followed, answered, put away, stopped and cleared, and its words coming and going, with made-up runs. `test/control.test.ts`: how its lines are said. `test/drop-in.test.ts`: which addresses are read.
 - `apps/client/e2e/capture.spec.ts`: the stage, the board and the editor in Chromium, day and night;
   in the app, a capture, a voice note, a pull onto the grid and a recording, on Chromium's stand-in

@@ -5,7 +5,7 @@
 //! Only the clipboard's own window may start it. The main window shows other people's grids, chat and pages.
 //! What it says and asks comes up at the screen's bottom left, over the taskbar, in a window that never takes the keyboard.
 
-use crate::capture::{kept_in, recording, unseen, WIDGET};
+use crate::capture::{kept_in, recording, small, unseen, WIDGET};
 use foundation_control::{Ask, Keeper, Run, State, Who};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -34,6 +34,21 @@ fn keeper(app: &AppHandle) -> Result<Arc<Keeper>, String> {
     }
     let (dir, to) = (kept_in(app)?.join("control"), app.clone());
     Ok(state.keeper.get_or_init(|| Keeper::new(dir, move |run| tell(&to, run))).clone())
+}
+
+pub fn note_window(app: &AppHandle) -> tauri::Result<()> {
+    let w = small(app, NOTE, "control.html")
+        .title("Control")
+        .inner_size(NOTE_W, 120.0)
+        .resizable(false)
+        .transparent(true)
+        .shadow(false)
+        // it comes up while a person is typing somewhere else
+        .focused(false)
+        .focusable(false)
+        .build()?;
+    crate::revive::watch(app, &w);
+    Ok(())
 }
 
 fn tell(app: &AppHandle, run: &Run) {

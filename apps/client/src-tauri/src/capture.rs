@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use crate::{carried, clipboard, control};
+use crate::{carried, clipboard, control, revive};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 /// the stage laid over a screen while a capture is picked, and the strip while a recording runs
@@ -229,12 +229,10 @@ fn grab_to_stage(app: &AppHandle) -> Result<(), String> {
     if app.state::<Capture>().strip.load(Ordering::SeqCst) {
         let _ = stage.hide();
     }
-    if let Some(w) = app.get_webview_window(WIDGET) {
-        if w.is_visible().unwrap_or(false) {
-            let _ = w.hide();
-            // a frame or two for the desktop to draw without it
-            std::thread::sleep(std::time::Duration::from_millis(140));
-        }
+    if crate::showing(app, WIDGET) {
+        clipboard::gone(app);
+        // a frame or two for the desktop to draw without it
+        std::thread::sleep(std::time::Duration::from_millis(140));
     }
     let shot = win::shot()?;
     let state = app.state::<Capture>();
@@ -324,6 +322,7 @@ pub fn capture_ready(app: AppHandle, state: tauri::State<'_, Capture>) {
     if let Some(w) = app.get_webview_window(STAGE) {
         let _ = w.show();
         let _ = w.set_focus();
+        revive::shown(&app, STAGE);
     }
 }
 
@@ -341,6 +340,37 @@ fn place_strip(app: &AppHandle, w: &tauri::WebviewWindow) {
     let _ = w.set_size(PhysicalSize::new(sw, sh));
     let _ = w.set_position(PhysicalPosition::new(x, y));
     let _ = w.show();
+    revive::shown(app, STAGE);
+}
+
+/// The stage's window is hidden and the grab let go. `strip`: and no recording's strip is wanted there any more.
+pub fn put_away(app: &AppHandle, strip: bool) {
+    let state = app.state::<Capture>();
+    *state.frame.lock().unwrap() = None;
+    state.busy.store(false, Ordering::SeqCst);
+    if strip {
+        state.strip.store(false, Ordering::SeqCst);
+    }
+    if let Some(w) = app.get_webview_window(STAGE) {
+        let _ = w.hide();
+        unseen(&w, false);
+    }
+}
+
+/// the browser that held them has ended: no recording runs, and no strip is wanted
+pub fn lost(app: &AppHandle) {
+    let state = app.state::<Capture>();
+    state.strip.store(false, Ordering::SeqCst);
+    state.recording.store(false, Ordering::SeqCst);
+}
+
+/// the stage was made again: the strip goes back where a recording in another window still wants it
+pub fn strip_back(app: &AppHandle) {
+    if app.state::<Capture>().strip.load(Ordering::SeqCst) {
+        if let Some(w) = app.get_webview_window(STAGE) {
+            place_strip(app, &w);
+        }
+    }
 }
 
 /// Keep a window out of what is recorded, or put it back in. Elsewhere than on Windows it stays in the picture.
@@ -559,6 +589,9 @@ pub fn clip_forget(app: AppHandle, id: String) -> Result<(), String> {
 // ---------------------------------------------------------------- windows and the tray
 
 fn show_main(app: &AppHandle) {
+    if revive::wanted(app, "main") {
+        return;
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -571,61 +604,58 @@ pub fn open_foundation(app: AppHandle) {
     show_main(&app);
 }
 
-fn page(dev: bool, port: u16, file: &str) -> WebviewUrl {
-    if dev {
+/// one of the small pages in a window of its own, still hidden: a press of the shortcut should meet a page that's loaded
+pub fn small<'a>(app: &'a AppHandle, label: &str, file: &str) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let url = if tauri::is_dev() {
         WebviewUrl::App(file.into())
     } else {
+        let port = if carried::home().is_some() { carried::PORT } else { crate::PORT };
         WebviewUrl::External(format!("http://localhost:{port}/{file}").parse().expect("loopback url"))
+    };
+    let w = WebviewWindowBuilder::new(app, label, url)
+        .visible(false)
+        .decorations(false)
+        .skip_taskbar(true)
+        .always_on_top(true);
+    match carried::home() {
+        Some(d) => w.data_directory(d.join("window")),
+        None => w,
     }
 }
 
-/// The stage, the small window, the tray and the shortcut. Called once the main window exists.
-pub fn setup(app: &AppHandle, dev: bool, port: u16) -> tauri::Result<()> {
-    // both are made now and kept hidden: a press of the shortcut should meet a page that's loaded
-    let on_drive = |w| match carried::home() {
-        Some(d) => WebviewWindowBuilder::data_directory(w, d.join("window")),
-        None => w,
-    };
-    on_drive(WebviewWindowBuilder::new(app, STAGE, page(dev, port, "capture.html")))
+pub fn stage(app: &AppHandle) -> tauri::Result<()> {
+    let w = small(app, STAGE, "capture.html")
         .title("Foundation capture")
-        .visible(false)
-        .decorations(false)
         .resizable(false)
-        .skip_taskbar(true)
-        .always_on_top(true)
         .shadow(false)
         .build()?;
-    let widget = on_drive(WebviewWindowBuilder::new(app, WIDGET, page(dev, port, "clipboard.html")))
+    revive::watch(app, &w);
+    Ok(())
+}
+
+pub fn widget(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    let w = small(app, WIDGET, "clipboard.html")
         .title("Foundation clipboard")
         .inner_size(clipboard::WIDTH, clipboard::HEIGHT)
         .min_inner_size(clipboard::MIN.0, clipboard::MIN.1)
-        .visible(false)
-        .decorations(false)
         .maximizable(false)
         // the page draws its own ground over the system's glass (clipboard.rs)
         .transparent(true)
-        .skip_taskbar(true)
-        .always_on_top(true)
         // pictures dropped on it go to the page, which keeps them as clips
         .disable_drag_drop_handler()
         .build()?;
-    clipboard::setup(app, &widget);
+    clipboard::setup(app, &w);
+    revive::watch(app, &w);
+    Ok(w)
+}
+
+/// The stage, the small window, the tray and the shortcut. Called once the main window exists.
+pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+    stage(app)?;
+    widget(app)?;
     // what Control says, at the bottom left: made only where it can work
     if foundation_control::SUPPORTED {
-        on_drive(WebviewWindowBuilder::new(app, control::NOTE, page(dev, port, "control.html")))
-            .title("Control")
-            .inner_size(control::NOTE_W, 120.0)
-            .visible(false)
-            .decorations(false)
-            .resizable(false)
-            .transparent(true)
-            .shadow(false)
-            .skip_taskbar(true)
-            .always_on_top(true)
-            // it comes up while a person is typing somewhere else
-            .focused(false)
-            .focusable(false)
-            .build()?;
+        control::note_window(app)?;
     }
 
     let capture = MenuItem::with_id(app, "capture", "New capture", true, None::<&str>)?;
