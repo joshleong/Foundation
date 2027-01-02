@@ -188,6 +188,28 @@ test("no card wears a stripe on its left edge: what stands out takes the accent 
 });
 
 /**
+ * No :has() watches what a card's pill writes on its card (CardChrome.tsx, `data-tools-*`). Chromium answers such a
+ * write by restyling the whole subtree of every ancestor a :has() may touch, and the next pill's measure pays for it:
+ * one specimen's margin made a design chapter's 25 pills freeze its grid for 2.7 s (2026-12-31).
+ */
+function pillWatchers(): string[] {
+  const out: string[] = [];
+  for (const file of css) {
+    const src = stripCss(readFileSync(join(SRC, file), "utf8"));
+    for (const m of src.matchAll(/:has\(/g)) {
+      let end = m.index! + m[0].length;
+      for (let depth = 1; depth && end < src.length; end++) depth += src[end] === "(" ? 1 : src[end] === ")" ? -1 : 0;
+      if (src.slice(m.index!, end).includes("[data-tools-")) out.push(`${file}:${lineOf(src, m.index!)}`);
+    }
+  }
+  return out;
+}
+
+test("no :has() watches the attributes a card's pill writes (each write would restyle every ancestor)", () => {
+  assert.deepEqual(pillWatchers(), [], "style the card that carries the attribute, or what is inside it");
+});
+
+/**
  * Every var() names a property that exists (2026-12-22, the plan's `token-names-resolve`). A misspelt name is silent:
  * with no fallback the text wears its parent's face, and with one it wears the fallback in every theme, for good. A
  * name counts once a stylesheet declares it or a script sets it (a quoted "--name"). A name a script finishes

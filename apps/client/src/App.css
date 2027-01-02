@@ -2852,9 +2852,13 @@ body.is-viewer .sec-rest-open.is-make {
 [data-cad-looks] .chrome-demo {
   margin-bottom: var(--space-7);
 }
-[data-card-chrome] .is-writing-demo .chrome-demo,
-[data-cad-looks] .chrome-demo:has([data-tools-wrap]) {
+[data-card-chrome] .is-writing-demo .chrome-demo {
   margin-bottom: calc(2 * var(--card-tools-h));
+}
+/* A wrapped specimen needs the same room: its card adds what its anchor's margin lacks. Not :has() on the anchor: one
+   that watches what CardPill writes makes Chromium restyle every ancestor's whole subtree at each write, on any grid. */
+[data-cad-looks] .chrome-demo > [data-tools-wrap] {
+  margin-bottom: calc(2 * var(--card-tools-h) - var(--space-7));
 }
 [data-card-chrome] .oncall-cell.is-chat-demo {
   width: auto;
