@@ -1,12 +1,14 @@
 /**
  * The threads between the paper's dots round where a carried card will land (lib/dotThreads.ts), on one canvas over
  * the section's paper and under its cards. When the landing moves, the new threads draw themselves dot to dot, away
- * from where it was, and the old ones let go; what both share stays put. It draws only while something is moving.
+ * from where it was, and the old ones let go; what both share stays put. A card set down sends one faint ripple out
+ * along them as they go (`down`). It draws only while something is moving.
  */
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { DOT_PHASE, DOT_PITCH } from "../gl/background";
-import { away, threadsFor, type Dots, type Rect, type Thread } from "../lib/dotThreads";
+import { FLOWFORM } from "../backend/line";
+import { SETTLE_MS, away, pulseInk, threadsFor, type Dots, type Rect, type Thread } from "../lib/dotThreads";
 import { camera, toWorld } from "../state/camera";
 
 /** ms: one thread's own draw, how much later each dot further away starts, the latest any starts, and letting go */
@@ -14,6 +16,10 @@ const DRAW = 220;
 const STEP = 16;
 const LATEST = 150;
 const LET_GO = 180;
+/** and letting go of the last of them, once the card is down or put back */
+const LET_ALL_GO = FLOWFORM ? LET_GO : 420;
+/** how finely a thread's ink is told apart from another's: one stroke for all of the same */
+const INKS = 48;
 /** a thread at full ink, and the dots it joins */
 const LINE = 0.34;
 const DOT = 0.7;
@@ -29,7 +35,7 @@ interface Live extends Thread {
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const part = (now: number, from: number, ms: number) => Math.max(0, Math.min(1, (now - from) / ms));
-const inkAt = (t: Live, now: number) => t.was + ((t.going ? 0 : t.ink) - t.was) * part(now, t.at, LET_GO);
+const inkAt = (t: Live, now: number, letGo: number) => t.was + ((t.going ? 0 : t.ink) - t.was) * easeOut(part(now, t.at, letGo));
 
 /** the paper's dots in the host's own px, and how many screen px one of its px is */
 function dotsUnder(host: HTMLElement): { dots: Dots; k: number } {
@@ -43,7 +49,8 @@ function dotsUnder(host: HTMLElement): { dots: Dots; k: number } {
   return { k, dots: { pitch: DOT_PITCH * px, x: first(at.x), y: first(at.y) } };
 }
 
-export function DotThreads({ land }: { land: Rect | null }) {
+/** `land`: where the carried card lands (null: nothing is carried). `down`: where it was just set down, for as long as that shows */
+export function DotThreads({ land, down = null }: { land: Rect | null; down?: Rect | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const live = useRef(new Map<string, Live>());
   const last = useRef<Rect | null>(null);
@@ -60,6 +67,8 @@ export function DotThreads({ land }: { land: Rect | null }) {
     if (!land && !threads.size) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const now = performance.now();
+    const letGo = land ? LET_GO : LET_ALL_GO;
+    const ripple = down && !still ? { from: down, at: now } : null;
     const { dots, k } = dotsUnder(host);
     const room = { w: host.offsetWidth, h: host.offsetHeight };
 
@@ -70,7 +79,7 @@ export function DotThreads({ land }: { land: Rect | null }) {
     for (const [key, t] of threads) {
       const to = next.get(key);
       if (!to && t.going) continue;
-      t.was = inkAt(t, now);
+      t.was = inkAt(t, now, LET_GO);
       t.at = now;
       t.going = !to;
       if (to) t.ink = to.ink;
@@ -124,21 +133,24 @@ export function DotThreads({ land }: { land: Rect | null }) {
       const lines = new Map<number, Path2D>();
       const marks = new Map<number, Path2D>();
       const pathOf = (m: Map<number, Path2D>, a: number) => {
-        const step = Math.round(a * 20);
+        const step = Math.round(a * INKS);
         let p = m.get(step);
         if (!p) m.set(step, (p = new Path2D()));
         return p;
       };
       const mark = 1.25 / k;
       for (const [key, t] of threads) {
-        const a = inkAt(t, t0);
-        if (t.going && a <= 0.01) {
+        const own = inkAt(t, t0, letGo);
+        const more = ripple ? pulseInk(t0 - ripple.at, away((t.x1 + t.x2) / 2, (t.y1 + t.y2) / 2, ripple.from) / dots.pitch) : 0;
+        // a ripple still to come keeps its threads
+        if (t.going && own <= 0.01 && !(ripple && t0 - ripple.at < SETTLE_MS)) {
           threads.delete(key);
           continue;
         }
+        const a = Math.min(1, own + more);
         const p = easeOut(part(t0, t.from, DRAW));
-        if (p < 1 || part(t0, t.at, LET_GO) < 1) moving = true;
-        if (!p) continue;
+        if (p < 1 || part(t0, t.at, letGo) < 1 || (ripple && t0 - ripple.at < SETTLE_MS)) moving = true;
+        if (!p || a < 0.5 / INKS) continue;
         const x = t.x1 + (t.x2 - t.x1) * p;
         const y = t.y1 + (t.y2 - t.y1) * p;
         const line = pathOf(lines, a);
@@ -149,11 +161,11 @@ export function DotThreads({ land }: { land: Rect | null }) {
         dot.arc(t.x1, t.y1, mark, 0, Math.PI * 2);
       }
       for (const [step, p] of lines) {
-        ctx.globalAlpha = (step / 20) * LINE;
+        ctx.globalAlpha = (step / INKS) * LINE;
         ctx.stroke(p);
       }
       for (const [step, p] of marks) {
-        ctx.globalAlpha = (step / 20) * DOT;
+        ctx.globalAlpha = (step / INKS) * DOT;
         ctx.fill(p);
       }
       if (moving) raf.current = requestAnimationFrame(draw);
@@ -161,7 +173,7 @@ export function DotThreads({ land }: { land: Rect | null }) {
     cancelAnimationFrame(raf.current);
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [land?.x, land?.y, land?.w, land?.h]);
+  }, [land?.x, land?.y, land?.w, land?.h, down]);
 
   return <canvas ref={ref} className="dot-threads" data-dot-threads />;
 }

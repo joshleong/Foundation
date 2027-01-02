@@ -5,7 +5,8 @@ import { CLIP_MIME } from "../capture/clip";
 import { dropClip } from "../capture/drop";
 import { CHAT_REMOTE } from "../chat/server";
 import { fetchFile } from "../lib/api";
-import { SectionCouncilChip } from "../characters/SectionCouncilChip";
+import { SectionCouncilChip, SectionCouncilTile } from "../characters/SectionCouncilChip";
+import { SectionFlows } from "../neuron/SectionFlows";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { openNeuron } from "../neuron/open";
 import { LocalSectionChip } from "../panels/LocalView";
@@ -60,6 +61,8 @@ import { useDockGuide } from "../lib/dockGuide";
 import { DockGuides } from "./DockGuides";
 import { NewSectionGhost, sectionPlace } from "./NewSectionGhost";
 import { FlowLattice } from "./FlowLattice";
+import { hasRibbon, headHeight } from "../lib/sectionHead";
+import { RibbonFace } from "./RibbonFace";
 import { SectionLayoutEditor } from "./SectionLayoutEditor";
 import { Spring, presets } from "../physics/spring";
 import { TableView } from "./TableView";
@@ -482,9 +485,9 @@ export const SectionView = memo(function SectionView({
   };
 
   // one toolbar button: its label rolls over (shell/Tip.tsx), never a native title
-  const tool = (tip: string, glyph: React.ReactNode, onClick: () => void, cls = "", kbd?: string) => (
+  const tool = (tip: string, glyph: React.ReactNode, onClick: () => void, cls = "", kbd?: string, word?: string) => (
     <button className={"sec-tool " + cls} data-tip={tip} data-kbd={kbd} aria-label={tip} onClick={onClick}>
-      {glyph}
+      {ribbon && word ? <RibbonFace glyph={glyph} word={word} /> : glyph}
     </button>
   );
 
@@ -496,6 +499,8 @@ export const SectionView = memo(function SectionView({
   const viewer = useUi().role === "viewer";
   const chromeOpen = view.chromeOpen && !mini;
   const footOut = chromeOpen && !isGrid && hasSectionFoot({ host, viewer });
+  // two rows of tools where the section is tall enough to give them up (section-ribbon.css); a low one keeps the one line
+  const ribbon = !mini && hasRibbon(rect.h);
   const menuRef = useRef<HTMLButtonElement>(null);
   const plan = mini ? null : archivePlan(section.id);
   const archiveWhy = plan && "why" in plan ? plan.why : null;
@@ -527,13 +532,43 @@ export const SectionView = memo(function SectionView({
     const fit = h > 0 ? Math.max(0.98, Math.min(1, (h - head - foot) / h)) : 1;
     el.style.setProperty("--sec-fit", fit.toFixed(4));
     el.style.setProperty("--sec-clip", `${Math.max(0, h - (h - head) / fit).toFixed(1)}px`);
-  }, [chromeOpen, footOut, rect.h]);
+  }, [chromeOpen, footOut, ribbon, rect.h]);
   const closeChrome = (e: React.KeyboardEvent) => {
     if (e.key !== "Escape" || !chromeOpen) return;
     e.stopPropagation();
     setSectionChrome(null);
     menuRef.current?.focus();
   };
+
+  // the section's shape: split it, fit it to the screen, open it as a grid. On a narrow section they fold into one
+  // button (a container query, App.css)
+  const shape = mini ? null : (
+    <div className={"sec-layout" + (layoutOut ? " is-out" : "")} role="toolbar" aria-label={`${section.name} layout`}>
+      <button
+        type="button"
+        className="sec-tool sec-layout-more"
+        data-tip="Split, fit and open"
+        aria-label="Split, fit and open"
+        aria-expanded={layoutOut}
+        onClick={() => setLayoutOut((o) => !o)}
+      >
+        <LayoutGlyph />
+      </button>
+      <div className="sec-layout-items" onClick={() => setLayoutOut(false)}>
+        {tool("Split into two columns", "◫", () => splitSection(section.id, "h"), "", undefined, "Columns")}
+        {tool("Split into two rows", "⬓", () => splitSection(section.id, "v"), "", undefined, "Rows")}
+        {!isOpen && tool("Fit the section to the screen", <FitGlyph />, () => requestSnap({ kind: "section", id: section.id }), "", undefined, "Fit")}
+        {childGrid && !isOpen
+          ? tool("Open the grid", "▦", () => openGrid(childGrid), "", undefined, "Open grid")
+          : isOpen
+            ? tool("Back up a level", "⤡", () => levelUp(), "", "Esc", "Up a level")
+            : isGrid
+              ? tool("Open its grid", "▦", () => openLevel(section.id), "", undefined, "Open grid")
+              : tool(host ? `Open as its own grid: ${host.name} goes into a grid inside this one` : "Open as its own grid", "▦", () => askGrid(section.id), "", undefined, "Own grid")}
+        {childGrid && !isOpen && tool("Put the grid back into this section", "⤓", () => askGrid(section.id, "back"), "", undefined, "Put back")}
+      </div>
+    </div>
+  );
 
   return (
     <motion.div
@@ -550,7 +585,8 @@ export const SectionView = memo(function SectionView({
         (isGrid ? " is-grid" : "") +
         (objects.length > 0 && objects.every((o) => isPanel(o) && o.panel === "city") ? " is-land" : "") +
         (isOpen ? " is-open" : "") +
-        (mini ? " is-mini" : "") +
+        (mini ? " is-mini" : FLOWFORM ? "" : " has-quiet-head") +
+        (ribbon ? " has-ribbon" : "") +
         (chromeOpen ? " is-chrome-open" : "") +
         (footOut ? " has-foot-out" : "") +
         (confirmingActive || gridAsk ? " confirming" : "")
@@ -560,7 +596,7 @@ export const SectionView = memo(function SectionView({
       data-chrome={mini ? undefined : chromeOpen ? "open" : "rest"}
       data-sec-mode={mini || host || isGrid ? undefined : mode}
       data-flow-more={mode === "flow" && view.overflow > 0 ? "" : undefined}
-      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, ...(ribbon ? { ["--sec-head" as string]: `${headHeight(rect.h)}px` } : {}) }}
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ type: "spring", stiffness: 240, damping: 22 }}
@@ -720,36 +756,7 @@ export const SectionView = memo(function SectionView({
           onPointerCancel={onSectionHeaderUp}
           onKeyDown={closeChrome}
         >
-          {/* the section's shape, first on the head: split it, fit it to the screen, open it as a grid, how its cards
-              lie. On a narrow section they fold into one button (a container query, App.css) */}
-          <div className={"sec-layout" + (layoutOut ? " is-out" : "")} role="toolbar" aria-label={`${section.name} layout`}>
-            <button
-              type="button"
-              className="sec-tool sec-layout-more"
-              data-tip="Split, fit and open"
-              aria-label="Split, fit and open"
-              aria-expanded={layoutOut}
-              onClick={() => setLayoutOut((o) => !o)}
-            >
-              <LayoutGlyph />
-            </button>
-            <div className="sec-layout-items" onClick={() => setLayoutOut(false)}>
-              {tool("Split into two columns", "◫", () => splitSection(section.id, "h"))}
-              {tool("Split into two rows", "⬓", () => splitSection(section.id, "v"))}
-              {!isOpen && tool("Fit the section to the screen", <FitGlyph />, () => requestSnap({ kind: "section", id: section.id }))}
-              {childGrid && !isOpen
-                ? tool("Open the grid", "▦", () => openGrid(childGrid))
-                : isOpen
-                  ? tool("Back up a level", "⤡", () => levelUp(), "", "Esc")
-                  : isGrid
-                    ? tool("Open its grid", "▦", () => openLevel(section.id))
-                    : tool(host ? `Open as its own grid: ${host.name} goes into a grid inside this one` : "Open as its own grid", "▦", () => askGrid(section.id))}
-              {childGrid && !isOpen && tool("Put the grid back into this section", "⤓", () => askGrid(section.id, "back"))}
-            </div>
-          </div>
-
-          {/* what you add, the section's marks, then Archive and Delete; on a narrow section the ones it can spare fold
-              into More (SectionTools.tsx) */}
+          {!ribbon && shape}
           <SectionTools
             section={section}
             host={host}
@@ -760,10 +767,18 @@ export const SectionView = memo(function SectionView({
             upload={() => fileRef.current?.click()}
             onRemove={() => setConfirming(true)}
             onArchive={archive}
+            ribbon={ribbon ? { shape } : undefined}
             marks={
               <span className="section-rest">
                 {localKey && <LocalSectionChip projectKey={localKey} />}
-                <SectionCouncilChip sectionId={section.id} sectionName={section.name} />
+                {ribbon ? (
+                  <>
+                    <SectionCouncilTile sectionId={section.id} sectionName={section.name} live={chromeOpen} />
+                    <SectionFlows sectionId={section.id} sectionName={section.name} live={chromeOpen} />
+                  </>
+                ) : (
+                  <SectionCouncilChip sectionId={section.id} sectionName={section.name} />
+                )}
                 {FLOWFORM && <button type="button" className="sec-agents-chip sec-neuron-chip" data-tip={`Neuron view: what flows into and out of ${section.name}, and what it could give`} aria-label={`Neuron view of ${section.name}`} data-sec-neuron onClick={() => openNeuron({ kind: "section", id: section.id })}>
                   <NeuronGlyph size={16} />
                   In · out
@@ -897,7 +912,7 @@ export const SectionView = memo(function SectionView({
         )}
         <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}${view.carry ? " is-carrying" : ""}`}>
           {/* a Grid section's cells; a Free one draws only where a card carried in from another section will stand */}
-          {lattice && (mode === "grid" || (mode === "free" && lattice.carry)) && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} width={rect.w / Math.max(0.01, fit)} />}
+          {lattice && (mode === "grid" || mode === "free") && <FlowLattice sectionId={section.id} lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} width={rect.w / Math.max(0.01, fit)} />}
           {/* what letting go here does, said while a card is carried over the section (2026-12-13, Josh: "It could be more
               clear as to when something is in grid mode or free mode") */}
           {!mini && !host && !isGrid && (
@@ -995,7 +1010,7 @@ export const SectionView = memo(function SectionView({
               <>
                 {mode === "flow" && (
                   <FlowScroller sectionId={section.id} overflow={view.overflow}>
-                    {lattice?.carry && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+                    {lattice && <FlowLattice sectionId={section.id} lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
                     {wrapped}
                   </FlowScroller>
                 )}
@@ -1358,7 +1373,7 @@ export function LaySwitch({ mode, onPick, disabled, cells, modes = SECTION_MODE_
             data-sec-layout-btn={more ? "" : undefined}
             onClick={() => (more ? cells.toggle() : on ? undefined : onPick(m.mode))}
           >
-            {FLOWFORM ? <LayGlyph mode={m.mode} /> : <ModeArt mode={m.mode} size={22} />}
+            {FLOWFORM ? <LayGlyph mode={m.mode} /> : <ModeArt mode={m.mode} size={20} />}
             <span>{m.label}</span>
             {more && (
               <svg className="sec-lay-chev" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

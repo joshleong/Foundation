@@ -166,7 +166,7 @@ body.resizing-v .section-card,
   padding: 0 8px 0 10px;
   border-bottom: var(--ring-w) solid var(--color-face-line);
   opacity: var(--section-header-rest);
-  transition: opacity var(--dur-pane) var(--ease-move), translate var(--dur-quick) var(--ease-out-soft);
+  transition: opacity var(--dur-pane) var(--ease-move), translate var(--sec-push, var(--dur-quick)) var(--ease-out-soft);
   z-index: var(--z-tools);
   cursor: grab;
   /* the layout tools fold into one button on a narrow section (.sec-layout) */
@@ -187,6 +187,9 @@ body.resizing-v .section-card,
 .section-card {
   --sec-head: 48px;
   --sec-foot: 48px;
+  /* how long the head and foot take to come out, and the paper to make room */
+  --sec-push: var(--dur-quick);
+  --sec-push-paper: var(--dur-pane);
 }
 .section-card:is(.active, .ctx-active, .is-chrome-open, .expanded) > .section-header,
 .section-header:is(:hover, :focus-within) {
@@ -223,13 +226,13 @@ body.resizing-v .section-card,
      animation, so the head ends unclipped (a narrow section's folded shape tools drop below it) */
   clip-path: inset(0 0 100% 0);
   visibility: hidden;
-  animation: sec-head-away var(--dur-quick) var(--ease-out-soft);
-  transition: visibility 0s linear var(--dur-quick);
+  animation: sec-head-away var(--sec-push) var(--ease-out-soft);
+  transition: visibility 0s var(--sec-push);
 }
 .section-card.is-chrome-open > .section-head {
   clip-path: none;
   visibility: visible;
-  animation: sec-head-out var(--dur-quick) var(--ease-out-soft);
+  animation: sec-head-out var(--sec-push) var(--ease-out-soft);
   transition: visibility 0s;
 }
 @keyframes sec-head-out {
@@ -358,6 +361,14 @@ body.is-connecting .section-card {
 .section-card:has(.sec-face-lay-opt[data-sec-lay="grid"]:hover) .flow-lattice {
   opacity: 1;
 }
+/* let go: what is left of the landing fades by itself in here, and the lattice is long at rest when it is done
+   (2026-12-27, Josh: "even more subtle as it fades out") */
+.flow-lattice.is-leaving {
+  animation: flow-lattice-hold var(--dur-rise) var(--ease-out-soft);
+}
+@keyframes flow-lattice-hold {
+  from, to { opacity: 1; }
+}
 /* cut at the section's body: nothing of the lattice, the landing included, is drawn outside the section (2026-12-15) */
 .flow-lattice.is-cut {
   inset: auto;
@@ -378,6 +389,19 @@ body.is-connecting .section-card {
   /* it starts as the outline of the card in the hand (FlowLattice.tsx Landing), scaled about its own corner */
   transform-origin: 0 0;
   transition: transform var(--dur-quick) var(--ease-out-soft);
+}
+/* the paper is shaded where the card will settle, deepest at its foot, and under it (2026-12-27, Josh: "a little more
+   shading below where it's going to settle") */
+:root:not([data-line="beta"]) .flow-carry {
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--color-pulse) 4%, transparent), color-mix(in srgb, var(--color-pulse) 12%, transparent));
+  box-shadow: var(--shadow-place);
+}
+.flow-carry.is-gone {
+  animation: flow-carry-away calc(var(--dur-land) + var(--dur-quick)) var(--ease-out-soft) both;
+}
+@keyframes flow-carry-away {
+  from { opacity: 0.8; }
+  to { opacity: 0; }
 }
 .flow-next {
   position: absolute;
@@ -400,6 +424,9 @@ body.is-connecting .section-card {
   .flow-lattice,
   .flow-carry {
     transition: none;
+  }
+  .flow-carry.is-gone {
+    display: none;
   }
 }
 /* #/design: a card standing on the lattice */

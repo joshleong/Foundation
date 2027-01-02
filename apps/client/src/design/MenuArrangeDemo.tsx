@@ -13,6 +13,8 @@ import { viewGlyph } from "../shell/SidePane";
 import { LineIcon } from "../lib/gridIcons";
 import type { IconName } from "../lib/gridIconPaths";
 import type { GridMark, Tint } from "../lib/gridMarksLogic";
+import type { WhereBoard } from "@foundation/protocol";
+import { AliveGlyph, GridSigns } from "../shell/GridSigns";
 import s from "./panel-demos.module.css";
 
 const HUDDLES: HuddlePlace[] = [
@@ -179,39 +181,67 @@ const STRIP: PaneView<View>[] = [
   { id: "sessions", name: "Sessions", hint: "Coding sessions", glyph: viewGlyph("sessions"), live: { n: 2, word: "working" } },
   { id: "chats", name: "Chats", hint: "Channels and direct messages", glyph: viewGlyph("chats") },
 ];
+/** who is on these grids and who was, given (this page has no server) */
+const MINUTE = 60_000;
+const person = (id: string, name: string, color: string) => ({ id, name, color });
+const HERE: Record<string, WhereBoard> = {
+  "Weekly plan": { people: [person("kai", "Kai Mori", "var(--color-crew-2)"), person("mira", "Mira Lund", "var(--color-crew-4)")], agents: [] },
+  "Fan and air path": { people: [], agents: [{ id: "tern", name: "Tern", hue: 1, via: "claude", status: "working", doing: "filling Parts" }] },
+};
+const WAS: Record<string, [who: string, name: string, minutes: number][]> = {
+  "Solar roof": [["you", "Ada Lin", 12], ["kai", "Kai Mori", 95]],
+  "Heat pump review": [["mira", "Mira Lund", 240]],
+  "Customer visits": [["kai", "Kai Mori", 4300]],
+};
+const OWNER: Record<string, [id: string, name: string]> = { "Solar roof": ["you", "Ada Lin"], "Weekly plan": ["kai", "Kai Mori"], "Heat pump review": ["you", "Ada Lin"], "Factory floor": ["mira", "Mira Lund"] };
 const line = (name: string, icon: IconName, tint?: Tint, d = 0, folder = false) => (
   <div key={name} className="space-row" style={depth(d)}>
     {folder ? <button type="button" className="grid-caret is-open" tabIndex={-1} aria-label={`Fold ${name}`}><ChevronGlyph /></button> : <span className="grid-caret is-none" aria-hidden />}
     <button type="button" className="pane-row space-open" tabIndex={-1}>
-      <span className="pane-glyph" aria-hidden><LineIcon name={icon} tint={tint} /></span>
+      <AliveGlyph boardId={name} all={HERE}><LineIcon name={icon} tint={tint} /></AliveGlyph>
       <span className="pane-label">{name}</span>
+      <GridSigns
+        grid={{ id: name, name, ...(OWNER[name] ? { owner: { id: OWNER[name][0], name: OWNER[name][1] } } : {}) }}
+        me="you"
+        all={HERE}
+        visits={(WAS[name] ?? []).map(([id, who, m]) => ({ id, name: who, at: Date.now() - m * MINUTE }))}
+        server={{ name: "This computer", kind: "computer" }}
+      />
     </button>
   </div>
 );
 
-/** The side menu, refreshed (2026-12-24): its lists as marks, pinned grids, an icon and a colour for each, branches on a line. */
-export function MenuMarksDemo() {
+/** a menu as wide as it is dragged: which lists say their names, and which signs a grid keeps (spaces.css) */
+function MarkedMenu({ width, mark }: { width: number; mark: GridMark }) {
   const [view, setView] = useState<View>("all");
+  const pane = { width, padding: "var(--space-3) 0", borderRadius: "var(--radius-pane)" } as CSSProperties;
+  return (
+    <div className="side-pane is-marked f-paper" style={pane} data-design-menu-width={width}>
+      <div className="pane-pick has-views"><PaneViews views={STRIP} now={view} onPick={(v) => setView(v)} /></div>
+      <div className="pane-scroll">
+        <div className="grid-kind is-pinned">
+          <button type="button" className="grid-kind-head" tabIndex={-1}><span className="grid-caret is-open" aria-hidden><ChevronGlyph /></span><PinGlyph size={14} /><span className="grid-kind-name">Pinned</span><span className="pane-when">2</span></button>
+          {line("Solar roof", mark.icon ?? "sun", mark.tint)}
+          {line("Weekly plan", "calendar-days", "teal")}
+        </div>
+        <Kind name="Grids" n={5}>
+          {line("Heat pump review", "thermometer", "rose", 0, true)}
+          <div className="grid-kids" style={depth(0)}>{line("Compressor", "gauge", undefined, 1)}{line("Fan and air path", "fan", undefined, 1)}</div>
+          {line("Factory floor", "factory", "blue")}
+          {line("Customer visits", "handshake")}
+        </Kind>
+      </div>
+    </div>
+  );
+}
+
+/** The side menu, refreshed (2026-12-24): its lists as marks, pinned grids, an icon and a colour for each, branches on a line.
+ * And what each grid says about itself, at three widths (2026-12-27). */
+export function MenuMarksDemo() {
   const [mark, setMark] = useState<GridMark>({ tint: "amber" });
-  const pane = { width: 272, padding: "var(--space-3) 0", borderRadius: "var(--radius-pane)" } as CSSProperties;
   return (
     <div className={s.marks} data-design-menu-marks>
-      <div className="side-pane is-marked f-paper" style={pane}>
-        <div className="pane-pick has-views"><PaneViews views={STRIP} now={view} onPick={(v) => setView(v)} /></div>
-        <div className="pane-scroll">
-          <div className="grid-kind is-pinned">
-            <button type="button" className="grid-kind-head" tabIndex={-1}><span className="grid-caret is-open" aria-hidden><ChevronGlyph /></span><PinGlyph size={14} /><span className="grid-kind-name">Pinned</span><span className="pane-when">2</span></button>
-            {line("Solar roof", mark.icon ?? "sun", mark.tint)}
-            {line("Weekly plan", "calendar-days", "teal")}
-          </div>
-          <Kind name="Grids" n={5}>
-            {line("Heat pump review", "thermometer", "rose", 0, true)}
-            <div className="grid-kids" style={depth(0)}>{line("Compressor", "gauge", undefined, 1)}{line("Fan and air path", "fan", undefined, 1)}</div>
-            {line("Factory floor", "factory", "blue")}
-            {line("Customer visits", "handshake")}
-          </Kind>
-        </div>
-      </div>
+      {[460, 300, 232].map((w) => <MarkedMenu key={w} width={w} mark={mark} />)}
       <div className={`icon-picker ${s.still}`}><IconGrid name="Solar roof" mark={mark} onSet={setMark} /></div>
     </div>
   );

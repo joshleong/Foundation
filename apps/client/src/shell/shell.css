@@ -5407,7 +5407,8 @@ body.is-connecting .port-in.is-snap {
 /* the controls that change the board aren't offered (the server refuses them anyway) */
 body.is-viewer .empty-cell-add,
 body.is-viewer .add-btn,
-body.is-viewer .section-tools,
+body.is-viewer .section-tools:not(.is-ribbon),
+body.is-viewer .section-tools.is-ribbon > .sec-add,
 body.is-viewer .gutter-knob,
 body.is-viewer .gutter-trace,
 body.is-viewer .map-resize,

@@ -3,7 +3,8 @@
  * of. Kept on the device; no session, grid or person is in it.
  */
 import { COMPANY_SERVERS } from "./company";
-import { nameFromAddress, originOf, readKnown, withKnown, withoutKnown, type KnownServer } from "./servers";
+import type { ServerKind } from "./model";
+import { kindAt, nameFromAddress, originOf, readKnown, withKnown, withoutKnown, type KnownServer } from "./servers";
 
 const KEY = "foundation-servers";
 /** before 2026-12-23 the selector remembered one address, the last a person connected to */
@@ -34,4 +35,9 @@ export const forgetServer = (url: string) => keep(withoutKnown(knownServers(), u
 export function currentName(url: string): string {
   const o = originOf(url);
   return COMPANY_SERVERS.find((c) => originOf(c.url) === o)?.name ?? (knownServers().find((k) => k.url === o)?.name || nameFromAddress(o));
+}
+/** and what it is: the company's own word for it, else from where it is */
+export function currentKind(url: string): ServerKind {
+  const o = originOf(url);
+  return COMPANY_SERVERS.find((c) => originOf(c.url) === o)?.kind ?? kindAt(o);
 }

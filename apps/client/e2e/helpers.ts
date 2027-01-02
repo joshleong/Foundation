@@ -123,6 +123,19 @@ export function holes(page: Page): Promise<number> {
 
 /** put a section's head and foot out from its menu, top right: only the menu does (2026-12-10) */
 export async function openSectionTools(page: Page, card: Locator) {
+  // zoomed far out a section's header is its name alone (far-detail.css): come close enough for its menu. A section is
+  // framed by what is on it, so a wide one's menu can still be past the window's right edge: along to it
+  const menu = () => card.locator("[data-sec-menu]").boundingBox();
+  const { width, height } = page.viewportSize()!;
+  let at = await menu();
+  const inView = !!at && at.x >= 0 && at.y >= 0 && at.x + at.width <= width && at.y + at.height <= height;
+  if (!inView || (await card.getAttribute("data-far-head"))) await frame(page, "section", (await card.getAttribute("data-section-id"))!);
+  at = await menu();
+  if (at && at.x + at.width > width) {
+    await page.mouse.move(width / 2, height / 2);
+    await page.mouse.wheel(at.x - width + 200, 0);
+    await settle(page, 600);
+  }
   if ((await card.getAttribute("data-chrome")) !== "open") await card.locator("[data-sec-menu]").click();
   await expect(card).toHaveAttribute("data-chrome", "open");
   await settle(page, 400);

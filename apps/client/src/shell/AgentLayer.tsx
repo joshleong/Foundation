@@ -23,6 +23,8 @@ import { peek, ValueSample } from "./flowPeek";
 import { flowWork, type FlowWork } from "./flowWork";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { boardMaps, CHARACTER_TYPE, CITY_WAY_WORDS, NOTE_PORT, SECTION_COLLECT_MAX, SECTION_COLLECT_PORT, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
+import { headHeight } from "../lib/sectionHead";
 import { addLink, sourceValueOf, wireSources, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, sectionCardRect, SECTION_HEADER, subscribe, uid, updatePanel, usePanel, wireBackstage, type PanelMeta } from "../state/store";
 import { boardTool } from "../lib/collectionDrag";
 import { getUi, toast } from "../state/ui";
@@ -40,7 +42,6 @@ import type { BoardSync } from "../sync/board";
 import { coveredChips, foldedChips, type ChipBox, type PaperRect } from "../lib/chipPile";
 import { arrivedAt, arrivedWords, isSending, noteOutputs } from "./deliveries";
 import { playFlow } from "./flowPlayer";
-import { FLOWFORM } from "../backend/line";
 import { pipeFlow } from "./pipeFlow";
 import { scoreOf } from "./flowScore";
 import { WAY_WORDS, wayOf } from "./wireWay";
@@ -844,7 +845,8 @@ function paperRects(): PaperRect[] {
   }
   for (const sec of Object.values(st.sections)) {
     const r = sectionCardRect(st.grid, sec);
-    out.push({ x: r.x, y: r.y, w: r.w, h: SECTION_HEADER });
+    // and its tools, while they are out
+    out.push({ x: r.x, y: r.y, w: r.w, h: SECTION_HEADER + (!FLOWFORM && st.chromeSection === sec.id ? headHeight(r.h) : 0) });
   }
   return out;
 }

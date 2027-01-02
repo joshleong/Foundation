@@ -4634,6 +4634,15 @@
       "body": "Josh, 2026-12-26, “Fix both”: a total over $ amounts came to 0, and a table could lie up to 30 px over the next card.\n\nA formula reads an amount as a chart does, and never adds two currencies. A table takes every cell it reaches; a card against it steps one cell aside, or down when its row is full. Checked in `docs/evidence/2026-12-26_table-money/`.\n\nLeft: sorting, filtering and colouring by a money column still read it as words."
     },
     {
+      "id": "quiet-grid",
+      "title": "The side menu says who is on each grid, and a section rests as its name",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "review",
+      "body": "Josh, 2026-12-27: “more icons per grid to indicate alive status, who was in there recently who owns it and on what server”, “don't really show anything but the title of the section until rolling over”, and “a more ribbon like interface”.\n\nBuilt: signs on each grid's row that fold as the menu narrows, a section that is its name until it is pointed at, a slower two-row ribbon with the council and what goes in and out, a softer landing with one ripple, and a smaller mode pill. Checked in `docs/evidence/2026-12-27_quiet-grid/`. Text that broke apart when zoomed out in the Mac app was asked for with these, and is fixed by mac-app-check.\n\nLeft: a look in the installed app; handing a grid to another owner."
+    },
+    {
       "id": "drawings",
       "title": "Drawings: vector shapes, words and pictures edited on the grid, Figma files read into them, long tables that open",
       "kind": "plan",

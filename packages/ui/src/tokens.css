@@ -472,6 +472,8 @@
      and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section lifts on the same shadow. A tab and a plan card lie in
      the paper and can't come up off it: theirs is one hairline in ink (--ring-ink), never the accent. */
   --lift-picked: -2px;
+  /* under the place a carried card will settle: wide, soft and low, so the paper there reads as already taking its weight */
+  --shadow-place: inset 0 0 0 1.5px color-mix(in srgb, var(--color-pulse) 50%, transparent), 0 18px 30px -14px color-mix(in srgb, var(--color-room-shade) calc(30% + 34% * var(--night)), transparent), 0 4px 10px -4px color-mix(in srgb, var(--color-room-shade) calc(14% + 26% * var(--night)), transparent);
   /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
      "bring up the card a little bit and focus on it for a moment when the mouse hovers over") */
   /* a hairline round a small picture or drawing, and the same inside an empty one: where a border would move what is in it */

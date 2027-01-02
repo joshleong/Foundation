@@ -131,13 +131,13 @@ export function cleanPageUrl(url: unknown): string | null {
   }
 }
 
-/** make a space's row; the id comes from its name and never lands on one that exists */
-export function createBoardRow(name: string, opts: { kind?: SpaceKind; folder?: string | null; url?: string | null; app?: string | null } = {}): string {
+/** make a space's row; the id comes from its name and never lands on one that exists. `owner`: the person whose own session makes it (gridsigns.ts) */
+export function createBoardRow(name: string, opts: { kind?: SpaceKind; folder?: string | null; url?: string | null; app?: string | null; owner?: string | null } = {}): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "space";
   let id = base;
   for (let n = 2; one("select id from boards where id = ?", id); n++) id = `${base}-${n}`;
   const now = Date.now();
-  run("insert into boards (id, name, created_at, updated_at, kind, folder, url, app) values (?, ?, ?, ?, ?, ?, ?, ?)", id, name, now, now, opts.kind ?? "grid", opts.folder ?? null, opts.url ?? null, opts.app ?? null);
+  run("insert into boards (id, name, created_at, updated_at, kind, folder, url, app, owner_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, name, now, now, opts.kind ?? "grid", opts.folder ?? null, opts.url ?? null, opts.app ?? null, opts.owner ?? null);
   return id;
 }
 

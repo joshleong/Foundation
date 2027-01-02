@@ -1106,6 +1106,7 @@ export function dropCarried(id: string) {
   const fc = state.flowCarry;
   const o = getObject(id);
   if (!fc || fc.id !== id || !o) return set({ flowCarry: null });
+  setDown = { sectionId: fc.sectionId, at: performance.now() };
   const moving = o.sectionId !== fc.sectionId;
   if (fc.kind === "cell") {
     const cells = new Map(sectionFlow(fc.sectionId).cells);
@@ -1140,6 +1141,10 @@ export function dropCarried(id: string) {
   const { side: _side, cell: _cell, ...kept } = f.obj;
   set({ flowCarry: null, [f.key]: { ...(state[f.key] as Record<string, AnyObject>), [id]: { ...kept, float: true, free: true, x: fc.x, y: fc.y, z: zs.length ? Math.max(...zs) + 1 : 0 } } } as Partial<AppState>);
 }
+
+/** a card was set down in this section just now, not put back (FlowLattice.tsx: what it leaves behind as it fades) */
+let setDown = { sectionId: "", at: 0 };
+export const wasSetDown = (sectionId: string) => setDown.sectionId === sectionId && performance.now() - setDown.at < 250;
 
 /** write each Grid card of a section where `cells` stands it (only those that change), and stop carrying */
 function writeCells(sectionId: string, cells: Map<string, Cell>, carried?: string) {

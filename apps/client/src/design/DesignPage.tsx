@@ -71,6 +71,8 @@ import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
 import type { TrailLane } from "../trail/model";
+import { SETTLE_MS } from "../lib/dotThreads";
+import { SectionHeadDemo } from "./SectionHeadDemo";
 import { FitGlyph, LayGlyph, LayoutGlyph, LaySwitch } from "../components/SectionView";
 import { FlowBar } from "../components/FlowScroll";
 import { modeInfo } from "../lib/sectionModes";
@@ -1181,7 +1183,7 @@ function DesignSections() {
         <div className="floor-demo-caption">Search stays on the left. The tools in the middle follow the grid, section or card you’re using. Right-click a tool to change the bar or pick favourites. As the room narrows, More tools (+) holds what no longer fits. Voice, More and the council stay on the right.</div>
       </Section>
 
-      <Section title="Side menu, marked and pinned" note="2026-12-24, Josh: “offer more icons for the left panel to help organize better … better ways to visualize and organize”. The lists stand as marks, one press each, and the one that shows says its name. A grid wears the icon its name suggests until you choose another, in one of six quiet colours (right-click, Icon and colour). Pinned grids stand first, in your order. What is inside a grid hangs from a line. The arrow keys walk the rows: right opens, left folds, F2 renames, Alt and an arrow moves.">
+      <Section title="Side menu, marked and pinned" note="2026-12-24, Josh: “offer more icons for the left panel to help organize better … better ways to visualize and organize”. The lists stand as marks, one press each, and the one that shows says its name. A grid wears the icon its name suggests until you choose another, in one of six quiet colours (right-click, Icon and colour). Pinned grids stand first, in your order. What is inside a grid hangs from a line. The arrow keys walk the rows: right opens, left folds, F2 renames, Alt and an arrow moves. 2026-12-27, Josh: “perhaps we should have a few names by the icons and collapse intelligently the icons and the text depending on the size of the panel … more icons per grid to indicate alive status, who was in there recently, who owns it and on what server as well”. As many lists say their names as fit, the one that shows first. A dot on a grid’s mark says someone is on it now, violet when only agents are; the faces in colour are who is here, in plain ink who was and how long ago; a ringed face is whose it is; last, its server. As the menu narrows the server goes first, then the time, the owner, and who was here.">
         <MenuMarksDemo />
       </Section>
 
@@ -1436,6 +1438,7 @@ function DesignSections() {
               <div className="effect-label">{s.label}</div>
             </div>
           ))}
+          <SectionHeadDemo />
           <SectionRibbonSpecimens />
           <div className="oncall-cell">
             <div className="tool-sheet section-start-sheet is-static" role="menu" aria-label="Start the new section as">
@@ -4374,7 +4377,7 @@ const DEMO_TAILNET: Tailnet = {
 };
 
 /**
- * A section's head and foot (2026-12-10, Josh: "remove the ribbon element and make it one line again, but keep the slight
+ * The one line a section too low for the ribbon keeps (SectionHeadDemo has the ribbon), and its foot (2026-12-10, Josh: "remove the ribbon element and make it one line again, but keep the slight
  * zoom effect", then "make it trigger on the drop down icon on the top right side"): the same markup SectionView and SectionTools draw, static. One line of tools on the head; on a narrow
  * section what it can spare folds into ⋯; the foot's VM opens its menu.
  */
@@ -4594,6 +4597,12 @@ function LandingDemo() {
   const grid = gridSpec(0, 744);
   const card = { w: 3, h: 2 };
   const [at, setAt] = useState<GridPlace>({ c: 2, r: 0 });
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    if (!down) return;
+    const t = setTimeout(() => setDown(false), SETTLE_MS + 400);
+    return () => clearTimeout(t);
+  }, [down]);
   const land = rectOf({ ...at, ...card }, grid);
   return (
     <>
@@ -4602,6 +4611,7 @@ function LandingDemo() {
         style={{ width: 800, height: 420 }}
         data-chrome="rest"
         data-design-landing
+        onPointerDown={() => setDown(true)}
         onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
           const next = cellAtPx(e.clientX - box.left - 28 - land.w / 2, e.clientY - box.top - 28 - land.h / 2, grid, card.w);
@@ -4611,11 +4621,11 @@ function LandingDemo() {
       >
         <div className="section-body design-dots" style={{ position: "relative", height: 420, inset: 0 }}>
           <div className="section-content is-carrying" style={{ width: 800, height: 420 }}>
-            <FlowLattice lattice={{ mode: "grid", grid, carry: land, next: null }} height={420} shown />
+            <FlowLattice lattice={{ mode: "grid", grid, carry: down ? null : land, next: null }} height={420} shown />
           </div>
         </div>
       </div>
-      <div className="effect-label">Move the pointer over the paper. The threads both places share stay still, the new ones draw out dot to dot from where the landing was, and the rest fade.</div>
+      <div className="effect-label">Move the pointer over the paper. The threads both places share stay still, the new ones draw out dot to dot from where the landing was, and the rest fade. The place under a held card is shaded, a little darker toward its foot. Let go on a grid and the shade and threads go slowly, while one faint ripple runs out along the lines (press to see it).</div>
     </>
   );
 }

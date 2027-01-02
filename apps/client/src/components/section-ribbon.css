@@ -1,0 +1,296 @@
+/* A section's head: quiet at rest, a ribbon when its menu is pressed (DESIGN.md "Sections"; 2026-12-27, Josh: "don't
+   really show anything but the title of the section until rolling over the section", "the line that seperates the menu
+   until you roll over that region", and of the menu "a little slower and also give it a little more room, perhaps two
+   rows"). Foundation Beta has neither class and keeps the head it had. */
+
+/* ---------- at rest: the name ---------- */
+
+.section-card.has-quiet-head {
+  --sec-push: var(--dur-pane);
+  --sec-push-paper: var(--dur-pane);
+}
+.section-card.has-quiet-head.is-chrome-open {
+  --sec-push: var(--dur-lift);
+  --sec-push-paper: var(--dur-lift);
+}
+/* the name's own words start where the cards under it do */
+.section-card.has-quiet-head > .section-header {
+  gap: var(--space-3);
+  padding: 0 var(--space-4) 0 calc(var(--space-5) + var(--space-2) + 1px);
+  transition:
+    opacity var(--dur-pane) var(--ease-move),
+    translate var(--sec-push) var(--ease-out-soft),
+    border-color var(--dur-quick) var(--ease-out-soft);
+}
+.section-card.has-quiet-head > .section-header > .section-name {
+  margin-left: calc((var(--space-2) + 2px) * var(--far-t, 0));
+}
+/* a finger has nothing to roll over with: there it all stays out */
+@media (hover: hover) {
+  /* what is on, or wrong, still says so: an open timeline, open cells, a Slack channel that has stopped */
+  .section-card.has-quiet-head:not(:hover):not(.is-chrome-open) > .section-header:not(:focus-within) > :is(
+    .section-coords,
+    .section-count,
+    .slack-marks:not(:has(.is-waiting, .is-offline)),
+    .sec-time-head:not(.is-on),
+    .sec-face-tools:not(:has(.is-open))
+  ) {
+    opacity: 0;
+  }
+  .section-card.has-quiet-head:not(.is-chrome-open) > .section-header:not(:hover):not(:focus-within) {
+    border-bottom-color: transparent;
+  }
+  /* what isn't shown doesn't cut the name short: a long one runs on to the section's edge */
+  .section-card.has-quiet-head:not(:hover):not(.is-chrome-open):not([data-far-head]) > .section-header:not(:focus-within):not(:has(.is-open)) {
+    overflow: clip;
+  }
+  .section-card.has-quiet-head:not(:hover):not(.is-chrome-open):not([data-far-head]) > .section-header:not(:focus-within):not(:has(.is-open)) > .section-name {
+    overflow: visible;
+  }
+}
+
+/* ---------- the ribbon ----------
+   100 px (lib/sectionHead.ts): two rows of 32 with 4 between, 16 clear above and below. First the section's council and what flows through
+   it, each a tile over both rows; then what you add, its shape, and Archive over Delete. Set apart by room, not ruled
+   off. What gives way as the section narrows: the tools' names, the tiles' pictures (they become two lines), the tiles'
+   words. lib/toolFold.ts RIBBON has these measures. */
+.section-card.has-ribbon > .section-head {
+  padding: 0 var(--space-5);
+}
+.section-tools.is-ribbon {
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-5);
+  height: 68px;
+  margin: 0;
+}
+.section-tools.is-ribbon > .sec-group {
+  flex: none;
+  padding: 0;
+}
+.section-tools.is-ribbon > .sec-group:not(.sec-meta) {
+  display: grid;
+  grid-template-rows: repeat(2, 32px);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  gap: var(--space-1) 2px;
+  align-items: stretch;
+}
+.section-tools.is-ribbon > .sec-group:empty {
+  display: none;
+}
+.section-tools.is-ribbon > .sec-group.sec-add:not(:empty) {
+  height: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.section-tools.is-ribbon > .sec-ends {
+  margin-left: auto;
+}
+/* the shape tools and the clock after them are one group */
+.section-tools.is-ribbon :is(.sec-layout, .sec-layout-items) {
+  display: contents;
+}
+.section-tools.is-ribbon.has-words {
+  gap: var(--space-6);
+}
+
+/* a tool: its mark, and its name beside it where there is room */
+.section-tools.is-ribbon :is(.sec-tool, .icon-btn) {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-card);
+}
+.section-tools.is-ribbon .sec-tool.sec-more {
+  width: auto;
+  min-width: 32px;
+}
+.sec-tool-word {
+  display: none;
+}
+.section-tools.is-ribbon.has-words :is(.sec-add, .sec-shape) .sec-tool:not(.sec-more) {
+  width: 88px;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+}
+.section-tools.is-ribbon.has-words .sec-shape .sec-tool:not(.sec-layout-more) {
+  width: 104px;
+}
+.section-tools.is-ribbon.has-words .sec-tool-word {
+  display: inline;
+  font: 500 var(--text-13) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+/* one place for every mark, so the names under each other start together */
+.sec-tool-glyph {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+}
+.sec-tool-glyph > svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* the tiles */
+.section-tools.is-ribbon .section-rest {
+  display: flex;
+  gap: var(--space-3);
+}
+.section-head .sec-tile {
+  height: 68px;
+  gap: var(--space-4);
+  padding: 0 var(--space-5) 0 var(--space-4);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-face-line);
+  background: color-mix(in srgb, var(--color-raise) 70%, transparent);
+  color: var(--color-mist);
+  text-align: left;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+.section-head .sec-tile:active {
+  transform: scale(0.98);
+}
+.section-head .sec-tile.is-on {
+  background: var(--color-agent-dim);
+}
+.sec-tile-art,
+.sec-tile-mark,
+.sec-tile-faces {
+  display: inline-flex;
+  align-items: center;
+}
+.sec-tile-mark {
+  display: none;
+}
+.sec-tile-faces > .agent-icon {
+  outline: 2px solid var(--color-raise);
+}
+/* one with no picture is an initial on the agents' tint, solid here: they lie over one another */
+.sec-tile-faces > .agent-icon:not(.has-picture) {
+  background: color-mix(in srgb, var(--color-agent) 16%, var(--color-raise));
+}
+.sec-tile-faces > .agent-icon + .agent-icon {
+  margin-left: calc(-1 * var(--space-3));
+}
+.sec-tile-faces > i {
+  margin-left: var(--space-2);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+}
+.sec-tile-words {
+  display: grid;
+  gap: var(--space-2);
+}
+.sec-tile-words > b {
+  color: var(--color-frost);
+  font: 600 var(--text-14) / 1.2 var(--font-sans);
+}
+.sec-tile-words > small {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sec-tile.is-working .sec-tile-words > small {
+  color: var(--color-agent);
+}
+@media (hover: hover) {
+  .section-head .sec-tile:hover {
+    background: var(--color-raise);
+  }
+  .section-head .sec-tile.is-on:hover {
+    background: var(--color-agent-dim);
+  }
+}
+
+/* what flows through it (neuron/SectionFlows.tsx): a wire's lane in its own colour, a side with none one open lane */
+.flow-picture {
+  display: block;
+  color: var(--color-mist);
+}
+.flow-picture .flow-card {
+  fill: currentColor;
+  stroke: none;
+}
+.flow-picture .flow-open {
+  opacity: 0.5;
+}
+.flow-picture .flow-open path {
+  stroke-dasharray: 1 4;
+}
+.flow-picture .flow-lane {
+  stroke-dasharray: 5 3;
+}
+/* pointed at, what is wired runs: in from the left, out to the right */
+@media (hover: hover) {
+  .sec-tile:hover .flow-lane {
+    animation: flow-lane-run var(--dur-rise) linear infinite;
+  }
+}
+.flow-lane.neuron-out {
+  --run: 8;
+}
+@keyframes flow-lane-run {
+  to { stroke-dashoffset: var(--run, -8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-head .sec-tile .flow-lane { animation: none; }
+}
+
+/* narrower: the two tiles are two lines, one over the other, each its mark and its name */
+@container sechead (max-width: 760px) {
+  .section-tools.is-ribbon .section-rest {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+  .section-tools.is-ribbon .section-rest .sec-tile {
+    height: 32px;
+    gap: var(--space-3);
+    padding: 0 var(--space-4) 0 var(--space-3);
+    font-size: var(--text-14);
+  }
+  .sec-tile-art,
+  .sec-tile-words > small {
+    display: none;
+  }
+  .sec-tile-mark {
+    display: inline-flex;
+  }
+  /* the shape tools under their one button: the sheet they drop on is one line again */
+  .section-tools.is-ribbon .sec-layout {
+    display: block;
+    height: 32px;
+  }
+  .section-tools.is-ribbon .sec-layout-items {
+    display: none;
+  }
+  .section-tools.is-ribbon .sec-layout.is-out .sec-layout-items {
+    display: flex;
+    gap: 2px;
+  }
+}
+/* narrower still: the marks alone, their names in their tips. In two rows the neuron view's never has to go */
+@container sechead (max-width: 440px) {
+  .section-tools.is-ribbon {
+    gap: var(--space-4);
+  }
+  .section-tools.is-ribbon .section-rest .sec-tile {
+    justify-content: center;
+    width: 32px;
+    padding: 0;
+  }
+  .sec-tile-words {
+    display: none;
+  }
+  .section-tools.is-ribbon .section-rest .sec-neuron-chip {
+    display: flex;
+  }
+}

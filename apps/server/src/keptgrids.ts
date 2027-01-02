@@ -78,7 +78,7 @@ export function openKeptGrid(ctx: ToolCtx, body: { grid?: unknown; name?: unknow
   const name = (typeof body.name === "string" && body.name.trim() ? body.name.trim() : grid.name).slice(0, 80);
   const actor = scopeActorOf(ctx);
   // a new grid, always: its id comes from its name and never lands on one that exists (boards.ts createBoardRow)
-  const board = createBoardRow(name);
+  const board = createBoardRow(name, { owner: ctx.person && ctx.userId !== "agent" ? ctx.userId : null });
   const ids = actorScope.run(actor, () =>
     editBoard(board, "agent", (doc) => {
       const m = boardMaps(doc);

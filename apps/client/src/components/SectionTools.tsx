@@ -16,7 +16,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from "react-dom";
 import { FLOWFORM } from "../backend/line";
 import { keys } from "../lib/keys";
-import { GROUP_RULE, foldTools } from "../lib/toolFold";
+import { LINE, RIBBON, RIBBON_WORDS, foldTools, ribbonRooms, showsNames } from "../lib/toolFold";
 import { openNoteRecorder } from "../notes/open";
 import { PanelActions } from "../panels/PanelView";
 import { MicGlyph } from "../shell/glyphs";
@@ -24,8 +24,10 @@ import { SectionClock } from "../timeline/SectionTimeline";
 import { setUi, useUi } from "../state/ui";
 import { addNote, addText, createMap, createTable, setActiveSection, setSectionHost, startMachine, startRemote, startVm, type PanelMeta, type Section } from "../state/store";
 import { FullscreenButton } from "./Fullscreen";
+import { RibbonFace } from "./RibbonFace";
 import { hostApp, useHostedApps, type HostedMenuApp } from "../panels/MachineHosted";
 import "./section-tools.css";
+import "./section-ribbon.css";
 
 type Group = "add" | "machines";
 /** the tools that stand on the section's foot bar, not its header */
@@ -62,6 +64,8 @@ export interface SecTool {
   keep: number;
   /** its name on the sheet */
   title: string;
+  /** its name on the ribbon, where the sheet's is too long for it */
+  word?: string;
   /** its roll-over on the bar */
   tip: string;
   /** the sheet's sentence */
@@ -109,9 +113,9 @@ export function sectionTools(section: Section, { host, hostable, viewer, upload 
   );
   // a voice or video note (notes/): never a viewer's; it opens the recorder, not the microphone
   if (!viewer)
-    out.push({ id: "voice", group: "add", keep: 5, title: "Voice or video note", tip: "Leave a voice or video note", desc: "Record yourself talking. It's kept with its words written out, for whoever comes next.", glyph: <MicGlyph size={14} />, art: "voice", data: "data-note-open", run: () => openNoteRecorder(id) });
+    out.push({ id: "voice", group: "add", keep: 5, title: "Voice or video note", word: "Voice", tip: "Leave a voice or video note", desc: "Record yourself talking. It's kept with its words written out, for whoever comes next.", glyph: <MicGlyph size={14} />, art: "voice", data: "data-note-open", run: () => openNoteRecorder(id) });
   out.push(
-    { id: "upload", group: "add", keep: 6, title: "Image, video or file", tip: "Upload an image or video", desc: "Drop in a picture, a film or any file. Uploads are archived, never deleted.", glyph: "⇪", art: "upload", kbd: keys("mod+U"), run: upload },
+    { id: "upload", group: "add", keep: 6, title: "Image, video or file", word: "File", tip: "Upload an image or video", desc: "Drop in a picture, a film or any file. Uploads are archived, never deleted.", glyph: "⇪", art: "upload", kbd: keys("mod+U"), run: upload },
     {
       id: "vm",
       group: "machines",
@@ -143,6 +147,7 @@ export function SectionTools({
   onRemove,
   onArchive,
   marks,
+  ribbon,
 }: {
   section: Section;
   host: PanelMeta | null;
@@ -157,14 +162,18 @@ export function SectionTools({
   onArchive(): void;
   /** the section's own marks (its council, its neuron view), drawn after the primitives bar */
   marks?: ReactNode;
+  /** two rows (2026-12-27, Josh: "give it a little more room, perhaps two rows … a more ribbon like interface"): the
+      section's marks lead as tiles, then what you add, its shape (handed in), and Archive over Delete */
+  ribbon?: { shape: ReactNode };
 }) {
   const viewer = useUi().role === "viewer";
   // a section an app fills has no foot (the app is its foot): its VM stays on the bar
   const tools = sectionTools(section, { host, hostable, viewer, upload }).filter((t) => !!host || !FOOT_TOOLS.has(t.id));
   const barRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
-  const room = useToolRoom(barRef);
-  const { shown, folded } = foldTools(tools, room);
+  const rooms = useToolRoom(barRef, !!ribbon);
+  const words = !!ribbon && showsNames(tools, rooms.words);
+  const { shown, folded } = foldTools(tools, words ? rooms.words : rooms.marks, !ribbon ? LINE : words ? RIBBON_WORDS : RIBBON);
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const menuRef = useRef<HTMLButtonElement | null>(null);
@@ -196,13 +205,23 @@ export function SectionTools({
       </button>
     ) : (
       <button key={t.id} className={"sec-tool " + (t.cls ?? "")} data-tip={t.tip} data-kbd={t.kbd} aria-label={t.tip} {...(t.data ? { [t.data]: "" } : {})} onClick={t.run}>
-        {t.glyph}
+        {ribbon ? <RibbonFace glyph={t.glyph} word={t.word ?? t.title} /> : t.glyph}
       </button>
     );
   const group = (g: Group) => shown.filter((t) => t.group === g).map(button);
 
+  // the section's own marks, how the app shows full screen and the clock never fold
+  const meta = (
+    <div className="sec-group sec-meta sec-fixed">
+      {marks}
+      {host && <FullscreenButton id={host.id} />}
+      {!ribbon && <SectionClock sectionId={section.id} variant="tool" />}
+    </div>
+  );
+
   return (
-    <div ref={barRef} className={"section-tools" + (sheet || menuTool ? " is-sheet" : "")} role="toolbar" aria-label={`${section.name} tools`}>
+    <div ref={barRef} className={"section-tools" + (ribbon ? " is-ribbon" : "") + (words ? " has-words" : "") + (sheet || menuTool ? " is-sheet" : "")} role="toolbar" aria-label={`${section.name} tools`}>
+      {ribbon && meta}
       {/* the hosted app's own: repo, MCP, open */}
       {host && (
         <div className="sec-group sec-fixed">
@@ -232,12 +251,14 @@ export function SectionTools({
           </button>
         </div>
       )}
-      {/* the section's own marks, how the app shows full screen and the clock never fold */}
-      <div className="sec-group sec-meta sec-fixed">
-        {marks}
-        {host && <FullscreenButton id={host.id} />}
-        <SectionClock sectionId={section.id} variant="tool" />
-      </div>
+      {ribbon ? (
+        <div className="sec-group sec-shape sec-fixed">
+          {ribbon.shape}
+          <SectionClock sectionId={section.id} variant="tool" word="Timeline" />
+        </div>
+      ) : (
+        meta
+      )}
       {/* Archive and Delete, last on the head, in words (2026-12-09, Josh: "two new buttons, archive and delete at this
           point in the grey header"); never a viewer's, never an opened section's, and Delete asks first */}
       {!viewer && !isOpen && (
@@ -432,8 +453,9 @@ function FillGlyph() {
  * parts of this bar that never fold. Widths are layout widths, so the camera's
  * zoom doesn't change what folds.
  */
-function useToolRoom(barRef: React.RefObject<HTMLDivElement | null>): number {
-  const [room, setRoom] = useState(Infinity);
+const ANY = { marks: Infinity, words: -Infinity };
+function useToolRoom(barRef: React.RefObject<HTMLDivElement | null>, ribbon: boolean): { marks: number; words: number } {
+  const [rooms, setRooms] = useState(ANY);
   const measure = useCallback(() => {
     const bar = barRef.current;
     const head = bar?.parentElement;
@@ -452,10 +474,19 @@ function useToolRoom(barRef: React.RefObject<HTMLDivElement | null>): number {
     used += (parseFloat(hs.columnGap) || 0) * flow;
     const bs = getComputedStyle(bar);
     used += parseFloat(bs.paddingLeft) + parseFloat(bs.paddingRight) + parseFloat(bs.borderLeftWidth) + parseFloat(bs.borderRightWidth);
-    for (const el of Array.from(bar.querySelectorAll<HTMLElement>(":scope > .sec-fixed"))) if (el.offsetWidth) used += el.offsetWidth + GROUP_RULE;
-    const next = Math.floor(head.clientWidth - used - 2);
-    setRoom((r) => (r === next ? r : next));
-  }, [barRef]);
+    let fixed = 0;
+    let groups = 0;
+    for (const el of Array.from(bar.querySelectorAll<HTMLElement>(":scope > .sec-fixed")))
+      if (el.offsetWidth) {
+        fixed += el.offsetWidth;
+        groups++;
+      }
+    const width = Math.floor(head.clientWidth - used - 2);
+    const away = bar.querySelector<HTMLElement>(".sec-layout-more")?.offsetWidth;
+    const shape = away ? 0 : Math.ceil(Array.from(bar.querySelectorAll<HTMLElement>(".sec-shape .sec-tool")).filter((el) => el.offsetWidth).length / RIBBON.rows);
+    const next = ribbon ? ribbonRooms({ width, fixed, groups, shape, named: bar.classList.contains("has-words") }) : { marks: width - fixed - groups * LINE.rule, words: -Infinity };
+    setRooms((r) => (r.marks === next.marks && r.words === next.words ? r : next));
+  }, [barRef, ribbon]);
 
   useLayoutEffect(() => {
     const bar = barRef.current;
@@ -482,7 +513,7 @@ function useToolRoom(barRef: React.RefObject<HTMLDivElement | null>): number {
       mo.disconnect();
     };
   }, [barRef, measure]);
-  return room;
+  return rooms;
 }
 
 /** the sheet of folded tools: on the screen under More, kept inside the window */

@@ -19,6 +19,7 @@ import type { UserInfo, WhereAgent, WhereBoard, WherePerson } from "@foundation/
 import { liveBoardIds, onBoardOpen, onBoardsClosed, whoIsOn } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import { one } from "./db.ts";
+import { recordVisits } from "./gridsigns.ts";
 
 const accountName = (id: string, claimed: string) => one<{ name: string }>("select name from users where id = ?", id)?.name || claimed;
 
@@ -59,20 +60,20 @@ export function whereaboutsFor(user: UserInfo): Record<string, WhereBoard> {
   return out;
 }
 
-/** the whole picture, as a key: equal keys, nothing to tell anyone */
-function picture(): string {
-  const all: Record<string, WhereBoard> = {};
+/** who is on every open grid, whoever may see it: for telling a change, and for who was there (gridsigns.ts) */
+function picture(): Record<string, WhereBoard> {
+  const out: Record<string, WhereBoard> = {};
   for (const id of liveBoardIds()) {
     const w = whereOn(id);
-    if (w.people.length || w.agents.length) all[id] = w;
+    if (w.people.length || w.agents.length) out[id] = w;
   }
-  return JSON.stringify(all);
+  return out;
 }
 
 type Tell = (forUser: (user: UserInfo) => Record<string, WhereBoard>) => void;
 let tell: Tell | null = null;
 let timer: NodeJS.Timeout | null = null;
-let last = "{}";
+let last: Record<string, WhereBoard> = {};
 
 /** chatsock.ts hands over how to reach every window; until then changes are only remembered */
 export function setWhereTeller(fn: Tell | null) {
@@ -85,7 +86,8 @@ export function whereMayHaveChanged() {
   timer = setTimeout(() => {
     timer = null;
     const now = picture();
-    if (now === last) return;
+    if (JSON.stringify(now) === JSON.stringify(last)) return;
+    recordVisits(last, now);
     last = now;
     tell?.(whereaboutsFor);
   }, WHERE_SETTLE_MS);
@@ -96,5 +98,7 @@ onBoardOpen((board) => board.awareness.on("change", whereMayHaveChanged));
 onBoardsClosed(() => {
   if (timer) clearTimeout(timer);
   timer = null;
-  last = "{}";
+  // the server is closing: everyone still on a grid leaves it now
+  recordVisits(last, {});
+  last = {};
 });

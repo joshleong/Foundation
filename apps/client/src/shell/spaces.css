@@ -495,7 +495,7 @@
 }
 .grid-note-where.is-before::before,
 .grid-note-where.is-after::after {
-  left: calc(var(--space-3) + var(--depth, 0) * 16px);
+  left: calc(var(--space-3) + var(--pane-lead, 0px) + var(--depth, 0) * 16px);
 }
 /* a section's name has room above it: its line stands there, clear of the row over it (lit when it is the open grid) */
 .grid-note-where.is-before::before {
@@ -537,7 +537,7 @@
   gap: var(--space-1);
   width: 100%;
   height: 28px;
-  padding: 0 var(--space-3) 0 calc(var(--space-6) + var(--space-1));
+  padding: 0 var(--space-3) 0 calc(var(--space-6) + var(--space-1) + var(--pane-lead, 0px));
   border: 0;
   border-radius: var(--radius-card);
   background: none;
@@ -555,7 +555,7 @@
   outline-offset: calc(-1 * var(--focus-w));
 }
 .side-pane .grid-kind-head .grid-caret {
-  left: var(--space-3);
+  left: calc(var(--space-3) + var(--pane-lead, 0px));
   height: 28px;
   line-height: 28px;
   cursor: inherit;
@@ -574,7 +574,7 @@
   margin-bottom: var(--space-3);
 }
 .side-pane .pane-row.side-huddle {
-  padding-left: calc(var(--space-6) + var(--space-1));
+  padding-left: calc(var(--space-6) + var(--space-1) + var(--pane-lead, 0px));
   box-sizing: border-box;
   text-decoration: none;
 }
@@ -594,7 +594,7 @@
 }
 .side-huddles-none {
   margin: 0;
-  padding: var(--space-2) var(--space-4) var(--space-3) calc(var(--space-6) + var(--space-1));
+  padding: var(--space-2) var(--space-4) var(--space-3) calc(var(--space-6) + var(--space-1) + var(--pane-lead, 0px));
   color: var(--color-mist);
   font: 500 var(--text-12) / 1.4 var(--font-sans);
 }
@@ -1058,7 +1058,7 @@
 /* in a tree the caret stands in from the pane's edge, and the row's mark starts after it (2026-12-05, Josh: "the
    drop down icon can go further in and have more padding to the left") */
 .side-pane .space-row:has(> :where(.grid-caret)) .space-open {
-  padding-left: calc(var(--space-6) + var(--space-1) + var(--depth, 0) * 16px);
+  padding-left: calc(var(--space-6) + var(--space-1) + var(--pane-lead, 0px) + var(--depth, 0) * 16px);
 }
 .side-pane .grid-caret {
   display: grid;
@@ -1066,7 +1066,7 @@
   position: absolute;
   z-index: var(--z-content);
   top: 0;
-  left: calc(var(--space-3) + var(--depth, 0) * 16px);
+  left: calc(var(--space-3) + var(--pane-lead, 0px) + var(--depth, 0) * 16px);
   width: var(--space-5);
   height: 34px;
   margin: 0;
@@ -1528,7 +1528,7 @@
   display: inline-grid;
   place-items: center;
   border-radius: var(--radius-pill);
-  box-shadow: 0 0 0 1.5px var(--color-void);
+  box-shadow: 0 0 0 1.5px var(--sign-ground, var(--color-void));
   color: var(--color-on-fill);
   font: 700 7px / 1 var(--font-sans);
   letter-spacing: 0.02em;
@@ -1933,13 +1933,13 @@ html[data-theme="room"] .pane-more-menu {
   --indent: min(calc(var(--depth, 0) * var(--space-5)), 20cqi);
 }
 .side-pane .grid-browse .space-row:has(> .grid-caret) .space-open {
-  padding-left: calc(var(--space-6) + var(--space-1) + var(--indent));
+  padding-left: calc(var(--space-6) + var(--space-1) + var(--pane-lead, 0px) + var(--indent));
 }
 .side-pane .grid-browse .space-row > .grid-caret {
-  left: calc(var(--space-3) + var(--indent));
+  left: calc(var(--space-3) + var(--pane-lead, 0px) + var(--indent));
 }
 .side-pane .grid-browse .grid-note-where-btn {
-  padding-left: calc(var(--space-3) + min(calc(var(--depth, 0) * var(--space-5)), 20cqi));
+  padding-left: calc(var(--space-3) + var(--pane-lead, 0px) + min(calc(var(--depth, 0) * var(--space-5)), 20cqi));
 }
 @media (pointer: coarse) {
   .grid-filters button { min-height: var(--touch-min); }
@@ -1992,35 +1992,49 @@ html[data-theme="room"] .pane-more-menu {
   cursor: progress;
 }
 .pane-archived-none {
-  padding: var(--space-2) var(--space-4) var(--space-2) calc(var(--space-6) + var(--space-1) + var(--space-5) + var(--space-3));
+  padding: var(--space-2) var(--space-4) var(--space-2) calc(var(--space-6) + var(--space-1) + var(--space-5) + var(--space-3) + var(--pane-lead, 0px));
   color: var(--color-dim);
   font: 500 var(--text-12) / 1.3 var(--font-sans);
 }
 
-/* ---------- the side menu, refreshed (2026-12-24, Josh: "offer more icons … better ways to visualize and organize") ----------
-   The lists as a strip of marks (PaneViews.tsx): the one that shows is a filled tab with its name, the rest are 28 px
-   marks on the same line. */
+/* ---------- the side menu, refreshed (2026-12-24, Josh: "offer more icons … better ways to visualize and organize";
+   2026-12-27, Josh: "too spaced apart, or not enough padding from the left … a few names by the icons and collapse
+   intelligently") ----------
+   The menu's own width decides what it says (a container, so a phone's sheet and a dragged edge read the same).
+   --pane-lead: how much further in everything starts once there is room for it. */
+.side-pane.is-marked {
+  container: pane / inline-size;
+}
+@container pane (min-width: 300px) {
+  .is-marked > * {
+    --pane-lead: var(--space-2);
+  }
+}
+/* The lists in one tray as wide as the finder under it (PaneViews.tsx): as many as fit say their name, and what is left
+   over is shared between them all, so there is never a gap between two marks that isn't the same everywhere. */
 .side-pane .pane-pick.has-views {
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-3) var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-4) calc(var(--space-4) + var(--pane-lead, 0px)) var(--space-3);
 }
 .pane-views {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-frost) 5%, transparent);
 }
 .pane-view {
   position: relative;
-  flex: none;
+  flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-width: 28px;
+  min-width: 26px;
   height: 28px;
-  padding: 0 var(--space-2);
+  padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
@@ -2029,9 +2043,23 @@ html[data-theme="room"] .pane-more-menu {
   white-space: nowrap;
   cursor: pointer;
 }
+.pane-view > svg {
+  flex: none;
+}
+/* folded, a name is out of the line and unseen, there only to be measured */
+.pane-view-name {
+  position: absolute;
+  right: 0; /* it runs back over the strip, never past its end */
+  visibility: hidden;
+  pointer-events: none;
+}
+.pane-view.is-named > .pane-view-name {
+  position: static;
+  visibility: visible;
+}
 .pane-view.is-on {
-  padding: 0 var(--space-3) 0 var(--space-2);
   background: var(--color-raise);
+  box-shadow: var(--shadow-hover);
   color: var(--color-frost);
 }
 .pane-view.is-over {
@@ -2053,10 +2081,140 @@ html[data-theme="room"] .pane-more-menu {
     color: var(--color-frost);
   }
 }
-/* the menu at its narrowest: marks alone, still named by their tips */
-@container picker (max-width: 236px) {
-  .pane-view-name { display: none; }
-  .pane-view.is-on { padding: 0 var(--space-2); }
+.side-pane.is-marked .grid-find-bar {
+  margin-inline: calc(var(--space-4) + var(--pane-lead, 0px));
+}
+
+/* the foot starts where the rows above it do */
+.side-pane.is-marked > .pane-low-row {
+  padding-inline: var(--pane-lead, 0px);
+}
+.side-pane.is-marked > .pane-foot {
+  padding-left: calc(var(--space-4) + var(--pane-lead, 0px));
+}
+
+/* ---------- a grid's signs (GridSigns.tsx, 2026-12-27, Josh: "more icons per grid to indicate alive status, who was in
+   there recently who owns it and on what server as well") ----------
+   Alive is a dot on the grid's own mark; colour is for who is here now, plain ink for who was and whose it is. The menu
+   narrowing takes the server first, then the time, then the owner and who was: who is here never goes. */
+.side-pane .pane-glyph[data-alive] {
+  position: relative;
+}
+.pane-glyph[data-alive]::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  box-sizing: content-box;
+  width: 7px;
+  height: 7px;
+  margin: 0 -1px -1px 0;
+  border: 1.5px solid var(--sign-ground, var(--color-void));
+  border-radius: var(--radius-pill);
+  background: var(--color-ok);
+  background-clip: padding-box;
+}
+.pane-glyph[data-alive="agents"]::after {
+  background: var(--color-agent);
+}
+.grid-signs {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+.grid-signs > .here-stack {
+  padding-left: 0;
+}
+.here-face.is-past {
+  background: color-mix(in srgb, var(--color-frost) 13%, var(--color-void));
+  color: var(--color-mist);
+}
+.here-face.is-owner {
+  margin-left: 0;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-mist);
+}
+.grid-lately,
+.grid-lately-faces,
+.grid-owner,
+.grid-server {
+  display: inline-flex;
+  align-items: center;
+}
+.grid-lately {
+  gap: var(--space-2);
+}
+.grid-lately-when {
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.grid-server {
+  justify-content: center;
+  width: var(--space-5);
+  color: var(--color-dim);
+}
+/* the row that is open: its own ground under every sign, and the ink that goes on it */
+.side-pane .space-row.is-current:not(.chat-pin) {
+  --sign-ground: var(--color-pulse);
+}
+.side-pane .space-row.is-current:not(.chat-pin) :is(.grid-lately-when, .grid-server, .here-face.is-owner, .here-face.is-past) {
+  color: var(--color-on-fill);
+}
+.side-pane .space-row.is-current:not(.chat-pin) .here-face.is-past {
+  background: color-mix(in srgb, var(--color-on-fill) 22%, var(--color-pulse));
+}
+.side-pane .space-row.is-current:not(.chat-pin) .pane-glyph[data-alive]::after {
+  background: var(--color-on-fill);
+}
+@container pane (max-width: 379px) {
+  .grid-server { display: none; }
+}
+@container pane (max-width: 319px) {
+  .grid-lately-when { display: none; }
+}
+@container pane (max-width: 251px) {
+  .grid-lately,
+  .grid-owner { display: none; }
+}
+/* with room for every sign the row keeps its right end for what is inside the grid (a count, or its notes and tables),
+   so the signs stand in columns down the list */
+@container pane (min-width: 380px) {
+  .side-pane.is-marked .grid-kind .space-row > .space-open:has(> .grid-signs) {
+    padding-right: calc(var(--space-7) + var(--space-6));
+  }
+  .grid-owner {
+    width: var(--space-5);
+  }
+  .side-pane.is-marked .space-open > .pane-when.is-count {
+    position: absolute;
+    right: calc(var(--space-4) + var(--pane-lead, 0px));
+    transition: right var(--dur-quick) var(--ease-out-soft);
+  }
+  /* the row's + takes its place at the end when it is pointed at or holds the keyboard */
+  .side-pane.is-marked .space-row:has(> .space-move) {
+    --count-right: calc(var(--space-3) + var(--space-6) + var(--space-2));
+    --signs-right: calc(2 * var(--space-7) + var(--space-6));
+  }
+  .side-pane.is-marked .space-row:focus-within .pane-when.is-count {
+    right: var(--count-right);
+  }
+  .side-pane.is-marked .space-row:has(> .grid-reveal):focus-within > .space-open {
+    padding-right: var(--signs-right);
+  }
+  @media (hover: hover) {
+    .side-pane.is-marked .space-row:hover .pane-when.is-count {
+      right: var(--count-right);
+    }
+    .side-pane.is-marked .space-row:has(> .grid-reveal):hover > .space-open {
+      padding-right: var(--signs-right);
+    }
+  }
 }
 /* names keep their descenders: the row's height sets the line, not the type's own box */
 .side-pane.is-marked .pane-label {
@@ -2079,18 +2237,28 @@ html[data-theme="room"] .pane-more-menu {
   z-index: var(--z-content);
   top: 0;
   bottom: var(--space-3);
-  left: calc(var(--space-3) + var(--space-5) / 2 + min(calc(var(--depth, 0) * var(--space-5)), 20cqi));
+  left: calc(var(--space-3) + var(--pane-lead, 0px) + var(--space-5) / 2 + min(calc(var(--depth, 0) * var(--space-5)), 20cqi));
   width: 1px;
   background: var(--color-line-strong);
   pointer-events: none;
 }
 .side-pane .grid-kind.is-pinned .space-open {
-  padding-left: calc(var(--space-6) + var(--space-1));
+  padding-left: calc(var(--space-6) + var(--space-1) + var(--pane-lead, 0px));
 }
 .is-marked .pane-scroll :is(.pane-row, .grid-kind-head):focus-visible {
   outline: var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-w));
 }
 @media (pointer: coarse) {
-  .pane-view { min-width: var(--touch-min); height: var(--touch-min); }
+  .pane-view { flex-shrink: 0; min-width: var(--touch-min); height: var(--touch-min); }
+  /* a finger's marks need most of a phone's width: the tray and its margins go first, and under 312 px (a tablet's side
+     menu) the strip scrolls, so no mark ever lies over the next one or over New */
+  @container pane (max-width: 389px) {
+    .side-pane .pane-pick.has-views { padding-inline: var(--space-2); }
+    .pane-views { padding-inline: 0; border-radius: 0; background: none; overflow-x: auto; scrollbar-width: none; }
+  }
+  /* there is more past its edge: the edge fades, short of the last mark's own drawing */
+  @container pane (max-width: 311px) {
+    .pane-views { mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
+  }
 }

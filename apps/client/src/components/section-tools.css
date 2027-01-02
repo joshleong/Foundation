@@ -27,14 +27,14 @@
   clip-path: inset(100% 0 0 0);
   visibility: hidden;
   transition:
-    clip-path var(--dur-quick) var(--ease-out-soft),
-    visibility 0s linear var(--dur-quick);
+    clip-path var(--sec-push, var(--dur-quick)) var(--ease-out-soft),
+    visibility 0s var(--sec-push, var(--dur-quick));
 }
 .section-card > .section-foot.is-out {
   clip-path: inset(0);
   visibility: visible;
   transition:
-    clip-path var(--dur-quick) var(--ease-out-soft),
+    clip-path var(--sec-push, var(--dur-quick)) var(--ease-out-soft),
     visibility 0s;
 }
 /* a wire dragged or the section carried: the foot is away */
@@ -608,9 +608,9 @@ body.is-connecting .section-foot,
 .section-card > .section-body,
 .section-card > :where(.section-stand) > .section-body {
   transition:
-    translate var(--dur-pane) var(--ease-out-soft),
-    scale var(--dur-pane) var(--ease-out-soft),
-    clip-path var(--dur-pane) var(--ease-out-soft);
+    translate var(--sec-push-paper) var(--ease-out-soft),
+    scale var(--sec-push-paper) var(--ease-out-soft),
+    clip-path var(--sec-push-paper) var(--ease-out-soft);
 }
 @media (prefers-reduced-motion: reduce) {
   .section-card > .section-body,
@@ -675,15 +675,16 @@ body.is-looking-back .sec-run-tool[data-tool] {
   pointer-events: none;
   opacity: 0.35;
 }
-/* the switch: its picks are 28 px in a 32 px track, clear of the header's edges, and each has as much room before its
-   model as after its word (the model's own margin counts) */
+/* the switch: its picks are 24 px in a 28 px track, as tall as the presses beside it and 7 px clear of the row above and
+   below (2026-12-27, Josh: "a little smaller and provide more padding from the top and bottom"), and each has as much
+   room before its model as after its word (the model's own margin counts) */
 .sec-face-lay.has-art {
   gap: var(--space-1);
   margin-right: var(--space-3);
   padding: var(--space-1);
 }
 .has-art > .sec-face-lay-opt {
-  height: 28px;
+  height: 24px;
   gap: var(--space-2);
   padding: 0 var(--space-5) 0 var(--space-4);
 }
@@ -705,4 +706,16 @@ body.is-looking-back .sec-run-tool[data-tool] {
 }
 @container sechead (max-width: 400px) {
   .has-art > .sec-face-lay-opt.is-on > span { display: none; }
+}
+/* narrower than all of it: the menu keeps its place inside the edge, and what the section opens into is on the bar's
+   right-click (sectionMenu.ts); then its clock goes, which is on the head too; then, in half of the least a drag
+   leaves (420 px), the two modes not in force, which the right-click has */
+@container sechead (max-width: 340px) {
+  .sec-run:has([data-tool]) { display: none; }
+}
+@container sechead (max-width: 240px) {
+  .section-header > .sec-time-head:not(.is-on) { display: none; }
+}
+@container sechead (max-width: 180px) {
+  .has-art > .sec-face-lay-opt:not(.is-on) { display: none; }
 }

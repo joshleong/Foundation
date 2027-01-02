@@ -9,6 +9,7 @@
  * thing said (container queries, timeline.css).
  */
 
+import { RibbonFace } from "../components/RibbonFace";
 import { TimeGlyph } from "../shell/glyphs";
 import { FLOWFORM } from "../backend/line";
 import { MeetingReplay } from "../panels/MeetingReplay";
@@ -80,7 +81,7 @@ function SectionMeeting({ tl, still }: { tl: Timeline; still: boolean }) {
  * The section's clock: at rest beside its council chip, and among its tools (with the council: the place's meta
  * layer). `is-on` while its timeline is open.
  */
-export function SectionClock({ sectionId, variant }: { sectionId: string; variant: "rest" | "tool" }) {
+export function SectionClock({ sectionId, variant, word }: { sectionId: string; variant: "rest" | "tool"; /** its name, on the ribbon */ word?: string }) {
   const on = !!useTimeline(sectionKey(sectionId));
   const grid = childGridOf(sectionId);
   const tip = on ? "Close this section's timeline" : grid ? `${grid.name}'s own timeline` : "This section's timeline";
@@ -94,7 +95,7 @@ export function SectionClock({ sectionId, variant }: { sectionId: string; varian
       onClick={() => toggleSectionTimeline(sectionId, grid)}
       data-sec-time={sectionId}
     >
-      <TimeGlyph size={variant === "rest" ? 13 : 14} />
+      {word ? <RibbonFace glyph={<TimeGlyph size={14} />} word={word} /> : <TimeGlyph size={variant === "rest" ? 13 : 14} />}
     </button>
   );
 }

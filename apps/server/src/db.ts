@@ -309,6 +309,12 @@ for (const sql of [
   "alter table boards add column app text",
   // note pages (2026-11-26, docs/notes.md): a note page is archived, never deleted; an archived space leaves every list
   "alter table boards add column archived_at integer",
+  // whose a grid is (2026-12-27, gridsigns.ts): the person whose own session made it; null when nobody's word says
+  "alter table boards add column owner_id text",
+  // who was on a grid, and when last (gridsigns.ts): one row a person a grid, written from the grid's own presence
+  `create table if not exists board_visits (
+     board_id text not null, user_id text not null references users(id) on delete cascade, at integer not null,
+     primary key (board_id, user_id))`,
   "alter table users add column flowform_user_id text",
   // a person's own photo (2026-12-04, profile.ts): a file id in the archive (a file on no board, so everyone signed in sees it); null = initials
   "alter table users add column photo text",

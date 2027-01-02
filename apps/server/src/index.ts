@@ -105,6 +105,7 @@ import { cookieOriginRefusal, desktopBearerAllowed, hostRefusal, originAllowed, 
 import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgradeRefusal, signInDoors } from "./network.ts";
 import { serveClient } from "./clientfiles.ts";
 import { whereaboutsFor } from "./whereabouts.ts";
+import { gridOwners } from "./gridsigns.ts";
 import { gridOutline } from "./subgrids.ts";
 import { canSeeCardFile, canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
 import { actorScope, audit, auditPress, callScope, readAudit, verifyAudit, type ScopeActor } from "./audit.ts";
@@ -165,6 +166,8 @@ r.get("/api/me", (req) => ({ user: userFromRequest(req) }));
 screenRoutes(r);
 // a grid archived (never deleted) and restored, by a person who can write it, with confirm (gridarchive.ts)
 (await import("./gridarchive.ts")).gridArchiveRoutes(r);
+// whose each grid is, and who was last on it: the side menu's signs (gridsigns.ts)
+(await import("./gridsigns.ts")).gridSignRoutes(r);
 /** what on this computer has a shell now, if anything: dev sign-in waits until it stops (auth.ts devSignInRefusal) */
 function shellRunning(): string | false {
   if (t3HostRunning()) return "T3";
@@ -358,7 +361,8 @@ r.post("/api/agent/token", (req) => {
 r.get("/api/boards", (req) => {
   const u = requireUser(req);
   const hidden = hiddenBoards(u);
-  return { boards: listBoards().filter((b) => !hidden.has(b.id)).map((b) => ({ ...b, role: boardRole(u.id, b.id) })) };
+  const owners = gridOwners();
+  return { boards: listBoards().filter((b) => !hidden.has(b.id)).map((b) => ({ ...b, role: boardRole(u.id, b.id), ...(owners.has(b.id) ? { owner: owners.get(b.id) } : {}) })) };
 });
 /**
  * Every grid's notes, for the side menu's Notes (noteindex.ts; docs/notes.md): grid by grid, only the grids this
@@ -446,7 +450,8 @@ r.post("/api/boards", async (req) => {
     name = base;
     for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
   }
-  const id = createBoardRow(name, { kind, folder: cleanFolder(body.folder), url, app });
+  // theirs, when it is a person making it (an agent's bearer makes one that is nobody's until a person says so)
+  const id = createBoardRow(name, { kind, folder: cleanFolder(body.folder), url, app, owner: isPerson(req) ? requireUser(req).id : null });
   // the server lays the first sections, so two people opening a new space at once don't both seed it
   // (a deck's sections are its slides; a page space keeps a board for its people and activity, with nothing on it)
   if (!isPageKind(kind)) {

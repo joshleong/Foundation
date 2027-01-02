@@ -2254,6 +2254,7 @@ export const TOOLS: BoardTool[] = [
       const out = extractSection(ctx.boardId, section, {
         userId: ctx.userId,
         name: member?.name ?? ctx.actor,
+        person: !member && !!ctx.person && ctx.userId !== "agent",
         role: !member && (ctx.person || ctx.role === "human") ? "human" : "agent",
         ...(member ? { for: member.userName } : {}),
       });

@@ -19,7 +19,8 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browser }) => {
   mkdirSync(SHOTS, { recursive: true });
-  ({ page } = await person(browser, "Ada Test", "ada-chrome@normal.dev"));
+  // a window large enough that every section is near: far out, a name row is its name alone (far-detail.css)
+  ({ page } = await person(browser, "Ada Test", "ada-chrome@normal.dev", "company", { viewport: { width: 2560, height: 1600 } }));
   await frame(page, "all");
 });
 
@@ -27,13 +28,43 @@ const card = (id: string) => page.locator(`.section-card[data-section-id="${id}"
 const state = <T>(fn: string) => page.evaluate(`(${fn})(window.__foundation.getState())`) as Promise<T>;
 const sectionIds = () => state<string[]>("(s) => Object.keys(s.sections)");
 const park = () => page.mouse.move(2, 400);
+/** near enough for its menu, and in the window: far out, a name row is its name alone (far-detail.css) */
+const near = async (id: string, p: Page = page) => {
+  const at = () => p.locator(`.section-card[data-section-id="${id}"]`).locator("[data-sec-menu]").boundingBox();
+  const { width, height } = p.viewportSize()!;
+  const inside = (b: Awaited<ReturnType<typeof at>>) => !!b && b.x >= 0 && b.y >= 60 && b.x + b.width <= width && b.y + b.height <= height;
+  if (inside(await at())) return;
+  await frame(p, "section", id);
+  // one taller than the window is centred in it: up to its head
+  const menu = await at();
+  if (menu && menu.y < 60) {
+    await p.mouse.move(width / 2, height / 2);
+    await p.mouse.wheel(0, menu.y - 160);
+    await settle(p, 600);
+  }
+};
 /** press a section's menu: its head and foot out (only the menu puts them out, since 2026-12-10) */
 const openTools = async (id: string) => {
+  await near(id);
   if ((await card(id).getAttribute("data-chrome")) !== "open") await card(id).locator("[data-sec-menu]").click();
   await expect(card(id)).toHaveAttribute("data-chrome", "open");
+  // it comes out over --dur-lift (2026-12-27, Josh: "a little slower"), and is unclipped once it is out
+  await expect(card(id).locator(".section-head")).toHaveCSS("clip-path", "none");
   await settle(page, 300);
 };
 /** split into two columns from the head (on a narrow section the shape tools fold under one button first) */
+/** a press on a section's bar beside its name: on its place, or where that is left out (far out, or narrow), on the strip that stays clear above its buttons */
+const pressBar = async (id: string, button: "left" | "right" = "left") => {
+  const place = card(id).locator(":scope > .section-header .section-coords");
+  if (await place.isVisible()) return place.click({ button });
+  const b = (await card(id).locator(":scope > .section-header").boundingBox())!;
+  await page.mouse.click(b.x + b.width * 0.6, b.y + 3, { button });
+};
+const pressBarShift = async (id: string) => {
+  await page.keyboard.down("Shift");
+  await pressBar(id);
+  await page.keyboard.up("Shift");
+};
 const splitCols = async (id: string) => {
   const btn = card(id).locator('.section-head [aria-label="Split into two columns"]');
   if (!(await btn.isVisible())) await card(id).locator(".section-head .sec-layout-more").click();
@@ -41,6 +72,7 @@ const splitCols = async (id: string) => {
 };
 /** how its cards lie: Grid or Free, on the face beside the menu, always there (2026-12-11) */
 const layTool = async (id: string, which: "free" | "grid") => {
+  await near(id);
   await card(id).locator(`.sec-face-tools [data-sec-lay="${which}"]`).click();
 };
 const closeTools = async (id: string) => {
@@ -48,14 +80,16 @@ const closeTools = async (id: string) => {
   await page.mouse.move(2, 400);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   await settle(page, 400);
+  await near(id);
   if ((await card(id).getAttribute("data-chrome")) === "open") await card(id).locator("[data-sec-menu]").click();
   await expect(card(id)).toHaveAttribute("data-chrome", "rest");
 };
 
-test("a section at rest is its panel: its name, place and count, and top right its menu alone; no grey, no tools; the pointer on it puts nothing out", async () => {
+test("a section at rest is its panel and its name; rolled over, its place, count and menu; no grey, no tools", async () => {
+  const { id } = await sectionBox(page, "Design");
+  await near(id);
   await park();
   await settle(page, 400);
-  const { id } = await sectionBox(page, "Design");
   await expect(card(id)).toHaveAttribute("data-chrome", "rest");
   const at = await card(id).evaluate((el) => {
     const cs = (sel: string) => getComputedStyle(el.querySelector(sel)!);
@@ -86,11 +120,28 @@ test("a section at rest is its panel: its name, place and count, and top right i
   expect(at.menu.right).toBeGreaterThan(at.card.right - 80);
   // no Archive at rest (2026-12-10, Josh: "remove the archive button from the default top right of the section")
   expect(at.archive).toBe(0);
-  // and the pointer resting on it puts nothing out (2026-12-10, Josh: "the section menu is triggering randomly")
+  // at rest only its name shows, and no line under it (2026-12-27, Josh: "don't really show anything but the title of the
+  // section until rolling over the section", and the line "until you roll over that region")
+  const header = card(id).locator(":scope > .section-header");
+  const extras = [".section-coords", ".sec-face-tools"];
+  await expect(header.locator(".section-name")).toHaveCSS("opacity", "1");
+  for (const sel of extras) await expect(header.locator(sel)).toHaveCSS("opacity", "0");
+  await expect(header).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
+  // and the pointer resting on it puts no tools out (2026-12-10, Josh: "the section menu is triggering randomly")
   const b = (await card(id).boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
   await settle(page, 700);
   await expect(card(id)).toHaveAttribute("data-chrome", "rest");
+  for (const sel of extras) await expect(header.locator(sel)).toHaveCSS("opacity", "1");
+  await expect(header).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
+  await header.locator(".section-name").hover();
+  await expect(header).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
+  // the keyboard brings them too
+  await park();
+  await expect(header.locator(".sec-face-tools")).toHaveCSS("opacity", "0");
+  await header.locator("[data-sec-menu]").focus();
+  await expect(header.locator(".sec-face-tools")).toHaveCSS("opacity", "1");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   await park();
   await page.screenshot({ path: `${SHOTS}/01_at-rest-night.png` });
 });
@@ -100,7 +151,9 @@ test("the name row has a divider and lifts without outlining the selected sectio
   const section = card(id);
   const header = section.locator(":scope > .section-header");
   const other = (await sectionIds()).find((key) => key !== id)!;
+  await near(other);
   await card(other).locator(":scope > .section-header .section-coords").click();
+  await near(id);
   await park();
   await expect(header).toHaveCSS("border-bottom-style", "solid");
   await expect(header).toHaveCSS("border-bottom-width", "1px");
@@ -141,10 +194,13 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
   });
   expect(at.headClip).toBe("none");
   expect(at.expanded).toBe("true");
-  // the head's and foot's height (48 px at the camera's scale), and the face's edge moved in by it
+  // the head is a ribbon of two rows (100 px at the camera's scale, its tools 32; 2026-12-27, Josh: "give it a little more
+  // room, perhaps two rows"), and the face's edge moved in by it
+  expect(at.headH / at.press).toBeCloseTo(100 / 32, 1);
   expect(at.nameTop).toBeGreaterThan(at.headH * 0.8);
   expect(at.add).toBeGreaterThan(2);
-  expect(at.marks).not.toContain("In · out");
+  // its council and what flows in and out lead it, each a tile that says how much there is
+  expect(at.marks).toEqual([expect.stringMatching(/^Council/), expect.stringMatching(/^In · out/)]);
   expect(at.ends).toEqual(["Archive", "Delete"]);
   expect(at.inBar).not.toContain("vm");
   expect(at.words).toBe("14px");
@@ -157,6 +213,7 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
   await page.screenshot({ path: `${SHOTS}/02_tools-out-night.png` });
   // one at a time: another section's menu puts this one back
   const otherId = (await sectionIds()).find((x) => x !== id)!;
+  await near(otherId);
   await card(otherId).locator("[data-sec-menu]").click();
   await expect(card(id)).toHaveAttribute("data-chrome", "rest");
   await expect(card(otherId)).toHaveAttribute("data-chrome", "open");
@@ -289,8 +346,9 @@ test("over the bar the menu is the section's own; over the paper it is pages of 
   expect(fresh).toBeTruthy();
   await closeTools(design.id);
 
-  // the bar
-  await card(fresh).locator(".section-coords").click({ button: "right" });
+  // the bar, by its name: a section this narrow leaves its place out
+  await near(fresh);
+  await card(fresh).locator(".section-name").click({ button: "right" });
   const menu = page.locator(".context-menu");
   await expect(menu.getByRole("button", { name: /Rename/ })).toBeVisible();
   // its mode, the same three as on its face (2026-12-14: Grid, Flow, Free; they were Organized grid and Free-floating)
@@ -365,15 +423,15 @@ test("sections picked with Shift are merged from the bar or the right-click, car
   const cards = () => state<number>("(s) => [s.notes, s.tables, s.maps, s.media, s.panels].reduce((n, r) => n + Object.keys(r).length, 0)");
   const had = await cards();
   const count = (await sectionIds()).length;
-  await card(design.id).locator(".section-coords").click();
-  await card(fresh).locator(".section-coords").click({ modifiers: ["Shift"] });
+  await pressBar(design.id);
+  await pressBarShift(fresh);
   await expect(page.locator(".section-card.is-picked")).toHaveCount(2);
   const bar = page.locator("[data-picked-bar]");
   await expect(bar).toHaveAttribute("data-picked-bar", "2");
   await expect(bar.locator("[data-picked-merge]")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/11_two-picked-night.png` });
   // the right-click on one of them is theirs
-  await card(fresh).locator(".section-coords").click({ button: "right" });
+  await pressBar(fresh, "right");
   await expect(page.locator(".context-menu").getByRole("button", { name: /Merge 2/ })).toBeVisible();
   await expect(page.locator(".context-menu").getByRole("button", { name: /Split rows/ })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/12_picked-menu-night.png` });
@@ -398,8 +456,8 @@ test("sections picked with Shift are merged from the bar or the right-click, car
     return null;
   }`);
   if (far) {
-    await card(far[0]).locator(".section-coords").click();
-    await card(far[1]).locator(".section-coords").click({ modifiers: ["Shift"] });
+    await pressBar(far[0]);
+    await pressBarShift(far[1]);
     await expect(page.locator("[data-picked-why]")).toContainText("rectangle");
     await page.screenshot({ path: `${SHOTS}/13_no-rectangle-night.png` });
     await page.keyboard.press("Escape");
@@ -458,13 +516,14 @@ test("a section is a grid or free, switched on its face; the grid shows its cell
 });
 
 test("by day", async ({ browser }) => {
-  const day = await person(browser, "Ada Test", "ada-chrome@normal.dev", "company", { colorScheme: "light" });
+  const day = await person(browser, "Ada Test", "ada-chrome@normal.dev", "company", { colorScheme: "light", viewport: { width: 2560, height: 1600 } });
   await frame(day.page, "all");
   await day.page.mouse.move(2, 400);
   await settle(day.page, 600);
   await day.page.screenshot({ path: `${SHOTS}/01_at-rest-day.png` });
   const box = await sectionBox(day.page, "Design");
   const dayCard = day.page.locator(`.section-card[data-section-id="${box.id}"]`);
+  await near(box.id, day.page);
   await dayCard.locator("[data-sec-menu]").click();
   await expect(dayCard).toHaveAttribute("data-chrome", "open");
   await day.page.mouse.move(2, 400);
@@ -478,6 +537,7 @@ test("by day", async ({ browser }) => {
   // close up, at the size it is worked at: at rest, then with its menu pressed
   for (const [p, name] of [[day.page, "day"], [page, "night"]] as const) {
     await frame(p, "section", box.id);
+    await near(box.id, p);
     await p.mouse.move(2, 400);
     await settle(p, 700);
     await p.screenshot({ path: `${SHOTS}/16_close-up-at-rest-${name}.png` });

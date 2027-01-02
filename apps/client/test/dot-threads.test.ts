@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { away, REACH, threadsFor } from "../src/lib/dotThreads";
+import { away, PULSE, pulseInk, REACH, SETTLE_MS, threadsFor } from "../src/lib/dotThreads";
 
 const dots = { pitch: 28, x: 9, y: 3 };
 const room = { w: 900, h: 700 };
@@ -43,6 +43,23 @@ test("a landing moved by a little keeps the threads both share", () => {
   const a = new Set(threadsFor(land, dots, room).map((t) => t.key));
   const b = threadsFor({ ...land, x: land.x + 96 }, dots, room).map((t) => t.key);
   assert.ok(b.filter((k) => a.has(k)).length > b.length / 2);
+});
+
+test("a card set down sends one faint ripple out, later and fainter the further it goes, and then nothing", () => {
+  const over = (d: number) => {
+    let top = 0, when = 0;
+    for (let ms = 0; ms <= SETTLE_MS; ms += 4) if (pulseInk(ms, d) > top) (top = pulseInk(ms, d)), (when = ms);
+    return { top, when };
+  };
+  const near = over(0), mid = over(1), far = over(2);
+  assert.ok(near.top <= PULSE && PULSE < 0.4, "never a thread's own full ink");
+  assert.ok(near.top > mid.top && mid.top > far.top && far.top > 0);
+  assert.ok(near.when < mid.when && mid.when < far.when);
+  for (let d = 0; d <= REACH + 1; d += 0.5) {
+    assert.equal(pulseInk(0, d), 0, "not before the card is down");
+    assert.equal(pulseInk(SETTLE_MS, d), 0);
+  }
+  assert.equal(pulseInk(SETTLE_MS / 2, REACH), 0);
 });
 
 test("nothing to draw for no landing or no dots", () => {
