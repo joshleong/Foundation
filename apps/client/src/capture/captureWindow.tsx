@@ -15,7 +15,7 @@ import { createRoot } from "react-dom/client";
 import { initNight } from "@foundation/ui";
 import type { FrameInfo } from "./clip";
 import { LiveStrip } from "./LiveTake";
-import { useLive } from "./session";
+import { LOST_MS, useLive } from "./session";
 import { captureEnd, captureFrame, captureInfo, captureReady, captureStrip, onShell } from "./shell";
 import { Stage } from "./Stage";
 import { keepPicture, type Pick } from "./take";
@@ -27,6 +27,7 @@ function CaptureWindow() {
   const live = useLive();
   const [grab, setGrab] = useState<{ info: FrameInfo; url: string; bitmap: ImageBitmap } | null>(null);
   const held = useRef<string | null>(null);
+  const heard = useRef(false);
 
   const end = (showClipboard: boolean) => {
     if (held.current) URL.revokeObjectURL(held.current);
@@ -59,9 +60,12 @@ function CaptureWindow() {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the window the recording ran in is gone, and with it the recording: nothing is left to stop
+  // the window the recording ran in is gone, and with it the recording: nothing is left to stop. A page made while
+  // one runs (src-tauri/src/revive.rs) hasn't heard of it yet, and gives it the time a quiet one is given
   useEffect(() => {
-    if (!live) void captureStrip(false).catch(() => {});
+    if (live) return void (heard.current = true);
+    const t = window.setTimeout(() => void captureStrip(false).catch(() => {}), heard.current ? 0 : LOST_MS);
+    return () => window.clearTimeout(t);
   }, [!live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (grab) {
