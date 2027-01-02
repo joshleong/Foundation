@@ -5,7 +5,7 @@
 import { createContext, memo, useContext, useId, useMemo, type CSSProperties, type ReactNode } from "react";
 import { matrixOf, outlineOf, vectorTree, type VectorArt, type VectorBranch, type VectorEffect, type VectorMatrix, type VectorNode, type VectorPaint } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
-import { faceOf, layText } from "./text";
+import { faceOf, layText, type Look } from "./text";
 
 /** pictures already at hand by their file's address (an exported file carries its own) */
 export const PictureSource = createContext<ReadonlyMap<string, string> | null>(null);
@@ -13,39 +13,39 @@ export const PictureSource = createContext<ReadonlyMap<string, string> | null>(n
 const mat = (m: VectorMatrix) => `matrix(${m.map((v) => Math.round(v * 1e6) / 1e6).join(" ")})`;
 const placed = (n: VectorNode) => (n.m || n.x || n.y ? mat(matrixOf(n)) : undefined);
 
-export const VectorFace = memo(function VectorFace({ nodes, art, name, width, height, style, hide, children }: { nodes: readonly VectorNode[]; art: VectorArt; name?: string; width?: number | string; height?: number | string; style?: CSSProperties; /** a shape being typed in: its editor stands in its place */ hide?: string; children?: ReactNode }) {
+export const VectorFace = memo(function VectorFace({ nodes, art, name, width, height, style, children }: { nodes: readonly VectorNode[]; art: VectorArt; name?: string; width?: number | string; height?: number | string; style?: CSSProperties; children?: ReactNode }) {
   const uid = useId().replace(/[^\w-]/g, "");
   const tree = useMemo(() => vectorTree(nodes), [nodes]);
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${art.w} ${art.h}`} width={width ?? "100%"} height={height ?? "100%"} preserveAspectRatio="xMidYMid meet" style={style} role={name ? "img" : undefined} aria-label={name}>
-      <Shapes list={tree} uid={uid} hide={hide} />
+      <Shapes list={tree} uid={uid} />
       {children}
     </svg>
   );
 });
 
 /** siblings back to front; a mask cuts the ones after it */
-function Shapes({ list, uid, hide }: { list: VectorBranch[]; uid: string; hide?: string }) {
+function Shapes({ list, uid }: { list: VectorBranch[]; uid: string }) {
   const at = list.findIndex((b) => b.node.mask && !b.node.hidden);
-  if (at < 0) return list.map((b) => <Shape key={b.node.id} branch={b} uid={uid} hide={hide} />);
+  if (at < 0) return list.map((b) => <Shape key={b.node.id} branch={b} uid={uid} />);
   const mask = list[at]!.node;
   const id = `${uid}m${mask.id}`;
   return (
     <>
-      {list.slice(0, at).map((b) => <Shape key={b.node.id} branch={b} uid={uid} hide={hide} />)}
+      {list.slice(0, at).map((b) => <Shape key={b.node.id} branch={b} uid={uid} />)}
       <clipPath id={id}>
         <path d={outlineOf(mask)} transform={placed(mask)} clipRule={mask.evenodd ? "evenodd" : undefined} />
       </clipPath>
       <g clipPath={`url(#${id})`}>
-        <Shapes list={list.slice(at + 1)} uid={uid} hide={hide} />
+        <Shapes list={list.slice(at + 1)} uid={uid} />
       </g>
     </>
   );
 }
 
-const Shape = memo(function Shape({ branch, uid, hide }: { branch: VectorBranch; uid: string; hide?: string }) {
+const Shape = memo(function Shape({ branch, uid }: { branch: VectorBranch; uid: string }) {
   const n = branch.node;
-  if (n.hidden || n.id === hide) return null;
+  if (n.hidden) return null;
   const id = `${uid}${n.id}`;
   return (
     <g data-shape={n.id} transform={placed(n)} opacity={n.opacity} style={n.blend ? { mixBlendMode: n.blend } : undefined} filter={n.effects ? `url(#${id}e)` : undefined}>
@@ -58,15 +58,15 @@ const Shape = memo(function Shape({ branch, uid, hide }: { branch: VectorBranch;
               <path d={outlineOf(n)} />
             </clipPath>
             <g clipPath={`url(#${id}c)`}>
-              <Shapes list={branch.kids} uid={uid} hide={hide} />
+              <Shapes list={branch.kids} uid={uid} />
             </g>
           </>
         ) : (
-          <Shapes list={branch.kids} uid={uid} hide={hide} />
+          <Shapes list={branch.kids} uid={uid} />
         ))}
     </g>
   );
-}, (a, b) => a.uid === b.uid && a.hide === b.hide && sameBranch(a.branch, b.branch));
+}, (a, b) => a.uid === b.uid && sameBranch(a.branch, b.branch));
 
 const sameBranch = (a: VectorBranch, b: VectorBranch): boolean => a.node === b.node && a.kids.length === b.kids.length && a.kids.every((k, i) => sameBranch(k, b.kids[i]!));
 
@@ -172,11 +172,13 @@ function Words({ n, id }: { n: VectorNode; id: string }) {
   // a browser counts the space after the last letter too: set to the right or the middle, that space isn't the words'
   const after = t.letter ?? 0;
   const x = t.align === "center" ? (n.w + after) / 2 : t.align === "right" ? n.w + after : 0;
+  // a line under all the words can't be taken off some of them: with stretches, each says its own
+  const under = (s: Look = {}) => [(s.underline ?? t.underline) && "underline", (s.strike ?? t.strike) && "line-through"].filter(Boolean).join(" ") || undefined;
   const words = (ink: string, a: number | undefined) => (
-    <text fontFamily={faceOf(t.font)} fontSize={t.size} fontWeight={t.weight} fontStyle={t.italic ? "italic" : undefined} textDecoration={t.underline ? "underline" : undefined} letterSpacing={t.letter} textAnchor={anchor} fill={ink} fillOpacity={a} xmlSpace="preserve">
+    <text fontFamily={faceOf(t.font)} fontSize={t.size} fontWeight={t.weight} fontStyle={t.italic ? "italic" : undefined} textDecoration={t.runs ? undefined : under()} letterSpacing={t.letter} textAnchor={anchor} fill={ink} fillOpacity={a} xmlSpace="preserve">
       {lines.map((l, i) => (
         <tspan key={i} x={x} y={l.y}>
-          {l.runs.map((r, k) => (r.style ? <tspan key={k} fontWeight={r.style.weight} fontStyle={r.style.italic === undefined ? undefined : r.style.italic ? "italic" : "normal"} fontSize={r.style.size} fill={r.style.color}>{r.chars}</tspan> : r.chars))}
+          {l.runs.map((r, k) => (r.style || (t.runs && under()) ? <tspan key={k} fontFamily={r.style?.font && faceOf(r.style.font)} fontWeight={r.style?.weight} fontStyle={r.style?.italic === undefined ? undefined : r.style.italic ? "italic" : "normal"} fontSize={r.style?.size} textDecoration={under(r.style)} fill={r.style?.color}>{r.chars}</tspan> : r.chars))}
         </tspan>
       ))}
     </text>

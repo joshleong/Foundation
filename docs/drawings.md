@@ -14,6 +14,9 @@ schema is `packages/protocol/src/vectors.ts` and outlines are `svgpath.ts`.
 - It has fills (a colour, a gradient, a picture of this grid), a line, an opacity, a mix, a shadow or blur, and may be a
   `mask` for what is over it, hidden or locked.
 - `vectorNodeFrom` rebuilds every shape from the fields it knows. A malformed shape is not there; it never costs the drawing.
+- Words have a font, size, weight and so on, and `runs` for stretches that differ (font, weight, italic, underline, strike,
+  size, colour). `wrap` breaks them at the box's width, `fixed` keeps its height too, neither lets the box grow with them.
+  `breaks` is where the program they came from broke the lines; a paragraph that is typed in is broken again.
 - At most 4,000 shapes, and 4 million characters, in one drawing.
 - A group a plugin made carries `made`: which one, and how its dials stood ([plugins.md](plugins.md)). The sheet may be in
   millimetres (`art.mm`), and may stand on a bag or a bottle (`art.on`), which the card can show on the grid.
@@ -37,8 +40,14 @@ schema is `packages/protocol/src/vectors.ts` and outlines are `svgpath.ts`.
   words to outlines; in the bar and the right-click menu, which also reflects, spreads and copies round. The outlines are
   joined in the drawing engine (`crates/foundation-vector`) and stay curves.
 - What an edit does to points is pure, in `path.ts` and `edit.ts`, and tested there.
+- **Words** (`Typing.tsx`, `text.ts`): a double press puts the caret where it was pressed and moves nothing. With some
+  letters picked, the panel changes those alone. Ctrl+B, Ctrl+I and Ctrl+U work; Esc or a press elsewhere finishes.
 - **The side panel**: *Shape* is what is picked, *Plugins* the ones added and the dials of what they made, *Files* what the
   drawing goes out as.
+- ***Shape*** (`Inspector.tsx`, on the controls in `controls.tsx`): every control calls `onSet(value, live)`. While it is held
+  the drawing shows the change and nothing is written; on release it is written once, so one undo takes it back.
+  With nothing picked it has the sheet's size, and every colour and font in the drawing to change everywhere at once.
+- **Fonts** (`fonts.ts`): the list shows what this computer has. A font it lacks is named, with a press to replace it.
 - **Cut, copy and paste** (Ctrl+X, C, V): shapes go to the clipboard as SVG, so they paste into another drawing, another
   program, or onto the grid as a drawing. A drawing or a picture copied on the grid, and an SVG from another program, paste
   into the sheet as shapes.

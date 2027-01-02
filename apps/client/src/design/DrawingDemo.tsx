@@ -1,6 +1,7 @@
-/** A drawing as its card shows it (vector/VectorFace.tsx), and the foot of a long table (components/TableFold.tsx): made-up content. */
+/** A drawing as its card shows it (vector/VectorFace.tsx), its editor's panel (vector/Inspector.tsx) at the three widths a panel is held to, and the foot of a long table (components/TableFold.tsx): made-up content. */
 import { useState } from "react";
 import { VECTOR_INK, VECTOR_SWATCHES, type VectorNode } from "@foundation/protocol";
+import { Inspector } from "../vector/Inspector";
 import { VectorFace } from "../vector/VectorFace";
 import "../vector/vector.css";
 import "../components/table-sizes.css";
@@ -27,6 +28,38 @@ export function DrawingDemo() {
           {open ? "Show fewer rows" : "Show all 48 rows"}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** the panel itself, on the made-up logo: its words picked, one shape, and nothing. Everything on it works, and changes only what is here */
+const SHOWN: Array<{ width: number; picked: string[] }> = [
+  { width: 260, picked: ["name"] },
+  { width: 400, picked: ["ring"] },
+  { width: 560, picked: ["mark", "name"] },
+  { width: 284, picked: [] },
+];
+export function DrawingPanelDemo() {
+  const [kept, setKept] = useState(LOGO);
+  const [pulled, setPulled] = useState<VectorNode[]>([]);
+  const [art, setArt] = useState({ w: 480, h: 200 });
+  const over = (put: VectorNode[]) => kept.map((n) => put.find((k) => k.id === n.id) ?? n);
+  const nodes = over(pulled);
+  const none = () => {};
+  return (
+    <div className="drawing-panels" data-drawing-panels>
+      <div className="vector-card">
+        <VectorFace nodes={nodes} art={art} name="The same logo, as the panels change it" />
+      </div>
+      {SHOWN.map(({ width, picked }) => (
+        <div key={width} className="drawing-panel" data-wide={width} data-vector-side="shape">
+          <Inspector
+            nodes={nodes} base={kept} picked={picked} art={art} viewer={false} typing={null}
+            put={(list, live) => { setPulled(live ? list : []); if (!live) setKept(over(list)); }}
+            onArt={setArt} onOpen={none} onGroup={none} onUngroup={none} onDuplicate={none} onRemove={none}
+          />
+        </div>
+      ))}
     </div>
   );
 }

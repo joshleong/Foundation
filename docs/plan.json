@@ -4803,6 +4803,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-31: \"I don't like the new loading icon in foundation, I'd prefer for a procedural dot grid that is forming instead that links to the dot grid we have in foundation, have it form ripples and shapes and other things\". Built: SPEC §3, docs/evidence/2026-12-31_forming-dots/. For a person to check: how it feels in the installed app when a grid is slow to open."
+    },
+    {
+      "id": "drawing-panel",
+      "title": "A drawing's words edited where they stand, and a new panel of sliders, dials and pickers beside it",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Asked for 2026-12-30: test how exactly an imported Figma drawing can be edited, its text above all, and rebuild the right panel with more icons, better spacing and made-for-it sliders and dials, after Figma's and Vision's. Built: SPEC §3, docs/drawings.md, docs/evidence/2026-12-30_drawing-panel/. For a person: open one of the company's own Figma imports and edit its words against Figma; look at the top right of the bar in the desktop app on Windows and on a Mac."
     }
   ]
 }

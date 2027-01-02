@@ -383,7 +383,7 @@ import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { DelightTimelineDemo } from "./DelightTimelineDemo";
 import { TextDemo } from "./TextDemo";
-import { DrawingDemo } from "./DrawingDemo";
+import { DrawingDemo, DrawingPanelDemo } from "./DrawingDemo";
 import { PluginsDemo } from "./PluginsDemo";
 import { SectionLinesDemo, TableFoldDemo } from "./SectionLinesDemo";
 import { NewSectionDemo } from "./NewSectionDemo";
@@ -2197,6 +2197,10 @@ function DesignSections() {
       </Section>
       <Section title="Plugins for drawings" note="2026-12-30, Josh: “plugins that you can install into the vector tool on the right side panel, much like figma has a store of plugins”. A plugin is one small script (docs/plugins.md): it says which dials it has, the panel draws them, and it draws shapes. What it made stays a group whose dials can be turned again. A drawing can stand on a bag, a bottle or a tin: drag beside it to turn the thing, drag what is on it to move it. The panel is on tokens; what a plugin draws is content, the same day and night.">
         <PluginsDemo />
+      </Section>
+
+      <Section title="A drawing's panel" note="2026-12-30. The panel beside an open drawing (vector/Inspector.tsx), at 260, 400, 560 and its own 284, on one made-up logo: words picked, a ring, two things at once, nothing. Everything here works. Every setting stands in a well: frost at 6 %, no line round it, 32 tall; what is chosen in a well stands up from it on paper. A figure is typed (sums too) or pulled along by its mark, Shift by tens, Alt by tenths. A slider (after Vision's range slider, on our tokens) says its name, a notched scale and its value; the taller notch is where it rests, and a double press goes there. A dial points up when a thing is straight. Held, a control is --color-pulse and the drawing follows; it is written once, on release. Shapes that differ say Mixed.">
+        <DrawingPanelDemo />
       </Section>
 
       <Section title="A card's menu, pinned and minimized" note="Right-click any card: its name, then Frame it, Full screen and Minimize; Pin to the section or Unpin (a table), Let it fill the section or Show as a card (an app), Float or Dock; Inputs and outputs… (the right pane: every port with its type, what is on it now in full, and each card it is wired to); Open as a tab (an app); Copy a link; Remove in the bad colour, last. A viewer gets the ones that change nothing. A table's cells keep their own menu. Pinned, a table leaves the flow and spans its section on the section's own paper: no card under it, its rules only, at the section's exact width; the flow's cards lie over it. A section a person adds starts with one. Minimized, a card is its bar alone (40 tall), always showing, with ▢ to restore.">

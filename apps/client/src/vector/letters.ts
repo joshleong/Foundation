@@ -1,7 +1,7 @@
 /** Words as outlines, so a drawing prints, cuts and opens the same where nobody has the font. The engine draws the letters. */
 import { mapOutline, outlineBox, readOutline, through, matrixOf, type VectorNode } from "@foundation/protocol";
 import { letters, outline } from "./engine/run";
-import { breakLines, layText } from "./text";
+import { breakLines, fontsOf, layText } from "./text";
 
 /** one shape of words as the path of its letters, in its look; `missing` letters are in no face the engine has and are left out */
 export async function lettersOf(n: VectorNode): Promise<{ node: VectorNode | null; missing: number }> {
@@ -51,7 +51,7 @@ export async function allLetters(nodes: readonly VectorNode[]): Promise<{ nodes:
       out.push(n);
       continue;
     }
-    if (n.text.font && !/^hanken grotesk/i.test(n.text.font)) otherFonts++;
+    if (fontsOf(n.text).some((f) => f && !/^hanken grotesk/i.test(f))) otherFonts++;
     const got = await lettersOf(n);
     missing += got.missing;
     if (got.node) out.push(got.node);
