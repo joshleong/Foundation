@@ -285,7 +285,7 @@ fn stop_adopted(slot: &mut Slot) {
 
 /// the built-in server's home: the app's data folder (FOUNDATION_DESKTOP_HOME moves it, for a check
 /// run that mustn't touch the real one)
-fn builtin_home(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn builtin_home(app: &AppHandle) -> Result<PathBuf, String> {
     match std::env::var_os("FOUNDATION_DESKTOP_HOME") {
         Some(dir) if !dir.is_empty() => Ok(PathBuf::from(dir)),
         _ => app.path().app_data_dir().map_err(|e| e.to_string()),
@@ -436,6 +436,15 @@ pub async fn start_meeting_models(window: tauri::WebviewWindow) -> Result<(), St
         children.push((port, child));
     }
     Ok(())
+}
+
+/// whether a server this app started is running: it goes when the app does
+pub fn running(app: &AppHandle) -> bool {
+    app.try_state::<LocalServer>().is_some_and(|state| {
+        let mut slot = state.0.lock().unwrap_or_else(|e| e.into_inner());
+        reap(&mut slot);
+        slot.running.is_some()
+    })
 }
 
 /// the app is quitting: a server it started goes with it

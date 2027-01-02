@@ -4,103 +4,24 @@
 //! The reading is the server's own (apps/server/src/codesessions.ts), run by the Node the app carries as a small
 //! program of its own (`server/code-sessions.mjs`): a line in, a line of JSON out. An empty line asks for the list, and
 //! one naming a session asks for a page of what was said in it. It opens no port, runs nothing, writes nothing, and
-//! ends with the app. Nothing starts until a person presses *Show sessions* in the menu, and what it finds goes to the
-//! app's own window only.
+//! ends with the app. It starts for an admin as the window opens and for anyone else once they press *Show sessions* in
+//! the menu (2026-12-31, lib/codeSessions.ts), and what it finds goes to the app's own window only.
 
-use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{channel, Receiver};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::Manager;
 
-struct Reader {
-    child: Child,
-    stdin: ChildStdin,
-    lines: Receiver<String>,
-    #[cfg(windows)]
-    _job: Option<crate::server::job::Job>,
-}
-
-impl Drop for Reader {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
+use crate::helper::{only_main, Helper};
 
 #[derive(Default, Clone)]
-pub struct CodeSessions(Arc<Mutex<Option<Reader>>>);
+pub struct CodeSessions(pub Helper);
 
-fn only_main(window: &tauri::WebviewWindow) -> Result<(), String> {
-    let url = window.url().map_err(|e| e.to_string())?;
-    let app = url.scheme() == "http" && url.host_str() == Some("localhost") && url.port() == Some(crate::PORT);
-    if window.label() == "main" && app { Ok(()) } else { Err("Use Foundation desktop.".into()) }
-}
-
-fn start(resources: &Path) -> Result<Reader, String> {
-    let missing = "This copy of Foundation was built without its sessions reader.";
-    let (node, index) = crate::server::builtin(resources).ok_or(missing)?;
-    let script = index.with_file_name("code-sessions.mjs");
-    if !script.is_file() {
-        return Err(missing.into());
-    }
-    let mut child = crate::local_server::hidden(&mut Command::new(node))
-        .arg("--no-warnings")
-        .arg(script)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    #[cfg(windows)]
-    let job = crate::server::job::Job::holding(&child);
-    let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-        let _ = child.kill();
-        return Err("The sessions reader didn't start.".into());
-    };
-    let (tx, lines) = channel();
-    std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if tx.send(line).is_err() {
-                break;
-            }
-        }
-    });
-    Ok(Reader {
-        child,
-        stdin,
-        lines,
-        #[cfg(windows)]
-        _job: job,
-    })
-}
-
-/// a line to the reader, and the line it answers with
+/// a line to the reader, and the line it answers with. The first look at months of sessions takes some seconds
 async fn ask(window: tauri::WebviewWindow, line: String) -> Result<String, String> {
     only_main(&window)?;
     let resources = window.path().resource_dir().map_err(|e| e.to_string())?;
-    let state = window.state::<CodeSessions>().inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut slot = state.0.lock().unwrap_or_else(|e| e.into_inner());
-        if slot.as_mut().is_some_and(|r| !matches!(r.child.try_wait(), Ok(None))) {
-            *slot = None;
-        }
-        if slot.is_none() {
-            *slot = Some(start(&resources)?);
-        }
-        let reader = slot.as_mut().ok_or("The sessions reader didn't start.")?;
-        // the first look at months of sessions takes some seconds; one that never answers is let go
-        let said = writeln!(reader.stdin, "{line}").and_then(|_| reader.stdin.flush()).ok().and_then(|_| reader.lines.recv_timeout(Duration::from_secs(45)).ok());
-        said.ok_or_else(|| {
-            *slot = None;
-            "The sessions reader stopped answering. It starts again at the next look.".to_string()
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    let reader = window.state::<CodeSessions>().0.clone();
+    reader.ask(line, Duration::from_secs(45), move || Ok((crate::helper::carried(&resources, "code-sessions.mjs")?, None))).await
 }
 
 /// one look: what the reader found, as the JSON it wrote

@@ -33,7 +33,7 @@ import { childOptions, spawnChild } from "./child.ts";
 import { listApps, saveApp } from "./apps.ts";
 import { editBoard } from "./boards.ts";
 import { config } from "./config.ts";
-import { requireLocalFeature } from "./hosted.ts";
+import { requireLocalFeature } from "./localfeatures.ts";
 import { HttpError } from "./http.ts";
 import type { UserInfo } from "@foundation/protocol";
 

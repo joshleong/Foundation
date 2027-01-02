@@ -63,7 +63,7 @@ import { NightOrb } from "../shell/NightOrb";
 import { InfoGlyph } from "../shell/TopBar";
 import { WindowControls } from "../shell/WindowControls";
 import { SunGlyph, MicGlyph, SearchGlyph } from "../shell/glyphs";
-import { DEFAULT_BAR } from "../shell/gridTools";
+import { DEFAULT_BAR, viewTools } from "../shell/gridTools";
 import { ToolStrip } from "../shell/GridToolbar";
 import { MediaTrayBody } from "../shell/MediaTray";
 import { ToolArt, type ToolArtId } from "../components/ToolArt";
@@ -88,6 +88,7 @@ import type { Section } from "../state/store";
 import { TOOLS } from "../shell/Tools";
 import { LinesSpecimen } from "./LinesSpecimen";
 import { FlowMotionSpecimen } from "./FlowMotionSpecimen";
+import { NoteSpecimen } from "./NoteSpecimen";
 import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
 import { PipeRest } from "../shell/PipeParts";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
@@ -947,7 +948,7 @@ function DesignSections() {
         <ReviewSpecimens />
       </Section>
 
-      <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one system of lines that rests under the sections: about 1 px on the screen, there at its two ends and nearly gone between, with a small dot where it leaves and arrives. A line meets the side that faces the other card, runs in the gaps and never through a card; several into one card make one trunk that ends once; cards that touch get a short link. The pointer on a card lights its own lines and leaves the rest; on an input or output (a port's pill, or a line's dot) it also lifts the layer over the cards and steps the rest back to 10 %.">
+      <Section title="Sheet and channels" note="A table full size is a spreadsheet over its grid. One slim header: the way back, the path and the table's name, small. One ribbon: undo and redo, number kinds and decimals, marks, colours, borders, alignment, merge, rules, sort and filter, rows and columns, freezing, totals. The formula bar names the cell, holds what was typed and grows when asked; while a formula is typed, the functions that begin with it are offered, then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. Each cell a formula names is outlined in the colour of its name. The panel (functions, names, what is read, rules) is closed until asked for. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one system of lines that rests under the sections: about 1 px on the screen, there at its two ends and nearly gone between, with a small dot where it leaves and arrives. A line meets the side that faces the other card, runs in the gaps and never through a card; several into one card make one trunk that ends once; cards that touch get a short link. The pointer on a card lights its own lines and leaves the rest; on an input or output (a port's pill, or a line's dot) it also lifts the layer over the cards and steps the rest back to 10 %.">
         <LinesSpecimen />
         <FlowMotionSpecimen />
         <ChannelSpecimen />
@@ -2064,6 +2065,7 @@ function DesignSections() {
       </Section>
 
       <Section title="Note pages and blocks" note={`2026-11-26 (docs/notes.md): a note is also a page of its own. The side menu's Notes lists them as a tree (a note inside a note, ＋ makes one inside); one opens full size on the floor's paper: the pages it sits inside, its title in display 32 (renaming it renames it everywhere), Put on a grid, People and activity, Archive (asks first; nothing is deleted). Dragged from Notes onto a section, or put there from the page, it is a card on that grid: the same note, not a copy, with Open the page (the sheet) in its bar; an edit in either place is in both, live. Full screen on the card opens the same note as the side menu. A grid's own note becomes a page from its card's menu (Make it a page). The words are written in blocks: a slash (/) at a word's start opens the block menu at the caret (raised paper, pane radius, 264 wide: a glyph tile, the name, a hint, its markdown shortcut; the picked row is the pulse tint; recent ones first), and markdown at a block's start turns it (# ## ### - 1. [] > >> ! \`\`\` ---). To-dos are a box in the item's gutter (the pulse, ticked; the words go quiet and struck), Tab and ${keys("shift+Tab")} take an item a level in or out, a callout is a box of its kind's state colour (note pulse, tip ok, important agent, warning warn, caution bad), a toggle folds what's under it from an arrow in its gutter, a page inside is a row with its sheet, a link card shows its host and opens on a press (nothing loads on sight). The handle (six dots, dim) sits beside the block under the pointer: drag it (a pulse line shows where it lands) or press it for Turn into, Duplicate, Move up and down, Delete. Kept as markdown: - [ ], > [!NOTE], <details>, [Title](note:id).`}>
+        <NoteSpecimen />
         <NotePagesDemo />
       </Section>
 
@@ -2155,7 +2157,7 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="Loading" note="2026-12-28, Josh: “more procedural but also more thoughtful and playful.” A figure of three orbits drawn from the words it stands over, so a thing always waits under the same figure and no two share one. Each orbit has a bead of its own (a dot, a dash, an arrow) in ink, the accent or the cool tone, at its own pace. It comes in after a moment, so a quick load shows nothing, and a press spins it. It never says how far along it is. Small stands in a line, medium in a card, and the page's own is the one before Foundation opens.">
+      <Section title="Loading" note="2026-12-31, Josh: “a procedural dot grid that is forming … that links to the dot grid we have in foundation, have it form ripples and shapes.” The grid's own dots come up from the middle, and each ripple that crosses them leaves another shape standing: a section, a wire between two cards, a chart. The order is read from the words, so a thing always waits under the same dots. Over a grid that is opening they are the paper's own. A press sends a ripple. It comes in after a moment, so a quick load shows nothing, and it never says how far along it is. Small stands in a line, medium in a card, and the page's own is for a grid, and for Foundation itself.">
         <div className="design-loading" data-design-loading>
           <Loading size="small">Opening the note…</Loading>
           <Loading size="small">Opening the replay…</Loading>
@@ -4512,7 +4514,7 @@ function SectionRibbonSpecimens() {
 /** the bottom bar's three places, still (shell/GridToolbar.tsx draws the live one): far out, a section in use, a card picked */
 function ToolbarSpecimens() {
   const places: Array<{ name: string; tools: Array<[string, string]> }> = [
-    { name: "far out", tools: [["section", "A new section"], ["all", "See the whole grid"], ["present", "Present"]] },
+    { name: "far out", tools: [["section", "A new section"]] },
     { name: "a section", tools: [["tools", "The section's tools"], ["neuron", "Neuron view"], ["lay-grid", "Grid"], ["lay-flow", "Flow"], ["lay-free", "Free"], ["frame", "Fill the screen with it"]] },
     { name: "a card", tools: [["float", "Free float"], ["pin-left", "Pin left"], ["pin-right", "Pin right"], ["neuron", "Neuron view"], ["full", "Full screen"]] },
   ];
@@ -4530,6 +4532,7 @@ function ToolbarSpecimens() {
             here={pl.tools.map(([id, label]) => ({ id, label, glyph: "", on: id === "lay-grid", run: () => {} }))}
             bar={DEFAULT_BAR}
             favs={i === 2 ? ["table", "voice"] : []}
+            view={viewTools(() => {})}
           />
           <div className="hud-right">
             <span className="hud-talk f-glass">

@@ -174,7 +174,7 @@ export async function checkCornerTools(browser: Browser, theme: Theme) {
     await note.locator("[data-rich-more]").click();
     await format.click();
     await note.locator(".card-pill .fs-open").click();
-    await expect(page.locator(".note-page-body .rich-bar")).toBeVisible();
+    await expect(page.locator(".note-page .note-ribbon .rich-bar")).toBeVisible();
     await page.locator(".note-page .note-page-crumb.is-grid").click();
     await expect(page.locator(".note-page")).toBeHidden();
 

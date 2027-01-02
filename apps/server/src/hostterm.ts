@@ -21,7 +21,7 @@ import { randomBytes } from "node:crypto";
 import type { WebSocket } from "ws";
 import type { UserInfo } from "@foundation/protocol";
 import { requirePerson } from "./auth.ts";
-import { requireLocalFeature } from "./hosted.ts";
+import { requireLocalFeature } from "./localfeatures.ts";
 import { HttpError, type Req } from "./http.ts";
 import { TermTidy } from "./termtidy.ts";
 

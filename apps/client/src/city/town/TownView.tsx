@@ -9,9 +9,11 @@
  *
  * Its citizens go about their day in it (walk.ts). The way someone is going shows faintly as the pointer comes near them,
  * and stays while they are picked, in the town or beside it.
+ *
+ * With `agent` it is a small view kept on that one (AgentPlaceView.tsx): the town alone, with nothing beside it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildingHeight, CITY_BUILDINGS, hobbyOf, isSessionTown, projectOf, isHigher, isStack, levelName, levelsOf, storeyWords, underWay, cityGround, partAt, quarterAt, TOWN_FORMS, type City, type CityBuilding, type Pt } from "@foundation/protocol";
+import { buildingHeight, CITY_BUILDINGS, hobbyOf, isSessionTown, projectOf, isHigher, isStack, levelName, levelsOf, storeyWords, underWay, cityGround, partAt, quarterAt, TOWN_FORMS, type City, type CityBuilding, type CodeSession, type Pt } from "@foundation/protocol";
 import { agoWords } from "../../components/SectionAgents";
 import { CitySide, HoverName, list } from "../CitySide";
 import type { WayOut } from "../cities";
@@ -26,6 +28,7 @@ import type { Eye, Figures, Sight, Studio } from "./studio";
 import { everyone, placeTags, REACH, roomLight, townNow, TownTags, useBusy, useRolling, useTownModel, useWalkers } from "./TownPlate";
 import { fitted, frameOf, gridEye } from "./view";
 import { CodeSessionRead } from "../../shell/CodeSessionRead";
+import { T3Beside } from "../../t3/T3Beside";
 import { CodeRow } from "../../shell/CodeSessions";
 import { goingInto } from "../sessions";
 import { SessionSide } from "../SessionSide";
@@ -76,7 +79,8 @@ const ON = 0.45;
 /** how one looks into a room: steeply, so that its walls hide little of it */
 const INTO = 57;
 
-export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead }: { city: City; name: string; ways: readonly WayOut[]; actions?: React.ReactNode; Reader?: typeof CodeSessionRead }) {
+export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead, agent, onAgent }: { city: City; name: string; ways: readonly WayOut[]; actions?: React.ReactNode; Reader?: typeof CodeSessionRead; agent?: string; onAgent?: (id: string) => void }) {
+  const alone = agent !== undefined;
   const ofSessions = isSessionTown(city);
   const host = useRef<HTMLDivElement>(null);
   const sky = useRef<HTMLCanvasElement>(null);
@@ -89,6 +93,8 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
   const computers = useComputers(city);
   const [mark, setMark] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  // a session read from a computer's screen: its agent is no citizen of this town
+  const [screen, setScreen] = useState<CodeSession | null>(null);
   const [hover, setHover] = useState<{ b: CityBuilding; x: number; y: number } | null>(null);
   const [fail, setFail] = useState("");
   const [ready, setReady] = useState(false);
@@ -98,6 +104,7 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
   const [playing, setPlaying] = useState(false);
   const [, tell] = useState(0);
   const names = useMemo(() => new Map(city.buildings.map((b) => [b.id, b.name])), [city.buildings]);
+  const citizens = useMemo(() => new Map(city.citizens.map((z) => [z.id, z])), [city.citizens]);
   const stops = useMemo(() => [...new Set([city.head.at, ...[...city.streets, ...city.buildings].map((x) => x.at)])].sort((a, b) => a - b), [city]);
 
   // what is drawn from, without a render between
@@ -360,10 +367,15 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
 
   // come from its name on the grid: straight to that building
   useEffect(() => {
-    const b = ready && goingInto(city.id);
-    const at = b && city.buildings.find((x) => x.id === b);
-    if (at) goTo(at);
+    const to = ready && !alone && goingInto(city.id);
+    const at = to && city.buildings.find((x) => x.id === to.building);
+    if (to && to.agent) follow(to.agent);
+    else if (at) goTo(at);
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  const desk = agent && citizens.get(agent)?.desk;
+  useEffect(() => {
+    if (ready && agent) follow(agent);
+  }, [ready, agent, desk && desk.floor, agent && citizens.get(agent)?.stays]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // who is where, in words, once a second
   useEffect(() => {
@@ -464,7 +476,6 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
     wanted.current = { id: b.id, level: n };
     flyTo(over(b, n), 420);
   };
-  const citizens = useMemo(() => new Map(city.citizens.map((z) => [z.id, z])), [city.citizens]);
   /** the floor to begin on: where someone is, else where something runs, else the ground */
   const firstLevel = (b: CityBuilding) => {
     const l = everyone(walkers, busy, townNow()).filter((w) => !w.walking && w.place === b.id).map((w) => floorIn(citizens.get(w.id)!, b));
@@ -523,11 +534,15 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
   const screens = (shown && !ofSessions && computers.get(shown.id)) || [];
   // in a town of sessions, those at the desks of the floor that is open
   const here = shown && ofSessions ? city.citizens.filter((z) => z.session && z.work === shown.id) : [];
-  const reading = picked ? citizens.get(picked)?.session : undefined;
+  const reading = (picked && citizens.get(picked)?.session) || screen;
+  const shut = () => {
+    setPicked(null);
+    setScreen(null);
+  };
   const taller = Boolean(shown?.form && shown.raise?.was && isHigher(shown.raise.was, shown.form));
   const works = shown && !ofSessions ? city.citizens.filter((c) => c.work === shown.id).map((c) => c.name) : [];
   return (
-    <div className="city-within">
+    <div className={`city-within${alone ? " is-alone" : ""}`}>
       <div
         ref={host}
         className="city-stage town-stage"
@@ -561,10 +576,10 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
           drag.current = null;
           if (!d || d.moved) return;
           const z = personAt(at(e));
-          if (z) return z === picked ? undefined : setPicked(z);
+          if (z) return z === picked ? undefined : alone ? onAgent?.(z) : setPicked(z);
           const b = buildingAt(at(e));
           if (b?.id !== mark || !b) goTo(b);
-          setPicked(null);
+          if (!alone) setPicked(null);
         }}
         onPointerCancel={() => void (drag.current = null)}
         onPointerLeave={() => {
@@ -573,7 +588,7 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
         }}
       >
         <canvas ref={sky} className="town-sky" aria-hidden />
-        <TownTags city={city} ref={tags} picked={picked} open={shown ? { id: shown.id, level } : null} onPick={(id) => setPicked(picked === id ? null : id)} />
+        <TownTags city={city} ref={tags} picked={picked} open={shown ? { id: shown.id, level } : null} onPick={(id) => (alone ? onAgent?.(id) : setPicked(picked === id ? null : id))} />
         {hover && hover.b.id !== mark && (
           <HoverName {...hover} says={underWay(hover.b, Date.now()) !== null ? `Being built, done ${inWords(hover.b.raise!.until)}` : opens(hover.b) ? "Click to look inside" : ""} />
         )}
@@ -598,9 +613,14 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
             ) : null;
           })}
         </div>
-        {ready && !looked && !shown && <p className="town-hint">{ofSessions ? "Click a project to look inside, or someone to read their session" : "Click a house or an office to look inside"}</p>}
+        {ready && !alone && !looked && !shown && <p className="town-hint">{ofSessions ? "Click a project to look inside, or someone to read their session" : "Click a house or an office to look inside"}</p>}
         {fail && <p className="city-open">This window can’t draw the town: {fail}</p>}
         <div className="city-bar town-turns" role="group" aria-label="Walk round it">
+          {alone && (
+            <button type="button" onClick={() => follow(agent)}>
+              Back to it
+            </button>
+          )}
           <button type="button" onClick={() => turnBy(-45)}>
             Turn left
           </button>
@@ -617,7 +637,7 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
             Turn right
           </button>
         </div>
-        {shown && (
+        {shown && !alone && (
           <article className="city-mark" data-city-mark={shown.id}>
             <header>
               <b>{shown.name}</b>
@@ -664,8 +684,8 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
               <ul className="town-computers" aria-label="On its computers">
                 {screens.slice(0, 8).map((c) => (
                   <li key={c.id} data-on={c.on || undefined}>
-                    {c.open ? (
-                      <button type="button" className="town-thread" onClick={() => void c.open!().catch((e: Error) => setFail(e.message))}>
+                    {c.session ? (
+                      <button type="button" className="town-thread" onClick={() => setScreen(c.session!)}>
                         {c.name}
                       </button>
                     ) : (
@@ -681,7 +701,7 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
             {lately && <p className="city-dim">{lately}</p>}
           </article>
         )}
-        {stops.length > 2 && (
+        {stops.length > 2 && !alone && (
           <div className="city-time">
             <button
               type="button"
@@ -700,9 +720,9 @@ export function TownWithin({ city, name, ways, actions, Reader = CodeSessionRead
           </div>
         )}
       </div>
-      {reading ? (
+      {alone ? null : reading ? (
         <aside className="city-side is-reading" aria-label={`${name}, ${reading.title}`}>
-          <Reader s={reading} onClose={() => setPicked(null)} closeLabel="Back to the town" />
+          {reading.own ? <T3Beside s={reading} onClose={shut} /> : <Reader s={reading} onClose={shut} closeLabel="Back to the town" inTown />}
         </aside>
       ) : ofSessions ? (
         <SessionSide city={city} name={name} onPick={follow} />

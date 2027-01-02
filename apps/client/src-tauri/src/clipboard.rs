@@ -291,6 +291,37 @@ pub fn clipboard_window(app: AppHandle, show: bool, tab: Option<String>, dock: O
     self::show(&app, show);
 }
 
+/// What goes with the clipboard when it is closed for good, as the question to ask first; nothing else of Foundation's
+/// open, nothing to ask.
+fn asks(window: bool, server: bool) -> Option<&'static str> {
+    match (window, server) {
+        (true, true) => Some("Quit, and stop its server?"),
+        (true, false) => Some("Quit Foundation too?"),
+        (false, true) => Some("Stop its server too?"),
+        (false, false) => None,
+    }
+}
+
+/// The window's close: Foundation leaves the tray and ends, as by the tray's Quit (putting the window away is
+/// `clipboard_window`). Answers with a question where more than the clipboard would go, until the person is `sure`.
+/// A recording is never ended by it.
+#[tauri::command(async)]
+pub fn clipboard_quit(app: AppHandle, window: WebviewWindow, sure: bool) -> Option<&'static str> {
+    if window.label() != WIDGET {
+        return None;
+    }
+    if crate::capture::recording(&app) {
+        let _ = app.emit_to(WIDGET, "capture-error", "A recording is running. Stop it first: then it is kept, and this closes.");
+        return None;
+    }
+    let question = asks(crate::window_open(&app), crate::local_server::running(&app));
+    if question.is_none() || sure {
+        app.exit(0);
+        return None;
+    }
+    question
+}
+
 /// once the window is made, still hidden
 pub fn setup(app: &AppHandle, w: &WebviewWindow) {
     let state = app.state::<ClipboardWindow>();
@@ -417,6 +448,14 @@ mod tests {
             assert_eq!((at.x + at.width as i32, at.y, at.height), (3000, 50, 1850));
         }
         assert_eq!(between(docked, to, 1.7), to);
+    }
+
+    #[test]
+    fn closing_it_asks_only_when_more_than_the_clipboard_would_go() {
+        assert_eq!(asks(false, false), None);
+        for (window, server) in [(true, false), (false, true), (true, true)] {
+            assert!(asks(window, server).is_some());
+        }
     }
 
     #[test]

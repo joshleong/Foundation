@@ -15,6 +15,8 @@
  *    its pull request as a merge mark (open, draft, merged, closed; conflicting, checks failing or pending).
  */
 
+import type { CodeSession } from "@foundation/protocol";
+
 /** apps/server/src/t3host.ts T3PullRequest */
 export interface T3PullRequest {
   number: number;
@@ -153,4 +155,20 @@ export function shortAgo(iso: string, now = Date.now()): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   if (s < 86400 * 14) return `${Math.floor(s / 86400)}d`;
   return `${Math.floor(s / (86400 * 7))}w`;
+}
+
+const MONTH = 30 * 86_400_000;
+/** an ask from a grid has a folder of its own (server t3threads.ts): what it works on is Foundation */
+const ASKED = /[\\/]t3-work[\\/]/;
+/** the threads as this computer's sessions are listed (protocol codesessions.ts), the last month's: for a town of them (city/sessions.ts) */
+export function threadSessions(work: readonly T3Work[], now: number): CodeSession[] {
+  return work.flatMap((w): CodeSession[] => {
+    const at = Date.parse(w.updatedAt) || 0;
+    const busy = w.state === "working" || w.state === "waiting";
+    if (!busy && now - at > MONTH) return [];
+    const root = (w.folder ?? "").replace(/[\\/]+$/, "");
+    const project = ASKED.test(`${root}/`) ? "Foundation" : root.split(/[\\/]/).pop() || w.project;
+    const tree = w.worktree?.replace(/[\\/]+$/, "");
+    return [{ tool: "t3", id: w.id, title: w.title, project, root, ...(tree && tree !== root ? { folder: tree, worktree: tree.split(/[\\/]/).pop() } : {}), ...(w.branch ? { branch: w.branch } : {}), working: w.state === "working", ...(w.state === "waiting" ? { waiting: true } : {}), at, own: true }];
+  });
 }

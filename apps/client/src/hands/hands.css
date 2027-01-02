@@ -1,7 +1,4 @@
 /* Hands in front of the camera (Hands.tsx). */
-.hands-button.is-on {
-  color: var(--color-pulse);
-}
 .hands-place {
   position: fixed;
   z-index: var(--z-crew-cursors);

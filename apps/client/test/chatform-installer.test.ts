@@ -75,6 +75,12 @@ test("NSIS never overwrites a link and uninstalls only links it created with the
   assert.equal(hooks.match(/^\s*Delete /gm)?.length, 1);
 });
 
+test("NSIS ends Foundation and the Node it carries before it replaces either, on the way in and out", () => {
+  inOrder(hooks, "!macro FoundationEnd", 'CheckIfAppIsRunning "$INSTDIR\\${MAINBINARYNAME}.exe"',
+    'CheckIfAppIsRunning "$INSTDIR\\server\\node.exe"', "!macroend", "!macro NSIS_HOOK_PREINSTALL", "FoundationEnd", "!macroend",
+    "!macro NSIS_HOOK_PREUNINSTALL", "FoundationEnd", "ReadRegDWORD $ChatFormStart");
+});
+
 test("MSI offers an initially unselected feature only on a fresh install, including when going Back", () => {
   assert.match(fragment, /<Feature Id="ChatFormShortcuts"[^>]*Level="2"/);
   assert.doesNotMatch(fragment, /<Property Id="ChatFormChoice"/);

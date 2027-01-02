@@ -3652,27 +3652,35 @@ body.is-viewer .chrome-icons .frame-card {
 }
 
 /* a column's marks (tablecells.ts CellMark): the cell's face tinted in a data colour, its words a shade darker */
-.cell[data-mark] {
+:is(.cell, .sheet-cell)[data-mark] {
   --mark: var(--viz-3);
   background: color-mix(in srgb, var(--mark) 16%, var(--color-raise));
   color: color-mix(in srgb, var(--mark) 55%, var(--color-frost));
   font-weight: 500;
 }
 :is(.cell, .table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="warn"],
-.cell[data-mark="warn"] {
+:is(.cell, .sheet-cell)[data-mark="warn"] {
   --mark: var(--viz-2);
 }
 :is(.cell, .table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="bad"],
-.cell[data-mark="bad"] {
+:is(.cell, .sheet-cell)[data-mark="bad"] {
   --mark: var(--viz-6);
 }
 :is(.cell, .table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="info"],
-.cell[data-mark="info"] {
+:is(.cell, .sheet-cell)[data-mark="info"] {
   --mark: var(--viz-1);
 }
 :is(.cell, .table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="violet"],
-.cell[data-mark="violet"] {
+:is(.cell, .sheet-cell)[data-mark="violet"] {
   --mark: var(--viz-4);
+}
+:is(.table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="teal"],
+:is(.cell, .sheet-cell)[data-mark="teal"] {
+  --mark: var(--viz-5);
+}
+:is(.table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="grey"],
+:is(.cell, .sheet-cell)[data-mark="grey"] {
+  --mark: var(--viz-7);
 }
 .cell[data-mark].sel,
 .cell[data-mark].in-pick {

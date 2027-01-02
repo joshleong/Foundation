@@ -56,3 +56,16 @@ export function formatKey(e: { key: string; metaKey: boolean; ctrlKey: boolean; 
   const k = e.key.toLowerCase();
   return k === "b" ? "bold" : k === "i" ? "italic" : k === "u" ? "underline" : null;
 }
+
+/**
+ * The keys that say what a line of a note is (2026-12-31, as Docs and Word have them): Ctrl+Alt+1, 2, 3 a heading and 0
+ * plain words; Ctrl+Shift+7, 8, 9 numbers, points and boxes to tick; Ctrl+Shift+X strikes words through. Read from the key
+ * itself (`code`): with Alt or Shift down the character is the layout's own. AltGr is how some layouts type @ and [, so
+ * it is never ours.
+ */
+export function lineKey(e: { code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; getModifierState?(k: string): boolean }, mac = IS_MAC): "p" | "h1" | "h2" | "h3" | "ol" | "ul" | "todo" | "strike" | null {
+  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  if (!mod || e.altKey === e.shiftKey || e.getModifierState?.("AltGraph")) return null;
+  if (e.altKey) return ({ Digit0: "p", Digit1: "h1", Digit2: "h2", Digit3: "h3" } as Record<string, "p" | "h1" | "h2" | "h3">)[e.code] ?? null;
+  return ({ Digit7: "ol", Digit8: "ul", Digit9: "todo", KeyX: "strike" } as Record<string, "ol" | "ul" | "todo" | "strike">)[e.code] ?? null;
+}

@@ -75,12 +75,17 @@ export const FolderGlyph = (p: P) => (
   </G>
 );
 
-/** options: two sliders, whose knobs change ends when what they stand for is open (capture.css) */
-export const OptionsGlyph = (p: P) => (
+/** there is more under this: two points that face away from each other, and turn to face when it is open (capture.css) */
+export const UnfoldGlyph = (p: P) => (
   <G {...p}>
-    <path d="M2.4 5.200h11.200M2.4 10.800h11.200" />
-    <circle className="knob" cx="5.400" cy="5.200" r="1.700" />
-    <circle className="knob is-low" cx="10.600" cy="10.800" r="1.700" />
+    <path d="M4.8 6.200 8 3l3.200 3.200" />
+    <path d="M4.8 9.800 8 13l3.200-3.200" />
+  </G>
+);
+/** put the window away: an arrow to the screen's edge, where it goes */
+export const AwayGlyph = (p: P) => (
+  <G {...p}>
+    <path d="M2.600 8h7.600M7.200 5l3 3-3 3M13.400 3.200v9.600" />
   </G>
 );
 

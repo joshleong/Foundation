@@ -36,7 +36,7 @@ export function stopHands(message?: string) {
   if (now.state !== "off" || message) set({ state: "off", message });
 }
 
-/** a person pressed the hand button: the camera opens for this, and closes with it */
+/** a person asked for hand control (⌘K): the camera opens for this, and closes with it */
 export async function startHands(): Promise<void> {
   if (now.state !== "off") return;
   const mine = ++turn;

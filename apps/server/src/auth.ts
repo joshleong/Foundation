@@ -20,14 +20,13 @@ import type { ServerResponse } from "node:http";
 import type { UserInfo } from "@foundation/protocol";
 import { config } from "./config.ts";
 import { one, run } from "./db.ts";
-import { HttpError, parseCookies, type Req } from "./http.ts";
+import { HttpError, parseCookies, SESSION_COOKIE, type Req } from "./http.ts";
 import { audit } from "./audit.ts";
 import { claimChatSession, forgetChatSession, holdGoogleProof, startChatSession } from "./chatsession.ts";
 
 const SESSION_DAYS = 30;
 /** an agent's bearer (/api/agent/token) lasts a week (ADR-001 G9) */
 export const AGENT_TOKEN_DAYS = 7;
-const COOKIE = "foundation_session";
 
 const PALETTE = ["#e8553d", "#2f6fde", "#1e9e6a", "#c2410c", "#7c3aed", "#0e7490", "#b45309", "#be185d"];
 
@@ -124,7 +123,7 @@ export function revokeSession(token: string) {
 
 export function setSessionCookie(res: ServerResponse, token: string) {
   const secure = config.publicUrl.startsWith("https") ? "; Secure" : "";
-  res.setHeader("set-cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`);
+  res.setHeader("set-cookie", `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`);
 }
 
 export function clearSession(req: Req, res: ServerResponse) {
@@ -132,18 +131,13 @@ export function clearSession(req: Req, res: ServerResponse) {
   if (token) run("delete from sessions where token = ?", hashToken(token));
   // a ChatForm sign-in this session earned and never collected goes with it (chatsession.ts)
   if (token) forgetChatSession(hashToken(token));
-  res.setHeader("set-cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
-}
-
-/** the request carries the sign-in cookie (whether or not its session is still live) */
-export function hasSessionCookie(req: { headers: { cookie?: string } }): boolean {
-  return Boolean(parseCookies(req.headers.cookie)[COOKIE]);
+  res.setHeader("set-cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
 }
 
 export function tokenFrom(req: Req): string | null {
   const auth = req.headers.authorization;
   if (auth?.startsWith("Bearer ")) return auth.slice(7);
-  return parseCookies(req.headers.cookie)[COOKIE] ?? null;
+  return parseCookies(req.headers.cookie)[SESSION_COOKIE] ?? null;
 }
 
 const AGENT_USER: UserInfo = { id: "agent", email: "agent@foundation.local", name: "Foundation Agent", color: "#7c3aed", role: "member" };
@@ -228,7 +222,7 @@ function personBehind(req: Req, u: UserInfo): boolean {
     const s = auth.startsWith("Bearer ") ? userFromSessionHash(hashToken(auth.slice(7))) : null;
     return s?.kind === "app";
   }
-  const cookie = parseCookies(req.headers.cookie)[COOKIE];
+  const cookie = parseCookies(req.headers.cookie)[SESSION_COOKIE];
   return Boolean(cookie) && userFromSessionHash(hashToken(cookie!))?.kind !== "agent";
 }
 

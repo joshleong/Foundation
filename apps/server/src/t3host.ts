@@ -18,6 +18,10 @@
  * program, by the same person's standing choice, until a person presses Stop.
  * Nothing here starts a thread: listing agents and threads spends nothing.
  *
+ * The desktop app runs the same host by itself while its window is signed in
+ * to a server on another computer (t3here-cli.ts): that server can't run
+ * anything here, and T3's agents, folders and sign-ins are this computer's.
+ *
  * It answers on this computer only. Its start line binds 127.0.0.1 and keeps
  * Tailscale Serve off; `--lan`, `t3 serve/up/pair/connect` and T3 Connect are
  * never used; its usage telemetry and its preview tunnel (raw TCP to this
@@ -66,7 +70,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import WebSocket from "ws";
 import { config } from "./config.ts";
-import { hostedFeatureReason, localFeatureAllowed, requireLocalFeature } from "./hosted.ts";
+import { hostedFeatureReason, localFeatureAllowed, requireLocalFeature } from "./localfeatures.ts";
 import { openT3Door, type T3Door } from "./t3frame.ts";
 import { allowedOrigins } from "./origins.ts";
 import { findFoundationT3Cli, ON_PATH, t3Command, type FoundOwnT3 } from "./t3paths.ts";
@@ -1087,11 +1091,18 @@ export const BOARD_TOOL_ARGS = `--mcp-config ${BOARD_TOOLS_FILE} --allowedTools 
 const isClaudeDriven = (a: { driver: string }) => a.driver === "claudeAgent";
 /** agents whose launch line carries the board's tools (asked of T3 at start and after adding one) */
 const withTools = new Set<string>();
+/** the desktop app's own T3 (t3here-cli.ts) stands beside no server: its agents have no board to reach */
+let boardTools = true;
+export function withoutBoardTools() {
+  boardTools = false;
+}
 
 /**
  * Put the board's tools on every Claude-driven agent's launch line. A launch
  * line a person wrote in T3 is theirs: it's left as it is, and that agent
- * works in its folder without the board.
+ * works in its folder without the board. With no board to reach, Foundation's
+ * own line is taken off again: it names a file only an ask's folder has, and
+ * Claude won't start in a folder without it. The next server puts it back.
  */
 async function ensureBoardTools() {
   const settings = obj(await rpc("server.getSettings", {}, 5000));
@@ -1105,14 +1116,22 @@ async function ensureBoardTools() {
   const apart = obj(settings?.providers);
   if (apart) {
     const args = str(obj(apart.claudeAgent)?.launchArgs) ?? "";
-    if (!args) await rpc("server.updateSettings", { patch: { providers: { claudeAgent: { launchArgs: BOARD_TOOL_ARGS } } } });
-    if (!args || args === BOARD_TOOL_ARGS) withTools.add("claudeAgent");
+    if (!boardTools) {
+      if (args === BOARD_TOOL_ARGS) await rpc("server.updateSettings", { patch: { providers: { claudeAgent: { launchArgs: "" } } } });
+    } else if (!args) await rpc("server.updateSettings", { patch: { providers: { claudeAgent: { launchArgs: BOARD_TOOL_ARGS } } } });
+    if (boardTools && (!args || args === BOARD_TOOL_ARGS)) withTools.add("claudeAgent");
   } else instances.claudeAgent ??= { driver: "claudeAgent" };
   let changed = false;
   for (const [id, inst] of Object.entries(instances)) {
     if (inst?.driver !== "claudeAgent" || !(added.has(id) || (!apart && id === "claudeAgent"))) continue;
     const cfg = obj(inst.config) ?? {};
     const has = str(cfg.launchArgs) ?? "";
+    if (!boardTools) {
+      if (has !== BOARD_TOOL_ARGS) continue;
+      instances[id] = { ...inst, config: { ...cfg, launchArgs: "" } };
+      changed = true;
+      continue;
+    }
     if (!has) {
       instances[id] = { ...inst, config: { ...cfg, launchArgs: BOARD_TOOL_ARGS } };
       changed = true;

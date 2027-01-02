@@ -1,9 +1,9 @@
 /** The computers of a town's offices (computers.ts), found in what this computer already shows: its coding sessions, who is at work on this grid, and the grid's machine cards. */
 import { useMemo, useSyncExternalStore } from "react";
 import { CODE_TOOL_NAME, projectOf, type City, type CodeSession } from "@foundation/protocol";
-import { openCodeSession, useCodeSessions } from "../../lib/codeSessions";
 import { useCrew } from "../../lib/crewWatch";
 import { getState, subscribe } from "../../state/store";
+import { useMySessions } from "../sessions";
 import { plain, seatComputers, type Computer } from "./computers";
 
 const DAY = 24 * 3600_000;
@@ -14,12 +14,12 @@ const ofSession = (s: CodeSession): Computer & { project: string } => ({
   name: s.title,
   says: `${CODE_TOOL_NAME[s.tool]}, ${s.waiting ? "waiting for you" : s.working ? "running" : "at rest"}`,
   on: s.working || Boolean(s.waiting),
-  open: () => openCodeSession(s),
+  session: s,
 });
 
 /** while a town is open full screen */
 export function useComputers(city: City): Map<string, Computer[]> {
-  const { found } = useCodeSessions(Boolean(city.head.work));
+  const { found } = useMySessions(Boolean(city.head.work));
   const crew = useCrew();
   const machines = useSyncExternalStore(subscribe, () => Object.values(getState().panels).filter((p) => p.panel === "machine").map((p) => `${p.id}\t${p.name}`).join("\n"));
   return useMemo(() => {

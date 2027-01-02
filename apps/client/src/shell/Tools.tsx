@@ -30,15 +30,16 @@
 
 import { ErrorCard } from "../components/ErrorCard";
 import "@xterm/xterm/css/xterm.css";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { lookName, readLook, type T3Look } from "../t3/look";
+import type { T3Work } from "../t3/threads";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { onLook } from "@foundation/ui";
 import type { SearchHit } from "@foundation/protocol";
 import { api, wsUrl } from "../lib/api";
 import { useCapabilities } from "../lib/capabilities";
-import { refreshAvailable, useAvailable } from "../lib/agentsAvailable";
+import { openingT3, pressT3, t3Link, useT3 } from "../lib/t3";
 import { HOLDS_KEYS } from "../lib/keysHeld";
 import { WIDTHS, setUi, toast, toggleTool, useUi, type ToolId } from "../state/ui";
 import { requestSnap } from "../state/store";
@@ -66,6 +67,7 @@ import { ChatMark } from "../chat/Icons";
 import { PinnedChat } from "../chat/PinnedChat";
 import { ChatToolButton } from "../chat/ChatButton";
 import { ToolClose, ToolHead, ToolName } from "./ToolHead";
+import { CityTabs } from "./CodeSessionRead";
 import { ClipBoard } from "../capture/ClipBoard";
 import { CaptureGlyph } from "../capture/glyphs";
 import "../capture/capture.css";
@@ -84,7 +86,7 @@ export const TOOLS: Array<{ id: ToolId; name: string; tip: string; glyph: ReactN
 /** the top bar's right end: one button per tool */
 export function ToolButtons() {
   const ui = useUi();
-  const { t3 } = useAvailable();
+  const { state: t3 } = useT3();
   return (
     <div className="tool-buttons" role="group" aria-label="Tools">
       {/* the capture clipboard is Foundation's own line: Beta's bar stays as it was */}
@@ -569,6 +571,9 @@ function ChangesTool() {
 
 // ---------------------------------------------------------------- T3
 
+// the town is fetched when its tab is opened
+const T3InCity = lazy(() => import("../t3/T3InCity"));
+
 /** T3 serves on 127.0.0.1; a page on localhost frames it as localhost, so it's the same site and its sign-in cookie holds */
 export function t3PageUrl(url: string, here: string = typeof window !== "undefined" ? window.location.hostname : "") {
   return here === "localhost" ? url.replace(/^http:\/\/127\.0\.0\.1:/, "http://localhost:") : url;
@@ -584,18 +589,24 @@ function t3Origin(page: string): string | null {
 }
 
 /**
- * T3, in the tools pane or (`full`) as the canvas of its own tab (shell/AppCanvas.tsx). In the pane its page
+ * T3, in the tools pane or (`full`) as the canvas of its own tab (shell/AppCanvas.tsx), or (`thread`) at one thread
+ * beside a town (t3/T3Beside.tsx). In the pane its page
  * follows the look around it (dark in the room and at night: `color-scheme` on the frame); the pane's ⤢ opens
- * the app as a tab, where it wears its own look.
+ * the app as a tab, where it wears its own look. Its second tab shows its agents in the city. Whose T3 it is: lib/t3.ts.
  */
-export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean }) {
+export function T3Tool({ shown, full = false, thread }: { shown: boolean; full?: boolean; thread?: { id: string; title: string; onClose: () => void } }) {
   const ui = useUi();
-  const caps = useCapabilities();
-  const { t3, host } = useAvailable();
+  const { where, state: t3, host } = useT3(shown);
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const viewer = ui.role === "viewer";
+  const [inCity, setInCity] = useState(false);
+  // the app's own is this person's, whatever they may do on the grid
+  const viewer = ui.role === "viewer" && where !== "app";
+  // for an admin, opening it is the press that starts the app's own, as Sessions is (lib/t3.ts)
+  useEffect(() => {
+    if (shown && where) openingT3();
+  }, [shown, where]);
   // Foundation's look for T3's page (t3/look.ts): read where the frame sits when its page is minted, handed again on a change of theme
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -630,50 +641,44 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
       later.forEach(clearTimeout);
     };
   }, [page]);
-  // opened at a thread (the side menu's Sessions): a link minted for that thread, T3's own thread list folded
-  const at = ui.t3At;
+  // its page, once it runs and someone (not a viewer) has it open: a link minted for this opening, at the thread that was
+  // pressed (T3's own thread list folded: the side menu is already it), and again on a new press
+  const at = thread ? { thread: thread.id, fold: true, n: 0 } : ui.t3At;
+  const press1 = `${at?.thread ?? ""}:${at?.n ?? 0}`;
+  const opened = useRef("");
   useEffect(() => {
-    if (!at || !caps.local.t3 || t3 !== "running" || viewer) return;
-    fold.current = at.fold ? "folded" : undefined;
-    void api<{ url: string }>("/api/t3host/open", { method: "POST", json: at.thread ? { thread: at.thread } : {} })
-      .then((r) => setPage(t3PageUrl(r.url)))
-      .catch((e: Error) => setFailed(e.message));
-    // a new press (n) or T3 coming up; the rest are read as they are then
+    if (!where || !shown || t3 !== "running" || viewer || (page && opened.current === press1)) return;
+    opened.current = press1;
+    fold.current = at?.fold ? "folded" : undefined;
+    setFailed(null);
+    setInCity(false);
+    let live = true;
+    void t3Link(at?.thread).then((url) => live && setPage(t3PageUrl(url)), (e: Error) => live && setFailed(e.message));
+    return () => {
+      live = false;
+    };
+    // the press says which thread and how
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at?.n, t3]);
+  }, [where, shown, t3, viewer, page, press1]);
   const frameCtx = useFrameContext();
   const t3Frame = page ? frameFor(page, { ...frameCtx, t3: t3Origin(page) }) : null;
   useEffect(() => {
-    if (!caps.loaded || !caps.local.t3) return;
-    void refreshAvailable();
-    const t = setInterval(() => void refreshAvailable(), t3 === "running" ? 8000 : 3000);
-    return () => clearInterval(t);
-  }, [t3, caps.loaded, caps.local.t3]);
-  // T3's own page, once it runs and someone (not a viewer) has the tool open: a link minted for this opening
-  useEffect(() => {
-    if (!caps.loaded || !caps.local.t3 || !shown || t3 !== "running" || page || viewer) return;
-    void api<{ url: string }>("/api/t3host/open", { method: "POST", json: {} })
-      .then((r) => setPage(t3PageUrl(r.url)))
-      .catch((e: Error) => setFailed(e.message));
-  }, [caps.loaded, caps.local.t3, shown, t3, page, viewer]);
-  useEffect(() => {
     if (t3 !== "running") setPage(null);
   }, [t3]);
-  if (!caps.local.t3)
+  if (!where)
     return (
       <div ref={box} className={`tool-t3${full ? " is-full" : ""}`} data-hosted-t3>
         {!full && <ToolHead glyph={<T3Glyph />} name="T3" />}
         <div className="tool-empty">
           <b>This computer's agents</b>
-          <p>Local T3 agents run on a local computer and are turned off on a hosted Foundation server. Connect your own local agent over MCP in Settings → Agents, or use the server's API agent.</p>
+          <p>{FLOWFORM ? "Local T3 agents run on a local computer and are turned off on a hosted Foundation server." : "T3 runs agents on a person’s own computer, so this server has none. Open Foundation’s desktop app to have yours here."} Connect an agent of your own over MCP in Settings → Agents, or use the server’s API agent.</p>
         </div>
       </div>
     );
   const press = (what: "start" | "stop") => {
     setBusy(true);
     setFailed(null);
-    void api(`/api/t3host/${what}`, { method: "POST" })
-      .then(() => refreshAvailable())
+    void pressT3(what)
       .catch((e: Error) => toast(e.message, "bad"))
       .finally(() => setBusy(false));
   };
@@ -682,17 +687,17 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
   return (
     <div ref={box} className={`tool-t3${full ? " is-full" : ""}`}>
       <div className="tool-term-head">
-        {!full && <ToolName glyph={<T3Glyph />} name="T3" />}
+        {!full && !thread && <ToolName glyph={<T3Glyph />} name="T3" />}
         <span className={`f-dot ${t3 === "running" ? "is-ok" : t3 === "error" ? "is-bad" : t3 === "starting" ? "is-live" : ""}`} />
         <span>
-          {t3 === "running" ? `T3 ${host?.version ?? ""} is running · ${ready.length} of ${agents.length} agents ready` : t3 === "starting" ? "T3 is starting…" : t3 === "error" ? `T3 failed: ${host?.detail ?? "no reason given"}` : "T3 is off"}
+          {thread ? thread.title : t3 === "running" ? `T3 ${host?.version ?? ""} is running · ${ready.length} of ${agents.length} agents ready` : t3 === "starting" ? "T3 is starting…" : t3 === "error" ? `T3 failed: ${host?.detail ?? "no reason given"}` : "T3 is off"}
         </span>
-        {!viewer && t3 === "running" && (
+        {!viewer && !thread && t3 === "running" && (
           <>
-            <button className="top-btn" onClick={() => ((fold.current = undefined), setPage(null))} aria-label="Reload T3's page" data-tip="Reload T3's page">
+            <button className="top-btn" onClick={() => setPage(null)} aria-label="Reload T3's page" data-tip="Reload T3's page">
               ↻
             </button>
-            <button className="top-btn" onClick={() => void api<{ url: string }>("/api/t3host/open", { method: "POST", json: {} }).then((r) => openExternal(r.url), (e: Error) => toast(e.message, "bad"))} aria-label="Open T3 outside" data-tip="Open T3 in your browser">
+            <button className="top-btn" onClick={() => void t3Link().then(openExternal, (e: Error) => toast(e.message, "bad"))} aria-label="Open T3 outside" data-tip="Open T3 in your browser">
               ↗
             </button>
             <button className="f-pill" disabled={busy} onClick={() => press("stop")} data-t3-stop>
@@ -700,7 +705,7 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
             </button>
           </>
         )}
-        {!full && (
+        {!full && !thread && (
           <button
             className="top-btn"
             onClick={() =>
@@ -716,18 +721,34 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
             <ExpandGlyph />
           </button>
         )}
-        {!full && <ToolClose />}
+        {thread ? (
+          <button type="button" className="icon-btn" aria-label="Back to the town" data-tip="Back to the town" onClick={thread.onClose}>
+            ✕
+          </button>
+        ) : (
+          !full && <ToolClose />
+        )}
       </div>
+      {!thread && !FLOWFORM && t3 === "running" && (
+        <div className="tool-t3-tabs">
+          <CityTabs first="Threads" inCity={inCity} onChange={setInCity} />
+        </div>
+      )}
+      {inCity && t3 === "running" && (
+        <Suspense fallback={<p className="tool-note">Opening the city…</p>}>
+          <T3InCity work={(host?.work ?? []) as T3Work[]} thread={at?.thread} />
+        </Suspense>
+      )}
       {t3 === "running" && page && look && t3Frame?.ok ? (
         // T3's own address (from the server, not typed) keeps its origin; still sandboxed, and never Foundation (frameSandbox.ts).
         // Its name carries the look (t3/look.ts), read by Foundation's script in T3's page before T3 draws (server t3look.ts)
-        <iframe ref={frame} key={page} name={lookName(look)} className="tool-frame is-themed" src={t3Frame.url} title="T3" allow={frameAllow(t3Frame)} sandbox={t3Frame.sandbox} data-t3-frame data-t3-place={look.place} />
+        <iframe ref={frame} hidden={inCity} key={page} name={lookName(look)} className="tool-frame is-themed" src={t3Frame.url} title="T3" allow={frameAllow(t3Frame)} sandbox={t3Frame.sandbox} data-t3-frame data-t3-place={look.place} />
       ) : t3 === "running" && page && t3Frame && !t3Frame.ok ? (
         <div className="tool-empty" data-frame-refused>
           <b>T3</b>
           <p>{t3Frame.reason}</p>
         </div>
-      ) : (
+      ) : inCity ? null : (
         <div className="tool-empty">
           <b>This computer's agents</b>
           <p>T3 runs Claude, Codex, Antigravity (Gemini) and more from one place, with their sign-ins and keys, and its page is where their threads, diffs and sign-ins live: Vision's build of it, here beside the grid. It's a program on this computer, so a person starts it.</p>

@@ -232,6 +232,7 @@
 .note-slash-glyph[data-block="callout-warning"]::before { content: "▲"; font-size: var(--text-11); }
 .note-slash-glyph[data-block="callout-caution"]::before { content: "✕"; }
 .note-slash-glyph[data-block="code"]::before { content: "</>"; font-family: var(--font-code); font-size: var(--text-11); }
+.note-slash-glyph[data-block="table"]::before { content: "▦"; }
 .note-slash-glyph[data-block="divider"]::before { content: "—"; }
 .note-slash-glyph[data-block="page"]::before { content: "▤"; }
 .note-slash-glyph[data-block="image"]::before { content: "▣"; }
