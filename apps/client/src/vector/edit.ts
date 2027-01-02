@@ -243,6 +243,25 @@ export function reorder(nodes: readonly VectorNode[], ids: readonly string[], to
   return out;
 }
 
+/** where rows of the list are let go: just in front of a shape, just behind it, or in it, in front of what it holds */
+export interface Drop {
+  by: string;
+  way: "front" | "behind" | "in";
+}
+/** shapes carried to a place in the list: they stay where they are on the sheet, whatever holds them now */
+export function placeIn(nodes: readonly VectorNode[], ids: readonly string[], to: Drop): VectorNode[] {
+  const by = nodes.find((n) => n.id === to.by);
+  const mine = topmost(nodes, ids);
+  // nothing goes into itself
+  if (!by || !mine.length || vectorWithin(nodes, mine.map((n) => n.id)).has(by.id)) return [];
+  const holder = to.way === "in" ? by.id : by.in;
+  const places = vectorPlaces(nodes);
+  const back = matrixBack((holder && places.get(holder)?.m) || ONE);
+  const rest = nodes.filter((n) => !mine.includes(n));
+  const top = Math.max(-1, ...rest.filter((n) => n.in === holder && !n.ink).map((n) => n.at));
+  return mine.map((n, i) => ({ ...n, ...placeOf(matrixTimes(back, places.get(n.id)!.m)), in: holder, at: to.way === "in" ? top + 1 + i : beside(rest, by, to.way, i + 1, mine.length) }));
+}
+
 export function group(nodes: readonly VectorNode[], ids: readonly string[], id: string): Change | null {
   const picked = topmost(nodes, ids);
   if (!picked.length) return null;

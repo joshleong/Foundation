@@ -19,6 +19,8 @@ export interface Draft {
 export interface Desk {
   /** the board's shapes, without what a gesture is showing */
   nodes: VectorNode[];
+  /** the board's shapes at this moment, for what ends after the screen has moved on */
+  live(): VectorNode[];
   places: ReturnType<typeof vectorPlaces>;
   view: View;
   sheet: VectorBox;

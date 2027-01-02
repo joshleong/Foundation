@@ -9,7 +9,7 @@ The card (`panel: "vector"`) holds its sheet, `art { w, h }`. Its shapes are in 
 one entry per shape, so two people on two shapes never overwrite each other; on one shape the last write stays. The
 schema is `packages/protocol/src/vectors.ts` and outlines are `svgpath.ts`.
 
-- A shape is a `path`, `rect`, `ellipse`, `text`, `image`, `group` or `frame`. `in` names what holds it, `at` orders it,
+- A shape is a `path`, `rect`, `ellipse`, `text`, `image`, `group`, `frame` or `paint` (a layer, which holds `stroke`s). `in` names what holds it, `at` orders it,
   `x y w h` and the turn `m` are in its holder's space.
 - It has fills (a colour, a gradient, a picture of this grid), a line, an opacity, a mix, a shadow or blur, and may be a
   `mask` for what is over it, hidden or locked.
@@ -59,6 +59,51 @@ schema is `packages/protocol/src/vectors.ts` and outlines are `svgpath.ts`.
   under it. The file says nothing about power or speed, and nothing here starts a machine.
 - **Agents**: `add_drawing`, `read_drawing`, `edit_drawing` (taking shapes away needs `confirm`). Pictures must be files
   of this grid.
+
+## Layers
+
+The list at the left is the drawing, the front first. A row is pulled to another place, or onto a group or a frame to go
+in it; it stays where it is on the sheet. A double press (or F2) names it, a right press has the sheet's own menu, and the
+eye and the lock are on each row. A picture and a layer of paint show what is on them. The + makes a paint layer.
+
+## Paint
+
+B is the brush and E the rubber (`apps/client/src/vector/paint/`). The first stroke makes a layer in front; after that
+they go on the picked layer, or the one painted on last. Five brushes: ink, brush (hairs), marker (a flat tip), airbrush
+and pencil, each with its own width and how much of it shows. A pen's pressure counts; a mouse's speed stands in for it.
+`[` and `]` change the width, 1 to 0 how much shows, Shift goes straight from the last stroke, Alt takes a colour off the
+sheet. *Paint on it*, on a picture, turns it into paint as it looks, so parts of it can be rubbed out.
+
+- **A layer** is a `paint` node with a size of its own in pixels (`paint { w, h }`, 2,048 to 4,096 along its longer side),
+  stretched to its box. **A stroke** is a `stroke` node in it: the brush, and where the hand went (`packages/protocol/src/paint.ts`).
+  So a stroke is about a kilobyte on the grid, two people can paint on one layer, and an undo takes back one stroke.
+- The pixels are made from the strokes on each device, the same each time (`brush.ts`). The card, a replay and every
+  export draw them through `VectorFace`.
+- At 240 strokes on a layer, the first 180 are kept as a picture, which the layer then starts from (`bake.ts`). It looks
+  the same; those 180 can't be undone one by one any more.
+- A press goes through a layer where it has no paint. A laser file leaves paint out.
+
+## Asking for a change
+
+The **AI** tab asks Google's image model, Nano Banana 3, about what is picked, or with nothing picked the whole sheet, as
+it looks. What comes back is always a layer over it; what was there stays.
+
+- **An area** (Q, by hand or as a box; Shift adds, Alt takes away): the model is given it as a mask, and its answer is cut
+  to it again here with a soft edge. Outside the area not a pixel changes, whatever came back.
+- **Find what is in it** names the things in the picture and outlines them. A press on one, in the list or on the sheet,
+  is the area; *Take out* makes each a layer where it was.
+- **In one press**: clear the area out of the picture, take the background away, split into 3 to 6 layers (the original is
+  hidden, not removed), make it larger (4K). *Lift the area to a layer* is done here: nothing is sent or paid.
+- Words with nothing on the sheet, or *Or make a new picture*, make one.
+- A picture's card has *Paint on it* and *Change with AI…*, which open it as a drawing beside it.
+
+**What it needs**: Gemini's key in Settings → Agents, with billing on. It is paid for, so it starts only from a person's
+press, at the computer the server runs on, and there is no tool for an agent. Each button says Google's price first
+(`packages/protocol/src/pictureai.ts`, read 2027-01-01: $0.0336 a 1K picture, $0.0504 2K, $0.113 4K); what is sent and
+what the model thinks are a little more, by the token. The server is `apps/server/src/pictureai.ts`
+(`GET` and `POST /api/boards/:id/pictures/ai`): one `request_id` is paid for once, Google is asked not to keep the ask
+(`store: false`), and the audit says who asked for what, never the words or the picture. `FOUNDATION_PICTURE_MODEL` and
+`FOUNDATION_PICTURE_LOOK_MODEL` name other models.
 
 ## Figma files
 

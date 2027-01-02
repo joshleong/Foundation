@@ -2,13 +2,35 @@
  * A drawing, drawn (protocol vectors.ts): its shapes as one SVG, from the shapes alone. The card, the editor, a replay
  * and the exported file all draw through this, so what is edited is what stands on the grid.
  */
-import { createContext, memo, useContext, useId, useMemo, type CSSProperties, type ReactNode } from "react";
-import { matrixOf, outlineOf, vectorTree, type VectorArt, type VectorBranch, type VectorEffect, type VectorMatrix, type VectorNode, type VectorPaint } from "@foundation/protocol";
+import { createContext, memo, useContext, useId, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { matrixOf, outlineOf, strokesOf, vectorTree, type VectorArt, type VectorBranch, type VectorEffect, type VectorMatrix, type VectorNode, type VectorPaint } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
+import { paintReady, usePaintPicture } from "./paint/layer";
 import { faceOf, layText, type Look } from "./text";
 
 /** pictures already at hand by their file's address (an exported file carries its own) */
 export const PictureSource = createContext<ReadonlyMap<string, string> | null>(null);
+/** what a paint layer goes by there: it is no file */
+export const paintName = (layer: string) => `paint:${layer}`;
+/** the paint layer a hand is on in the editor, painted straight onto its canvas; `apart`, the editor shows that canvas itself */
+export const LivePaint = createContext<{ id: string; canvas: HTMLCanvasElement; apart: boolean } | null>(null);
+
+const NO_STROKES: VectorNode[] = [];
+/** each paint layer's strokes. They are beside the tree, so a stroke draws its layer again and nothing else */
+const Strokes = createContext<ReadonlyMap<string, VectorNode[]>>(new Map());
+function useStrokes(nodes: readonly VectorNode[]) {
+  const was = useRef<ReadonlyMap<string, VectorNode[]>>(new Map());
+  return useMemo(() => {
+    const next = new Map<string, VectorNode[]>();
+    for (const n of nodes) {
+      if (n.type !== "paint") continue;
+      const [now, old] = [strokesOf(nodes, n.id), was.current.get(n.id)];
+      next.set(n.id, old && old.length === now.length && old.every((s, i) => s === now[i]) ? old : now);
+    }
+    const same = next.size === was.current.size && [...next].every(([id, l]) => was.current.get(id) === l);
+    return same ? was.current : (was.current = next);
+  }, [nodes]);
+}
 
 const mat = (m: VectorMatrix) => `matrix(${m.map((v) => Math.round(v * 1e6) / 1e6).join(" ")})`;
 const placed = (n: VectorNode) => (n.m || n.x || n.y ? mat(matrixOf(n)) : undefined);
@@ -16,9 +38,12 @@ const placed = (n: VectorNode) => (n.m || n.x || n.y ? mat(matrixOf(n)) : undefi
 export const VectorFace = memo(function VectorFace({ nodes, art, name, width, height, style, children }: { nodes: readonly VectorNode[]; art: VectorArt; name?: string; width?: number | string; height?: number | string; style?: CSSProperties; children?: ReactNode }) {
   const uid = useId().replace(/[^\w-]/g, "");
   const tree = useMemo(() => vectorTree(nodes), [nodes]);
+  const strokes = useStrokes(nodes);
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${art.w} ${art.h}`} width={width ?? "100%"} height={height ?? "100%"} preserveAspectRatio="xMidYMid meet" style={style} role={name ? "img" : undefined} aria-label={name}>
-      <Shapes list={tree} uid={uid} />
+      <Strokes.Provider value={strokes}>
+        <Shapes list={tree} uid={uid} />
+      </Strokes.Provider>
       {children}
     </svg>
   );
@@ -50,7 +75,7 @@ const Shape = memo(function Shape({ branch, uid }: { branch: VectorBranch; uid: 
   return (
     <g data-shape={n.id} transform={placed(n)} opacity={n.opacity} style={n.blend ? { mixBlendMode: n.blend } : undefined} filter={n.effects ? `url(#${id}e)` : undefined}>
       {n.effects && <Effects id={`${id}e`} n={n} effects={n.effects} />}
-      {n.type === "text" ? <Words n={n} id={id} /> : n.type !== "group" && <Outline n={n} id={id} />}
+      {n.type === "text" ? <Words n={n} id={id} /> : n.type === "paint" ? <Painted n={n} id={id} /> : n.type !== "group" && <Outline n={n} id={id} />}
       {branch.kids.length > 0 &&
         (n.clip ? (
           <>
@@ -163,6 +188,39 @@ function Picture({ id, n, d, paint }: { id: string; n: VectorNode; d: string; pa
       </g>
     </>
   );
+}
+
+/** a layer of paint. A press goes through it: where it has paint is for the editor to say (paint/layer.ts paintAt) */
+function Painted({ n, id }: { n: VectorNode; id: string }) {
+  const strokes = useContext(Strokes).get(n.id) ?? NO_STROKES;
+  const held = useContext(PictureSource);
+  const live = useContext(LivePaint);
+  const mine = live?.id === n.id ? live : null;
+  const made = usePaintPicture(n, strokes, !held, mine ? 500 : 0);
+  // the canvas stays until the picture that takes its place is made, so putting the brush down shows nothing
+  const last = useRef<HTMLCanvasElement | null>(null);
+  if (mine) last.current = mine.apart ? null : mine.canvas;
+  else if (last.current && paintReady(n, strokes)) last.current = null;
+  const src = held ? held.get(paintName(n.id)) : made;
+  const box = { width: n.w, height: n.h };
+  const face = last.current ? (
+    <foreignObject {...box}>
+      <Canvas of={last.current} w={n.w} h={n.h} />
+    </foreignObject>
+  ) : mine ? null : src && <image href={src} {...box} preserveAspectRatio="none" />;
+  return (
+    <g pointerEvents="none">
+      {n.radius ? (
+        <>
+          <clipPath id={`${id}r`}><path d={outlineOf(n)} /></clipPath>
+          <g clipPath={`url(#${id}r)`}>{face}</g>
+        </>
+      ) : face}
+    </g>
+  );
+}
+function Canvas({ of, w, h }: { of: HTMLCanvasElement; w: number; h: number }) {
+  return <div className="vector-canvas" style={{ width: w, height: h }} ref={(el) => void (el && of.parentElement !== el && el.replaceChildren(of))} />;
 }
 
 function Words({ n, id }: { n: VectorNode; id: string }) {

@@ -3,7 +3,7 @@
  * logos and the images with text"): a "vector" card, and the shapes in it.
  *
  * A drawing is a tree of nodes: frames and groups hold the rest; rectangles, ellipses, paths, text and pictures are
- * drawn. Each node is one entry of the card's own map in the board's `vectors` root (card id → node id → VectorNode),
+ * drawn. A paint layer holds the strokes painted on it (paint.ts). Each node is one entry of the card's own map in the board's `vectors` root (card id → node id → VectorNode),
  * as a table's cells are: two people editing two shapes both keep their work, an undo takes back only your own step,
  * and moving the card never sends its drawing again. The card's `art` says the drawing's own size; the card's `w` and
  * `h` are how large it stands on the grid.
@@ -14,9 +14,10 @@
  * fields named here, a malformed one is not there, and nothing but these fields ever reaches an SVG.
  */
 import * as Y from "yjs";
+import { paintSizeFrom, paintStrokeFrom, type PaintSize, type PaintStroke } from "./paint.ts";
 import { isMadeArt, vectorMadeFrom, type MadeValue, type VectorMade } from "./plugins.ts";
 
-export const VECTOR_TYPES = ["frame", "group", "rect", "ellipse", "path", "text", "image"] as const;
+export const VECTOR_TYPES = ["frame", "group", "rect", "ellipse", "path", "text", "image", "paint", "stroke"] as const;
 export type VectorType = (typeof VECTOR_TYPES)[number];
 
 /** how a shape mixes with what lies under it in its drawing; unset, it covers it */
@@ -120,6 +121,10 @@ export interface VectorNode {
   d?: string;
   evenodd?: boolean;
   text?: VectorText;
+  /** a paint layer's own size in pixels: it is drawn to fill the node's box */
+  paint?: PaintSize;
+  /** a stroke painted on the layer it is in */
+  ink?: PaintStroke;
   /** what a laser does with it (vector/laser.ts); unset, its look says: a line is scored, a fill engraved */
   job?: VectorJob;
   /** in a group a plugin made: the dial a double press on it opens */
@@ -257,7 +262,11 @@ export function vectorNodeFrom(v: unknown): VectorNode | null {
   const text = type === "text" ? textFrom(v.text) : undefined;
   if (text === null) return null;
   if (type === "path" && (typeof v.d !== "string" || v.d.length > VECTOR_PATH_CHARS || !PATH.test(v.d))) return null;
-  const fills = paintsFrom(v.fills);
+  const paint = type === "paint" ? paintSizeFrom(v.paint) : undefined;
+  const ink = type === "stroke" ? paintStrokeFrom(v.ink) : undefined;
+  if (paint === null || ink === null) return null;
+  // a layer's only fill is the picture its paint starts from
+  const fills = type === "stroke" ? [] : paintsFrom(v.fills).filter((f) => type !== "paint" || f.kind === "image").slice(0, type === "paint" ? 1 : 16);
   if (type === "image" && fills[0]?.kind !== "image") return null;
   const effects = effectsFrom(v.effects);
   const radius = num(v.radius) && v.radius > 0 ? v.radius : nums(v.radius, 4) && v.radius.every((r) => r >= 0) ? (v.radius as [number, number, number, number]) : undefined;
@@ -279,12 +288,14 @@ export function vectorNodeFrom(v: unknown): VectorNode | null {
     mask: v.mask === true || undefined,
     clip: type === "frame" && v.clip === true ? true : undefined,
     fills: fills.length ? fills : undefined,
-    stroke: strokeFrom(v.stroke),
+    stroke: type === "paint" || type === "stroke" ? undefined : strokeFrom(v.stroke),
     effects: effects.length ? effects : undefined,
-    radius: type === "rect" || type === "frame" || type === "image" ? radius : undefined,
+    radius: type === "rect" || type === "frame" || type === "image" || type === "paint" ? radius : undefined,
     d: type === "path" ? (v.d as string) : undefined,
     evenodd: type === "path" && v.evenodd === true ? true : undefined,
     text: text ?? undefined,
+    paint,
+    ink,
     job: VECTOR_JOBS.find((j) => j === v.job),
     edits: typeof v.edits === "string" && /^[\w.]{1,80}$/.test(v.edits) ? v.edits : undefined,
     made: type === "group" ? vectorMadeFrom(v.made, handed) : undefined,
@@ -304,7 +315,7 @@ export function vectorNodesFrom(v: unknown): VectorNode[] {
     if (out.length >= VECTOR_NODES_MAX) break;
     const n = vectorNodeFrom(raw);
     if (!n || seen.has(n.id)) continue;
-    chars += (n.d?.length ?? 0) + (n.text?.chars.length ?? 0) + (n.made ? JSON.stringify(n.made).length : 0) + 200;
+    chars += (n.d?.length ?? 0) + (n.text?.chars.length ?? 0) + (n.ink?.pts.length ?? 0) + (n.made ? JSON.stringify(n.made).length : 0) + 200;
     if (chars > VECTOR_CHARS_MAX) break;
     seen.add(n.id);
     out.push(n);
@@ -379,8 +390,14 @@ export interface VectorBranch {
   node: VectorNode;
   kids: VectorBranch[];
 }
-/** a drawing's shapes as a tree, back to front. A shape whose parent isn't there stands in the drawing itself; a loop is cut */
-export function vectorTree(nodes: readonly VectorNode[]): VectorBranch[] {
+/** the strokes on a paint layer, in the order they were painted */
+export const strokesOf = (nodes: readonly VectorNode[], layer: string): VectorNode[] => nodes.filter((n) => n.ink && n.in === layer).sort(byPlace);
+/**
+ * A drawing's shapes as a tree, back to front. A shape whose parent isn't there stands in the drawing itself; a loop is
+ * cut. Strokes are what a paint layer is made of, not shapes: they are not in it (strokesOf).
+ */
+export function vectorTree(all: readonly VectorNode[]): VectorBranch[] {
+  const nodes = all.filter((n) => n.type !== "stroke");
   const holds = new Map(nodes.filter((n) => n.type === "frame" || n.type === "group").map((n) => [n.id, n]));
   const kids = new Map<string, VectorNode[]>();
   const top: VectorNode[] = [];
@@ -655,6 +672,6 @@ export function scaleVector(nodes: readonly VectorNode[], id: string, kx: number
 /** a drawing in words, for an agent and for search: what it says, and what it is made of */
 export function describeVector(nodes: readonly VectorNode[]): { shapes: Partial<Record<VectorType, number>>; words: string[] } {
   const shapes: Partial<Record<VectorType, number>> = {};
-  for (const n of nodes) shapes[n.type] = (shapes[n.type] ?? 0) + 1;
+  for (const n of nodes) if (n.type !== "stroke") shapes[n.type] = (shapes[n.type] ?? 0) + 1;
   return { shapes, words: nodes.filter((n) => n.text?.chars.trim() && !n.hidden).map((n) => n.text!.chars.trim()) };
 }

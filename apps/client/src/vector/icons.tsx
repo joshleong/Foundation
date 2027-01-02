@@ -12,6 +12,7 @@ export const ICONS = {
   path: "M3 12.5C3 6 13 10 13 3.5M3 12.5h.01M13 3.5h.01",
   shapes: "M2.5 2.5h7v7h-7zM11.5 6.5h2v7h-7v-2",
   sheet: "M4 2.5h5.5L12 5v8.5H4zM9.5 2.5V5H12",
+  paint: "M10.5 2.5 13.5 5.5 8.5 10.5 5.5 7.5zM5.5 7.5C3.5 8 4 11 2 12.5c2.5 1.5 6.5.5 6.5-2",
   // place
   alignLeft: "M2.5 2v12M5 4h8v3H5zM5 9h5v3H5z",
   alignCentre: "M8 2v2M8 7v2M8 12v2M3.5 4h9v3h-9zM5.5 9h5v3h-5z",
@@ -74,6 +75,16 @@ export const ICONS = {
   search: "M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3 13.5 13.5",
   edit: "M3 13l.7-2.8L11 3l2 2-7.2 7.3zM9.5 4.5l2 2",
   save: "M8 2.5V10M5 7l3 3 3-3M3 13h10",
+  again: "M12.8 6.5A5 5 0 1 0 13 9M13 3v3.5H9.5",
+  newPaint: "M8.5 3.5 11.5 6.5 7.5 10.5 4.5 7.5zM4.5 7.5C3 8 3.3 10.3 1.8 11.5c2 1 5 .5 5.7-1M12.5 9.5v4M10.5 11.5h4",
+  // an area, and what an ask does
+  lasso: "M8 3C4.7 3 2.5 4.6 2.5 6.6S4.7 10 8 10s5.5-1.4 5.5-3.4S11.3 3 8 3zM5 9.5c-1.5.6-1.5 2.4 0 2.4s1.3 1.6-.5 1.6",
+  marquee: "M2.5 5V2.5H5M7 2.5h2M11 2.5h2.5V5M13.5 7v2M13.5 11v2.5H11M9 13.5H7M5 13.5H2.5V11M2.5 9V7",
+  lift: "M3 9.5v4h10v-4M8 10.5V2.5M5 5.5l3-3 3 3",
+  wipe: "M5.5 13h7.5M9.5 3 13 6.5 7.5 12H5L2.8 9.7zM6 6.5 9.5 10",
+  cutout: "M8 2.5a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6zM3.5 13.5c0-2.8 1.9-4.6 4.5-4.6s4.5 1.8 4.5 4.6M2.5 2.5h.01M13.5 2.5h.01M2.5 6h.01M13.5 6h.01",
+  layers: "M8 2.5 13.5 5.5 8 8.5 2.5 5.5zM2.5 8 8 11l5.5-3M2.5 10.5l5.5 3 5.5-3",
+  enlarge: "M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9",
   warn: "M8 2.5 14 13H2zM8 6.5v3M8 11.3h.01",
   lock: "M4.5 7.5h7v5h-7zM6 7.5V5.5a2 2 0 0 1 4 0v2",
   unlock: "M4.5 7.5h7v5h-7zM6 7.5V5a2 2 0 0 1 3.8-.8",
@@ -100,5 +111,8 @@ export const KIND: Record<VectorNode["type"], { icon: IconName; name: string }> 
   path: { icon: "path", name: "Path" },
   text: { icon: "text", name: "Text" },
   image: { icon: "image", name: "Picture" },
+  paint: { icon: "paint", name: "Paint" },
+  // what paint is made of: never listed by itself
+  stroke: { icon: "paint", name: "Stroke" },
 };
 export const nameOf = (n: VectorNode) => n.name || (n.text ? n.text.chars.trim().split("\n")[0]!.slice(0, 60) : "") || KIND[n.type].name;

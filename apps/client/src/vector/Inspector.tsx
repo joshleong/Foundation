@@ -40,6 +40,8 @@ export interface InspectorProps {
   onUngroup(): void;
   onDuplicate(): void;
   onRemove(): void;
+  /** the brush taken up on a picture or a layer of paint */
+  onPaint?(n: VectorNode): void;
 }
 
 /** what several shapes have alike: the first one's, and whether the others differ */
@@ -79,7 +81,7 @@ function Sheet({ nodes, base, art, viewer, put, onArt }: InspectorProps) {
         <span className="v-tile"><Icon of="sheet" /></span>
         <div>
           <h2>Sheet</h2>
-          <small>{nodes.length === 1 ? "1 shape" : `${nodes.length} shapes`}</small>
+          <small>{count(nodes.filter((n) => !n.ink).length)}</small>
         </div>
       </header>
       <Part name="Size">
@@ -123,7 +125,7 @@ function Shapes(p: InspectorProps & { mine: VectorNode[] }) {
   const off = viewer || mine.some((n) => n.locked);
   const still = base.filter((n) => picked.includes(n.id));
   const each = (to: (n: VectorNode) => VectorNode, live = false, who: (n: VectorNode) => boolean = () => true) => put(still.filter(who).map(to), live);
-  const drawn = mine.filter((n) => n.type !== "group");
+  const drawn = mine.filter((n) => n.type !== "group" && n.type !== "paint");
   const inside = (list: VectorNode[]) => {
     const ids = vectorWithin(list, picked);
     return byHand(list).filter((n) => ids.has(n.id));
@@ -137,7 +139,7 @@ function Shapes(p: InspectorProps & { mine: VectorNode[] }) {
       <Part name="Look">
         <Slide name="Opacity" value={only(shared(mine, (n) => Math.round((n.opacity ?? 1) * 100)))} min={0} max={100} rest={100} show={per} off={off} onSet={(v, live) => each((n) => ({ ...n, opacity: v >= 100 ? undefined : v / 100 }), live)} />
         <Pick name="How it mixes with what is under it" icon="blend" value={mine[0]!.blend} mixed={shared(mine, (n) => n.blend).mixed} of={MIXES} off={off} onSet={(blend) => each((n) => ({ ...n, blend }))} />
-        <Pick name="On a laser" icon="laser" value={mine[0]!.job} mixed={shared(mine, (n) => n.job).mixed} of={JOBS} off={off} onSet={(job) => each((n) => ({ ...n, job }))} />
+        {mine.some((n) => n.type !== "paint") && <Pick name="On a laser" icon="laser" value={mine[0]!.job} mixed={shared(mine, (n) => n.job).mixed} of={JOBS} off={off} onSet={(job) => each((n) => ({ ...n, job }))} />}
       </Part>
       {mine.some((n) => n.text) && <Words {...p} off={off} />}
       {drawn.length > 0 &&
@@ -155,7 +157,7 @@ function Shapes(p: InspectorProps & { mine: VectorNode[] }) {
 }
 type Each = (to: (n: VectorNode) => VectorNode, live?: boolean, who?: (n: VectorNode) => boolean) => void;
 
-function Head({ nodes, base, picked, mine, one, off, viewer, put, onOpen, onGroup, onUngroup, onDuplicate, onRemove }: InspectorProps & { mine: VectorNode[]; one?: VectorNode; off: boolean }) {
+function Head({ nodes, base, picked, mine, one, off, viewer, put, onOpen, onGroup, onUngroup, onDuplicate, onRemove, onPaint }: InspectorProps & { mine: VectorNode[]; one?: VectorNode; off: boolean }) {
   const every = (to: Partial<VectorNode>) => put(base.filter((n) => picked.includes(n.id)).map((n) => ({ ...n, ...to })));
   const [locked, hidden] = [mine.every((n) => n.locked), mine.every((n) => n.hidden)];
   const order = (to: "front" | "forward" | "backward" | "back") => put(reorder(base, picked, to));
@@ -190,6 +192,7 @@ function Head({ nodes, base, picked, mine, one, off, viewer, put, onOpen, onGrou
         <span className="v-head-acts">
           <IconBtn icon={hidden ? "eyeOff" : "eye"} name={hidden ? "Show" : "Hide"} on={hidden} onClick={() => every({ hidden: hidden ? undefined : true })} />
           <IconBtn icon={locked ? "lock" : "unlock"} name={locked ? "Unlock" : "Lock"} on={locked} onClick={() => every({ locked: locked ? undefined : true })} />
+          {!off && onPaint && (one?.type === "image" || one?.type === "paint") && <IconBtn icon="paint" name="Paint on it" onClick={() => onPaint(one)} />}
           {!off && <IconBtn icon="more" name="More to do with it" tip="More" onClick={more} />}
         </span>
       )}
@@ -236,7 +239,7 @@ function Place({ nodes, base, picked, mine, one, art, off, put }: InspectorProps
     const from = angleOf(base.find((n) => n.id === mine[0]!.id)!);
     put(turnBy(base, picked, ((deg - from) * Math.PI) / 180, was.n ? through(was.places.get(was.n.id)!.m, ...middle(was.own)) : middle(was.all)), live);
   };
-  const round = mine.filter((n) => n.type === "rect" || n.type === "frame" || n.type === "image");
+  const round = mine.filter((n) => n.type === "rect" || n.type === "frame" || n.type === "image" || n.type === "paint");
   const radii = round.length ? shared(round, (n) => (Array.isArray(n.radius) ? n.radius : ([0, 0, 0, 0].fill(n.radius ?? 0) as [number, number, number, number]))) : undefined;
   const even = radii && !radii.mixed && radii.v.every((r) => r === radii.v[0]) ? radii.v[0] : undefined;
   const setRadius = (to: (r: [number, number, number, number]) => VectorNode["radius"], live: boolean) =>
@@ -415,7 +418,7 @@ const DIFFER = <p className="v-note">These differ. Press + to give them all one.
 function Fills({ drawn, each, colors, off }: { drawn: VectorNode[]; each: Each; colors: string[]; off: boolean }) {
   const { v, mixed } = shared(drawn, (n) => n.fills ?? []);
   const set = (fills: VectorPaint[], live = false) =>
-    each((n) => ({ ...n, fills: fills.length ? fills : undefined, ...(n.text?.runs ? { text: dress(n.text, 0, n.text.chars.length, { color: undefined }, n.w) } : {}) }), live, (n) => n.type !== "group");
+    each((n) => ({ ...n, fills: fills.length ? fills : undefined, ...(n.text?.runs ? { text: dress(n.text, 0, n.text.chars.length, { color: undefined }, n.w) } : {}) }), live, (n) => n.type !== "group" && n.type !== "paint");
   return (
     <Part name="Fill" acts={!off && <IconBtn icon="plus" name="Add a fill" onClick={() => set([...(mixed ? [] : v), { kind: "solid", color: v.length && !mixed ? VECTOR_INK : VECTOR_FILL }])} />}>
       {mixed ? DIFFER : v.length > 0 && <Paints name="Fill" paints={v} colors={colors} off={off} onSet={set} />}
@@ -429,7 +432,7 @@ const JOINS: ReadonlyArray<Option<VectorStroke["join"]>> = [{ value: undefined, 
 
 function Line({ drawn, each, colors, off }: { drawn: VectorNode[]; each: Each; colors: string[]; off: boolean }) {
   const { v: line, mixed } = shared(drawn, (n) => n.stroke);
-  const who = (n: VectorNode) => n.type !== "group" && n.type !== "text";
+  const who = (n: VectorNode) => n.type !== "group" && n.type !== "paint" && n.type !== "text";
   const set = (to: Partial<VectorStroke>, live = false) => each((n) => ({ ...n, stroke: { ...(n.stroke ?? DEFAULT_LOOK.line), ...to } }), live, who);
   const get = <T,>(of: (s: VectorStroke | undefined) => T) => shared(drawn, (n) => of(n.stroke));
   const add = () => (mixed ? each((n) => ({ ...n, stroke: line ?? DEFAULT_LOOK.line }), false, who) : set({ paints: [...(line?.paints ?? []), { kind: "solid", color: VECTOR_INK }] }));
@@ -461,7 +464,7 @@ function Line({ drawn, each, colors, off }: { drawn: VectorNode[]; each: Each; c
 
 function Effects({ drawn, still, each, colors, off }: { drawn: VectorNode[]; still: VectorNode | undefined; each: Each; colors: string[]; off: boolean }) {
   const { v, mixed } = shared(drawn, (n) => n.effects ?? []);
-  const set = (list: VectorEffect[], live = false) => each((n) => ({ ...n, effects: list.length ? list : undefined }), live, (n) => n.type !== "group");
+  const set = (list: VectorEffect[], live = false) => each((n) => ({ ...n, effects: list.length ? list : undefined }), live, (n) => n.type !== "group" && n.type !== "paint");
   const put = (i: number, e: VectorEffect, live = false) => set(v.map((x, k) => (k === i ? e : x)), live);
   const have = mixed ? [] : v;
   const add = (e: React.MouseEvent<HTMLButtonElement>) => {

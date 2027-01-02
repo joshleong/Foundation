@@ -383,7 +383,7 @@ import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { DelightTimelineDemo } from "./DelightTimelineDemo";
 import { TextDemo } from "./TextDemo";
-import { DrawingDemo, DrawingPanelDemo } from "./DrawingDemo";
+import { DrawingDemo, DrawingPanelDemo, PaintDemo } from "./DrawingDemo";
 import { PluginsDemo } from "./PluginsDemo";
 import { SectionLinesDemo, TableFoldDemo } from "./SectionLinesDemo";
 import { NewSectionDemo } from "./NewSectionDemo";
@@ -2201,6 +2201,10 @@ function DesignSections() {
 
       <Section title="A drawing's panel" note="2026-12-30. The panel beside an open drawing (vector/Inspector.tsx), at 260, 400, 560 and its own 284, on one made-up logo: words picked, a ring, two things at once, nothing. Everything here works. Every setting stands in a well: frost at 6 %, no line round it, 32 tall; what is chosen in a well stands up from it on paper. A figure is typed (sums too) or pulled along by its mark, Shift by tens, Alt by tenths. A slider (after Vision's range slider, on our tokens) says its name, a notched scale and its value; the taller notch is where it rests, and a double press goes there. A dial points up when a thing is straight. Held, a control is --color-pulse and the drawing follows; it is written once, on release. Shapes that differ say Mixed.">
         <DrawingPanelDemo />
+      </Section>
+
+      <Section title="Paint, and asking for a change" note="2027-01-01, Josh: “some painting features built in … editing via ai”. Two panels of the drawing editor on the same made-up logo. The brush (vector/paint/BrushPanel.tsx): each brush is its own stroke, drawn by the brush itself; the one in hand stands up on paper. A width and how much shows are the brush's own and come back with it. The AI tab (vector/ai/AskPanel.tsx): what an ask is about comes first, then where it may change, then the words; every press that costs says what it costs on itself, and one that is free says free. It is never violet: that is an agent, and this is a person's own press. An area is dashes of paper on a line of --color-pulse, so it reads on any picture. Without a key it says what it needs and who can add it.">
+        <PaintDemo />
       </Section>
 
       <Section title="A card's menu, pinned and minimized" note="Right-click any card: its name, then Frame it, Full screen and Minimize; Pin to the section or Unpin (a table), Let it fill the section or Show as a card (an app), Float or Dock; Inputs and outputs… (the right pane: every port with its type, what is on it now in full, and each card it is wired to); Open as a tab (an app); Copy a link; Remove in the bad colour, last. A viewer gets the ones that change nothing. A table's cells keep their own menu. Pinned, a table leaves the flow and spans its section on the section's own paper: no card under it, its rules only, at the section's exact width; the flow's cards lie over it. A section a person adds starts with one. Minimized, a card is its bar alone (40 tall), always showing, with ▢ to restore.">

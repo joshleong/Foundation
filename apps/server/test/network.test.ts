@@ -390,6 +390,7 @@ test("this computer only: every LOCAL_ONLY door refuses a signed-in admin over t
     ["POST", "/api/agent/token"],
     ["POST", "/api/plan/sync"],
     ["POST", "/api/boards/company/characters/c1/stages/model"],
+    ["POST", "/api/boards/company/pictures/ai"],
   ];
   for (const [method, path] of doors) {
     const r = await fromLan(method, path, { cookie: boss, body: method === "POST" ? {} : undefined });

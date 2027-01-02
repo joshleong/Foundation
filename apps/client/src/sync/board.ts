@@ -1072,6 +1072,13 @@ class BoardSync {
     return true;
   }
 
+  /** the same picture kept another way (paint/bake.ts): nobody's step, so ⌘Z goes past it to what a person did */
+  settleVectors(card: string, put: readonly VectorNode[], drop: readonly string[]): boolean {
+    if (this.readOnly) return false;
+    this.doc.transact(() => setVectorNodes(this.doc, card, put, drop), QUIET);
+    return true;
+  }
+
   // ---------- carets in notes ----------
 
   /**

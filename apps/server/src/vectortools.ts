@@ -20,6 +20,7 @@ const SHAPES = [
   "Each shape: { id, type, at, x, y, w, h } and what it needs. type: frame and group hold others (a child says in: <its id>), rect, ellipse, path, text, image. at orders siblings, higher in front. x and y are in the parent's space; m: [a,b,c,d] turns or flips it.",
   "path: d, absolute M L C Q Z only, in the shape's own space from 0,0 to w,h (evenodd for holes). text: { chars, size, font, weight, italic, underline, strike, align: center|right, valign: middle|bottom, line, letter, wrap, fixed (the box keeps its height), runs: [{ n, and what differs of font, weight, italic, underline, strike, size, color }] in order for words of mixed styles }. fills: a list of { kind: \"solid\", color: \"#rrggbb\", a } or { kind: \"linear\"|\"radial\", stops: [{ at: 0..1, color, a }] } or { kind: \"image\", src: \"/files/<id>\", fit: cover|contain }; image needs one of those.",
   "stroke: { paints, w, align: inside|outside, cap, join, dash }. radius rounds a rect or a frame. opacity, effects ([{ kind: \"shadow\", x, y, r, color, a }, { kind: \"blur\", r }]), clip (a frame), mask, name. job (cut, score, engrave, skip): what a laser cutter does with it.",
+  "paint is a layer a person painted on and stroke a stroke in it: move, hide, rename or order the layer as any shape, and leave its strokes be.",
   "A group with `made` was drawn by a plugin from the settings in it: its shapes are drawn again from them when a person turns a dial, so change what is around it, or leave it be.",
 ].join(" ");
 

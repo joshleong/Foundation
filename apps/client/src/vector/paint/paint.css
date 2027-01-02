@@ -1,0 +1,85 @@
+/* The brushes in the editor's side panel, the brush's ring, and a layer's canvas. On tokens only. */
+.v-brushes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--space-1);
+}
+.v-part .v-brushes button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: var(--space-1) 0 var(--space-2);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+}
+.v-part .v-brushes button[aria-checked="true"] {
+  background: var(--chip);
+  box-shadow: var(--shadow-sheet);
+  color: var(--color-frost);
+}
+.v-brush-look {
+  display: block;
+  width: 104px;
+  height: 34px;
+  color: var(--color-frost);
+}
+.v-brush-look > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.v-colours > button[aria-pressed="true"] {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+  border-radius: var(--radius-paper);
+}
+.v-keys {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.v-keys > div {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+}
+.v-keys dt {
+  color: var(--color-frost);
+}
+.v-keys dd {
+  margin: 0;
+}
+@media (hover: hover) {
+  .v-part .v-brushes button:not([aria-checked="true"]):hover {
+    background: color-mix(in srgb, var(--color-frost) 12%, transparent);
+  }
+}
+/* two lines, so it reads on dark paint and on light */
+.vector-over .vector-ring {
+  fill: none;
+  stroke: var(--color-frost);
+  stroke-width: 1.25;
+  filter: drop-shadow(0 0 0.75px var(--color-raise)) drop-shadow(0 0 0.75px var(--color-raise));
+}
+.vector-over .vector-ring[data-rub] {
+  stroke-dasharray: 4 3;
+}
+.vector-stage:is([data-tool="brush"], [data-tool="rubber"]) {
+  cursor: none;
+}
+.vector-canvas > canvas,
+.vector-live > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.vector-live {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}

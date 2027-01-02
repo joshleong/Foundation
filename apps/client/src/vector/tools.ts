@@ -10,7 +10,7 @@ import { beside, distribute, middleOfPicked, reflect, rotateCopies, topmost, uni
 import { islands, moved, simpler } from "./path";
 import { countOf } from "./points";
 
-export type Tool = "pick" | "direct" | "pen" | "curve" | "pencil" | "scissors" | "rect" | "ellipse" | "frame" | "line" | "text" | "image";
+export type Tool = "pick" | "direct" | "pen" | "curve" | "pencil" | "scissors" | "rect" | "ellipse" | "frame" | "line" | "text" | "image" | "brush" | "rubber" | "area";
 export interface ToolItem {
   id: Tool;
   name: string;
@@ -29,6 +29,9 @@ export const TOOLS: ToolItem[] = [
   { id: "curve", name: "Curvature", key: "shift+C", glyph: "M2.5 12.5C3 5 8 2.5 13 5.5M1.5 11h2.5v2.5H1.5zM6 4h2.5v2.5H6zM12 4h2.5v2.5H12z", family: "pen" },
   { id: "pencil", name: "Pencil", key: "N", glyph: "M9.5 3.5 12.5 6.5 8 11l-3.5.5.5-3.5zM2 14c2-1.5 3.5 1 5.5 0s2.5-1.5 5-.5", family: "pen" },
   { id: "scissors", name: "Scissors", key: "C", glyph: "M5.8 9.7 12 2.5M10.2 9.7 4 2.5M4.5 9.3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11.5 9.3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", family: "pen" },
+  { id: "brush", name: "Brush", key: "B", glyph: "M13.5 2.5 7.5 8.5M7.2 8a2.4 2.4 0 0 0-3 2.3c0 1.4-.9 2.2-1.9 2.5 2.6 1.2 6.6.6 6.6-2.6A2.4 2.4 0 0 0 7.2 8z" },
+  { id: "rubber", name: "Rubber", key: "E", glyph: "M5.5 13h7.5M9.5 3 13 6.5 7.5 12H5L2.8 9.7zM6 6.5 9.5 10" },
+  { id: "area", name: "Area", key: "Q", glyph: "M8 3C4.7 3 2.5 4.6 2.5 6.6S4.7 10 8 10s5.5-1.4 5.5-3.4S11.3 3 8 3zM5 9.5c-1.5.6-1.5 2.4 0 2.4s1.3 1.6-.5 1.6" },
   { id: "rect", name: "Rectangle", key: "R", glyph: "M3 4h10v8H3z" },
   { id: "ellipse", name: "Ellipse", key: "O", glyph: "M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3z" },
   { id: "line", name: "Line", key: "L", glyph: "M3 13 13 3" },

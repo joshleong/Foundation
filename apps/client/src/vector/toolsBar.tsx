@@ -14,7 +14,7 @@ export function Glyph({ d }: { d: string }) {
 }
 
 /** the bar's groups: what picks, what draws a line, what makes a shape */
-const GROUPS: Tool[][] = [["pick", "direct"], ["pen"], ["rect", "ellipse", "line", "text", "frame", "image"]];
+const GROUPS: Tool[][] = [["pick", "direct", "area"], ["pen"], ["brush", "rubber"], ["rect", "ellipse", "line", "text", "frame", "image"]];
 const PENS = TOOLS.filter((t) => t.family === "pen");
 const tool = (id: Tool) => TOOLS.find((t) => t.id === id)!;
 

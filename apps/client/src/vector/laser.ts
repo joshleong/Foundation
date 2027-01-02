@@ -66,7 +66,7 @@ export async function laserOf(nodes: readonly VectorNode[], art: VectorArt, work
       }
       const job = n.job ?? held;
       if (job === "skip") continue;
-      if (n.type !== "group") {
+      if (n.type !== "group" && n.type !== "paint") {
         const own = here(outlineOf(n));
         const cutTo = async (d: string) => {
           for (const w of inside) if (d) d = (await work({ do: "common", a: d, a_evenodd: true, b: w, b_evenodd: true })).d;
