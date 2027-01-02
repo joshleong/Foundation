@@ -30,6 +30,7 @@ mod helper;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
+mod revive;
 mod send;
 mod server;
 mod shell_path;
@@ -106,6 +107,9 @@ fn reopen(app: &tauri::AppHandle, link: Option<Destination>) {
     }
     #[cfg(target_os = "macos")]
     let _ = app.show();
+    if revive::wanted(app, "main") {
+        return;
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -155,6 +159,8 @@ pub fn run() {
         .manage(capture::Capture::default())
         // the clipboard's own window: its place, its size and its glass (src/clipboard.rs)
         .manage(clipboard::ClipboardWindow::default())
+        // a window whose page is gone is put away and made again (src/revive.rs)
+        .manage(revive::Revive::default())
         // Control: what a person asks to have done on this computer, from the clipboard (src/control.rs)
         .manage(control::Control::default())
         // the window's size and place, kept between starts (src/window_size.rs)
@@ -224,6 +230,9 @@ pub fn run() {
                     return;
                 }
                 api.prevent_close();
+                if window.label() == capture::WIDGET {
+                    return clipboard::show(window.app_handle(), false);
+                }
                 #[cfg(target_os = "macos")]
                 full_screen::hide(window);
                 #[cfg(not(target_os = "macos"))]
@@ -249,54 +258,9 @@ pub fn run() {
     builder
         .setup(move |app| {
             if is_carried && port_free {
-                capture::setup(app.handle(), dev, port)?;
+                capture::setup(app.handle())?;
                 return Ok(());
             }
-            let url = if dev {
-                WebviewUrl::App("index.html".into())
-            } else if port_free {
-                WebviewUrl::External(format!("http://localhost:{PORT}").parse().expect("loopback url"))
-            } else {
-                WebviewUrl::External(port_taken_page(port).parse().expect("data url"))
-            };
-            let win = WebviewWindowBuilder::new(app, "main", url)
-                .title("Foundation")
-                .min_inner_size(window_size::MIN.0, window_size::MIN.1)
-                // files dropped on the window go to the page (uploads), not to Tauri
-                .disable_drag_drop_handler()
-                // ChatForm's desktop notifications (chat/notify.ts): left alone, WebView2 refuses the web
-                // Notification API's question at once with no prompt. The page asks only from a person's
-                // press (ChatForm's first-run card or Settings → General), so that press is the answer here,
-                // and only while the window shows Foundation's own page. Every other kind keeps the default.
-                .on_permission_request(move |webview, kind| {
-                    let own = webview.url().map(|u| {
-                        let origin = u.origin().ascii_serialization();
-                        origin == format!("http://localhost:{PORT}") || (dev && origin == "http://localhost:1430")
-                    });
-                    match kind {
-                        PermissionKind::Notifications if own.unwrap_or(false) => PermissionResponse::Allow,
-                        _ => PermissionResponse::Default,
-                    }
-                });
-            // The page's top bar is the title bar: the fold, the tabs and the tools share one line
-            // with minimize, maximize and close, which the page draws (shell/WindowControls.tsx).
-            // The port-taken page has no bar of its own, so it keeps the system's frame.
-            #[cfg(not(target_os = "macos"))]
-            let win = win.decorations(!port_free);
-            // a Mac keeps its own lights, laid over the bar's left end and centred on its 44 px
-            #[cfg(target_os = "macos")]
-            let win = if port_free {
-                win.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(14.0, 24.0))
-            } else {
-                win
-            };
-            // large on the first start, where it was left after that (window_size.rs); this size and
-            // centring stand only if no screen is known
-            let opening = window_size::opening(app.handle());
-            let win = match opening {
-                Some(o) => win.inner_size(o.size().0, o.size().1).position(o.position().0, o.position().1).maximized(o.maximized),
-                None => win.inner_size(1440.0, 900.0).center(),
-            };
             // Consume the update marker even when the pin started us. Keep both windows
             // tucked on an updater restart, which can replay the original launch arguments.
             let hidden = port_free && tucked::take_start_hidden(app.handle());
@@ -304,16 +268,10 @@ pub fn run() {
             let start_chat = !hidden && chat_window::available(app.handle()) && chat_window::requested(std::env::args_os().skip(1));
             #[cfg(windows)]
             let hidden = hidden || start_chat;
-            let win = if hidden { win.visible(false) } else { win };
-            let win = win.build()?;
-            #[cfg(target_os = "macos")]
-            full_screen::watch(&win);
-            if let Some(o) = opening {
-                window_size::opened(app.handle(), &win, o);
-            }
+            let win = main_window(app.handle(), port, port_free, hidden)?;
             if port_free {
                 window_size::watch(app.handle().clone());
-                capture::setup(app.handle(), dev, PORT)?;
+                capture::setup(app.handle())?;
                 if !dev {
                     tucked::watch_for_updates(app.handle().clone());
                 }
@@ -355,6 +313,67 @@ pub fn run() {
                 stop_started(app);
             }
         });
+}
+
+/// The main window, open or still hidden: made as Foundation starts, and again if its page is lost (src/revive.rs).
+pub(crate) fn main_window(app: &tauri::AppHandle, port: u16, port_free: bool, hidden: bool) -> tauri::Result<tauri::WebviewWindow> {
+    let dev = tauri::is_dev();
+    let url = if dev {
+        WebviewUrl::App("index.html".into())
+    } else if port_free {
+        WebviewUrl::External(format!("http://localhost:{PORT}").parse().expect("loopback url"))
+    } else {
+        WebviewUrl::External(port_taken_page(port).parse().expect("data url"))
+    };
+    let win = WebviewWindowBuilder::new(app, "main", url)
+        .title("Foundation")
+        .min_inner_size(window_size::MIN.0, window_size::MIN.1)
+        // files dropped on the window go to the page (uploads), not to Tauri
+        .disable_drag_drop_handler()
+        // ChatForm's desktop notifications (chat/notify.ts): left alone, WebView2 refuses the web
+        // Notification API's question at once with no prompt. The page asks only from a person's
+        // press (ChatForm's first-run card or Settings → General), so that press is the answer here,
+        // and only while the window shows Foundation's own page. Every other kind keeps the default.
+        .on_permission_request(move |webview, kind| {
+            let own = webview.url().map(|u| {
+                let origin = u.origin().ascii_serialization();
+                origin == format!("http://localhost:{PORT}") || (dev && origin == "http://localhost:1430")
+            });
+            match kind {
+                PermissionKind::Notifications if own.unwrap_or(false) => PermissionResponse::Allow,
+                _ => PermissionResponse::Default,
+            }
+        });
+    // The page's top bar is the title bar: the fold, the tabs and the tools share one line
+    // with minimize, maximize and close, which the page draws (shell/WindowControls.tsx).
+    // The port-taken page has no bar of its own, so it keeps the system's frame.
+    #[cfg(not(target_os = "macos"))]
+    let win = win.decorations(!port_free);
+    // a Mac keeps its own lights, laid over the bar's left end and centred on its 44 px
+    #[cfg(target_os = "macos")]
+    let win = if port_free {
+        win.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(14.0, 24.0))
+    } else {
+        win
+    };
+    // large on the first start, where it was left after that (window_size.rs); this size and
+    // centring stand only if no screen is known
+    let opening = window_size::opening(app);
+    let win = match opening {
+        Some(o) => win.inner_size(o.size().0, o.size().1).position(o.position().0, o.position().1).maximized(o.maximized),
+        None => win.inner_size(1440.0, 900.0).center(),
+    };
+    let win = if hidden { win.visible(false) } else { win };
+    let win = win.build()?;
+    #[cfg(target_os = "macos")]
+    full_screen::watch(&win);
+    if let Some(o) = opening {
+        window_size::opened(app, &win, o);
+    }
+    if port_free {
+        revive::watch(app, &win);
+    }
+    Ok(win)
 }
 
 pub(crate) fn showing(app: &tauri::AppHandle, label: &str) -> bool {

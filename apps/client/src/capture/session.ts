@@ -94,7 +94,7 @@ const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 /** the holder speaks five times a second. Quiet for a while (its page may be hidden, its timers held back), it is
  * asked, which wakes it; still quiet, its window is gone. */
 const ASK_MS = 2500;
-const LOST_MS = 8000;
+export const LOST_MS = 8000;
 
 export const getLive = () => own?.state ?? theirs?.live ?? null;
 export const useLive = () => useSyncExternalStore(subscribe, getLive, getLive);
