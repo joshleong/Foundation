@@ -203,6 +203,9 @@ export function vendorBase(v: Vendor): string {
   }
 }
 
+/** where Google's own API is, for what isn't a chat: pictures (pictureai.ts). The same stand-in as its chats in a test */
+export const vendorNative = (): string => standIn("FOUNDATION_VENDOR_BASE_GEMINI") || "https://generativelanguage.googleapis.com/v1beta";
+
 const LOCAL_V4 = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
 /**

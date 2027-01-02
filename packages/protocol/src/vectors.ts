@@ -3,7 +3,7 @@
  * logos and the images with text"): a "vector" card, and the shapes in it.
  *
  * A drawing is a tree of nodes: frames and groups hold the rest; rectangles, ellipses, paths, text and pictures are
- * drawn. Each node is one entry of the card's own map in the board's `vectors` root (card id → node id → VectorNode),
+ * drawn. A paint layer holds the strokes painted on it (paint.ts). Each node is one entry of the card's own map in the board's `vectors` root (card id → node id → VectorNode),
  * as a table's cells are: two people editing two shapes both keep their work, an undo takes back only your own step,
  * and moving the card never sends its drawing again. The card's `art` says the drawing's own size; the card's `w` and
  * `h` are how large it stands on the grid.
@@ -14,9 +14,10 @@
  * fields named here, a malformed one is not there, and nothing but these fields ever reaches an SVG.
  */
 import * as Y from "yjs";
+import { paintSizeFrom, paintStrokeFrom, type PaintSize, type PaintStroke } from "./paint.ts";
 import { isMadeArt, vectorMadeFrom, type MadeValue, type VectorMade } from "./plugins.ts";
 
-export const VECTOR_TYPES = ["frame", "group", "rect", "ellipse", "path", "text", "image"] as const;
+export const VECTOR_TYPES = ["frame", "group", "rect", "ellipse", "path", "text", "image", "paint", "stroke"] as const;
 export type VectorType = (typeof VECTOR_TYPES)[number];
 
 /** how a shape mixes with what lies under it in its drawing; unset, it covers it */
@@ -51,8 +52,11 @@ export type VectorEffect = { kind: "shadow"; x: number; y: number; r: number; co
 /** how a stretch of a text's characters differs from the rest: `n` characters, in order from the start */
 export interface VectorRun {
   n: number;
+  font?: string;
   weight?: number;
   italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
   size?: number;
   color?: string;
 }
@@ -64,7 +68,8 @@ export interface VectorText {
   weight?: number;
   italic?: boolean;
   underline?: boolean;
-  /** px */
+  strike?: boolean;
+  /** px; unset, each line is as tall as its own largest letters need */
   line?: number;
   letter?: number;
   align?: "center" | "right";
@@ -72,8 +77,14 @@ export interface VectorText {
   /** the words wrap at the node's width; unset, only a new line breaks them */
   wrap?: boolean;
   /**
-   * Where the program it came from broke the lines (character indexes), so an imported paragraph keeps its shape in
-   * whatever font this device has. Dropped as soon as the words, the type or the width change.
+   * Whether the box keeps its height whatever the words need (a label in the middle of its button); false, the box is
+   * as tall as its lines. Unset, a drawing older than this: told from whether the lines fill the box (client text.ts).
+   */
+  fixed?: boolean;
+  /**
+   * Where the program it came from broke the lines (character indexes; none, it broke none), so an imported paragraph
+   * keeps its shape in whatever font this device has. A paragraph that is typed in is broken again, the others are not;
+   * a change of type or of width breaks them all again.
    */
   breaks?: number[];
   runs?: VectorRun[];
@@ -110,6 +121,10 @@ export interface VectorNode {
   d?: string;
   evenodd?: boolean;
   text?: VectorText;
+  /** a paint layer's own size in pixels: it is drawn to fill the node's box */
+  paint?: PaintSize;
+  /** a stroke painted on the layer it is in */
+  ink?: PaintStroke;
   /** what a laser does with it (vector/laser.ts); unset, its look says: a line is scored, a fill engraved */
   job?: VectorJob;
   /** in a group a plugin made: the dial a double press on it opens */
@@ -212,11 +227,12 @@ function effectsFrom(v: unknown): VectorEffect[] {
 function textFrom(v: unknown): VectorText | null {
   if (!isRec(v) || typeof v.chars !== "string" || v.chars.length > VECTOR_TEXT_CHARS || !num(v.size) || v.size <= 0) return null;
   const weight = (w: unknown) => (num(w) && w >= 100 && w <= 1000 ? Math.round(w) : undefined);
+  const yes = (b: unknown) => (typeof b === "boolean" ? b : undefined);
   const runs: VectorRun[] = [];
   if (Array.isArray(v.runs))
     for (const r of v.runs.slice(0, 500)) {
       if (!isRec(r) || !num(r.n) || r.n < 1) break;
-      runs.push(tidy({ n: Math.round(r.n), weight: weight(r.weight), italic: typeof r.italic === "boolean" ? r.italic : undefined, size: num(r.size) && r.size > 0 ? r.size : undefined, color: typeof r.color === "string" && COLOR.test(r.color) ? r.color.toLowerCase() : undefined }));
+      runs.push(tidy({ n: Math.round(r.n), font: typeof r.font === "string" && FONT.test(r.font) ? r.font : undefined, weight: weight(r.weight), italic: yes(r.italic), underline: yes(r.underline), strike: yes(r.strike), size: num(r.size) && r.size > 0 ? r.size : undefined, color: typeof r.color === "string" && COLOR.test(r.color) ? r.color.toLowerCase() : undefined }));
     }
   const breaks = Array.isArray(v.breaks) && v.breaks.length <= 2000 && v.breaks.every((n, i, all) => num(n) && Number.isInteger(n) && n > 0 && (i === 0 || n > (all[i - 1] as number))) ? (v.breaks as number[]) : undefined;
   return tidy<VectorText>({
@@ -226,12 +242,14 @@ function textFrom(v: unknown): VectorText | null {
     weight: weight(v.weight),
     italic: v.italic === true || undefined,
     underline: v.underline === true || undefined,
+    strike: v.strike === true || undefined,
     line: num(v.line) && v.line > 0 ? v.line : undefined,
     letter: num(v.letter) && v.letter !== 0 ? v.letter : undefined,
     align: v.align === "center" || v.align === "right" ? v.align : undefined,
     valign: v.valign === "middle" || v.valign === "bottom" ? v.valign : undefined,
     wrap: v.wrap === true || undefined,
-    breaks: breaks?.length ? breaks : undefined,
+    fixed: yes(v.fixed),
+    breaks: breaks?.length || v.wrap === true ? breaks : undefined,
     runs: runs.length ? runs : undefined,
   });
 }
@@ -244,7 +262,11 @@ export function vectorNodeFrom(v: unknown): VectorNode | null {
   const text = type === "text" ? textFrom(v.text) : undefined;
   if (text === null) return null;
   if (type === "path" && (typeof v.d !== "string" || v.d.length > VECTOR_PATH_CHARS || !PATH.test(v.d))) return null;
-  const fills = paintsFrom(v.fills);
+  const paint = type === "paint" ? paintSizeFrom(v.paint) : undefined;
+  const ink = type === "stroke" ? paintStrokeFrom(v.ink) : undefined;
+  if (paint === null || ink === null) return null;
+  // a layer's only fill is the picture its paint starts from
+  const fills = type === "stroke" ? [] : paintsFrom(v.fills).filter((f) => type !== "paint" || f.kind === "image").slice(0, type === "paint" ? 1 : 16);
   if (type === "image" && fills[0]?.kind !== "image") return null;
   const effects = effectsFrom(v.effects);
   const radius = num(v.radius) && v.radius > 0 ? v.radius : nums(v.radius, 4) && v.radius.every((r) => r >= 0) ? (v.radius as [number, number, number, number]) : undefined;
@@ -266,12 +288,14 @@ export function vectorNodeFrom(v: unknown): VectorNode | null {
     mask: v.mask === true || undefined,
     clip: type === "frame" && v.clip === true ? true : undefined,
     fills: fills.length ? fills : undefined,
-    stroke: strokeFrom(v.stroke),
+    stroke: type === "paint" || type === "stroke" ? undefined : strokeFrom(v.stroke),
     effects: effects.length ? effects : undefined,
-    radius: type === "rect" || type === "frame" || type === "image" ? radius : undefined,
+    radius: type === "rect" || type === "frame" || type === "image" || type === "paint" ? radius : undefined,
     d: type === "path" ? (v.d as string) : undefined,
     evenodd: type === "path" && v.evenodd === true ? true : undefined,
     text: text ?? undefined,
+    paint,
+    ink,
     job: VECTOR_JOBS.find((j) => j === v.job),
     edits: typeof v.edits === "string" && /^[\w.]{1,80}$/.test(v.edits) ? v.edits : undefined,
     made: type === "group" ? vectorMadeFrom(v.made, handed) : undefined,
@@ -291,7 +315,7 @@ export function vectorNodesFrom(v: unknown): VectorNode[] {
     if (out.length >= VECTOR_NODES_MAX) break;
     const n = vectorNodeFrom(raw);
     if (!n || seen.has(n.id)) continue;
-    chars += (n.d?.length ?? 0) + (n.text?.chars.length ?? 0) + (n.made ? JSON.stringify(n.made).length : 0) + 200;
+    chars += (n.d?.length ?? 0) + (n.text?.chars.length ?? 0) + (n.ink?.pts.length ?? 0) + (n.made ? JSON.stringify(n.made).length : 0) + 200;
     if (chars > VECTOR_CHARS_MAX) break;
     seen.add(n.id);
     out.push(n);
@@ -366,8 +390,14 @@ export interface VectorBranch {
   node: VectorNode;
   kids: VectorBranch[];
 }
-/** a drawing's shapes as a tree, back to front. A shape whose parent isn't there stands in the drawing itself; a loop is cut */
-export function vectorTree(nodes: readonly VectorNode[]): VectorBranch[] {
+/** the strokes on a paint layer, in the order they were painted */
+export const strokesOf = (nodes: readonly VectorNode[], layer: string): VectorNode[] => nodes.filter((n) => n.ink && n.in === layer).sort(byPlace);
+/**
+ * A drawing's shapes as a tree, back to front. A shape whose parent isn't there stands in the drawing itself; a loop is
+ * cut. Strokes are what a paint layer is made of, not shapes: they are not in it (strokesOf).
+ */
+export function vectorTree(all: readonly VectorNode[]): VectorBranch[] {
+  const nodes = all.filter((n) => n.type !== "stroke");
   const holds = new Map(nodes.filter((n) => n.type === "frame" || n.type === "group").map((n) => [n.id, n]));
   const kids = new Map<string, VectorNode[]>();
   const top: VectorNode[] = [];
@@ -623,8 +653,13 @@ export function scaleVector(nodes: readonly VectorNode[], id: string, kx: number
     }
     const next: VectorNode = { ...n, ...place, w: n.w * ax, h: n.h * ay };
     if (n.d) next.d = mapOutline(n.d, (x, y) => [x * ax, y * ay]);
-    if (n.text && !root) next.text = tidy({ ...n.text, size: n.text.size * Math.min(ax, ay), line: n.text.line && n.text.line * Math.min(ax, ay), runs: n.text.runs?.map((r) => (r.size ? { ...r, size: r.size * Math.min(ax, ay) } : r)) });
-    else if (n.text && kx !== 1) next.text = tidy({ ...n.text, breaks: undefined, wrap: true });
+    if (n.text && !root) {
+      const k = Math.min(ax, ay);
+      next.text = tidy({ ...n.text, size: n.text.size * k, line: n.text.line && n.text.line * k, letter: n.text.letter && n.text.letter * k, runs: n.text.runs?.map((r) => (r.size ? { ...r, size: r.size * k } : r)) });
+    } else if (n.text && (kx !== 1 || ky !== 1)) {
+      // a side pulled holds the words to that width; the top or the foot pulled, to that height too
+      next.text = tidy({ ...n.text, wrap: true, ...(kx !== 1 ? { breaks: undefined } : {}), ...(ky !== 1 ? { fixed: true } : {}) });
+    }
     out.push(tidy(next));
     // a frame keeps what it holds as it is (it is a window); a group is what it holds
     if (n.type === "group" || !root) for (const k of b.kids) walk(k, false, ax, ay);
@@ -637,6 +672,6 @@ export function scaleVector(nodes: readonly VectorNode[], id: string, kx: number
 /** a drawing in words, for an agent and for search: what it says, and what it is made of */
 export function describeVector(nodes: readonly VectorNode[]): { shapes: Partial<Record<VectorType, number>>; words: string[] } {
   const shapes: Partial<Record<VectorType, number>> = {};
-  for (const n of nodes) shapes[n.type] = (shapes[n.type] ?? 0) + 1;
+  for (const n of nodes) if (n.type !== "stroke") shapes[n.type] = (shapes[n.type] ?? 0) + 1;
   return { shapes, words: nodes.filter((n) => n.text?.chars.trim() && !n.hidden).map((n) => n.text!.chars.trim()) };
 }

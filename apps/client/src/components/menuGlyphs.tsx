@@ -98,6 +98,8 @@ export const DRAWINGS = {
   bridge: { d: "M1.8 11.6h12.4M3.6 11.4V6.2M12.4 11.4V6.2M3.6 6.4c1.2 3 7.6 3 8.8 0M1.8 7.8l1.8-1.4M14.2 7.8l-1.8-1.4M8 8.8v2.6", f: "M3.6 6.4c1.2 3 7.6 3 8.8 0v5H3.6z" },
   /** what a bag or a bottle wears; what goes out as a file; a script that draws */
   onThing: { d: "M4.6 4.4h6.8l1 9.4H3.6zM4.6 4.4l.8-2.2h5.2l.8 2.2M6 7.4h4v3.4H6z", f: "M6 7.4h4v3.4H6z" },
+  brush: { d: "M13.6 2.4L7.4 8.6M7.3 8.2a2.5 2.5 0 0 0-3.1 2.4c0 1.4-.9 2.2-2 2.5c2.7 1.3 6.9.6 6.9-2.7a2.5 2.5 0 0 0-1.8-2.2z", f: "M7.3 8.2a2.5 2.5 0 0 0-3.1 2.4c0 1.4-.9 2.2-2 2.5c2.7 1.3 6.9.6 6.9-2.7a2.5 2.5 0 0 0-1.8-2.2z" },
+  askPicture: { d: "M2 3h7M2 3v10h12V7.4M2 11l3.4-3.4L9 11.2l1.8-1.8L14 12.4M12.4 1.8v4M10.4 3.8h4", f: "M2 11l3.4-3.4L9 11.2l1.8-1.8L14 12.4V13H2z" },
   plugin: { d: "M6.2 3.4a1.8 1.8 0 0 1 3.6 0v.8h3v3h-.8a1.8 1.8 0 0 0 0 3.6h.8v3H3.2v-9.6h3z", f: "M6.2 3.4a1.8 1.8 0 0 1 3.6 0v.8h3v3h-.8a1.8 1.8 0 0 0 0 3.6h.8v3H3.2v-9.6h3z" },
   unite: { d: "M2.4 2.4h7.4v3.8h3.8v7.4H6.2V9.8H2.4z", f: "M2.4 2.4h7.4v3.8h3.8v7.4H6.2V9.8H2.4z" },
   minusFront: { d: "M2.4 2.4h7.4v3.8H6.2v3.6H2.4zM9.8 6.2h3.8v7.4H6.2V9.8", f: "M2.4 2.4h7.4v3.8H6.2v3.6H2.4z" },
@@ -172,7 +174,7 @@ export type MenuMark = keyof typeof DRAWINGS;
  */
 export type MenuPart = "thing" | "place" | "talk" | "machine" | "out";
 const PARTS: Record<MenuPart, readonly MenuMark[]> = {
-  thing: ["note", "text", "record", "table", "map", "upload", "app", "drawing", "picture", "page", "mesh", "figure", "collection", "pipeline", "tool", "duplicate", "plugin", "markdown", "onThing", "asCard"],
+  thing: ["note", "text", "record", "table", "map", "upload", "app", "drawing", "picture", "brush", "askPicture", "page", "mesh", "figure", "collection", "pipeline", "tool", "duplicate", "plugin", "markdown", "onThing", "asCard"],
   place: ["pin", "unpin", "pinLeft", "pinRight", "cells", "float", "toFront", "forward", "backward", "toBack", "fill", "minimize", "restore", "frame", "tidy", "splitColumns", "splitRows", "merge", "addLeft", "addRight", "addAbove", "addBelow", "archive", "putBack", "grid", "pick", "offPile", "spread", "unite", "minusFront", "intersect", "exclude"],
   talk: ["ping", "share", "said", "thread", "huddle", "channel", "bridge", "hash", "live"],
   machine: ["machine", "containers", "chip", "tower", "remote", "helm", "command", "neuron", "pane", "ports", "branch"],

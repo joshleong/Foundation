@@ -4803,6 +4803,24 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-31: \"I don't like the new loading icon in foundation, I'd prefer for a procedural dot grid that is forming instead that links to the dot grid we have in foundation, have it form ripples and shapes and other things\". Built: SPEC §3, docs/evidence/2026-12-31_forming-dots/. For a person to check: how it feels in the installed app when a grid is slow to open."
+    },
+    {
+      "id": "drawing-panel",
+      "title": "A drawing's words edited where they stand, and a new panel of sliders, dials and pickers beside it",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Asked for 2026-12-30: test how exactly an imported Figma drawing can be edited, its text above all, and rebuild the right panel with more icons, better spacing and made-for-it sliders and dials, after Figma's and Vision's. Built: SPEC §3, docs/drawings.md, docs/evidence/2026-12-30_drawing-panel/. For a person: open one of the company's own Figma imports and edit its words against Figma; look at the top right of the bar in the desktop app on Windows and on a Mac."
+    },
+    {
+      "id": "drawing-paint",
+      "title": "Paint and layers in drawings, and changing a picture by asking Google's image model",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2027-01-01: \"some painting features built in as well as layers in the foundation version of vectors ... editing via ai which I think we should pipe through nano banana and it's segmentation analysis features, let's let the image and vector tool use those apis\". Built: SPEC §3, docs/drawings.md, docs/evidence/2027-01-01_vector-paint/. For a person: store a Gemini key with billing on and press each thing in the AI tab once (Google's price is on each; no check has asked Google itself), and paint with a real pen. Next (SPEC §7): a paint bucket, smudge, painted masks, a picture as an example, Figma's components and auto layout."
     }
   ]
 }

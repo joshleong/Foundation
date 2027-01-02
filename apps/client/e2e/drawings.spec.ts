@@ -244,6 +244,109 @@ test("a viewer sees a drawing and its layers and changes nothing; a long table o
   await g.context.close();
 });
 
+/** a label in the middle of its button, as Figma sends one: its box is the button's, and holds its size */
+const BUTTON = [
+  { id: "plate", type: "rect", name: "Plate", at: 0, x: 100, y: 80, w: 600, h: 200, radius: 24, fills: paint("#325bb4") },
+  { id: "label", type: "text", name: "Label", at: 1, x: 100, y: 80, w: 600, h: 200, fills: paint("#ffffff"), text: { chars: "Start lift", size: 60, weight: 500, align: "center", valign: "middle", wrap: true, fixed: true, breaks: [] } },
+];
+for (const scheme of ["light", "dark"] as const)
+  test(`a button's words stay in its middle while they are typed in and changed from the panel (${scheme})`, async ({ browser }) => {
+    const PANEL = "../../docs/evidence/2026-12-30_drawing-panel";
+    mkdirSync(PANEL, { recursive: true });
+    const shot = (name: string) => p.screenshot({ path: `${PANEL}/${name}-${scheme === "light" ? "day" : "night"}.png` });
+    const g = await grid(browser, scheme);
+    const p = g.page;
+    await g.tool("add_drawing", { section: "Brand", name: "Button", w: 800, h: 400, shapes: BUTTON });
+    await p.goto(`/?board=${g.board}`);
+    await waitLive(p);
+    await expect.poll(async () => (await drawings(p)).length).toBe(1);
+    const id = (await drawings(p))[0]!.id;
+    await frame(p, id);
+    await openIt(p, id);
+    await p.waitForFunction(() => document.fonts.ready.then(() => true));
+    /** the middle of the words, on the screen: from where the first letter starts to where the last one ends (their
+        box would lean with an italic's overhang), and halfway between the top and the foot of a line */
+    const middle = () =>
+      p.locator('.vector-sheet [data-shape="label"] text').evaluate((el) => {
+        const t = el as unknown as SVGTextElement;
+        const [a, b] = [t.getStartPositionOfChar(0), t.getEndPositionOfChar(t.getNumberOfChars() - 1)];
+        const box = t.getBBox();
+        const at = new DOMPoint((a.x + b.x) / 2, box.y + box.height / 2).matrixTransform(t.getScreenCTM()!);
+        return [at.x, at.y] as const;
+      });
+    const rest = await middle();
+    const held = async (what: string) => {
+      const now = await middle();
+      for (const i of [0, 1] as const) expect(Math.abs(now[i] - rest[i]), `${what}: the words moved ${i ? "down" : "across"}`).toBeLessThan(i ? 1.5 : 0.25);
+    };
+    const label = async () => (await named(p, id, "Label")) as Shape & { text: { chars: string; size: number; font?: string; runs?: Array<{ n: number; size?: number; italic?: boolean }> } };
+
+    await p.mouse.dblclick(...(await onSheet(p, 400, 180)));
+    await expect(p.locator("[data-vector-typing]")).toBeFocused();
+    await held("opened");
+    await shot("01_typing");
+    await p.keyboard.press("ControlOrMeta+A");
+    await p.keyboard.type("Begin the lift");
+    await held("typed");
+    // a stretch of them, changed from the panel: it alone changes, and the keys stay with the words
+    await p.keyboard.press("Shift+Home");
+    for (let i = 0; i < 9; i++) await p.keyboard.press("Shift+ArrowRight");
+    await p.getByRole("button", { name: "Italic", exact: true }).click();
+    await expect(p.locator("[data-vector-typing]")).toBeFocused();
+    await expect(p.locator(".v-part-note").filter({ hasText: "5 letters selected" })).toBeVisible();
+    await shot("02_letters");
+    await p.keyboard.press("Escape");
+    await expect.poll(async () => (await label()).text).toMatchObject({ chars: "Begin the lift", size: 60, runs: [{ n: 9 }, { n: 5, italic: true }] });
+    expect(await label()).toMatchObject({ x: 100, y: 80, w: 600, h: 200 });
+
+    // the whole of them, by the size slider: shown as it is pulled, written once when it is let go
+    const size = (await p.getByRole("slider", { name: "Size", exact: true }).boundingBox())!;
+    const y = size.y + size.height / 2;
+    await p.mouse.move(size.x + size.width * 0.5, y);
+    await p.mouse.down();
+    await p.mouse.move(size.x + size.width * 0.52, y, { steps: 4 });
+    await expect(p.locator('.vector-sheet [data-shape="label"] text')).toHaveAttribute("font-size", /^4\d/);
+    expect((await label()).text.size, "nothing is written while it is pulled").toBe(60);
+    await held("sized");
+    await shot("03_slider");
+    await p.mouse.up();
+    await expect.poll(async () => (await label()).text.size).toBeLessThan(60);
+    await p.keyboard.press("ControlOrMeta+Z");
+    await expect.poll(async () => (await label()).text.size).toBe(60);
+
+    // a font is tried on the words before it is kept, and Esc leaves them as they were
+    await p.getByRole("button", { name: /^Font:/ }).click();
+    await shot("04_font");
+    await p.getByRole("textbox", { name: "Find a font" }).press("Escape");
+    await expect(p.locator("[data-vector-pop]")).toHaveCount(0);
+    expect((await label()).text.font).toBeUndefined();
+
+    // the plate: its corners, a colour by eye, a shadow, turned by the dial about its own middle
+    await p.locator('[data-vector-layer="plate"] .vector-row-name').click();
+    await p.getByRole("slider", { name: "Corners" }).press("End");
+    await expect.poll(async () => ((await named(p, id, "Plate")) as { radius?: number }).radius).toBe(100);
+    await p.getByRole("button", { name: "Add an effect" }).click();
+    await p.locator(".context-menu").getByText("Shadow", { exact: true }).click();
+    await p.getByRole("button", { name: /^Fill: / }).click();
+    await expect(p.locator(".context-menu")).toHaveCount(0);
+    await shot("05_colour");
+    await p.keyboard.press("Escape");
+    const dial = (await p.getByRole("slider", { name: "Turned" }).boundingBox())!;
+    const at = (a: number): [number, number] => [dial.x + dial.width / 2 + Math.sin(a) * 28, dial.y + dial.height / 2 - Math.cos(a) * 28];
+    await p.mouse.move(...at(0));
+    await p.mouse.down();
+    for (const a of [0.2, 0.4, 0.5236]) await p.mouse.move(...at(a));
+    await p.mouse.up();
+    await expect.poll(async () => (await named(p, id, "Plate")).m?.length).toBe(4);
+    const { x, y: top, w, h, m } = await named(p, id, "Plate");
+    expect(Math.abs((Math.atan2(m![1]!, m![0]!) * 180) / Math.PI - 30), "30° on the dial").toBeLessThan(2.5);
+    expect(Math.abs(x + (m![0]! * w + m![2]! * h) / 2 - 400)).toBeLessThan(0.1);
+    expect(Math.abs(top + (m![1]! * w + m![3]! * h) / 2 - 180)).toBeLessThan(0.1);
+    await shot("06_plate");
+    expect(g.errors).toEqual([]);
+    await g.context.close();
+  });
+
 for (const scheme of ["light", "dark"] as const)
   test(`the design page shows a drawing and a long table's foot (${scheme})`, async ({ browser }) => {
     const { page, context } = await person(browser, "Ada Test", "ada@normal.dev", "company", { colorScheme: scheme });
@@ -254,5 +357,12 @@ for (const scheme of ["light", "dark"] as const)
     await expect(demo.getByRole("img", { name: "A made-up logo" })).toBeVisible();
     await settle(page, 400);
     await demo.screenshot({ path: `${SHOTS}/09_design-${scheme === "light" ? "day" : "night"}.png` });
+    // the panel at each width it is held to: nothing spills, nothing is too small to press
+    const faults = await page.locator("[data-drawing-panels]").evaluate((panels) =>
+      [...panels.querySelectorAll(".vector-side")].flatMap((side) => [
+        ...(side.scrollWidth > side.clientWidth ? [`${side.clientWidth}: spills to ${side.scrollWidth}`] : []),
+        ...[...side.querySelectorAll("button")].map((b) => ({ b, r: b.getBoundingClientRect() })).filter(({ r }) => r.width < 24 || r.height < 24).map(({ b }) => `${side.clientWidth}: ${b.getAttribute("aria-label")} is small`),
+      ]));
+    expect(faults).toEqual([]);
     await context.close();
   });

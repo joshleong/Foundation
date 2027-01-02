@@ -1,4 +1,5 @@
 /** The drawing editor's right-click menu: what can be done to the picked shapes, or to the sheet. The app's one menu draws it (components/ContextMenu.tsx). */
+import type { VectorNode } from "@foundation/protocol";
 import type { MenuItem } from "../components/ContextMenu";
 import type { MenuMark } from "../components/menuGlyphs";
 import { keys } from "../lib/keys";
@@ -22,6 +23,8 @@ interface Ways {
   remove(): void;
   undo(): void;
   redo(): void;
+  /** the brush taken up on a picture or a layer of paint */
+  paint(n: VectorNode): void;
 }
 const COMBINE: Record<string, { mark: MenuMark; short: string }> = {
   unite: { mark: "unite", short: "Unite" },
@@ -30,7 +33,7 @@ const COMBINE: Record<string, { mark: MenuMark; short: string }> = {
   exclude: { mark: "exclude", short: "Exclude" },
 };
 
-export function editorMenu({ editor: ed, run, copy, paste, dials, group, ungroup, duplicate, remove, undo, redo }: Ways): MenuItem[] {
+export function editorMenu({ editor: ed, run, copy, paste, dials, group, ungroup, duplicate, remove, undo, redo, paint }: Ways): MenuItem[] {
   const { nodes, picked, viewer } = ed;
   const all = [...nodes];
   const ids = [...picked];
@@ -65,6 +68,7 @@ export function editorMenu({ editor: ed, run, copy, paste, dials, group, ungroup
       { mark: "plugin", icon: "⚙", label: "Turn its dials", action: () => dials(one.id) },
       { mark: "spread", icon: "⊞", label: "Take apart", hint: "Plain shapes from here on: the dials go", action: () => void run(takeApart(all, one.id)) },
     );
+  if (one && (one.type === "image" || one.type === "paint") && !one.locked) items.push({ divider: true }, { mark: "brush", icon: "✎", label: "Paint on it", hint: one.type === "image" ? "It becomes a layer of paint, as it looks" : undefined, action: () => paint(one) });
   const order = (to: Parameters<typeof reorder>[2]) => () => void run({ put: reorder(all, ids, to) });
   items.push(
     { divider: true },

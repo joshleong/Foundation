@@ -29,6 +29,21 @@ export function makeDrawing(sectionId: string, name: string, art: VectorArt, nod
   return card;
 }
 
+let tab: "ai" | null = null;
+/** the side panel's tab a drawing was opened for, once (a picture's own "Change with AI") */
+export function takeTab() {
+  const t = tab;
+  tab = null;
+  return t;
+}
+let hand: "brush" | null = null;
+/** the tool a drawing was opened with in hand, once ("Paint on it") */
+export function takeHand() {
+  const h = hand;
+  hand = null;
+  return h;
+}
+
 let start: string | null = null;
 /** the plugin a new drawing was asked for with, once: the side panel takes it and draws (PluginPanel.tsx) */
 export function takeStart(): string | null {
@@ -105,7 +120,9 @@ export async function drawingFromFile(card: PanelMeta) {
 export const isSvgFile = (p: Pick<PanelMeta, "panel" | "name" | "mime" | "fileId">) => p.panel === "file" && !!p.fileId && (p.mime === "image/svg+xml" || /\.svg$/i.test(p.name));
 
 /** a picture's card as a drawing beside it: an SVG by its shapes, any other as a picture to draw over */
-export async function drawingFromMedia(id: string, pic: { src: string; name: string }) {
+export async function drawingFromMedia(id: string, pic: { src: string; name: string }, to?: "ai" | "brush") {
+  tab = to === "ai" ? "ai" : null;
+  hand = to === "brush" ? "brush" : null;
   const o = getObject(id);
   if (o && /\.svg$/i.test(pic.name)) {
     try {

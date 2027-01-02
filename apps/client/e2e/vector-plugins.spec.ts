@@ -185,9 +185,9 @@ test("picked shapes are repeated and put back; cut, pasted, and pasted onto the 
 
   // cut and pasted in the drawing, then onto the grid
   await p.locator("[data-vector-stage]").focus().catch(() => {});
-  await p.keyboard.press("Control+x");
+  await p.keyboard.press("ControlOrMeta+x");
   await expect.poll(async () => (await shapes(p, id)).length).toBe(1);
-  await p.keyboard.press("Control+v");
+  await p.keyboard.press("ControlOrMeta+v");
   await expect.poll(async () => (await shapes(p, id)).filter((s) => s.type === "ellipse").length).toBe(1);
   expect(await p.evaluate(() => navigator.clipboard.readText())).toMatch(/^<svg/);
 
@@ -221,7 +221,7 @@ test("picked shapes are repeated and put back; cut, pasted, and pasted onto the 
 
   while (await p.locator("[data-vector-editor]").isVisible()) await p.keyboard.press("Escape");
   await p.locator(`.section-card`).first().hover();
-  await p.keyboard.press("Control+v");
+  await p.keyboard.press("ControlOrMeta+v");
   await expect.poll(async () => (await drawings(p)).length).toBe(2);
   expect(g.errors).toEqual([]);
   await g.context.close();

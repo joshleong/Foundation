@@ -34,7 +34,7 @@ export function shapesFrom(text: string): Handed | null {
     const art = vectorArtFrom(v);
     let nodes = vectorNodesFrom(v.nodes);
     // a picture is a file of the grid it came from: on another it would be a card nobody can open
-    if (v.board !== (activeBoard()?.boardId ?? "")) nodes = nodes.filter((n) => n.type !== "image" && !n.fills?.some((f) => f.kind === "image"));
+    if (v.board !== (activeBoard()?.boardId ?? "")) nodes = nodes.filter((n, _, all) => { const own = n.ink ? all.find((k) => k.id === n.in) : n; return own?.type !== "image" && !own?.fills?.some((f) => f.kind === "image"); });
     return nodes.length ? { nodes, w: art.w, h: art.h } : null;
   } catch {
     return null;

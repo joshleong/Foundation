@@ -281,31 +281,49 @@ export function readFigma(message, opts = {}) {
         while (to < chars.length && (ids[to] ?? 0) === (ids[i] ?? 0)) to++;
         const s = styles.get(ids[i] ?? 0);
         const ink = s?.fillPaints && paintsOf(s.fillPaints).find((p) => p.kind === "solid");
-        runs.push(put({ n: to - i, weight: s?.fontName ? (weightOf(s.fontName.style) ?? 400) : undefined, italic: s?.fontName ? italicOf(s.fontName.style) : undefined, size: s?.fontSize, color: ink?.color }));
+        const deco = s?.textDecoration;
+        runs.push(put({
+          n: to - i, font: s?.fontName && s.fontName.family !== n.fontName?.family ? s.fontName.family : undefined, weight: s?.fontName ? (weightOf(s.fontName.style) ?? 400) : undefined, italic: s?.fontName ? !!italicOf(s.fontName.style) : undefined,
+          underline: deco && deco !== n.textDecoration ? deco === "UNDERLINE" : undefined, strike: deco && deco !== n.textDecoration ? deco === "STRIKETHROUGH" : undefined, size: s?.fontSize, color: ink?.color,
+        }));
         i = to;
       }
     if (runs.length > 500) (count("texts whose mixed styles were evened out"), (runs = []));
-    // a list's marks are not among its characters
+    // a list's marks are not among its characters: put in, and what is told by index moved along with them
     const kinds = n.textData.lines ?? [];
     if (kinds.some((l) => /LIST/.test(l.lineType ?? ""))) {
-      let k = 0;
+      let [k, at] = [0, 0];
+      const marks = [];
       chars = chars.split("\n").map((t, i) => {
         const l = kinds[i];
-        if (!/LIST/.test(l?.lineType ?? "")) return ((k = 0), t);
-        return `${"   ".repeat(Math.max(0, (l.indentationLevel ?? 1) - 1))}${l.lineType === "ORDERED_LIST" ? `${++k}.` : "•"} ${t}`;
+        const list = /LIST/.test(l?.lineType ?? "");
+        k = !list ? 0 : l.lineType === "ORDERED_LIST" ? k + 1 : k;
+        const mark = list ? `${"   ".repeat(Math.max(0, (l.indentationLevel ?? 1) - 1))}${l.lineType === "ORDERED_LIST" ? `${k}.` : "•"} ` : "";
+        if (mark) marks.push([at, mark.length]);
+        at += t.length + 1;
+        return mark + t;
       }).join("\n");
-      [breaks, runs] = [[], []];
+      breaks = breaks.map((i) => i + marks.reduce((sum, [from, long]) => sum + (from <= i ? long : 0), 0));
+      let from = 0;
+      for (const run of runs) {
+        const to = from + run.n;
+        run.n += marks.reduce((sum, [i, long]) => sum + (i >= from && i < to ? long : 0), 0);
+        from = to;
+      }
     }
     if (n.textCase === "UPPER") chars = chars.toUpperCase();
     else if (n.textCase === "LOWER") chars = chars.toLowerCase();
     const ls = n.letterSpacing;
-    return put({
+    const wrap = n.textAutoResize === "WIDTH_AND_HEIGHT" ? undefined : true;
+    const text = put({
       chars: chars.slice(0, 20_000), font: n.fontName?.family, size: r(size), weight: weightOf(n.fontName?.style), italic: italicOf(n.fontName?.style),
-      underline: n.textDecoration === "UNDERLINE" || undefined, line: r(line), letter: ls?.value ? r(ls.units === "PERCENT" ? (ls.value * size) / 100 : ls.value) || undefined : undefined,
+      underline: n.textDecoration === "UNDERLINE" || undefined, strike: n.textDecoration === "STRIKETHROUGH" || undefined, line: r(line), letter: ls?.value ? r(ls.units === "PERCENT" ? (ls.value * size) / 100 : ls.value) || undefined : undefined,
       align: n.textAlignHorizontal === "CENTER" ? "center" : n.textAlignHorizontal === "RIGHT" ? "right" : undefined,
       valign: n.textAlignVertical === "CENTER" ? "middle" : n.textAlignVertical === "BOTTOM" ? "bottom" : undefined,
-      wrap: n.textAutoResize === "WIDTH_AND_HEIGHT" ? undefined : true, breaks, runs,
+      wrap, fixed: wrap && n.textAutoResize !== "HEIGHT", runs,
     });
+    // where Figma broke the lines, "nowhere" said too: a label that stood on one line stays on it in another font
+    return wrap && lines.length ? { ...text, breaks } : text;
   }
 
   // ---------- components, and FigJam's own shapes: what stands in them, as nodes ----------

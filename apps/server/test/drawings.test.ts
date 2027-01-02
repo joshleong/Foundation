@@ -143,13 +143,21 @@ message Stop { Color color = 1; float position = 2; }
 message Paint { PaintType type = 1; Color color = 2; float opacity = 3; bool visible = 4; Image image = 5; Scale imageScaleMode = 6; Matrix transform = 7; Stop[] stops = 8; }
 message Path { Winding windingRule = 1; uint commandsBlob = 2; }
 message FontName { string family = 1; string style = 2; }
-message TextData { string characters = 1; }
+enum LineType { PLAIN = 0; ORDERED_LIST = 1; UNORDERED_LIST = 2; }
+enum Resize { NONE = 0; WIDTH_AND_HEIGHT = 1; HEIGHT = 2; }
+enum Decoration { NONE = 0; UNDERLINE = 1; STRIKETHROUGH = 2; }
+enum AlignX { LEFT = 0; CENTER = 1; RIGHT = 2; }
+enum AlignY { TOP = 0; CENTER = 1; BOTTOM = 2; }
+message TextLine { LineType lineType = 1; uint indentationLevel = 2; }
+message TextData { string characters = 1; uint[] characterStyleIDs = 2; NodeChange[] styleOverrideTable = 3; TextLine[] lines = 4; }
+message Baseline { uint firstCharacter = 1; float lineY = 2; }
+message DerivedText { Baseline[] baselines = 1; }
 message GuidPath { GUID[] guids = 1; }
 message Entry { GUID id = 1; string position = 2; float size = 3; }
 message Entries { Entry[] entries = 1; }
 message SymbolData { GUID symbolID = 1; NodeChange[] symbolOverrides = 2; }
 message Overrides { NodeChange[] overrides = 1; }
-message NodeChange { GUID guid = 1; Parent parentIndex = 2; NodeType type = 3; string name = 4; bool visible = 5; float opacity = 6; Vector size = 7; Matrix transform = 8; Paint[] fillPaints = 9; Paint[] strokePaints = 10; float strokeWeight = 11; Path[] fillGeometry = 12; float fontSize = 13; FontName fontName = 14; TextData textData = 15; SymbolData symbolData = 16; GuidPath guidPath = 17; Entries tableRowPositions = 18; Entries tableColumnPositions = 19; Entries tableColumnWidths = 20; Overrides nodeGenerationData = 21; bool internalOnly = 22; float cornerRadius = 23; bool mask = 24; bool resizeToFit = 25; }
+message NodeChange { GUID guid = 1; Parent parentIndex = 2; NodeType type = 3; string name = 4; bool visible = 5; float opacity = 6; Vector size = 7; Matrix transform = 8; Paint[] fillPaints = 9; Paint[] strokePaints = 10; float strokeWeight = 11; Path[] fillGeometry = 12; float fontSize = 13; FontName fontName = 14; TextData textData = 15; SymbolData symbolData = 16; GuidPath guidPath = 17; Entries tableRowPositions = 18; Entries tableColumnPositions = 19; Entries tableColumnWidths = 20; Overrides nodeGenerationData = 21; bool internalOnly = 22; float cornerRadius = 23; bool mask = 24; bool resizeToFit = 25; uint styleID = 26; Resize textAutoResize = 27; Decoration textDecoration = 28; DerivedText derivedTextData = 29; AlignX textAlignHorizontal = 30; AlignY textAlignVertical = 31; }
 message Blob { byte[] bytes = 1; }
 message Message { NodeChange[] nodeChanges = 1; Blob[] blobs = 2; }
 `;
@@ -251,6 +259,46 @@ test("a Figma file becomes drawings, pictures, words and a short table, in the p
   const laid = [...P.boardMaps(doc).objects.values()].find((c) => c.name === "Logo")!;
   assert.equal(P.vectorNodesOf(doc, laid.id).length, logo.shapes!.length);
   assert.ok(!readFileSync(path).includes("Our marks"), "the words are packed, not in the clear: the reader unpacked them");
+});
+
+test("a Figma text keeps how its box is held, where its lines broke, and every stretch's font and look", () => {
+  const g = (localID: number) => ({ sessionID: 0, localID });
+  const at = (x: number, y: number) => ({ m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y });
+  const ink = (r: number) => [{ type: "SOLID", color: { r, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }];
+  const text = (n: number, characters: string, more: object) => ({ guid: g(n), parentIndex: { guid: g(2), position: String.fromCharCode(33 + n) }, type: "TEXT", name: `t${n}`, size: { x: 200, y: 72 }, transform: at(0, n * 80), fontSize: 20, fontName: { family: "Inter", style: "Regular" }, fillPaints: ink(0), ...more, textData: { characters, ...(more as { textData?: object }).textData } });
+  const path = figFile([
+    { guid: g(0), type: "DOCUMENT", name: "Document" },
+    { guid: g(1), parentIndex: { guid: g(0), position: "!" }, type: "CANVAS", name: "Page" },
+    { guid: g(2), parentIndex: { guid: g(1), position: "!" }, type: "FRAME", name: "Panel", size: { x: 400, y: 600 }, transform: at(0, 0), fillPaints: ink(1) },
+    text(3, "Start lift", { textAutoResize: "NONE", textAlignHorizontal: "CENTER", textAlignVertical: "CENTER", derivedTextData: { baselines: [{ firstCharacter: 0, lineY: 0 }] } }),
+    text(4, "Lift only from the marked points", { textAutoResize: "HEIGHT", textDecoration: "STRIKETHROUGH", derivedTextData: { baselines: [{ firstCharacter: 0, lineY: 0 }, { firstCharacter: 15, lineY: 26 }] } }),
+    text(5, "NV", { textAutoResize: "WIDTH_AND_HEIGHT" }),
+    text(6, "Load 40 kg", { textAutoResize: "WIDTH_AND_HEIGHT", textData: { characterStyleIDs: [0, 0, 0, 0, 0, 7, 7], styleOverrideTable: [{ styleID: 7, fontName: { family: "Georgia", style: "Bold" }, textDecoration: "UNDERLINE", fillPaints: ink(1) }] } }),
+    text(7, "Check\nLift now", { textAutoResize: "HEIGHT", textData: { characterStyleIDs: [0, 0, 0, 0, 0, 0, 7, 7, 7, 7], styleOverrideTable: [{ styleID: 7, fontName: { family: "Inter", style: "Bold" } }], lines: [{ lineType: "UNORDERED_LIST", indentationLevel: 1 }, { lineType: "UNORDERED_LIST", indentationLevel: 1 }] }, derivedTextData: { baselines: [{ firstCharacter: 0, lineY: 0 }, { firstCharacter: 6, lineY: 26 }, { firstCharacter: 11, lineY: 52 }] } }),
+  ], []);
+  const read = figmaGrids(path);
+  read.close();
+  const { grid } = P.parseKeptGrid(JSON.parse(JSON.stringify(read.grids[0])));
+  const all = (grid.cards[0] as KeptPanel).shapes!.filter((s) => s.text).sort((a, b) => a.y - b.y);
+  const t = (n: number) => all[n - 3]!.text!;
+  assert.deepEqual([t(3).wrap, t(3).fixed, t(3).breaks, t(3).align, t(3).valign], [true, true, [], "center", "middle"], "a label in its button: a box that keeps its height, one line");
+  assert.deepEqual([t(4).wrap, t(4).fixed, t(4).breaks, t(4).strike, t(4).line], [true, false, [15], true, 26]);
+  assert.deepEqual([t(5).wrap, t(5).fixed, t(5).breaks], [undefined, undefined, undefined]);
+  assert.deepEqual(t(6).runs, [{ n: 5 }, { n: 2, font: "Georgia", weight: 700, italic: false, underline: true, strike: false, color: "#ff0000" }, { n: 3 }]);
+  assert.equal(t(7).chars, "• Check\n• Lift now");
+  assert.deepEqual([t(7).runs, t(7).breaks], [[{ n: 8 }, { n: 6, weight: 700, italic: false }, { n: 4 }], [15]], "a list's marks move its styles and its lines along");
+});
+
+test("a text's own fields are read as untrusted, and what it is stays through a scale", () => {
+  const text = (more: object) => P.vectorNodeFrom({ id: "t", type: "text", at: 0, x: 0, y: 0, w: 80, h: 20, text: { chars: "Hello", size: 16, ...more } })!.text!;
+  assert.deepEqual(text({ fixed: "yes", strike: 1, wrap: true, breaks: [] }), { chars: "Hello", size: 16, wrap: true, breaks: [] });
+  assert.deepEqual(text({ breaks: [], fixed: false, strike: true }), { chars: "Hello", size: 16, fixed: false, strike: true });
+  assert.deepEqual(text({ runs: [{ n: 2, font: "x\"};", underline: "a", strike: true }] }).runs, [{ n: 2, strike: true }]);
+  const nodes: VectorNode[] = [rect("g", { type: "group", w: 80, h: 20 }), { id: "t", in: "g", type: "text", at: 0, x: 0, y: 0, w: 80, h: 20, text: { chars: "A", size: 10, line: 12, letter: 2, runs: [{ n: 1, size: 20 }] } }];
+  const big = P.scaleVector(nodes, "g", 2, 2).find((n) => n.id === "t")!.text!;
+  assert.deepEqual([big.size, big.line, big.letter, big.runs], [20, 24, 4, [{ n: 1, size: 40 }]]);
+  const pulled = P.scaleVector([{ ...nodes[1]!, in: undefined }], "t", 1, 2)[0]!.text!;
+  assert.deepEqual([pulled.wrap, pulled.fixed, pulled.size], [true, true, 10]);
 });
 
 test("many shapes of one look are gathered into fewer without moving, and near things are one drawing", () => {

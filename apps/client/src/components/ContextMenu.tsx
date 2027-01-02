@@ -90,6 +90,9 @@ export function openContextMenu(x: number, y: number, items: MenuItem[], scope?:
   for (const fn of listeners) fn();
 }
 
+/** a menu has the keys (one that is fading has given them back) */
+export const contextMenuOpen = () => current !== null;
+
 export function closeContextMenu() {
   if (!current) return;
   const was = current;
@@ -540,7 +543,8 @@ export function ContextMenuView() {
             style={{ left: menu.x, top: menu.y }}
             initial={{ opacity: 0, scale: 0.86, y: -6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: -4 }}
+            // chosen from, it is out of the way at once: a press while it fades is for what is under it
+            exit={{ opacity: 0, scale: 0.94, y: -4, pointerEvents: "none" }}
             transition={{ type: "spring", stiffness: 550, damping: 32 }}
           >
             {scope && <MenuScopeTab kind={scope.kind} name={scope.name} />}

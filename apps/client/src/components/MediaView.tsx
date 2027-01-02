@@ -403,7 +403,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
               { mark: "crop" as const, icon: "⌗", label: "Crop…", action: startCrop },
               ...(pic.crop ? [{ icon: "↺", label: "Uncrop", action: () => setMediaView(item.id, at, { crop: null }) }] : []),
               ...cut.menu,
-              ...(!FLOWFORM && image && pic.src.startsWith("/files/") ? [{ icon: "✎", label: "Edit as a drawing", hint: "Words and shapes over it, on a card of its own", action: () => void drawingFromMedia(item.id, pic) }] : []),
+              ...(!FLOWFORM && image && pic.src.startsWith("/files/") ? [{ icon: "✎", label: "Edit as a drawing", hint: "Words and shapes over it, on a card of its own", action: () => void drawingFromMedia(item.id, pic) }, { mark: "brush" as const, icon: "✎", label: "Paint on it", hint: "A drawing beside it, the brush in hand", action: () => void drawingFromMedia(item.id, pic, "brush") }, { mark: "askPicture" as const, icon: "✎", label: "Change with AI…", hint: "Say what should change, or take things out of it", action: () => void drawingFromMedia(item.id, pic, "ai") }] : []),
               ...(canInvert ? [{ icon: "◐", label: pic.invert ? "Show as it is" : "Invert on dark", action: () => setMediaView(item.id, at, { invert: !pic.invert }) }] : []),
               { divider: true as const },
             ]),

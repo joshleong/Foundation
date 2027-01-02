@@ -30,6 +30,9 @@ process.env.E2E_MESHY_PORT = MESHY_PORT;
 // what would leave to wake a device or as an email goes here instead (reach.spec.ts listens; nothing else ever does)
 const REACH_PORT = process.env.E2E_REACH_PORT ?? String(Number(SERVER_PORT) + 8);
 process.env.E2E_REACH_PORT = REACH_PORT;
+// a stand-in for Google's image model (server/test/google-standin.mjs): asking for a picture runs end to end, unpaid (vector-paint.spec.ts)
+const GOOGLE_PORT = process.env.E2E_GOOGLE_PORT ?? String(Number(SERVER_PORT) + 9);
+process.env.E2E_GOOGLE_PORT = GOOGLE_PORT;
 process.env.E2E_CLIENT_PORT = CLIENT_PORT;
 // the stand-in Slack also serves the stand-in live app (helpers.ts FRAME): on its own origin, not Foundation's
 process.env.E2E_SLACK_PORT = SLACK_PORT;
@@ -85,6 +88,13 @@ export default defineConfig({
       command: `npx tsx e2e/anthropic-standin-serve.ts ${ANTHROPIC_PORT}`,
       cwd: "..",
       url: `http://127.0.0.1:${ANTHROPIC_PORT}/_seen`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      command: `node test/google-standin.mjs ${GOOGLE_PORT}`,
+      cwd: "../../server",
+      url: `http://127.0.0.1:${GOOGLE_PORT}/_seen`,
       reuseExistingServer: false,
       timeout: 180_000,
     },
@@ -146,6 +156,7 @@ export default defineConfig({
         FOUNDATION_FORM_TOOL_RUNNER: process.env.E2E_VISION ? "" : fileURLToPath(new URL("../../server/test/formtool-standin.mjs", import.meta.url)),
         // Anthropic here is the stand-in: a key checked or a model list read never leaves this computer
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${ANTHROPIC_PORT}`,
+        FOUNDATION_VENDOR_BASE_GEMINI: `http://127.0.0.1:${GOOGLE_PORT}/v1beta`,
       },
       url: `http://127.0.0.1:${SERVER_PORT}/api/me`,
       reuseExistingServer: false,
