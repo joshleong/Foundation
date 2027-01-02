@@ -7,6 +7,9 @@
 //! For as long as the browser's picker or an area to pull is shown in it, it is larger (`clipboard_room`), and then it
 //! goes back to where it stood: that size is never the one that is kept.
 //!
+//! Put away, it goes to the right, where the arrow on its bar points, and it comes back the same way (2027-01-01, Josh:
+//! "when dismissing as well according to the icon it should animate to the right"). Windows only.
+//!
 //! Its ground is the system's own dark glass where the system has one (macOS's vibrancy, Windows 11's acrylic): the
 //! page is told so (`ShellInfo::glass`) and only then lets the desktop through. Everywhere else the page keeps its
 //! solid ground, so its words never stand on a bare desktop.
@@ -15,7 +18,7 @@ use crate::capture::{kept_in, unseen as keep_out, WIDGET};
 use crate::window_size::{fit, rect_of, settle, Rect};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -32,6 +35,16 @@ const PICKER: (f64, f64) = (860.0, 760.0);
 /// number of steps: what there is no time to draw is passed over
 const TRAVEL: Duration = Duration::from_millis(200);
 const STEP: Duration = Duration::from_millis(12);
+/// coming out from the right, and leaving, which is quicker
+#[cfg(windows)]
+const COME: Duration = Duration::from_millis(280);
+#[cfg(windows)]
+const LEAVE: Duration = Duration::from_millis(200);
+#[cfg(windows)]
+const SETTLED: Duration = Duration::from_millis(200); // the glass, after it arrives
+/// how far it goes, fading, where it can't leave by the screen's edge
+#[cfg(any(windows, test))]
+const ASIDE: f64 = 72.0;
 /// an edge this near the work area's is on it
 const NEAR: f64 = 6.0;
 
@@ -63,6 +76,10 @@ pub struct ClipboardWindow {
     moves: AtomicU64,
     wake: Mutex<Option<Sender<()>>>,
     glass: AtomicBool,
+    /// on its way out: still seen, and already put away
+    leaving: AtomicBool,
+    /// how much of it has faded, of 255
+    faded: AtomicU8,
 }
 
 /// the window seen at `at`, on the main screen's work area: still docked, or a person's own place for it
@@ -120,6 +137,20 @@ fn between(a: Rect, b: Rect, part: f64) -> Rect {
     let r = mix(a.x as i64 + a.width as i64, b.x as i64 + b.width as i64);
     let d = mix(a.y as i64 + a.height as i64, b.y as i64 + b.height as i64);
     Rect { x: l as i32, y: u as i32, width: (r - l) as u32, height: (d - u) as u32 }
+}
+
+/// Where it goes as it is put away: how far to the right its left edge ends up, and whether it fades on the way. From
+/// beside the screen's right edge it slides off it. From further in, or where another screen begins at that edge and
+/// would show it passing, it goes a little to the right and fades.
+#[cfg(any(windows, test))]
+fn way_out(at: Rect, screen: Rect, screens: &[Rect], scale: f64) -> (i32, bool) {
+    let edge = screen.x + screen.width as i32;
+    let beyond = screens.iter().any(|s| s.x >= edge && s.y < at.y + at.height as i32 && at.y < s.y + s.height as i32);
+    if !beyond && edge - (at.x + at.width as i32) <= at.width as i32 {
+        (edge, false)
+    } else {
+        (at.x + (ASIDE * scale).round() as i32, true)
+    }
 }
 
 fn file(app: &AppHandle) -> Option<std::path::PathBuf> {
@@ -254,22 +285,178 @@ pub fn changed(app: &AppHandle) {
     }
 }
 
+/// on the screen, and not on its way off it
+fn here(app: &AppHandle) -> bool {
+    crate::showing(app, WIDGET) && !app.state::<ClipboardWindow>().leaving.load(Ordering::SeqCst)
+}
+
 pub fn show(app: &AppHandle, show: bool) {
-    let Some(w) = app.get_webview_window(WIDGET) else { return };
-    if !show {
-        let _ = w.hide();
+    if show && crate::revive::wanted(app, WIDGET) {
         return;
     }
-    if !w.is_visible().unwrap_or(false) {
-        put(app, &w);
+    let Some(w) = app.get_webview_window(WIDGET) else { return };
+    let was = here(app);
+    if !show {
+        if was && !slide(app, &w, false) {
+            gone(app);
+        }
+        return;
     }
-    let _ = w.show();
+    if !was {
+        #[cfg(windows)]
+        dark(&w);
+        if !slide(app, &w, true) {
+            put(app, &w);
+            app.state::<ClipboardWindow>().moves.fetch_add(1, Ordering::SeqCst);
+            on_screen(app, &w, true);
+        }
+    }
     let _ = w.set_focus();
+    crate::revive::shown(app, WIDGET);
 }
 
 pub fn toggle(app: &AppHandle) {
-    let visible = app.get_webview_window(WIDGET).and_then(|w| w.is_visible().ok()).unwrap_or(false);
-    show(app, !visible);
+    show(app, !here(app));
+}
+
+/// off the screen now, with nothing to be seen going
+pub fn gone(app: &AppHandle) {
+    let state = app.state::<ClipboardWindow>();
+    state.moves.fetch_add(1, Ordering::SeqCst);
+    state.leaving.store(false, Ordering::SeqCst);
+    state.faded.store(0, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window(WIDGET) {
+        on_screen(app, &w, false);
+    }
+}
+
+/// On the screen, or off it. Hidden, this window is cloaked too: until it has been opened, Windows draws it all the
+/// same, as an empty white sheet with no window there to press (2027-01-01, Josh: "an empty white rounded rectangle on
+/// the screen, and can't be removed"). Without its shadow it doesn't, but the shadow is wanted. Both at once, on the
+/// window's own thread: one that is showing is never left cloaked.
+fn on_screen(app: &AppHandle, w: &WebviewWindow, on: bool) {
+    let w = w.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = if on { w.show() } else { w.hide() };
+        #[cfg(windows)]
+        {
+            cloak(&w, !on);
+            if !on {
+                fade(&w, 0);
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn slide(_app: &AppHandle, _w: &WebviewWindow, _come: bool) -> bool {
+    false
+}
+
+/// Come out from the right, or leave that way. Turned round on the way, it goes back from where it is. False where it
+/// doesn't move: for one who has asked the system for less motion, and where no screen is known.
+#[cfg(windows)]
+fn slide(app: &AppHandle, w: &WebviewWindow, come: bool) -> bool {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Graphics::Dwm::DwmFlush;
+    use windows_sys::Win32::Graphics::Gdi::{RedrawWindow, RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER};
+    let (true, Ok(hwnd), Some(stands)) = (motion(), w.hwnd(), home(app, w)) else { return false };
+    let state = app.state::<ClipboardWindow>();
+    let seen = w.is_visible().unwrap_or(false);
+    let at = match (w.inner_position(), w.inner_size()) {
+        (Ok(p), Ok(s)) if seen => Rect { x: p.x, y: p.y, width: s.width, height: s.height },
+        _ => stands,
+    };
+    let whole = |m: &Monitor| Rect { x: m.position().x, y: m.position().y, width: m.size().width, height: m.size().height };
+    let screens: Vec<Rect> = app.available_monitors().unwrap_or_default().iter().map(whole).collect();
+    let middle = |r: Rect| (r.x + r.width as i32 / 2, r.y + r.height as i32 / 2);
+    // going back, it is on the way out of where it stands; leaving, out of where it is now
+    let from = if come { stands } else { at };
+    let (mx, my) = middle(from);
+    let Some(m) = app.monitor_from_point(mx as f64, my as f64).ok().flatten().or_else(|| main_screen(app, w)) else { return false };
+    let (out, fades) = way_out(from, whole(&m), &screens, m.scale_factor());
+
+    if come && !seen {
+        put(app, w);
+        let _ = w.set_position(PhysicalPosition::new(out - border(w).0, stands.y - border(w).1));
+        state.faded.store(if fades { 255 } else { 0 }, Ordering::SeqCst);
+        fade(w, state.faded.load(Ordering::SeqCst));
+        on_screen(app, w, true);
+    }
+    state.leaving.store(!come, Ordering::SeqCst);
+    let mine = state.moves.fetch_add(1, Ordering::SeqCst) + 1;
+    let (x0, x1) = (if come && !seen { out } else { at.x }, if come { stands.x } else { out });
+    let (f0, f1) = (state.faded.load(Ordering::SeqCst) as f64, if come || !fades { 0.0 } else { 255.0 });
+    let (edge, hwnd, app, w) = (border(w), hwnd.0 as isize, app.clone(), w.clone());
+    // off the window's own thread, which has to draw it meanwhile
+    std::thread::spawn(move || {
+        let state = app.state::<ClipboardWindow>();
+        let (begun, time) = (Instant::now(), if come { COME } else { LEAVE });
+        loop {
+            let part = (begun.elapsed().as_secs_f64() / time.as_secs_f64()).min(1.0);
+            let t = 1.0 - (1.0 - part).powi(3);
+            if state.moves.load(Ordering::SeqCst) != mine {
+                return;
+            }
+            let x = x0 + ((x1 - x0) as f64 * t).round() as i32;
+            unsafe { SetWindowPos(hwnd as HWND, std::ptr::null_mut(), x - edge.0, at.y - edge.1, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOZORDER) };
+            if f0 != f1 {
+                let faded = (f0 + (f1 - f0) * t).round() as u8;
+                state.faded.store(faded, Ordering::SeqCst);
+                fade(&w, faded);
+            }
+            if part >= 1.0 {
+                break;
+            }
+            // the screen's next frame
+            unsafe { DwmFlush() };
+        }
+        if come {
+            // where no graphics card draws it, what was still past the edge as the page last drew can be left as it was:
+            // drawn once more as it arrives, and again when the glass has settled, since the first can come too soon
+            for after in [Duration::ZERO, SETTLED] {
+                std::thread::sleep(after);
+                if state.moves.load(Ordering::SeqCst) != mine {
+                    return;
+                }
+                unsafe { RedrawWindow(hwnd as HWND, std::ptr::null(), std::ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN) };
+            }
+        } else {
+            gone(&app);
+        }
+    });
+    true
+}
+
+/// the system's own "show animations"
+#[cfg(windows)]
+fn motion() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION};
+    let mut on = 1i32;
+    unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&mut on as *mut i32).cast(), 0) };
+    on != 0
+}
+
+/// How much of the window is gone, glass and all. At 0 it is an ordinary window again: one made to fade draws its glass
+/// without the blur.
+#[cfg(windows)]
+fn fade(w: &WebviewWindow, faded: u8) {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED};
+    let Ok(h) = w.hwnd() else { return };
+    let (h, layered) = (h.0 as HWND, WS_EX_LAYERED as isize);
+    unsafe {
+        let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        if faded > 0 {
+            if style & layered == 0 {
+                SetWindowLongPtrW(h, GWL_EXSTYLE, style | layered);
+            }
+            SetLayeredWindowAttributes(h, 0, 255 - faded, LWA_ALPHA);
+        } else if style & layered != 0 {
+            SetWindowLongPtrW(h, GWL_EXSTYLE, style & !layered);
+        }
+    }
 }
 
 pub fn glass(app: &AppHandle) -> bool {
@@ -327,6 +514,8 @@ pub fn setup(app: &AppHandle, w: &WebviewWindow) {
     let state = app.state::<ClipboardWindow>();
     *state.place.lock().unwrap() = file(app).and_then(|f| fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok());
     state.glass.store(glaze(w), Ordering::SeqCst);
+    #[cfg(windows)]
+    cloak(w, true);
     let app = app.clone();
     *state.wake.lock().unwrap() = Some(settle(move || keep(&app)));
 }
@@ -373,12 +562,30 @@ fn glaze(w: &WebviewWindow) -> bool {
 /// solid: their other acrylic drags behind the pointer as a window is moved.
 #[cfg(windows)]
 fn glaze(w: &WebviewWindow) -> bool {
-    use windows_sys::Win32::Foundation::HWND;
-    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE};
+    use windows_sys::Win32::Graphics::Dwm::{DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_TRANSITIONS_FORCEDISABLED};
+    // it has its own way in and out (`slide`), and a grab of the screen can't wait for the system's
+    dwm(w, DWMWA_TRANSITIONS_FORCEDISABLED as u32, 1);
+    dark(w) && dwm(w, DWMWA_SYSTEMBACKDROP_TYPE as u32, DWMSBT_TRANSIENTWINDOW as u32)
+}
+
+/// Dark glass: light acrylic is near white, and the clipboard's words are white. Asked for each time it opens, because
+/// at any change of Windows' settings the toolkit gives every window the system's own light or dark again.
+#[cfg(windows)]
+fn dark(w: &WebviewWindow) -> bool {
+    dwm(w, windows_sys::Win32::Graphics::Dwm::DWMWA_USE_IMMERSIVE_DARK_MODE as u32, 1)
+}
+
+/// kept off the screen whatever Windows makes of it
+#[cfg(windows)]
+fn cloak(w: &WebviewWindow, on: bool) {
+    dwm(w, windows_sys::Win32::Graphics::Dwm::DWMWA_CLOAK as u32, on as u32);
+}
+
+#[cfg(windows)]
+fn dwm(w: &WebviewWindow, what: u32, value: u32) -> bool {
+    use windows_sys::Win32::{Foundation::HWND, Graphics::Dwm::DwmSetWindowAttribute};
     let Ok(hwnd) = w.hwnd() else { return false };
-    let set = |what: u32, value: u32| unsafe { DwmSetWindowAttribute(hwnd.0 as HWND, what, &value as *const u32 as *const std::ffi::c_void, 4) == 0 };
-    // dark first: light acrylic is near white, and the clipboard's words are white
-    set(DWMWA_USE_IMMERSIVE_DARK_MODE as u32, 1) && set(DWMWA_SYSTEMBACKDROP_TYPE as u32, DWMSBT_TRANSIENTWINDOW as u32)
+    unsafe { DwmSetWindowAttribute(hwnd.0 as HWND, what, (&value as *const u32).cast(), 4) == 0 }
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
@@ -448,6 +655,23 @@ mod tests {
             assert_eq!((at.x + at.width as i32, at.y, at.height), (3000, 50, 1850));
         }
         assert_eq!(between(docked, to, 1.7), to);
+    }
+
+    #[test]
+    fn put_away_it_goes_to_the_right_and_off_the_edge_only_where_nothing_else_is() {
+        // the whole screen, taskbar and all, is a little more than where a window may stand
+        let screen = Rect { x: 0, y: 0, width: 3000, height: 1900 };
+        let docked = stand(Place::Docked(WIDTH), MAIN, 2.0, &[MAIN]);
+        assert_eq!(way_out(docked, screen, &[screen], 2.0), (3000, false));
+        // near the edge is near enough; the middle of the screen is not
+        assert_eq!(way_out(Rect { x: 1700, width: 900, ..docked }, screen, &[screen], 2.0), (3000, false));
+        assert_eq!(way_out(Rect { x: 300, width: 900, ..docked }, screen, &[screen], 2.0), (444, true));
+        // another screen at that edge would show it passing; one above it or on the left would not
+        let right = Rect { x: 3000, y: 200, width: 1920, height: 1080 };
+        assert_eq!(way_out(docked, screen, &[screen, right], 2.0), (2264, true));
+        for other in [Rect { y: -1080, ..right }, Rect { x: -1920, ..right }] {
+            assert_eq!(way_out(docked, screen, &[screen, other], 2.0), (3000, false));
+        }
     }
 
     #[test]
