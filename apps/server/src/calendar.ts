@@ -36,7 +36,7 @@ async function exchange(fields: Record<string, string>) {
     });
     if (res.ok) return tokens.parse(await res.json());
   } catch { /* Never relay the provider's response, including a malformed token. */ }
-  throw new HttpError(502, "Google Calendar did not authorize this request. Check the connection in Settings → General.");
+  throw new HttpError(502, "Google Calendar did not authorize this request. Check the connection in Settings → Services.");
 }
 
 /** Resolve only the confirming person's calendar, never one named by a draft. */

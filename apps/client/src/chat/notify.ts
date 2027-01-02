@@ -11,7 +11,7 @@
  *    mark in the channel passing the message.
  *  - **Being told**: when one arrives and I'm not looking at that conversation, a desktop notification through the
  *    web Notification API: who, and the first line. Off until a person turns it on: ChatForm asks once on this
- *    device's first visit (a card in its corner, Turn on or Not now), and Settings → General turns it on or off
+ *    device's first visit (a card in its corner, Turn on or Not now), and Settings → Notifications turns it on or off
  *    after (the browser's question is asked from that press, never on load); a muted conversation never tells; pressing the
  *    notification brings this window forward and opens the message.
  *  - The window's title carries the count in front ("(3) Foundation — Today"), and the app's badge where the
@@ -226,7 +226,7 @@ export function tellAsked(): boolean {
   }
 }
 
-/** Not now on ChatForm's first-run nudge: kept on this device; Settings → General still turns it on */
+/** Not now on ChatForm's first-run nudge: kept on this device; Settings → Notifications still turns it on */
 export function setTellAsked() {
   try {
     localStorage.setItem(ASKED_KEY, "1");
@@ -241,7 +241,7 @@ function tellState() {
   return tellSnap;
 }
 
-/** Settings → General and ChatForm's first-run nudge: is this device told, what the browser says, and has it been asked */
+/** Settings → Notifications and ChatForm's first-run nudge: is this device told, what the browser says, and has it been asked */
 export function useTell(): { on: boolean; permission: TellPermission; asked: boolean } {
   return useSyncExternalStore(
     (fn) => {

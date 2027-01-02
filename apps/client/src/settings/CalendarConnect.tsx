@@ -27,7 +27,7 @@ function CalendarControls({ status, offer, phase, error, connect, dismiss, disco
         <>Google asks for access to view and edit events on calendars you own. Foundation only creates meetings and invites guests when you confirm. Use <b>{email}</b>.</>}
     </p>
     {error && <div role="alert">{error}</div>}
-    {offer && !connected && !waiting && <p>You can connect later in Settings → General.</p>}
+    {offer && !connected && !waiting && <p>You can connect later in Settings → Services.</p>}
     <div className="calendar-actions">
       {available && !connected && !managed && <button className="f-pill is-accent" onClick={connect} disabled={!connect || waiting}>
         {waiting ? "Waiting for Google…" : "Connect Google Calendar"}
@@ -44,7 +44,7 @@ function CalendarControls({ status, offer, phase, error, connect, dismiss, disco
 }
 
 function SharedCalendar() {
-  return <section className="calendar-controls" aria-label="Google Calendar">
+  return <section className="calendar-controls set-block" aria-label="Google Calendar">
     <h2>Google Calendar</h2>
     <p role="status">In a Huddle, Grid editors can choose <b>Meeting actions → Share and schedule</b>.
       {" "}Review and save the draft in Google Calendar or download an .ics file. Foundation doesn’t store calendar access on this server.</p>
@@ -136,7 +136,7 @@ function CalendarAccount({ onDismiss }: { onDismiss?: () => void }) {
   if (!status) return error ? <div role="alert">{error}</div> : null;
   const controls = <CalendarControls status={status} offer={offer} phase={phase} error={error}
     connect={connect} dismiss={onDismiss} disconnect={disconnect} confirm={(ask) => setPhase(ask ? "confirm" : "ready")} />;
-  if (!offer) return <section aria-label="Google Calendar">{controls}</section>;
+  if (!offer) return <section className="set-block" aria-label="Google Calendar">{controls}</section>;
   return <dialog ref={dialog} className="calendar-sheet f-paper" aria-label="Google Calendar" onCancel={onDismiss}
     onKeyDown={(e) => e.stopPropagation()}>{controls}</dialog>;
 }

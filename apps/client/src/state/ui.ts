@@ -53,8 +53,6 @@ export interface UiState {
   noteOpen: { board: string; note: string } | null;
   /** a table open full size as a sheet over its grid, from the side menu's Tables or its card (sheets/SheetPage.tsx) */
   tableOpen: { board: string; table: string; selection?: SheetSelection } | null;
-  /** a strip the open place lays under the top bar (Settings' tabs over a grid): the grid frames itself below it */
-  strip: number;
   /** height reserved at the foot of the grid by the open council, including the bar if stacked */
   councilH: number;
   /** how wide the grid's council stands at the bottom right (Council.tsx measures it): the bottom bar keeps clear of it */
@@ -180,7 +178,6 @@ let ui: UiState = {
   spacesView: s0.spacesView === "recent" ? "recent" : s0.spacesView === "chats" ? "chats" : s0.spacesView === "notes" ? "notes" : s0.spacesView === "tables" ? "tables" : s0.spacesView === "sessions" ? "sessions" : "all",
   noteOpen: null,
   tableOpen: null,
-  strip: 0,
   councilH: 0,
   councilW: 0,
   timelineH: 0,
@@ -334,8 +331,8 @@ export function floorInsets(u: UiState = ui) {
   // a session belongs to its grid: in ChatForm the column is not drawn (SessionView.tsx) and takes no width
   const session = u.session && !u.inChat ? u.sessionW : 0;
   // a sheet stands over the paper: it takes nothing from either side
-  if (u.size !== "wide") return { left: 0, top: TOP_BAR + u.strip, right: 0, bottom: u.timelineH };
-  return { left: paneWidth(u) + session, top: TOP_BAR + u.strip, right: u.search ? u.searchW : u.tool ? u.toolW : u.agents || u.agentInfo || u.detail ? u.agentsW : 0, bottom: u.timelineH };
+  if (u.size !== "wide") return { left: 0, top: TOP_BAR, right: 0, bottom: u.timelineH };
+  return { left: paneWidth(u) + session, top: TOP_BAR, right: u.search ? u.searchW : u.tool ? u.toolW : u.agents || u.agentInfo || u.detail ? u.agentsW : 0, bottom: u.timelineH };
 }
 
 /** ⌘F and the bar's search pill: search where it was last kept (over the bar, or pinned on the right), or put it away */

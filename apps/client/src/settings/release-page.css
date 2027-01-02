@@ -201,7 +201,7 @@
   scroll-margin-top: var(--space-5);
 }
 
-/* in Settings → Releases the page has the cover's place: the card is the description, the bar and the tiles */
+/* in Settings → Updates the page has the cover's place: the card is the description, the bar and the tiles */
 .release-card.is-compact {
   padding: 0;
   border-bottom: 0;

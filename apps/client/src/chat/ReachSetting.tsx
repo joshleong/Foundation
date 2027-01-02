@@ -1,5 +1,5 @@
 /**
- * Settings → General → Notifications, the part that follows a person (docs/reach.md): this browser or phone while
+ * Settings → Notifications, the part that follows a person (docs/reach.md): this browser or phone while
  * Foundation is closed, the other devices they added, their email, and their quiet hours. The choices are the
  * server's, so they are the same wherever they sign in; adding a device is a press on that device.
  * `ReachSettingView` is presentational (`#/design` draws it from fixtures).

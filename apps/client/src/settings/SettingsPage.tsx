@@ -1,51 +1,28 @@
 /**
- * Settings (#/settings). Five tabs (Renderer is its own file: rune/RendererTab.tsx, which engine draws the board):
+ * The plan board, and the release notes Settings → Updates shows:
  *
- *  - **Plan** — Foundation's own kanban (docs/plan.json): the local copy of the
- *    issues on GitHub, as columns from Needs you to Done. Filters by kind and
- *    milestone, and a search. An admin moves a card by dragging it to another
- *    column (or with Move to… on the opened card); the move writes the file
- *    and the card says so until it's pushed to GitHub.
- *  - **Services** — what this server is connected to (Slack, GitHub, Google,
- *    the agent's runtimes), so a missing key reads as a fact, not a mystery.
- *  - **Places** — the folders on this computer Foundation may read (PlacesTab):
- *    an admin approves them here; the search pane and agents read only inside.
- *  - **Releases** — what each version changed (docs/blog/<version>.md),
- *    newest first, bundled with the app so they open offline.
- *
- * The night orb sits in the head, as on #/design.
+ *  - **The plan** (PlanTab, PlanBoard): Foundation's own kanban (docs/plan.json), the local copy of the issues on
+ *    GitHub, as columns from Needs you to Done. Filters by kind and milestone, and a search. An admin moves a card by
+ *    dragging it to another column (or with Move to… on the opened card); the move writes the file and the card says so
+ *    until it's pushed to GitHub. A kanban card on a grid draws it (panels/SystemCards.tsx).
+ *  - **Releases**: what each version changed (docs/blog/<version>.md), newest first, bundled with the app so they open
+ *    offline.
  */
 
 import { ErrorCard } from "../components/ErrorCard";
 import { ReleaseCard } from "./ReleasePage";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { isNight, setNight, springs } from "@foundation/ui";
+import { springs } from "@foundation/ui";
 import { api } from "../lib/api";
-import { NightOrb } from "../shell/NightOrb";
-import { PlacesTab } from "./PlacesTab";
-import { UpdatesSection } from "../update/UpdateCard";
 import { renderMarkdown } from "../utils/markdown";
 import clientPackage from "../../package.json";
 import { CLIENT_DESCRIBE } from "../lib/version";
 import { parseDescribe, standing, type HistoryRelease } from "./history";
 import { longDate, releasesFrom, type ReleasePost } from "./releases";
-import { RendererTab } from "../rune/RendererTab";
-import { hyperformLine, type HyperFormState } from "../today/hyperformLogic";
-import { connectHyperForm, disconnectHyperForm } from "../today/hyperformConnect";
 import { ago, boardColumns, counts, issueUrl, PLAN, syncSentence, waitingWords, type PlanFilter } from "./plan";
 import type { Plan, PlanCard, PlanCardKind } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
-
-type Tab = "plan" | "services" | "places" | "renderer" | "releases";
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: "plan", label: "Plan" },
-  { id: "services", label: "Services" },
-  { id: "places", label: "Places" },
-  { id: "renderer", label: "Renderer" },
-  { id: "releases", label: "Releases" },
-];
 
 /**
  * the release notes, bundled: every docs/blog/<version>.md, read as text at build time. The Beta line
@@ -59,46 +36,6 @@ export const POSTS = releasesFrom(
 
 /** every release Foundation has had, bundled: docs/releases.json (settings/history.ts) */
 export const HISTORY: HistoryRelease[] = (Object.values(import.meta.glob("../../../../docs/releases.json", { import: "default", eager: true }))[0] as { releases?: HistoryRelease[] } | undefined)?.releases ?? [];
-
-export function SettingsPage({ route }: { route: string }) {
-  const tab: Tab = route.startsWith("#/settings/services") ? "services" : route.startsWith("#/settings/places") ? "places" : route.startsWith("#/settings/releases") ? "releases" : route.startsWith("#/settings/renderer") ? "renderer" : "plan";
-  return (
-    <div className="settings-page">
-      <header className="design-head settings-head">
-        <div>
-          <div className="f-eyebrow">Foundation</div>
-          <h1>Settings</h1>
-        </div>
-        <nav className="settings-tabs" aria-label="Settings">
-          {TABS.map((t) => (
-            <a key={t.id} href={`#/settings/${t.id}`} className={`settings-tab${tab === t.id ? " is-current" : ""}`} aria-current={tab === t.id ? "page" : undefined}>
-              {t.label}
-            </a>
-          ))}
-        </nav>
-        <div className="settings-spacer" />
-        <NightOrb onToggle={() => setNight(!isNight())} />
-        <a className="f-pill" href="#/">
-          ← Back to the board
-        </a>
-      </header>
-      {tab === "plan" ? (
-        <PlanTab />
-      ) : tab === "releases" ? (
-        <ReleasesTab posts={POSTS} route={route} />
-      ) : tab === "places" ? (
-        <PlacesTab />
-      ) : tab === "renderer" ? (
-        <RendererTab />
-      ) : (
-        <>
-          <ServicesTab />
-          <UpdatesSection />
-        </>
-      )}
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------- plan
 
@@ -606,282 +543,6 @@ export function ReleasesTab({ posts, route }: { posts: ReleasePost[]; route: str
         {/* what it's made of (the bar, the parts as tiles), then the notes: the release page's own pieces */}
         <ReleaseCard key={current.version} post={current} compact />
       </article>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------- services
-
-interface FlowformLink {
-  connected: boolean;
-  server: string;
-  scope?: string;
-  connectedAt?: number;
-  /** Foundation may download your Flowform files (it keeps your Flowform session for that, encrypted) */
-  downloads?: boolean;
-  since?: number;
-}
-
-const inDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-/**
- * Your own link to Flowform (its boards and files, read-only). Unlike the rows
- * under it, this one is per person and is connected here: Connect opens
- * Flowform's approval page (the system browser in the desktop app), and the
- * row waits for it.
- */
-function FlowformRow() {
-  const [link, setLink] = useState<FlowformLink | null>(null);
-  const [tools, setTools] = useState<number | null>(null);
-  const [waiting, setWaiting] = useState(false);
-  const [allowing, setAllowing] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const live = useRef(true);
-  const read = () => api<FlowformLink>("/api/flowform/link").then((l) => (live.current && setLink(l), l));
-  useEffect(() => {
-    live.current = true;
-    read().catch((e: Error) => setErr(e.message));
-    return () => {
-      live.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (!link?.connected) return setTools(null);
-    api<{ tools: unknown[] }>("/api/flowform/tools").then(
-      (t) => live.current && setTools(t.tools.length),
-      (e: Error) => live.current && setErr(e.message),
-    );
-  }, [link?.connected]);
-
-  const connect = async () => {
-    setErr(null);
-    // open the tab inside the click (a tab opened after an await is a blocked pop-up)
-    const tab = inDesktop ? null : window.open("", "_blank");
-    try {
-      const { url } = await api<{ url: string }>("/api/flowform/link", { method: "POST" });
-      if (tab) tab.location.href = url;
-      else await openUrl(url);
-      setWaiting(true);
-      // the approval happens on Flowform's page; ask the server until it has landed (ten minutes, as the server allows)
-      const until = Date.now() + 10 * 60_000;
-      while (live.current && Date.now() < until) {
-        await new Promise((ok) => setTimeout(ok, 1500));
-        if ((await read().catch(() => null))?.connected) break;
-      }
-    } catch (e) {
-      tab?.close();
-      setErr((e as Error).message);
-    } finally {
-      if (live.current) setWaiting(false);
-    }
-  };
-  /** run Flowform's own sign-in once more, so Foundation keeps that session for downloading your files */
-  const allow = async () => {
-    setErr(null);
-    const tab = inDesktop ? null : window.open("", "_blank");
-    try {
-      const { url } = await api<{ url: string }>("/api/flowform/files/allow", { method: "POST" });
-      if (tab) tab.location.href = url;
-      else await openUrl(url);
-      setAllowing(true);
-      const until = Date.now() + 10 * 60_000;
-      while (live.current && Date.now() < until) {
-        await new Promise((ok) => setTimeout(ok, 1500));
-        if ((await read().catch(() => null))?.downloads) break;
-      }
-    } catch (e) {
-      tab?.close();
-      setErr((e as Error).message);
-    } finally {
-      if (live.current) setAllowing(false);
-    }
-  };
-  const stop = async () => {
-    setErr(null);
-    try {
-      await api("/api/flowform/files/stop", { method: "POST" });
-      await read();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  };
-  const disconnect = async () => {
-    setErr(null);
-    try {
-      await api("/api/flowform/unlink", { method: "POST" });
-      await read();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  };
-
-  const on = Boolean(link?.connected);
-  return (
-    <div className="services-row">
-      <span className={`f-dot ${on ? "is-ok" : "is-warn"}`} />
-      <span className="services-name">Flowform · your boards and files</span>
-      <span className="services-detail">
-        {!link
-          ? "Asking the server…"
-          : on
-            ? `Connected to ${link.server}, read-only${tools === null ? "" : ` · ${tools} tools`}${link.connectedAt ? ` · since ${longDate(new Date(link.connectedAt).toLocaleDateString("en-CA"))}` : ""}`
-            : waiting
-              ? `Waiting for you to approve it on ${link.server}…`
-              : "Not connected for you"}
-      </span>
-      <span className="services-act">
-        {on ? (
-          <button type="button" className="f-pill" onClick={disconnect} data-tip="Revokes Foundation's access at Flowform and forgets it here">
-            Disconnect
-          </button>
-        ) : (
-          <button type="button" className="f-pill is-accent" onClick={connect} disabled={!link || waiting}>
-            {waiting ? "Waiting…" : "Connect Flowform"}
-          </button>
-        )}
-      </span>
-      {!on && link && <span className="services-how">Opens Flowform's own page to approve. Foundation asks only to read your boards and search your files (never to write), as you, and you can disconnect here.</span>}
-      {err && <span className="services-how is-bad" role="alert">{err}</span>}
-      {on && (
-        <>
-          <span className={`f-dot ${link?.downloads ? "is-ok" : "is-warn"}`} />
-          <span className="services-name">Flowform · file downloads</span>
-          <span className="services-detail">
-            {link?.downloads
-              ? `Allowed${link.since ? ` · since ${longDate(new Date(link.since).toLocaleDateString("en-CA"))}` : ""}: images, videos and files come in with your rooms`
-              : allowing
-                ? "Waiting for you to sign in to Flowform…"
-                : "Not allowed: images and files in your rooms show by name"}
-          </span>
-          <span className="services-act">
-            {link?.downloads ? (
-              <button type="button" className="f-pill" onClick={stop} data-tip="Ends that Flowform session and forgets it here. Files already brought in stay">
-                Stop
-              </button>
-            ) : (
-              <button type="button" className="f-pill is-accent" onClick={allow} disabled={allowing}>
-                {allowing ? "Waiting…" : "Allow file downloads"}
-              </button>
-            )}
-          </span>
-          {!link?.downloads && (
-            <span className="services-how">
-              Signs you in to Flowform once more and keeps that session, encrypted, to download your files and nothing else. It has to be the Flowform account you sign in to Foundation with.
-            </span>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-/**
- * Your own link to HyperForm, read only: the projects it hosts for you show on Today, with their deploys.
- * Connect opens HyperForm's approval page, where you choose Read only (Foundation won't keep more).
- */
-function HyperFormRow() {
-  const [state, setState] = useState<HyperFormState | null>(null);
-  const [waiting, setWaiting] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const live = useRef(true);
-  const read = () => api<HyperFormState>("/api/hyperform").then((h) => (live.current && setState(h), h));
-  useEffect(() => {
-    live.current = true;
-    read().catch((e: Error) => setErr(e.message));
-    return () => {
-      live.current = false;
-    };
-  }, []);
-  const connect = async () => {
-    setErr(null);
-    setWaiting(true);
-    try {
-      if (await connectHyperForm(() => live.current)) await api("/api/hyperform/refresh", { method: "POST" }).catch(() => null);
-      await read();
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      if (live.current) setWaiting(false);
-    }
-  };
-  const disconnect = async () => {
-    setErr(null);
-    try {
-      await disconnectHyperForm();
-      await read();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  };
-  const on = Boolean(state?.connected);
-  return (
-    <div className="services-row">
-      <span className={`f-dot ${on && !state?.error ? "is-ok" : "is-warn"}`} />
-      <span className="services-name">HyperForm · your projects</span>
-      <span className="services-detail">
-        {!state ? "Asking the server…" : on ? `Read-only. ${hyperformLine(state)}` : waiting ? `Waiting for you to approve it on ${state.server}…` : "Not connected for you"}
-      </span>
-      <span className="services-act">
-        {on ? (
-          <button type="button" className="f-pill" onClick={disconnect} data-tip="Revokes Foundation's access at HyperForm and forgets it here">
-            Disconnect
-          </button>
-        ) : (
-          <button type="button" className="f-pill is-accent" onClick={connect} disabled={!state || waiting}>
-            {waiting ? "Waiting…" : "Connect HyperForm"}
-          </button>
-        )}
-      </span>
-      {!on && state && (
-        <span className="services-how">
-          Opens HyperForm's own page: choose Read only. Foundation reads the projects you can see there and their deploys (never deploys or changes anything), as you, and shows them on your Today.
-        </span>
-      )}
-      {err && <span className="services-how is-bad" role="alert">{err}</span>}
-    </div>
-  );
-}
-
-interface Integrations {
-  slack: boolean;
-  github: boolean | "cli";
-  google: boolean;
-  anthropicApi: boolean;
-  agent: { subscription: boolean; subscriptionNote?: string | null; api: boolean; model: string };
-}
-
-export function ServicesTab() {
-  const [s, setS] = useState<Integrations | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    api<Integrations>("/api/integrations").then(setS, (e: Error) => setErr(e.message));
-  }, []);
-  const rows: Array<{ name: string; on: boolean | null; detail: string; how: string }> = s
-    ? [
-        { name: "Agent · subscription", on: s.agent.subscription, detail: s.agent.subscription ? "Claude Code is installed here" : (s.agent.subscriptionNote ?? "Claude Code isn't on this computer's PATH"), how: "Install Claude Code and sign in (`claude`). A sign-in that has expired shows up when an agent runs." },
-        { name: "Agent · API", on: s.agent.api, detail: s.agent.api ? `On credits, ${s.agent.model}` : "No API key", how: "Set ANTHROPIC_API_KEY." },
-        { name: "Slack", on: s.slack, detail: s.slack ? "Bot token set" : "Not connected", how: "Create the app from docs/slack-app-manifest.yml and set SLACK_BOT_TOKEN." },
-        { name: "GitHub", on: s.github === true || s.github === "cli", detail: s.github === "cli" ? "Through the gh login" : s.github ? "Token set" : "No token", how: "Set GITHUB_TOKEN, or sign in with gh." },
-        { name: "Google sign-in (own client)", on: s.google, detail: s.google ? "Own client" : "Through flowform", how: "Optional: GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET for a hosted server." },
-      ]
-    : [];
-  return (
-    <section className="services">
-      <p className="design-lede">What this server is connected to. Every integration is off until its key exists; the server always starts. SPEC §6 has the full list.</p>
-      {err && <ErrorCard message={err} />}
-      {!s && !err && <div className="kb-col-empty" role="status">Asking the server…</div>}
-      <div className="services-list">
-        <FlowformRow />
-        <HyperFormRow />
-        {rows.map((r) => (
-          <div key={r.name} className="services-row">
-            <span className={`f-dot ${r.on ? "is-ok" : "is-warn"}`} />
-            <span className="services-name">{r.name}</span>
-            <span className="services-detail">{r.detail}</span>
-            {!r.on && <span className="services-how">{r.how}</span>}
-          </div>
-        ))}
-      </div>
     </section>
   );
 }

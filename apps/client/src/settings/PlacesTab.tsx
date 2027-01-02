@@ -14,6 +14,7 @@ import { longDate } from "./releases";
 import { openGrid } from "../lib/grids";
 import { LocalConnect } from "../panels/LocalView";
 import { ArtBooks } from "./ArtBooks";
+import { Group, Row } from "./SettingsSpace";
 
 interface Place {
   id: string;
@@ -48,8 +49,8 @@ export function PlacesTab() {
 
   if (!caps.local.places) {
     return (
-      <section className="services places-tab" data-hosted-places>
-        <p className="design-lede">
+      <section className="set-page places-tab" data-hosted-places>
+        <p className="set-empty">
           Places and local project watches read folders on a local computer and are turned off on a hosted Foundation server. Upload files directly onto a grid or into ChatForm instead.
         </p>
       </section>
@@ -84,68 +85,70 @@ export function PlacesTab() {
   };
 
   return (
-    <section className="services places-tab">
-      <p className="design-lede">
-        Folders on this computer that Foundation may read. Approve one and it can be browsed from the search pane (<b>This computer</b>) and dragged from onto a board, and agents can look in it and bring files in. Foundation reads only inside these
-        folders, never writes to them, and leaves hidden files, keys and credentials where they are.
-      </p>
-      <LocalConnect onOpen={openGrid} />
-      {canApprove ? (
-        <form className="places-form" onSubmit={approve}>
-          <input
-            className="places-field is-path"
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            placeholder={"The folder's full path, like C:\\Users\\you\\Documents\\Drawings"}
-            aria-label="Folder path"
-            aria-invalid={err ? true : undefined}
-            aria-describedby={err ? "places-error" : undefined}
-            spellCheck={false}
-          />
-          <input className="places-field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" aria-label="Name" />
-          <button type="submit" className="f-pill is-accent" disabled={!path.trim() || busy}>
-            {busy ? "Checking…" : "Approve folder"}
-          </button>
-        </form>
-      ) : (
-        places && <div className="kb-col-empty">Only an admin, signed in here as themselves, can approve or remove a place.</div>
-      )}
-      {err && <div id="places-error"><ErrorCard message={err} /></div>}
-      {!places && !err && <div className="kb-col-empty" role="status">Asking the server…</div>}
-      {places && places.length === 0 && <div className="kb-col-empty">No folders are approved. Foundation can't read anything on this computer outside its own data.</div>}
-      <div className="services-list">
+    <div className="set-page places-tab">
+      <Group
+        heading="Folders Foundation may read"
+        note="Browse them from Search (This computer) and drag files onto a grid. Agents can look in them too. Foundation never writes to them, and leaves hidden files, keys and credentials alone."
+      >
+        {canApprove && (
+          <form className="set-row places-form" onSubmit={approve}>
+            <input
+              className="places-field is-path"
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+              placeholder={"The folder's full path, like C:\\Users\\you\\Documents\\Drawings"}
+              aria-label="Folder path"
+              aria-invalid={err ? true : undefined}
+              aria-describedby={err ? "places-error" : undefined}
+              spellCheck={false}
+            />
+            <input className="places-field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (optional)" aria-label="Name" />
+            <button type="submit" className="f-pill is-accent" disabled={!path.trim() || busy}>
+              {busy ? "Checking…" : "Approve folder"}
+            </button>
+          </form>
+        )}
+        {err && <div id="places-error"><ErrorCard message={err} /></div>}
+        {!places && !err && <Row name="Asking the server…" />}
+        {places && places.length === 0 && <Row name="No folders approved" detail="Foundation can't read anything on this computer outside its own data." />}
         {(places ?? []).map((p) => (
-          <div key={p.id} className="services-row">
-            <span className={`f-dot ${p.reachable ? "is-ok" : "is-warn"}`} />
-            <span className="services-name">{p.name}</span>
-            <span className="services-detail places-path" title={p.path}>{p.path}</span>
-            {canApprove && (
-              <span className="services-act">
-                {removing === p.id ? (
-                  <>
-                    <button type="button" className="f-pill is-danger" onClick={() => remove(p.id)}>
-                      Remove
-                    </button>
-                    <button type="button" className="f-pill" onClick={() => setRemoving(null)}>
-                      Keep
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="f-pill" onClick={() => setRemoving(p.id)}>
-                    Remove…
+          <Row
+            key={p.id}
+            name={p.name}
+            detail={
+              <>
+                <span className="set-how places-path">{p.path}</span>
+                <span className="set-how">
+                  {removing === p.id
+                    ? "Remove it? Foundation stops reading this folder. The folder isn't touched, and files already brought onto grids stay."
+                    : `${p.reachable ? "" : "Not reachable right now (moved, or its drive is unplugged) · "}Approved ${longDate(new Date(p.approvedAt).toLocaleDateString("en-CA"))}`}
+                </span>
+              </>
+            }
+          >
+            {canApprove &&
+              (removing === p.id ? (
+                <>
+                  <button type="button" className="f-pill is-danger" onClick={() => remove(p.id)}>
+                    Remove
                   </button>
-                )}
-              </span>
-            )}
-            <span className="services-how">
-              {removing === p.id
-                ? "Remove it? Foundation stops reading this folder. The folder isn't touched, and files already brought onto boards stay."
-                : `${p.reachable ? "" : "Not reachable right now (moved, or its drive is unplugged) · "}Approved ${longDate(new Date(p.approvedAt).toLocaleDateString("en-CA"))}`}
-            </span>
-          </div>
+                  <button type="button" className="f-pill" onClick={() => setRemoving(null)}>
+                    Keep
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="f-pill" onClick={() => setRemoving(p.id)}>
+                  Remove…
+                </button>
+              ))}
+          </Row>
         ))}
-      </div>
+        {places && !canApprove && <Row name="Adding or removing a folder" detail="Only an admin, signed in here as themselves, can." />}
+      </Group>
+      <Group heading="This computer">
+        <LocalConnect onOpen={openGrid} />
+      </Group>
       <ArtBooks />
-    </section>
+    </div>
   );
 }

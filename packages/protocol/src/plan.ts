@@ -1,6 +1,6 @@
 /**
  * The plan (docs/plan.json): Foundation's own kanban, the local copy of the issues on GitHub. The file is its one
- * owner. Settings → Plan draws it as a board; the Plan grid (2026-12-05) draws every open card as a card of its own
+ * owner. A kanban card draws it as a board; the Plan grid (2026-12-05) draws every open card as a card of its own
  * (`panel: "plancard"`, `source`: the plan card's id), read live from the server, so the grid never holds a copy of a
  * card's words and a pull from GitHub changes every open grid at once.
  *
@@ -43,7 +43,7 @@ export const PLAN_GRID = { id: "foundation-plan-grid", name: "Plan" } as const;
 /** a column's section on the Plan grid: its id says which column it stands for */
 export const planSectionId = (column: string) => `plan-col-${column}`;
 export const planColumnOf = (sectionId: string): string | null => (sectionId.startsWith("plan-col-") ? sectionId.slice(9) : null);
-/** a plancard whose `source` is this draws its section's column in sum (Done: a count, and the way to Settings → Plan) */
+/** a plancard whose `source` is this draws its section's column in sum (Done: a count, and the way to the closed issues on GitHub) */
 export const PLAN_SUMMARY = "@summary";
 /** the column that is folded into one summary card rather than laid card by card */
 export const PLAN_FOLDED_COLUMN = "done";

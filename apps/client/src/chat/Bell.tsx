@@ -14,7 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
 import { chatTitle, type ChatChannelView, type ChatParty } from "@foundation/protocol";
-import { goChat, goSettings } from "../lib/place";
+import { NOTIFY_TAB, goChat, goSettings } from "../lib/place";
 import { PartyAvatar } from "./Avatar";
 import { IconBell, IconHash, IconLock } from "./Icons";
 import { ago } from "./Message";
@@ -95,7 +95,7 @@ export function NotificationBell() {
                 }
                 onSettings={() => {
                   close();
-                  goSettings("general");
+                  goSettings(NOTIFY_TAB);
                 }}
               />
             </div>

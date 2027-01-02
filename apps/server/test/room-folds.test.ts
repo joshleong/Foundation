@@ -157,7 +157,7 @@ test("a kept grid carries its room and its folded tables", async () => {
 test("every place on the server that rewrites a grid's tracks keeps the rest of them", () => {
   const dir = new URL("../src/", import.meta.url);
   // written whole on purpose: a grid laid for the first time
-  const whole = new Set(["characters.ts", "companygrid.ts", "seed.ts", "slacklive.ts", "systemgrids.ts"]);
+  const whole = new Set(["characters.ts", "companygrid.ts", "seed.ts", "slacklive.ts"]);
   const found: string[] = [];
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts")))
     for (const line of readFileSync(new URL(f, dir), "utf8").split("\n")) {

@@ -10,10 +10,6 @@
   color: var(--color-frost);
   user-select: text;
 }
-/* over a grid of Foundation's own (Plan, Design language) only the strip is drawn: the grid is the canvas */
-.settings-space.is-grid {
-  bottom: auto;
-}
 .settings-strip {
   flex: none;
   height: 52px;
@@ -41,31 +37,6 @@
 .settings-strip .settings-tab {
   white-space: nowrap;
 }
-.settings-strip-link {
-  flex: none;
-  margin-left: auto;
-  color: var(--color-mist);
-  font: 500 var(--text-12) / 1 var(--font-sans);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.settings-strip-link + .settings-strip-link {
-  margin-left: var(--space-4);
-}
-button.settings-strip-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.settings-strip-link:hover {
-  color: var(--color-pulse);
-}
-.settings-strip-link:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-w);
-  border-radius: var(--radius-paper);
-}
 .settings-body {
   flex: 1 1 0;
   min-height: 0;
@@ -78,6 +49,23 @@ button.settings-strip-link {
   flex-direction: column;
 }
 
+/* the way back from a page a row opened (place.ts SETTINGS_PAGES) */
+.set-back {
+  align-self: flex-start;
+  margin-bottom: var(--space-5);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.5 var(--font-sans);
+  text-decoration: none;
+}
+.set-back:hover {
+  color: var(--color-pulse);
+}
+.set-back:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-w);
+  border-radius: var(--radius-paper);
+}
+
 /* ---------- a page of settings: groups of rows on paper ---------- */
 
 .set-page {
@@ -87,6 +75,11 @@ button.settings-strip-link {
   flex-direction: column;
   gap: var(--space-7);
 }
+/* this app's version, over the releases */
+.set-page.is-over-releases {
+  flex: none;
+  margin-bottom: var(--space-7);
+}
 .set-group-head {
   display: flex;
   flex-wrap: wrap;
@@ -94,8 +87,7 @@ button.settings-strip-link {
   gap: var(--space-2) var(--space-4);
   margin-bottom: var(--space-4);
 }
-.set-group-head h2,
-.set-group .update-settings h2 {
+.set-group-head h2 {
   margin: 0;
   font: 600 var(--text-16) / 1.3 var(--font-sans);
   text-wrap: balance;
@@ -128,8 +120,48 @@ button.settings-strip-link {
   min-height: 56px;
   padding: var(--space-4) var(--space-5);
 }
-.set-row + .set-row {
+.set-rows > * + * {
   border-top: 1px solid var(--color-line);
+}
+/* the three papers belong to the row that names them */
+.set-row + .paper-picker {
+  padding-top: 0;
+  border-top: 0;
+}
+/* a row's state (a dot and a word), then what it means */
+.set-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.set-how {
+  display: block;
+  color: var(--color-dim);
+}
+.set-how.is-bad {
+  color: var(--color-bad);
+}
+/* parts that are also drawn elsewhere, on a group's paper: the calendar, this computer's projects, an art book */
+.set-rows > .set-block {
+  padding: var(--space-4) var(--space-5);
+}
+.set-rows .calendar-controls {
+  gap: 2px;
+  font-size: var(--text-12);
+}
+.set-rows .calendar-controls .calendar-actions {
+  margin-top: var(--space-3);
+}
+.set-rows .calendar-controls h2 {
+  font: 600 var(--text-13) / 1.4 var(--font-sans);
+}
+.set-rows .services-list {
+  max-width: none;
+  border: 0;
+}
+.set-rows .services-row {
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 0;
 }
 .set-row-text {
   flex: 1 1 0;

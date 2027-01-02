@@ -1,5 +1,5 @@
 /**
- * Settings → General → Notifications: whether this device shows a desktop notification when someone mentions me
+ * Settings → Notifications (General on the Beta line): whether this device shows a desktop notification when someone mentions me
  * or writes to me directly (chat/notify.ts). Off until a person turns it on; the browser's own question is asked
  * from that press and never on load. *Only mentions and direct messages* is the one mode for now; each
  * conversation's own *Tell me about* (Everything · Mentions · Nothing) still applies, and Nothing is never told.
@@ -10,6 +10,7 @@
  */
 
 import { useState } from "react";
+import { NOTIFY_WORDS } from "../lib/place";
 import { Row, Seg } from "../settings/SettingsSpace";
 import { setTell, setTellAsked, useTell } from "./notify";
 import { asksToTell, type TellPermission } from "./notifyLogic";
@@ -53,10 +54,10 @@ export function TellSetting() {
 
 /** ChatForm's first-run card (the same card as Slack's nudge, in the same corner) */
 const NUDGE: Record<PushHere, string> = {
-  yes: "A notification when you're mentioned, written to or asked into a huddle, even while Foundation is closed. You can change this later in Settings → General.",
+  yes: "A notification when you're mentioned, written to or asked into a huddle, even while Foundation is closed. You can change this later in " + NOTIFY_WORDS + ".",
   install: "On an iPhone or iPad, put Foundation on your Home Screen first: Share, then Add to Home Screen. Open it from there and turn this on.",
   blocked: "",
-  no: "A desktop notification when you're mentioned or sent a direct message while you're elsewhere. You can change this later in Settings → General.",
+  no: "A desktop notification when you're mentioned or sent a direct message while you're elsewhere. You can change this later in " + NOTIFY_WORDS + ".",
 };
 
 export function TellNudgeCard({ onOn, onLater, still = false, can = "no" }: { onOn(): void; onLater(): void; still?: boolean; can?: PushHere }) {
@@ -92,7 +93,7 @@ export function useTellAsk(): boolean {
 
 /** one press, both ways of being told: an open window's own notifications, and the device's while none is open */
 async function turnOn() {
-  if ((await setTell(true)) !== "granted") return toast("This device said no. Allow notifications for Foundation in the system's settings, then turn them on in Settings → General.", "bad");
+  if ((await setTell(true)) !== "granted") return toast("This device said no. Allow notifications for Foundation in the system's settings, then turn them on in " + NOTIFY_WORDS + ".", "bad");
   await loadReach();
   const closed = pushedHere() && (await addThisDevice().then(() => true, () => false));
   toast(closed ? "This device tells you now, even while Foundation is closed" : "Desktop notifications are on for this device");
@@ -102,7 +103,7 @@ async function turnOn() {
 export function TellNudge() {
   const { can } = useReach();
   if (!useTellAsk()) return null;
-  return <TellNudgeCard can={can} onOn={() => void turnOn()} onLater={() => (setTellAsked(), can !== "install" && toast("Turn notifications on any time in Settings → General"))} />;
+  return <TellNudgeCard can={can} onOn={() => void turnOn()} onLater={() => (setTellAsked(), can !== "install" && toast(`Turn notifications on any time in ${NOTIFY_WORDS}`))} />;
 }
 
 /** the ping's sound (chat/pingSound.ts): on unless turned off here; choosing On plays it once */

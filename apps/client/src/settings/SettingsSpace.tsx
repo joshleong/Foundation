@@ -1,17 +1,21 @@
 /**
- * Settings, as a place inside Foundation (2026-11-15): the top bar and the side menu stay, and the
- * open paper holds Settings' tabs. The first tab is the settings themselves:
+ * Settings, as a place inside Foundation (2026-11-15; sorted again 2026-12-31): the top bar and the side menu stay, and
+ * the open paper holds Settings' tabs. Every tab is something a person sets or connects:
  *
- *  - **General** — how it looks (day, night, the system's), what the app opens on, what agents may do
- *    on this computer's machines, updates, and you.
- *  - **Agents** — Claude's three ways (this computer's account, an API key with its model, federated),
- *    connecting a Claude Code you run yourself as an MCP client, and T3's agents (docs/agent-harness.md).
- *  - **Avatars** — the characters made for the council, and which one each connected agent wears.
- *  - **Plan** and **Design language** — these two are grids: Foundation's own boards (the plan as a
- *    kanban card filling one section; the design language a section per chapter). On those tabs only
- *    the strip is drawn here; the grid underneath is the shell's canvas.
- *  - **Services**, **Places**, **Renderer**, **Releases** — as before.
- *  - **Remote** — the JetKVMs on the company tailnet, and how to put one there (RemoteSetupTab).
+ *  - **General**: you, how it looks, getting around, and where ChatForm keeps its conversations.
+ *  - **Notifications**: how you hear when someone needs you, on this device, while Foundation is closed, and by email.
+ *  - **Agents**: Claude's three ways (this computer's account, an API key with its model, federated), the other labs'
+ *    models, connecting a Claude Code you run yourself as an MCP client, T3's agents (docs/agent-harness.md), and what
+ *    agents may do on this computer's machines.
+ *  - **Avatars**: the characters made for the council, and which one each connected agent wears.
+ *  - **Services**: your own links (Google Calendar, Flowform, HyperForm), a JetKVM, and what the server is connected to.
+ *  - **Places**: the folders on this computer Foundation may read, its projects and the games' art books.
+ *  - **People** (admins): who has signed in to this server, and their role.
+ *  - **Updates**: this app's version, and what each release changed.
+ *
+ * Two pages have no tab: a row opens them (place.ts SETTINGS_PAGES). Services → JetKVM → Set up is the JetKVM steps, and
+ * General → Renderer → Choose is the engine that draws the grid. The plan is a grid of its own, and the design language a
+ * page of its own; ⌘K opens both. The Beta line (backend/line.ts) keeps the tabs it had.
  */
 
 import { CardPaperSetting } from "./CardPaperPicker";
@@ -23,17 +27,18 @@ import type { UserInfo } from "@foundation/protocol";
 import { chooseNight, nightChoice, onNight } from "@foundation/ui";
 import { api, logout } from "../lib/api";
 import { TOP_BAR, floorInsets, toast, useUi } from "../state/ui";
-import { SETTINGS_TABS, goSettings, setStartsOn, startsOn, type Place, type SettingsTab } from "../lib/place";
+import { SETTINGS_PAGES, SETTINGS_TABS, goSettings, setStartsOn, startsOn, type Place, type SettingsTab } from "../lib/place";
 import { useCapabilities } from "../lib/capabilities";
 import { PeopleSection } from "./PeopleSection";
 import { ChatServerSetting } from "./ChatServerSetting";
-import { CalendarConnect } from "./CalendarConnect";
 import { SoundSetting, TellSetting } from "../chat/TellSetting";
 import { ReachSetting } from "../chat/ReachSetting";
 import { PlacesTab } from "./PlacesTab";
 import { RemoteSetupTab } from "./RemoteSetupTab";
-import { POSTS, ReleasesTab, ServicesTab } from "./SettingsPage";
+import { POSTS, ReleasesTab } from "./SettingsPage";
+import { ServicesTab } from "./ServicesTab";
 import { RendererTab } from "../rune/RendererTab";
+import { useEngine } from "../rune/engine";
 import { UpdatesSection } from "../update/UpdateCard";
 import { T3Block } from "../shell/AgentsPane";
 import { useClaude } from "../lib/claudeAgents";
@@ -45,90 +50,114 @@ import { VendorKey, VendorModelPicker } from "../shell/VendorSetup";
 import { Connection, DecisionSetup, SetupHeading } from "../shell/SetupChoices";
 import { setVendorModel, useVendors } from "../lib/vendorAgents";
 import { useAvailable } from "../lib/agentsAvailable";
-import { FLOORPLAN_URL } from "../shell/SidePane";
 import { initials } from "../shell/Presence";
 import { Still } from "../characters/Avatar";
 import { chooseAvatar, readyCharacters, useRoster, type RosterCharacter } from "../characters/roster";
 import { ProviderMark, providerOf, type Provider } from "../characters/providers";
 import { openCharacterStudio } from "../lib/characterStudio";
-import { openPlanGrid } from "../plan/planLive";
 import "./settings-space.css";
 import { ToBeImplemented } from "../backend/ToBeImplemented";
 import { settingsSurface } from "../backend/surfaces";
 import { FLOWFORM } from "../backend/line";
 
-const LABEL: Record<SettingsTab, string> = { general: "General", agents: "Agents", avatars: "Avatars", plan: "Plan", design: "Design language", services: "Services", places: "Places", remote: "Remote", renderer: "Renderer", releases: "Releases" };
-
-/**
- * the tabs that are grids of Foundation's own (the shell opens the grid; see systemgrids.ts on the server).
- * The Beta line (backend/line.ts), M1: none, while flowform-server has no such grids; Plan and Design
- * language show "To be implemented" (src/backend/surfaces.ts).
- */
-export const SETTINGS_GRIDS: Partial<Record<SettingsTab, "plan" | "design">> = FLOWFORM ? {} : { plan: "plan", design: "design" };
+const LABEL: Record<SettingsTab, string> = {
+  general: "General",
+  notifications: "Notifications",
+  agents: "Agents",
+  avatars: "Avatars",
+  services: "Services",
+  places: "Places",
+  people: "People",
+  releases: FLOWFORM ? "Releases" : "Updates",
+  plan: "Plan",
+  design: "Design language",
+  remote: "Remote",
+  renderer: "Renderer",
+};
 
 export function SettingsSpace({ place, user }: { place: Extract<Place, { kind: "settings" }>; user: UserInfo }) {
   const ui = useUi();
+  const caps = useCapabilities();
   const insets = floorInsets(ui);
-  const grid = SETTINGS_GRIDS[place.tab];
+  // People is for admins of a full Foundation server: a shared grid server has no list of them
+  const people = user.role === "admin" && caps.grids !== "sync";
+  const tab = place.tab === "people" && !people ? "general" : place.tab;
+  const parent = SETTINGS_PAGES[tab];
+  const current = parent ?? tab;
+  // a tab with nothing to set on this server isn't offered (its address still says why)
+  const offered = SETTINGS_TABS.filter((t) => t === current || FLOWFORM || (t === "people" ? people : t === "places" ? caps.local.places : true));
   return (
-    <div className={`settings-space${grid ? " is-grid" : ""}`} style={{ left: insets.left, right: insets.right, top: TOP_BAR }} data-settings-tab={place.tab}>
+    <div className="settings-space" style={{ left: insets.left, right: insets.right, top: TOP_BAR }} data-settings-tab={tab}>
       <header className="settings-strip">
         <h1>Settings</h1>
         <nav className="settings-tabs" aria-label="Settings">
-          {SETTINGS_TABS.map((t) => (
-            <a key={t} href={`#/settings/${t}`} className={`settings-tab${place.tab === t ? " is-current" : ""}`} aria-current={place.tab === t ? "page" : undefined}>
+          {offered.map((t) => (
+            <a key={t} href={`#/settings/${t}`} className={`settings-tab${current === t ? " is-current" : ""}`} aria-current={current === t ? "page" : undefined}>
               {LABEL[t]}
             </a>
           ))}
         </nav>
-        {place.tab === "plan" && (
-          <>
-            <button type="button" className="settings-strip-link" onClick={() => void openPlanGrid()} data-open-plan-grid>
-              As a grid of its cards ↗
-            </button>
-            <a className="settings-strip-link" href={FLOORPLAN_URL} target="_blank" rel="noopener">
-              App floorplan ↗
-            </a>
-          </>
-        )}
-        {place.tab === "design" && (
-          <a className="settings-strip-link" href="#/design">
-            As one page ↗
+      </header>
+      <div className="settings-body">
+        {parent && (
+          <a className="set-back" href={`#/settings/${parent}`}>
+            ← {LABEL[parent]}
           </a>
         )}
-      </header>
-      {!grid && (
-        <div className="settings-body">
-          {settingsSurface(place.tab) ? (
-            <ToBeImplemented surface={settingsSurface(place.tab)!} inline />
-          ) : place.tab === "general" ? (
-            <GeneralTab user={user} />
-          ) : place.tab === "agents" || place.tab === "avatars" ? (
-            <AgentSettings tab={place.tab} user={user} />
-          ) : place.tab === "releases" ? (
-            <ReleasesTab posts={POSTS} route={`#/settings/releases${place.rest ? `/${place.rest}` : ""}`} />
-          ) : place.tab === "places" ? (
-            <PlacesTab />
-          ) : place.tab === "remote" ? (
-            <RemoteSetupTab />
-          ) : place.tab === "renderer" ? (
-            <RendererTab />
-          ) : (
-            <ServicesTab />
-          )}
-        </div>
-      )}
+        {settingsSurface(tab) ? <ToBeImplemented surface={settingsSurface(tab)!} inline /> : <TabBody tab={tab} rest={place.rest} user={user} />}
+      </div>
     </div>
   );
 }
 
+function TabBody({ tab, rest, user }: { tab: SettingsTab; rest: string; user: UserInfo }) {
+  switch (tab) {
+    case "notifications":
+      return (
+        <div className="set-page">
+          <Notifications />
+        </div>
+      );
+    case "agents":
+    case "avatars":
+      return <AgentSettings tab={tab} user={user} />;
+    case "services":
+      return <ServicesTab admin={user.role === "admin"} />;
+    case "places":
+      return <PlacesTab />;
+    case "people":
+      return (
+        <div className="set-page">
+          <PeopleSection user={user} />
+        </div>
+      );
+    case "releases":
+      return (
+        <>
+          {!FLOWFORM && (
+            <div className="set-page is-over-releases">
+              <Updates />
+            </div>
+          )}
+          <ReleasesTab posts={POSTS} route={`#/settings/releases${rest ? `/${rest}` : ""}`} />
+        </>
+      );
+    case "remote":
+      return <RemoteSetupTab />;
+    case "renderer":
+      return <RendererTab />;
+    default:
+      return <GeneralTab user={user} />;
+  }
+}
+
 // ---------------------------------------------------------------- parts
 
-export function Group({ title, note, children }: { title: React.ReactNode; note?: string; children: React.ReactNode }) {
+export function Group({ heading, note, children }: { heading: React.ReactNode; note?: string; children: React.ReactNode }) {
   return (
     <section className="set-group">
       <div className="set-group-head">
-        <h2>{title}</h2>
+        <h2>{heading}</h2>
         {note && <p>{note}</p>}
       </div>
       <div className="set-rows">{children}</div>
@@ -184,35 +213,42 @@ export function Seg<T extends string>({ value, options, onChange, label, disable
 
 // ---------------------------------------------------------------- General
 
-interface Prefs {
-  computer_use: "ask" | "never";
-}
-
 function GeneralTab({ user }: { user: UserInfo }) {
-  const ui = useUi();
+  const engine = useEngine();
   const [scheme, setScheme] = useState(nightChoice);
   const [start, setStart] = useState(startsOn);
   const [wheel, setWheel] = useState(wheelMode());
-  const [prefs, setPrefs] = useState<Prefs | null>(null);
-  // the orb in the top bar changes the scheme too
+  // the orb in the side menu changes the scheme too
   useEffect(() => onNight(() => setScheme(nightChoice())), []);
-  useEffect(() => {
-    api<{ prefs: Prefs }>("/api/prefs").then((r) => setPrefs(r.prefs), () => {});
-  }, []);
-  const savePref = async (patch: Partial<Prefs>) => {
-    const before = prefs;
-    setPrefs((p) => (p ? { ...p, ...patch } : p));
-    try {
-      for (const [key, value] of Object.entries(patch)) setPrefs((await api<{ prefs: Prefs }>("/api/prefs", { method: "POST", json: { key, value } })).prefs);
-    } catch (e) {
-      setPrefs(before);
-      toast((e as Error).message, "bad");
-    }
-  };
   return (
     <div className="set-page">
-      <Group title="Appearance">
-        <Row name="Colour scheme" detail="Day is paper and ink; night is greys and white. The orb in the top bar switches too.">
+      <Group heading="You">
+        <Row
+          name={user.name}
+          detail={
+            <>
+              {user.email} · {user.role === "admin" ? "Admin" : user.role === "viewer" ? "View only" : "Member"}
+            </>
+          }
+        >
+          <span className="me-avatar" style={{ background: user.color }}>
+            {initials(user.name)}
+          </span>
+          <button
+            type="button"
+            className="f-pill"
+            onClick={async () => {
+              await logout();
+              window.location.reload();
+            }}
+          >
+            Sign out
+          </button>
+        </Row>
+      </Group>
+
+      <Group heading="Appearance" note="Kept on this device.">
+        <Row name="Colour scheme" detail="Day is paper and ink; night is greys and white. The orb beside your name switches too.">
           <Seg
             label="Colour scheme"
             value={scheme}
@@ -227,18 +263,21 @@ function GeneralTab({ user }: { user: UserInfo }) {
             }}
           />
         </Row>
-      </Group>
-
-      <Group title="Cards" note="Paper for Huddle lobbies, notes, tables, checklists, text with a background and CAD on this device. Choose Grey to follow day and night. Individual CAD choices take priority.">
+        <Row name="Card paper" detail="For notes, tables, checklists, text with a background, CAD and Huddle lobbies. Grey follows day and night. A CAD card with a paper of its own keeps it." />
         <CardPaperSetting />
+        {!FLOWFORM && (
+          <Row name="Renderer" detail={engine === "rune" ? "Rune draws the grid on the GPU. It's experimental." : "The web renderer draws the grid. Rune, a faster one on the GPU, is experimental."}>
+            <button type="button" className="f-pill" onClick={() => goSettings("renderer")}>
+              Choose
+            </button>
+          </Row>
+        )}
       </Group>
 
-      {!FLOWFORM && <CalendarConnect />}
-
-      <Group title="When Foundation opens" note="Kept on this device.">
-        <Row name="Open on" detail="Today is the Shiba, your todos and the company's apps.">
+      <Group heading="Getting around" note="Kept on this device.">
+        <Row name="When Foundation opens" detail="Today is the Shiba, your todos and the company's apps.">
           <Seg
-            label="Open on"
+            label="When Foundation opens"
             value={start}
             options={[
               { id: "today", label: "Today" },
@@ -273,79 +312,90 @@ function GeneralTab({ user }: { user: UserInfo }) {
           />
         </Row>
         <EmptyCardRow />
-        <Row name="Side menu" detail={ui.pane ? "Open. It stays the way you leave it; the top bar's first button folds it." : "Folded. It stays the way you leave it; the top bar's first button opens it."} />
       </Group>
 
-      <Group title="ChatForm's server" note="Where this device's ChatForm keeps its conversations. Everything else stays on the Foundation server.">
+      <Group heading="ChatForm's server" note="Where this device's ChatForm keeps its conversations. Everything else stays on the Foundation server.">
         <ChatServerSetting />
       </Group>
 
-      <Group title="Notifications" note="How you hear when someone needs you. Each conversation's own Tell me about still applies.">
-        <TellSetting />
-        <SoundSetting />
-        <ReachSetting />
-      </Group>
-
-      <Group title="Agents on this computer" note="What agents may do beyond writing a grid. Nothing that runs code or spends money starts without a person.">
-        <Row
-          name="Using a machine's desktop"
-          detail={
-            prefs?.computer_use === "never"
-              ? "Off for you: nobody can let an agent drive a machine's screen, keyboard and mouse on your behalf."
-              : "An agent can see and drive a machine's desktop only after you press Let agents use this desktop on that machine's card. You can take it back there."
-          }
-        >
-          <Seg
-            label="Using a machine's desktop"
-            value={prefs?.computer_use ?? "ask"}
-            disabled={!prefs || user.role === "viewer"}
-            options={[
-              { id: "ask", label: "Ask me on each machine" },
-              { id: "never", label: "Never" },
-            ]}
-            onChange={(v) => void savePref({ computer_use: v })}
-          />
-        </Row>
-        <Row name="Starting a machine" detail="Always a person's press, from a browser. An agent can only propose one." />
-        <Row name="Running a command in a machine" detail="Each command an agent wants to run waits on the machine's card for your Run or Decline." />
-        <Row name="Folders agents may read" detail="Only the folders an admin approved.">
-          <button type="button" className="f-pill" onClick={() => goSettings("places")}>
-            Places
-          </button>
-        </Row>
-      </Group>
-
-      <section className="set-group">
-        <UpdatesSection />
-      </section>
-
-      <Group title="You">
-        <Row
-          name={user.name}
-          detail={
-            <>
-              {user.email} · {user.role === "admin" ? "Admin" : user.role === "viewer" ? "View only" : "Member"}
-            </>
-          }
-        >
-          <span className="me-avatar" style={{ background: user.color }}>
-            {initials(user.name)}
-          </span>
-          <button
-            type="button"
-            className="f-pill"
-            onClick={async () => {
-              await logout();
-              window.location.reload();
-            }}
-          >
-            Sign out
-          </button>
-        </Row>
-      </Group>
-
-      {user.role === "admin" && <PeopleSection user={user} />}
+      {/* the Beta line has no tabs for these: they stay here */}
+      {FLOWFORM && (
+        <>
+          <Notifications />
+          <AgentLimits viewer={user.role === "viewer"} />
+          <Updates />
+          <PeopleSection user={user} />
+        </>
+      )}
     </div>
+  );
+}
+
+function Notifications() {
+  return (
+    <Group heading="When someone needs you" note="Each conversation's own Tell me about still applies.">
+      <TellSetting />
+      <SoundSetting />
+      <ReachSetting />
+    </Group>
+  );
+}
+
+function Updates() {
+  return (
+    <section className="set-group">
+      <UpdatesSection />
+    </section>
+  );
+}
+
+interface Prefs {
+  computer_use: "ask" | "never";
+}
+
+/** what agents may do beyond writing a grid: the one choice, and the rules that aren't one */
+function AgentLimits({ viewer }: { viewer: boolean }) {
+  const [prefs, setPrefs] = useState<Prefs | null>(null);
+  useEffect(() => {
+    api<{ prefs: Prefs }>("/api/prefs").then((r) => setPrefs(r.prefs), () => {});
+  }, []);
+  const choose = async (value: Prefs["computer_use"]) => {
+    const before = prefs;
+    setPrefs({ computer_use: value });
+    try {
+      setPrefs((await api<{ prefs: Prefs }>("/api/prefs", { method: "POST", json: { key: "computer_use", value } })).prefs);
+    } catch (e) {
+      setPrefs(before);
+      toast((e as Error).message, "bad");
+    }
+  };
+  return (
+    <Group heading="What agents may do" note="Starting a machine and running a command in one always wait for a person's press. An agent can only propose them.">
+      <Row
+        name="Using a machine's desktop"
+        detail={
+          prefs?.computer_use === "never"
+            ? "Off for you: nobody can let an agent drive a machine's screen, keyboard and mouse on your behalf."
+            : "An agent can see and drive a machine's desktop only after you press Let agents use this desktop on that machine's card. You can take it back there."
+        }
+      >
+        <Seg
+          label="Using a machine's desktop"
+          value={prefs?.computer_use ?? "ask"}
+          disabled={!prefs || viewer}
+          options={[
+            { id: "ask", label: "Ask me on each machine" },
+            { id: "never", label: "Never" },
+          ]}
+          onChange={(v) => void choose(v)}
+        />
+      </Row>
+      <Row name="Folders agents may read" detail="Only the folders an admin approved.">
+        <button type="button" className="f-pill" onClick={() => goSettings("places")}>
+          Places
+        </button>
+      </Row>
+    </Group>
   );
 }
 
@@ -358,7 +408,7 @@ function AgentSettings({ tab, user }: { tab: "agents" | "avatars"; user: UserInf
   if (tab === "avatars") return <SharedAvatars />;
   return (
     <div className="set-page" data-settings-shared-agents>
-      <Group title="Shared councils" note="This server can’t run agents or check what’s installed on your computer.">
+      <Group heading="Shared councils" note="This server can’t run agents or check what’s installed on your computer.">
         <Row name="Add an agent" detail={caps.gridCouncil ? "Open the council on a grid or section and choose Add. Everyone on that grid can see the seat and its role." : COUNCIL_UPDATE} />
         <Row name="Claude Code" detail={LOCAL_CLAUDE}>
           <AgentServers />
@@ -444,6 +494,8 @@ function AgentsTab({ user, t3 }: { user: UserInfo; t3: boolean }) {
           </div>
         )}
       </section>
+
+      <AgentLimits viewer={user.role === "viewer"} />
     </div>
   );
 }
@@ -511,7 +563,7 @@ function AvatarsTab({ user }: { user: UserInfo }) {
   const sets = [...new Set(ready.map((c) => c.set))];
   return (
     <div className="set-page">
-      <Group title="Who wears what" note="An agent keeps its character on every grid. Without a choice it takes one by its name, and no two agents in a council share one while there are enough.">
+      <Group heading="Who wears what" note="An agent keeps its character on every grid. Without a choice it takes one by its name, and no two agents in a council share one while there are enough.">
         {agents.map((a) => {
           const worn = ready.find((c) => c.id === roster.avatars[a.name]);
           return (

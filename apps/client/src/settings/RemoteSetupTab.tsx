@@ -34,7 +34,7 @@ function StepLink({ link }: { link: NonNullable<SetupStep["link"]> }) {
 /** the steps: shared with its specimen on #/design */
 export function RemoteSetupView() {
   return (
-    <Group title="Set up a JetKVM" note="Then a section's VM button → JetKVM lists it, and Open shows the computer's screen in a window of its own.">
+    <Group heading="Set up a JetKVM" note="Then a section's VM button → JetKVM lists it, and Open shows the computer's screen in a window of its own.">
       {KVM_SETUP.map((s, i) => (
         <Row key={s.title} name={`${i + 1} · ${s.title}`} detail={s.detail}>
           {s.link && <StepLink link={s.link} />}
@@ -47,7 +47,7 @@ export function RemoteSetupView() {
 /** the JetKVMs on the tailnet now: shared with its specimen on #/design */
 export function RemoteKvmsView({ net, error, onLook }: { net?: Tailnet; error?: string; onLook?: () => void }) {
   return (
-    <Group title="Your JetKVMs" note={error ?? (net ? net.note : "Asking Tailscale…")}>
+    <Group heading="Your JetKVMs" note={error ?? (net ? net.note : "Asking Tailscale…")}>
       {kvmsOf(net).map((p) => (
         <Row key={p.id} name={p.name} detail={p.dns}>
           <KvmMark peer={p} />

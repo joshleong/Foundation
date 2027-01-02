@@ -230,7 +230,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const insets = floorInsets(ui);
   // Cards pass under the bar and pinned chat. Keep the full insets for framing and the HUD.
   const maskRight = ui.tool === "chat" ? 0 : insets.right;
-  const maskTop = insets.top && !ui.strip && !ui.councilH ? insets.top - TOP_BAR : insets.top;
+  const maskTop = insets.top && !ui.councilH ? insets.top - TOP_BAR : insets.top;
   // Settings → Renderer: Rune draws the sections and cards on its own canvas (rune/); the camera, its
   // gestures and keys, and the layers above stay here for both engines. The handlers read it through a ref
   const rune = useRuneDrawing();

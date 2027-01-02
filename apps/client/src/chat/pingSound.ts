@@ -1,7 +1,7 @@
 /**
  * The ping's sound (2026-11-27, Josh: "referencing someone in chat pings them with a sound"): two soft notes, drawn
  * with Web Audio (no file to fetch), when something is said to me and I'm not looking at it. On by default, kept per
- * device (Settings → General turns it off). A burst (a reconnect bringing several) sounds once.
+ * device (Settings → Notifications turns it off). A burst (a reconnect bringing several) sounds once.
  */
 
 import { useSyncExternalStore } from "react";

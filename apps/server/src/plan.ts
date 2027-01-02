@@ -1,6 +1,6 @@
 /**
  * The plan board (docs/plan.json): Foundation's own kanban, the local copy of
- * the cards on GitHub. Anyone signed in reads it (Settings → Plan). An admin,
+ * the cards on GitHub. Anyone signed in reads it. An admin,
  * pressing it themselves, can move a card to another column or make a new
  * one; both write the file and wait for a sync. Sync with GitHub runs
  * `scripts/plan.mjs sync` through the server's gh login: it reads the issues
@@ -105,7 +105,7 @@ export function createPlanCard(by: UserInfo, input: NewCard): PlanCard {
     area,
     // waiting on a person goes to Needs you; everything else waits its turn
     status: kind === "hookup" ? "needs-you" : "backlog",
-    body: input.body?.trim() || `Added by ${by.name} in Settings → Plan.`,
+    body: input.body?.trim() || `Added by ${by.name} on the plan board.`,
     issue: null,
   };
   plan.cards.push(card);

@@ -41,12 +41,12 @@ import { RepoDrawer } from "./RepoDrawer";
 import { TeamSectionHost } from "../panels/TeamSectionLive";
 import { HuddleSound, HuddleTray } from "./HuddleTray";
 import { usePasteIntake } from "./UploadTray";
-import { SidePane, isSystemGrid } from "./SidePane";
+import { SidePane } from "./SidePane";
 import { useFullGridServer } from "../lib/capabilities";
 import { PlanTellLine } from "../panels/PlanCardView";
 import { ArtGroupLine } from "../panels/ArtCardView";
 import { chatWindow, nativeChatWindow } from "../chat/window";
-import { goGrid, placeOf, type SettingsTab } from "../lib/place";
+import { goGrid, placeOf } from "../lib/place";
 import { shareGridOffset } from "../lib/gridOffset";
 import { isPageKind, loadGrids, useGrids, type SpaceKind } from "../lib/grids";
 import { setTheme } from "@foundation/ui";
@@ -87,8 +87,6 @@ const NeuronLayer = lazy(() => import("../neuron/NeuronView").then((m) => ({ def
 const TrailGrid = lazy(() => import("../trail/TrailGrid").then((m) => ({ default: m.TrailGrid })));
 const Present = lazy(() => import("./Present").then((m) => ({ default: m.Present })));
 
-const SETTINGS_GRIDS: Partial<Record<SettingsTab, "plan" | "design">> = FLOWFORM ? {} : { plan: "plan", design: "design" };
-
 /** the Beta line (backend/line.ts), M1: these places and panes have no flowform-server backend yet; they come back as theirs land */
 const TODAY_LIVE = !FLOWFORM;
 /** ChatForm is on flowform-server (src/backend/chat): read-only preview first (CHAT_WRITES) */
@@ -100,15 +98,13 @@ function typing(e: KeyboardEvent) {
   return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 }
 
-/** the grid this device had open last (never one of Foundation's own, which Settings opens) */
+/** the grid this device had open last */
 const lastGrid = () => new URLSearchParams(window.location.search).get("board") || localStorage.getItem("foundation-board") || "company";
 
 export function Shell({ user, route, titleActive = true }: { user: UserInfo; route: string; titleActive?: boolean }) {
   const ui = useUi();
   const full = useFullGridServer();
   const place = useMemo(() => placeOf(route), [route]);
-  /** Settings' Plan and Design language are grids of Foundation's own: on those tabs the grid is what shows */
-  const systemGrid = place.kind === "settings" ? (SETTINGS_GRIDS[place.tab] ?? null) : null;
   // cards take input only when asked: ⌘/Ctrl-click, ⌘↵ / Ctrl+Enter full screen (lib/cardUse.ts)
   useEffect(() => installCardUse(), []);
   // the windows streaming a grid from this browser: known here, so changing grids or folding a pane never loses one
@@ -176,41 +172,6 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       document.removeEventListener("visibilitychange", resume);
     };
   }, [board?.boardId, onToday]);
-
-  // Settings → Plan / Design language: Foundation's own grid takes the canvas (the server makes it the first
-  // time), and the grid that was open comes back when the tab is left. It gets no tab and isn't remembered.
-  useEffect(() => {
-    if (systemGrid) {
-      let live = true;
-      let tick: ReturnType<typeof setInterval> | undefined;
-      void api<{ id: string }>(`/api/system-grids/${systemGrid}`, { method: "POST", json: {} })
-        .then((r) => {
-          if (!live) return;
-          joinBoard(r.id, user);
-          // frame it once it has synced (its sections are there), under Settings' strip
-          const t0 = Date.now();
-          tick = setInterval(() => {
-            if (activeBoard()?.boardId !== r.id || (!Object.keys(getState().sections).length && Date.now() - t0 < 8000)) return;
-            clearInterval(tick);
-            requestSnap({ kind: "all" });
-          }, 150);
-        })
-        .catch((e: Error) => toast(e.message, "bad"));
-      return () => {
-        live = false;
-        clearInterval(tick);
-      };
-    }
-    const at = activeBoard()?.boardId;
-    if (at && isSystemGrid(at)) {
-      joinBoard(lastGrid(), user);
-      requestSnap({ kind: "all" });
-    }
-  }, [systemGrid, user]);
-  // the strip Settings lays under the top bar: a grid there frames itself below it
-  useEffect(() => {
-    setUi({ strip: systemGrid ? 52 : 0 });
-  }, [systemGrid]);
 
   // my role on this board: a viewer reads (the server drops their writes; edits snap back here)
   const role = boards.find((b) => b.id === board?.boardId)?.role ?? (user.role === "viewer" ? "viewer" : "member");
@@ -384,7 +345,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   useEffect(() => {
     if (!onGrid && board && !FLOWFORM) shareGridOffset(board, null);
   }, [onGrid, board]);
-  const away = !onGrid && !systemGrid;
+  const away = !onGrid;
   // ChatForm keeps the side menu as a rail of icons (state/ui.ts isRail): the floor is told before it paints
   const inChat = place.kind === "chat";
   const chatOnly = inChat && chatWindow;
@@ -434,7 +395,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
         </a>
       )}
       <MainWrap id="main-content" className="shell-main" tabIndex={-1}>
-        {!chatOnly && <GridViewport boardName={space?.name ?? (systemGrid === "plan" ? "The plan" : systemGrid === "design" ? "Design language" : undefined)} />}
+        {!chatOnly && <GridViewport boardName={space?.name} />}
         {onGrid && space?.kind === "page" && !ui.presenting && <PageCanvas space={space} />}
         {onGrid && space?.kind === "note" && !ui.presenting && <Suspense fallback={null}><NotePage space={space} onRename={(name) => void updateSpace(space.id, { name })} /></Suspense>}
         {onGrid && space && !isPageKind(space.kind) && ui.noteOpen?.board === space.id && !ui.presenting && <Suspense fallback={null}><GridNoteFull board={space.id} noteId={ui.noteOpen.note} gridName={space.name} /></Suspense>}
@@ -483,7 +444,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <RepoDrawer />
       {/* the call: its sound wherever you are; its tray grows out of the grid's bottom bar (GridViewport), else here */}
       <HuddleSound />
-      <HuddleTray docked={false} gridShows={onGrid || !!systemGrid} />
+      <HuddleTray docked={false} gridShows={onGrid} />
       <TeamSectionHost />
       {/* a recording goes on with the clipboard closed: a pill says so (capture/RecorderHost.tsx) */}
       {!FLOWFORM && <RecorderHost onOpen={() => setUi({ tool: "capture" })} />}

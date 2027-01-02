@@ -8,7 +8,7 @@
  *    that has since moved away keeps its card here: the same preview, and where it is now
  *    (GridLinkCard.tsx).
  *  - **Kanban** (`panel: "kanban"`): columns of cards moved between them. `source: "plan"` is
- *    Foundation's own plan (docs/plan.json), the board Settings → Plan shows.
+ *    Foundation's own plan (docs/plan.json), drawn whole.
  *  - **Design chapter** (`panel: "design"`): one chapter of the design language, live on its tokens.
  */
 

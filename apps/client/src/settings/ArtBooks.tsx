@@ -10,6 +10,7 @@ import { connectBook, disconnectBook, openArtGrid, readBooks, useArtBooks } from
 import { ErrorCard } from "../components/ErrorCard";
 import { useCapabilities } from "../lib/capabilities";
 import { getUi } from "../state/ui";
+import { Group } from "./SettingsSpace";
 
 const SAYS: Record<ArtBookState["state"], string> = { off: "Not connected", connecting: "Opening…", live: "Live", lost: "Not answering" };
 
@@ -23,17 +24,15 @@ export function ArtBooks() {
   }, [on]);
   if (!on || !books?.length) return err ? <ErrorCard message={err} /> : null;
   return (
-    <section className="art-books" aria-label="Art books">
-      <h2>Art books</h2>
-      <p className="design-lede">
-        The art being made for a game, live on a grid of its own: approve it, turn it down, leave a note or ask for a redraw, and it goes back into the game’s art book under your name. Nothing here starts a painting.
-      </p>
-      <div className="services-list">
-        {books.map((b) => (
-          <BookRow key={b.id} book={b} />
-        ))}
-      </div>
-    </section>
+    <Group
+      heading="Art books"
+      note="The art being made for a game, live on a grid of its own. Approve it, turn it down, leave a note or ask for a redraw, and it goes back into the game's art book under your name. Nothing here starts a painting."
+    >
+      {err && <ErrorCard message={err} />}
+      {books.map((b) => (
+        <BookRow key={b.id} book={b} />
+      ))}
+    </Group>
   );
 }
 

@@ -10,7 +10,7 @@
  * a tile opens them at its own part.
  *
  * On tokens only, so it wears the theme of the place it's in: white over the room on Today, ink on paper
- * on a grid. Shown by the Changes tool (shell/Tools.tsx) and in Settings → Releases.
+ * on a grid. Shown by the Changes tool (shell/Tools.tsx) and in Settings → Updates.
  */
 
 import "./release-page.css";
@@ -90,7 +90,7 @@ export function ReleaseBar({ outline }: { outline: ReleaseOutline }) {
 
 const things = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function ReleaseCard({ post, running, open = false, compact = false }: { post: ReleasePost; running?: boolean; open?: boolean; /** no cover or title: the page around it has them (Settings → Releases) */ compact?: boolean }) {
+export function ReleaseCard({ post, running, open = false, compact = false }: { post: ReleasePost; running?: boolean; open?: boolean; /** no cover or title: the page around it has them (Settings → Updates) */ compact?: boolean }) {
   const outline = useMemo(() => outlinePost(post.body), [post.body]);
   const html = useMemo(() => renderMarkdown(post.body), [post.body]);
   const [full, setFull] = useState(open);

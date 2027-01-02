@@ -55,6 +55,7 @@ import {
   type PostedAgent,
   type SectionDoc,
   type UserInfo,
+  PLAN_GRID,
 } from "@foundation/protocol";
 import { adoptChildGrid, createBoardRow, editBoard, getBoard, listBoards, moveLeftover, leftoverLinks } from "./boards.ts";
 import { moveCharacter } from "./characters.ts";
@@ -63,9 +64,11 @@ import { shareFileWith, shareLoopWith } from "./files.ts";
 import { HttpError } from "./http.ts";
 import { canSeeBoard } from "./members.ts";
 import { plural } from "./words.ts";
-import { SYSTEM_GRIDS } from "./systemgrids.ts";
 import { moveNoteFile } from "./medianotes.ts";
 import { moveCutFrom } from "./cuttools.ts";
+
+/** Foundation's own grids: the Plan grid (plangrid.ts), and two Settings laid out until 2026-12-31 (the plan as one kanban card, the design language by chapter), which a server may still hold */
+const SYSTEM_GRID_IDS: ReadonlySet<string> = new Set([PLAN_GRID.id, "foundation-plan", "foundation-design"]);
 
 /** panel kinds that stay on the grid they were made on (their engine, their sockets and their pipeline are that grid's) */
 const STAYS: Record<string, string> = { machine: "machine", huddle: "huddle", stage: "pipeline stage" };
@@ -103,7 +106,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
   const row = listBoards().find((b) => b.id === boardId);
   if (!row) throw new HttpError(404, "No such grid");
   if (row.kind !== "grid") throw new HttpError(400, row.kind === "deck" ? "A presentation's sections are its slides; they can't become grids" : "A web page has no sections");
-  if (Object.values(SYSTEM_GRIDS).some((g) => g.id === boardId)) throw new HttpError(400, "This grid is Foundation's own (it's laid out from Settings); its sections stay on it");
+  if (SYSTEM_GRID_IDS.has(boardId)) throw new HttpError(400, "This grid is Foundation's own; its sections stay on it");
   const from = getBoard(boardId).doc;
   const src = boardMaps(from);
   const sec = src.sections.get(sectionRef) ?? findSection(from, sectionRef);

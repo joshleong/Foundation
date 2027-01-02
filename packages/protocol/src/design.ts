@@ -1,7 +1,6 @@
 /**
- * The design language's chapters: the sections of the design grid (Settings → Design language), in order.
- * The server lays a section out for each (systemgrids.ts); the client draws each chapter's card from the
- * living reference (apps/client/src/design). Add a chapter here and it gets a section on a new design grid.
+ * The design language's chapters: the parts of the living reference (`#/design`, apps/client/src/design), in order.
+ * A design card on a grid draws one of them.
  */
 export const DESIGN_CHAPTERS = [
   { id: "foundations", name: "Foundations" },

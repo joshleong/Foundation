@@ -167,7 +167,7 @@ export function reconcile(): { added: number; moved: number } {
   return editBoard(PLAN_GRID.id, ORIGIN, (doc) => reconcileDoc(doc, plan));
 }
 
-/** Open the Plan grid (⌘K, Settings → Plan): made the first time, in step every time, and followed from then on */
+/** Open the Plan grid (⌘K): made the first time, in step every time, and followed from then on */
 export function openPlanGrid(): { id: string; made: boolean } {
   const made = !one("select id from boards where id = ?", PLAN_GRID.id);
   reconcile();

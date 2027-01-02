@@ -1,6 +1,6 @@
 # The app floorplan
 
-`apps/client/public/floorplan.html` is a map of Foundation's own code: every part, file and connection, named and described in plain words. The side pane opens it from **Release & plan → App floorplan** (served at `/floorplan.html`).
+`apps/client/public/floorplan.html` is a map of Foundation's own code: every part, file and connection, named and described in plain words. ⌘K opens it (**App floorplan**) (served at `/floorplan.html`).
 
 It was made with the floorplan plugin for Claude Code (`claude plugin marketplace add haydenschmitty/floorplan`, then `claude plugin install floorplan@floorplan`). It's a snapshot, so refresh it after a release:
 

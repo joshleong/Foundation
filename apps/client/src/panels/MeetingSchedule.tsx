@@ -286,7 +286,7 @@ export function MeetingSchedule({ board, portal, name, sample }: Props) {
           {!remote && !needsHost && !sentAt && !sending && shareable && <div className="meeting-actions meeting-foot">
             {confirm && <button className="f-pill" disabled={busy} onClick={() => { setMode("review"); setError(""); }}>Cancel</button>}
             {!confirm && <CalendarDownload draft={draft} link={link} disabled={busy || !!sample} />}
-            {!canSend && review.canConnect && <a className="f-pill is-accent" href="#/settings/general">Connect Google Calendar</a>}
+            {!canSend && review.canConnect && <a className="f-pill is-accent" href="#/settings/services">Connect Google Calendar</a>}
             {canSend && <button disabled={busy || !!sample} className="f-pill is-accent" onClick={() => confirm ? void send() : setMode("confirm")}>
               {busy ? "Creating event…" : guests ? (confirm ? "Confirm send to " + guests : "Send invitations") : (confirm ? "Confirm add" : "Add to my calendar")}
             </button>}

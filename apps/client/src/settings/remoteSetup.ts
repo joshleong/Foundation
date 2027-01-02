@@ -20,7 +20,7 @@ export const KVM_SETUP: SetupStep[] = [
 ];
 
 /** the line on a JetKVM card that points at this page */
-export const SETUP_POINTER = "Setting one up? The steps are in Settings → Remote.";
+export const SETUP_POINTER = "Setting one up? The steps are in Settings → Services → JetKVM.";
 
 /** the tailnet doors answer only at the server's computer (network.ts) */
 export const atServer = () => typeof window !== "undefined" && /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
