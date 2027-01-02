@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { inDesktopApp } from "../backend/native";
 import { openExternal } from "../utils/media";
 import { IconChevron, IconDownload } from "./Icons";
@@ -8,13 +8,16 @@ import { isNight, setNight } from "@foundation/ui";
 import { logout } from "../lib/api";
 import { goSettings } from "../lib/place";
 import { NightOrb } from "../shell/NightOrb";
+import { ChatProfile } from "./Gather";
 import { GatherMark } from "./GatherArt";
 import { CHAT_SERVER } from "./server";
 import { FORM_CHAT_SERVER } from "./serverLogic";
 import "./chatWindow.css";
 
-export function ChatBrand({ sample = false }: { sample?: boolean }) {
+/** ChatForm's mark and, under it, what the row no longer holds: your avatar and the server this is on (2026-12-31) */
+export function ChatBrand({ sample = false, me = null, server }: { sample?: boolean; me?: { id: string; name: string } | null; server?: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [avatar, setAvatar] = useState(false);
   const [copied, setCopied] = useState("");
   const team = CHAT_SERVER === FORM_CHAT_SERVER.origin;
   const hosted = !CHAT_SERVER && location.protocol === "https:" && !inDesktopApp();
@@ -41,6 +44,8 @@ export function ChatBrand({ sample = false }: { sample?: boolean }) {
           } catch { setCopied("Select the text above to copy it"); }
         }}>{copied || (hosted ? "Copy sign-in link" : "Copy instructions")}</button>}
         <div className="chat-pop-rule" />
+        {server && <div className="chat-appearance">On{server}</div>}
+        {me && <button type="button" className="chat-menu-item" aria-haspopup="dialog" data-chat-profile onClick={() => { setOpen(false); setAvatar(true); }}>Edit your avatar</button>}
         <div className="chat-appearance">Appearance<NightOrb onToggle={() => setNight(!isNight())} /></div>
         {nativeChat
           ? <button type="button" className="chat-menu-item" onClick={() => { setOpen(false); goSettings("general"); }}>Foundation settings</button>
@@ -50,17 +55,17 @@ export function ChatBrand({ sample = false }: { sample?: boolean }) {
           window.location.reload();
         }}>Sign out of Foundation and ChatForm</button>
       </Pop>}
+      <ChatProfile me={me} firstUse={chatWindow} open={avatar} onClose={() => setAvatar(false)} />
     </div>
   );
 }
 
 export function ChatWindowLink() {
-  const label = chatWindow ? "Open Foundation" : nativeChat ? "Open ChatForm in its own window" : "Open ChatForm in its own window to install it";
+  const label = chatWindow ? "Open Foundation" : nativeChat ? "Open as app, in its own window" : "Open as app: its own window, to install";
   const content = <>
     <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M8 4H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-4M10 10l7-7m-6 0h6v6" />
     </svg>
-    <span>{chatWindow ? "Foundation" : "Open as app"}</span>
   </>;
   if (nativeChat) return (
     <button type="button" className="chat-head-btn chat-window-link" data-tip={label} aria-label={label} data-chat-window

@@ -1,5 +1,5 @@
 /**
- * A channel's head, 52 tall over a hairline: its mark and name (16/600), the topic beside it in mist
+ * A channel's head, in ChatForm's one row (ChatForm.tsx; 52 tall over a hairline of its own on the Beta line): its mark and name (16/600), the topic beside it in mist
  * (press to change it, Enter keeps it), then at the right: the people (a count; pressed, who's in it,
  * with add and remove), the pinned messages, the star, how loudly it tells me (all · mentions · none), and
  * ⋯ (export as JSON or Markdown, leave, archive — which asks first).
@@ -13,10 +13,10 @@ import { channelMark } from "./Sidebar";
 import { PartyAvatar } from "./Avatar";
 import { Pop, PeoplePicker } from "./Pop";
 import { timeOf } from "./Message";
-import { IconBack, IconBell, IconSideList, IconDownload, IconFiles, IconMore, IconPeople, IconPin, IconStar } from "./Icons";
+import { IconBack, IconBell, IconSideList, IconDownload, IconFiles, IconMore, IconPeople, IconPin, IconSearch, IconStar } from "./Icons";
 import { ChannelFilesPanel } from "./ChannelFiles";
 import { isDirect } from "./logic";
-import { ChannelHuddleButton, ChannelHuddleDock } from "./HuddleCard";
+import { ChannelHuddleButton } from "./HuddleCard";
 import { ListenerSetting } from "./ListenerSetting";
 
 export interface ChannelHeadProps {
@@ -49,6 +49,8 @@ export interface ChannelHeadProps {
   /** a phone's head has no room for Star and the right panel's pin: they are rows in its More menu instead */
   compact?: boolean;
   onPinRight?(): void;
+  /** a phone's row has no room for search: it is a row in the More menu */
+  onSearch?(): void;
 }
 
 export function ChannelHead(p: ChannelHeadProps) {
@@ -64,7 +66,6 @@ export function ChannelHead(p: ChannelHeadProps) {
   const chooseListener = c.me && !c.origin && !c.archivedAt && (c.kind === "open" || c.kind === "private") ? p.onListener : undefined;
 
   return (
-    <>
     <header className="chat-head" data-channel-head={c.id}>
       {p.onUnfold && (
         <button type="button" className="chat-unfold" onClick={p.onUnfold} aria-label="Show the conversations" data-tip="Show the conversations" data-chat-unfold>
@@ -263,8 +264,14 @@ export function ChannelHead(p: ChannelHeadProps) {
               {chooseListener && (
                 <ListenerSetting key={c.id} name={c.me?.listener?.name} options={p.listenerOptions} onChange={chooseListener} />
               )}
-              {p.compact && ((c.me && p.onStar) || p.onPinRight) && (
+              {p.compact && ((c.me && p.onStar) || p.onPinRight || p.onSearch) && (
                 <>
+                  {p.onSearch && (
+                    <button type="button" className="chat-menu-item" onClick={() => (setPop(null), p.onSearch!())} data-head-menu="search">
+                      <IconSearch />
+                      Search messages
+                    </button>
+                  )}
                   {c.me && p.onStar && (
                     <button type="button" className="chat-menu-item" onClick={() => (setPop(null), p.onStar!(!c.me!.starred))} aria-pressed={c.me.starred} data-head-menu="star">
                       <IconStar on={c.me.starred} />
@@ -333,7 +340,5 @@ export function ChannelHead(p: ChannelHeadProps) {
         </AnimatePresence>
       </div>
     </header>
-    {!p.noHuddle && <ChannelHuddleDock channel={c} />}
-    </>
   );
 }

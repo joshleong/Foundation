@@ -26,6 +26,12 @@ The code is in `apps/server/src/cadfeed.ts` and the tools `add_cad` and `refresh
 - A timed refresh runs through `runTool` under the name of the person who set the card up (`feed.by`). So the role check (a viewer's card is never refreshed), the audit row and the board's activity are the same as for any call. Nothing on a timer starts a run of anything, spends money, or reaches an address nobody saved.
 - `feed` is written by the server alone.
 
+## What a card says of its parts (2026-12-31)
+
+`read_card` on a CAD card answers `parts`, the names its file gives its parts, and `rules`: for each checklist that names this card as its model, how each part stands now (`passes`, `fails` with the cells that fail it, or `not read yet`). They are worked out when asked, from the checklist and its table, and nothing is written. A file the reader may not open tells nothing. For a GLB the names are read from its index without drawing it.
+
+A picture made from a CAD card (Parts, then the camera) holds `picture`: the model's card, and for each part that showed, its name, the other names its bodies go by, its box and one spot on it, as shares of the picture. `read_card` on it answers the same `rules`, for the parts in it. The shape is `packages/protocol/src/cadparts.ts`, read as untrusted.
+
 ## What the app has to offer (PartForm / "Airform BOM")
 
 PartForm (`partform.apps.normallab.co`, the card named "Airform BOM") signs people in through OnShape, and its parts' geometry lives in OnShape. On 2026-11-25 it had no MCP endpoint and no public API. Its pages call its own server functions, and `/api/part-image`, `/api/documents/…` and `/api/part-references` sit behind its sign-in. So no agent can reach its STLs yet. What it needs, on the PartForm side:

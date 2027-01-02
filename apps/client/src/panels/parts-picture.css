@@ -1,0 +1,83 @@
+/* ---------- a picture that knows its parts (PartsPicture.tsx) ---------- */
+
+.parts-picture {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+/* exactly the picture's own place in the card, so a part's place is a share of it */
+.parts-picture-sheet {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--aspect));
+  aspect-ratio: var(--aspect);
+}
+.parts-picture [data-tone="fail"] { --tone: var(--color-bad); }
+.parts-picture [data-tone="open"] { --tone: var(--color-warn); }
+.parts-picture [data-tone="pass"] { --tone: var(--color-ok); }
+.parts-picture-place {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--tone, var(--color-pulse));
+  border-radius: var(--radius-paper);
+  background: color-mix(in srgb, var(--tone, var(--color-pulse)) 10%, transparent);
+  pointer-events: none;
+}
+/* a spot is there for the keyboard and for what fails; the rest show as they are pointed at */
+.parts-picture-spot {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.parts-picture-spot::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border: 2px solid var(--color-raise);
+  border-radius: 50%;
+  background: var(--tone, var(--color-pulse));
+  opacity: 0;
+  transition: opacity var(--dur-press) var(--ease-out-soft);
+}
+.parts-picture-spot:is([data-tone="fail"], .is-on, :focus-visible)::before {
+  opacity: 1;
+}
+.parts-picture-spot:focus-visible {
+  outline: var(--focus-ring);
+  border-radius: 50%;
+}
+.parts-picture-name,
+.parts-picture-sum {
+  position: absolute;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.25 var(--font-sans);
+  pointer-events: none;
+}
+.parts-picture-name {
+  z-index: var(--z-content);
+  width: max-content;
+  max-width: 200px;
+  translate: 14px 14px;
+}
+.parts-picture-name.is-left { translate: calc(-100% - 14px) 14px; }
+.parts-picture-name.is-up { translate: 14px calc(-100% - 14px); }
+.parts-picture-name.is-left.is-up { translate: calc(-100% - 14px) calc(-100% - 14px); }
+.parts-picture-name b { font-weight: 600; }
+.parts-picture-name span,
+.parts-picture-sum { color: color-mix(in srgb, var(--tone, var(--color-mist)) 78%, var(--color-frost)); }
+.parts-picture-sum {
+  inset: auto auto var(--space-3) var(--space-3);
+}

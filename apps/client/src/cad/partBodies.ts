@@ -11,6 +11,8 @@ export interface PartBody {
   mesh: THREE.Mesh;
   /** the keys it can stand for, nearest first */
   keys: string[];
+  /** its own name and its groups', nearest first */
+  names: string[];
   /** its box in the file's coordinates */
   box: THREE.Box3;
 }
@@ -27,7 +29,7 @@ export function bodiesOf(model: { object: THREE.Object3D }): PartBody[] {
     if (!m.geometry.getAttribute("normal")) m.geometry.computeVertexNormals();
     const names: string[] = [];
     for (let p: THREE.Object3D | null = m; p && p !== model.object.parent; p = p.parent) if (p.name) names.push(p.name);
-    out.push({ mesh: m, keys: bodyKeys(names), box: new THREE.Box3().setFromObject(m) });
+    out.push({ mesh: m, keys: bodyKeys(names), names, box: new THREE.Box3().setFromObject(m) });
   });
   return out;
 }

@@ -8,7 +8,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { CAD_NOTE_INKS, type CadNoteInk } from "@foundation/protocol";
-import { between, ease, HOME, moved, AXES, type AxisEnd, type Cam } from "./camera";
+import { between, ease, HOME, moved, AXES, type AxisEnd, type Cam, type Vec3 } from "./camera";
 import { clampCut, type Cut } from "./section";
 
 export interface CadView {
@@ -18,15 +18,30 @@ export interface CadView {
   cut: Cut | null;
   /** what is drawn on it is put away here */
   notesOff: boolean;
+  /** how far its parts are pulled from each other: 0 together … 1 (assembly.ts) */
+  apart: number;
+  /** the parts put away, by their keys */
+  hidden: readonly string[];
+  /** its parts are named down its sides */
+  labels: boolean;
+  /** its parts wear what the checklists that name it say of them (rules.ts) */
+  rules: boolean;
 }
 export type CadTool = "turn" | "pen" | "text" | "move" | "erase";
 export interface CadHand {
-  /** which tool's line shows in the tray: the cut's, the pen's, or neither (the part's facts) */
-  open: "cut" | "note" | null;
+  /** which tool's line shows in the tray: the cut's, the pen's, the parts', the measure's, or none of them */
+  open: "cut" | "note" | "parts" | "measure" | null;
   tool: CadTool;
   ink: CadNoteInk;
   /** the note picked with Move: its bar stands beside it */
   picked: string | null;
+  /** the part that is picked, and the one shown alone, by their keys */
+  part: string | null;
+  only: string | null;
+  /** it moves by itself: turning slowly, or playing the motion its file carries. Started by a press, never kept */
+  motion: "turn" | "play" | null;
+  /** the points being measured between: none, one or two, in the file's coordinates */
+  rule: readonly Vec3[];
 }
 
 const KEY = "foundation.cad-view.";
@@ -34,8 +49,8 @@ const views = new Map<string, CadView>();
 const hands = new Map<string, CadHand>();
 const viewFns = new Map<string, Set<() => void>>();
 const handFns = new Set<() => void>();
-const START: CadView = { cam: HOME, up: null, cut: null, notesOff: false };
-const IDLE: CadHand = { open: null, tool: "pen", ink: CAD_NOTE_INKS[0], picked: null };
+const START: CadView = { cam: HOME, up: null, cut: null, notesOff: false, apart: 0, hidden: [], labels: false, rules: false };
+const IDLE: CadHand = { open: null, tool: "pen", ink: CAD_NOTE_INKS[0], picked: null, part: null, only: null, motion: null, rule: [] };
 
 const isEnd = (v: unknown): v is AxisEnd => typeof v === "string" && /^[+-][xyz]$/.test(v);
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -44,11 +59,11 @@ const num = (v: unknown): v is number => typeof v === "number" && Number.isFinit
 export function parseView(raw: string | null): CadView {
   if (!raw) return START;
   try {
-    const v = JSON.parse(raw) as { cam?: Partial<Cam>; up?: unknown; cut?: Partial<Cut> | null; notesOff?: unknown };
+    const v = JSON.parse(raw) as { cam?: Partial<Cam>; up?: unknown; cut?: Partial<Cut> | null; notesOff?: unknown; apart?: unknown; hidden?: unknown; labels?: unknown; rules?: unknown };
     const cam = v.cam && (["yaw", "pitch", "zoom", "panX", "panY", "lens"] as const).every((k) => num(v.cam![k])) ? moved(v.cam as Cam, { lens: v.cam.lens! >= 0.5 ? 1 : 0 }) : HOME;
     const c = v.cut;
     const cut = c && (AXES as readonly unknown[]).includes(c.axis) && num(c.at) ? { axis: c.axis!, at: clampCut(c.at), flip: c.flip === true, fill: c.fill !== false } : null;
-    return { cam, up: isEnd(v.up) ? v.up : null, cut, notesOff: v.notesOff === true };
+    return { cam, up: isEnd(v.up) ? v.up : null, cut, notesOff: v.notesOff === true, apart: num(v.apart) ? Math.min(1, Math.max(0, v.apart)) : 0, hidden: Array.isArray(v.hidden) ? v.hidden.filter((k): k is string => typeof k === "string").slice(0, 400) : [], labels: v.labels === true, rules: v.rules === true };
   } catch {
     return START;
   }
@@ -98,7 +113,7 @@ export function onCadView(id: string, fn: () => void) {
   return () => void s.delete(fn);
 }
 /** one part of the view, for what renders (never the camera) */
-export function useCadView<K extends "up" | "cut" | "notesOff">(id: string, key: K): CadView[K] {
+export function useCadView<K extends Exclude<keyof CadView, "cam">>(id: string, key: K): CadView[K] {
   return useSyncExternalStore((fn) => onCadView(id, fn), () => cadView(id)[key]);
 }
 /** perspective (true) or parallel: the lens it is going to, so a glide renders once */
@@ -128,7 +143,24 @@ export function glideTo(id: string, to: Partial<Cam>) {
   };
   g.raf = requestAnimationFrame(tick);
 }
-export const gliding = (id: string) => glides.has(id);
+/** pull the parts apart, or put them together, in the time a glide takes (at once with reduced motion) */
+const pulls = new Map<string, number>();
+export function pullTo(id: string, to: number) {
+  cancelAnimationFrame(pulls.get(id) ?? 0);
+  pulls.delete(id);
+  const from = cadView(id).apart;
+  if (from === to) return;
+  if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return setCadView(id, { apart: to });
+  const t0 = performance.now();
+  const tick = () => {
+    const k = Math.min(1, (performance.now() - t0) / GLIDE_MS);
+    if (k < 1) pulls.set(id, requestAnimationFrame(tick));
+    else pulls.delete(id);
+    setCadView(id, { apart: k < 1 ? from + (to - from) * ease(k) : to });
+  };
+  pulls.set(id, requestAnimationFrame(tick));
+}
+export const gliding = (id: string) => glides.has(id) || pulls.has(id);
 /** where the part is going, or is */
 export const camGoal = (id: string) => glides.get(id)?.to ?? cadView(id).cam;
 export function stopGlide(id: string) {

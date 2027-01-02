@@ -1591,6 +1591,20 @@
   background: var(--color-pulse-dim);
   color: var(--color-pulse);
 }
+/* what's waiting rides the icon's shoulder, ringed by the floor so it reads over the lines */
+.rail-btn {
+  position: relative;
+}
+.rail-btn > .pane-badge {
+  position: absolute;
+  top: 1px;
+  left: calc(50% + 3px);
+  min-width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0 4px;
+  box-shadow: 0 0 0 2px var(--color-void);
+}
 .rail-rule {
   flex: none;
   width: 20px;

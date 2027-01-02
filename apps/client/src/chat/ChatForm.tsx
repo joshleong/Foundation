@@ -1,7 +1,8 @@
 /**
  * ChatForm, a place inside Foundation (`#/chat/<tab>/<rest>`; lib/place.ts): the top bar and the side menu
- * stay, and the open paper holds ChatForm. Under the top bar, a strip like Settings': **ChatForm**, the
- * tabs (Chat · Agents · Inbox · Huddles) and a search field at its right. docs/chatform.md §3.
+ * stay, and the open paper holds ChatForm. Under the top bar, one row: **ChatForm**, the tabs (Chat · Agents ·
+ * Inbox · Huddles), the open conversation's head (drawn into the row from the Chat tab), then search and Open as
+ * app as icons. The Beta line keeps the head on a row of its own. docs/chatform.md §3.
  *
  * The Chat tab is wired here: the sidebar, the channel's head, the timeline and its composer, the thread
  * pane, the views (browse, threads, search) and the dialogs. Everything it draws is a presentational
@@ -17,6 +18,7 @@
  */
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
 import { inDesktopApp } from "../backend/native";
 import { FLOWFORM } from "../backend/line";
@@ -79,6 +81,7 @@ import { chatTotals, layoutTimeline, parseRest, restOf, type ChatRest } from "./
 import { Sidebar } from "./Sidebar";
 import { setListFolded, usePins } from "./pins";
 import { ChannelHead } from "./ChannelHead";
+import { ChannelHuddleDock } from "./HuddleCard";
 import { Timeline } from "./Timeline";
 import { Composer, type ComposerHandle } from "./Composer";
 import { ThreadPane } from "./Thread";
@@ -86,7 +89,6 @@ import { NewChannelDialog, NewDirectDialog, QuickSwitcher } from "./Dialogs";
 import { BrowseView, ChannelIntro, MentionsView, SavedView, SearchView, ThreadsView, type ThreadRow } from "./Views";
 import { SERVER } from "../lib/api";
 import { chatWindow, nativeChatWindow } from "./window";
-import { ChatProfile } from "./Gather";
 import { NotificationBell } from "./Bell";
 import { ServerSwitch } from "../server/ServerSwitch";
 import { ChatBrand, ChatWindowLink, InstallChat } from "./ChatWindow";
@@ -131,9 +133,15 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
   // a corner card is a row under the strip on a phone: over the list, and never in the way of a conversation
   const reading = ui.size === "compact" && place.tab === "chat" && !!(route.channel || route.view);
   const [q, setQ] = useState(route.view === "search" ? route.q : "");
+  // search is its icon until it's asked for; while its results are on screen the field stays, holding what was asked
+  const [searchOpen, setSearchOpen] = useState(route.view === "search");
   useEffect(() => {
+    setSearchOpen(route.view === "search");
     if (route.view === "search") setQ(route.q);
+    else if (!FLOWFORM) setQ("");
   }, [route.view, route.q]);
+  // where the Chat tab draws the open conversation's head: in this row
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => startChat({ id: user.id, name: user.name }), [user]);
 
@@ -141,11 +149,14 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (nativeChatWindow && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f" && !e.shiftKey && !e.altKey) {
-        const search = document.querySelector<HTMLInputElement>("input[data-chat-search]");
-        if (search) {
+        const field = document.querySelector<HTMLInputElement>("input[data-chat-search]");
+        if (field) {
           e.preventDefault();
-          search.focus();
-          search.select();
+          field.focus();
+          field.select();
+        } else if (document.querySelector("[data-chat-search-open]")) {
+          e.preventDefault();
+          setSearchOpen(true);
         }
         return;
       }
@@ -168,7 +179,7 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
   return (
     <div className="chatform" style={{ left: insets.left, right: insets.right, top: chatWindow ? 0 : TOP_BAR }} data-chat-tab={place.tab}>
       <header className={FLOWFORM ? "chat-strip" : "chat-strip has-window"}>
-        {FLOWFORM ? <h1><ChatMark size={18} />ChatForm</h1> : <ChatBrand />}
+        {FLOWFORM ? <h1><ChatMark size={18} />ChatForm</h1> : <ChatBrand me={s.me} server={s.status === "signin" ? undefined : s.remote ? <ChatServerNote /> : chatWindow ? undefined : <ServerNote />} />}
         <nav className="settings-tabs chat-tabs" aria-label="ChatForm">
           {(s.remote ? (["chat"] as const) : CHAT_TABS).map((t) => (
             <a key={t} href={`#/chat/${t}`} className={`settings-tab${place.tab === t ? " is-current" : ""}`} aria-current={place.tab === t ? "page" : undefined} data-chat-tab-link={t} onClick={t === "chat" ? () => setListFolded(false) : undefined}>
@@ -185,13 +196,21 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
               }}>Meetings{!embedMeeting && " ↗"}</a>
           )}
         </nav>
-        <span className="chat-head-gap" />
+        {FLOWFORM ? <span className="chat-head-gap" /> : <div className="chat-strip-slot" ref={setHeadSlot} />}
         {s.status !== "signin" && <>
-          {chatCan(s.remote, s.features, "search") ? (
+          {!FLOWFORM && !searchOpen ? (
+            <button type="button" className="chat-head-btn chat-search-btn" onClick={() => setSearchOpen(true)} disabled={!chatCan(s.remote, s.features, "search")} aria-label="Search messages" data-tip={chatCan(s.remote, s.features, "search") ? "Search messages" : "Searching messages: to be implemented"} data-chat-search-open>
+              <IconSearch />
+            </button>
+          ) : chatCan(s.remote, s.features, "search") ? (
             <label className="chat-strip-search">
               <IconSearch />
               <input
+                autoFocus={!FLOWFORM && route.view !== "search"}
                 value={q}
+                onBlur={() => {
+                  if (!q.trim() && route.view !== "search") setSearchOpen(false);
+                }}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => {
                   e.stopPropagation();
@@ -199,6 +218,7 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
                   if (e.key === "Escape") {
                     setQ("");
                     (e.target as HTMLInputElement).blur();
+                    if (route.view !== "search") setSearchOpen(false);
                   }
                 }}
                 placeholder="Search messages"
@@ -206,7 +226,7 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
                 data-chat-search
               />
               {q && (
-                <button type="button" className="chat-strip-clear" onClick={() => setQ("")} aria-label="Clear search">
+                <button type="button" className="chat-strip-clear" onClick={() => (setQ(""), !FLOWFORM && route.view !== "search" && setSearchOpen(false))} aria-label="Clear search">
                   <IconClose size={12} />
                 </button>
               )}
@@ -219,18 +239,17 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
               </label>
             </GrayOut>
           )}
-          {s.remote ? <ChatServerNote /> : chatWindow ? <ServerSwitch where="bar" /> : <ServerNote />}
+          {FLOWFORM ? (s.remote ? <ChatServerNote /> : <ServerNote />) : chatWindow && !s.remote && <ServerSwitch where="bar" />}
         </>}
         {!FLOWFORM && <div className="chat-window-actions">
           <ChatWindowLink />
           {chatWindow && !nativeChatWindow && <InstallChat />}
           {chatWindow && s.status !== "signin" && <NotificationBell />}
-          <ChatProfile me={s.me} firstUse={chatWindow} />
         </div>}
       </header>
       <div className="chat-body">
         {place.tab === "chat" || s.remote ? (
-          <ChatTabView user={user} s={s} route={route} />
+          <ChatTabView user={user} s={s} route={route} headSlot={headSlot} onSearch={() => setSearchOpen(true)} />
         ) : (
           <Suspense fallback={<div className="chat-tab-empty" />}>
             {place.tab === "agents" ? <AgentsTab user={user} rest={place.rest} /> : place.tab === "inbox" ? <InboxTab user={user} rest={place.rest} /> : <HuddlesTab user={user} rest={place.rest} />}
@@ -276,7 +295,7 @@ async function startWith(ids: string[]) {
   return createChannel({ kind: "agent", agent: { name: agents[0], ...(lead ? { via: lead.via } : {}) }, members: [...people, ...agents.slice(1).map((a) => `agent:${a}`)] });
 }
 
-function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: ChatState; route: ChatRest }) {
+function ChatTabView({ user: foundationUser, s, route, headSlot, onSearch }: { user: UserInfo; s: ChatState; route: ChatRest; headSlot: HTMLElement | null; onSearch(): void }) {
   // on a chat server, who I am (my id, my role) is that server's account, not Foundation's
   const user: UserInfo = useMemo(() => (s.remote && s.account ? { ...foundationUser, ...s.account } : foundationUser), [s.remote, s.account, foundationUser]);
   const can = useCallback((what: ChatFeature) => chatCan(s.remote, s.features, what), [s.remote, s.features]);
@@ -569,6 +588,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
 
   const noFiles = can("files") ? undefined : `${CHAT_SERVER_NAME || "This chat server"} doesn't take files yet.`;
   let main: React.ReactNode;
+  let head: React.ReactNode = null;
   if (s.status === "unavailable") {
     main = (
       <div className="chat-tab-empty">
@@ -624,6 +644,34 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
       </div>
     );
   } else {
+    head = (
+      <ChannelHead
+        channel={channel}
+        meId={meId}
+        people={s.people}
+        online={s.online}
+        pinned={pinned}
+        canAdmin={user.role === "admin" || channel.createdBy === user.id}
+        onTopic={can("topics") && (channel.me || channel.kind === "open") ? (topic) => void updateChannel(channel.id, { topic }).catch(fail) : undefined}
+        onStar={can("star") ? (on) => void updateChannel(channel.id, { starred: on }).catch(fail) : undefined}
+        onNotify={can("notify") ? (n) => void updateChannel(channel.id, { notify: n }).catch(fail) : undefined}
+        onListener={!FLOWFORM && !s.remote && !viewer && can("agents") ? listener => updateChannel(channel.id, { listener }) : undefined}
+        onMembers={can("members") && channel.me ? (add, remove) => void changeMembers(channel.id, add, remove).catch(fail) : undefined}
+        noHuddle={!can("huddles")}
+        noPins={!can("pins")}
+        noFiles={!can("files-list")}
+        onWantMembers={() => void refreshChannel(channel.id)}
+        onJump={(m) => go({ channel: channel.id, at: m.seq })}
+        onExport={can("export") ? (f) => void exportChannel(channel.id, f).catch(fail) : undefined}
+        onLeave={writes ? () => void leaveChannel(channel.id).catch(fail) : undefined}
+        onArchive={can("archive") ? () => void archiveChannel(channel.id).then(() => toast(`#${channel.name} is archived`), fail) : undefined}
+        onJoin={!viewer && writes ? () => void joinChannel(channel.id).catch(fail) : undefined}
+        onUnfold={folded ? unfold : undefined}
+        compact={compact}
+        onSearch={!FLOWFORM && compact && can("search") ? onSearch : undefined}
+        onPinRight={compact && !s.remote ? () => pinRight(channel.id, CHAT_SERVER) : undefined}
+      />
+    );
     main = (
       <div
         className="chat-main"
@@ -637,31 +685,8 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
           composer.current?.addFiles([...e.dataTransfer.files]);
         }}
       >
-        <ChannelHead
-          channel={channel}
-          meId={meId}
-          people={s.people}
-          online={s.online}
-          pinned={pinned}
-          canAdmin={user.role === "admin" || channel.createdBy === user.id}
-          onTopic={can("topics") && (channel.me || channel.kind === "open") ? (topic) => void updateChannel(channel.id, { topic }).catch(fail) : undefined}
-          onStar={can("star") ? (on) => void updateChannel(channel.id, { starred: on }).catch(fail) : undefined}
-          onNotify={can("notify") ? (n) => void updateChannel(channel.id, { notify: n }).catch(fail) : undefined}
-          onListener={!FLOWFORM && !s.remote && !viewer && can("agents") ? listener => updateChannel(channel.id, { listener }) : undefined}
-          onMembers={can("members") && channel.me ? (add, remove) => void changeMembers(channel.id, add, remove).catch(fail) : undefined}
-          noHuddle={!can("huddles")}
-          noPins={!can("pins")}
-          noFiles={!can("files-list")}
-          onWantMembers={() => void refreshChannel(channel.id)}
-          onJump={(m) => go({ channel: channel.id, at: m.seq })}
-          onExport={can("export") ? (f) => void exportChannel(channel.id, f).catch(fail) : undefined}
-          onLeave={writes ? () => void leaveChannel(channel.id).catch(fail) : undefined}
-          onArchive={can("archive") ? () => void archiveChannel(channel.id).then(() => toast(`#${channel.name} is archived`), fail) : undefined}
-          onJoin={!viewer && writes ? () => void joinChannel(channel.id).catch(fail) : undefined}
-          onUnfold={folded ? unfold : undefined}
-          compact={compact}
-          onPinRight={compact && !s.remote ? () => pinRight(channel.id, CHAT_SERVER) : undefined}
-        />
+        {FLOWFORM && head}
+        {can("huddles") && <ChannelHuddleDock channel={channel} />}
         {s.status === "offline" && (
           <div className="chat-offline" role="status">
             Offline · {s.why}
@@ -739,6 +764,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
         </button>
       )}
       {!listOnly && main}
+      {!FLOWFORM && !listOnly && head && headSlot && createPortal(head, headSlot)}
       <AnimatePresence>
         {route.thread && channel && !listOnly && (
           <ThreadPane

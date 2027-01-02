@@ -3165,6 +3165,12 @@
   padding: 0 4px;
   font-size: var(--text-11);
   pointer-events: none;
+  box-shadow: 0 0 0 2px var(--color-void);
+}
+/* a channel's unread is ink on the icon: quiet grey on grey went unseen (2026-12-31); blue stays for what's for me */
+.chat-sidebar.is-icons .chat-count:not(.is-accent) {
+  background: var(--color-frost);
+  color: var(--color-void);
 }
 /* unread with no count (a channel that only tells of mentions): a dot */
 .chat-sidebar.is-icons .chat-side-row.is-unread:not(:has(.chat-count))::after {

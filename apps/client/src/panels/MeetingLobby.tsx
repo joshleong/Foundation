@@ -1,6 +1,9 @@
 import { nameStep } from "../lib/farDetail";
 import { lineup, ROOM, type Lineup } from "./lineup";
 import { arrange, ringFits, RING_ROOM } from "./ring";
+import { APART, frameOf } from "./everyone";
+import { LastHuddleSheet } from "./LastHuddle";
+import type { LastHuddle } from "./heldHuddle";
 import { useActiveBoard } from "../shell/Presence";
 import { useSpareFaces } from "./useSpareFaces";
 import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
@@ -12,9 +15,10 @@ import { useMeetingCouncil } from "./useMeetingCouncil";
 import { agentActivity, PRESENCE, type Presence } from "./meetingActivity";
 import { usePanel } from "../state/store";
 import { workSection } from "./meetingCouncil";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { HuddlePeople, useInvite, type TrayInvite } from "../shell/HuddleTray";
 import { STANDING, TogetherSeat, type Standing } from "./Together";
+import { useRollOut } from "./useRollOut";
 import { usePaperColor } from "../lib/cardPaper";
 import { FLOWFORM } from "../backend/line";
 import { inDesktopApp } from "../backend/native";
@@ -140,6 +144,7 @@ function InviteList({ invite, agents, start }: Offer & { start?: (agent: QuickAg
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
   useDismiss(open, () => setOpen(false), group, trigger);
+  useRollOut(open, () => setOpen(false), group);
   const people = invite?.rows ?? [];
   if (!people.length && !agents.length) return null;
   const mark = (p: Presence | undefined) => p && <i className="together-dot" data-presence={p} aria-hidden />;
@@ -182,8 +187,8 @@ const agentKey = (a: QuickAgent) => JSON.stringify([a.council?.place, a.council?
 
 /**
  * You, then the people and agents who could join, standing together (panels/Together.tsx); a press on one invites
- * them. Six stand at first (more on a tall card, which has them round its edges: panels/ring.ts); Show all brings the
- * rest, with a field to find one by name.
+ * them. Six stand at first (more on a tall card, which has them round its edges: panels/ring.ts). The icon at the end
+ * of the row brings everyone, in one row that scrolls sideways, with a field to find one by name.
  */
 function InviteLine({ me, invite, agents, start, local }: { me: string; invite?: TrayInvite; agents: Agent[]; start?: (agent: QuickAgent) => void; local?: boolean }) {
   const effect = local ? "Starts the local model on this computer. Your requests can add cards here." :
@@ -202,18 +207,34 @@ function InviteLine({ me, invite, agents, start, local }: { me: string; invite?:
   const room = ringFits(width, height) ? RING_ROOM : ROOM;
   const stood = useRef(room);
   if (stood.current !== room) { stood.current = room; was.current = null; }
-  const row = lineup(was.current, people.map(p => p.id), agents.map(agentKey), room);
-  const settled = useSettled(row.people.length + ":" + row.agents.length);
-  useEffect(() => { if (settled) was.current = row; });
+  const stands = lineup(was.current, people.map(p => p.id), agents.map(agentKey), room);
+  const settled = useSettled(stands.people.length + ":" + stands.agents.length);
+  useEffect(() => { if (settled) was.current = stands; });
   const standing = <T,>(all: T[], ids: string[], id: (t: T) => string) => ids.flatMap(i => all.find(t => id(t) === i) ?? []);
-  const visiblePeople = term ? people.filter(matches) : expanded ? people : standing(people, row.people, p => p.id);
-  const visibleAgents = term ? agents.filter(matches) : expanded ? agents : standing(agents, row.agents, agentKey);
+  const visiblePeople = term ? people.filter(matches) : expanded ? people : standing(people, stands.people, p => p.id);
+  const visibleAgents = term ? agents.filter(matches) : expanded ? agents : standing(agents, stands.agents, agentKey);
   const count = visiblePeople.length + visibleAgents.length;
-  const ring = arrange(count + 1, width, height, RING_TOP);
+  const all = expanded || !!term;
+  const ring = all ? { kind: "row" as const } : arrange(count + 1, width, height, RING_TOP);
+  const line = useEveryone(all, count + 1);
   const spares = useSpareFaces(agents.map(a => a.name), agents.some(a => !a.face));
-  return <div className="meeting-suggestions" ref={box} data-settled={settled || undefined}>
+  const row = <HuddlePeople me={me} label="Suggested people" more={visibleAgents.length} frame={all ? line.frame : undefined} ring={ring}
+    invite={invite ? { ...invite, rows: visiblePeople } : null}>
+    {visibleAgents.map(({ council, name, detail, face, active, action, home }, i) =>
+      <TogetherSeat agent standing="invite" name={name} key={agentKey({ name, council })} spot={ring.kind === "ring" ? ring.spots[i + 1] : undefined}
+        figure={<CouncilSilhouette character={face ?? spares[name]} />}
+        press={{
+          label: "Start muted to invite " + name,
+          tip: "Add " + name + " · " + (home || detail) + " · Join with mic and camera off" + (council ? " · " + effect : ""),
+          description: [detail, action].filter(Boolean).join(" · "),
+          onPress: () => start?.({ name, council }),
+          data: { "data-meeting-suggestion": name, "data-active": active ? "" : undefined },
+        }} />)}
+  </HuddlePeople>;
+  const seats = { "--seats": count + 1 } as CSSProperties;
+  return <div className="meeting-suggestions" ref={box} data-settled={settled || undefined} style={seats}>
     {total > room && <div className="meeting-suggestions-foot" data-far-rest>
-      {(expanded || term) && <div className="meeting-invite-search">
+      {all && <div className="meeting-invite-search">
         <IconSearch />
         <input ref={search} type="text" aria-label="Find a suggestion" placeholder="Find by name"
           value={query} onChange={e => setQuery(e.target.value)}
@@ -223,26 +244,18 @@ function InviteLine({ me, invite, agents, start, local }: { me: string; invite?:
         {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); search.current?.focus(); }}><IconClose /></button>}
       </div>}
       {term && !count && <p role="status" className="meeting-no-match">No matching suggestions</p>}
-      {!term && <button type="button" className="huddle-link" aria-expanded={expanded}
-        onClick={() => expand(!expanded)}>{expanded ? "Show fewer" : "Show all " + total}</button>}
+      <button type="button" className="meeting-act meeting-everyone-key" aria-expanded={all} aria-label={all ? "Show fewer" : "Show all " + total}
+        data-tip={all ? "Show fewer" : "Everyone you can invite · " + total} onClick={() => { setQuery(""); expand(!all); }}>
+        {all ? <IconClose /> : <MeetingGlyph name="people" />}
+      </button>
     </div>}
-    <HuddlePeople me={me} label="Suggested people" more={visibleAgents.length} wrap={count > ONE_ROW} ring={ring}
-      invite={invite ? { ...invite, rows: visiblePeople } : null}>
-      {visibleAgents.map(({ council, name, detail, face, active, action, home }, i) =>
-        <TogetherSeat agent standing="invite" name={name} key={agentKey({ name, council })} spot={ring.kind === "ring" ? ring.spots[i + 1] : undefined}
-          figure={<CouncilSilhouette character={face ?? spares[name]} />}
-          press={{
-            label: "Start muted to invite " + name,
-            tip: "Add " + name + " · " + (home || detail) + " · Join with mic and camera off" + (council ? " · " + effect : ""),
-            description: [detail, action].filter(Boolean).join(" · "),
-            onPress: () => start?.({ name, council }),
-            data: { "data-meeting-suggestion": name, "data-active": active ? "" : undefined },
-          }} />)}
-    </HuddlePeople>
+    {all ? <div ref={line.el} className="meeting-everyone wheel-own" data-everyone>{row}</div> : row}
   </div>;
 }
 
-export function MeetingLobby({ previous, council, start, place, invite, name, me, sample, privateRoom, invitation, liveOnly, capture }: {
+export function MeetingLobby({ previous, council, start, place, invite, name, me, sample, privateRoom, invitation, liveOnly, capture, last }: {
+  /** the huddle held here before this one, under the name */
+  last?: ReactNode;
   capture?: { media: boolean; change: (on: boolean) => void };
   liveOnly?: boolean;
   start?: (agent: QuickAgent) => void;
@@ -278,6 +291,7 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
         {/* the name holds its place at its own size; what is read is drawn over it and grows as the card is drawn smaller */}
         <strong className="meeting-title" data-name={name}><span className="huddle-grown" data-ink-kept>{name}</span></strong>
         {invitation}
+        {last}
       </div>
       <InviteLine me={me} {...offer} start={start} local={liveOnly} />
     </div>
@@ -301,10 +315,45 @@ function useSettled(key: string) {
   return settled;
 }
 
-/** what the ring leaves clear at the top: the card's icon and actions, and "Show all" under them */
+/**
+ * The long row, as it is scrolled: which seats are in the frame, and how wide each is. A wheel over it turns the row, so
+ * nobody needs a sideways one; at either end the wheel is the grid's again.
+ */
+function useEveryone(on: boolean, count: number) {
+  const el = useRef<HTMLDivElement>(null);
+  const [frame, set] = useState({ from: 0, to: 12, pitch: 0 });
+  useLayoutEffect(() => {
+    const box = el.current;
+    if (!on || !box) return;
+    const read = () => {
+      const row = box.querySelector(".together");
+      const pitch = row ? parseFloat(getComputedStyle(row).getPropertyValue("--stand-w")) * APART : 0;
+      const next = { ...frameOf(box.scrollLeft, box.clientWidth, pitch, count), pitch };
+      set((was) => was.from === next.from && was.to === next.to && was.pitch === next.pitch ? was : next);
+    };
+    const turn = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const by = e.deltaMode ? e.deltaY * 32 : e.deltaY, end = box.scrollWidth - box.clientWidth;
+      e.preventDefault();
+      if (by < 0 ? box.scrollLeft <= 0 : box.scrollLeft >= end - 1) return;
+      box.scrollLeft += by;
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(box);
+    box.addEventListener("scroll", read, { passive: true });
+    box.addEventListener("wheel", turn, { passive: false });
+    return () => {
+      ro.disconnect();
+      box.removeEventListener("scroll", read);
+      box.removeEventListener("wheel", turn);
+    };
+  }, [on, count]);
+  return { el, frame };
+}
+
+/** what the ring leaves clear at the top: the card's icon and actions, and the key to everyone under them */
 const RING_TOP = 176;
-/** past this many they stand on more than one line */
-const ONE_ROW = 14;
 
 type Setup = {
   devices: DeviceChoiceOnJoin;
@@ -337,6 +386,7 @@ export function JoinControls({ devices, change, liveOnly, privateRoom, access, s
   const trigger = useRef<HTMLButtonElement>(null);
   const group = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), group, trigger);
+  useRollOut(open, () => setOpen(false), group);
 
   return <div className="meeting-devices" role="group" aria-label="Devices when joining">
     <div className="huddle-ctl-anchor" ref={group}>
@@ -391,6 +441,15 @@ export function FarLobbySpecimen() {
   </div>;
 }
 
+/** `#/design`: a card somebody met on before, with the last huddle as a sheet under its name */
+export function LastLobbySpecimen() {
+  return <LobbySpecimen last={{ id: "sample", at: 0, ms: 24 * 60_000, people: ["Ada Lovelace", "Kai Moreno", "Ivo Sato"], lines: 42, before: 2, said: [
+    { speaker: "Kai Moreno", text: "The brazed joint held at 60 bar. I would keep the wall at 0.8 and move the port.", agent: false },
+    { speaker: "Sage", text: "Moving the port by 6 mm clears the bracket. It is on the connections table.", agent: true },
+    { speaker: "Ada Lovelace", text: "Good. Let’s look at the headers on Thursday.", agent: false },
+  ] }} />;
+}
+
 /** `#/design`: a tall card with many people, who stand round its edges */
 export function RingSpecimen() {
   return <LobbySpecimen many />;
@@ -399,17 +458,18 @@ export function RingSpecimen() {
 const CROWD: [name: string, presence: Presence][] = [["Kai Moreno", "here"], ["Ivo Sato", "online"], ["Lea Okafor", "here"], ["Noa Berg", "offline"], ["Tom Reyes", "online"],
   ["Mira Chen", "offline"], ["Zoe Grove", "here"], ["Sol Adeyemi", "offline"], ["Jun Park", "unknown"], ["Ana Ruiz", "offline"], ["Max Weber", "online"], ["Isla Quinn", "offline"]];
 
-export function LobbySpecimen({ far, many }: { far?: boolean; many?: boolean }) {
+export function LobbySpecimen({ far, many, last }: { far?: boolean; many?: boolean; last?: LastHuddle }) {
   const [media, setMedia] = useState(false);
   const [devices, change] = useState<DeviceChoiceOnJoin>({ mic: false, cam: true });
   const [invited, setInvited] = useState<Record<string, Standing>>({ 1: "accepted" });
   const name = "Airform design review";
-  return <div className={"meeting-stack-sample " + (far ? "is-far" : many ? "is-ring-sample" : "meeting-example-lobby")}>
+  return <div className={"meeting-stack-sample " + (far ? "is-far" : many ? "is-ring-sample" : last ? "is-last-sample" : "meeting-example-lobby")}>
     <div className="huddle-body meeting-room meeting-stack">
       <MeetingLobby name={name} me="Ada Lovelace" sample capture={{ media, change: setMedia }}
+        last={last && <LastHuddleSheet last={last} when="Mon 14 Dec, 10:30" long="24 min" open={() => {}} />}
         previous={() => {}} council={() => {}} liveOnly invite={{
           presence: id => CROWD[+id][1],
-          rows: many ? CROWD.map(([name, presence], i) => ({ id: String(i), name, kind: "person", detail: "in ChatForm", active: presence === "here" || presence === "online" })) :
+          rows: many || last ? CROWD.map(([name, presence], i) => ({ id: String(i), name, kind: "person", detail: "in ChatForm", active: presence === "here" || presence === "online" })) :
             ["Kai Moreno", "Ivo Sato", "Lea Okafor"].map((name, i) =>
             ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "On this Grid"][i],
               active: i === 2, zone: i === 2 ? "UTC+2" : undefined })),

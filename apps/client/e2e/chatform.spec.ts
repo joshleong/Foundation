@@ -182,6 +182,7 @@ test("two people: a post, the badge, live, a thread, a reaction, an edit, a pict
   // search: the strip's field finds Ada's edited words; a result opens them in place, flashed
   // (results come by relevance, bm25 since 131b06f4: with the whole suite's messages in #general another of Ada's with
   // "Thursday" in it, chatform-share.spec.ts's, is the shorter and comes first, so the edited words are asked for whole)
+  await kai.page.locator("[data-chat-search-open]").click();
   await kai.page.locator("[data-chat-search]").fill('from:ada "thursday night"');
   await kai.page.locator("[data-chat-search]").press("Enter");
   const hit = kai.page.locator("[data-search-hit]").first();

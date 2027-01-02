@@ -113,7 +113,10 @@ test("localhost opts into team chat and opens Meetings with the same ChatForm ac
     }
   }
 
+  // who this is, and on which server, is in the brand's menu
+  await page.getByRole("button", { name: "ChatForm team and account" }).click();
   await expect(page.locator("[data-chat-server-note]")).toContainText(user.name);
+  await page.keyboard.press("Escape");
   await expect(page.getByText("Nothing to read yet")).toBeVisible();
   const meetings = page.getByRole("navigation", { name: "ChatForm" }).getByRole("link", { name: /Meetings/ });
   await expect(meetings).toHaveAttribute("href", origin + room);

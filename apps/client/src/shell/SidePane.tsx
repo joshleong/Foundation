@@ -46,6 +46,8 @@ import { LOCAL_GRID_ID } from "@foundation/protocol";
 import { LocalRowDot } from "../panels/LocalView";
 import { isNight, setNight } from "@foundation/ui";
 import { SideChats } from "../chat/SideChats";
+import { useChat } from "../chat/model";
+import { chatTotals, totalsWords } from "../chat/logic";
 import { openChatsBeside, usePins } from "../chat/pins";
 import { FLOWFORM } from "../backend/line";
 import { HereStack } from "./HereStack";
@@ -94,6 +96,7 @@ function SortGlyph() {
 }
 
 /** the menu's five lists, in the order they stand: All Grids first (2026-12-04) */
+const NOTHING = { mentions: 0, direct: 0, total: 0 };
 const VIEWS = ["all", "recent", "notes", "tables", "sessions", "chats"] as const;
 const VIEW_NAME: Record<UiState["spacesView"], string> = { all: "All Grids", recent: "Recent", notes: "Notes", tables: "Tables", chats: "Chats", sessions: "Sessions" };
 /** the pill holds the two ways grids are listed; the other three lists open from its last segment (2026-12-05,
@@ -195,6 +198,9 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   }, [reading]);
   /** what is on each grid (its notes and its sheets), under its row in All Grids; read while All Grids shows */
   const rail = isRail(ui);
+  // what's waiting for me in ChatForm, on the rail's Chats icon
+  const chats = useChat().channels;
+  const waiting = useMemo(() => (FLOWFORM || !rail ? NOTHING : chatTotals(Object.values(chats))), [chats, rail]);
   const allLive = ui.pane && !rail && ui.spacesView === "all";
   const onGridNow = place.kind === "grid" ? current : "";
   const notesOn = useGridNotes(allLive);
@@ -722,21 +728,22 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           pane on the left that can be un-collapsed"): un-collapse at its top, then each list (pressing one opens the
           menu on it), Settings and you at its foot */}
       {rail && (
-        <motion.aside key="rail" className={`side-pane side-rail floor-pane${FLOWFORM ? "" : " is-marked"}`} style={{ width: RAIL_W }} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={paneSpring} aria-label="Foundation menu, as icons" data-side-rail>
+        <motion.aside key="rail" className={`side-pane side-rail floor-pane${FLOWFORM ? "" : " is-marked"}`} style={{ width: RAIL_W }} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={paneSpring} aria-label="Foundation menu, as icons" data-side-rail data-tip-rail={FLOWFORM ? undefined : ""}>
           <button type="button" className="rail-btn" onClick={() => setUi({ chatRail: false, pane: true, paneView: "spaces" })} aria-label="Open the side menu" aria-expanded={false} data-tip="Open the side menu" data-rail-open>
             <RailGlyph out />
           </button>
           <span className="rail-rule" aria-hidden />
           {VIEWS.map((v) => (
-            <button key={v} type="button" className={`rail-btn${v === "chats" && held ? " is-over" : ""}`} onClick={() => setUi({ chatRail: false, pane: true, paneView: "spaces", spacesView: v })} aria-label={VIEW_NAME[v]} data-tip={VIEW_NAME[v]} data-rail-view={v}>
+            <button key={v} type="button" className={`rail-btn${v === "chats" && held ? " is-over" : ""}`} onClick={() => setUi({ chatRail: false, pane: true, paneView: "spaces", spacesView: v })} aria-label={v === "chats" && waiting.total ? `Chats · ${totalsWords(waiting)}` : VIEW_NAME[v]} data-tip={v === "chats" && waiting.total ? `Chats · ${totalsWords(waiting)}` : VIEW_NAME[v]} data-rail-view={v}>
               {viewGlyph(v)}
+              {v === "chats" && waiting.total > 0 && <span className="pane-badge" aria-hidden>{waiting.total > 99 ? "99+" : waiting.total}</span>}
             </button>
           ))}
           <span className="rail-gap" />
           <button type="button" className="rail-btn" onClick={() => goSettings()} aria-label="Settings" data-tip="Settings" data-place="settings">
             <SunGlyph />
           </button>
-          <span className="me-avatar rail-me" style={{ background: user.color }} title={user.name} data-tip={user.name}>
+          <span className="me-avatar rail-me" style={{ background: user.color }} title={FLOWFORM ? user.name : undefined} data-tip={user.name}>
             {initials(user.name)}
           </span>
         </motion.aside>

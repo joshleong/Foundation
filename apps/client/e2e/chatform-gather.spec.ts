@@ -54,6 +54,7 @@ test("ChatForm opens in its own window, shares a draft and returns to a card in 
   await page.reload();
   await expect(field(page)).toHaveValue("Have a look at the new inlet");
   await expect(page.locator("[data-gather-save]")).toHaveCount(0);
+  await page.getByRole("button", { name: "ChatForm team and account" }).click();
   await page.locator("[data-chat-profile]").click();
   await expect(page.locator('[data-gather-detail="glasses"]')).toHaveAttribute("aria-pressed", "true");
   await page.locator("[data-gather-skip]").click();

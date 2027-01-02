@@ -137,9 +137,12 @@
   pointer-events: none;
 }
 .meeting-state { right: var(--space-3); }
-.meeting-lobby ~ .meeting-state { right: auto; left: calc(var(--space-3) + var(--h-pill)); }
-.meeting-stack-sample .meeting-lobby ~ .meeting-state { left: var(--space-4); }
-.meeting-head { z-index: var(--z-tools); right: var(--space-2); left: calc(3 * var(--h-bar)); justify-content: flex-end; }
+/* before a call the card's top line stands in from its edges by as much on every side */
+.meeting-lobby ~ .meeting-state { right: auto; left: calc(var(--space-5) + var(--h-pill)); }
+.meeting-stack-sample .meeting-lobby ~ .meeting-state { left: var(--space-5); }
+.meeting-head { z-index: var(--z-tools); margin-top: var(--space-4); right: var(--space-5); left: calc(3 * var(--h-bar)); justify-content: flex-end; }
+.meeting-lobby ~ .meeting-state { margin-top: var(--space-4); }
+.frame-card:has(.meeting-lobby) > .frame-header > .huddle-mark { margin: var(--space-5) 0 0 var(--space-3); transition: opacity var(--dur-land) var(--ease-out-soft); }
 :is(.meeting-state, .meeting-head) :is(a, button, label, [data-tip], .meeting-invite-list) { pointer-events: auto; }
 
 .meeting-footbar {
@@ -430,6 +433,9 @@
   transition: opacity var(--dur-land) var(--ease-out-soft), visibility var(--dur-land);
 }
 [data-far] .frame-card:not(.is-expanded-file, :fullscreen) .meeting-stack:has(> :is(.meeting-lobby, .huddle-stage)):not(:has(:focus-visible)),
+/* a quiet one rests as soon as its words are drawn small (ink/look.ts HAND_OVER, 62 %): its people and its name, seen
+   from above (2026-12-31, Josh). A phone's grid is always that small, and its one button has to be there */
+:root:not([data-floor="compact"]) .frame-card:not(.is-expanded-file, :fullscreen) [data-inked] > .meeting-stack:has(> .meeting-lobby):not(:has(:focus-visible)),
 .huddle-far-sample .meeting-stack {
   & [data-far-rest] {
     opacity: 0;
@@ -452,6 +458,8 @@
   }
   & .huddle-far-name { opacity: 1; }
 }
+:root:not([data-floor="compact"]) .frame-card:not(.is-expanded-file, :fullscreen):has([data-inked] > .meeting-stack > .meeting-lobby) > .frame-header > .huddle-mark,
+[data-far] .frame-card:not(.is-expanded-file, :fullscreen) > .frame-header > .huddle-mark { opacity: 0; }
 .huddle-grown {
   font-size: min(calc(var(--title-size) * var(--far-k)), max(var(--title-size), 10cqh));
 }

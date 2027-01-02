@@ -59,6 +59,10 @@ import {
   TEXT_FX,
   TEXT_SET,
   TEXT_VOICES,
+  CAD_SUBTITLE_CHARS,
+  bodyKeys,
+  partKey,
+  partsPictureFrom,
   type TextVoice,
   TEXT_PX,
   TEXT_PX_MAX,
@@ -130,7 +134,8 @@ import { vectorTools } from "./vectortools.ts";
 import { chartTools } from "./charttools.ts";
 import { formToolTools } from "./formtooltools.ts";
 import { reviewTools } from "./reviews.ts";
-import { checklistTools } from "./checklists.ts";
+import { checklistTools, rulesOnModel } from "./checklists.ts";
+import { partNamesForFile } from "./cad.ts";
 import { cityTools } from "./cities.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
@@ -423,9 +428,30 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
   editBoard(ctx.boardId, "agent", (doc) => (logActivity(doc, { who: ctx.actor, role: "agent", text, objectId, ...(forWhom ? { for: forWhom } : {}) }), noteWorker(doc, { id: agentWorkerId(ctx.actor), name: ctx.actor, kind: "agent", ...(forWhom ? { for: forWhom } : {}) })));
 }
 
+/** what an agent reading a CAD card, or a picture made of one, is told of its parts (cad.ts, checklists.ts `rulesOnModel`) */
+async function partsRead(ctx: ToolCtx, o: { id: string; name?: string } & Record<string, unknown>) {
+  const picture = partsPictureFrom(o.picture);
+  if (picture) {
+    const keys = new Set(picture.parts.flatMap((p) => bodyKeys([p.name, ...(p.also ?? [])])));
+    const rules = rulesOnModel(ctx.boardId, picture.model).map((r) => ({ ...r, parts: r.parts.filter((p) => keys.has(partKey(p.part))) }));
+    return { picture, ...(rules.length ? { rules } : {}) };
+  }
+  if (typeof o.fileId !== "string") return {};
+  let parts: string[] = [];
+  try {
+    // the card names its file, and any editor can write the card: only a file this person may open is read
+    requireFileVisible(ctx.userId, o.fileId);
+    parts = await partNamesForFile(o.fileId);
+  } catch {
+    /* not theirs to open, or gone: its card is all there is to say */
+  }
+  const rules = rulesOnModel(ctx.boardId, o.id);
+  return { ...(parts.length ? { parts } : {}), ...(rules.length ? { rules } : {}) };
+}
+
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; chart?: PanelDoc["chart"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"]; art?: PanelDoc["art"] },
+  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; subtitle?: string; w?: number; h?: number; logic?: PanelDoc["logic"]; chart?: PanelDoc["chart"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"]; art?: PanelDoc["art"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -447,6 +473,7 @@ export function addPanel(
       repo: p.repo ? (parseRepo(p.repo) ?? p.repo) : undefined,
       mcp: p.mcp,
       text: p.text,
+      subtitle: p.subtitle,
       ports: (p.ports ?? []).map((pt) => ({ ...pt, id: pt.id ?? uid("port") })),
       logic: p.logic,
       chart: p.chart,
@@ -499,9 +526,9 @@ export const TOOLS: BoardTool[] = [
   }),
   def({
     name: "read_card",
-    description: "Read one card in full: a note's whole markdown, every cell of a table, or a panel's fields. A table comes as `cells` (by \"column,row\" from 0, as typed, so a formula is its text) and, where it has formulas, `values`: what each formula comes to now (a number, text, or the error a person sees, such as #REF), computed here from the board as it stands. read_board shows only the first line of each; use this before summarizing, copying or rewriting a card.",
+    description: "Read one card in full: a note's whole markdown, every cell of a table, or a panel's fields. A table comes as `cells` (by \"column,row\" from 0, as typed, so a formula is its text) and, where it has formulas, `values`: what each formula comes to now (a number, text, or the error a person sees, such as #REF), computed here from the board as it stands. read_board shows only the first line of each; use this before summarizing, copying or rewriting a card. A CAD card also comes with `parts` (the names its GLB or STEP file gives them) and `rules`: for each checklist that shows its parts in this model, how every part stands and what it fails, now. A picture made of a CAD card comes with which parts show in it, where (0 to 1 of the picture), and the same rules on them.",
     schema: z.object({ id: z.string() }),
-    run: (ctx, { id }) => {
+    run: async (ctx, { id }) => {
       const doc = getBoard(ctx.boardId).doc;
       const o = boardMaps(doc).objects.get(id) as ({ id: string; kind: string; name?: string; text?: string; sectionId?: string } & Record<string, unknown>) | undefined;
       if (!o) throw new HttpError(404, `No card ${id} on this board`);
@@ -515,7 +542,7 @@ export const TOOLS: BoardTool[] = [
       if (o.kind === "media") return readMediaCard(o as unknown as MediaDoc, noteLeftBy(ctx.boardId, id));
       // what people drew on a CAD card's model: the words, and how many strokes there are (their points say nothing to a reader)
       const drawn = cadNotesOf(doc, id);
-      return { ...o, ...(o.panel === "chart" ? { shows: describeChart(doc, o as Pick<PanelDoc, "chart">) } : {}), ...(drawn.length ? { drawnOnIt: { words: drawn.filter((n) => n.kind === "text").map((n) => ({ text: n.text, by: n.by, at: n.points })), strokes: drawn.filter((n) => n.kind === "ink").length } } : {}) };
+      return { ...o, ...(o.panel === "file" ? await partsRead(ctx, o) : {}), ...(o.panel === "chart" ? { shows: describeChart(doc, o as Pick<PanelDoc, "chart">) } : {}), ...(drawn.length ? { drawnOnIt: { words: drawn.filter((n) => n.kind === "text").map((n) => ({ text: n.text, by: n.by, at: n.points })), strokes: drawn.filter((n) => n.kind === "ink").length } } : {}) };
     },
   }),
   def({
@@ -776,10 +803,11 @@ export const TOOLS: BoardTool[] = [
   }),
   def({
     name: "update_card",
-    description: "Change a card: rename, move to another section, edit a note's markdown, or a panel's url/repo/mcp/text/status.",
+    description: "Change a card: rename, move to another section, edit a note's markdown, or a panel's url/repo/mcp/text/status. A CAD card's subtitle is the line under its title (empty: none).",
     schema: z.object({
       id: z.string(),
       name: z.string().optional(),
+      subtitle: z.string().trim().max(CAD_SUBTITLE_CHARS).optional(),
       section: z.string().optional(),
       markdown: z.string().optional(),
       url: z.string().optional(),
@@ -802,6 +830,8 @@ export const TOOLS: BoardTool[] = [
         const sec = section ? cardSection(doc, section) : null;
         const next = { ...(sec && sec.id !== o.sectionId ? putInSection(m, [o], sec.id)[0] : o) } as Record<string, unknown>;
         for (const [k, v] of Object.entries(patch)) if (v !== undefined) next[k] = v;
+        if (patch.subtitle !== undefined && !(o.kind === "panel" && o.panel === "file")) throw new HttpError(400, "only a file's card has a subtitle");
+        if (patch.subtitle === "") delete next.subtitle;
         if (sec) next.float = false;
         if (markdown !== undefined && o.kind === "note" && o.ref) throw new HttpError(400, `This card shows the note page “${o.ref}”: write its words with update_card on that board (board "${o.ref}", id "${NOTE_BODY}")`);
         const isText = o.kind === "note" && !!(o as NoteDoc).line;
@@ -1303,6 +1333,7 @@ export const TOOLS: BoardTool[] = [
       "Put a 3D CAD card on the grid that draws a model (STL, OBJ, GLB, STEP, IGES). Either give file_id (a file already in this grid's files, e.g. one call_app_tool kept), or give from: { panel, tool, args } to take the model from an app card's MCP tool (one that answers with the file): the card is then wired to that app (its `cad` port into the card's `model` port) and is asked again while the wire is there, so when the app's part changes the model does. A person can cut the wire (the card keeps its last model) or copy the card elsewhere. One card per part; give each a name (the part's). section: where it goes (default: the app card's section, beside it).",
     schema: z.object({
       name: z.string().min(1).max(120),
+      subtitle: z.string().trim().max(CAD_SUBTITLE_CHARS).optional().describe("a line under the title: what the model is, e.g. 'Axial fan, 300 mm, for the outdoor unit'"),
       file_id: z.string().optional(),
       from: z.object({ panel: z.string(), tool: z.string(), args: z.record(z.any()).default({}) }).optional(),
       label: z.string().max(120).optional().describe("what the card stands for in the app, e.g. 'Fan hub, rev C'"),
@@ -1334,7 +1365,7 @@ export const TOOLS: BoardTool[] = [
         label ??= String(i.from!.args.name ?? i.from!.args.part ?? i.from!.args.id ?? "") || undefined;
       }
       const section = i.section ?? (app ? boardMaps(doc).sections.get(app.sectionId)?.name : undefined);
-      const card = addPanel(ctx, { section, panel: "file", name: i.name, fileId: file.id, mime: file.mime, w: 420, h: 360 });
+      const card = addPanel(ctx, { section, panel: "file", name: i.name, ...(i.subtitle ? { subtitle: i.subtitle } : {}), fileId: file.id, mime: file.mime, w: 420, h: 360 });
       if (app) {
         const feed: CadFeed = { app: app.id, appName: app.name, tool: i.from!.tool, args: i.from!.args, ...(label ? { label } : {}), sha: file.sha256, checkedAt: Date.now(), changedAt: Date.now(), state: "ok", by: ctx.userId };
         editBoard(ctx.boardId, "agent", (d) => {

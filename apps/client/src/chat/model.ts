@@ -301,7 +301,8 @@ async function loadList(): Promise<boolean> {
   try {
     const r = await api<{ channels: ChatChannelView[]; people: ChatParty[]; agents: ChatAgentRef[]; online: string[] }>("/api/chat");
     const channels: Record<string, ChatChannelView> = {};
-    for (const c of r.channels) channels[c.id] = c;
+    // what landed while the list was on its way is newer than the list
+    for (const c of r.channels) channels[c.id] = (state.channels[c.id]?.lastSeq ?? 0) > c.lastSeq ? state.channels[c.id] : c;
     set({ channels, people: r.people ?? [], agents: r.agents ?? [], online: r.online ?? [], loaded: true, why: state.status === "unavailable" ? "" : state.why });
     if (state.status === "unavailable") set({ status: "connecting" });
     return true;
@@ -641,9 +642,11 @@ export function refreshList() {
 
 const enc = encodeURIComponent;
 
-export async function refreshChannel(id: string): Promise<ChatChannelView | null> {
+export async function refreshChannel(id: string, again = true): Promise<ChatChannelView | null> {
   try {
     const { channel } = await api<{ channel: ChatChannelView }>(`/api/chat/channels/${enc(id)}`);
+    // a message landed while this was on its way: written over what's held, it would read as nothing waiting. Asked once more
+    if (again && channel.lastSeq < (state.channels[id]?.lastSeq ?? 0)) return refreshChannel(id, false);
     set((s) => ({ channels: { ...s.channels, [id]: withUnread({ ...s.channels[id], ...channel }) } }));
     return channel;
   } catch {

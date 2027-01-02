@@ -33,6 +33,7 @@ import { MODEL_EXT } from "../cad/model";
 import { setCadFacts, useCadLook } from "../cad/look";
 import { CAD, TABULAR, TEXTY, csvShape, fileOf, setCsvShape } from "./fileCard";
 import { FileTray } from "./FileTray";
+import { PartsPicture } from "./PartsPicture";
 import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from "react";
 import { CardButton } from "../components/CardChrome";
 import type { MenuItem } from "../components/ContextMenu";
@@ -42,7 +43,7 @@ import { drawnScaleOf } from "./scaledMouse";
 import { ObjectFrame } from "../components/ObjectFrame";
 import { beginConnect, beginDetach, beginGather, usePortLayout } from "../shell/AgentLayer";
 import { landingsOf, toneOf } from "../shell/ports";
-import { CHARACTER_TYPE, pageInBrowser, pageLoopFrom, VISION_NATIVE } from "@foundation/protocol";
+import { CHARACTER_TYPE, pageInBrowser, pageLoopFrom, partsPictureFrom, VISION_NATIVE } from "@foundation/protocol";
 import { api, fetchFile, uploadFile } from "../lib/api";
 import { fileLink, useFileSrc } from "../lib/fileSrc";
 import { ProgressiveImage } from "../components/ProgressiveImage";
@@ -83,7 +84,8 @@ import { FactoryTwinBody, RELOAD_FRAMES, TWIN_CONNECTOR } from "./FactoryTwinVie
 
 /**
  * Panels that are words (a connector's numbers, a list, a conversation): drawn too small to read, their name stands
- * over their top edge (lib/farDetail.ts). A panel that is a picture, a page or a screen keeps its whole face.
+ * over their top edge on Foundation Beta (lib/farDetail.ts); on Foundation every card keeps the name row it has, at
+ * its own size (2026-12-31, Josh: "keep them stable to that level of zoom"). A panel that is a picture, a page or a screen keeps its whole face.
  */
 const WORD_PANELS = new Set<string>(["node", "chart", "connector", "checklist", "chat", "tool", "slack", "review", "plancard", "local", "kanban", "crew", "ask"]);
 
@@ -327,7 +329,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       chrome={panel.panel === "vector" ? "icons" : undefined}
       bodyClass={`panel-body panel-${panel.panel}`}
       // a city keeps its picture and is still called by its name from far off, as on a map
-      farName={WORD_PANELS.has(panel.panel) || panel.panel === "city"}
+      farName={(FLOWFORM && WORD_PANELS.has(panel.panel)) || panel.panel === "city"}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}${panel.panel === "city" ? " is-landed" : ""}${panel.panel === "vector" ? " media-card is-clear has-pill" : ""}`}
       // a model's tools are what it is selected for: out with it, folded by its button. Its whole bar drags it, so
       // the marks at the head of it, which do nothing of their own, are left off
@@ -837,6 +839,7 @@ function FilePreview({ panel, paper }: { panel: PanelMeta; paper?: PaperChoice }
   const presigned = useFlowformSrc(room && panel.fileId ? assetSrc(room, panel.fileId) : null);
   const url = room && panel.fileId ? presigned : file.url;
   const look = useCadLook(panel.id);
+  const picture = useMemo(() => partsPictureFrom(panel.picture), [panel.picture]);
   const [text, setText] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const live = useOnScreen(host, 0.2);
@@ -878,7 +881,14 @@ function FilePreview({ panel, paper }: { panel: PanelMeta; paper?: PaperChoice }
           <span>Uploading {name}…</span>
         </div>
       ) : mime.startsWith("image/") ? (
-        <ProgressiveImage src={url} alt={name} targetWidth={512} enabled={live || seenLive} fit="contain" />
+        picture ? (
+          // made of a CAD card: it knows its parts (cad/picture.ts)
+          <PartsPicture doc={picture}>
+            <ProgressiveImage src={url} alt={name} targetWidth={1024} enabled={live || seenLive} fit="contain" />
+          </PartsPicture>
+        ) : (
+          <ProgressiveImage src={url} alt={name} targetWidth={512} enabled={live || seenLive} fit="contain" />
+        )
       ) : mime.startsWith("video/") ? (
         <video src={shown} muted loop playsInline controls preload="metadata" />
       ) : mime === "application/pdf" ? (

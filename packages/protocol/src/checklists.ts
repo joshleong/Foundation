@@ -477,6 +477,21 @@ export function partsLit(items: readonly CheckItem[], run: ChecklistRun, arrived
 }
 
 /**
+ * What several checklists that name one model say of its parts together, by `partKey`: a part at the worst any of them
+ * puts it, with everything it fails.
+ */
+export function modelRules(lists: ReadonlyArray<{ items: readonly CheckItem[]; arrived: { columns: string[]; rows: CheckRow[] } | null; by: string }>): Map<string, LitPart> {
+  const out = new Map<string, LitPart>();
+  for (const l of lists)
+    for (const [key, p] of partsLit(l.items, runChecklist(l.items, l.arrived), l.arrived, l.by, null)) {
+      const had = out.get(key);
+      if (!had) out.set(key, p);
+      else out.set(key, { ...had, tone: WORST[p.tone] > WORST[had.tone] ? p.tone : had.tone, fails: [...new Set([...had.fails, ...p.fails])] });
+    }
+  return out;
+}
+
+/**
  * The part keys a body in the model can stand for: its own name and the names of the groups it sits in, each also
  * without the tail a glTF writer adds to make repeated names unique ("05501-10386_2", "PF-1002.001"). Nearest first.
  */

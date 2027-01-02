@@ -5,6 +5,7 @@ import { fileLink } from "../lib/fileSrc";
 import { boardTool } from "../lib/collectionDrag";
 import { askAgent, toast, useUi } from "../state/ui";
 import { useCadFacts, type CadFacts } from "../cad/look";
+import { cadTitle } from "../cad/CadTitle";
 import { CadPaperPicker, type PaperChoice } from "../cad/CadPaper";
 import { isFed } from "../cad/CadFeedStrip";
 import { CadLine, DownloadGlyph, FeedTool, FileGlyph, Pill, RowsGlyph, SparkGlyph, WireGlyph } from "../cad/CadTools";
@@ -56,7 +57,7 @@ export function FileTray({ panel, paper }: { panel: PanelMeta; paper?: PaperChoi
   return (
     <div className="file-tray" role="toolbar" aria-label={model ? "CAD tools" : "File tools"} data-file-tray={model ? "model" : table ? "table" : "file"} onPointerDown={(e) => e.stopPropagation()}>
       {model ? (
-        <CadLine card={panel.id} facts={facts} paper={paper}>{actions}</CadLine>
+        <CadLine card={panel.id} name={cadTitle(panel.name)} facts={facts} paper={paper}>{actions}</CadLine>
       ) : (
         <div className="tray-line tray-tools">
           {actions}

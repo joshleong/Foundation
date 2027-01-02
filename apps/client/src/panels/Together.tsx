@@ -152,7 +152,7 @@ export function TogetherSeat({ name, look, figure, on, label, standing, word, ag
     ...(spot ? { "--at-x": spot.x + "px", "--at-y": spot.y + "px", "--turn": spot.turn.toFixed(1) } : {}),
   } as CSSProperties;
   const body = <>
-    <span className="together-tag" data-far-rest>
+    <span className="together-tag" data-far-rest data-ink-kept>
       {standing && <span key={standing + (word ?? "")} className={"together-word" + (kept ? " is-kept" : "")} data-back={press?.back ? "Un-invite" : undefined}><span>{word ?? STANDING[standing]}</span></span>}
       {presence && <i className="together-dot" aria-hidden />}
       <span className="together-name">{label ?? firstName(name)}</span>
@@ -174,9 +174,9 @@ export function TogetherSeat({ name, look, figure, on, label, standing, word, ag
   );
 }
 
-/** the row they stand in: `count` seats share its width, `size` fixes one figure's width, `wrap` lets a long row take a
- *  second line, and `ring` stands them round the edges of what holds them (panels/ring.ts) */
-export function Together({ children, label, size, count, wrap, ring }: { children: ReactNode; label: string; size?: string; count?: number; wrap?: boolean; ring?: Arrangement }) {
+/** the row they stand in: `count` seats share its width, `size` fixes one figure's width, `line` keeps every figure
+ *  its size and lets a long row run on, to be scrolled, and `ring` stands them round the edges of what holds them (panels/ring.ts) */
+export function Together({ children, label, size, count, line, ring }: { children: ReactNode; label: string; size?: string; count?: number; line?: boolean; ring?: Arrangement }) {
   const round = ring?.kind === "ring" ? ring : undefined;
   const style = { ...(round ? { "--stand-w": round.size.toFixed(1) + "px" } : size ? { "--stand-w": size } : {}), ...(count ? { "--fig-n": count } : {}) } as CSSProperties;
   const row = useRef<HTMLDivElement>(null);
@@ -197,7 +197,7 @@ export function Together({ children, label, size, count, wrap, ring }: { childre
     });
   };
   const over = (e: PointerEvent) => { if (e.pointerType === "mouse") look(e.clientX, e.clientY); };
-  return <div ref={row} className={"together" + (round ? " is-ring" : wrap ? " is-wrap" : "")} role="group" aria-label={label} style={style}
+  return <div ref={row} className={"together" + (round ? " is-ring" : line ? " is-line" : "")} role="group" aria-label={label} style={style}
     onPointerMove={over} onPointerLeave={() => look(null)}>{children}</div>;
 }
 

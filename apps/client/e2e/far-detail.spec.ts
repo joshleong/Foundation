@@ -52,31 +52,25 @@ for (const browserName of ["webkit", "chromium"] as const) {
         expect(far.drawn, "every table is drawn from its marks (src/ink)").toBe(far.sheets);
         expect(far.nameOnScreen, "a section's name still reads (px on screen)").toBeGreaterThan(7);
         expect(far.chips, "wire chips rest").toBe(0);
-        // a panel of words: its name over its top edge, its words drawn by their size
+        // a panel of words keeps its own name row, and its words are drawn by their size
+        await expect(page.locator(".section-card .panel-inner:visible:not([data-inked])"), "every panel is handed over, one a frame").toHaveCount(0, { timeout: 30_000 });
         const panel = await page.evaluate(() => {
-          const name = document.querySelector<HTMLElement>(".panel-card > .far-name");
           const inner = [...document.querySelectorAll<HTMLElement>(".section-card .panel-inner")].filter((p) => p.offsetWidth);
-          return { name: name ? getComputedStyle(name).display : "none", text: name?.textContent ?? "", panels: inner.length, drawn: inner.filter((p) => p.dataset.inked === "words" && p.nextElementSibling?.matches("canvas.ink.is-words[data-shown]")).length };
+          return { panels: inner.length, drawn: inner.filter((p) => p.dataset.inked === "words" && p.nextElementSibling?.matches("canvas.ink.is-words[data-shown]")).length };
         });
-        expect(panel.name, "a logic panel shows its name").toBe("block");
-        expect(panel.text.length).toBeGreaterThan(0);
         expect(panel.panels).toBeGreaterThan(0);
         expect(panel.drawn, "every panel's words are drawn from their marks").toBe(panel.panels);
-        // a name is drawn at its section's step: the number reaches a table's name and a panel's
+        // no name is drawn larger over a card, whatever it is (2026-12-31): its own row is there, at its own size
         const names = await page.evaluate(() =>
-          [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")].flatMap((sec) => {
-            // the step's size (lib/farDetail.ts nameScale)
-            const k = Math.round(4 ** (Number(sec.dataset.farK ?? 0) / 24) * 100) / 100;
-            const px = (el: Element, pseudo?: string) => parseFloat(getComputedStyle(el, pseudo).fontSize) / k;
-            return [
-              ...[...sec.querySelectorAll(".table-anchor:not(.is-pinned) .table-header[data-far-name]")].map((e) => ({ of: "table", k, px: px(e, "::after") })),
-              ...[...sec.querySelectorAll(".frame-card > .far-name")].map((e) => ({ of: "panel", k, px: px(e) })),
-            ];
-          }),
+          [...document.querySelectorAll<HTMLElement>(".section-card[data-far] :is(.table-anchor:not(.is-pinned) .table-header, .frame-card:not(.is-bare, .is-landed) > .frame-header)")].map((row) => ({
+            of: row.matches(".table-header") ? "table" : "card",
+            over: row.matches(".table-header") ? getComputedStyle(row, "::after").content : row.parentElement!.querySelector(":scope > .far-name") ? "a label" : "none",
+            px: parseFloat(getComputedStyle(row.querySelector(".table-name, .frame-title")!).fontSize),
+            shown: getComputedStyle(row).opacity === "1",
+          })),
         );
-        expect(new Set(names.map((n) => n.of)).size, "tables and panels both wear names").toBe(2);
-        expect(names.some((n) => n.k > 1), "drawn larger than written").toBe(true);
-        for (const n of names) expect(n.px, `${n.of}, ${n.k} times its size`).toBeCloseTo(13, 1);
+        expect(names.length, "tables, notes and panels were looked at").toBeGreaterThan(5);
+        for (const n of names) expect(n, "a card's name row is the card's, at the size it has up close").toEqual({ of: n.of, over: "none", px: 14, shown: true });
         // the mark is paint only: with it taken off, nothing has moved or changed size
         const worst = await page.evaluate((before) => {
           const secs = [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")];
@@ -156,11 +150,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     await demo.scrollIntoViewIfNeeded();
     await demo.screenshot({ path: `${SHOTS}/design-${colorScheme}.png` });
     const header = demo.locator(".table-header");
-    const name = await header.evaluate(el => getComputedStyle(el, "::after").content);
-    expect(name).not.toBe("none");
-    await header.hover();
-    expect(await header.evaluate(el => getComputedStyle(el, "::after").content)).toBe(name);
-    await header.evaluate(el => el.closest(".table-card")!.classList.add("ctx-active"));
     expect(await header.evaluate(el => getComputedStyle(el, "::after").content)).toBe("none");
     const panel = demo.locator(".panel-card");
     await panel.evaluate(el => {
@@ -168,14 +157,12 @@ for (const colorScheme of ["light", "dark"] as const) {
       el.querySelector(".panel-inner")!.append(field);
       field.focus();
     });
-    await expect(panel.locator(".far-name")).toBeHidden();
+    await expect(panel.locator(".far-name")).toHaveCount(0);
     const field = panel.locator("input");
     await expect(field).toBeFocused();
     expect(await field.evaluate(el => getComputedStyle(el).webkitTextFillColor)).not.toBe("rgba(0, 0, 0, 0)");
     await field.blur();
-    await expect(panel.locator(".far-name")).toBeVisible();
     await panel.evaluate(el => el.requestFullscreen());
-    await expect(panel.locator(".far-name")).toBeHidden();
     await expect(panel.locator(".panel-inner")).not.toHaveAttribute("data-inked");
     await page.evaluate(() => document.exitFullscreen());
     await context.close();
@@ -183,7 +170,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`a note drawn small is carried by its label, and picked, by its name row (${colorScheme})`, async ({ browser }) => {
+  test(`a note drawn small is carried, and picked, by its own name row (${colorScheme})`, async ({ browser }) => {
     const { context, page } = await person(browser, "Ada Far", `ada-far-carry-${colorScheme}@normal.dev`, "company", { colorScheme, deviceScaleFactor: 2 });
     const grid = ((await (await context.request.post(`${CLIENT}/api/boards`, { data: { name: `Far carry ${Date.now().toString(36)}` } })).json()) as { id: string }).id;
     const tool = async (name: string, data: object) => (await (await context.request.post(`${CLIENT}/api/boards/${grid}/tools/${name}`, { data })).json()).result as { id: string };
@@ -208,7 +195,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     };
     const note = (n: number) => {
       const slot = sec.locator(".obj-slot:has(.note-card)", { hasText: `Brief ${n}` });
-      return { slot, row: slot.locator(".frame-card > .frame-header"), label: slot.locator(".frame-card > .far-name") };
+      return { slot, row: slot.locator(".frame-card > .frame-header") };
     };
     const carry = async (from: { x: number; y: number }) => {
       await page.mouse.move(from.x, from.y);
@@ -221,30 +208,28 @@ for (const colorScheme of ["light", "dark"] as const) {
       await settle(page, 600);
     };
 
-    // at rest the label says its name; picked, a note wears no label: its own row is drawn, with its grip
+    // at rest and picked it has the row it has up close, with nothing over it
     await small();
     const picked = note(2);
-    await expect(picked.label).toBeVisible();
-    await expect(picked.row).toHaveCSS("opacity", "0");
+    await expect(sec.locator(".far-name")).toHaveCount(0);
+    await expect(picked.row).toHaveCSS("opacity", "1");
     await sec.screenshot({ path: `${SHOTS}/carry-${colorScheme}_1-rest.png` });
     await selectCard(picked.slot);
     await settle(page, 500);
     await expect(sec).toHaveAttribute("data-far", /./);
-    await expect(picked.label).toBeHidden();
     await expect(picked.row).toHaveCSS("opacity", "1");
     await sec.screenshot({ path: `${SHOTS}/carry-${colorScheme}_2-picked.png` });
     const grip = (await picked.row.locator(".grip").boundingBox())!;
     await carry({ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 });
 
-    // one nobody picked is carried by its label
+    // one nobody picked is carried by its row too
     await page.reload();
     await waitLive(page);
     await frame(page, "all");
     await settle(page, 900);
     await small();
     const rest = note(6);
-    await expect(rest.label).toBeVisible();
-    const top = (await rest.label.boundingBox())!;
+    const top = (await rest.row.boundingBox())!;
     await carry({ x: top.x + top.width / 2, y: top.y + top.height / 2 });
     await context.close();
   });

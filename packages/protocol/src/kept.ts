@@ -20,6 +20,7 @@ import * as Y from "yjs";
 import { readCutFrom } from "./picturecut.ts";
 import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
 import { chartDocFrom } from "./charts.ts";
+import { CAD_SUBTITLE_CHARS, partsPictureFrom } from "./cadparts.ts";
 import { setVectorNodes, vectorArtFrom, vectorFiles, vectorNodesFrom, vectorNodesOf, type VectorNode } from "./vectors.ts";
 import { roomOf } from "./tracks.ts";
 import { gridPlaceFrom, modePlacesFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
@@ -306,6 +307,8 @@ function panelFrom(v: Rec): KeptPanel | null {
     via: panel === "link" || panel === "app" ? oneOf(v.via, ["browser", "frame"] as const) : undefined,
     fileId: panel === "file" && typeof v.fileId === "string" && /^[\w.-]{1,120}$/.test(v.fileId) ? v.fileId : undefined,
     mime: panel === "file" ? str(v.mime, 120) : undefined,
+    subtitle: panel === "file" ? str(v.subtitle, CAD_SUBTITLE_CHARS) : undefined,
+    picture: panel === "file" ? (partsPictureFrom(v.picture) ?? undefined) : undefined,
     text: typeof v.text === "string" && v.text.length <= MAX_TEXT ? v.text : undefined,
     loop: panel === "link" || panel === "app" ? (pageLoopFrom(v.loop) ?? undefined) : undefined,
     logic: panel === "node" ? json(v.logic, 20_000) : undefined,
@@ -527,7 +530,9 @@ export function layKeptGrid(doc: Y.Doc, grid: KeptGrid, fresh: (prefix: string) 
       const { drawn, shapes, ...rest } = c;
       // a chart reads the table that came with it; one whose table was not kept reads none, and says so
       const chart = rest.chart && { ...rest.chart, table: rest.chart.table ? (card.get(rest.chart.table) ?? null) : null };
-      m.objects.set(nid, { ...rest, ...(chart ? { chart } : {}), id: nid, sectionId });
+      // a picture's parts are its own; the model it was made from is the one that came with it, or none
+      const picture = rest.picture && { ...rest.picture, model: card.get(rest.picture.model) ?? "none" };
+      m.objects.set(nid, { ...rest, ...(chart ? { chart } : {}), ...(picture ? { picture } : {}), id: nid, sectionId });
       for (const n of drawn ?? []) setCadNote(doc, nid, n);
       if (shapes) setVectorNodes(doc, nid, shapes);
     } else {

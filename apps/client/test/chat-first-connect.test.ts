@@ -32,6 +32,8 @@ function read(url: URL): ChatPage {
 }
 
 let asked: URL[] = [];
+/** run as the next ask for one channel is answered: what lands while that answer is on its way */
+let whileAsked: (() => void) | null = null;
 let sockets: FakeSocket[] = [];
 class FakeSocket {
   static OPEN = 1;
@@ -58,6 +60,13 @@ for (const [name, value] of Object.entries({
     if (url.pathname.startsWith("/api/chat")) asked.push(url);
     if (url.pathname.endsWith("/messages")) return Response.json(read(url));
     if (url.pathname === "/api/chat") return Response.json({ channels: Object.keys(said).map(channel), people: [], agents: [], online: [] });
+    const one = url.pathname.match(/^\/api\/chat\/channels\/(\w+)$/)?.[1];
+    if (one) {
+      const answer = Response.json({ channel: channel(one) });
+      whileAsked?.();
+      whileAsked = null;
+      return answer;
+    }
     return Response.json({});
   },
 }))
@@ -113,4 +122,18 @@ test("a reconnect still lets go of what isn't open, and asks from before the dro
   sockets[1].onmessage!({ data: JSON.stringify({ t: "hello", you: "u_ada", rev: 0 }) });
   await until(() => seqs("open")?.length === 4, "what was said during the drop");
   assert.equal(seqs("card"), undefined);
+});
+
+test("a message that lands while its channel is being asked about still counts as waiting", async () => {
+  const was = m.getChat().channels.elsewhere.lastSeq;
+  whileAsked = () => {
+    put("elsewhere", was + 1);
+    const { at, ...message } = said.elsewhere.at(-1)!;
+    sockets[1].onmessage!({ data: JSON.stringify({ t: "message", rev: 1, message }) });
+  };
+  asked = [];
+  await m.refreshChannel("elsewhere");
+  assert.equal(m.getChat().channels.elsewhere.lastSeq, was + 1);
+  assert.equal(m.getChat().channels.elsewhere.unread, was + 1);
+  assert.equal(asked.length, 2, "asked once more, and no more than that");
 });

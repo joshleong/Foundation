@@ -21,16 +21,7 @@
 .chat-signin.is-gather .chat-signin-dev { text-align: left; align-self: center; width: 100%; }
 .chat-signin.is-gather .chat-signin-acts { width: min(100%, 320px); margin-inline: auto; }
 
-.gather-profile {
-  flex: none;
-  display: inline-flex;
-  border: none;
-  border-radius: var(--radius-pill);
-  padding: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.gather-profile:focus-visible, .gather-options button:focus-visible, .gather-browse:focus-visible {
+.gather-options button:focus-visible, .gather-browse:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-w);
 }
@@ -108,9 +99,9 @@
   .gather-editor .gather-browse { width: 100%; text-align: right; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .gather-options button, .gather-profile { transition: transform var(--dur-quick) var(--ease-out-soft); }
+  .gather-options button { transition: transform var(--dur-quick) var(--ease-out-soft); }
   @media (hover: hover) {
     .gather-options button:hover { transform: translateY(calc(-1 * var(--space-1))); }
   }
-  .gather-options button:active, .gather-profile:active { transform: scale(.97); }
+  .gather-options button:active { transform: scale(.97); }
 }

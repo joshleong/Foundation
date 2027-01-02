@@ -6,7 +6,7 @@
 
 import type { ChatMessage } from "@foundation/protocol";
 import type { RoomView } from "../lib/huddle";
-import { FarLobbySpecimen, LobbySpecimen, RingSpecimen } from "./MeetingLobby";
+import { FarLobbySpecimen, LastLobbySpecimen, LobbySpecimen, RingSpecimen } from "./MeetingLobby";
 import { TogetherSpecimen } from "./Together";
 import { TranscriptSpecimen } from "./HuddleView";
 import { MeetingSpecimen } from "./MeetingSchedule";
@@ -89,6 +89,8 @@ export function HuddleDemo() {
         <TraySpecimen />
         <p className="chat-demo-cap">Before joining · point at someone to colour them in, press to invite · permissions in the bar</p>
         <LobbySpecimen />
+        <p className="chat-demo-cap">A huddle held here before · the last one is a sheet under the name; a new huddle has none · the icon over the row brings everyone</p>
+        <LastLobbySpecimen />
         <p className="chat-demo-cap">Many people on a tall card stand round its edges · on this Grid a hand curls into a wave, elsewhere it rests lower, offline both arms settle</p>
         <RingSpecimen />
         <p className="chat-demo-cap">The same card with the grid zoomed out to 44, 25 and 12 % · its people stay, its words rest, its name grows</p>

@@ -1056,7 +1056,7 @@ for (const scheme of ["light", "dark"] as const) {
     const cad = p.locator("[data-cad-looks]");
     // Cuts need the model's measurements, loaded as the card enters the viewport.
     const cards = cad.locator("[data-cad-demo]");
-    await expect(cards).toHaveCount(6);
+    await expect(cards).toHaveCount(9);
     for (const cell of await cards.all()) {
       await cell.scrollIntoViewIfNeeded();
       await expect(cell.locator(".cad-stage img")).toHaveCount(1, { timeout: 30_000 });

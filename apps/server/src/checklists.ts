@@ -42,6 +42,8 @@ import {
   whenMet,
   tableFact,
   whenWords,
+  checkRowsFrom,
+  modelRules,
   type CheckState,
   type CheckWho,
   type PanelDoc,
@@ -222,6 +224,25 @@ function answer(c: PanelDoc, items: CheckItem[], boardId: string) {
   const facts = items.some((i) => i.when) ? gridFacts(boardId) : null;
   const now = facts ? items.map((i) => (i.when ? { ...i, state: whenMet(i.when, facts) ? ("pass" as const) : ("open" as const), live: true, waits_for: whenWords(i.when) } : i)) : items;
   return { card: c.id, name: c.name, from: c.checks?.from, model: c.checks?.model, items: now, counts: checklistCounts(now) };
+}
+
+/**
+ * What the checklists that name a CAD card say of its parts, as an agent reads the card: worked out from the rows as
+ * they stand, the same way the model shows it to a person (client cad/rules.ts). Reads only.
+ */
+export function rulesOnModel(boardId: string, cardId: string): Array<{ checklist: string; name: string; parts: Array<{ part: string; is: string; stands: "passes" | "fails" | "not read yet"; fails?: string[] }> }> {
+  const doc = getBoard(boardId).doc;
+  const m = boardMaps(doc);
+  const out: ReturnType<typeof rulesOnModel> = [];
+  for (const o of m.objects.values()) {
+    if (o.kind !== "panel" || o.panel !== "checklist" || o.checks?.model?.card !== cardId) continue;
+    const wire = [...m.links.values()].find((l) => l.to.panel === o.id && l.to.port === CHECKLIST_IN);
+    const from = wire && m.objects.get(wire.from.panel);
+    const sent = from?.kind === "table" ? tableRows(doc, from as TableDoc) : from?.kind === "panel" ? from.outputs?.[wire!.from.port] : undefined;
+    const lit = modelRules([{ items: m.checklists.get(o.id) ?? [], arrived: wire ? checkRowsFrom(sent) : null, by: String(o.checks.model.by) }]);
+    out.push({ checklist: o.id, name: o.name, parts: [...lit.values()].map((p) => ({ part: p.name, is: p.label, stands: p.tone === "fail" ? "fails" : p.tone === "pass" ? "passes" : "not read yet", ...(p.fails.length ? { fails: p.fails } : {}) })) });
+  }
+  return out;
 }
 
 export function checklistTools({ addPanel, touch }: Helpers): BoardTool[] {

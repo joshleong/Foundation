@@ -16,11 +16,13 @@
 import { Loading } from "../components/Loading";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isNight, onLook } from "@foundation/ui";
-import { HAZARD_WORD, partKey, partsLit, type CheckFocus, type CheckItem, type CheckRow, type ChecklistModel as ModelLink, type ChecklistRun, type LitPart, type PartTone } from "@foundation/protocol";
+import { HAZARD_WORD, partKey, partsLit, type CheckFocus, type CheckItem, type CheckRow, type ChecklistModel as ModelLink, type ChecklistRun, type LitPart } from "@foundation/protocol";
 import { loadModel, type Model } from "../cad/model";
 import { partsStage, type BodyLook, type PartsCam, type PartsStage } from "../cad/parts";
 import { bodiesOf, frameOf, litKey, middleOf, type PartBody } from "../cad/partBodies";
 import { ease, type Vec3 } from "../cad/camera";
+import { sideCallouts, type Callout, type CalloutIn } from "../cad/callouts";
+import { TONE_ORDER as ORDER, TONE_WORD } from "../cad/rules";
 import { getState, subscribe } from "../state/store";
 import { fetchFile } from "../lib/api";
 import { whenCalm } from "../lib/calm";
@@ -46,8 +48,6 @@ function load(url: string, name: string) {
   return p;
 }
 
-const TONE_WORD: Record<PartTone, string> = { fail: "Fails", pass: "Passes", open: "Not read yet" };
-const ORDER: Record<PartTone, number> = { fail: 0, open: 1, pass: 2 };
 /** how long the view stays live after the last change */
 const REST_MS = 1400;
 const GLIDE_MS = 520;
@@ -64,15 +64,7 @@ function focusWords(f: CheckFocus, items: readonly CheckItem[], lit: ReadonlyMap
   return i ? `${i.kind === "rule" ? "Rule" : "Test"} · ${i.title}` : "";
 }
 
-interface Callout {
-  key: string;
-  part: LitPart;
-  /** where the part is, and where its label stands, in the view's pixels */
-  ax: number;
-  ay: number;
-  side: "left" | "right";
-  ly: number;
-}
+type PartCallout = Callout<LitPart>;
 
 export function ChecklistModel({
   link,
@@ -148,7 +140,7 @@ export function ChecklistModel({
   const stageRef = useRef<PartsStage | null>(null);
   const [still, setStill] = useState<string | null>(null);
   const [live, setLive] = useState(false);
-  const [callouts, setCallouts] = useState<{ list: Callout[]; more: number; w: number; h: number }>({ list: [], more: 0, w: 0, h: 0 });
+  const [callouts, setCallouts] = useState<{ list: PartCallout[]; more: number; w: number; h: number }>({ list: [], more: 0, w: 0, h: 0 });
   const cam = useRef<PartsCam>({ yaw: -0.62, pitch: 0.38, at: [0, 0, 0], radius: 1 });
   const glide = useRef<{ from: Pick<PartsCam, "at" | "radius">; to: Pick<PartsCam, "at" | "radius">; t0: number } | null>(null);
   const restTimer = useRef(0);
@@ -161,32 +153,16 @@ export function ChecklistModel({
   const sizeOf = () => ({ w: Math.max(200, box.current?.offsetWidth ?? 0), h: Math.max(160, box.current?.offsetHeight ?? 0) });
 
   const place = (s: PartsStage, w: number, h: number) => {
-    const all: Callout[] = [];
+    const all: CalloutIn<LitPart>[] = [];
     for (const [k, p] of parts) {
       const bs = byKey.get(k);
       if (!bs) continue;
       const q = s.project(middleOf(bs));
       if (!q.front || q.x < -0.05 || q.x > 1.05 || q.y < -0.05 || q.y > 1.05) continue;
-      all.push({ key: k, part: p, ax: q.x * w, ay: q.y * h, side: q.x < 0.5 ? "left" : "right", ly: 0 });
+      all.push({ key: k, it: p, ax: q.x * w, ay: q.y * h, rank: ORDER[p.tone] });
     }
-    let more = 0;
-    const out: Callout[] = [];
-    for (const side of ["left", "right"] as const) {
-      const mine = all.filter((c) => c.side === side);
-      // the failing first when there are more than fit
-      const kept = mine.length > PER_SIDE ? [...mine].sort((a, b) => ORDER[a.part.tone] - ORDER[b.part.tone]).slice(0, PER_SIDE) : mine;
-      more += mine.length - kept.length;
-      kept.sort((a, b) => a.ay - b.ay);
-      // stacked down the side in the order the parts stand, none over another, all inside the view
-      let y = 8;
-      for (const c of kept) {
-        c.ly = Math.max(y, Math.min(c.ay - LABEL_H / 2, h - 8 - LABEL_H * (kept.length - kept.indexOf(c))));
-        y = c.ly + LABEL_H + 4;
-        out.push(c);
-      }
-    }
-    const next = { list: out, more, w, h };
-    const sig = (c: typeof next) => `${c.w}|${c.h}|${c.more}|${c.list.map((x) => `${x.key}:${Math.round(x.ax)},${Math.round(x.ay)},${Math.round(x.ly)},${x.part.tone}`).join(";")}`;
+    const next = { ...sideCallouts(all, { w, h, labelH: LABEL_H, perSide: PER_SIDE }), w, h };
+    const sig = (c: typeof next) => `${c.w}|${c.h}|${c.more}|${c.list.map((x) => `${x.key}:${Math.round(x.ax)},${Math.round(x.ay)},${Math.round(x.ly)},${x.it.tone}`).join(";")}`;
     setCallouts((was) => (sig(was) === sig(next) ? was : next));
   };
 
@@ -369,7 +345,7 @@ export function ChecklistModel({
               const lx = c.side === "left" ? labelW : callouts.w - labelW;
               const y = c.ly + LABEL_H / 2;
               return (
-                <g key={c.key} data-tone={c.part.tone}>
+                <g key={c.key} data-tone={c.it.tone}>
                   <path d={`M${lx} ${y}L${lx + (c.side === "left" ? 14 : -14)} ${y}L${c.ax} ${c.ay}`} />
                   <circle cx={c.ax} cy={c.ay} r={3.2} />
                 </g>
@@ -382,16 +358,16 @@ export function ChecklistModel({
             key={c.key}
             type="button"
             className={`ckmodel-callout is-${c.side}`}
-            data-tone={c.part.tone}
+            data-tone={c.it.tone}
             data-focus={(focus && "part" in focus && partKey(focus.part) === c.key) || undefined}
             style={{ top: c.ly, width: labelW }}
             onPointerDown={(e) => e.stopPropagation()}
-            onPointerEnter={() => setOverPart(c.part.name)}
+            onPointerEnter={() => setOverPart(c.it.name)}
             onPointerLeave={() => setOverPart(null)}
-            onClick={() => onFocus({ part: c.part.name })}
+            onClick={() => onFocus({ part: c.it.name })}
           >
-            <b>{c.part.name}</b>
-            <span>{(callouts.list.length === 1 ? c.part.fails.join(" · ") : c.part.fails[0]) || c.part.label.split(" · ").slice(1).join(" · ") || TONE_WORD[c.part.tone]}</span>
+            <b>{c.it.name}</b>
+            <span>{(callouts.list.length === 1 ? c.it.fails.join(" · ") : c.it.fails[0]) || c.it.label.split(" · ").slice(1).join(" · ") || TONE_WORD[c.it.tone]}</span>
           </button>
         ))}
         {callouts.more > 0 && <span className="ckmodel-more">+{callouts.more} more below</span>}

@@ -996,7 +996,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       if (touchGesture(gesture, e.timeStamp)) {
         mode = wheelMode();
         if (!keyed(e) && !e.altKey && e.target instanceof Element) {
-          const seats = e.target.closest(".council-row");
+          // a row of people that runs past its frame: the council's seats, and everyone a huddle can ask
+          const seats = e.target.closest(".council-row, .meeting-everyone");
           if (e.target.closest(".section-uploads") || (seats && seats.scrollWidth > seats.clientWidth)) gesture.owner = "card";
         }
         if (inUse(e.target) && (!keyed(e) || fullscreenCard())) gesture.owner = "card";

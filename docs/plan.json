@@ -108,6 +108,33 @@
   ],
   "cards": [
     {
+      "id": "chatform-one-head",
+      "title": "ChatForm's head is one row, and a folded column says its names as you move",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-31. The header and the channel's row are one; search is an icon; Open as an app is there. Unread counts sit on the folded icons and one label slides along them, in the tool panel too. Built: DESIGN, docs/evidence/2026-12-31_chatform-one-row/."
+    },
+    {
+      "id": "huddle-from-above",
+      "title": "A huddle's card: pills, the last huddle as a sheet, everyone in a row, and only people and a name from above",
+      "kind": "plan",
+      "milestone": "huddles",
+      "area": "huddles",
+      "status": "review",
+      "body": "Josh, 2026-12-31. Built: DESIGN, docs/evidence/2026-12-31_huddle-from-above/. Tables, notes and panels keep their own name row when drawn small."
+    },
+    {
+      "id": "cad-parts-and-rules",
+      "title": "A CAD card that can be used: title and subtitle, parts pulled apart, measured, and its checklists on its parts",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "cad",
+      "status": "review",
+      "body": "Josh, 2026-12-31: \"make the cad really come alive, and also be harnessed by things like the UL system\". Built: SPEC §3, docs/evidence/2026-12-31_cad-parts/. For a person to decide: whether photos and renders from elsewhere should be identified, which needs a vision model and a press each time."
+    },
+    {
       "id": "chatform-team-colours",
       "title": "Dress ChatForm in blues and golds and refine team sign-in",
       "kind": "plan",
