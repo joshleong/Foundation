@@ -91,6 +91,16 @@ jobs:
         timeout-minutes: 15
         run: npm run e2e -w @foundation/client -- card-chrome.spec.ts
 
+      # what the page held when a check gave up: made-up people and grids, and the only thing that says why it failed here
+      - name: Keep the failing page
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cards-e2e-failure
+          path: docs/evidence/e2e-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # cards drawn by their size, spoken commands and hands: beside the design specs, which fill their own time
   grid-e2e:
     runs-on: ubuntu-latest

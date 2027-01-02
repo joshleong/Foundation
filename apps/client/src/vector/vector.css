@@ -37,19 +37,55 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-image-view);
+  --left: 240px;
+  --right: 288px;
   display: grid;
-  grid-template: 56px minmax(0, 1fr) / 232px minmax(0, 1fr) 288px;
+  grid-template: 52px minmax(0, 1fr) / var(--left) minmax(0, 1fr) var(--right);
   background: var(--color-void);
   color: var(--color-frost);
   font: 400 var(--text-13) / 1.4 var(--font-sans);
 }
+/* three groups: the way back and the name, the tools in the middle of the window, and the view at the panel's end */
 .vector-bar {
   grid-column: 1 / -1;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: var(--space-4);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3);
   border-bottom: 1px solid var(--color-line);
+}
+.vector-bar > :first-child,
+.vector-tools,
+.vector-view {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.vector-bar > :first-child {
+  gap: var(--space-3);
+  min-width: 0;
+}
+.vector-view {
+  grid-column: 3;
+  justify-content: flex-end;
+}
+.vector-save {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: var(--space-3);
+}
+/* on the desktop the bar is the window's own: clear of its three buttons, or of a Mac's lights */
+.vector-bar {
+  --buttons: 138px;
+  --lights: 84px;
+}
+.has-window-controls .vector-bar {
+  padding-right: calc(var(--buttons) + var(--space-3));
+}
+.is-mac:not(.is-full-screen) .vector-bar {
+  padding-left: var(--lights);
 }
 .vector-name {
   flex: 0 1 220px;
@@ -62,34 +98,51 @@
   font: 600 var(--text-13) / 1.4 var(--font-sans);
   text-overflow: ellipsis;
 }
-.vector-tools,
-.vector-view {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
+@media (hover: hover) {
+  .vector-name:not(:read-only):hover {
+    background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  }
 }
 .vector-tools {
+  grid-column: 2;
   gap: var(--space-3);
-  margin-inline: auto;
+}
+.vector-tools .top-btn {
+  width: 32px;
+  height: 32px;
 }
 .vector-tools .top-btn[aria-pressed="true"] {
   background: var(--color-pulse);
   color: var(--color-on-fill);
 }
 .vector-zoom {
-  min-width: 52px;
+  min-width: 48px;
+  height: 30px;
   border: 0;
+  border-radius: var(--radius-card);
   background: none;
   color: var(--color-mist);
   font: 500 var(--text-12) / 1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
+.vector-editor :is(.vector-name, .vector-zoom, .vector-row button, .vector-more):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+@media (hover: hover) {
+  .vector-zoom:hover {
+    background: var(--color-pulse-dim);
+    color: var(--color-frost);
+  }
+}
 
 .vector-layers,
 .vector-side {
   min-height: 0;
   overflow: auto;
+  /* its bar has a place kept, so nothing moves across when a longer panel needs one */
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   background: var(--color-panel);
 }
@@ -97,21 +150,19 @@
   border-right: 1px solid var(--color-line);
 }
 .vector-side {
-  padding: 0 var(--space-3) var(--space-5);
+  container: vector-side / inline-size;
+  padding-bottom: var(--space-6);
   border-left: 1px solid var(--color-line);
 }
-.vector-layers h2,
-.vector-side h2 {
+.vector-layers h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
   min-height: 28px;
-  margin: var(--space-3) 0 var(--space-1);
-  color: var(--color-mist);
-  font: 600 var(--text-12) / 1 var(--font-sans);
-}
-.vector-layers h2 {
+  margin: var(--space-2) 0 var(--space-1);
   padding-inline: var(--space-3);
+  color: var(--color-frost);
+  font: 600 var(--text-12) / 1 var(--font-sans);
 }
 .vector-layers ul {
   margin: 0;
@@ -143,30 +194,91 @@
 }
 .vector-fold {
   flex: none;
-  width: 18px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 24px;
   padding: 0;
+}
+.vector-row .vector-fold {
+  color: var(--color-mist);
 }
 .vector-row-name {
   flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   min-width: 0;
   height: 100%;
   padding: 0 var(--space-1);
-  overflow: hidden;
   text-align: left;
+}
+.vector-row-name > svg {
+  flex: none;
+  color: var(--color-mist);
+}
+.vector-row-name > span {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.vector-row-name > span {
-  display: inline-block;
+/* what is on a picture or a layer of paint, over a chequer where it lets things through */
+.vector-small {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
   width: 16px;
-  color: var(--color-dim);
+  height: 16px;
+  border-radius: var(--radius-paper);
+  background: repeating-conic-gradient(var(--color-line) 0 25%, var(--color-raise) 0 50%) 0 0 / 8px 8px;
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+.vector-small > img {
+  max-width: 100%;
+  max-height: 100%;
+}
+.vector-row-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: inherit;
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+/* where a row that is being pulled would go */
+.vector-row[data-drop="front"] {
+  box-shadow: inset 0 2px 0 var(--color-pulse);
+}
+.vector-row[data-drop="behind"] {
+  box-shadow: inset 0 -2px 0 var(--color-pulse);
+}
+.vector-row[data-drop="in"] {
+  box-shadow: inset 0 0 0 2px var(--color-pulse);
+}
+.vector-layers h2 > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--color-mist);
+  cursor: pointer;
 }
 .vector-eye {
   flex: none;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   opacity: 0;
 }
@@ -190,6 +302,7 @@
 }
 
 .vector-stage {
+  container-type: size;
   position: relative;
   overflow: hidden;
   touch-action: none;
@@ -208,6 +321,7 @@
   isolation: isolate;
 }
 .vector-over {
+  color: var(--color-pulse);
   position: absolute;
   inset: 0;
   width: 100%;
@@ -253,153 +367,55 @@
 .vector-knob.is-still {
   pointer-events: none;
 }
+/* what takes the keys while words are typed: never seen, and near the caret for a script that opens a window of its own */
 .vector-typing {
   position: absolute;
   top: 0;
   left: 0;
+  width: 2px;
+  height: 24px;
   margin: 0;
   padding: 0;
   border: 0;
-  outline: 1px solid var(--color-pulse);
+  outline: 0;
   background: none;
   overflow: hidden;
   resize: none;
-  transform-origin: 0 0;
+  white-space: pre;
+  opacity: 0;
+  pointer-events: none;
+}
+.vector-over .vector-words {
+  fill: none;
+  pointer-events: all;
+  cursor: text;
+}
+.vector-over .vector-selected {
+  fill: color-mix(in srgb, currentColor 26%, transparent);
+}
+.vector-over .vector-caret {
+  stroke: currentColor;
+  stroke-width: 1.75;
+  opacity: 0.45;
+}
+.vector-over .vector-caret[data-live] {
+  opacity: 1;
+  animation: vector-caret calc(var(--dur-rise) * 1.4) steps(1) infinite;
+}
+@keyframes vector-caret {
+  55% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vector-over .vector-caret[data-live] {
+    animation: none;
+  }
 }
 
-.vector-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-}
-.vector-num,
-.vector-color,
-.vector-choice,
-.vector-font,
-.vector-words {
-  box-sizing: border-box;
-  min-width: 0;
-  width: 100%;
-  min-height: 28px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-raise);
-  color: inherit;
-  font: 400 var(--text-12) / 1.4 var(--font-sans);
-}
-.vector-num,
-.vector-color {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding-inline: var(--space-2);
-}
-.vector-num:focus-within,
-.vector-color:focus-within {
-  border-color: var(--color-pulse);
-}
-.vector-num > span {
-  flex: none;
-  min-width: 12px;
-  color: var(--color-dim);
-}
-.vector-blend {
-  display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-.vector-choice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  padding-inline: var(--space-2);
-  text-align: left;
-  cursor: pointer;
-}
-.vector-choice > i {
-  color: var(--color-dim);
-  font-style: normal;
-}
-.vector-num input,
-.vector-hex {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.vector-color input[type="color"] {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.vector-font,
-.vector-words {
-  padding: var(--space-1) var(--space-2);
-  margin-bottom: var(--space-2);
-}
-.vector-words {
-  min-height: 64px;
-  resize: vertical;
-}
-.vector-paint {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 62px 24px;
-  align-items: start;
-  gap: var(--space-1);
-  margin-bottom: var(--space-2);
-}
-.vector-stops {
-  display: grid;
-  gap: var(--space-1);
-}
-.vector-swatches {
-  display: flex;
-  gap: var(--space-1);
-  margin-bottom: var(--space-2);
-}
-.vector-swatches svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.vector-swatches button {
-  overflow: hidden;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-card);
-  cursor: pointer;
-}
-.vector-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-block: var(--space-2);
-}
-.vector-acts [aria-pressed="true"] {
-  color: var(--color-pulse);
-}
-.vector-hint {
-  margin-top: var(--space-3);
-  color: var(--color-mist);
-}
-.vector-remove {
-  margin-top: var(--space-4);
-}
 @media (width < 860px) {
   .vector-editor {
-    grid-template: 56px minmax(0, 1fr) 38% / minmax(0, 1fr);
+    grid-template: 52px minmax(0, 1fr) 42% / minmax(0, 1fr);
   }
   .vector-layers {
     display: none;
@@ -409,6 +425,15 @@
     border-top: 1px solid var(--color-line);
   }
   .vector-bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--space-2);
     overflow-x: auto;
+  }
+  .vector-save {
+    margin-left: 0;
+    padding-inline: var(--space-2);
+  }
+  .vector-save > span {
+    display: none;
   }
 }

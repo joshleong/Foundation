@@ -1,14 +1,15 @@
 /** A drawing as an SVG of its own, its pictures inside it; and that SVG as a picture. */
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { vectorFiles, type VectorArt, type VectorNode } from "@foundation/protocol";
+import { strokesOf, vectorFiles, type VectorArt, type VectorNode } from "@foundation/protocol";
 import upright from "../../../rune/fonts/HankenGrotesk-Latin.ttf?url";
 import uprightExt from "../../../rune/fonts/HankenGrotesk-LatinExt.ttf?url";
 import italic from "../../../rune/fonts/HankenGrotesk-Latin-Italic.ttf?url";
 import italicExt from "../../../rune/fonts/HankenGrotesk-LatinExt-Italic.ttf?url";
 import { fetchFile } from "../lib/api";
 import { toast } from "../state/ui";
-import { PictureSource, VectorFace } from "./VectorFace";
+import { paintCanvas } from "./paint/layer";
+import { paintName, PictureSource, VectorFace } from "./VectorFace";
 
 const asData = (b: Blob) => new Promise<string>((ok, no) => {
   const r = new FileReader();
@@ -46,6 +47,8 @@ export async function svgOf(nodes: readonly VectorNode[], art: VectorArt, asked:
   const held = new Map<string, string>();
   let missing = 0;
   await Promise.all(vectorFiles(nodes).map((f) => picture(f).then((data) => held.set(`/files/${f}`, data), () => missing++)));
+  // one layer after another: each is a large canvas while it is made
+  for (const n of nodes) if (n.type === "paint" && !n.hidden) await paintCanvas(n, strokesOf(nodes, n.id)).then((c) => void held.set(paintName(n.id), c.toDataURL("image/png")), () => void missing++);
   const own = asked.faces && nodes.some((n) => n.text);
   let svg = svgNow(nodes, art, held);
   if (own) svg = svg.replace(/'Hanken Grotesk', sans-serif/g, "'Foundation Sans', sans-serif").replace(/^(<svg[^>]*>)/, `$1<style>${await facesCss()}</style>`);

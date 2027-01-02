@@ -209,9 +209,9 @@ test("direct selection: points across paths, a box, handles, a bent curve, nudge
   await expect(p.locator("[data-vector-point][data-on]")).toHaveCount(2);
   await expect(p.locator("[data-vector-curve]"), "its own handles, and the ones its neighbours turn to it").toHaveCount(4);
   await p.screenshot({ path: `${SHOTS}/03_direct-day.png` });
-  await p.keyboard.down("Control");
+  await p.keyboard.down("ControlOrMeta");
   await d.drag([400, 200], [380, 230]);
-  await p.keyboard.up("Control");
+  await p.keyboard.up("ControlOrMeta");
   await expect.poll(async () => at((await d.loops("O"))[0], 2)[0]).toBeLessThan(385);
   near(at((await d.loops("O"))[0], 2), [380, 230]);
   near(at((await d.loops("A"))[0], 1), [280, 130]);
@@ -429,9 +429,9 @@ test("shapes joined and cut, words as outlines, outlines alone, and what a plugi
   await p.keyboard.press("Escape");
   await d.press([670, 290]);
   await whole();
-  await p.keyboard.down("Control");
+  await p.keyboard.down("ControlOrMeta");
   await d.press([670, 290]);
-  await p.keyboard.up("Control");
+  await p.keyboard.up("ControlOrMeta");
   await whole();
   await settle(p, 500);
   await p.mouse.dblclick(...d.on([670, 290]));

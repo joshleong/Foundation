@@ -33,6 +33,7 @@ import { createAsk, listAsks, resolveAsk, startHermes } from "./hermes.ts";
 import { getJob, jobShown, listJobs, startJob } from "./jobs.ts";
 import { claudeAccount, followRun, listSessions, pickRuntime, runtimes, seatRuns, sessionTurns, settleOrphanRuns, startRun, stopAllRuns, stopEveryRun, stopRun } from "./agent.ts";
 import { apiState, claudeModels, clearApiKey, federationState, setApiKey, setDefaultModel, setFederation } from "./agentkinds.ts";
+import { pictureAiRoutes } from "./pictureai.ts";
 import { clearLocalAddress, clearVendorKey, localState, parseVendor, setLocalAddress, setVendorKey, setVendorModel, vendorModels, vendorStates } from "./vendors.ts";
 import { t3Thread, t3Threads } from "./t3.ts";
 import { hostTerminals, requestHostTerminal } from "./hostterm.ts";
@@ -665,6 +666,10 @@ function requireFileBoard(user: UserInfo, fileId: string, opts: { read?: boolean
   if (opts.read && board && board !== "chat" && !canSeeBoard(user, board) && canSeeCardFile(user, fileId)) return;
   requireBoard(user, board);
 }
+
+// ---------- pictures asked of Google's image model (pictureai.ts): a person's press at this computer ----------
+
+pictureAiRoutes(r);
 
 // ---------- which server this is, and the office network (network.ts) ----------
 

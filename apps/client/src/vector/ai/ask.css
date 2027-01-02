@@ -1,0 +1,208 @@
+/* The editor's AI tab and the area on the sheet. On tokens only. */
+.v-words {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+  resize: vertical;
+}
+.v-words::placeholder {
+  color: var(--color-dim);
+}
+.v-words:disabled {
+  opacity: 0.6;
+}
+.v-words:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+.v-part .v-go {
+  justify-content: center;
+  height: 32px;
+}
+.vector-ask-side .f-pill small {
+  margin-left: var(--space-1);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.v-note.is-in,
+.v-note.is-foot {
+  margin: var(--space-3);
+}
+.v-note.is-foot {
+  color: var(--color-dim);
+}
+.v-shut {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+.v-shut b {
+  color: var(--color-frost);
+  font: 600 var(--text-13) / 1.4 var(--font-sans);
+}
+.v-shut .f-pill {
+  text-decoration: none;
+}
+.v-about {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.v-about > span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-paper);
+  background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+}
+.v-about canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+.v-about > div,
+.v-job > div {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.v-about b,
+.v-job b,
+.v-row b {
+  overflow: hidden;
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1.4 var(--font-sans);
+  text-overflow: ellipsis;
+}
+.v-about b,
+.v-job b {
+  white-space: nowrap;
+}
+.v-about small,
+.v-job small,
+.v-row small {
+  color: var(--color-mist);
+  font: 400 var(--text-11) / 1.4 var(--font-sans);
+}
+.v-part .v-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius-card);
+  text-align: left;
+}
+.v-row > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-mist);
+}
+.v-row > span {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.v-row > em {
+  flex: none;
+  color: var(--color-mist);
+  font: 500 var(--text-11) / 1.8 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.v-row:disabled {
+  opacity: 0.5;
+}
+.v-found,
+.v-jobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.v-found {
+  max-height: 180px;
+  overflow: auto;
+}
+.v-part .v-found button {
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.v-part .v-found button[aria-pressed="true"] {
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+}
+.v-job {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 40px;
+}
+.v-job[data-state="failed"] small {
+  color: var(--color-bad);
+}
+@media (hover: hover) {
+  .v-row:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  }
+  .v-part .v-found button:not([aria-pressed="true"]):hover {
+    background: color-mix(in srgb, var(--color-frost) 12%, transparent);
+  }
+}
+
+/* an area on the sheet: dashes of the paper on a line of the pulse, so it reads on any picture */
+.vector-area > path {
+  fill: var(--color-pulse-dim);
+  stroke: var(--color-pulse);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.vector-area > .is-dash {
+  fill: none;
+  stroke: var(--color-raise);
+  stroke-width: 1.25;
+  stroke-dasharray: 5 5;
+}
+.vector-area[data-less] > path {
+  fill: none;
+  stroke: var(--color-bad);
+}
+.vector-found {
+  fill: transparent;
+  stroke: var(--color-pulse);
+  stroke-width: 1;
+  stroke-opacity: 0.55;
+}
+.vector-found[data-over] {
+  fill: var(--color-pulse-dim);
+  stroke-width: 2;
+  stroke-opacity: 1;
+}
+.vector-ask-side .v-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

@@ -462,6 +462,7 @@ export const LOCAL_ONLY: Array<[string | null, RegExp, string]> = [
   [null, /^\/api\/art\/books\/[^/]+$/, "Which art books are connected"],
   ["POST", /^\/api\/plan\/sync$/, "Syncing the plan with GitHub"],
   ["POST", /^\/api\/boards\/[^/]+\/characters\/[^/]+\/stages\//, "Spending credits on a character"],
+  ["POST", /^\/api\/boards\/[^/]+\/pictures\/ai$/, "Asking for a picture, which is paid for"],
 ];
 
 /** why this request is refused for not coming from this computer, or null */
