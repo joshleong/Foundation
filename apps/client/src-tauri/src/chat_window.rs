@@ -121,6 +121,7 @@ fn build(app: &AppHandle, url: Url) -> tauri::Result<WebviewWindow> {
             _ => PermissionResponse::Default,
         })
         .build()
+        .inspect(|w| crate::revive::watch(app, w))
 }
 
 /// WebView2 creation can deadlock from a synchronous window or tray callback. Only
